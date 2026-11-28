@@ -9,9 +9,9 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { open as openFile, readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, posix, resolve, sep, win32, type PlatformPath } from "node:path";
+import { dirname, isAbsolute, join, posix, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
 import { below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, processes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
@@ -31,6 +31,8 @@ type Msg = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Jso
 const OUTPUT_MAX = 20000;
 /** A compaction: the agent's own command, which it reads as one only with nothing in front of it. */
 const COMPACT = /^\/compact\s*$/;
+/** A command of the agent's that is its own compaction, however it writes the name. */
+const isCompact = (c: { name: string }) => c.name.replace(/^\//, "").toLowerCase() === "compact";
 const OUTPUT_EVERY_MS = 250;
 /** How long a close waits to read what its agent's process started before it ends it anyway (close). */
 const CLOSE_LOOK_MS = 1500;
@@ -70,6 +72,78 @@ const sameOutput = (data: string, text: string) => {
 };
 
 const KIND: Record<string, ToolKind> = { read: "read", edit: "edit", delete: "edit", move: "edit", search: "search", execute: "exec", think: "think", fetch: "fetch" };
+/**
+  A path an agent names as a file it changes, as given, when Liner Code reads it where the agent will: not a blank, a NUL, `~`,
+  a URL or a drive's prefix, or a backslash on a Mac, any of which the agent may take for another file than one joined to the
+  project would be. Undefined for those (T3 Code: provider-acp clientPolicy.ts, acpCheckablePath).
+*/
+function checkable(value: unknown) {
+  if (typeof value !== "string" || !value.trim() || value.includes("\0")) return undefined;
+  if (isAbsolute(value)) return value;
+  if (value.startsWith("~") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) return undefined;
+  if (sep === "/" && value.includes("\\")) return undefined;
+  return value;
+}
+/** An edit that names more files than this is taken as one that doesn't say which. */
+const CHANGED_MAX = 256;
+/**
+  Every file one update of a call says it changes: its locations, its diffs (and each of a diff's `changes`), and the path, filePath
+  and file_path of its input, as OpenCode, Hermes and agy each name one somewhere else. Null when a part names none Liner Code can
+  check (a location or a diff with no path, content of a kind it doesn't know): such an edit asks, whatever else it names
+  (T3 Code: provider-acp clientPolicy.ts, acpChangedPathsOfToolCall).
+*/
+export function changedPaths(call: { locations?: unknown; content?: unknown; rawInput?: unknown }): string[] | null {
+  const out = new Set<string>();
+  let whole = true;
+  const take = (value: unknown) => {
+    const path = checkable(value);
+    if (path === undefined) whole = false;
+    else out.add(path);
+  };
+  const { locations, content, rawInput } = call;
+  if (Array.isArray(locations)) for (const l of locations) take((l as Json | null)?.path);
+  else if (locations != null) whole = false;
+  if (Array.isArray(content))
+    for (const c of content as (Json | null)[]) {
+      if (c?.type === "content" || c?.type === "terminal") continue;
+      if (c?.type !== "diff") whole = false;
+      else if (c.changes == null) take(c.path);
+      else if (!Array.isArray(c.changes)) whole = false;
+      else {
+        if (c.path != null) take(c.path);
+        for (const x of c.changes as (Json | null)[]) {
+          if (x?.operation === "move") (take(x.oldPath), take(x.path));
+          else if (x?.operation === "add" || x?.operation === "delete" || x?.operation === "modify" || x?.operation === "copy") take(x.path);
+          // One it doesn't know may write where its fields don't show.
+          else whole = false;
+        }
+      }
+    }
+  else if (content != null) whole = false;
+  const input = rawInput && typeof rawInput === "object" && !Array.isArray(rawInput) ? (rawInput as Json) : undefined;
+  for (const key of ["path", "filePath", "file_path"]) if (input?.[key] != null) take(input[key]);
+  return whole && out.size <= CHANGED_MAX ? [...out] : null;
+}
+/** Both, as one call's files over its updates: they only grow, and once one didn't say, none does. */
+const morePaths = (had: string[] | null | undefined, now: string[] | null) => {
+  if (had === null || now === null) return null;
+  const all = [...new Set([...(had ?? []), ...now])];
+  return all.length > CHANGED_MAX ? null : all;
+};
+
+/**
+  An update_steps step's status as the Plan card has them. agy says pending, in_progress and done (T3 Code: AntigravityProtocol.ts),
+  and T3 Code passes any other on as it comes; a Plan entry here is only pending, in progress or completed, so another goes to
+  the nearest: one that says it's finished completed, one that says it's running in progress, anything else (failed, cancelled,
+  a word Liner Code doesn't know) pending, never ticked off as done.
+*/
+export const stepStatus = (status: unknown): PlanEntry["status"] => {
+  const s = typeof status === "string" ? status.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
+  if (/^(done|complete|completed|finished|skipped)$/.test(s)) return "completed";
+  if (/^(in_progress|running|active|started|working|doing)$/.test(s)) return "in_progress";
+  return "pending";
+};
+
 /** What OpenCode's own rules keep back from reading by itself: .env files, not their examples. In any case: Windows and a Mac's disk find .ENV all the same. */
 const SECRET = /\.env(?:\.(?!example$).*)?$/i;
 
@@ -952,6 +1026,14 @@ class AcpSession implements ProviderSession {
   private sink: TurnSink | null = null;
   private signal: AbortSignal | null = null;
   private calls = new Map<string, ToolCall>();
+  /**
+    What each call of this turn has named over all its updates, kept growing where its row takes each update's locations whole:
+    the places it named, and the files it said it changes (changedPaths, null once one part didn't say). An ask is judged by all
+    of it, so a later update can't take back a file outside the project an earlier one named.
+  */
+  private touched = new Map<string, { places: string[]; changes: string[] | null }>();
+  /** Antigravity's update_steps calls this turn: its checklist, shown as the Plan card, not as rows. */
+  private steps = new Set<string>();
   private canLoad = false;
   /** The session's cost as the agent last said it; unknown until it says, in a session loaded from before. */
   private spent: number | null = 0;
@@ -965,6 +1047,14 @@ class AcpSession implements ProviderSession {
   private modes: { read?: string; work?: string; via?: string; ids?: string[] } = {};
   /** The mode it's in, as far as it said, or as it last switched. */
   private current: string | undefined;
+  /** The level's mode it left by itself (current_mode_update), to go back to and say so as the next turn starts. */
+  private drifted: string | undefined;
+  /** Switches of mode asked for and not answered yet: what it says of its mode meanwhile may be about an earlier one. */
+  private switching = 0;
+  /** This turn has put the agent back in the level's mode once (1), and said it left it again (2): no more back and forth in one turn. */
+  private putBack = 0;
+  /** That switch back, while it's on its way: the next turn waits for it rather than sending another. */
+  private putting: Promise<void> | undefined;
   /** Its own mode for each access level, for an agent Liner Code knows (AcpSpec.modes): set at the start and at every change of level. */
   private levels: Partial<Record<Access, string>> | undefined;
   /** It has said this turn that Read only refused a step. */
@@ -1026,6 +1116,10 @@ class AcpSession implements ProviderSession {
   private activeModel: string | undefined;
   /** Whether the agent advertised a native /compact command via available_commands_update. */
   private compactCommand = false;
+  /** This process has listed its commands (available_commands_update): what it lacks there it lacks. */
+  private listedCommands = false;
+  /** What waits for the list to come (canCompact). */
+  private onListed = new Set<() => void>();
   /** A mode it didn't switch to: tried again before the next prompt. */
   private wanted: string | undefined;
   /** The last mode asked for: how an earlier switch ends no longer matters once this one's on its way. */
@@ -1117,28 +1211,83 @@ class AcpSession implements ProviderSession {
   }
 
   /** Puts the agent in its mode for `access`; false when it didn't take it. */
-  private async toLevel(access: Access) {
+  private async toLevel(access: Access, waitMs?: number) {
     for (const id of this.levelModes(access)) {
       // A later change of level has its own switch on the way.
       if (this.o.access !== access) return true;
       if (id === this.current) return true;
-      return this.setMode(id).then(() => true, () => false);
+      return this.setMode(id, waitMs).then(() => true, (e) => unanswered(e, false));
     }
     return true;
+  }
+
+  /** The mode the session's level needs it in, where one does: its own for the level (AcpSpec.modes), else its plan-like one at Read only. */
+  private neededMode() {
+    const own = this.levelModes(this.o.access)[0];
+    if (own || this.levels) return own;
+    return this.o.access === "read" ? this.modes.read : undefined;
+  }
+
+  /**
+    The agent said which mode it's in. One it went to by itself, away from the mode the level needs, isn't followed as T3 Code
+    follows it (provider-acp adapter.ts, after #40818): the level decides. Read only above all, which its plan-like mode holds
+    where Liner Code's answers can't (an agent you added). In a turn it's put back at once, or the rest of the turn would run
+    unheld; once a turn, so an agent that keeps leaving isn't chased back and forth, and the next turn puts it back after that.
+    Said with no turn open, the next turn puts it back (turn). An answer to a switch on its way may name the mode before it, so
+    nothing is read from one then.
+  */
+  private modeSaid(id: string) {
+    this.current = id;
+    const need = this.neededMode();
+    if (this.switching || !need) return;
+    if (id !== need) {
+      this.drifted = need;
+      this.wanted = need;
+      const sink = this.sink;
+      if (!sink || this.putBack > 1) return;
+      const bin = this.cmd[0];
+      if (this.putBack === 1) {
+        this.putBack = 2;
+        sink.notice(`${bin} left its “${need}” mode by itself again in this turn, so Liner Code puts it back as your next message starts.`);
+        return;
+      }
+      this.putBack = 1;
+      const at = this.o.access;
+      const putting: Promise<void> = this.setMode(need).then(
+        // The level changed while it went back: the new level's switch found it out of plan and sent nothing, so it's put where that level wants it now.
+        () => (this.o.access !== at ? this.toMode(this.o.access, at).catch(() => {}) : sink.notice(`${bin} left its “${need}” mode by itself, so Liner Code put it back at once, as ${LEVEL_WORDS[this.o.access]} needs.`)),
+        () => void (this.o.access === at && sink.notice(`${bin} left its “${need}” mode by itself and didn't go back to it, so Liner Code tries again as your next message starts.`)),
+      ).finally(() => {
+        if (this.putting === putting) this.putting = undefined;
+      });
+      this.putting = putting;
+      return;
+    }
+    // Back where the level wants it by itself: nothing to put back.
+    if (this.drifted === id) this.drifted = undefined;
+    if (this.wanted === id) this.wanted = undefined;
   }
 
 
   private send(m: Omit<Msg, "jsonrpc">) {
     this.child?.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
   }
-  private request(method: string, params: Json): Promise<Json> {
+  /** `waitMs`: how long an answer is waited for (the handshake's, HANDSHAKE_MS), after which it fails as Unanswered; none for the rest. */
+  private request(method: string, params: Json, waitMs?: number): Promise<Json> {
     const id = this.seq++;
     const child = this.child;
     // No process to ask (it ended while starting, or between turns): an answer would never come, and the
     // start or the turn waiting on it would hang for good (as codex-server.ts does).
     if (!child || !child.stdin.writable) return Promise.reject(new Error(this.said() || `${this.cmd[0]} isn't running.`));
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, child });
+      const timer = waitMs
+        ? setTimeout(() => {
+            if (!this.pending.delete(id)) return;
+            const secs = Math.max(1, Math.round(waitMs / 1000));
+            reject(new Unanswered(`${this.cmd[0]} didn't answer ${method} in ${secs === 1 ? "a second" : `${secs} seconds`}, so Liner Code stopped it. Your next message starts it again.`));
+          }, waitMs)
+        : undefined;
+      this.pending.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)), child });
       this.send({ id, method, params });
     });
   }
@@ -1265,7 +1414,12 @@ class AcpSession implements ProviderSession {
   }
 
   private handshake(child: ChildProcessWithoutNullStreams) {
+    // A new process lists its own commands again.
+    this.compactCommand = false;
+    this.listedCommands = false;
     return (async () => {
+      // Each step of the start has a time limit (HANDSHAKE_MS): an agent that is up and never answers would leave the turn on
+      // Starting until Stop, and every message after it waiting behind it (T3 Code: provider-acp AcpSessionRuntime.ts, startupRequestTimeout).
       const init = await this.request("initialize", {
         protocolVersion: 1,
         // Forms: an agent only asks what a client says it can show. OpenCode's question tool is dropped without it
@@ -1275,7 +1429,7 @@ class AcpSession implements ProviderSession {
         // as here (TERMINAL_KEYS). Without it codex-acp keeps a command's output to itself until it ends.
         clientCapabilities: { fs: { readTextFile: true, writeTextFile: !this.known.noWrites }, terminal: false, elicitation: { form: {} }, _meta: { terminal_output: true } },
         clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION },
-      });
+      }, HANDSHAKE_MS);
       const caps = init.agentCapabilities as Json | undefined;
       // A process that starts, resumes or loads hears its level, and its tools' names, again at its first turn: nothing it was
       // told before may stand.
@@ -1291,9 +1445,14 @@ class AcpSession implements ProviderSession {
       let s: Json | null = null;
       if (this.o.resume && (this.canResume || this.canLoad)) {
         const params = { sessionId: this.o.resume, cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() };
-        s = await this.request(this.canResume ? "session/resume" : "session/load", params).catch(() => null);
+        // One it refuses starts a new session below; one it never answers ends the start, as it would the new one's too.
+        const unless = (e: unknown) => {
+          if (e instanceof Unanswered) throw e;
+          return null;
+        };
+        s = await this.request(this.canResume ? "session/resume" : "session/load", params, HANDSHAKE_MS).catch(unless);
         // An agent that says it resumes and won't for this one may still load it.
-        if (!s && this.canResume && this.canLoad) s = await this.request("session/load", params).catch(() => null);
+        if (!s && this.canResume && this.canLoad) s = await this.request("session/load", params, HANDSHAKE_MS).catch(unless);
         if (s) {
           this.session = this.o.resume;
           this.spent = null;
@@ -1315,7 +1474,7 @@ class AcpSession implements ProviderSession {
         // A session it can't load (or an agent that loads none) starts knowing nothing: the runtime is told,
         // not left to think it resumed (T3 Code: ProviderTurnStartService.ts, its resume fallback).
         if (this.o.resume) this.lost = this.o.resume;
-        s = await this.request("session/new", { cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() });
+        s = await this.request("session/new", { cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() }, HANDSHAKE_MS);
         this.session = String(s.sessionId);
         // Started again after its process ended, it loads this session rather than the one it opened with.
         this.o.resume = this.session;
@@ -1336,14 +1495,14 @@ class AcpSession implements ProviderSession {
       // No turn to say it in yet: the turn says it once the agent is up.
       this.readThought(s, this.activeModel);
       if (pick) {
-        const r = await this.request(pick.method, pick.params).catch(() => void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.cmd[0]} didn't switch to ${this.o.model}; it runs on its own default.`));
+        const r = await this.request(pick.method, pick.params, HANDSHAKE_MS).catch((e) => unanswered(e) ?? void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.cmd[0]} didn't switch to ${this.o.model}; it runs on its own default.`));
         // The model's own thinking levels, which a switch of model can change.
         if (r) {
           this.activeModel = this.o.model && this.o.model !== "default" ? this.o.model : this.activeModel;
           this.readThought(r, this.activeModel);
         }
       }
-      await this.toEffort(this.o.effort);
+      await this.toEffort(this.o.effort, HANDSHAKE_MS);
       const held = this.heldNotice();
       if (held) this.notes.push(held);
       // Read only maps onto a plan-like mode where the agent offers one. The mode it works in otherwise is kept to
@@ -1355,11 +1514,11 @@ class AcpSession implements ProviderSession {
       this.current = typeof now === "string" ? now : undefined;
       // An agent Liner Code knows the modes of goes into the level's own, whatever its settings start it in.
       if (this.levelModes(this.o.access).length) {
-        if (!(await this.toLevel(this.o.access))) this.wanted = this.levelModes(this.o.access)[0];
+        if (!(await this.toLevel(this.o.access, HANDSHAKE_MS))) this.wanted = this.levelModes(this.o.access)[0];
       } else {
         const want = this.o.access === "read" ? read : read && now === read ? this.modes.work : undefined;
         this.wanted = want === now ? undefined : want;
-        if (this.wanted) await this.setMode(this.wanted).catch(() => {});
+        if (this.wanted) await this.setMode(this.wanted, HANDSHAKE_MS).catch((e) => unanswered(e));
       }
     })().catch((e) => {
       // Failed with the process up (an agent signed out, say): the next turn starts again, rather than
@@ -1370,18 +1529,23 @@ class AcpSession implements ProviderSession {
   }
 
   /** Switches the agent's own mode, its way; what fails stays wanted, for the next prompt to try. */
-  private async setMode(id: string) {
+  private async setMode(id: string, waitMs?: number) {
     const { via } = this.modes;
     this.lastMode = id;
+    this.switching++;
     try {
-      await this.request(via ? "session/set_config_option" : "session/set_mode", via ? { sessionId: this.session, configId: via, value: id } : { sessionId: this.session, modeId: id });
+      await this.request(via ? "session/set_config_option" : "session/set_mode", via ? { sessionId: this.session, configId: via, value: id } : { sessionId: this.session, modeId: id }, waitMs);
       this.current = id;
+      // Back in the mode it had left: nothing left to say of that (the turn that put it back has said it already).
+      if (this.drifted === id) this.drifted = undefined;
       // Any mode still wanted is one it has moved on from: a failed switch to read mode mustn't come back in Edits.
       if (this.lastMode === id) this.wanted = undefined;
     } catch (e) {
       // Wanted only once it's failed: one still on its way needn't be sent again, or waited for.
       if (this.lastMode === id) this.wanted = id;
       throw e;
+    } finally {
+      this.switching--;
     }
   }
 
@@ -1413,14 +1577,14 @@ class AcpSession implements ProviderSession {
   }
 
   /** Puts its thinking at the session's effort, where it has that level: Liner Code's effort picker is its thinking level. */
-  private async toEffort(effort: string | undefined) {
+  private async toEffort(effort: string | undefined, waitMs?: number) {
     const t = this.thought;
     if (!t || !effort || !this.session || t.now === effort) return;
     if (!t.values.includes(effort)) {
       this.notes.push(`${this.cmd[0]} has no “${effort}” thinking level for this model, so it thinks at its own (${t.now ?? "its default"}).`);
       return;
     }
-    const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: effort }).catch(() => null);
+    const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: effort }, waitMs).catch((e) => unanswered(e, null));
     if (r) {
       t.now = effort;
       this.readThought(r);
@@ -1456,10 +1620,19 @@ class AcpSession implements ProviderSession {
       const u = params.update as Json;
       // Its commands as a session it opened for you lists them: what the composer offers for a tool asked no session of its own.
       // Its options as they are now (OpenCode 2 sends them after a switch of model): the new model's own thinking levels.
-      if (u?.sessionUpdate === "config_option_update" && Array.isArray(u.configOptions)) this.readThought(u);
+      if (u?.sessionUpdate === "config_option_update" && Array.isArray(u.configOptions)) {
+        this.readThought(u);
+        // Its mode as an option (ACP's newer way): the one that sets its modes, as it is now.
+        const { via, now } = modesOf(u);
+        if (via && via === this.modes.via && typeof now === "string") this.modeSaid(now);
+      }
+      // The mode it's in now, which it may have changed by itself (leaving plan mode once its plan is done) (T3 Code: provider-acp runtimeModel.ts, ModeChanged).
+      if (u?.sessionUpdate === "current_mode_update" && typeof u.currentModeId === "string" && u.currentModeId.trim()) this.modeSaid(u.currentModeId.trim());
       if (u?.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands)) {
         const cmds = (u.availableCommands as { name: string; description?: string; input?: { hint?: string } }[]).map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint, source: "tool" as const }));
-        this.compactCommand = cmds.some((c) => c.name.replace(/^\//, "").toLowerCase() === "compact");
+        this.compactCommand = cmds.some(isCompact);
+        this.listedCommands = true;
+        for (const fn of [...this.onListed]) fn();
         heard(this.pid, this.o.cwd, cmds);
         for (const fn of COMMAND_LISTENERS) fn(this.pid as ProviderId, this.o.cwd, cmds);
       }
@@ -1528,8 +1701,12 @@ class AcpSession implements ProviderSession {
     if (method === "session/request_permission") {
       const known = this.calls.get(String((p.toolCall as ToolCall)?.toolCallId));
       const call = { ...known, ...(p.toolCall as ToolCall) };
-      // OpenCode's ask to read names no file: the call's own update did.
-      if (call.kind === "read" && !call.locations?.length) call.locations = known?.locations;
+      // What the call named in any update counts, beside what the ask names, where its row keeps only the last update's places:
+      // OpenCode's ask to read names no file (its own update did), and a later update can't take back a place an earlier one named.
+      const seen = this.touched.get(String(call.toolCallId));
+      const asked = p.toolCall as ToolCall | undefined;
+      const places = [...new Set([...(Array.isArray(asked?.locations) ? asked.locations.map((l) => l?.path) : []), ...(seen?.places ?? [])].filter((x): x is string => typeof x === "string"))];
+      call.locations = places.map((path) => ({ path }));
       const options = (p.options as { optionId: string; kind: string }[]) ?? [];
       const pick = (allow: boolean) => (options.find((o) => o.kind === (allow ? "allow_once" : "reject_once")) ?? options.find((o) => o.kind.startsWith(allow ? "allow" : "reject")))?.optionId;
       // A command meant to run on after its turn (a daemon) is refused at every level, Full too: nobody would see it run. agy 1.5.6
@@ -1556,12 +1733,17 @@ class AcpSession implements ProviderSession {
       // OpenCode 2 names a command's working folder as its place: in the project that says nothing (it isn't a file the command
       // names), outside it, it's where the command runs, and stays.
       const ran = step === "exec" && this.opencode ? resolve(this.o.cwd, String(raw.workdir ?? raw.cwd ?? ".")) : undefined;
-      const files = (call.locations ?? []).filter((l) => !(ran && resolve(this.o.cwd, l.path) === ran && this.inProject(l.path)));
+      // An edit's files are every one it names, its places, its diffs and its input's path, in this ask and in every update of
+      // its call (T3 Code #43046: places in the project and a diff outside it went by themselves). One that names a file in a
+      // way Liner Code can't check (changedPaths) isn't scoped, whatever else it names; its places still say where it reaches.
+      const editing = kind === "edit" || step === "edit";
+      const changes = editing ? morePaths(seen?.changes, changedPaths({ locations: asked?.locations, content: asked?.content, rawInput: asked?.rawInput })) : undefined;
+      const files = (changes ?? places).map((path) => ({ path })).filter((l) => !(ran && resolve(this.o.cwd, l.path) === ran && this.inProject(l.path)));
       const handed = (path: string) => step !== "edit" && (step !== "exec" || reader) && (this.o.dirs ?? []).some((d) => inFolder(d, resolve(this.o.cwd, path)));
       const stray = files.find((l) => !this.inProject(l.path) && !handed(l.path));
       // An edit into git's own folder (or onto a HEAD) isn't scoped, in the project as it is: it asks below Full (gitInside).
-      const gitDir = (kind === "edit" || step === "edit") && files.some((l) => gitInside(this.o.cwd, l.path));
-      const scoped = files.length > 0 && !stray && !gitDir;
+      const gitDir = editing && files.some((l) => gitInside(this.o.cwd, l.path));
+      const scoped = files.length > 0 && !stray && !gitDir && changes !== null;
       // A command that only reads names its own files, and OpenCode asks to go outside for few of them: not for a
       // relative path, nor a link. An ask you've allowed for this step has said so already.
       const words = reader ? commandWords(command) : [];
@@ -1712,6 +1894,15 @@ class AcpSession implements ProviderSession {
   */
   private idleUpdate(u: Json) {
     const had = this.own;
+    // Its context as it stands, said after its prompt has answered (Kimi Code sends it just after each answer, T3 Code #40220): the
+    // session's, not a turn's, so it goes out of turn (OpenOptions.onUsage), and touches no turn's state (T3 Code #40629: a late
+    // one marked a stopped thread working). Its cost stays for the next turn's to count from (showUpdate), so none is lost. One
+    // kept for a turn the agent began by itself is shown with it instead.
+    if (u.sessionUpdate === "usage_update" && (!had || had.state === "dropping")) {
+      const contextTokens = Number(u.used) || undefined;
+      const contextWindow = Number(u.size) || undefined;
+      if (contextTokens !== undefined || contextWindow !== undefined) this.o.onUsage?.({ contextTokens, contextWindow });
+    }
     if (had) {
       if (had.state === "pending") had.buf.push(u);
       return this.ownHeard(u);
@@ -1749,6 +1940,9 @@ class AcpSession implements ProviderSession {
       this.readRefused = false;
       this.kept.clear();
       this.calls.clear();
+      this.touched.clear();
+      this.steps.clear();
+      this.putBack = 0;
       this.shown.clear();
       this.terms.clear();
       this.delegations.clear();
@@ -1846,7 +2040,22 @@ class AcpSession implements ProviderSession {
     }
     else if (kind === "agent_thought_chunk") sink.reasoning(blockText(u.content), u.messageId ? String(u.messageId) : undefined);
     else if (kind === "tool_call" || kind === "tool_call_update") {
-      const prev = this.calls.get(String(u.toolCallId));
+      const id = String(u.toolCallId);
+      // Antigravity's checklist (its update_steps tool, which it never sends as an ACP plan) fills the Plan card, each call with
+      // its steps as they stand, and draws no row: its other updates name it by id only (T3 Code: AntigravityProtocol.ts,
+      // makeAntigravityUpdateStepsPlans). Kept out of the calls too, which a turn's end reads for work still open.
+      // Known by an update as well as by its start, as T3 Code knows it; one already kept as a call is a call no more.
+      if (this.pid === "antigravity" && (u.kind === undefined || u.kind === null || u.kind === "other") && (u.name === "update_steps" || u.title === "Run update_steps" || u.title === "update_steps")) (this.steps.add(id), this.calls.delete(id));
+      if (this.steps.has(id)) {
+        const steps = (u.rawInput as Json | undefined)?.steps;
+        if (Array.isArray(steps)) sink.plan(steps.flatMap((s: Json | null) => (s && typeof s.title === "string" ? [{ title: s.title, status: stepStatus(s.status) }] : [])));
+        return;
+      }
+      // What it names, kept growing over its updates for its asks (touched).
+      const had = this.touched.get(id);
+      const named = Array.isArray(u.locations) ? (u.locations as (Json | null)[]).map((l) => l?.path).filter((x): x is string => typeof x === "string") : [];
+      this.touched.set(id, { places: [...new Set([...(had?.places ?? []), ...named])], changes: morePaths(had?.changes, changedPaths(u)) });
+      const prev = this.calls.get(id);
       const meta = u._meta as Json | undefined;
       const term = meta && TERMINAL_KEYS.some((k) => k in meta);
       // A command's end for a call of an earlier turn (claude-agent-acp ends a background command's terminal when it finishes):
@@ -2105,6 +2314,9 @@ class AcpSession implements ProviderSession {
     this.spoken = "";
     // A call is only asked about in its turn.
     this.calls.clear();
+    this.touched.clear();
+    this.steps.clear();
+    this.putBack = 0;
     this.shown.clear();
     this.terms.clear();
     this.delegations.clear();
@@ -2153,13 +2365,32 @@ class AcpSession implements ProviderSession {
     try {
       // A mode it didn't switch to goes again, and the agent's own mode is said to be off if it still won't
       // (T3 Code: AcpAdapterV2.test.ts, "reapplies a selection after a switch away from it failed partway").
-      if (this.wanted) {
-        const mode = this.wanted;
-        const own = this.levelModes(this.o.access).length ? this.levels?.[this.o.access] : undefined;
-        const missed = await Promise.race([own ? this.toLevel(this.o.access).then((ok) => !ok) : this.setMode(mode).then(() => false, () => true), stopped]);
+      // A switch back from the turn before, still on its way (modeSaid), is waited for rather than another sent. Each switch here is
+      // waited for SWITCH_MS at most, as update's are: an agent that never answers one held your message on Starting until Stop.
+      // Not answered in time, the turn goes on, the mode still wanted, and says so.
+      const bounded = <T,>(p: Promise<T>) => {
+        let timer: NodeJS.Timeout | undefined;
+        return Promise.race([p, new Promise<"late">((r) => (timer = setTimeout(() => r("late"), SWITCH_MS)))]).finally(() => clearTimeout(timer));
+      };
+      let slow = false;
+      if (this.putting) {
+        const putting = this.putting;
+        slow = (await Promise.race([bounded(putting), stopped])) === "late";
         if (signal.aborted) return;
+        if (slow && this.putting === putting) this.putting = undefined;
+      }
+      if (this.wanted && !slow) {
+        const mode = this.wanted;
+        // The level's mode it left by itself, being put back now (modeSaid), while it is still the one the level needs.
+        const back = this.drifted === mode && mode === this.neededMode() ? mode : undefined;
+        const own = this.levelModes(this.o.access).length ? this.levels?.[this.o.access] : undefined;
+        const result = await Promise.race([bounded(own ? this.toLevel(this.o.access).then((ok) => !ok) : this.setMode(mode).then(() => false, () => true)), stopped]);
+        if (signal.aborted) return;
+        slow = result === "late";
+        const missed = result === true;
         for (const note of this.notes.splice(0)) sink.notice(note, undefined, { once: true });
         sink.effortNow?.(this.effortGap());
+        if (back && result === false) sink.notice(`${this.cmd[0]} left its “${back}” mode by itself, so Liner Code put it back, as ${LEVEL_WORDS[this.o.access]} needs.`);
         if (missed)
           sink.notice(
             own && this.o.access !== "read"
@@ -2169,6 +2400,7 @@ class AcpSession implements ProviderSession {
                 : `${this.cmd[0]} didn't leave its read-only mode, so it may only plan.`,
           );
       }
+      if (slow) sink.notice(`${this.cmd[0]} didn't answer a switch of its mode in time, so this turn goes on without it${this.o.access === "read" ? ": what it wants to change still comes to you" : ""}. Liner Code asks again next turn.`);
       // The model is told which of the person's connections it doesn't have, and why, when that changes; with Antigravity's
       // system prompt it heard that, and its level, as the session opened, and hears of a change of either here.
       // A /compact goes alone: with its soul in front (the first message of a process, a resumed session's too) the agent took it
@@ -2385,8 +2617,52 @@ class AcpSession implements ProviderSession {
 
   // OpenCode has /compact before it lists its commands (available_commands_update comes after the session opens): without
   // this, a /compact as the first message of a process was taken for a tool without one, and Liner Code compacted instead.
-  canCompact() {
-    return this.compactCommand || this.opencode;
+  // An agent lists its commands only once its session is open (available_commands_update), so a process started again (after the
+  // idle close, an app restart, a reopen for a new model) knows none at first, and /compact was taken for one without its own
+  // (T3 Code #39891). What its earlier sessions in this folder listed answers at once; with nothing heard, it starts and waits for
+  // the list (COMMANDS_WAIT_MS once its session is open), as T3 Code waits after a session/load.
+  canCompact(signal?: AbortSignal): boolean | Promise<boolean> {
+    if (this.compactCommand || this.opencode) return true;
+    if (this.listedCommands && this.child) return false;
+    if (heardCommands(this.pid, this.o.cwd)?.some(isCompact)) return true;
+    return this.commandsListed(signal);
+  }
+  /**
+    Starts the agent and waits for its command list, or for Stop: the turn's Stop reaches this wait too, a start that hangs
+    included. Stopped, it says yes: the turn it was asked for won't run, so nothing is compacted either way, where a no would
+    have Liner Code drop the session and compact it itself.
+  */
+  private async commandsListed(signal?: AbortSignal) {
+    if (signal?.aborted) return true;
+    let onStop = () => {};
+    const stopped = new Promise<"stopped">((r) => signal?.addEventListener("abort", (onStop = () => r("stopped")), { once: true }));
+    try {
+      try {
+        if (!this.child && !this.gating) this.boot();
+        // The start's own steps have their limits (HANDSHAKE_MS); this waits for no more than they do, or Stop.
+        if ((await Promise.race([this.booting, stopped])) === "stopped") return true;
+      } catch {
+        return false;
+      }
+      if (!this.listedCommands) {
+        let finish = () => {};
+        const listed = new Promise<void>((done) => {
+          const timer = setTimeout(() => finish(), COMMANDS_WAIT_MS);
+          finish = () => {
+            clearTimeout(timer);
+            this.onListed.delete(finish);
+            done();
+          };
+          this.onListed.add(finish);
+        });
+        const said = await Promise.race([listed, stopped]);
+        finish();
+        if (said === "stopped") return true;
+      }
+      return this.compactCommand;
+    } finally {
+      signal?.removeEventListener("abort", onStop);
+    }
   }
 
   async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
@@ -2395,6 +2671,7 @@ class AcpSession implements ProviderSession {
     const effort = o.effort !== this.o.effort && !reopen;
     const was = this.o.access;
     Object.assign(this.o, o);
+    if (o.access !== was) this.levelMoved();
     // Waited on for an agent whose modes Liner Code knows: agy takes a prompt sent before a switch has landed at the level, or
     // thinking, it had (seen for both). Not for another: one slow to answer mustn't hold the turn (audit-review.test.ts).
     // Bounded (SWITCH_MS): an agy that never answers a switch held the next turn before it began, outside its Stop and quiet
@@ -2405,6 +2682,15 @@ class AcpSession implements ProviderSession {
     }
     if (effort && this.child && this.session && !(await landed(this.toEffort(o.effort)))) return false;
     return !reopen;
+  }
+
+  /**
+    The level changed: a mode it left by itself was the old level's to put back, not this one's (modeSaid). What the new level
+    wants is switched to by toMode, and wanted again if that fails.
+  */
+  private levelMoved() {
+    if (this.drifted && this.wanted === this.drifted) this.wanted = undefined;
+    this.drifted = undefined;
   }
 
   /** Puts the agent's own mode where the level wants it: its own for an agent Liner Code knows, else in or out of its read-only one. */
@@ -2431,6 +2717,7 @@ class AcpSession implements ProviderSession {
     const will = this.handed({ access }).length;
     const was = this.o.access;
     this.o.access = access;
+    this.levelMoved();
     if (this.child && this.session) {
       const switching = this.toMode(access, was);
       // Not landed in time (SWITCH_MS): the turn can't be held to the level, so the runtime stops it, and the next opens at it.
@@ -2549,6 +2836,22 @@ export const heardCommands = (id: string, cwd: string) => HEARD_IN.get(`${id}\0$
 class Unknown extends Error {}
 /** A turn stopped before its prompt went: nothing to wait for. */
 class Stopped extends Error {}
+/** A request of the start the agent didn't answer in its time (HANDSHAKE_MS). */
+class Unanswered extends Error {}
+/** A failed request's `or`, unless it went unanswered: that ends the start, as an agent that won't answer one won't answer the next. */
+function unanswered<T = undefined>(e: unknown, or?: T): T {
+  if (e instanceof Unanswered) throw e;
+  return or as T;
+}
+
+/** How long each request of an ACP agent's start (initialize, session/new, load, resume) is waited for (T3 Code: 90 s). Not a prompt's. */
+export let HANDSHAKE_MS = 90_000;
+/** For tests: a shorter wait. */
+export const setHandshakeMs = (ms: number) => void (HANDSHAKE_MS = ms);
+/** How long /compact waits, once a new process's session is open, for the commands it lists (canCompact; T3 Code waits 2 s). */
+export let COMMANDS_WAIT_MS = 2000;
+/** For tests: a shorter wait. */
+export const setCommandsWaitMs = (ms: number) => void (COMMANDS_WAIT_MS = ms);
 
 /** How long Stop waits for an ACP agent to finish cancelling before its process is stopped. */
 export let CANCEL_MS = 15_000;
@@ -2923,7 +3226,9 @@ export const ANTIGRAVITY: AcpSpec = {
   install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
   login: "agy acp --login",
   modes: { read: "plan", ask: "default", edits: "default", auto: "default", review: "default", full: "default" },
-  min: "1.5.0",
+  // Its ACP came in 1.5.0, which serves only editors Google allowlisted (Zed), not a client that says it's Liner Code, as this one
+  // does (T3 Code #43087: AntigravityAcpSupport.ts refuses 1.5.0 for it, and won't pose as another editor).
+  min: "1.5.1",
   listed: agyModels,
   unasked: true,
   systemPrompt: true,

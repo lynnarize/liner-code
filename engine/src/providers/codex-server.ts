@@ -20,8 +20,9 @@ import { commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { gitInside, inFolder } from "./acp.ts";
 import { dataUrl } from "./attachments.ts";
-import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type WakeTurn } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
+import { moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
 type Msg = { id?: number | string; method?: string; params?: Json; result?: Json; error?: { code?: number; message: string } };
@@ -92,6 +93,9 @@ const LISTED_AFTER_MS = [0, 300, 1000];
 
 /** A request Liner Code has no answer for: JSON-RPC's "method not found". */
 class Unknown extends Error {}
+
+/** A message sent with turn/start, the turn Codex said took it (once it said), and a way to hear when it's known whether Codex recorded it. */
+type Sent = { text: string; turnId: string | null; known: Promise<void>; know: () => void };
 
 /** What you sent, as Codex takes it: the text, and your images as data URLs (T3 Code: CodexAdapterV2.ts, resolveCodexAttachment). */
 function input(text: string, files: string[] = []) {
@@ -341,6 +345,10 @@ export class CodexServerSession implements ProviderSession {
     end never comes isn't kept for the session's life.
   */
   private stale = new Set<string>();
+  /** Turns of this connection Codex has said started (turn/started), the newest 50: one not among them can't be interrupted yet (interrupt). */
+  private begun = new Set<string>();
+  /** Interrupts waiting for their turn to start, by turn. */
+  private queued = new Map<string, () => void>();
   private staleAdd(turnId: string) {
     this.stale.add(turnId);
     if (this.stale.size > 100) this.stale.delete(this.stale.values().next().value!);
@@ -375,6 +383,13 @@ export class CodexServerSession implements ProviderSession {
   private halted = new Set<string>();
   /** What's waiting to wake the parent, if anything is; a subagent finishing meanwhile joins it. */
   private waking: { pending: boolean; details: string[] } | null = null;
+  /**
+    The message the last turn sent, until Codex records it (a userMessage item) or its turn ends: Codex can answer turn/start
+    before it records the message, so a Stop that comes first can leave it never having it (T3 Code: CodexAdapterV2.ts, promptPending).
+  */
+  private sent: Sent | null = null;
+  /** What you sent that Codex never recorded, put in front of your next message (unsent.ts). */
+  private unsent: string | undefined;
   private o: OpenOptions;
 
   constructor(o: OpenOptions) {
@@ -453,7 +468,7 @@ export class CodexServerSession implements ProviderSession {
     await this.server.ready();
   }
 
-  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = [], said: TurnText = {}) {
     this.sink = sink;
     this.signal = signal;
     this.streamed.clear();
@@ -469,7 +484,7 @@ export class CodexServerSession implements ProviderSession {
       const asked = Boolean(this.thread && this.turnId);
       if (this.thread && this.turnId) {
         this.staleAdd(this.turnId);
-        void this.server.request("turn/interrupt", { threadId: this.thread, turnId: this.turnId }).then(() => end?.(), () => end?.());
+        void this.interrupt(this.thread, this.turnId).then(() => end?.(), () => end?.());
       }
       // Stop reaches everything this turn set going: the subagents' turns and the commands running, its own
       // and theirs, which turn/interrupt leaves (T3 Code: CodexAdapterV2.ts interrupts the whole lineage and terminates tracked terminals).
@@ -479,11 +494,24 @@ export class CodexServerSession implements ProviderSession {
     };
     // Stop ends the turn while Codex is still starting or hasn't answered its start, which may never come (as acp.ts does).
     const aborted = new Promise<null>((r) => (signal.aborted ? r(null) : signal.addEventListener("abort", () => r(null), { once: true })));
+    // Your own words, as the runtime says them (not what Liner Code wrote around them, a wake-up's or a /compact): only they
+    // are kept when Codex never got them.
+    const own = said.own !== undefined && said.own.trim() !== "/compact" && text.trim() !== "/compact" ? said.own : undefined;
+    let sent: Sent | null = null;
     try {
+      // The last turn was stopped before it was known whether Codex recorded its message: the end of that turn says, which
+      // may come just after its Stop. One still unknown is taken as got, as a slow start (its MCP servers starting) may yet take it.
+      if (this.sent) await within(this.sent.known, 1500, aborted);
+      if (this.sent) this.settle(this.sent, false);
+      // A turn that carries the conversation so far has the message Codex never got in it already.
+      if (said.retold) this.unsent = undefined;
       // One opening at a time: a turn sent after a Stop mid-open stands on it rather than starting a second thread.
       await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
-      // Stopped while Codex was starting: nothing was asked of it yet.
-      if (signal.aborted) return;
+      // Stopped while Codex was starting: nothing was asked of it yet, so your message goes with the next one.
+      if (signal.aborted) {
+        if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+        return;
+      }
       if (!this.thread) throw new Error("Codex didn't start a thread.");
       sink.session(this.thread);
       // A thread Codex can't resume isn't swapped for a new one in silence: the runtime sends the new one the
@@ -491,6 +519,8 @@ export class CodexServerSession implements ProviderSession {
       if (this.lost) {
         const lost = this.lost;
         this.lost = undefined;
+        // The conversation so far has the message Codex never got, so it isn't carried as well.
+        this.unsent = undefined;
         throw new ResumeFailed(`Codex couldn't resume its thread ${lost}.`);
       }
       const p = POLICY[this.o.access];
@@ -509,9 +539,17 @@ export class CodexServerSession implements ProviderSession {
         } else {
           const model = codexModel(this.o.model);
           this.early = new Map();
+          // A message of yours Codex never got goes in front of this one, and is kept again if this one doesn't reach it either.
+          const carried = own !== undefined ? this.unsent : undefined;
+          if (own !== undefined) {
+            this.unsent = undefined;
+            let know = () => {};
+            const known = new Promise<void>((r) => (know = r));
+            sent = this.sent = { text: moreUnsent(carried, own), turnId: null, known, know };
+          }
           const start = this.server.request("turn/start", {
             threadId: this.thread,
-            input: input(text, files),
+            input: input(withUnsent(carried, text), files),
             // The catalog can default summaries to none; ask for them on every turn of a model that reasons (T3 Code: CodexAdapterV2.ts).
             ...(!model || !reasoning.size || reasoning.has(model) ? { summary: "detailed" } : {}),
             cwd: this.o.cwd,
@@ -525,14 +563,21 @@ export class CodexServerSession implements ProviderSession {
           if (!r) {
             this.stopping = true;
             const threadId = this.thread;
+            const mine = sent;
             void start.then((x) => {
               const turnId = String((x.turn as Json | undefined)?.id ?? "");
+              // Whether it recorded your message is for that turn's items and end to say (heard).
+              if (mine && this.sent === mine) mine.turnId = turnId;
               this.staleAdd(turnId);
-              return this.server.request("turn/interrupt", { threadId, turnId });
-            }).catch(() => {});
+              return this.interrupt(threadId!, turnId);
+            }, () => void (mine && this.settle(mine, true))).catch(() => {});
             return;
           }
           this.turnId = String((r.turn as Json | undefined)?.id ?? "");
+          // Codex may fold this message into a turn of yours still running, answering with that turn's id: a stopped one's
+          // events are this turn's now, not a stopped turn's to drop.
+          this.stale.delete(this.turnId);
+          if (sent && this.sent === sent) sent.turnId = this.turnId;
           const ended = this.early.get(this.turnId);
           this.early = null;
           if (ended) this.onNotify("turn/completed", ended);
@@ -547,6 +592,8 @@ export class CodexServerSession implements ProviderSession {
       await finished;
     } finally {
       signal.removeEventListener("abort", stop);
+      // A turn that ended without a Stop had your message, or failed where you saw it: only a stopped one is left to its end to say.
+      if (sent && !signal.aborted) this.settle(sent, false);
       // Agents still at work go on past this turn, which didn't wait for them: in the background, on their rows, until they end.
       for (const [kid, a] of this.agents)
         if (a.sink === sink && a.status === "running") {
@@ -666,6 +713,29 @@ export class CodexServerSession implements ProviderSession {
     return gone;
   }
 
+  /**
+    Interrupts a turn, once Codex has started it. Codex answers turn/start before the turn starts (turn/started), and an
+    interrupt between the two is refused ("no active turn to interrupt") while the turn then runs to its end, and the next
+    message is folded into it (codex-cli 0.172.0, seen with a Stop a few ms after sending). So a refused one is asked again
+    as the turn starts, for up to ten seconds (T3 Code: CodexAdapterV2.ts waits for turn/started before it interrupts a queued turn).
+  */
+  private interrupt(threadId: string, turnId: string): Promise<unknown> {
+    const ask = () => this.server.request("turn/interrupt", { threadId, turnId });
+    return ask().catch((e: Error) => {
+      if (!/no active turn/i.test(e.message)) throw e;
+      if (this.begun.has(turnId)) return ask();
+      return new Promise((ok, no) => {
+        const timer = setTimeout(() => (this.queued.delete(turnId), no(e)), 10_000);
+        timer.unref?.();
+        this.queued.set(turnId, () => {
+          clearTimeout(timer);
+          this.queued.delete(turnId);
+          ask().then(ok, no);
+        });
+      });
+    });
+  }
+
   /** Stops a command Codex runs, as turn/interrupt doesn't (an older Codex doesn't know this, and the interrupt is all it gets). */
   private async endCommand(item: string) {
     const c = this.running.get(item);
@@ -712,6 +782,9 @@ export class CodexServerSession implements ProviderSession {
     }
     if (method === "turn/started") {
       const turnId = String((p.turn as Json | undefined)?.id ?? "");
+      this.begun.add(turnId);
+      if (this.begun.size > 50) this.begun.delete(this.begun.values().next().value!);
+      this.queued.get(turnId)?.();
       if (own) {
         // The /compact under way: Stop can reach it now, and its end says it's over.
         if (this.compacting) this.turnId ||= turnId;
@@ -769,7 +842,37 @@ export class CodexServerSession implements ProviderSession {
     offer(wake);
   }
 
+  /**
+    Whether Codex recorded the message the last turn sent: its userMessage item says it did, and its turn ending interrupted
+    without one says it never will (T3 Code: CodexAdapterV2.ts, promptDropped). Heard before a stopped turn's events are
+    dropped (stale), since a Stop is when it matters.
+  */
+  private heard(method: string, p: Json) {
+    const sent = this.sent;
+    if (!sent || (typeof p.threadId === "string" && this.thread && p.threadId !== this.thread)) return;
+    const item = p.item as Json | undefined;
+    if ((method === "item/started" || method === "item/completed") && item?.type === "userMessage") {
+      const turnId = typeof p.turnId === "string" ? p.turnId : null;
+      // Before Codex said which turn took it, a stopped turn's late item isn't this message's.
+      if (sent.turnId === null ? !turnId || !this.stale.has(turnId) : !turnId || turnId === sent.turnId) this.settle(sent, false);
+    } else if (method === "turn/completed") {
+      const turn = p.turn as { id?: string; status?: string; items?: Json[] } | undefined;
+      const id = turn?.id ?? null;
+      if (sent.turnId === null ? !id || this.stale.has(id) : id !== sent.turnId) return;
+      this.settle(sent, turn?.status === "interrupted" && !(turn.items ?? []).some((i) => i?.type === "userMessage"));
+    }
+  }
+
+  /** It's known whether Codex got a message: one it never got goes in front of your next message. */
+  private settle(sent: Sent, dropped: boolean) {
+    if (this.sent !== sent) return;
+    this.sent = null;
+    if (dropped) this.unsent = moreUnsent(this.unsent, sent.text);
+    sent.know();
+  }
+
   private onNotify(method: string, p: Json) {
+    this.heard(method, p);
     this.track(method, p);
     // A turn you stopped: its late items and deltas aren't the next turn's, and its end is forgotten even between turns
     // (T3 Code: CodexAdapterV2.ts, interruptingNativeTurns). Its tokens still count.

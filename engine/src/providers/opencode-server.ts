@@ -24,9 +24,10 @@ import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
 import { commandRisk, isDestructive, readsOnly, ruleFor } from "../risk.ts";
-import { CANCEL_MS, commandWords, fromFolder, gitInside, inFolder, jsonc, leaves, linerCall, opencodeOwn, plainOutput, RENAMED, secretFile } from "./acp.ts";
+import { CANCEL_MS, commandWords, fromFolder, gitInside, heardCommands, inFolder, jsonc, leaves, linerCall, opencodeOwn, plainOutput, RENAMED, secretFile } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
-import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
+import { moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
 type PermRule = { action: string; resource: string; effect: "allow" | "deny" | "ask" };
@@ -92,6 +93,11 @@ const ACTION_KIND: Record<string, ToolKind> = {
 };
 
 const COMPACT = /^\/compact\s*$/;
+/** "/name args" as a command and its arguments (T3 Code: provider-opencode v2/adapter.ts, commandOf). */
+export function commandOf(text: string): { name: string; text: string } | undefined {
+  const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  return m ? { name: m[1], text: m[2] ?? "" } : undefined;
+}
 /** A count of tokens as the timeline says it: 23k. */
 const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 /** What one step of OpenCode's put in the model's context, from its `tokens` (input leaves out the cache it read and wrote). */
@@ -337,6 +343,8 @@ export class OpenCodeDaemon {
   private dropping = new Map<string, Promise<unknown>>();
   /** The folders whose model list the server has said is loaded (`model.updated`), as it names them. */
   private modelsSaid = new Set<string>();
+  /** The last command list this server gave for each folder that wasn't empty (OpenCodeServerSession.commandNames). */
+  readonly commandsIn = new Map<string, Set<string>>();
   /** Who waits to hear that of a folder (models). */
   private modelsWaits = new Map<string, Set<() => void>>();
   /** Whether it's OpenCode's own server (not an API endpoint's), so a change to its models is a change to the tool's list. */
@@ -763,6 +771,8 @@ export class OpenCodeDaemon {
     }
     const sid = typeof data.sessionID === "string" ? data.sessionID : typeof (data.form as Json | undefined)?.sessionID === "string" ? String((data.form as Json).sessionID) : undefined;
     if (!sid) return;
+    // Whether a turn's message reached the agent is its session's to hear even after a Stop, when it matters most (sent).
+    if ((type === "session.inbox.delivered" || type === "session.inbox.cancelled") && typeof data.inboxID === "string") this.sessions.get(sid)?.inboxSaid(data.inboxID, type === "session.inbox.delivered");
     if (this.isStopping(sid)) {
       this.suppressStopped(sid, type, data);
       return;
@@ -1017,6 +1027,18 @@ export class OpenCodeServerSession implements ProviderSession {
   private windows: Promise<Map<string, number>> | null = null;
   /** The notice a compaction under way updates when it ends. */
   private compactKey: string | null = null;
+  /** Whether the root session started anything this turn (an execution, an inbox item): a command that starts nothing sends no event that ends its turn. */
+  private begun = false;
+  /**
+    The message the last turn sent, until OpenCode delivers it to the agent (`session.inbox.delivered`) or drops it
+    (`session.inbox.cancelled`, as a Stop takes what's queued): a Stop that comes first can leave the agent never having it
+    (T3 Code: provider-opencode v2/adapter.ts, promptDropped). Its inbox id once the prompt's reply says it.
+  */
+  private sent: { text: string; id?: string; known: Promise<void>; know: () => void } | null = null;
+  /** What became of inbox items heard of before their prompt's reply named them, by id (the newest 50). */
+  private fates = new Map<string, boolean>();
+  /** What you sent that OpenCode never delivered, put in front of your next message (unsent.ts). */
+  private unsent: string | undefined;
   /** Settle window in ms after subagents finish (shortened in tests). */
   settleMs = 1500;
   /** Interval in ms between active-turn reconciliation checks (shortened in tests). */
@@ -1182,18 +1204,44 @@ export class OpenCodeServerSession implements ProviderSession {
     return d;
   }
 
-  async turn(text: string, sink: TurnSink, signal: AbortSignal, attached?: string[]): Promise<void> {
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, attached?: string[], said: TurnText = {}): Promise<void> {
     if (this.closed) throw new Error("This OpenCode session was closed.");
-    const d = await this.ensureReady(sink);
-    if (!d) return this.fallback!.turn(text, sink, signal, attached);
+    // A resume that starts over sends the conversation so far, which has the message OpenCode never got: it isn't carried as well.
+    const d = await this.ensureReady(sink).catch((e: unknown) => {
+      if (e instanceof ResumeFailed) this.unsent = undefined;
+      throw e;
+    });
+    if (!d) return this.fallback!.turn(text, sink, signal, attached, said);
     const sid = this.sessionID!;
-    // Stopped before it began: nothing of a turn is set up, since the cleanup below runs only for a turn that starts.
-    if (signal.aborted) return;
+    const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
+    // "/name args" naming one of the folder's commands runs it (POST /api/session/:id/command) rather than going to the model
+    // as words, as OpenCode's own app does (T3 Code: provider-opencode v2/adapter.ts). Only a bare one, as T3 Code has it: one
+    // with files goes as a message. A "/word" OpenCode doesn't know goes as a message too.
+    const asked = !attached?.length && !COMPACT.test(text) ? commandOf(text) : undefined;
+    const command = asked && !signal.aborted && (await this.commandNames(d, asked.name, stopped)).has(asked.name) ? asked : undefined;
+    // Words for the model, not a /compact or a command.
+    const plain = !command && !COMPACT.test(text);
+    // Your own words in them, as the runtime says them (not what Liner Code wrote around them): only they are kept when
+    // OpenCode never got them.
+    const own = plain && said.own !== undefined && !COMPACT.test(said.own) ? said.own : undefined;
+    // The last turn was stopped before it was known whether OpenCode delivered its message: its inbox says, which may come
+    // just after the Stop. One still unknown is taken as delivered, as it may yet be.
+    if (this.sent) await within(this.sent.known, 1500, stopped);
+    if (this.sent) this.settle(this.sent, false);
+    // A turn that carries the conversation so far has the message OpenCode never got in it already.
+    if (said.retold) this.unsent = undefined;
+    // Stopped before it began: nothing of a turn is set up, since the cleanup below runs only for a turn that starts. Nothing
+    // was sent either, so your message goes with the next one.
+    if (signal.aborted) {
+      if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+      return;
+    }
     d.clearStopping(sid);
     this.sink = sink;
     this.signal = signal;
     this.readRefused = false;
     this.parentBusy = true;
+    this.begun = false;
     this.rootIdleMisses = 0;
     this.lastEventAt = Date.now();
     clearTimeout(this.settleTimer);
@@ -1229,33 +1277,61 @@ export class OpenCodeServerSession implements ProviderSession {
       this.reconcileTimer.unref?.();
     }
 
+    // A message of yours OpenCode never got goes in front of this one, and is kept again if this one doesn't reach it either.
+    const carried = own !== undefined ? this.unsent : undefined;
+    const words = withUnsent(carried, text);
+    // The swarm's tool names go with words for the model, never as a command's arguments: a command leaves them for the next message.
     const promptText =
-      this.o.swarm && this.serverName && !this.toldServer && !COMPACT.test(text)
-        ? `(Liner Swarm MCP tools on this session are ${this.serverName}_swarm_manage, ${this.serverName}_swarm_post, and ${this.serverName}_swarm_read — call them by these exact names.)\n\n${text}`
-        : text;
-    if (this.o.swarm && this.serverName && !COMPACT.test(text)) this.toldServer = true;
+      this.o.swarm && this.serverName && !this.toldServer && plain
+        ? `(Liner Swarm MCP tools on this session are ${this.serverName}_swarm_manage, ${this.serverName}_swarm_post, and ${this.serverName}_swarm_read — call them by these exact names.)\n\n${words}`
+        : words;
+    if (this.o.swarm && this.serverName && plain) this.toldServer = true;
+    let sent: OpenCodeServerSession["sent"] = null;
+    if (own !== undefined) {
+      this.unsent = undefined;
+      let know = () => {};
+      const known = new Promise<void>((r) => (know = r));
+      sent = this.sent = { text: moreUnsent(carried, own), known, know };
+    }
 
     try {
       await new Promise<void>((resolveTurn, rejectTurn) => {
         this.done = resolveTurn;
         this.fail = rejectTurn;
+        // The prompt isn't cut off by Stop: its reply names the inbox item, whose delivery or cancelling says whether the agent got it.
         const send = COMPACT.test(text)
           ? d.request("POST", `/api/session/${encodeURIComponent(sid)}/compact`, {}, signal)
-          : d.request("POST", `/api/session/${encodeURIComponent(sid)}/prompt`, { text: promptText, ...(files.length ? { files } : {}) }, signal);
+          : command
+            ? this.runCommand(d, sid, command, signal)
+            : d.request("POST", `/api/session/${encodeURIComponent(sid)}/prompt`, { text: promptText, ...(files.length ? { files } : {}) });
         send.then(
           (r) => {
             if (r.status < 200 || r.status >= 300) {
+              // Not taken: after a Stop it goes with your next message, else the turn fails, saying why.
+              if (sent) this.settle(sent, signal.aborted);
+              if (signal.aborted) return;
               const msg = ((r.data as Json | undefined)?.message ?? (r.data as Json | undefined)?.error ?? r.text) || `OpenCode answered ${r.status}`;
               this.failTurn(new Error(String(msg).slice(0, 300)));
+              return;
             }
+            if (!sent) return;
+            const id = (r.data as { data?: { id?: unknown } } | undefined)?.data?.id;
+            // One with no id to follow is taken as delivered.
+            if (typeof id !== "string") return this.settle(sent, false);
+            sent.id = id;
+            const fate = this.fates.get(id);
+            if (fate !== undefined) this.settle(sent, !fate);
           },
           (e) => {
+            if (sent) this.settle(sent, signal.aborted);
             if (!signal.aborted) this.failTurn(e instanceof Error ? e : new Error(String(e)));
           },
         );
       });
     } finally {
       signal.removeEventListener("abort", onAbort);
+      // A turn that ended without a Stop had your message, or failed where you saw it: only a stopped one is left to its inbox to say.
+      if (sent && !signal.aborted) this.settle(sent, false);
       clearTimeout(this.settleTimer);
       this.settleTimer = undefined;
       clearInterval(this.reconcileTimer);
@@ -1266,6 +1342,96 @@ export class OpenCodeServerSession implements ProviderSession {
       this.done = null;
       this.fail = null;
     }
+  }
+
+  /**
+    The commands OpenCode has for this folder (GET /api/command): its own, the project's and its plugins'. Asked on each
+    "/word", since a folder's change. A server new to the folder fills its list in steps (2.4.2, seen: none at first, then
+    its own, then the project's 100 to 230 ms later), so the first time, or while the "/" menu has a command it lacks, it's
+    asked again every 100 ms until it has the name or stays the same three times, about a second and a half at most,
+    unless Stop comes. An empty one after that is the last list this server gave the folder.
+  */
+  private async commandNames(d: OpenCodeDaemon, name: string, stopped: Promise<void>): Promise<Set<string>> {
+    const cwd = this.o.cwd;
+    let gone = false;
+    void stopped.then(() => (gone = true));
+    const ask = async () => {
+      const r = await d.request<{ data?: { name?: unknown }[] }>("GET", `/api/command?location[directory]=${encodeURIComponent(cwd)}`, undefined, AbortSignal.timeout(3000)).catch(() => null);
+      const list = r?.status === 200 && Array.isArray(r.data?.data) ? r.data.data : [];
+      return new Set(list.flatMap((c) => (typeof c?.name === "string" ? [c.name] : [])));
+    };
+    const menu = () => Boolean(heardCommands("opencode", cwd)?.some((c) => c.name === name));
+    let names = await ask();
+    for (let i = 0, same = 0; i < 15 && same < 3 && !gone && !names.has(name) && (!d.commandsIn.has(cwd) || menu()); i++) {
+      await within(stopped, 100, stopped);
+      if (gone) break;
+      const next = await ask();
+      same = next.size && next.size === names.size && [...next].every((n) => names.has(n)) ? same + 1 : 0;
+      names = next;
+    }
+    if (names.size) d.commandsIn.set(cwd, names);
+    return names.size ? names : (d.commandsIn.get(cwd) ?? names);
+  }
+
+  /**
+    Runs one of OpenCode's commands (POST /api/session/:id/command, `{ name, text }` with its arguments as text). One that never
+    calls the model starts no execution, so no event would end its turn: once its reply is in, a turn that started nothing,
+    with the session not running, nothing in its inbox and nothing added to its history, ends (T3 Code #27378,
+    provider-opencode v2/adapter.ts). Stopped before it was sent, it isn't: Stop's interrupt ends the turn.
+  */
+  private async runCommand(d: OpenCodeDaemon, sid: string, command: { name: string; text: string }, signal: AbortSignal): Promise<{ status: number; data?: unknown; text: string }> {
+    const at = `/api/session/${encodeURIComponent(sid)}`;
+    // Where its history stood before, so what the command added can be told from what was there (null: none; undefined: unknown).
+    const newest = await d.request<{ data?: { id?: unknown }[] }>("GET", `${at}/message?order=desc&limit=1`, undefined, AbortSignal.timeout(5000)).catch(() => null);
+    const before = newest?.status === 200 && Array.isArray(newest.data?.data) ? (typeof newest.data.data[0]?.id === "string" ? newest.data.data[0].id : null) : undefined;
+    if (signal.aborted) return { status: 204, text: "" };
+    const done = this.done;
+    const r = await d.request("POST", `${at}/command`, { name: command.name, text: command.text });
+    if (r.status < 200 || r.status >= 300 || signal.aborted || before === undefined || this.begun || this.done !== done) return r;
+    const limit = AbortSignal.timeout(5000);
+    const [active, inbox, history] = await Promise.all([
+      d.request<{ data?: Record<string, unknown> }>("GET", "/api/session/active", undefined, limit).catch(() => null),
+      d.request<{ data?: unknown[] }>("GET", `${at}/inbox`, undefined, limit).catch(() => null),
+      d.request<{ data?: { id?: unknown; type?: unknown }[] }>("GET", `${at}/message?order=desc&limit=20`, undefined, limit).catch(() => null),
+    ]);
+    if (this.begun || this.done !== done || signal.aborted) return r;
+    // What it couldn't tell is left to the turn's events, and to reconcile.
+    const running = active?.status === 200 && active.data?.data && typeof active.data.data === "object" ? sid in active.data.data : undefined;
+    const queued = inbox?.status === 200 && Array.isArray(inbox.data?.data) ? inbox.data.data.length > 0 : undefined;
+    const list = history?.status === 200 && Array.isArray(history.data?.data) ? history.data.data : undefined;
+    if (running !== false || queued !== false || !list) return r;
+    // An execution that already ended left history behind, and its events may still trail the reply.
+    const added: { type?: unknown }[] = [];
+    for (const m of list) {
+      if (m?.id === before) break;
+      added.push(m);
+    }
+    if (added.some((m) => m?.type === "user" || m?.type === "assistant" || m?.type === "idle")) return r;
+    this.parentBusy = false;
+    this.finishTurn();
+    return r;
+  }
+
+  /**
+    An item of this session's inbox was delivered to the agent or cancelled, heard whatever the turn (OpenCodeDaemon.dispatchRaw):
+    a Stop's turn has ended by the time it cancels what's queued (interruptTree).
+  */
+  inboxSaid(id: string, delivered: boolean) {
+    const sent = this.sent;
+    if (sent?.id === id) this.settle(sent, !delivered);
+    else if (sent && !sent.id) {
+      this.fates.set(id, delivered);
+      if (this.fates.size > 50) this.fates.delete(this.fates.keys().next().value!);
+    }
+  }
+
+  /** Whether the message the last turn sent reached the agent: one it never got goes in front of your next message. */
+  private settle(sent: NonNullable<OpenCodeServerSession["sent"]>, dropped: boolean) {
+    if (this.sent !== sent) return;
+    this.sent = null;
+    this.fates.clear();
+    if (dropped) this.unsent = moreUnsent(this.unsent, sent.text);
+    sent.know();
   }
 
   /**
@@ -1652,6 +1818,7 @@ export class OpenCodeServerSession implements ProviderSession {
       case "session.execution.started":
       case "session.inbox.enqueued": {
         this.parentBusy = true;
+        this.begun = true;
         clearTimeout(this.settleTimer);
         this.settleTimer = undefined;
         break;

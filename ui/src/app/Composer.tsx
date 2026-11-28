@@ -422,6 +422,19 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const lev = accessOf(settings.access);
   // Claude Code through another maker's API: its Auto can't run there, so it runs as Edits on its own (engine: claude.ts modeOf).
   const noAuto = model ? providers.find((p) => p.id === splitModel(model).provider)?.supports.auto === false : false;
+  // Claude Code's settings turning its auto mode off here (engine: claude.ts autoOffBy): Auto can't be picked, and says why. Asked
+  // again each time the picker opens, as the settings can change under it (T3 Code: runtimeModeLimits.ts).
+  const [autoOff, setAutoOff] = useState<string | null>(null);
+  const autoAsked = useRef(0);
+  const askAutoOff = () => {
+    const n = ++autoAsked.current;
+    if (!model || !project?.id) return setAutoOff(null);
+    rpc("agent.autoOff", { projectId: project.id, model, threadId: thread?.id }).then(
+      (r) => n === autoAsked.current && setAutoOff(r.why),
+      () => n === autoAsked.current && setAutoOff(null),
+    );
+  };
+  useEffect(askAutoOff, [project?.id, model, thread?.id]);
   const queue = thread?.queue ?? [];
   const usage = thread?.usage;
 
@@ -1061,6 +1074,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       label={`Permissions: ${lev.label}. Change them`}
       side={variant === "home" ? "bottom" : "top"}
       keep={variant === "home"}
+      onOpenChange={(open) => open && askAutoOff()}
       align="start"
       width={340}
       triggerClass="lc-seg-b lc-access"
@@ -1072,7 +1086,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </>
       }
     >
-      {(close) => <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} onPick={(access) => (onSettings({ access }), close())} />}
+      {(close) => <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && autoOff ? autoOff : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />}
     </Pop>
   );
 
@@ -2123,7 +2137,8 @@ export const ACCESS_ICONS: Record<Access, (p: { size?: number }) => ReactNode> =
   row of its own that you enable. `noteOf` changes a level's note where it reads otherwise (Auto on a
   model that isn't Anthropic's).
 */
-export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, onPick }: { levels: AccessLevel[]; apart?: AccessLevel; value: Access; noteOf?: (l: AccessLevel) => string; onPick: (a: Access) => void }) {
+/** `off`: a level that can't be picked here (Claude Code's Auto where its settings turn auto mode off); one you're already at stays, checked, its note saying why. */
+export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, off = () => false, onPick }: { levels: AccessLevel[]; apart?: AccessLevel; value: Access; noteOf?: (l: AccessLevel) => string; off?: (l: AccessLevel) => boolean; onPick: (a: Access) => void }) {
   const tile = (a: Access) => {
     const Icon = ACCESS_ICONS[a] ?? I.ahead;
     return (
@@ -2139,14 +2154,14 @@ export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, o
       aria-label="Permissions"
       onKeyDown={(e) => {
         const l = levels[Number(e.key) - 1];
-        if (!l || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (!l || e.metaKey || e.ctrlKey || e.altKey || (off(l) && value !== l.id)) return;
         e.preventDefault();
         onPick(l.id);
       }}
     >
       <PanelHead>Permissions</PanelHead>
       {levels.map((l, i) => (
-        <button key={l.id} type="button" role="radio" aria-checked={value === l.id} aria-keyshortcuts={String(i + 1)} className="lc-perm-r l-focus" data-on={value === l.id || undefined} onClick={() => onPick(l.id)}>
+        <button key={l.id} type="button" role="radio" aria-checked={value === l.id} aria-keyshortcuts={String(i + 1)} className="lc-perm-r l-focus" data-on={value === l.id || undefined} data-off={off(l) || undefined} disabled={off(l) && value !== l.id} onClick={() => onPick(l.id)}>
           {tile(l.id)}
           <span className="lc-perm-t">
             <b>{l.label}</b>

@@ -972,6 +972,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         return own;
       }
     },
+    // Read each time the picker opens: settings change under it, and reading them starts nothing.
+    "agent.autoOff": async ({ projectId, model, threadId }) => {
+      const cwd = threadId ? cwdOf(threadId) : store.project(projectId).path;
+      const { provider } = splitModel(model);
+      const p = providers[provider];
+      const why = await p?.autoOff?.(runtime.envFor(provider), cwd).catch(() => undefined);
+      return { why: why ?? null };
+    },
     "usage.limits": async ({ fresh }) => {
       await Promise.all(limited().map((id) => askLimits(id, fresh)));
       return { tools: [...limits.values()] };

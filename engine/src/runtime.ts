@@ -32,7 +32,7 @@ import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
 import { askEndpoint, PLAIN_SOUL } from "./providers/plain.ts";
-import { LINER_WAIT_SEC, ResumeFailed, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
 import { attachNote } from "./providers/attachments.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import { fingerprint, type Addons, type Connection } from "./addons.ts";
@@ -945,6 +945,9 @@ export class Runtime {
       // A turn it begins by itself (a background task finished) shows as a turn of its own. A sidekick's has no one to go to, and
       // nor has one opened ahead of a thread not made yet (warmNew), which isn't in `live`.
       wake: (w) => (!sidekick && this.live.get(liveKey)?.session === session ? this.wake(t.id, agentId, w) : w.cancel()),
+      // Its context said with no turn open (an ACP agent's usage after its answer): the thread's meter only, never a turn's state,
+      // so a stopped thread doesn't read as working again (T3 Code #40220, #40629). Only while it is this thread's live session.
+      onUsage: (u) => void (!sidekick && this.live.get(liveKey)?.session === session && this.store.threads.some((x) => x.id === t.id) && this.addUsage(t.id, u, false, {}, emptyUsage(), { context: true })),
     });
     const live: Live = { session, provider: r.provider, key, links, kit };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
@@ -1858,7 +1861,7 @@ export class Runtime {
         // instructions and Claude Code ends without a word.
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: "Nothing to compact yet." });
         blank = true;
-      } else if (compact && r.provider !== "demo" && !(session.canCompact ? session.canCompact() : this.providerInfo.find((p) => p.id === r.provider)?.supports.compact ?? familyOf(r.provider) === "claude")) {
+      } else if (compact && r.provider !== "demo" && !(session.canCompact ? await session.canCompact(abort.signal) : this.providerInfo.find((p) => p.id === r.provider)?.supports.compact ?? familyOf(r.provider) === "claude")) {
         // Providers without native /compact would treat literal "/compact" as chat text; reset the live provider session instead so the next turn starts fresh with Liner's handoff summary.
         const tool = this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider;
         this.drop(liveKeyOf(threadId, agentId));
@@ -1899,7 +1902,9 @@ export class Runtime {
         }
       }
       // A tool that hasn't ended its turn stopGraceMs after Stop is given up (untilStopped): its live session closes, and the turn ends as stopped.
-      const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, o.files), abort.signal);
+      // The driver is told which words are yours (a message Stop kept from the tool is carried, never what Liner Code wrote around it) and whether the conversation so far goes with them.
+      const said: TurnText = { ...(show && !o.wake && !o.prompt && !o.part && !compact ? { own: text } : {}), ...(fresh && r.provider !== "demo" && talked && !compact ? { retold: true } : {}) };
+      const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, o.files, said), abort.signal);
       ran = !blank;
       try {
         if (ran) await go(prompt);

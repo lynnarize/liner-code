@@ -363,7 +363,7 @@ test("antigravity: found or not, the gate applied, and its sign-in and models fr
   // Each its own file: what a file's --version said is kept by the file (checkGate).
   const old = await antigravity.detect(envOf(fakeAgy(), { FAKE_VERSION: "1.4.9" }));
   assert.equal(old.available, false);
-  assert.match(old.detail!, /needs 1\.5\.0 or later/);
+  assert.match(old.detail!, /needs 1\.5\.1 or later/);
   const editor = await antigravity.detect(envOf(fakeAgy(), { FAKE_VERSION: `1.11.2\\n${"0123456789".repeat(4)}\\narm64` }));
   assert.equal(editor.available, false, "an old agy alias of the editor's");
   assert.match(editor.detail!, /editor's launcher/);

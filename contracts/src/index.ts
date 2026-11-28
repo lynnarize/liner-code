@@ -1920,6 +1920,8 @@ export type Rpc = {
   "usage.limits": [{ fresh?: boolean }, { tools: ToolLimits[] }];
   /** What `/` and `$` offer in the composer, for the tool an agent runs on in a project. */
   "agent.commands": [{ projectId: string; agent: string; threadId?: string; /** False from a box that never takes a team (a side chat before its first turn has no thread to say so). */ team?: boolean }, { commands: CommandInfo[]; skills: SkillInfo[] }];
+  /** Why the tool's own Auto is off for a model in a project or a session's folder (Claude Code's settings turning auto mode off), read from its settings files; null when nothing says so. */
+  "agent.autoOff": [{ projectId: string; model: string; threadId?: string }, { why: string | null }];
   /** The skill.md files an agent can be given: yours (Claude Code's and Codex's skills folders) and, with a project, its own. */
   "skills.list": [{ projectId?: string }, { yours: SkillInfo[]; project: SkillInfo[] }];
   "keys.set": [{ provider: string; key: string | null }, string[]];

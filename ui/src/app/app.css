@@ -3348,6 +3348,17 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   font-size: 13px;
   color: var(--l-ink-4);
 }
+/* Auto where Claude Code's settings turn it off: shown, with why, but not picked. */
+.lc-perm-r[data-off] {
+  cursor: default;
+}
+.lc-perm-r[data-off]:not([data-on]):hover {
+  background: none;
+}
+.lc-perm-r[data-off]:not([data-on]) .lc-perm-t b,
+.lc-perm-r[data-off]:not([data-on]) .lc-perm-tile {
+  color: var(--l-ink-4);
+}
 .lc-head-meta {
   color: var(--l-ink-3);
   white-space: nowrap;

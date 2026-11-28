@@ -297,7 +297,7 @@ test("the classes nothing references are gone from every stylesheet", () => {
 test("the sidebar's width is said once", () => {
   const css = sheet("app.css");
   assert.equal((css.match(/--lc-side:/g) ?? []).length, 1, "--lc-side is declared more than once");
-  assert.ok(css.includes("--lc-side: 240px"), "the one declaration is not --lc-side: 240px (Capy's default, 2026-11-26), so a wrong width would pass");
+  assert.ok(css.includes("--lc-side: 256px"), "the one declaration is not --lc-side: 256px (T3 Code's default, 2026-11-28), so a wrong width would pass");
 });
 
 test("the corner scale declares its four tokens", () => {

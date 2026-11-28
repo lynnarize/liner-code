@@ -19,9 +19,10 @@
   --lc-font-name: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --l-track-body: 0em;
   --l-track-display: -0.012em;
-  /* The sidebar's width: 240, Capy's own default, since 2026-11-26 when 224 (the width in a post of Capy's) cut every title
-     short and left the face menu no room; 264 before Capy's layout. */
-  --lc-side: 240px;
+  /* The sidebar's width until you drag its edge: 256, T3 Code's default, since 2026-11-28 when 240 still cut a session's
+     title to a few words; 240 (Capy's) from 2026-11-26, 264 before Capy's layout. A dragged width rides on the shell
+     (SideRail.tsx), from 224 to 420 (side-width.ts). */
+  --lc-side: 256px;
   /* The one top row: the sidebar's head, the session's header and the panel's tabs share it (44, as
      the approved one-row header has it; 52 before 0.2.5). Its centre, the window's gap plus half of
      it, is where both shells put the traffic lights: 28px from the window's top. */
@@ -356,8 +357,55 @@ pre {
   transition: grid-template-columns var(--lc-side-shut) var(--lc-ease-settle);
 }
 .lc-app[data-sidebar] {
-  grid-template-columns: var(--lc-side) minmax(0, 1fr);
+  grid-template-columns: var(--lc-side-now) minmax(0, 1fr);
   transition-duration: var(--lc-side-open);
+}
+/* The width drawn: the one you set, but never so wide that the chat keeps less than 640 of the window, nor under the
+   default for it (side-width.ts sideMax), so a width kept from a wide screen gives way in a small window. */
+.lc-app {
+  --lc-side-now: min(var(--lc-side), max(256px, 100vw - 640px));
+}
+/* While you drag the edge the column follows the pointer: no glide behind it. */
+.lc-app[data-sizing] {
+  transition: none;
+}
+/* The sidebar's edge (SideRail.tsx): 8 wide over the seam, a hairline only after you point at it a moment, while you drag
+   it, or with the keyboard on it. It takes the press from the window's drag region. */
+.lc-side-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--lc-side-now) - 4px);
+  z-index: 3;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+.lc-side-rail::after {
+  content: "";
+  position: absolute;
+  top: var(--lc-gap);
+  bottom: var(--lc-gap);
+  left: 3.5px;
+  width: 1px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+@media (hover: hover) {
+  .lc-side-rail:hover::after {
+    background: var(--l-line-2);
+    transition-delay: 150ms;
+  }
+}
+.lc-app[data-sizing] .lc-side-rail::after,
+.lc-side-rail:focus-visible::after {
+  background: var(--l-line-strong);
+  transition-delay: 0ms;
+}
+.lc-app:not([data-sidebar]) .lc-side-rail {
+  display: none;
 }
 /* The sidebar keeps its width while its column opens and shuts, held to the paper's edge: it
    slides under the window's edge rather than squeezing, so no name re-truncates on the way. */
@@ -370,7 +418,7 @@ pre {
 }
 .lc-side > .lc-sb {
   flex: none;
-  width: var(--lc-side);
+  width: var(--lc-side-now);
 }
 /* Quick: the sidebar fades as a whole as its column goes, as it always has. */
 html[data-motion="quick"] .lc-side {
@@ -9358,13 +9406,13 @@ span.lc-sb-name {
 :is(.lc-sl-row:not([data-compact]):is(:hover, :focus-within):has(> .lc-sl-acts), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts [data-open])) .lc-sl-ago {
   display: none;
 }
-:is(.lc-sl-row:is(:hover, :focus-within):has(> .lc-sl-acts), .lc-sl-row:has(> .lc-sl-acts [data-open])) .lc-sl-title {
+:is(.lc-sl-row:not([data-compact]):is(:hover, :focus-within):has(> .lc-sl-acts), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts [data-open])) .lc-sl-title {
   margin-right: 18px;
 }
-:is(.lc-sl-row:is(:hover, :focus-within):has(> .lc-sl-acts > :nth-child(2)), .lc-sl-row:has(> .lc-sl-acts > :nth-child(2)):has(> .lc-sl-acts [data-open])) .lc-sl-title {
+:is(.lc-sl-row:not([data-compact]):is(:hover, :focus-within):has(> .lc-sl-acts > :nth-child(2)), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts > :nth-child(2)):has(> .lc-sl-acts [data-open])) .lc-sl-title {
   margin-right: 42px;
 }
-:is(.lc-sl-row:is(:hover, :focus-within):has(> .lc-sl-acts > :nth-child(3)), .lc-sl-row:has(> .lc-sl-acts > :nth-child(3)):has(> .lc-sl-acts [data-open])) .lc-sl-title {
+:is(.lc-sl-row:not([data-compact]):is(:hover, :focus-within):has(> .lc-sl-acts > :nth-child(3)), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts > :nth-child(3)):has(> .lc-sl-acts [data-open])) .lc-sl-title {
   margin-right: 66px;
 }
 .lc-sl-fold:is(:hover, :focus-within):has(> .lc-sl-acts) .lc-sl-fold-end {
@@ -9715,6 +9763,25 @@ span.lc-sb-name {
 }
 :is(.lc-sl-row[data-compact]:is(:hover, :focus-within):has(> .lc-sl-acts), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])) :is(.lc-sl-mark, .lc-sl-ago) {
   display: none;
+}
+/*
+  The buttons lie over the title's end rather than cutting it short, as Capy's row actions do (a 32px fade under them,
+  2026-11-28): the title keeps its whole line and fades out where the buttons begin, so pointing at a row never turns
+  "QA the app again, audit th" into "QA the app again. …". The fade is a mask on the words, not a fill behind the
+  buttons, so it reads the same on the open row's card, the wash under the pointer and a see-through window.
+  --lc-acts-over is how far the buttons reach into the title: 24 a button, less the 12 between the title's end and the
+  row's (its 9 of padding and the 8 of the emptied time's column, against the buttons' 5), and 2 of air. Renaming in
+  place, the field is whole: no fade over what you type.
+*/
+:is(.lc-sl-row[data-compact]:is(:hover, :focus-within), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])):has(> .lc-sl-acts) .lc-sl-title:not(:has(.lc-sb-rename)) {
+  --lc-acts-over: 14px;
+  mask-image: linear-gradient(to left, transparent var(--lc-acts-over), #000 calc(var(--lc-acts-over) + 24px));
+}
+:is(.lc-sl-row[data-compact]:is(:hover, :focus-within), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])):has(> .lc-sl-acts > :nth-child(2)) .lc-sl-title {
+  --lc-acts-over: 38px;
+}
+:is(.lc-sl-row[data-compact]:is(:hover, :focus-within), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])):has(> .lc-sl-acts > :nth-child(3)) .lc-sl-title {
+  --lc-acts-over: 62px;
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-sl-folder[data-compact] .lc-sl-fold-b > svg {

@@ -2132,24 +2132,6 @@ html[data-native="mac"] .lc-sb-head {
   height: 17px;
   color: var(--l-ink-3);
 }
-.lc-sbc-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 11px 0 0;
-  padding-top: 9px;
-  border-top: 0.5px solid var(--lc-hair);
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-sbc-keys kbd {
-  font-family: var(--l-font-mono);
-  font-size: 11px;
-  color: var(--l-ink-2);
-}
-.lc-sbc-open {
-  margin-left: auto;
-}
 @media (prefers-reduced-motion: reduce) {
   .lc-sbc {
     animation-name: lc-sbc-fade;
@@ -9672,6 +9654,24 @@ span.lc-sb-name {
 /* A row that is finished and read, or not started, shows no mark, as Capy's do: nothing waits on you there, and a grey
    diamond on every such row was noise. The time on its second line says when; the title takes the room (2026-11-26).
    Working, Needs you, finished and not opened (blue), a problem and a pull request's states keep theirs. */
+/*
+  ⌘1 to ⌘9 while ⌘ is held (jump-hints.ts, after T3 Code): the key takes the place of the row's end, its mark and time and
+  the actions under the pointer, on the title's line in the time's size and ink, and goes when the key is let go.
+*/
+.lc-side [data-jump]::after {
+  content: attr(data-jump);
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  font: 400 12px/18px var(--l-font-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+  pointer-events: none;
+}
+.lc-side [data-jump] :is(.lc-sl-at, .lc-sl-ago),
+.lc-side [data-jump] > .lc-sl-acts {
+  visibility: hidden;
+}
 .lc-sl-row[data-compact] .lc-sl-mark:has(> .lc-mk:is([data-s="done"], [data-s="new"])) {
   display: none;
 }

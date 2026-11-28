@@ -407,7 +407,7 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
         <Pop label="More for this shell" menu align="end" width={220} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
-              <Row title="Find" icon={<I.search size={14} />} end={mac ? "⌘F" : "Ctrl F"} onPick={() => (close(), setFinding((n) => n + 1))} />
+              <Row title="Find" icon={<I.search size={14} />} onPick={() => (close(), setFinding((n) => n + 1))} />
               <Row
                 title="Clear"
                 icon={<I.trash size={14} />}

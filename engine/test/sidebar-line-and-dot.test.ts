@@ -137,7 +137,7 @@ test("With Carry on switched off in Settings the sidebar names it nowhere: no Ca
 test("Design and Security put their own new thing in the sidebar's field as Code does, New design and Start a scan, and keep no separate row for it", () => {
   // The field's compose button is Code's New session, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says.
   assert.match(side, /const fresh: FieldNew \| null = faceBody \? faceNew : \{ label: "New session", on: homeOn, onClick: \(\) => onNew\(\) \};/);
-  assert.match(side, /\{fresh && \(\s*<button type="button" className="lc-sb-field-new l-focus" aria-label=\{fresh\.label\} aria-current=\{fresh\.on \? "page" : undefined\} title=\{`\$\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the field's button");
+  assert.match(side, /\{fresh && \(\s*<button type="button" className="lc-sb-field-new l-focus" aria-label=\{fresh\.label\} aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the field's button");
   const security = read("security/Side.tsx");
   assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
   assert.doesNotMatch(security, /<span>Start a scan<\/span>/, "Security still has a Start a scan row of its own");

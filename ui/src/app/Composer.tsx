@@ -33,7 +33,7 @@ import { EffortPart, FindField, FusionMark, ModelPicker, ModelSearch, tabOfRef, 
 import { PICKER_NARROW, PICKER_WIDE, pickerOut } from "./picker";
 import { CostMini, costScale, PairCost } from "./PairCost";
 import { SideKeys } from "./TopBar";
-import { BackRow, HoverNote, Kbd, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
+import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
 import * as os from "./os";
 import { drawingOf, setFace } from "./face";
 import type { DockAsk } from "./Ask";
@@ -167,7 +167,8 @@ export function SendBox({ value, onChange, onSend, placeholder, label = "Message
   return (
     <div className={className ? `lc-sbox ${className}` : "lc-sbox"}>
       {lines && lines > 1 ? <textarea {...common} rows={lines} onChange={(e) => onChange(e.target.value)} /> : <input {...common} onChange={(e) => onChange(e.target.value)} />}
-      <SendButton ready={ready} disabled={!ready} stop={stop} label="Send" title={enter === "line" ? `Send (${os.mod}Enter)` : "Send (Enter)"} onSend={onSend} />
+      {/* Where Enter makes a new line (a paid picture), only ⌘Enter sends: the one key the tip still names, since nothing else says it. */}
+      <SendButton ready={ready} disabled={!ready} stop={stop} label="Send" title={enter === "line" ? `Send (${os.mod}Enter)` : "Send"} onSend={onSend} />
     </div>
   );
 }
@@ -223,9 +224,9 @@ function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoi
         </>
       ) : (
         <>
-          {/* The app's menu rows (ui.tsx Row): the key that does the same, or a choice's value with its ›, at the right end in grey. */}
+          {/* The app's menu rows (ui.tsx Row): a choice's value with its ›, at the right end in grey. */}
           {rows.map((r) => (
-            <Row key={r.key} title={r.label} icon={r.icon} note={r.title} end={r.kbd && <Kbd>{r.kbd}</Kbd>} disabled={r.disabled} onPick={() => (close(), r.onPick())} />
+            <Row key={r.key} title={r.label} icon={r.icon} note={r.title} disabled={r.disabled} onPick={() => (close(), r.onPick())} />
           ))}
           {choices.length > 0 && <Sep />}
           {choices.map((c) => (
@@ -1133,7 +1134,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         type="button"
         className="lc-seg-b l-focus"
         aria-pressed={mode === "queue"}
-        title={`Queue for next turn (Enter) · ${os.mod}Enter steers`}
+        title="Queue for next turn"
         onClick={() => setMode("queue")}
       >
         Queue
@@ -1167,9 +1168,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const slashOff = Boolean(text.trim()) && !text.startsWith("/");
   const plusRows: PlusRow[] = [
     { key: "attach", label: "Attach files…", icon: <I.attach size={16} />, onPick: () => clip.current?.click() },
-    { key: "/", label: "Commands", icon: <I.slash size={16} />, kbd: "/", disabled: slashOff, title: slashOff ? "Commands start a message: clear the box first" : undefined, onPick: () => typeKey("/") },
-    { key: "$", label: "Skills", icon: <I.notes size={16} />, kbd: "$", onPick: () => typeKey("$") },
-    { key: "@", label: "A file in the project", icon: <I.file size={16} />, kbd: "@", onPick: () => typeKey("@") },
+    { key: "/", label: "Commands", icon: <I.slash size={16} />, disabled: slashOff, title: slashOff ? "Commands start a message: clear the box first" : undefined, onPick: () => typeKey("/") },
+    { key: "$", label: "Skills", icon: <I.notes size={16} />, onPick: () => typeKey("$") },
+    { key: "@", label: "A file in the project", icon: <I.file size={16} />, onPick: () => typeKey("@") },
   ];
   const plus = (
     <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} width={272} triggerClass="lc-plus-b" tip="Add files, commands and skills" trigger={<I.plus size={16} />}>
@@ -1226,7 +1227,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           <button
             type="button"
             className="lc-queued-now l-focus"
-            title={`${busy ? "Steer it into this turn now" : "Send it now"}${i === 0 ? ` (${os.mod}${os.shift}Enter)` : ""}`}
+            title={busy ? "Steer it into this turn now" : "Send it now"}
             onClick={() => sendNow(q)}
           >
             Send now

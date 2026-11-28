@@ -13,7 +13,6 @@ import type { DesignFile, DesignFrame, TreeNode } from "@contracts";
 import { I, StateMark } from "../icons";
 import { SideLabel } from "../SideList";
 import { ConfirmRow, Pop, Row, Sep } from "../ui";
-import { keys } from "../os";
 import { parentIn } from "./Canvas";
 import { LayerMark } from "./BuildTab";
 import { LayerChecks } from "./ChecksTab";
@@ -271,7 +270,7 @@ function FrameMore({ f, onRename }: { f: DesignFrame; onRename: () => void }) {
         {(close) => (
           <div title={old ? OLD_SHOWN : undefined}>
             <Row title="Rename" icon={<I.edit size={16} />} disabled={old} onPick={() => (close(), onRename())} />
-            <Row title="Duplicate" icon={<I.copy size={16} />} end={keys("mod+d")} disabled={old} onPick={() => (close(), void design.copyFrames([f.id]))} />
+            <Row title="Duplicate" icon={<I.copy size={16} />} disabled={old} onPick={() => (close(), void design.copyFrames([f.id]))} />
             {f.kind === "drawn" && (
               <>
                 <Row title="Copy frame HTML" icon={<I.code size={16} />} onPick={() => (close(), void exportFrameHtml(f.id, "copy"))} />

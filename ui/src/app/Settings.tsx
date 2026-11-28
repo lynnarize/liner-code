@@ -324,12 +324,10 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
           <div className="lc-sb-find lc-st-find" role="search">
             <I.search size={16} />
             <input ref={find} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" onKeyDown={onFindKey} />
-            {query ? (
+            {query && (
               <button type="button" className="lc-ib l-focus" aria-label="Clear" onClick={() => (setQuery(""), find.current?.focus())}>
                 <I.close size={14} />
               </button>
-            ) : (
-              <span className="lc-sb-key">{isMac ? "⌘F" : "Ctrl F"}</span>
             )}
           </div>
           <nav ref={nav} className="lc-st-nav" aria-label="Settings" onKeyDown={walk}>

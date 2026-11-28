@@ -14,7 +14,6 @@ import { getState, rpc, useEngine } from "../engine";
 import { closeTab, getTabs, HOME_TAB, moveTab, showTab, subscribeTabs, tabKey, useTabs, type DesignTab } from "../face";
 import { I, type MarkKind } from "../icons";
 import { ago, clock, markOf, modelLabel, plural, threadModel } from "../model";
-import { keys } from "../os";
 import { SideFacts, SideFolder, SideHead, SideLabel, SideMark, SideRow, useFieldNew, useWindowFocused, type SideState } from "../SideList";
 import { askWords, markStateOf, seenAsk, sideStateOf, type MarkState } from "../session-state";
 import { Pop, Row, Sep } from "../ui";
@@ -260,7 +259,7 @@ export function OpenDesigns() {
             <Row title="By folder" icon={<I.folder size={16} />} keepIcon on={view === "folder"} onPick={() => (done(), setView("folder"))} />
             <Row title="By status" icon={<I.list size={16} />} keepIcon on={view === "status"} onPick={() => (done(), setView("status"))} />
             <Sep />
-            <Row title="New design" icon={<I.plus size={16} />} end={keys("mod+n")} onPick={() => (done(), void newDesign().catch(fail))} />
+            <Row title="New design" icon={<I.plus size={16} />} onPick={() => (done(), void newDesign().catch(fail))} />
           </>
         )}
       </SideHead>
@@ -329,8 +328,7 @@ export function TabTitle() {
             return <Row key={k} title={nameOf(t)} icon={<SideMark state={markOfTab(s, false)} brand={ref ? markOf(ref) : undefined} />} on={k === at} keepIcon onPick={() => (done(), showTab(k))} />;
           })}
           <Sep />
-          <Row title="New design" icon={<I.plus size={16} />} end={keys("mod+n")} onPick={() => (done(), void newDesign().catch(fail))} />
-          {list.length > 1 && <p className="ld-note ld-tt-note">{keys("ctrl+tab")} goes to the next design</p>}
+          <Row title="New design" icon={<I.plus size={16} />} onPick={() => (done(), void newDesign().catch(fail))} />
         </>
       )}
     </Pop>

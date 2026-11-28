@@ -78,11 +78,6 @@
   background: color-mix(in oklab, var(--lc-ground) 60%, var(--lc-paper));
   box-shadow: inset -0.5px 0 0 var(--l-line);
 }
-.lc-st-side .lc-sb-key {
-  font-family: var(--l-font-mono);
-  font-size: 11px;
-  letter-spacing: 0;
-}
 
 /* Find a setting: a field on a wash, lit in the accent while you type. */
 .lc-sb-find.lc-st-find {
@@ -103,9 +98,6 @@
 }
 .lc-st-find input {
   font-size: 13.5px;
-}
-.lc-st-find .lc-sb-key {
-  padding-right: 6px;
 }
 
 /* The places. The list scrolls with a ring's room on each side, and fades where it runs on. */

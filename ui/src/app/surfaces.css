@@ -2194,15 +2194,7 @@
   height: 24px;
 }
 
-/* A place's keys, and the new-group field. */
-.lc-sb-key {
-  flex: none;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--l-ink-4);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
+/* The new-group field. */
 .lc-sb-newg {
   margin: 0 8px 6px;
 }
@@ -4334,16 +4326,6 @@ html[data-motion="quick"] .lc-dask {
   min-width: 0;
   padding: 0 10px 10px 14px;
 }
-/* A key on a button is its words a step quieter, no cap of its own (board Light). */
-.lc-dask kbd {
-  padding: 0;
-  background: none;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-  opacity: 0.6;
-}
 /* The ask's buttons at the app's 28, their corner its 8: the rest after the white one are outlined (board Light). */
 .lc-dask-ghost,
 .lc-dask-also {
@@ -4368,13 +4350,6 @@ html[data-motion="quick"] .lc-dask {
 .lc-dask-also {
   flex: 0 1 auto;
   min-width: 0;
-}
-.lc-dask-ghost kbd,
-.lc-dask-also kbd {
-  background: none;
-  color: var(--l-ink-3);
-  padding: 0;
-  font-size: 11px;
 }
 /* Saying something else: a quiet pill at the line's end, which puts you in the box. */
 .lc-dask-say {

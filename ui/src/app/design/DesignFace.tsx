@@ -304,11 +304,11 @@ function TopRow({ sidebar, onSidebar, cv, tab, project, inspOpen, onToggleInsp }
       <Pop label={`Zoom, ${Math.round(zoom * 100)}%`} width={220} align="end" triggerClass="ld-zoom" trigger={<><span className="ld-num">{Math.round(zoom * 100)}%</span><I.chevD size={12} /></>} menu>
         {(close) => (
           <>
-            <Row title="Zoom in" icon={<I.plus size={16} />} end={<span className="ld-k">{os.mod}+</span>} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
-            <Row title="Zoom out" icon={<I.minus size={16} />} end={<span className="ld-k">{os.mod}−</span>} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
+            <Row title="Zoom in" icon={<I.plus size={16} />} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
+            <Row title="Zoom out" icon={<I.minus size={16} />} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
             <Sep />
-            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={<span className="ld-k">{os.mod}1</span>} onPick={() => (close(), fit(cv.current))} />
-            <Row title="Actual size" icon={<I.actual size={16} />} end={<span className="ld-k">{os.mod}0</span>} onPick={() => (close(), fit(cv.current, "actual"))} />
+            <Row title="Zoom to fit" icon={<I.fit size={16} />} onPick={() => (close(), fit(cv.current))} />
+            <Row title="Actual size" icon={<I.actual size={16} />} onPick={() => (close(), fit(cv.current, "actual"))} />
           </>
         )}
       </Pop>

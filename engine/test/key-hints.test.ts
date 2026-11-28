@@ -1,0 +1,59 @@
+/*
+  Keys are not hinted all over the app (the owner's ask, 2026-11-28): no key at a menu row's end, on an ask's buttons, in the
+  session card or in a plain button's tip. What stays is what T3 Code shows: the panel toggles' tips name their keys, and the
+  sidebar's ⌘1 to ⌘9 come up only while ⌘ is held alone. Settings, Keyboard and the ⌘K list still list every key.
+  Run with `node --test engine/test/key-hints.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { heldAlone, JUMP_WAIT, keepsHints } from "../../ui/src/app/jump-hints.ts";
+
+const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
+
+test("No menu row, ask button, session card or plain tip in the app names a key", () => {
+  const files = ["Sidebar.tsx", "Switcher.tsx", "Composer.tsx", "Ask.tsx", "Session.tsx", "Terminal.tsx", "PanelStart.tsx", "security/Questions.tsx", "design/Tabs.tsx", "design/Layers.tsx", "design/DesignFace.tsx", "design/Intro.tsx"];
+  for (const f of files) {
+    const src = read(f).replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "");
+    assert.doesNotMatch(src, /<kbd|<Kbd/, `${f} draws a key`);
+    assert.doesNotMatch(src, /end=\{(keys|keysOf)\(|end=\{mac \? "⌘|end=\{<span className="ld-k">/, `${f} ends a menu row in its key`);
+  }
+  // Settings, Keyboard is where the keys are listed; its Find field says nothing of ⌘F.
+  assert.doesNotMatch(read("Settings.tsx"), /lc-sb-key|isMac \? "⌘F"/, "Settings' Find field names its key");
+  const sidebar = read("Sidebar.tsx");
+  assert.doesNotMatch(sidebar, /lc-sbc-keys|<kbd>P<\/kbd>/, "the session card still lists P, S, D and ⌘ and its number");
+  assert.doesNotMatch(read("Session.tsx"), /Back to the Wall \(Esc\)/, "The Wall's way back names Esc");
+  assert.doesNotMatch(read("Composer.tsx"), /Queue for next turn \(Enter\)|\(\$\{os\.mod\}\$\{os\.shift\}Enter\)/, "the queue's buttons name their keys");
+});
+
+test("The panel toggles keep their keys in their tips, as T3 Code's do", () => {
+  const sw = read("Switcher.tsx");
+  assert.match(sw, /title=\{tip\(details\.on \? "Hide session details" : "Show session details", "surface\.session"\)\}/, "session details lost its key");
+  assert.match(sw, /title=\{tip\(below \? "Hide the terminal" : "Show the terminal", "surface\.terminal"\)\}/, "the terminal's toggle lost its key");
+  assert.match(read("ui.tsx"), /title=\{key \? `Show the sidebar \(\$\{key\}\)` : "Show the sidebar"\}/, "Show the sidebar lost its key");
+  assert.match(read("design/DesignFace.tsx"), /title=\{`Show inspector \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the inspector's toggle lost its key");
+});
+
+test("⌘ held alone counts for the sidebar's jump badges, and any other key with it is a shortcut that hides them", () => {
+  const k = (o: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }>) => ({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...o });
+  assert.equal(heldAlone(k({ metaKey: true }), true), true);
+  assert.equal(heldAlone(k({ metaKey: true, shiftKey: true }), true), false, "⇧⌘ shows the badges");
+  assert.equal(heldAlone(k({ metaKey: true, altKey: true }), true), false, "⌥⌘ shows the badges");
+  assert.equal(heldAlone(k({ ctrlKey: true }), true), false, "Ctrl on a Mac shows the badges");
+  assert.equal(heldAlone(k({ ctrlKey: true }), false), true, "Ctrl off the Mac doesn't");
+  assert.equal(heldAlone(k({ metaKey: true }), false), false, "the Windows key off the Mac does");
+  for (const key of ["Meta", "Control", "1", "9"]) assert.equal(keepsHints(key), true, `${key} takes the badges away`);
+  for (const key of ["c", "k", "0", "Enter", "Shift"]) assert.equal(keepsHints(key), false, `⌘${key} leaves the badges up`);
+  assert.equal(JUMP_WAIT, 200, "the wait isn't T3 Code's 200 ms");
+});
+
+test("The badges go on the rows ⌘1 to ⌘9 open, take the row end's place, and are kept from overlays and terminals", () => {
+  const app = read("App.tsx");
+  assert.match(app, /const sidebarRows = \(\) => \[\.\.\.document\.querySelectorAll<HTMLElement>\("\.lc-side \[data-row\]"\)\];/);
+  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), blocked: \(\) => hasOpenModal\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
+  const css = read("app.css");
+  assert.match(css, /\.lc-side \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
+  assert.match(css, /\.lc-side \[data-jump\] :is\(\.lc-sl-at, \.lc-sl-ago\),\s*\.lc-side \[data-jump\] > \.lc-sl-acts \{\s*visibility: hidden;/, "the badge is drawn over the row's mark, time or actions");
+  const hints = read("jump-hints.ts");
+  assert.match(hints, /addEventListener\("blur", away\)/, "the badges stay up when the window loses the key's release");
+});

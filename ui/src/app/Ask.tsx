@@ -18,7 +18,7 @@ import { HoldToConfirm } from "@liner/components/hold-to-confirm/hold-to-confirm
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
 import { accessOf, agentOf, plural } from "./model";
-import { BackRow, Kbd, MenuFoot, Pop, Row, Sep } from "./ui";
+import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
 import { askKey, bitsOf, rowsOf } from "./ask-text";
 import * as os from "./os";
 
@@ -298,8 +298,8 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
   if (rules) return <Rules threadId={dock.threadId} onBack={() => setRules(false)} />;
   return (
     <>
-      <Row title={`${yes} once`} end={<Kbd>↵</Kbd>} onPick={() => pick()} />
-      {(it.grants ?? []).map((g, i) => {
+      <Row title={`${yes} once`} onPick={() => pick()} />
+      {(it.grants ?? []).map((g) => {
         const w = grantWords(g);
         return (
           <Row
@@ -322,7 +322,6 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
             }
             // What the grant covers is read before it is given, so it stays under the row.
             keepNote
-            end={i === 0 ? <Kbd>{os.mod}↵</Kbd> : undefined}
             onPick={() => pick(g.kind)}
           />
         );
@@ -443,7 +442,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
       {mode === "back" ? (
         <div className="lc-dask-acts">
           <button type="button" className="lc-dask-run l-focus" data-solo onClick={dock.sendBack}>
-            Send it back <kbd>↵</kbd>
+            Send it back
           </button>
           <button type="button" className="lc-dask-ghost l-focus" onClick={() => dock.setMode("choose")}>
             Back
@@ -461,7 +460,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
             <>
               <span className="lc-dask-split">
                 <button type="button" className="lc-dask-run l-focus" onClick={() => dock.run()}>
-                  {yes} <kbd>↵</kbd>
+                  {yes}
                 </button>
                 <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-dask-arrow" trigger={<I.chevU size={12} />}>
                   {(close) => <Ways dock={dock} yes={yes} close={close} />}
@@ -469,13 +468,13 @@ export function AskDock({ dock }: { dock: DockAsk }) {
               </span>
               {one && (
                 <button type="button" className="lc-dask-also l-focus" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} onClick={() => dock.run(one.kind)}>
-                  <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span> <kbd>{os.mod}↵</kbd>
+                  <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span>
                 </button>
               )}
             </>
           )}
           <button type="button" className="lc-dask-ghost l-focus" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
-            Not this <kbd>esc</kbd>
+            Not this
           </button>
           <span className="lc-grow" />
           {say}

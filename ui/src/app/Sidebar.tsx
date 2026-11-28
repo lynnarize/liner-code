@@ -44,7 +44,6 @@ import { asksYou, markLabelOf, markStateOf, needsYou, newsForYou, prSaid, seenAs
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
-import { shortcutOf } from "./keymap";
 import { FACE_NAME, type Face } from "./face";
 import * as os from "./os";
 import { APP_LOGO } from "./app-logos";
@@ -97,12 +96,6 @@ type Props = {
   recentProject?: string;
   /** Home in a project with an ask written in its box and not sent (Recent's Continue uncommitted work). */
   onCarryOn?: (projectId: string, text: string) => void;
-};
-
-/** A command's keys, like "⌘O", or nothing when it has none. */
-const keysOf = (id: string) => {
-  const k = shortcutOf(id);
-  return k ? os.keys(k) : undefined;
 };
 
 /** What the list shows: every project's sessions by folder or by how they stand, or a place they're put away in. */
@@ -645,10 +638,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   /**
     The card's contents: only what the row doesn't say. The title in full, where it is (its project and branch), who works on
     it by name (the row has their mark only), the Mac and whether it has a worktree of its own, when it started and what it has
-    used, then the keys. How it stands, its pull request, its changes and when it last moved are the row's.
+    used. No keys: they're in Settings, Keyboard. How it stands, its pull request, its changes and when it last moved are the row's.
   */
   const cardBody = (t: Thread) => {
-    const bucket = standing(t, place(t), now);
     const project = projects.find((p) => p.id === t.projectId);
     const branch = t.worktree?.branch ?? project?.branch;
     const on = onIt(t, agents, providers);
@@ -660,8 +652,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     const u = t.usage;
     const ctx = u?.contextTokens && u.contextWindow ? Math.round((u.contextTokens / u.contextWindow) * 100) : null;
     const used = [`Started ${agoLong(t.createdAt, now)}`, ctx !== null ? `${ctx}% of context` : "", u?.costUsd ? money(u.costUsd) : ""].filter(Boolean).join(" · ");
-    // ⌘1 to ⌘9 go down the sidebar as it shows (App's sidebarOrder).
-    const n = [...document.querySelectorAll<HTMLElement>(".lc-side .lc-sb-row[data-row]")].findIndex((r) => r.dataset.row === t.id) + 1;
     return (
       <>
         <p className="lc-sbc-title">{t.title}</p>
@@ -694,22 +684,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
           </span>
           <span>{used}</span>
         </div>
-        <p className="lc-sbc-keys">
-          <span>
-            <kbd>P</kbd> {t.pinned ? "unpin" : "pin"}
-          </span>
-          <span>
-            <kbd>S</kbd> snooze
-          </span>
-          <span>
-            <kbd>D</kbd> {bucket === "settled" ? "bring back" : "settle"}
-          </span>
-          {n > 0 && n <= 9 && (
-            <span className="lc-sbc-open">
-              <kbd>{os.keys(`mod+${n}`)}</kbd> open
-            </span>
-          )}
-        </p>
       </>
     );
   };
@@ -879,12 +853,12 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         with useFieldNew), the same button under the same key (⌘N, App.tsx's "new" goes by the face).
       */}
       <div className="lc-sb-field" role="group" aria-label={`Search and ${fresh?.label ?? "New session"}`}>
-        <button type="button" className="lc-sb-field-b l-focus" aria-label="Search" title={`Search sessions, projects and commands${keysOf("commands") ? ` (${keysOf("commands")})` : ""}`} onClick={onSearch}>
+        <button type="button" className="lc-sb-field-b l-focus" aria-label="Search" title="Search sessions, projects and commands" onClick={onSearch}>
           <N.search size={14} />
           <span>Search</span>
         </button>
         {fresh && (
-          <button type="button" className="lc-sb-field-new l-focus" aria-label={fresh.label} aria-current={fresh.on ? "page" : undefined} title={`${fresh.title ?? fresh.label}${keysOf("new") ? ` (${keysOf("new")})` : ""}`} onClick={fresh.onClick}>
+          <button type="button" className="lc-sb-field-new l-focus" aria-label={fresh.label} aria-current={fresh.on ? "page" : undefined} title={fresh.title ?? fresh.label} onClick={fresh.onClick}>
             <I.compose size={14} />
           </button>
         )}
@@ -1020,7 +994,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
                   </>
                 )}
                 <Sep />
-                <Row title="Add a project" icon={<I.plus size={16} />} end={keysOf("open-project")} onPick={() => (close(), addProject())} />
+                <Row title="Add a project" icon={<I.plus size={16} />} onPick={() => (close(), addProject())} />
                 <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />
               </>
             );

@@ -36,7 +36,7 @@ import { Boundary } from "./Boundary";
 import { FindBar, onComposerInsert, toComposer } from "./Find";
 import { revealFile } from "./reveal";
 import { onBrowserWanted } from "./agentBrowser";
-import { glyphs, is, matches } from "./keymap";
+import { is, matches } from "./keymap";
 import { entering, readLook } from "./look";
 import { keepDock, keptDock, PANE_MIN, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
 import { useSeen } from "./launch";
@@ -51,7 +51,7 @@ import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
 import { settingsOver } from "./menu-keys";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, Kbd, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { Disc, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
 type Props = {
   thread: Thread;
@@ -180,8 +180,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
-  // In the composer's field: the way back from the Wall reads what Esc does there.
-  const [writing, setWriting] = useState(false);
   // The panel's width, while you drag its edge and after.
   const body = useRef<HTMLDivElement>(null);
   const [panelW, setPanelW] = usePanelWidth();
@@ -673,11 +671,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
             {wall && (
               <div className="lc-wallback" role="group" aria-label="The Wall">
-                <button type="button" className="lc-wallback-b l-focus" title={busy ? "Back to the Wall (Esc). In the composer, Esc stops the turn first" : "Back to the Wall (Esc)"} onClick={wall.onBack}>
+                <button type="button" className="lc-wallback-b l-focus" title="Back to the Wall" onClick={wall.onBack}>
                   <I.chevL size={14} />
                   The Wall
-                  {/* Not while you write in the composer and a turn runs: there Esc stops it. */}
-                  {!(writing && busy) && <Kbd>Esc</Kbd>}
                 </button>
                 {wall.at > 0 && (
                   <>
@@ -870,7 +866,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </div>
             )}
             {project && (
-              <div className="lc-compose" onFocus={(e) => setWriting(e.target instanceof HTMLTextAreaElement)} onBlur={() => setWriting(false)}>
+              <div className="lc-compose">
                 <Composer
                   variant="session"
                   project={project}
@@ -1256,7 +1252,7 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
     <>
       <PanelHead>Run in the Terminal</PanelHead>
       {scripts.map((x) => (
-        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} end={x.key ? <span className="lc-st-keys">{glyphs(x.key).map((k, i) => <Kbd key={i}>{k}</Kbd>)}</span> : undefined} onPick={() => onRun(x)} />
+        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
       ))}
       {scripts.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
       {fresh.length > 0 && (

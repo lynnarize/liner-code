@@ -91,7 +91,8 @@ export function ScanQuestions({ it, state, onState, onDone, note }: { it: Questi
         <div className="lsc-ask-opts" role="radiogroup" aria-label={q.question}>
           {q.options.map((o, i) => (
             <button key={o.label} type="button" role="radio" aria-checked={chosen === o.label} className="lsc-ask-opt l-focus" data-hl={i === hl || undefined} onMouseEnter={() => setHl(i)} onClick={() => pick(o.label)}>
-              <kbd>{LETTERS[i]}</kbd>
+              {/* The picked answer's check, in a slot every row keeps so the labels line up. Its letter still picks it, unshown. */}
+              <span className="lsc-ask-tick">{chosen === o.label && <I.check size={14} />}</span>
               <span className="lsc-ask-l">{o.label}</span>
               {/* "My guess" and its reason are the row's value at its right end, as a menu row's value is. */}
               {(o === guessOf(q) || o.description) && <span className="lsc-ask-why">{[o === guessOf(q) && "My guess", o.description].filter(Boolean).join(" · ")}</span>}
@@ -106,7 +107,7 @@ export function ScanQuestions({ it, state, onState, onDone, note }: { it: Questi
           rest beside it lets them all go at once, keeping the answers already given. */}
       <div className="lc-dask-acts">
         <button type="button" className="lc-dask-ghost l-focus" title="Skip this question: the scan goes by its guess and says so" onClick={skip}>
-          Skip <kbd>esc</kbd>
+          Skip
         </button>
         {total - at >= 2 && (
           <button type="button" className="lc-dask-ghost l-focus" title="Skip the rest: the scan goes by its guesses" onClick={() => onDone(state.answers)}>

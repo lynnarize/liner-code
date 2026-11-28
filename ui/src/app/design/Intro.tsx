@@ -12,7 +12,6 @@
 */
 import { useEffect, useRef, useState } from "react";
 import { I } from "../icons";
-import { shortcutOf } from "../keymap";
 import { closeSheet, openSheet } from "../sheet";
 import landing from "./intro/landing.jpg";
 import brand from "./intro/brand.jpg";
@@ -92,7 +91,6 @@ function Canvas({ agent }: { agent: string }) {
       <div className="ld-in-sw">
         <b><G d="M8 7l-5 5 5 5M16 7l5 5-5 5" />Code</b>
         <b className="on"><G d="M4 20l4-1L19 8l-3-3L5 16l-1 4z" />Design</b>
-        <span className="ld-in-key">{shortcutOf("face") ?? "⌥⌘E"}</span>
       </div>
       <div className="ld-in-fr ld-in-p1a"><div className="ld-in-fr-n">Web / Launch</div><img src={landing} alt="" /></div>
       <div className="ld-in-fr ld-in-p1b"><div className="ld-in-fr-n">Brand / Board</div><img src={brand} alt="" /></div>

@@ -17,6 +17,7 @@ import { I } from "./icons";
 import { ACCESS_LEVELS, agentOf, ago, markOf, threadModel, wallShown } from "./model";
 import { markLabelOf, markStateOf } from "./session-state";
 import { SideMark } from "./SideList";
+import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
 import { applyLook, entering, readLook } from "./look";
 import { usePresence, useSteady } from "./ui";
@@ -77,6 +78,7 @@ const ScanDock = lazyAgain(() => import("./security/ScanDock").then((m) => m.Sca
 const AppAsk = lazyAgain(() => import("./AppAsk").then((m) => m.AppAsk));
 const DesignIntro = lazyAgain(() => import("./design/Intro").then((m) => m.DesignIntro));
 import * as os from "./os";
+import { watchJumpHints } from "./jump-hints";
 import { markUnread, stopShows, unreadRow } from "./row-menu";
 import { anyModal, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
@@ -349,6 +351,7 @@ export function App() {
   // session, Home, the Wall, Usage, a page. Settings opens over them as a pop-up, so they stay as they are under it.
   const paper = useRef<HTMLElement>(null);
   const side = useRef<HTMLDivElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
   const opened = `${face}:${view.kind}:${current?.id ?? ("id" in view ? view.id : "")}:${besideThread?.id ?? ""}`;
   useLayoutEffect(() => entering(paper.current), [opened, ready, onboarded]);
   useLayoutEffect(() => entering(side.current), [ready, onboarded]);
@@ -767,6 +770,8 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Held alone, ⌘ shows ⌘1 to ⌘9 on the rows they open, as T3 Code does; not over an overlay or in a terminal, where the keys aren't the sidebar's.
+  useEffect(() => watchJumpHints({ mac: os.macKeys, rows: sidebarRows, label: (n) => os.keys(`mod+${n}`), blocked: () => hasOpenModal() || Boolean(document.activeElement?.closest(".xterm")) }), []);
   // F6 goes back to where you last were in each area.
   useEffect(() => {
     const on = (e: FocusEvent) => {
@@ -1003,7 +1008,7 @@ export function App() {
     );
 
   return (
-    <div className="lc-app" data-sidebar={sidebar || undefined}>
+    <div ref={shell} className="lc-app" data-sidebar={sidebar || undefined}>
       {still.hidden}
       {still.scene}
       {/* The app stays under Settings, which opens over it as a pop-up (below); while it's open nothing under it takes the keyboard. */}
@@ -1050,6 +1055,8 @@ export function App() {
               }
               current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons" })} addonsOn={view.kind === "addons"} onPullRequests={() => go({ kind: "prs" })} prsOn={view.kind === "prs" && !settings} onIssues={() => go({ kind: "issues" })} issuesOn={view.kind === "issues" && !settings} onPutAway={leave} onBeside={(id) => (view.kind === "session" && view.id !== id ? (setSideFocus(1), setView({ kind: "session", id: view.id, beside: id })) : openSession(id))} />
           </div>
+          {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
+          <SideRail shell={shell} off={!sidebar || settings} />
           <main ref={paper} className="lc-paper" key={view.kind === "session" ? "s" : view.kind} inert={settings || undefined}>
             {still.backdrop}
             {/* A page or session whose code didn't load (or that broke) says so in its place, and the sidebar goes on; another page tries again. */}

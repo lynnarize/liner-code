@@ -9304,22 +9304,6 @@ span.lc-sb-name {
 .lc-sl-pr > svg {
   flex: none;
 }
-/* With no pull request, the lines left not committed: green added, red removed, 11px in figures that don't jitter. */
-.lc-sl-lines {
-  display: inline-flex;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.lc-sl-lines > [data-k="add"] {
-  color: var(--l-ok-text);
-}
-.lc-sl-lines > [data-k="del"] {
-  color: var(--l-danger-text);
-}
 .lc-sl-pr[data-s="open"] {
   color: var(--l-ok-text);
 }

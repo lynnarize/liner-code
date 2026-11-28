@@ -8,7 +8,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   T3 Code does. Settings, Keyboard lists every key.
 - The sidebar is wider (256) and you can drag its edge from 224 to 420; Liner Code keeps the width, and a double-click
   puts it back. Pointing at a session no longer cuts its title short: the buttons lie over its end and the title fades
-  under them.
+  under them. Session rows no longer show "+N −N": the files to review say what's left, and Changes has the lines.
 - The "files to commit" row over the message box shows only what this session's agent changed. Files you keep
   uncommitted on purpose, or that you or another session changed, no longer put it in every session; Changes still
   counts them.

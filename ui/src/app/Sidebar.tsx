@@ -33,7 +33,7 @@ import { bridge } from "./bridge";
 import { isSubagent, itemsWhere, onStream, rpc, useEngine } from "./engine";
 import { appIcon } from "./Addon";
 import { I, ModelMark, N, wt, type MarkKind } from "./icons";
-import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWall, openLines, plural, providerLabel, since, toolMarkOf, type Bucket } from "./model";
+import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWall, plural, providerLabel, since, toolMarkOf, type Bucket } from "./model";
 import { tileLetters } from "./letters";
 import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import { PaneField } from "./Pane";
@@ -202,22 +202,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       .join(","),
   );
   const sent = useMemo(() => new Map(sentLine.split(",").filter(Boolean).map((x) => [x.split("=")[0], Number(x.split("=")[1])] as const)), [sentLine]);
-  /*
-    The lines each session left not committed ("+27 −6" at its second line's end, SPEC 4.5), for one with no pull request and files
-    to review whose timeline is here: the same checkpoints the details card's Changes reads (model.ts openLines), no read of its own.
-    A session not opened since the app started has no timeline here, so its row shows none (the thread carries only toReview, a count of files).
-  */
-  const linesLine = useEngine((s) =>
-    s.threads
-      .filter((t) => !t.pr && (t.toReview ?? 0) > 0 && s.items[t.id])
-      .map((t) => {
-        const l = openLines(itemsWhere(s, t.id, isCheckpoint));
-        return l.added || l.removed ? `${t.id}=${l.added}:${l.removed}` : "";
-      })
-      .filter(Boolean)
-      .join(","),
-  );
-  const lines = useMemo(() => new Map(linesLine.split(",").filter(Boolean).map((x) => [x.slice(0, x.lastIndexOf("=")), x.slice(x.lastIndexOf("=") + 1)] as const)), [linesLine]);
   // A new key since the list's rebuild (lc:sb-view, which held All projects, is no longer read): everyone starts on By folder.
   const [view, setView] = useStored<View>("lc:sb-list", "folder", ["folder", "status", "snoozed", "settled", "archive"]);
   // The last view that wasn't Settled, however you left it (the foot's row or the heading's menu): pressing Settled again goes back there, By folder after a restart on Settled.
@@ -704,7 +688,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         providers={providers}
         run={t.routine ? runs.find((r) => r.id === t.routine!.run) : undefined}
         working={sent.get(t.id) ?? 0}
-        lines={lines.get(t.id)}
         current={t.id === current}
         renaming={renaming === t.id}
         picked={picked.has(t.id)}
@@ -1398,8 +1381,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
 /** A session's menu and a folder's: their widths, so a row's or a folder's ··· can hang it from its right edge. */
 const ROW_MENU_W = 250;
 const PROJ_MENU_W = 250;
-/** A timeline's checkpoints, as one kept view (engine.ts itemsWhere), so a streamed word doesn't filter it again. */
-const isCheckpoint = (x: { kind: string }) => x.kind === "checkpoint";
 /** The rows' glide (WAAPI's id for it), so a new one finishes the last first. */
 const GLIDE = "lc-sb-glide";
 /** Where an element sits in `root` by the layout (offsets, which a glide's translate doesn't move), with its size. */
@@ -1547,8 +1528,6 @@ type RowProps = {
   run?: RoutineRun;
   /** Agents it sent at work now. */
   working: number;
-  /** Its lines not committed, "added:removed", when it has no pull request and its timeline is here (a string, so the memo holds). */
-  lines?: string;
   current: boolean;
   renaming: boolean;
   picked: boolean;
@@ -1569,7 +1548,7 @@ type RowProps = {
   seen: Set<string>;
   ctl: MutableRefObject<RowCtl>;
 };
-const SessionRow = memo(function SessionRow({ t, shelf, where: loose, now, agents, providers, run, working, lines, current, renaming, picked, picking, described, menuOpen, looking, appAsk, forks, forksOpen, seen, ctl }: RowProps) {
+const SessionRow = memo(function SessionRow({ t, shelf, where: loose, now, agents, providers, run, working, current, renaming, picked, picking, described, menuOpen, looking, appAsk, forks, forksOpen, seen, ctl }: RowProps) {
   // Pinned is where it's kept, not how it stands: one that waits on you shows it, as the Dock counts it.
   const bucket = standing(t, shelf, now);
   const on = onIt(t, agents, providers);
@@ -1630,9 +1609,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, where: loose, now, agent
   const lead = appAsk ? <AppLogo kind={appAsk.appKind} name={appAsk.appName} /> : by ? <AppLogo kind={by.kind} name={by.name} /> : undefined;
   // The second line's right end, in the board's order: the mark of the tool that runs it, where it runs (this Mac, or a worktree of its own), its pull request.
   const runs = toolOn(on.ref, providers);
-  // With no pull request, the lines it left not committed take the number's place.
-  const [added, removed] = (lines ?? "").split(":").map(Number);
-  const facts = <SideFacts model={runs.mark} modelName={runs.name} branch={t.worktree?.branch} local={!t.worktree} pr={t.pr ? { number: t.pr.number, tone: prSaid(t.pr).num, said: prSaid(t.pr).text } : undefined} lines={!t.pr && lines ? { added, removed } : undefined} />;
+  const facts = <SideFacts model={runs.mark} modelName={runs.name} branch={t.worktree?.branch} local={!t.worktree} pr={t.pr ? { number: t.pr.number, tone: prSaid(t.pr).num, said: prSaid(t.pr).text } : undefined} />;
   // Finished and nothing waits on you, or settled: the title steps back. One at work keeps full ink, and so does one that left files for you to review.
   const quiet = !busy && said.tone !== "strong" && (Boolean(t.archived) || bucket === "settled" || (bucket !== "needs" && t.status !== "running" && t.status !== "error" && t.status !== "limited" && t.turns > 0));
   // At the title's end while you point at it or it has the keyboard (board RowMenu): Pin (P), Settle (D) and the ··· that opens the row's menu (the right-click's), hung under it.

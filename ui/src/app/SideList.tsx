@@ -312,11 +312,12 @@ export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow
   who runs it (Code passes the tool's, "Runs through Claude Code"; elsewhere the model's), where it runs (the
   branch mark when it works in a worktree of its own, its name in the tooltip, or with `local` a laptop for
   this Mac), and its pull request's number after the pull request's mark, coloured by how it stands
-  (PrTone), or with none, the lines it left not committed ("+27 −6", green and red). Bare marks, no tiles. A
+  (PrTone). No count of lines: "+1035 −1" on every row was noise beside "N files to review" (the owner, 2026-11-28),
+  and the session's Changes says it. Bare marks, no tiles. A
   session carries one pull request (Thread.pr), so the drawing's "+1" has nothing to count yet.
 */
-export function SideFacts({ branch, local, model, modelName, pr, lines }: { branch?: string; local?: boolean; model?: MarkKind; modelName?: string; pr?: { number: number; tone: PrTone; said: string }; lines?: { added: number; removed: number } }) {
-  if (!branch && !local && !model && !pr && !lines) return null;
+export function SideFacts({ branch, local, model, modelName, pr }: { branch?: string; local?: boolean; model?: MarkKind; modelName?: string; pr?: { number: number; tone: PrTone; said: string } }) {
+  if (!branch && !local && !model && !pr) return null;
   return (
     <>
       {model && (
@@ -338,12 +339,6 @@ export function SideFacts({ branch, local, model, modelName, pr, lines }: { bran
       {pr && (
         <span className="lc-sl-pr" data-s={pr.tone} aria-label={`Pull request #${pr.number}, ${pr.said.toLowerCase()}`}>
           <I.pr size={12} />#{pr.number}
-        </span>
-      )}
-      {!pr && lines && (lines.added > 0 || lines.removed > 0) && (
-        <span className="lc-sl-lines" aria-label={`${plural(lines.added, "line")} added and ${plural(lines.removed, "line")} removed, not committed`}>
-          <span data-k="add">+{lines.added}</span>
-          <span data-k="del">−{lines.removed}</span>
         </span>
       )}
     </>

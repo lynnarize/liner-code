@@ -148,22 +148,15 @@ test("Design and Security put their own new thing in the sidebar's field as Code
   assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*newDesign\(\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
 });
 
-test("A session with no pull request shows the lines it left not committed at its second line's end, green and red, read from its own checkpoints with no read of its own", () => {
-  // The same source as the details card's Changes: the timeline's checkpoints not undone and not committed.
-  assert.match(read("model.ts"), /export const openLines = \(items: Item\[\]\) => sumLines\(checkpointsOf\(items\)\.filter\(\(c\) => !c\.reverted && !c\.committed\)\.flatMap\(\(c\) => c\.files\)\);/);
-  assert.match(side, /\.filter\(\(t\) => !t\.pr && \(t\.toReview \?\? 0\) > 0 && s\.items\[t\.id\]\)/, "the lines are read for rows with a pull request, or by a read of their own");
-  assert.match(side, /openLines\(itemsWhere\(s, t\.id, isCheckpoint\)\)/);
-  assert.doesNotMatch(side.slice(side.indexOf("const linesLine"), side.indexOf("const lines = useMemo")), /rpc\(/, "the row's lines cost a read");
-  assert.match(side, /lines=\{!t\.pr && lines \? \{ added, removed \} : undefined\}/, "the row doesn't pass its lines, or passes them beside a pull request");
+test("A session's row shows no count of lines left not committed: its second line says how many files, and Changes says the lines", () => {
+  // The owner, 2026-11-28, with a column of rows reading "+1231 −0", "+1035 −1", "+51 −0": "remove changes code".
+  assert.doesNotMatch(side, /linesLine|openLines\(/, "the sidebar still reads each session's lines");
+  assert.doesNotMatch(side, /lines=\{/, "a row is still handed its lines");
   const facts = list.slice(list.indexOf("export function SideFacts("), list.indexOf("\n}\n", list.indexOf("export function SideFacts(")));
-  assert.ok(facts.indexOf('className="lc-sl-lines"') > facts.indexOf("<I.pr size={12} />"), "the lines aren't where the pull request's number would be");
-  assert.match(facts, /\{!pr && lines && \(lines\.added > 0 \|\| lines\.removed > 0\) && \(/);
-  assert.match(facts, /<span data-k="add">\+\{lines\.added\}<\/span>\s*<span data-k="del">−\{lines\.removed\}<\/span>/);
-  const box = block(css, ".lc-sl-lines");
-  assert.match(box, /font-size: 11px;/);
-  assert.match(box, /font-variant-numeric: tabular-nums;/);
-  assert.match(block(css, '.lc-sl-lines > [data-k="add"]'), /color: var\(--l-ok-text\);/);
-  assert.match(block(css, '.lc-sl-lines > [data-k="del"]'), /color: var\(--l-danger-text\);/);
+  assert.doesNotMatch(facts, /lc-sl-lines|lines\./, "the row's facts still draw a count of lines");
+  assert.equal(css.includes(".lc-sl-lines"), false, "the count's styles are still in the stylesheet");
+  // The pull request's number stays where it was.
+  assert.match(facts, /<I\.pr size=\{12\} \/>#\{pr\.number\}/);
 });
 
 test("Pressing Settled at the list's foot again goes back to the view you came from, By status, Snoozed or Archive as well as By folder", () => {

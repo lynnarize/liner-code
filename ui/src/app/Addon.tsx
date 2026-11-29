@@ -372,7 +372,7 @@ function Frame({ source, addon, preview, thread, agentName, visible, info }: { s
             Blocked a request to <b>{blocked}</b>. {reach ? `${name} may reach ${reach} and nothing else.` : `${name} didn't ask for the network, so it can't reach it.`}
           </span>
           <button type="button" className="lc-ib l-focus" aria-label="Dismiss" onClick={() => setBlocked(null)}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
       )}
@@ -382,7 +382,7 @@ function Frame({ source, addon, preview, thread, agentName, visible, info }: { s
           <I.folder size={14} />
           <span>{notice}</span>
           <button type="button" className="lc-ib l-focus" aria-label="Dismiss" onClick={() => setHeard(notice)}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
       )}
@@ -471,7 +471,7 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
   const here = thread ? projects.find((p) => p.id === thread.projectId) : undefined;
   const page = a.panel?.place === "page";
   return (
-    <Pop label={`More for ${a.name}`} menu align="end" side={side} width={290} triggerClass={triggerClass} trigger={<I.more size={side === "bottom" ? 16 : 14} />}>
+    <Pop label={`More for ${a.name}`} menu align="end" side={side} width={290} triggerClass={triggerClass} trigger={<I.more size={16} />}>
       {(close) => (
         <div className="lc-addon-menu">
           <PanelHead>Versions</PanelHead>

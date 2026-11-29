@@ -8,7 +8,7 @@
 */
 import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { open as openFile, readFile, stat, writeFile, mkdir } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
@@ -831,6 +831,9 @@ function realPath(path: string, paths: PlatformPath, files: Files) {
   }
 }
 
+/** A path with its links followed, or as written when that can't be told (tempPlace has already judged the real one). */
+const realpathOrSelf = (path: string) => realPath(path, pathsOf(process.platform), FILES) ?? path;
+
 /** Whether a path is really in a folder, once its links are followed. */
 export function inFolder(folder: string, path: unknown, platform = process.platform, files = FILES) {
   const paths = pathsOf(platform);
@@ -876,6 +879,71 @@ export function gitInside(folder: string, path: unknown, platform = process.plat
 
 /** A .env file, by a path's last part as this platform splits it. */
 export const secretFile = (path: string, platform = process.platform) => SECRET.test(pathsOf(platform).basename(path));
+
+/*
+  What Auto reaches outside the project by itself (the owner's ruling, after Claude Code's auto mode, which lets routine work
+  run and stops for what is clearly dangerous): anything in a temporary folder, and reading or searching a place that holds
+  no secret. Everything here goes by real paths, so a link out of the temporary folder is wherever it leads.
+*/
+
+/** Where keys and sign-ins live, by a part of the path: a place of these, or a file in one, is never read unasked. */
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials)(?:[\\/]|$)|[\\/]\.codex[\\/]auth\.json$|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$/i;
+/** A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's). */
+export const keyPlace = (path: string) => CREDENTIAL.test(path);
+/** Under home, the folders a search from above them would sweep keys out of. */
+const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config/gh", ".config/gcloud", ".config/op", ".codex", ".claude", ".local/share/opencode", "Library/Keychains"];
+
+/** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
+export function secretPlace(path: string, platform = process.platform) {
+  const name = pathsOf(platform).basename(path);
+  return secretFile(path, platform) || CREDENTIAL.test(path) || /secret|passw|credential|(?:^|[^a-z])tokens?(?:[^a-z]|$)/i.test(name);
+}
+
+/** The temporary folders, as their real paths: this user's (os.tmpdir(), on a Mac /var/folders/…/T) and /tmp. Never home, or a folder home is in. */
+export function tempRoots(platform = process.platform, files = FILES, home = homedir()) {
+  const paths = pathsOf(platform);
+  const roots = new Set<string>();
+  for (const at of [tmpdir(), ...(platform === "win32" ? [] : ["/tmp", "/private/tmp"])]) {
+    if (!files.exists(at)) continue;
+    const real = realPath(paths.resolve(at), paths, files);
+    // TMPDIR set to home, or to /, would make all of home a scratch folder.
+    if (!real || real === paths.parse(real).root || inFolder(real, home, platform, files)) continue;
+    roots.add(real);
+  }
+  return [...roots];
+}
+
+/**
+  Whether a path is really in a temporary folder, once its links are followed, and holds no secret; `writes` also keeps
+  out git's own folder there, whose hooks and settings run code. A trailing `/*` (OpenCode's ask for a folder) is the folder.
+*/
+export function tempPlace(path: string, cwd: string, writes: boolean, platform = process.platform, files = FILES) {
+  const paths = pathsOf(platform);
+  const full = paths.resolve(cwd, path.replace(/[\\/]\*+$/, ""));
+  const real = realPath(full, paths, files);
+  if (!real || secretPlace(full, platform) || secretPlace(real, platform)) return false;
+  const root = tempRoots(platform, files).find((r) => stays(paths.relative(r, real), paths));
+  return Boolean(root) && !(writes && (gitPlace(paths.relative(root!, real)) || gitPlace(paths.relative(root!, full))));
+}
+
+/**
+  Whether Auto may read or search a place outside the project by itself: once its links are followed it's no secret, and no
+  folder of keys is inside it (home, `/` or `~/.config` would sweep them up). Another machine's path never is.
+*/
+export function readableOutside(path: string, cwd: string, platform = process.platform, files = FILES, home = homedir()) {
+  const paths = pathsOf(platform);
+  if (remote(path, platform)) return false;
+  const full = paths.resolve(cwd, path.replace(/[\\/]\*+$/, "").replace(/^~(?=$|[\\/])/, home));
+  const real = realPath(full, paths, files);
+  if (!real || secretPlace(full, platform) || secretPlace(real, platform)) return false;
+  return !KEY_FOLDERS.some((k) => inFolder(real, paths.join(home, k), platform, files));
+}
+
+/** A word of a command that only reads, as Auto reads it outside the project: literal, and a temporary or readable place. */
+export function autoReadWord(word: string, cwd: string, platform = process.platform) {
+  if (/\$|%[^%\s]+%|^~[^\\/]/.test(word)) return false;
+  return tempPlace(word.replace(/^~(?=$|[\\/])/, homedir()), cwd, false, platform) || readableOutside(word, cwd, platform);
+}
 
 /** A path as a card shows it: from the folder, when it's in it. */
 /**
@@ -1655,10 +1723,17 @@ class AcpSession implements ProviderSession {
 
   /** Requests from the agent: permission, and file access inside the project. */
   private async answer(method: string, p: Json): Promise<Json> {
-    const inside = (path: unknown) => resolveContainedPath(this.o.cwd, path);
     // What it was handed (your attachments, a long output it saved) it may read too, at every level, as the permission path
     // lets it (handed, below): once links are followed, so a link in there can't lead out. Writes stay in the project.
-    const readable = (path: unknown) => resolveContainedPath(this.o.cwd, path, this.o.dirs ?? []);
+    // At Auto it may also read a temporary folder and any place outside that holds no secret, and write in a temporary folder,
+    // as its asks may (tempPlace, readableOutside); as the real path, so what's read or written is what was judged.
+    const auto = (path: unknown, writes: boolean) => {
+      const raw = String(path ?? "");
+      if (this.o.access !== "auto" || !raw || raw.includes("\0") || !(tempPlace(raw, this.o.cwd, writes) || (!writes && readableOutside(raw, this.o.cwd)))) return undefined;
+      return realpathOrSelf(resolve(this.o.cwd, raw));
+    };
+    const inside = (path: unknown) => auto(path, true) ?? resolveContainedPath(this.o.cwd, path);
+    const readable = (path: unknown) => auto(path, false) ?? resolveContainedPath(this.o.cwd, path, this.o.dirs ?? []);
     if (method === "fs/read_text_file") {
       const text = await readFile(readable(p.path), "utf8");
       const line = typeof p.line === "number" ? p.line - 1 : 0;
@@ -1740,14 +1815,19 @@ class AcpSession implements ProviderSession {
       const changes = editing ? morePaths(seen?.changes, changedPaths({ locations: asked?.locations, content: asked?.content, rawInput: asked?.rawInput })) : undefined;
       const files = (changes ?? places).map((path) => ({ path })).filter((l) => !(ran && resolve(this.o.cwd, l.path) === ran && this.inProject(l.path)));
       const handed = (path: string) => step !== "edit" && (step !== "exec" || reader) && (this.o.dirs ?? []).some((d) => inFolder(d, resolve(this.o.cwd, path)));
-      const stray = files.find((l) => !this.inProject(l.path) && !handed(l.path));
+      // At Auto, a temporary folder is as good as the project, and a read or a search may go to any place outside it that holds
+      // no secret (tempPlace, readableOutside). Writing anywhere else outside, and every secret, still asks.
+      const auto = this.o.access === "auto";
+      const readish = !editing && (step === "read" || step === "search" || reader);
+      const autoPlace = (path: string) => auto && (tempPlace(path, this.o.cwd, step !== "read" && step !== "search" && !reader) || (readish && readableOutside(path, this.o.cwd)));
+      const stray = files.find((l) => !this.inProject(l.path) && !handed(l.path) && !autoPlace(l.path));
       // An edit into git's own folder (or onto a HEAD) isn't scoped, in the project as it is: it asks below Full (gitInside).
       const gitDir = editing && files.some((l) => gitInside(this.o.cwd, l.path));
       const scoped = files.length > 0 && !stray && !gitDir && changes !== null;
       // A command that only reads names its own files, and OpenCode asks to go outside for few of them: not for a
       // relative path, nor a link. An ask you've allowed for this step has said so already.
       const words = reader ? commandWords(command) : [];
-      const beyond = reaching || this.reached.has(call.toolCallId) ? undefined : words.find((w) => leaves(w, this.o.cwd, this.o.dirs));
+      const beyond = reaching || this.reached.has(call.toolCallId) ? undefined : words.find((w) => leaves(w, this.o.cwd, this.o.dirs) && !(auto && autoReadWord(w, this.o.cwd)));
       const away = stray?.path ?? beyond;
       const secret = [...files.map((l) => l.path), ...words].some((path) => secretFile(path) && !handed(path));
       // Reading goes by itself at every level (T3 Code: provider-acp clientPolicy.ts), and so does a command that only
@@ -1793,7 +1873,10 @@ class AcpSession implements ProviderSession {
         const id = pick(false);
         return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
       }
-      const free = this.o.access === "full" || reads || liner || ((this.o.access === "edits" || this.o.access === "auto" || this.o.access === "review") && kind === "edit" && scoped);
+      // At Auto OpenCode's ask to go outside goes by itself when every place it names passed autoPlace: the step's own ask (the
+      // edit, the command) still comes after it and is judged as any other.
+      const reachOk = auto && reaching && scoped && (["read", "search", "edit", "exec"].includes(step) || files.every((l) => this.inProject(l.path) || tempPlace(l.path, this.o.cwd, true)));
+      const free = this.o.access === "full" || reads || liner || reachOk || ((this.o.access === "edits" || this.o.access === "auto" || this.o.access === "review") && kind === "edit" && scoped);
       // Allowed, with no way offered to say so: not a yes with nothing in it.
       if (free && !(this.o.guard && isDestructive(command))) {
         const id = pick(true);

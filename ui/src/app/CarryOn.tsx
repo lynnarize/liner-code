@@ -288,7 +288,7 @@ function CarryOnPanel({ projectId, now, onOpen, onCarryOn, side, onCount, opener
     },
     [],
   );
-  // The button the panel hangs from is out of sight: once the panel closes, the keyboard goes back to the menu it was opened from (More or the heading's ···), rather than to it or to nowhere.
+  // The button the panel hangs from is out of sight: once the panel closes, the keyboard goes back to the menu it was opened from (the "Folders" menu button over the sidebar's list), rather than to it or to nowhere.
   const holder = useRef<HTMLSpanElement>(null);
   const back = useRef<HTMLElement | null>(null);
   opener.current = () => {
@@ -299,7 +299,7 @@ function CarryOnPanel({ projectId, now, onOpen, onCarryOn, side, onCount, opener
   useEffect(() => {
     if (showing) return void (wasOpen.current = true);
     const at = document.activeElement;
-    if (wasOpen.current && (!at || at === document.body || holder.current?.contains(at))) (back.current?.isConnected ? back.current : side()?.querySelector<HTMLElement>(".lc-sl-head-b.lc-pick"))?.focus({ preventScroll: true });
+    if (wasOpen.current && (!at || at === document.body || holder.current?.contains(at))) (back.current?.isConnected ? back.current : side()?.querySelector<HTMLElement>(".lc-sb-vw"))?.focus({ preventScroll: true });
     wasOpen.current = false;
   }, [showing, count]);
   return (

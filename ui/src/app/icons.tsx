@@ -387,9 +387,12 @@ const markGrid = (size: number): [number, number] => {
   takes the chip's own white, from app.css, so a dark dot never sits on the lead's colour. Checks is a light
   crossing corner to corner. A change of `state` plays across the dots, so keep the mark mounted and
   change the state (don't key it by its state). With a `label` it is an image that says its state;
-  without one it is decoration. Styles: app.css, the block headed "The state mark".
+  without one it is decoration. `still` draws Working held: its top row lit in the same yellow and nothing moving, for a
+  place that says a session works while another mark of the same session moves (the sidebar: its line under its card, and
+  the open session's card under the chat's live line). It is the still variant, not a moving mark put to sleep.
+  Styles: app.css, the block headed "The state mark".
 */
-export function StateMark({ state, size = 14, label, tint, brand, className }: { state: MarkState; size?: number; label?: string; tint?: string; brand?: MarkKind; className?: string }) {
+export function StateMark({ state, size = 14, label, tint, brand, className, still }: { state: MarkState; size?: number; label?: string; tint?: string; brand?: MarkKind; className?: string; still?: boolean }) {
   const [d, g] = markGrid(size);
   // `tint` is taken and dropped (RULING 5): who runs a model is said by its name, never by the mark's colour.
   void tint;
@@ -405,7 +408,7 @@ export function StateMark({ state, size = 14, label, tint, brand, className }: {
       </span>
     );
   return (
-    <span className={className ? `lc-mk ${className}` : "lc-mk"} data-s={state} data-brand={brand} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <span className={className ? `lc-mk ${className}` : "lc-mk"} data-s={still && state === "working" ? "held" : state} data-brand={brand} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <i />
       <i />
       <i />

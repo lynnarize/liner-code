@@ -479,7 +479,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
       node: (
         <div className="lc-turn-end">
           <button type="button" className="lc-ib l-focus" aria-label="Copy the answer" title="Copy the answer" onClick={() => void navigator.clipboard.writeText(words).then(() => toast("Copied"))}>
-            <I.copy size={14} />
+            <I.copy size={16} />
           </button>
         </div>
       ),
@@ -1507,7 +1507,7 @@ const CODE_FIELDS = ["Command", "File", "Environment", "Instructions"];
 /**
   An agent asking: compact, one row with its buttons beside what it wants, so a run of asks doesn't
   fill the thread. What it says and exactly where it runs fold under Details; a high-risk ask
-  shows them open, so you read what happens before you hold to allow it.
+  shows them open, so you read what happens before you allow it.
 */
 function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, { kind: "approval" }>; who: string }) {
   const [always, setAlways] = useState(false);
@@ -1569,7 +1569,9 @@ function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, {
               os.tilde(f.value)
             ),
         }))}
-        approveLabel={it.risk === "high" ? (/push/i.test(it.title) ? "Hold to push" : "Hold to allow") : shell ? "Run it" : "Allow"}
+        // High risk is a plain press as every session ask is (the owner's ruling); the red badge says what it is.
+        hold={false}
+        approveLabel={it.risk === "high" && /push/i.test(it.title) ? "Push" : shell ? "Run it" : "Allow"}
         denyLabel="Not this"
         onApprove={() => answer(true)}
         onDeny={(reason) => answer(false, reason)}
@@ -2169,13 +2171,13 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
                           </select>
                         )}
                         <button type="button" className="lc-ib l-focus" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
-                          <I.chevU size={12} />
+                          <I.chevU size={16} />
                         </button>
                         <button type="button" className="lc-ib l-focus" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
-                          <I.chevD size={12} />
+                          <I.chevD size={16} />
                         </button>
                         <button type="button" className="lc-ib l-focus" aria-label="Drop this step" onClick={() => setEdit(steps.filter((_, k) => k !== i))}>
-                          <I.close size={14} />
+                          <I.close size={16} />
                         </button>
                       </span>
                     ) : owner.id !== coder.id ? (
@@ -2570,7 +2572,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
             Fork from here
           </button>
           <button type="button" className="lc-you-btn l-focus" title="Copy" aria-label="Copy the message" onClick={() => void navigator.clipboard?.writeText(it.shown?.text || said).then(() => toast("Copied"), fail)}>
-            <I.copy size={12} />
+            <I.copy size={16} />
           </button>
         </span>
       )}

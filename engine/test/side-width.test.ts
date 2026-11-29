@@ -76,7 +76,8 @@ test("The edge is on the shell, over the seam, and stops the column's glide whil
 test("Pointing at a session's row fades its title under the buttons instead of cutting it short", () => {
   // The old rule pushed the title's end in by the buttons' width, so "QA the app again, audit the app" read "QA the app again. …".
   for (const m of css.matchAll(/([^{}]+)\{\s*margin-right: (18|42|66)px;\s*\}/g)) assert.match(m[1], /:not\(\[data-compact\]\)/, `a session row's title is still pushed in by ${m[2]}px`);
-  assert.match(css, /\.lc-sl-title:not\(:has\(\.lc-sb-rename\)\) \{\s*--lc-acts-over: 14px;\s*mask-image: linear-gradient\(to left, transparent var\(--lc-acts-over\), #000 calc\(var\(--lc-acts-over\) \+ 24px\)\);/);
+  // On Code's flat rows the buttons are on the first line, so there the project's name fades, not the title.
+  assert.match(css, /:is\(\.lc-sl-row:not\(\[data-shape="flat"\]\) \.lc-sl-title, \.lc-sl-place\):not\(:has\(\.lc-sb-rename\)\) \{\s*--lc-acts-over: 14px;\s*mask-image: linear-gradient\(to left, transparent var\(--lc-acts-over\), #000 calc\(var\(--lc-acts-over\) \+ 24px\)\);/);
   assert.match(css, /--lc-acts-over: 38px;/);
   assert.match(css, /--lc-acts-over: 62px;/);
 });

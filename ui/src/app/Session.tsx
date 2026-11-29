@@ -27,6 +27,7 @@ import { heldMessage } from "./commit-held";
 import { I, ModelMark } from "./icons";
 import { agentOf, checkpointsOf, markOf, modelLabel, plural, sumLines, threadModel } from "./model";
 import { tileLetters } from "./letters";
+import { projectTint } from "./project-tint";
 import { ModelPicker } from "./Models";
 import { myPicks, reviewerFor, savePick } from "./Agentic";
 import { Panel } from "./Panel";
@@ -681,10 +682,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                       {wall.at} of {wall.of}
                     </span>
                     <button type="button" className="lc-tb l-focus" aria-label="The tile before it on the Wall" title="The tile before it" disabled={!wall.onPrev} onClick={wall.onPrev}>
-                      <I.chevU size={14} />
+                      <I.chevU size={16} />
                     </button>
                     <button type="button" className="lc-tb l-focus" aria-label="The tile after it on the Wall" title="The tile after it" disabled={!wall.onNext} onClick={wall.onNext}>
-                      <I.chevD size={14} />
+                      <I.chevD size={16} />
                     </button>
                   </>
                 )}
@@ -713,7 +714,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               // tile and name come before it, in grey, as where you are.
               <>
                 <span className="lc-crumb" aria-hidden>
-                  <span className="lc-crumb-tile">{tileLetters(project.name)}</span>
+                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
@@ -763,7 +764,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             <TopToggles details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }} />
             {onCloseSide && (
               <button type="button" className="lc-tb l-focus" aria-label="Close this side" title="Close this side" onClick={onCloseSide}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
             )}
           </header>

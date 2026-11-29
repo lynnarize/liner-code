@@ -6,9 +6,9 @@
   pick up (CarryOn.tsx), unless Settings turned it off. No row of tools sits under them. The tool is in the box's who panel
   and the mode in its + menu (a chip after the + while it isn't Standard). In the corner, what's new.
 */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Project, RpcResult, SessionMode } from "@contracts";
-import { carryOnOn, modeName, startOf } from "@contracts";
+import { carryOnOn, modeName, NO_PROJECT, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
 import { ChoiceChip, Composer, type PlusChoice, type RunSettings } from "./Composer";
@@ -16,6 +16,7 @@ import { getState, rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { listedProjects, pairEffortFor, since, startEffort } from "./model";
 import { tileLetters } from "./letters";
+import { projectTint } from "./project-tint";
 import { PanelHead, Pop, Row, ShowSidebar } from "./ui";
 import { ProjectQuickPick } from "./Projects";
 import { ModeIcon, ModeRows } from "./Modes";
@@ -308,7 +309,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
 }
 
 
-/** The project as the first chip over the box, its tile before its name: press it for your other projects, another folder or a scratch folder. */
+/** The project as the first chip over the box, its tile before its name: press it for your other projects, another folder or No project. */
 function ProjectName({ project, projects, onPick, onSample, onScratch }: { project: Project; projects: Project[]; onPick: (id: string) => void; onSample: () => void; onScratch: () => void }) {
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   return (
@@ -318,7 +319,7 @@ function ProjectName({ project, projects, onPick, onSample, onScratch }: { proje
       triggerClass="lc-home-chip lc-home-name"
       trigger={
         <>
-          <span className="lc-home-tile" aria-hidden>
+          <span className="lc-home-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties} aria-hidden>
             {tileLetters(project.name)}
           </span>
           <span className="lc-home-cap">{project.name}</span>
@@ -332,7 +333,7 @@ function ProjectName({ project, projects, onPick, onSample, onScratch }: { proje
           close={close}
           onPick={(p) => (onPick(p.id), close())}
           more={[
-            ...(project.name !== "Scratch" ? [{ title: "A scratch folder", icon: <I.notes size={16} />, onPick: () => (close(), onScratch()) }] : []),
+            ...(project.name !== NO_PROJECT && project.name !== "Scratch" ? [{ title: NO_PROJECT, icon: <I.notes size={16} />, onPick: () => (close(), onScratch()) }] : []),
             ...(showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample()) }] : []),
           ]}
         />

@@ -61,10 +61,6 @@
   display: inline-grid;
   place-items: center;
 }
-.lc-sw-b > svg {
-  width: 16px;
-  height: 16px;
-}
 .lc-sw-b[aria-pressed="true"],
 .lc-sw-b[data-open] {
   background: var(--l-wash-2);

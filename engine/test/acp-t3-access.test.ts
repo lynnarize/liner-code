@@ -61,8 +61,12 @@ test("An edit that named a file outside the project in an earlier update still b
   assert.match(r.cards[0].fields.find((f) => f.label === "File")?.value ?? "", /notes\.md$/, "the card names the file outside");
 });
 
-test("An edit's input path outside the project brings a card at Edits, Auto and Reviewer decides alike", async () => {
-  for (const access of ["edits", "auto", "review"] as const) {
+test("An edit's input path outside the project brings a card at Edits and Reviewer decides, and at Auto unless it's in a temporary folder", async () => {
+  // `outside` here is in the temporary folder, which Auto writes in by itself since the owner asked it to ask less
+  // (auto-reach.test.ts holds Auto to a write in the home folder).
+  const temp = await run((cwd) => [{ sessionUpdate: "tool_call", title: "Write notes", kind: "edit", status: "pending", locations: [{ path: join(cwd, "a.ts") }], rawInput: { file_path: outside, content: "x" } }], "auto");
+  assert.equal(temp.cards.length, 0, "auto: a temporary folder is as good as the project");
+  for (const access of ["edits", "review"] as const) {
     const r = await run((cwd) => [{ sessionUpdate: "tool_call", title: "Write notes", kind: "edit", status: "pending", locations: [{ path: join(cwd, "a.ts") }], rawInput: { file_path: outside, content: "x" } }], access);
     assert.equal(r.cards.length, 1, `${access}: it went by itself`);
     assert.equal(r.cards[0].risk, "high", `${access}: not left to Auto or the Reviewer`);

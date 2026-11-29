@@ -620,14 +620,13 @@ test("runtime: the turn's grant lets through exactly what Auto runs, command by 
   } finally {
     m.restore();
   }
-  // Never wider than Auto; the same everywhere but a read outside the project, which Auto lets a tool hand over and the
-  // turn's grant doesn't (turnCovers).
-  const narrower = ["cat ~/.ssh/id_rsa"];
+  // Never wider than Auto, and the same everywhere. A read of a key (`cat ~/.ssh/id_rsa`) once went ahead at Auto as a
+  // read-only command a tool handed over; since Auto stopped asking about reads outside the project, a key asks at Auto too.
   for (const c of list) {
     if (underTurn[c]) assert.ok(atAuto[c], `wider than Auto: ${c}`);
-    if (!narrower.includes(c)) assert.equal(underTurn[c], atAuto[c], c);
+    assert.equal(underTurn[c], atAuto[c], c);
   }
-  assert.equal(atAuto["cat ~/.ssh/id_rsa"], true);
+  assert.equal(atAuto["cat ~/.ssh/id_rsa"], false);
   assert.equal(underTurn["cat ~/.ssh/id_rsa"], false);
   assert.ok(list.some((c) => atAuto[c]) && list.some((c) => !atAuto[c]), "both kinds are in the list");
 });

@@ -1,0 +1,60 @@
+/*
+  The folder for sessions with no project is named "No project", as T3 Code names its own (the owner, 2026-11-29: "rename
+  scratch to no project like t3"). It was "Scratch". The folder on disk keeps its place, so sessions already in it stay.
+*/
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { NO_PROJECT } from "../../contracts/src/index.ts";
+import type { RpcMethod, RpcParams, RpcResult } from "../../contracts/src/index.ts";
+import { createApi } from "../src/api.ts";
+import { designCtx } from "../src/canvas.ts";
+import { Runtime } from "../src/runtime.ts";
+import { Store } from "../src/store.ts";
+
+const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
+const opened: { stop(): void }[] = [];
+after(() => {
+  for (const o of opened) o.stop();
+});
+
+function setup() {
+  const home = tmp("lc-noproj-liner-");
+  const store = new Store(home);
+  const e = { PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", HOME: tmp("lc-noproj-home-") } as NodeJS.ProcessEnv;
+  const runtime = new Runtime(store, e);
+  const raw = createApi(store, runtime, e, { routines: { routines: [], recent: [], put: () => undefined, remove: () => undefined }, terms: {}, logs: {}, proxies: {}, design: designCtx(store, { env: e }) } as never);
+  opened.push({ stop: () => (raw.updates.stop(), runtime.shutdown()) });
+  const api = { call: <M extends RpcMethod>(m: M, p: RpcParams<M>) => raw.call(m, p) as Promise<RpcResult<M>> };
+  return { home, store, api };
+}
+
+test("Starting without a project makes a project named No project, in the folder it always had", async () => {
+  const { home, store, api } = setup();
+  const p = await api.call("project.scratch", {});
+  assert.equal(NO_PROJECT, "No project");
+  assert.equal(p.name, "No project");
+  assert.equal(p.path, join(home, "Scratch"), "the folder moved, so the sessions already in it would be lost");
+  assert.equal(p.git, true, "it is not a Git repository, so its turns can't be undone");
+  // Asked again, it is the same one.
+  assert.equal((await api.call("project.scratch", {})).id, p.id);
+  assert.equal(store.projects.length, 1);
+});
+
+test("A no-project folder listed as Scratch before takes the new name the next time it is asked for, and keeps its id", async () => {
+  const { store, api } = setup();
+  const first = await api.call("project.scratch", {});
+  store.putProject({ ...first, name: "Scratch" });
+  const again = await api.call("project.scratch", {});
+  assert.equal(again.id, first.id);
+  assert.equal(again.name, "No project");
+  assert.equal(store.projects.find((x) => x.id === first.id)?.name, "No project");
+});
+
+test("Home's project menu offers No project, and not while you are in it under either name", () => {
+  const home = readFileSync(new URL("../../ui/src/app/Home.tsx", import.meta.url), "utf8");
+  assert.match(home, /project\.name !== NO_PROJECT && project\.name !== "Scratch" \? \[\{ title: NO_PROJECT,/);
+  assert.doesNotMatch(home, /A scratch folder/);
+});

@@ -606,17 +606,17 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
           {/* Back and Forward only with somewhere to go, Reload only with a page open: in a narrow panel the address keeps the room. */}
           {target && canBack(trail) && (
             <button type="button" className="lc-br-nav l-focus" aria-label="Back" title="Back" onClick={() => ((stepped.current = { at: Date.now(), step: -1 }), cmd("back"))}>
-              <I.chevL size={14} />
+              <I.chevL size={16} />
             </button>
           )}
           {target && canForward(trail) && (
             <button type="button" className="lc-br-nav l-focus" aria-label="Forward" title="Forward" onClick={() => ((stepped.current = { at: Date.now(), step: 1 }), cmd("forward"))}>
-              <I.chevR size={14} />
+              <I.chevR size={16} />
             </button>
           )}
           {target && (
             <button type="button" className="lc-br-nav l-focus" aria-label="Reload" title="Reload" onClick={reload}>
-              <I.refresh size={14} />
+              <I.refresh size={16} />
             </button>
           )}
           {up && <span className="lc-br-dot" aria-label="Its server is running" />}
@@ -786,7 +786,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
               <span className="lc-code">{picked.selector}</span>
               <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
               <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
             </div>
             {/* The message box's field and Send, as the canvas's comment card has them: the element goes with your words. */}

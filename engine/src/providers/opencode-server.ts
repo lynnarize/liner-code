@@ -24,7 +24,7 @@ import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
 import { commandRisk, isDestructive, readsOnly, ruleFor } from "../risk.ts";
-import { CANCEL_MS, commandWords, fromFolder, gitInside, heardCommands, inFolder, jsonc, leaves, linerCall, opencodeOwn, plainOutput, RENAMED, secretFile } from "./acp.ts";
+import { autoReadWord, CANCEL_MS, commandWords, fromFolder, gitInside, heardCommands, inFolder, jsonc, leaves, linerCall, opencodeOwn, plainOutput, readableOutside, RENAMED, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
 import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
@@ -2214,13 +2214,25 @@ export class OpenCodeServerSession implements ProviderSession {
     const metaPath = typeof meta.path === "string" ? meta.path : typeof meta.filePath === "string" ? meta.filePath : undefined;
     const paths = kind === "exec" ? [] : [...resources.filter((r) => r && r !== "*"), ...(resources.length === 0 && metaPath ? [metaPath] : [])];
     const handed = (p: string) => kind !== "edit" && (kind !== "exec" || reader) && dirs.some((dir) => inFolder(dir, resolve(this.o.cwd, p)));
-    const stray = paths.find((p) => !inFolder(this.o.cwd, p) && !handed(p));
+    // At Auto, a temporary folder is as good as the project, and a read or a search may go to any place outside it that holds no
+    // secret (acp.ts, tempPlace and readableOutside), as the ACP driver lets them. Writing anywhere else outside, and every secret, still asks.
+    const auto = this.access === "auto";
+    // The ask to go outside comes ahead of its step's own, and only that call's name says what the step is.
+    const step: ToolKind = low === "external_directory" ? (ACTION_KIND[(this.calls.get(callID)?.name ?? "").toLowerCase()] ?? "other") : kind;
+    const stepCommand = low === "external_directory" && step === "exec" ? String(this.inputs.get(callID)?.command ?? "").trim() : "";
+    const readish = step === "read" || step === "search" || (kind === "exec" ? reader : Boolean(stepCommand) && readsOnly(stepCommand));
+    const autoPlace = (p: string) => auto && (tempPlace(p, this.o.cwd, !readish) || (readish && readableOutside(p, this.o.cwd)));
+    const stray = paths.find((p) => !inFolder(this.o.cwd, p) && !handed(p) && !autoPlace(p));
     const gitDir = kind === "edit" && paths.some((p) => gitInside(this.o.cwd, p));
     const scoped = paths.length > 0 && !stray && !gitDir;
     const words = reader ? judged.flatMap((c) => commandWords(c)) : [];
-    const beyond = words.find((w) => leaves(w, this.o.cwd, dirs));
+    const beyond = words.find((w) => leaves(w, this.o.cwd, dirs) && !(auto && autoReadWord(w, this.o.cwd)));
     const extDir = low === "external_directory" ? (resources[0] || String(meta.parentDir ?? "")) : "";
-    const extHanded = Boolean(extDir) && handed(extDir);
+    // Every folder it asks to reach: at Auto each must pass, for a step whose own ask comes after it (a read, a search, an edit,
+    // a command), or each be a temporary folder whatever the step.
+    const extDirs = low === "external_directory" ? [...new Set([...resources.filter((r) => r && r !== "*"), ...(meta.parentDir !== undefined ? [String(meta.parentDir)] : [])])] : [];
+    const extAuto = auto && extDirs.length > 0 && (["read", "search", "edit", "exec"].includes(step) ? extDirs.every((p) => autoPlace(p)) : extDirs.every((p) => tempPlace(p, this.o.cwd, true)));
+    const extHanded = (Boolean(extDir) && handed(extDir)) || extAuto;
     const away = stray ?? beyond ?? (extDir && !extHanded ? extDir : undefined);
     const secret = [...paths, ...words].some((p) => secretFile(p) && !handed(p));
     const reads = (kind === "read" ? scoped : low === "external_directory" ? extHanded : (kind === "search" || reader) && !away) && !secret;

@@ -1153,6 +1153,8 @@ class ClaudeSession implements ProviderSession {
         const fields: { label: string; value: string }[] = [];
         if (command) fields.push({ label: "Command", value: command });
         if (path) fields.push({ label: "File", value: path });
+        // A search names its folder as a file field too, so Auto can tell where it reads (runtime.ts, autoLets).
+        else if ((name === "Grep" || name === "Glob" || name === "LS") && typeof input.path === "string" && input.path) fields.push({ label: "File", value: input.path });
         if (typeof input.url === "string") fields.push({ label: "URL", value: input.url });
         if (!fields.length) fields.push({ label: "Input", value: short(JSON.stringify(input), 240) });
         fields.push({ label: "Runs in", value: o.cwd });

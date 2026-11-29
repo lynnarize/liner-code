@@ -5,7 +5,7 @@
   command will do, the command a row a step, why it came to you and where it runs; then Not this,
   and Run it with an arrow for the ways to say yes for longer. Typing into the empty box, or Not
   this, turns it into sending it back with your words. What can't be undone is shown whole, in a
-  red ring, and only a hold runs it.
+  red ring, and a plain press runs it, with no way to say yes for longer.
 
   Session.tsx makes the dock (useDockAsk) and hands it both to the tray's head (AskDock) and to the
   composer, which keeps the keys: Enter answers only as askKey (ask-text.ts) says. Add-on cards,
@@ -14,7 +14,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MutableRefObject, type ReactNode } from "react";
 import { PR_TEST_TOOL, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { HoldToConfirm } from "@liner/components/hold-to-confirm/hold-to-confirm";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
 import { accessOf, agentOf, plural } from "./model";
@@ -453,9 +452,11 @@ export function AskDock({ dock }: { dock: DockAsk }) {
       ) : (
         <div className="lc-dask-acts">
           {high ? (
-            <HoldToConfirm className="lc-dask-hold" duration={900} resetAfter={null} hintLabel="Keep holding" doneLabel={shell ? "Running it" : "Allowed"} onConfirm={() => dock.run()}>
-              {shell ? "Hold to run" : /push/i.test(it.title) ? "Hold to push" : "Hold to allow"}
-            </HoldToConfirm>
+            // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
+            // "Can't be undone" line say what it is, and it offers no "don't ask again".
+            <button type="button" className="lc-dask-run l-focus" data-solo onClick={() => dock.run()}>
+              {shell ? "Run it" : /push/i.test(it.title) ? "Push" : "Allow"}
+            </button>
           ) : (
             <>
               <span className="lc-dask-split">

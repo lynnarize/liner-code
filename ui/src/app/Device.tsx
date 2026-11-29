@@ -270,7 +270,7 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
                 {Math.round(point.x * 100)}% across, {Math.round(point.y * 100)}% down · click the screen to move it
               </span>
               <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPoint(null)}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
             </div>
             <SendBox autoFocus value={question} onChange={setQuestion} disabled={asking} label={`Ask ${agentName} about the screen. Sends a screenshot and where you pointed`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPoint(null)} />

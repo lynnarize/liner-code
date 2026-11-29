@@ -1,6 +1,6 @@
 /*
-  How risky a tool call is, for the approval card: high risk approves with a hold instead of a
-  press, and in Full access the guard still asks about anything that can't be undone. Each table
+  How risky a tool call is, for the approval card: high risk is shown whole, offers no "don't ask
+  again" and is never Auto's or the Reviewer's to answer, and in Full access the guard still asks about anything that can't be undone. Each table
   carries why it matched, so what the card says came from the check that decided (approval `why`).
 */
 import { homedir } from "node:os";
@@ -416,9 +416,10 @@ const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"];
 
 /**
   What Auto's rule needs besides the command: the platform, the home folder, folders a skill grant counts as inside
-  (skillOffer).
+  (skillOffer), and `temp`: at Auto, whether a path from the root is really in a temporary folder (acp.ts, tempPlace, which
+  follows links, as this text can't), where Auto writes and runs as in the project.
 */
-export type JudgeOptions = { platform?: NodeJS.Platform; home?: string; inside?: string[] };
+export type JudgeOptions = { platform?: NodeJS.Platform; home?: string; inside?: string[]; temp?: (path: string) => boolean };
 
 /**
   What Auto runs without asking on a tool with no safety check of its own (OpenCode and the other ACP tools, Antigravity,
@@ -480,6 +481,7 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
     if (SPARE.test(place)) continue;
     // Home is outside unless the project is under it and the path says so in full.
     const written = place.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=$|[\\/])/, home);
+    if (o.temp && paths.isAbsolute(written) && o.temp(written)) continue;
     // `~someone` is another person's home.
     if (/^[~$]/.test(written)) return { ok: false, why: { kind: "outside", text: "it names another person's home folder" }, outside: [place] };
     const full = fold(paths.resolve(written));
@@ -493,7 +495,7 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
   }
   if (!outside.length) {
     // All of the above is the floor. What passes it still runs only when every part of it is one the list knows.
-    const why = unknownWhy(command, { platform, paths, fold, root, script, cwd, home });
+    const why = unknownWhy(command, { platform, paths, fold, root, script, cwd, home, temp: o.temp });
     return why ? { ok: false, why } : { ok: true };
   }
   // Named for what it is: a script an interpreter runs, in its skill's folder when it's one; else the place as written.
@@ -525,7 +527,7 @@ const PRINTS_KEYS: ApprovalWhy = { kind: "level", text: "it prints the shell's v
 const ELSEWHERE: ApprovalWhy = { kind: "outside", text: "it names a place outside the project" };
 
 /** What the allowlist needs from judge: where the folder is, and the skill script you allowed, if any, in full and folded. */
-type Known = { platform: NodeJS.Platform; paths: typeof posix; fold: (p: string) => string; root: string; script?: string; cwd: string; home: string };
+type Known = { platform: NodeJS.Platform; paths: typeof posix; fold: (p: string) => string; root: string; script?: string; cwd: string; home: string; temp?: (path: string) => boolean };
 
 /** Programs that reach the network or another machine, named for why they ask. */
 const NET_PROGRAMS = /^(?:curl|wget|dig|nslookup|host|ping|nc|ncat|netcat|socat|telnet|ftp|sftp|ssh|scp|rsync|gh|hub|glab|aws|gcloud|gsutil|az|kubectl|helm|terraform|pulumi|vercel|netlify|fly|flyctl|heroku|firebase|wrangler|railway|docker|podman|http|https|xh|ngrok|npx|bunx|pnpx|brew|pip|pip3|pipx|uv|poetry|gem|apt|apt-get|port|invoke-webrequest|invoke-restmethod|iwr|irm)$/;
@@ -903,7 +905,8 @@ function unknownWhy(command: string, k: Known): ApprovalWhy | undefined {
     if (t === undefined) return FILLS_IN;
     if (t === "/dev/null") continue;
     // Into the folder only: a path from the root must be in it (the floor let the temporary folders through as places).
-    if (k.paths.isAbsolute(t) && !k.fold(k.paths.resolve(t)).startsWith(k.root + k.paths.sep)) return WRITES_WHY;
+    // Or, at Auto, into a temporary folder, by its real path (JudgeOptions.temp).
+    if (k.paths.isAbsolute(t) && !k.fold(k.paths.resolve(t)).startsWith(k.root + k.paths.sep) && !k.temp?.(t)) return WRITES_WHY;
     if (r.op === ">" && gitPlace(t)) return GIT_FOLDER;
   }
   for (const x of p.list) {
@@ -927,7 +930,7 @@ function simpleWhy(words: string[], k: Known): ApprovalWhy | undefined {
   if (!READERS.test(first.toLowerCase()) && k.platform !== "win32") {
     for (const w of args) {
       const m = /^(?:-[A-Za-z]+|[^=]*=)?(\/.*)$/.exec(w);
-      if (m && m[1] !== "/dev/null" && !k.fold(k.paths.resolve(m[1])).startsWith(k.root + k.paths.sep) && k.fold(k.paths.resolve(m[1])) !== k.root) return ELSEWHERE;
+      if (m && m[1] !== "/dev/null" && !k.fold(k.paths.resolve(m[1])).startsWith(k.root + k.paths.sep) && k.fold(k.paths.resolve(m[1])) !== k.root && !k.temp?.(m[1])) return ELSEWHERE;
     }
   }
   // Nor, unless it only reads, git's own folder or a HEAD of a repository of its own: as a word, a flag's value or glued to

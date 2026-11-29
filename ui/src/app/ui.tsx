@@ -773,15 +773,16 @@ export const ModelTag = ({ kind, label, size = 12 }: { kind: MarkKind; label: st
 
 /**
   Show the sidebar, in a page's top row while the sidebar is hidden: one part for every page in every face, the session
-  header's 32px button (lc-sw-b, as the switcher's icons and Design's row) with the sidebar's own 20px icon, the one its
-  Hide draws (Sidebar.tsx), so the icon keeps its size and drawing as the sidebar comes and goes; its key in its tooltip
-  (your binding, keymap.ts).
+  header's 28px button (lc-sw-b, as the switcher's icons and Design's row) with the sidebar's own icon at 16, as its
+  Hide draws it (Sidebar.tsx), so the icon keeps its size and drawing as the sidebar comes and goes; its key in its
+  tooltip (your binding, keymap.ts). Asked for at 16, not drawn at 20 and shrunk by the button's CSS, so its stroke
+  lands at 1.5 (the weight rule, icons.tsx).
 */
 export function ShowSidebar({ onShow }: { onShow: () => void }) {
   const key = os.keys(shortcutOf("sidebar") ?? []);
   return (
     <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={key ? `Show the sidebar (${key})` : "Show the sidebar"} onClick={onShow}>
-      <N.sidebar />
+      <N.sidebar size={16} />
     </button>
   );
 }

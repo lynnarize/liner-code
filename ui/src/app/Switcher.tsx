@@ -147,7 +147,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
           return (
             <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined} data-short={iconOnly || undefined}>
               <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} aria-label={iconOnly ? (n ? `${name}, ${n}` : name) : undefined} title={name} onClick={() => onDock(openTab(dock, t))}>
-                <Icon size={14} />
+                <Icon size={iconOnly ? 16 : 14} />
                 {!iconOnly && <span className="lc-ptab-n">{name}</span>}
                 {n && !iconOnly ? <span className="lc-ptab-ct l-num">{n}</span> : null}
               </button>

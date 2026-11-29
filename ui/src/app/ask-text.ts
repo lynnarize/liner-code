@@ -170,7 +170,7 @@ type AskKeyIn = {
   repeat: boolean;
   /** Choosing how to answer, or sending it back with the box's words. */
   mode: "choose" | "back";
-  /** High risk: only a hold runs it. */
+  /** High risk: Enter runs it as a press does, and ⌘Enter offers no grant. */
   high: boolean;
   /** How many "don't ask again" grants it offers; ⌘Enter takes the first. */
   grants: number;
@@ -192,11 +192,11 @@ type AskKeyIn = {
     ⌘Enter is swallowed there, so the reason isn't sent as a message instead.
   - the box has words: null. Enter sends them as it does today, and the ask waits for its buttons.
     So words that were there before the ask arrived are never taken for a yes.
-  - high risk: swallowed. Only holding the button runs it.
   - the box changed in the last 1.5s, the ask came into view in the last 0.6s, or the key is
     repeating: swallowed. A person mid-sentence, or pressing Enter a second time to send, didn't
     mean to run a command.
-  - otherwise Enter runs it once, and ⌘Enter runs it with its first grant (swallowed with none).
+  - otherwise Enter runs it once, and ⌘Enter runs it with its first grant (swallowed with none, and
+    at high risk, where the ask offers no "don't ask again": one press, as the button is).
   Esc (no modifiers):
   - sending it back: back to choosing.
   - the box is empty: "Not this", which goes to sending it back. It never also stops the turn.
@@ -212,8 +212,7 @@ export function askKey(s: AskKeyIn): "run" | "grant" | "send-back" | "not-this" 
   if (s.key !== "Enter" || s.shift || s.alt) return null;
   if (s.mode === "back") return s.mod ? "swallow" : "send-back";
   if (!empty) return null;
-  if (s.high) return "swallow";
   if (s.repeat || s.now - s.typedAt < TYPING_GUARD || s.now - s.shownAt < SHOWN_GUARD) return "swallow";
-  if (s.mod) return s.grants > 0 ? "grant" : "swallow";
+  if (s.mod) return s.grants > 0 && !s.high ? "grant" : "swallow";
   return "run";
 }

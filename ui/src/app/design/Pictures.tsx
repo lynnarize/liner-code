@@ -607,7 +607,7 @@ export function PicturesSettings({ Group, Field }: { Group: GroupT; Field: Field
       {list.map((e, i) => (
         <Field key={e.id} lead={<span className="lc-st-mark"><D.picture size={16} /></span>} title={<>{e.label || e.model}{i === 0 && list.length > 1 && <span className="ld-q"> · used first</span>}</>} note={`${e.model} · ${host(e.url)}`}>
           <button type="button" className="lc-ib l-focus" aria-label={`Remove ${e.label || e.model}`} title="Remove" onClick={() => remove(e)}>
-            <I.trash size={14} />
+            <I.trash size={16} />
           </button>
         </Field>
       ))}

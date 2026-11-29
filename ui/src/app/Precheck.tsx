@@ -204,7 +204,7 @@ export function usePrecheck(env: Env) {
           {found.action}
         </button>
         <button type="button" className="lc-ib l-focus" aria-label="Dismiss" title="Dismiss" onClick={close}>
-          <I.close size={14} />
+          <I.close size={16} />
         </button>
       </div>
       {found.kind === "split" && found.tasks && (

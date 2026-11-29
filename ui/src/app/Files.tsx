@@ -313,7 +313,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                 {twoWays && (
                   <PaneTool
                     label="Show the source"
-                    icon={<I.code size={14} />}
+                    icon={<I.code size={16} />}
                     pressed={!showRendered}
                     onClick={() => {
                       setRendered(!showRendered);
@@ -321,7 +321,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                     }}
                   />
                 )}
-                <Pop label="More for this file" menu align="end" width={220} triggerClass={PANE_TOOL} trigger={<I.more size={14} />}>
+                <Pop label="More for this file" menu align="end" width={220} triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
                   {(close) => (
                     <>
                       <Row title="Copy path" icon={<I.copy size={14} />} onPick={() => (close(), copy(sel, "Copied path"))} />

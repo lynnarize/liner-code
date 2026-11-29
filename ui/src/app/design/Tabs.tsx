@@ -228,7 +228,7 @@ export function OpenDesigns() {
         }}
         acts={
           <button type="button" className="lc-sb-a l-focus" aria-label={`Close ${name}`} title="Close: the design stays" onClick={() => close(k)}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         }
       />

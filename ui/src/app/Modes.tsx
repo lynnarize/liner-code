@@ -169,7 +169,7 @@ function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, end }: 
         <span className="lc-grow" />
         {/* Its tip is the app's one (Tips.tsx), from the title, as every icon button's is. */}
         <button type="button" className="lc-ib l-focus lc-mode-set" aria-label={isDefault ? `${name} is the default for new sessions` : `Make ${name} the default for new sessions`} title={isDefault ? "The default for new sessions" : "Make it the default for new sessions"} aria-pressed={isDefault} onClick={() => !isDefault && onDefault()}>
-          <I.notes size={14} />
+          <I.notes size={16} />
         </button>
       </footer>
       {open && <GuideDialog name={name} guide={guide} tab={open} onTab={setOpen} onClose={() => setOpen(null)} />}

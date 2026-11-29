@@ -138,7 +138,7 @@ function Pill({ scanId }: { scanId: string }) {
       </button>
       {!running && (
         <button type="button" className="lst-ib l-focus" aria-label="Close" onClick={() => closeScan(scanId)}>
-          <I.close size={12} />
+          <I.close size={16} />
         </button>
       )}
     </div>
@@ -177,10 +177,10 @@ function CardBody({ scanId }: { scanId: string }) {
         <b>{headWords(r)}</b>
         <span className="lst-head-sub">{running ? r.targetTitle : r.state === "done" ? `${issue && r.verdict ? "" : `${plural(open.length, "finding")} · `}${duration(took(r, now))}` : r.error}</span>
         <button type="button" className="lst-ib l-focus" aria-label="Fold into a pill" onClick={() => foldScan(scanId, true)}>
-          <I.chevD size={14} />
+          <I.chevD size={16} />
         </button>
         <button type="button" className="lst-ib l-focus" aria-label={running ? "Close (it keeps scanning)" : "Close"} onClick={() => closeScan(scanId)}>
-          <I.close size={14} />
+          <I.close size={16} />
         </button>
       </div>
       <div className="lst-body">
@@ -310,7 +310,7 @@ function Ask({ threadId, running }: { threadId: string; running: boolean }) {
     <form className="lst-mini" onSubmit={(e) => (e.preventDefault(), send())}>
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder={running ? "Tell it where to look, or ask" : "Ask about this scan"} aria-label={running ? "Tell it where to look, or ask" : "Ask about this scan"} />
       <button type="submit" className="lst-send l-focus" disabled={!text.trim()} aria-label="Send">
-        <I.send size={14} />
+        <I.send size={16} />
       </button>
     </form>
   );

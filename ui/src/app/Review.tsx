@@ -778,7 +778,7 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
             from {baseOf(p.moved)}
           </span>
         )}
-        {onOpen && !p.gone && <PaneTool label="Open in your editor" icon={<I.external size={14} />} onClick={() => onOpen(p.file.path)} />}
+        {onOpen && !p.gone && <PaneTool label="Open in your editor" icon={<I.external size={16} />} onClick={() => onOpen(p.file.path)} />}
         <PaneCheck checked={viewed} label="Viewed" onChange={(on) => onViewed(p.file.path, on)} />
       </PaneFile>
       {!folded && (

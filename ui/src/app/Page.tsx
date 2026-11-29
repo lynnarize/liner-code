@@ -100,7 +100,7 @@ export function PageCard({ threadId, it }: { threadId: string; it: Extract<Item,
         )}
         {/* Kept and drawn full size, version by version, where you can comment on its parts. It wears the Design surface's own icon, as the panel's ··· menu does. */}
         <button type="button" className="lc-ib l-focus" aria-label="Open it in the panel, as a design" title="Open it in the panel, as a design" onClick={save}>
-          <I.design size={14} />
+          <I.design size={16} />
         </button>
         <button
           type="button"
@@ -114,7 +114,7 @@ export function PageCard({ threadId, it }: { threadId: string; it: Extract<Item,
               .catch(() => toast.error("Couldn't copy it"))
           }
         >
-          <I.copy size={14} />
+          <I.copy size={16} />
         </button>
       </figcaption>
     </figure>

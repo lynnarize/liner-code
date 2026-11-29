@@ -510,7 +510,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | Projects, threads, agents, settings, groups | `~/.liner-code/state.json` |
 | That state as it was before sessions moved over to pairs (0.2.5), copied once | `~/.liner-code/state.before-pairs.json` |
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
-| Scratch sessions with no project | `~/.liner-code/Scratch` (a Git repo) |
+| Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
 | Tokens and cost per turn | `~/.liner-code/usage.jsonl` |
 | Worktrees, attachments | `~/.liner-code/worktrees/`, `~/.liner-code/attachments/` |

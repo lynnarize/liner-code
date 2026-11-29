@@ -1172,7 +1172,7 @@ export function DotsHello({ onChange }: { onChange: () => void }) {
         Settings
       </button>
       <button type="button" className="lc-sea-hello-x" aria-label="Close this for good, and keep the dots" title="Close" onClick={seen}>
-        <I.close size={12} />
+        <I.close size={16} />
       </button>
     </div>
   );
@@ -1508,7 +1508,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
           <p className="lc-bh-sub">Anything you give it, drawn in dots.</p>
         </span>
         <button type="button" className="lc-bh-x l-focus" aria-label="Close" title="Close" onClick={onClose}>
-          <I.close size={14} />
+          <I.close size={16} />
         </button>
       </header>
       <div className="lc-bh-body">

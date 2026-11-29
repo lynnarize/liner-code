@@ -181,7 +181,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
             <small>Joins your team. Every project can use it.</small>
           </span>
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={onClose}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
         <div className="lc-ad-body">

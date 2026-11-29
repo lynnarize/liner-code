@@ -1248,16 +1248,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           </button>
           {i > 0 && (
             <button type="button" className="lc-ib l-focus" aria-label="Move up" onClick={() => setQueue([...queue.slice(0, i - 1), q, queue[i - 1], ...queue.slice(i + 1)])}>
-              <I.chevU size={14} />
+              <I.chevU size={16} />
             </button>
           )}
           {i < queue.length - 1 && (
             <button type="button" className="lc-ib l-focus" aria-label="Move down" onClick={() => setQueue([...queue.slice(0, i), queue[i + 1], q, ...queue.slice(i + 2)])}>
-              <I.chevD size={14} />
+              <I.chevD size={16} />
             </button>
           )}
           <button type="button" className="lc-ib l-focus" aria-label="Edit" aria-pressed={editing?.id === q.id} title="Edit it in place" onClick={() => (editing?.id === q.id ? stopEditing() : editQueued(q))}>
-            <I.edit size={14} />
+            <I.edit size={16} />
           </button>
           <button
             type="button"
@@ -1268,7 +1268,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               setQueue(queue.filter((x) => x.id !== q.id));
             }}
           >
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
       ))}
@@ -1308,7 +1308,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             Compact now
           </button>
           <button type="button" className="lc-ib l-focus" aria-label="Dismiss" title="Dismiss" onClick={() => setColdSeen(cacheUntil)}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
       )}

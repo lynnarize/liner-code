@@ -9,6 +9,17 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The sidebar is wider (256) and you can drag its edge from 224 to 420; Liner Code keeps the width, and a double-click
   puts it back. Pointing at a session no longer cuts its title short: the buttons lie over its end and the title fades
   under them. Session rows no longer show "+N −N": the files to review say what's left, and Changes has the lines.
+- The sidebar shows each session once, on its folder's line: a folder's label is its tile and name, and open, its
+  sessions follow on a thin line, each with its mark on it. A session that needs you or works is a card where it stands:
+  it answers a simple ask (Allow, Deny, or a question's options) in place and counts a working plan's steps; any other
+  session is a quiet row with a dot, a ring or its pull request's mark. The open session is a raised card where it
+  stands. A folder you never touched is open while it holds a live session or the open one, and once you open or fold
+  it, it stays as you left it; folded, it shows one mark for what waits inside. Live folders come first, then the ones
+  you used last. Search has New at its end and The Wall beside it,
+  one "Folders" menu over the list holds Snoozed, Archive, the Filter, grouping by status (one flat list, live first,
+  each row naming its project), the sort, the folder icon, the session line and Add a project, and Add-ons and Settled
+  are rows at the list's foot. No counts or times on rows or folders, and a working session moves one mark on the screen.
+- Icon buttons across the app draw their icons at 16px, as T3 Code's do.
 - The "files to commit" row over the message box shows only what this session's agent changed. Files you keep
   uncommitted on purpose, or that you or another session changed, no longer put it in every session; Changes still
   counts them.
@@ -30,3 +41,16 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - An ACP agent's context said after its answer reaches the meter.
 - Antigravity's step checklist fills the Plan card instead of showing raw rows, and Antigravity CLI 1.5.0 asks to be
   updated.
+- Auto asks less: anything in a temporary folder, and reading or searching places outside the project that hold no
+  keys, goes ahead by itself. Keys, git's own folder and commands that write elsewhere outside the project still ask.
+  An ask that can't be undone is answered with a plain press instead of a hold.
+- The setup page is one page that doesn't scroll: Agents sits beside Projects and Who works, and the Start button is
+  always in view. A long list of repositories scrolls inside its own column.
+- The setup page adds nothing you didn't pick: the repositories it finds and the sample project are offered unticked,
+  where before the newest three were ticked for you.
+- The sidebar lists only projects with a session to show, all of them, with no "N more folders" row; a project you
+  never started a session in stays on Home and in Settings.
+- The folder for sessions with no project is named "No project", as in T3 Code. It was "Scratch"; your sessions in it
+  stay where they are.
+- With the session details card showing in a wide window, the chat's scrollbar runs beside the card instead of coming
+  out from under it.

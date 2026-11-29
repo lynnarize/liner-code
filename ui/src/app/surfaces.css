@@ -4434,9 +4434,6 @@ html[data-motion="quick"] .lc-dask {
     background: color-mix(in oklab, var(--l-ink) 84%, var(--lc-paper));
   }
 }
-.lc-dask-hold {
-  flex: none;
-}
 /* Which of several asks this is ("1 of 3"): plain words in the third ink. */
 .lc-dask-n {
   font-size: 13px;

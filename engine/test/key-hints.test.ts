@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { heldAlone, JUMP_WAIT, keepsHints } from "../../ui/src/app/jump-hints.ts";
+import { heldAlone, JUMP_WAIT, keepsHints } from "../../ui/src/app/jump-keys.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 
@@ -55,5 +55,7 @@ test("The badges go on the rows ⌘1 to ⌘9 open, take the row end's place, and
   assert.match(css, /\.lc-side \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
   assert.match(css, /\.lc-side \[data-jump\] :is\(\.lc-sl-at, \.lc-sl-ago\),\s*\.lc-side \[data-jump\] > \.lc-sl-acts \{\s*visibility: hidden;/, "the badge is drawn over the row's mark, time or actions");
   const hints = read("jump-hints.ts");
+  // The window's watcher takes its rules from the module the tests run, so the two can't drift apart.
+  assert.match(hints, /import \{ heldAlone, JUMP_WAIT, keepsHints \} from "\.\/jump-keys\.ts";/);
   assert.match(hints, /addEventListener\("blur", away\)/, "the badges stay up when the window loses the key's release");
 });

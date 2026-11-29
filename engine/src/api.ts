@@ -7,7 +7,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { castOf, CodedError, endpointKey, familyOf, isPair, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { castOf, CodedError, endpointKey, familyOf, isPair, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
 import { emptyUsage, keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
@@ -2089,10 +2089,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "groups.save": ({ groups }) => store.setGroups(groups),
 
     "project.scratch": async () => {
-      // A folder for quick tasks with no project, kept as a Git repo so every turn can be undone.
+      // A folder for quick tasks with no project, kept as a Git repo so every turn can be undone. It is named "No project", as
+      // T3 Code names its own; the folder keeps the name it was made with (Scratch), so the sessions already in it stay where
+      // they are, and one that was listed as "Scratch" before takes the new name here.
       const dir = join(store.home, "Scratch");
-      await seedRepo(dir, { "README.md": "# Scratch\n\nQuick tasks with no project of their own.\n" }, "Scratch");
-      return addProject(dir, "Scratch");
+      await seedRepo(dir, { "README.md": "# No project\n\nQuick tasks with no project of their own.\n" }, "No project");
+      const p = await addProject(dir, NO_PROJECT);
+      return p.name === "Scratch" ? store.putProject({ ...p, name: NO_PROJECT }) : p;
     },
 
     "compare.start": async ({ projectId, text, files, models, effort, access }) => {

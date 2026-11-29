@@ -132,3 +132,38 @@ export function prSaid(pr: NonNullable<Thread["pr"]>): { text: string; tone?: "d
   if (c?.state === "passed") return { text: "Ready to merge", num: "open" };
   return { text: "PR open", num: "open" };
 }
+
+/**
+  A pull request as Code's rows say it on their state line (2026-11-28): its number first, then how it
+  stands, "#131 open, checks passed", in the colour prSaid gives its number.
+*/
+export function prLine(pr: NonNullable<Thread["pr"]>): string {
+  const s = pr.state.toUpperCase();
+  if (s === "MERGED") return `#${pr.number} merged`;
+  if (s === "CLOSED") return `#${pr.number} closed`;
+  const c = pr.checks;
+  if (c?.state === "running") return `#${pr.number} open, checks running`;
+  if (c?.state === "failed") return `#${pr.number} open, ${c.failed ? `${c.failed} ${c.failed === 1 ? "check" : "checks"} failed` : "checks failed"}`;
+  if (c?.state === "passed") return `#${pr.number} open, checks passed`;
+  return `#${pr.number} open`;
+}
+
+/**
+  Whether Code's sidebar draws a session's row as live (its title in full ink, its state line in its state's colour) or finished
+  (the title in the second ink, the words grey): colour alone, never the row's height (T3 Code's shapes, 2026-11-28). Live: it works (`busy`: its turn runs or agents it sent still do), waits on you,
+  hit a limit, ran into a problem, the Reviewer blocked it, it finished and you haven't opened it (`looking` clears that for the
+  open session in a focused window, as markStateOf does), it is snoozed with a line that says when it wakes, or it has files to
+  review or a pull request that is open (checks running, passed or failed). Quiet: finished and read, not started, a merged or
+  closed pull request, and anything archived, whose words would be old news. Its words follow rowWords' order, so a merged pull
+  request is quiet even with files left over.
+*/
+export function liveRow(t: Thread, o: { busy: boolean; snoozed?: boolean; looking?: boolean }): boolean {
+  if (t.archived) return false;
+  if (o.busy) return true;
+  if (reviewHeld(t) || t.status === "waiting" || t.status === "error" || t.status === "limited") return true;
+  if (o.snoozed && (t.wake || t.snoozedUntil)) return true;
+  if (t.turns === 0) return false;
+  if (t.unread && !o.looking) return true;
+  if (t.pr) return t.pr.state.toUpperCase() === "OPEN";
+  return (t.toReview ?? 0) > 0;
+}

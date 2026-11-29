@@ -221,14 +221,12 @@ test("a finding's panel folds by its page's width, not the window's", () => {
   assert.equal(css.includes("@container lf-page (max-width: 1228px)"), true, "the finding panel does not fold by its page's own width");
 });
 
-test("a session's forks stand 2px from the rows round them", () => {
+test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 4 apart like its rows", () => {
+  // Since lines with live sessions (2026-11-29) forks are only drawn under a session on a folder's line (.lc-sb-kids holds .lc-sb-ln rows), so the flat rows' fork spacing went.
   const css = sheet("app.css");
-  const first = blocks(css, ".lc-sb-kids > .lc-sl-row:first-child");
-  const after = blocks(css, ".lc-sb-kids + .lc-sl-row");
-  assert.equal(first.length, 1, "the first fork has no spacing rule");
-  assert.equal(after.length, 1, "the row after a fork list has no spacing rule");
-  assert.equal(value(first[0], "margin-top"), "2px");
-  assert.equal(value(after[0], "margin-top"), "2px");
+  assert.equal(blocks(css, ".lc-sb-kids > .lc-sl-row:first-child").length, 0, "the flat rows' fork spacing is left over");
+  assert.equal(css.includes(".lc-sb-kids + .lc-sl-row"), false, "the flat rows' fork spacing is left over");
+  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "4px");
 });
 
 test("the Limits card keeps the grid's single gap under it", () => {
@@ -681,12 +679,11 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   // S still snoozes for an hour from the row, and the hour's row says so before its clock time.
   assert.match(side, /else if \(e\.key === "s" \|\| e\.key === "S"\) void act\(t, "snooze", snoozeTimes\(\)\[0\]\.at\);/, "S no longer snoozes for an hour");
   assert.match(menu, /end=\{i === 0 \? `S  \$\{s\.note\}` : `\$\{day\(s\.at\)\} \$\{s\.note\}`\}/, "the hour's row lost its S, or the others their day and time at the end");
-  // Pointing at a row: Pin, Settle, then the ···, with Archive in the menu.
+  // Pointing at a row: the ··· alone, with Pin, Settle (the owner, 2026-11-28: "remove pin and settled session as they included in three dot menu") and Archive in the menu.
   const row = side.slice(side.indexOf("const acts = t.archived ?"), side.indexOf("return (", side.indexOf("const acts = t.archived ?")));
-  const pin = row.indexOf('act(t, "pin")');
-  const settle = row.indexOf('act(t, "settle")');
-  const more = row.indexOf("menuAt(t");
-  assert.ok(pin > 0 && settle > pin && more > settle, "pointing at a row doesn't show Pin, Settle, then the ···");
+  assert.ok(row.indexOf("menuAt(t") > 0, "pointing at a row doesn't show the ···");
+  assert.doesNotMatch(row, /act\(t, "pin"\)|<I\.pin /, "Pin is back beside the row");
+  assert.doesNotMatch(row, /act\(t, "settle"\)|<I\.settle /, "Settle is back beside the row");
   assert.doesNotMatch(row, /\.archive\(t\)/, "Archive is still beside the row, not in its menu");
 });
 

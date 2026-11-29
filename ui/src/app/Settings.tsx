@@ -326,7 +326,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
             <input ref={find} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" onKeyDown={onFindKey} />
             {query && (
               <button type="button" className="lc-ib l-focus" aria-label="Clear" onClick={() => (setQuery(""), find.current?.focus())}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
             )}
           </div>
@@ -1113,7 +1113,7 @@ function ThemeRow({ name, note, colors, liner, on, onUse, onEdit, onRemove }: { 
       )}
       {onRemove && (
         <button type="button" className="lc-ib l-focus" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}>
-          <I.trash size={14} />
+          <I.trash size={16} />
         </button>
       )}
     </Field>
@@ -1587,7 +1587,7 @@ function ProviderRow({ p, fallback, onRemove, login, children }: { p?: ProviderI
     >
       {children}
       {login ? (
-        <Pop label={`More for ${p?.label ?? fallback}`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={14} />}>
+        <Pop label={`More for ${p?.label ?? fallback}`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
               <Row title="Sign in" note="In the Terminal" icon={<I.terminal size={16} />} onPick={() => (close(), bridge.runInTerminal(login))} />
@@ -1597,7 +1597,7 @@ function ProviderRow({ p, fallback, onRemove, login, children }: { p?: ProviderI
         </Pop>
       ) : (
         <button type="button" className="lc-ib l-focus" aria-label={`Remove ${p?.label ?? fallback}`} title="Remove" onClick={onRemove}>
-          <I.trash size={14} />
+          <I.trash size={16} />
         </button>
       )}
     </Field>
@@ -2086,7 +2086,7 @@ function CustomModels() {
       {mine.map((c) => (
         <Field key={`${c.provider}:${c.id}`} lead={<span className="lc-st-mark"><ModelMark kind={markOf(`${c.provider}:${c.id}`)} size={16} /></span>} title={c.label || c.id} note={`${providerLabel(`${c.provider}:`, providers)} · ${c.id}`}>
           <button type="button" className="lc-ib l-focus" aria-label={`Remove ${c.label || c.id}`} title="Remove" onClick={() => save({ customModels: mine.filter((x) => x !== c) })}>
-            <I.trash size={14} />
+            <I.trash size={16} />
           </button>
         </Field>
       ))}
@@ -2208,7 +2208,7 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
                     onSave(rules.filter((_, j) => j !== i));
                   }}
                 >
-                  {asked ? "Remove it" : <I.close size={14} />}
+                  {asked ? "Remove it" : <I.close size={16} />}
                 </button>
               </div>
             );
@@ -2582,7 +2582,7 @@ function Projects() {
               </span>
               {isNative() && (
                 <button type="button" className="lc-ib l-focus" aria-label={`Show ${p.name} in ${os.fileManager}`} title={`Show in ${os.fileManager}`} onClick={() => bridge.reveal(p.path)}>
-                  <I.folder size={14} />
+                  <I.folder size={16} />
                 </button>
               )}
               <button
@@ -2703,7 +2703,7 @@ function MemoryEditor({ project }: { project: Project }) {
           <div key={`${i}:${f}`} className="lc-mem-row">
             <span>{f}</span>
             <button type="button" className="lc-ib l-focus" aria-label={`Forget: ${f}`} title="Forget it" onClick={() => void rpc("memory.forget", { projectId: project.id, fact: f }).then(setFacts).catch(fail)}>
-              <I.close size={14} />
+              <I.close size={16} />
             </button>
           </div>
         ))}
@@ -2833,7 +2833,7 @@ function ScriptsEditor({ project }: { project: Project }) {
               New worktrees
             </label>
             <button type="button" className="lc-ib l-focus" aria-label={`Remove ${x.name || "the script"}`} onClick={() => commit(list.filter((_, k) => k !== i))}>
-              <I.close size={14} />
+              <I.close size={16} />
             </button>
           </span>
         ))}
@@ -2891,7 +2891,7 @@ function ScriptKey({ value, name, others, onChange }: { value?: string; name: st
       </button>
       {value && !recording && (
         <button type="button" className="lc-ib l-focus" aria-label={`Take the keys off ${name}`} title="No keys" onClick={() => onChange(undefined)}>
-          <I.close size={14} />
+          <I.close size={16} />
         </button>
       )}
     </span>
@@ -3032,7 +3032,7 @@ function Archive() {
               tone={said.tone}
               facts={<SideFacts branch={t.worktree?.branch} model={ref ? markOf(ref) : undefined} modelName={ref ? modelLabel(ref, providers) : undefined} pr={t.pr && { number: t.pr.number, tone: prSaid(t.pr).num, said: prSaid(t.pr).text }} />}
               acts={
-                <Pop label={`Bring back or delete ${t.title || "this session"}`} menu align="end" width={220} triggerClass="lc-sb-a" triggerAttrs={{ title: "Bring it back, delete" }} trigger={<I.more size={14} />}>
+                <Pop label={`Bring back or delete ${t.title || "this session"}`} menu align="end" width={220} triggerClass="lc-sb-a" triggerAttrs={{ title: "Bring it back, delete" }} trigger={<I.more size={16} />}>
                   {(close) => (
                     <>
                       <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={16} />} onPick={() => (close(), back(t))} />

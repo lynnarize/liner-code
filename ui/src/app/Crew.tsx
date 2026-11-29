@@ -1701,7 +1701,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
             </button>
             {kids.length > 0 && (
               <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={isFolded ? `Expand ${m.role}` : `Collapse ${m.role}`} aria-expanded={!isFolded} onClick={() => toggleFold(m.name)}>
-                {isFolded ? <I.chevR size={12} /> : <I.chevD size={12} />}
+                {isFolded ? <I.chevR size={16} /> : <I.chevD size={16} />}
               </button>
             )}
             {m.state !== "skipped" && (
@@ -1711,7 +1711,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 width={230}
                 label={`Actions for ${m.role}`}
                 triggerClass="lc-ib l-focus lc-sw-more"
-                trigger={<I.more size={14} />}
+                trigger={<I.more size={16} />}
               >
                 {(close) => (
                   <>
@@ -1903,7 +1903,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 </div>
                 {!isSwarmMode && topWorkers.length > 0 && (
                   <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={folded.has("coordinator") ? "Expand Teamwork Coordinator" : "Collapse Teamwork Coordinator"} aria-expanded={!folded.has("coordinator")} onClick={() => toggleFold("coordinator")}>
-                    {folded.has("coordinator") ? <I.chevR size={12} /> : <I.chevD size={12} />}
+                    {folded.has("coordinator") ? <I.chevR size={16} /> : <I.chevD size={16} />}
                   </button>
                 )}
               </div>

@@ -943,7 +943,7 @@ function Whale({ card, onMake }: { card: boolean; onMake: () => void }) {
             Settings
           </button>
           <button type="button" className="lc-sea-hello-x" aria-label="Close this for good, and keep the whale" title="Close" onClick={seen}>
-            <I.close size={12} />
+            <I.close size={16} />
           </button>
         </div>
       )}

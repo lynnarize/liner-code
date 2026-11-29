@@ -219,7 +219,7 @@ export function SourceControlPlace() {
         <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={gh?.how} />)}>
           {gh?.found && (
             <button type="button" className="lc-ib l-focus" aria-label={openGh ? "Hide GitHub's details" : "Show GitHub's details"} aria-expanded={openGh} onClick={() => setOpenGh(!openGh)}>
-              {openGh ? <I.chevU size={14} /> : <I.chevD size={14} />}
+              {openGh ? <I.chevU size={16} /> : <I.chevD size={16} />}
             </button>
           )}
           <NamedSwitch name="Use GitHub" disabled={!gh?.found} checked={Boolean(gh?.found) && hostOn(s, "github")} onCheckedChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />

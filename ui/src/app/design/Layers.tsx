@@ -266,7 +266,7 @@ function FrameMore({ f, onRename }: { f: DesignFrame; onRename: () => void }) {
   return (
     // Its presses are the menu's, not the row's (which picks the frame).
     <span className="ld-ly-acts" onClick={(e) => e.stopPropagation()}>
-      <Pop label={`${f.name}: what to do with it`} menu align="end" width={230} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: old ? OLD_SHOWN : "Rename, duplicate, export or delete" }} trigger={<I.more size={14} />}>
+      <Pop label={`${f.name}: what to do with it`} menu align="end" width={230} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: old ? OLD_SHOWN : "Rename, duplicate, export or delete" }} trigger={<I.more size={16} />}>
         {(close) => (
           <div title={old ? OLD_SHOWN : undefined}>
             <Row title="Rename" icon={<I.edit size={16} />} disabled={old} onPick={() => (close(), onRename())} />
@@ -338,7 +338,7 @@ export function DesignSide({ cwd }: { cwd: string }) {
             count={file.pages.length}
             end={
               <button type="button" className="lc-ib l-focus ld-lab-b" aria-label="Add a page" title="Add a page" onClick={() => design.addPage(`Page ${file.pages.length + 1}`)}>
-                <I.plus size={14} />
+                <I.plus size={16} />
               </button>
             }
           />
@@ -384,7 +384,7 @@ export function DesignSide({ cwd }: { cwd: string }) {
               {count(p.id) > 0 && <span className="ld-m">{count(p.id)}</span>}
               {!old && renamingPage !== p.id && (
                 <span className="ld-ly-acts" onClick={(e) => e.stopPropagation()}>
-                  <Pop label={`${p.name}: page actions`} menu align="end" width={200} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: "Rename or delete page" }} trigger={<I.more size={14} />}>
+                  <Pop label={`${p.name}: page actions`} menu align="end" width={200} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: "Rename or delete page" }} trigger={<I.more size={16} />}>
                     {(close) => (
                       <>
                         <Row title="Rename page" icon={<I.edit size={16} />} onPick={() => (close(), setRenamingPage(p.id))} />

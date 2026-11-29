@@ -494,7 +494,7 @@ export function Findings({ sidebar, onSidebar, finding, state, source }: { sideb
                   </button>
                 )}
                 <button type="button" className="lc-sb-a l-focus" aria-label="Let go of them" title="Let go of them" onClick={() => setPickedIds(new Set())}>
-                  <I.close size={14} />
+                  <I.close size={16} />
                 </button>
               </div>
             )}

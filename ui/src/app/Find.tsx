@@ -144,13 +144,13 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
       />
       <span className="lc-find-n lc-quiet">{query.trim() ? (count ? `${at + 1} of ${count}` : "None") : ""}</span>
       <button type="button" className="lc-ib l-focus" aria-label="Previous match" disabled={!count} onClick={() => step(-1)}>
-        <I.chevU size={14} />
+        <I.chevU size={16} />
       </button>
       <button type="button" className="lc-ib l-focus" aria-label="Next match" disabled={!count} onClick={() => step(1)}>
-        <I.chevD size={14} />
+        <I.chevD size={16} />
       </button>
       <button type="button" className="lc-ib l-focus" aria-label="Close find" title="Close" onClick={onClose}>
-        <I.close size={14} />
+        <I.close size={16} />
       </button>
     </div>
   );

@@ -1,0 +1,157 @@
+/*
+  Icon buttons draw their icon at 16px across the app, as T3 Code's do (the owner's ask, 2026-11-28): a button whose only
+  content is an icon asks for `size={16}`, in every face, Settings, the panel, the session header, the message box, the
+  details card, the Wall and pop-ups. The size is asked for in the source, never shrunk by CSS, because the icon wrappers
+  set the stroke from it (icons.tsx). A stylesheet can't say what a button holds, so this reads the .tsx sources.
+  Run with `node --test engine/test/icon-buttons.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../../ui/src/app/", import.meta.url));
+const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".tsx") ? [join(dir, e.name)] : []));
+
+/*
+  The icon-only buttons that keep a smaller icon on purpose, each named by its file and a piece of its opening tag:
+  - chip and tab crosses in buttons under 24px, where a 16px cross would crowd the chip or tab, and Stop comparing's
+    cross in the 20px head over a compared frame (design/build.css);
+  - disclosure chevrons, which are glyphs beside a row's words, not icons (a tree's twisty, a card's or a section's
+    fold, the details card's ›, a split button's arrow);
+  - a checkbox's tick, which is a state mark;
+  - the info mark set in the Add-ons page's opening sentence, an inline glyph in text;
+  - the model picker's stars, icons inside a menu's rows (14, as Capy's lean menus have them);
+  - the details card's buttons, which draw at 14 as the card is one of the lean, menu-like surfaces (lean-menus.test.ts);
+  - Routines, switched off on purpose (ROUTINES_ON) and left as they are;
+  - Send, whose arrow and square are sized from its own `size` prop (16 unless a caller asks otherwise, ui.tsx).
+*/
+const KEPT: [file: string, mark: string][] = [
+  ["Composer.tsx", "aria-label={clear.label}"],
+  ["Composer.tsx", "aria-label={`Remove ${f.name}`}"],
+  ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],
+  ["AgentDialog.tsx", "lc-ad-x"],
+  ["design/Compare.tsx", 'aria-label="Stop comparing"'],
+  ["Switcher.tsx", "lc-ptab-x"],
+  ["Terminal.tsx", "lc-terms-x"],
+  ["Pane.tsx", "lc-pane-fold"],
+  ["Crew.tsx", "lc-ccard-fold"],
+  ["design/Layers.tsx", "ld-ly-tw"],
+  ["DetailsParts.tsx", "lc-dc-chev"],
+  ["Env.tsx", 'triggerClass="lc-dr-end l-focus"'],
+  ["Env.tsx", 'className="lc-dr-end l-focus" aria-label={`Show the folder in ${os.fileManager}`}'],
+  ["AddonsPage.tsx", "lc-ao-split-more"],
+  ["Ask.tsx", "lc-dask-arrow"],
+  ["Pane.tsx", "lc-pane-check"],
+  ["AddonsPage.tsx", "lc-ao-info"],
+  ["Models.tsx", "lc-mp-star"],
+  ["Models.tsx", "lc-pk-ib"],
+  ["Routines.tsx", 'aria-label="Open it on GitHub"'],
+  ["ui.tsx", 'className={cx("lc-send l-focus"'],
+];
+
+// An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).
+const ICON = /<(?:[IND]\.[A-Za-z]+|Icon|[a-z]\w*\.(?:icon|Icon))\b[^<>]*?\/>/g;
+// N is drawn on a 20px grid and defaults to 20, so it must ask for 16; the others default to 16.
+const at16 = (icon: string) => /\bsize=\{16\}/.test(icon) || (!/\bsize=/.test(icon) && /^<[ID]\./.test(icon));
+
+// The index just past a JSX opening tag that starts at `i`, skipping what is inside braces and quotes.
+function tagEnd(s: string, i: number) {
+  let depth = 0;
+  let quote = "";
+  for (let j = i + 1; j < s.length; j++) {
+    const c = s[j];
+    if (quote) {
+      if (c === quote && s[j - 1] !== "\\") quote = "";
+    } else if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return { end: j + 1, self: s[j - 1] === "/" };
+  }
+  return null;
+}
+
+// The icons in `inner` if it holds icons and nothing else (an icon, or icons picked by a condition); else null.
+function iconsOnly(inner: string) {
+  const body = inner.replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  const icons = body.match(ICON) ?? [];
+  if (!icons.length) return null;
+  const rest = body.replace(ICON, "");
+  if (/</.test(rest)) return null;
+  // What is left of each expression once its icons are out must be only the condition that picks them
+  // ({open ? <I.chevU /> : <I.chevD />}, {on && <I.check />}); anything else ({label}, {asked ? "Remove it" : …}) is words.
+  let outside = "";
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] !== "{") {
+      outside += rest[i];
+      continue;
+    }
+    let depth = 0;
+    let j = i;
+    for (; j < rest.length; j++) {
+      if (rest[j] === "{") depth++;
+      else if (rest[j] === "}" && --depth === 0) break;
+    }
+    const expr = rest.slice(i + 1, j).trim();
+    if (!/^[^?]+\?\s*:\s*$/.test(expr) && !/^[^&]+&&\s*$/.test(expr)) return null;
+    i = j;
+  }
+  return outside.trim() ? null : icons;
+}
+
+type Found = { file: string; line: number; open: string; icons: string[] };
+function iconButtons() {
+  const found: Found[] = [];
+  for (const path of walk(root)) {
+    const file = relative(root, path).split("\\").join("/");
+    const s = readFileSync(path, "utf8");
+    const lineOf = (i: number) => s.slice(0, i).split("\n").length;
+    for (const m of s.matchAll(/<(button|div|span|a)\b/g)) {
+      const t = tagEnd(s, m.index);
+      if (!t || t.self) continue;
+      const open = s.slice(m.index, t.end);
+      if (m[1] !== "button" && !/role="button"/.test(open)) continue;
+      // Its closing tag, counting the same tag opened inside it.
+      const same = new RegExp(`<${m[1]}\\b|</${m[1]}>`, "g");
+      same.lastIndex = t.end;
+      let depth = 1;
+      let close = -1;
+      for (let n = same.exec(s); n; n = same.exec(s)) {
+        if (n[0].startsWith("</")) {
+          if (--depth === 0) {
+            close = n.index;
+            break;
+          }
+        } else if (!tagEnd(s, n.index)?.self) depth++;
+      }
+      if (close < 0) continue;
+      const icons = iconsOnly(s.slice(t.end, close));
+      if (icons) found.push({ file, line: lineOf(m.index), open, icons });
+    }
+    // A pop-up's trigger that is one icon, and a pane head's tool, are icon buttons too (Pop and PaneTool draw the button).
+    for (const m of s.matchAll(/<(Pop|PaneTool)\b/g)) {
+      const t = tagEnd(s, m.index);
+      if (!t) continue;
+      const open = s.slice(m.index, t.end);
+      const one = open.match(m[1] === "Pop" ? /\btrigger=\{\s*(<[^<>]*?\/>)\s*\}/ : /\bicon=\{\s*(<[^<>]*?\/>)\s*\}/);
+      if (one && new RegExp(`^${ICON.source}$`).test(one[1])) found.push({ file, line: lineOf(m.index), open, icons: [one[1]] });
+    }
+  }
+  return found;
+}
+
+test("Every icon-only button draws its icon at 16px, but for the few kept smaller on purpose and named here", () => {
+  const found = iconButtons();
+  // The scan must see the app's icon buttons at all, or it would pass for the wrong reason.
+  assert.ok(found.length > 120, `only ${found.length} icon buttons were found: the scan is broken`);
+  const kept = (b: Found) => KEPT.some(([file, mark]) => file === b.file && b.open.includes(mark));
+  const small = found.filter((b) => !kept(b) && !b.icons.every(at16)).map((b) => `${b.file}:${b.line} ${b.icons.join(" ")}`);
+  assert.deepEqual(small, [], "icon-only buttons whose icon isn't asked for at 16");
+});
+
+test("Each icon button kept smaller is still in the app, so the list of exceptions doesn't outlive them", () => {
+  const found = iconButtons();
+  const stale = KEPT.filter(([file, mark]) => !found.some((b) => b.file === file && b.open.includes(mark))).map(([file, mark]) => `${file} ${mark}`);
+  assert.deepEqual(stale, []);
+});

@@ -167,7 +167,7 @@ export function SecuritySide() {
     );
   const archiveButton = (t: Thread) => (
     <button type="button" className="lc-sb-a l-focus" aria-label={`Archive ${t.title}`} title="Archive" onClick={() => archive(t)}>
-      <I.box size={14} />
+      <I.box size={16} />
     </button>
   );
 

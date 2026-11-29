@@ -222,7 +222,7 @@ function Inside({ p }: { p: SecurityProject }) {
             {editingMd ? "Close editor" : p.threatModel.exists ? `Edit ${p.threatModel.file}` : `Draft ${p.threatModel.file}`}
           </button>
           {/* Open in your editor is the open-elsewhere icon, as at the end of a file's row in Changes. */}
-          {p.threatModel.exists && <PaneTool label={`Open ${p.threatModel.file} in your editor`} icon={<I.external size={14} />} onClick={readFile} />}
+          {p.threatModel.exists && <PaneTool label={`Open ${p.threatModel.file} in your editor`} icon={<I.external size={16} />} onClick={readFile} />}
         </div>
         {editingMd ? (
           <div className="lo-md">

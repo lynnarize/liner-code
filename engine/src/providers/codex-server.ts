@@ -18,7 +18,7 @@ import { closesOnExit, jsonLines, killTree, marking, spawn, THREAD_ENV, threadMa
 import { VERSION } from "../version.ts";
 import { commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
-import { gitInside, inFolder } from "./acp.ts";
+import { gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
 import { dataUrl } from "./attachments.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
@@ -1280,7 +1280,9 @@ export class CodexServerSession implements ProviderSession {
       const paths = this.changes.get(String(p.itemId)) ?? Object.keys((p.fileChanges as Json | undefined) ?? {});
       // An edit outside the project, a folder granted outside it, an edit into git's own folder (or onto a HEAD), or an edit
       // that names no file is yours each time: high, so Auto and the Reviewer leave it to you, and no rule (as acp.ts does; T3 Code: provider-acp clientPolicy.ts).
-      const stray = [...paths, ...(p.grantRoot ? [String(p.grantRoot)] : [])].find((x) => !inFolder(this.o.cwd, x));
+      // At Auto a temporary folder is as good as the project (acp.ts, tempPlace): its real path, and never git's own folder there.
+      const auto = this.o.access === "auto";
+      const stray = [...paths, ...(p.grantRoot ? [String(p.grantRoot)] : [])].find((x) => !inFolder(this.o.cwd, x) && !(auto && tempPlace(x, this.o.cwd, true)));
       const gitDir = paths.find((x) => gitInside(this.o.cwd, x));
       const loose = Boolean(stray || gitDir) || !paths.length;
       const why = stray ? `${stray} is outside the project.` : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : !paths.length ? "Codex didn't say which files this changes." : undefined;
@@ -1312,6 +1314,11 @@ export class CodexServerSession implements ProviderSession {
       const fields = listed.length && !odd ? listed : [...listed, { label: "Asked for", value: JSON.stringify(p.permissions ?? {}) }];
       // Writing outside the project is a step out of its sandbox: yours, not the Reviewer's. A glob or a special path can't be told to be inside.
       const wide = !listed.length || odd || write.some((x) => /[*?{[]/.test(x) || !inFolder(this.o.cwd, x));
+      // At Auto, more access that only writes in a temporary folder and reads places that hold no secret is granted without a
+      // card (acp.ts, tempPlace and readableOutside): never the network, a pattern, or a shape not known here.
+      const plain = (x: string) => !/[*?{[]/.test(x);
+      if (this.o.access === "auto" && listed.length && !odd && !want.network?.enabled && write.every((x) => plain(x) && (inFolder(this.o.cwd, x) || tempPlace(x, this.o.cwd, true))) && read.every((x) => plain(x) && (inFolder(this.o.cwd, x) || tempPlace(x, this.o.cwd, false) || readableOutside(x, this.o.cwd))))
+        return { permissions: p.permissions ?? {}, scope: "turn" };
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "permissions", title: "Grant Codex more access", description: (p.reason as string | undefined) ?? undefined, risk: wide ? "high" : "medium", fields, why: [{ kind: "outside", text: "it asks for more access than its sandbox gives" }] }, signal);
       return a.allow ? { permissions: p.permissions ?? {}, scope: "turn" } : { permissions: {}, scope: "turn" };
     }

@@ -771,7 +771,7 @@ export const BUILTIN_MODES: ModeGuide[] = [
     details: [
       { h: "What you can create", p: "Workshop has everything in Standard, plus a guide to Liner Code's add-ons that the agent reads a part at a time: what it can make, the panel bridge, the places an app can open, the manifest, the theme's tokens, a starter for each kind, how to check its work, and what's installed now." },
       { h: "Add-ons and modes", p: "An add-on adds to Liner Code: a connection every agent tool gets, a panel in the right dock, an app as a tab beside Chat or a page of its own from the left sidebar. A mode is a set of instructions for whichever model a session runs, which you pick when you start one." },
-      { h: "How the result takes effect", p: "Ask it to add and check what it makes, not only to write the files. Nothing goes in without your yes on its card, and it gets only the access it lists. A panel or an app opens at once; a connection reaches agent tools now or from their next turn. A new mode is picked when you start a session. Its folder is the project you picked, or Scratch." },
+      { h: "How the result takes effect", p: "Ask it to add and check what it makes, not only to write the files. Nothing goes in without your yes on its card, and it gets only the access it lists. A panel or an app opens at once; a connection reaches agent tools now or from their next turn. A new mode is picked when you start a session. Its folder is the project you picked, or No project." },
     ],
     examples: [
       { h: "Add a page", ask: "Make a notes app with a left sidebar entry that opens a full-page editor. Keep my notes between sessions. Add it, and check that the page opens.", expect: "An app under Add-ons in the left sidebar, its page working, and what it checked." },
@@ -1430,6 +1430,9 @@ export const carryOnOn = (s: Pick<Settings, "carryOn">): boolean => s.carryOn !=
   nowhere. Saved routines and past runs stay on disk as they are. True brings all of it back.
 */
 export const ROUTINES_ON: boolean = false;
+
+/** The name of the folder for sessions with no project of their own (project.scratch), as T3 Code names its own. It was "Scratch" before. */
+export const NO_PROJECT = "No project";
 export type Trigger =
   | { kind: "schedule"; every: "hour" | "day" | "weekday" | "week"; at?: string; day?: number }
   | { kind: "github"; event: "pr.opened" | "issue.opened"; outside?: boolean }

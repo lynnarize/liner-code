@@ -23,7 +23,7 @@ import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts"
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
 import { claudeTeam, fixPrompt, parseFindings, parseStep, quickOf, reviewPrompt, stepPrompt, TOO_LONG, tooLongToReview } from "./review.ts";
-import { antigravity, cursor, gitInside, grok, hermes, opencode } from "./providers/acp.ts";
+import { antigravity, cursor, gitInside, grok, hermes, inFolder, keyPlace, opencode, readableOutside, secretPlace, tempPlace } from "./providers/acp.ts";
 import { shutdownOpenCodeDaemons } from "./providers/opencode-server.ts";
 import { effortOf, ULTRACODE, ULTRATHINK } from "./providers/models.ts";
 import { accountProvider, addedProvider } from "./providers/added.ts";
@@ -42,7 +42,7 @@ import { designNote, type DesignMark } from "./lean.ts";
 import { frameRevs, framesChanged, lookFile } from "./canvas.ts";
 import { memoryNote, titleFrom } from "./memory.ts";
 import { loadLayeredPatch, permissionFor } from "./patches.ts";
-import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, skillOffer } from "./risk.ts";
+import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer } from "./risk.ts";
 import { uid, type Store } from "./store.ts";
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
@@ -163,6 +163,10 @@ const LIMIT_STALE_MS = 24 * 3_600_000;
 const DRAINED_MS = 3_600_000;
 /** The tools that only edit files in the project, by the name each provider asks with (Claude Code's, Codex's apply_patch, ACP's "edit" kind). */
 const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit", "apply_patch", "edit"]);
+/** The tools that only read or search, by the name each hands over: Claude Code's, and the ACP and OpenCode kinds. */
+const READ_TOOLS = new Set(["Read", "NotebookRead", "Grep", "Glob", "LS", "read", "search", "grep", "glob", "list"]);
+/** A command naming a key or a folder of them (acp.ts, keyPlace: by the path alone, not by a word like "token" in a search). */
+const namesKeys = (command: string) => shellWords(command).some((w) => keyPlace(w.replace(/["']/g, "")));
 /**
   Whether an ask's files reach into git's own folder or name a file HEAD (risk.ts, gitPlace), from the project and once
   links are followed (acp.ts, gitInside): a hook written there (`.git/hooks/pre-commit`) runs on the next `git commit`,
@@ -3494,11 +3498,21 @@ export class Runtime {
     leavesMac). An install from the project's own lists is on that list: it reaches
     the package registry and runs the packages' install scripts, the trade-off Auto takes. Never what can't be undone.
   */
-  private autoLets(req: ApprovalRequest, command: string | undefined, cwd: string, skills: string[], unjudged: boolean) {
+  private autoLets(req: ApprovalRequest, command: string | undefined, cwd: string, skills: string[], unjudged: boolean, temp?: (path: string) => boolean) {
+    const auto = Boolean(temp);
     if (req.risk === "high") return false;
-    if (command === undefined) return EDIT_TOOLS.has(req.tool) && !editsGit(req.fields, cwd);
-    if (namesSecret(command)) return false;
-    return readsOnly(command) || (unjudged && routine(command, cwd, process.platform, { inside: skills }) && !leavesMac(command));
+    const files = req.fields.filter((f) => f.label === "File").map((f) => resolve(cwd, f.value));
+    // A tool's own edit goes ahead as it did before Auto asked less (the owner, 2026-11-29: "it's too much asking permission"),
+    // so nothing here asks that did not ask before; a driver that knows an edit leaves the project marks it high itself (acp.ts,
+    // codex-server.ts), which never reaches here. A read or a search at Auto may go to any place that holds no secret
+    // (readableOutside), as Claude Code's auto mode reads.
+    if (command === undefined) {
+      if (EDIT_TOOLS.has(req.tool)) return !editsGit(req.fields, cwd);
+      return auto && READ_TOOLS.has(req.tool) && files.length > 0 && files.every((f) => (inFolder(cwd, f) && !secretPlace(f)) || tempPlace(f, cwd, false) || readableOutside(f, cwd));
+    }
+    // A command that names a .env file, a key or a folder of them: what it prints goes to the model.
+    if (namesSecret(command) || namesKeys(command)) return false;
+    return readsOnly(command) || (unjudged && routine(command, cwd, process.platform, { inside: skills, ...(temp ? { temp } : {}) }) && !leavesMac(command));
   }
 
   /**
@@ -4260,6 +4274,9 @@ export class Runtime {
           return Promise.resolve(req.risk === "high" || leavesMac(command ?? "") ? { allow: false, reason: "Routines don't run commands that can't be undone or that reach outside this Mac. Leave it for the person." } : { allow: true });
         }
         const cwd = apart ?? now.worktree?.path ?? store.project(now.projectId).path;
+        // At Auto, a temporary folder counts as the project for writes (acp.ts, tempPlace), but never the person's own project
+        // when that lives in one: a worker in its own worktree still asks before it writes into the person's checkout.
+        const scratch = (p: string) => tempPlace(p, cwd, true) && !inFolder(store.project(now.projectId).path, resolve(cwd, p));
         // The skill folders you let Auto reach this session (the skill grants).
         const reach = this.reach(threadId);
         // "Don't ask again this turn": until it ends, an ask goes ahead only when Auto's own rule would run it (autoLets,
@@ -4275,7 +4292,7 @@ export class Runtime {
         // A tool with no such mode hands over every command, so a routine one goes ahead too: rated low, inside its
         // folder (or a skill's you allowed), sending none of your work out (risk.ts, routine, leavesMac); an install from the
         // project's lists still reaches the registry. The rest still comes to you.
-        if (matrix?.action !== "ask" && !held && access === "auto" && !strayed && this.autoLets(req, command, cwd, reach.skills, Boolean(req.unjudged))) return Promise.resolve({ allow: true });
+        if (matrix?.action !== "ask" && !held && access === "auto" && !strayed && this.autoLets(req, command, cwd, reach.skills, Boolean(req.unjudged), scratch)) return Promise.resolve({ allow: true });
         /**
           Why it comes to you, most important first, each from the check that decided it: what can't be undone (risk.ts's
           table), what the tool said of its ask (outside the project, a host Codex asks to reach), then what made this level ask. A check that
@@ -4297,7 +4314,7 @@ export class Runtime {
               if (!EDIT_TOOLS.has(req.tool)) level(`${ACCESS_NAMES.auto} asks before tools other than reading and editing`);
             } else if (secret) level(`${ACCESS_NAMES.auto} leaves a command that names a .env file to you`);
             else if (req.unjudged) {
-              const j = judge(command, cwd, { inside: reach.skills });
+              const j = judge(command, cwd, { inside: reach.skills, temp: scratch });
               if (!j.ok && j.why) why.push(j.why);
               else if (j.ok) {
                 const out = outwardOf(command);

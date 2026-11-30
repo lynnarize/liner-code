@@ -5,12 +5,12 @@
   folder still come to you, and the other levels ask as they did. The agents are small fakes: ACP over stdio, OpenCode's
   server over HTTP, Codex's app server, and Claude Code as the runtime sees its asks. Run with `npm test -w engine`.
 */
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Access, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { acpProvider, readableOutside, tempPlace, tempRoots } from "../src/providers/acp.ts";
@@ -28,6 +28,29 @@ const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, what: string, ms = 3000) {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await tick();
   assert.ok(ok(), what);
+}
+
+/**
+  A home folder with nothing in it, set as HOME (os.homedir reads it) until the test ends, so what's asked doesn't hang on
+  the keys this machine has: a CI runner has no ~/.ssh/id_rsa. Beside the temporary folder rather than in it, as a home in
+  it would make it no temporary folder (tempRoots).
+*/
+function scratchHome(t: TestContext) {
+  const saved = process.env.HOME;
+  const temp = realpathSync(tmpdir());
+  let home: string;
+  try {
+    home = mkdtempSync(join(dirname(temp), "lc-home-"));
+  } catch {
+    home = mkdtempSync(join(temp, "lc-home-"));
+  }
+  process.env.HOME = home;
+  t.after(() => {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+    rmSync(home, { recursive: true, force: true });
+  });
+  return home;
 }
 
 /** The places every driver is tried on. Nothing is made in the home folder: a path there that doesn't exist is judged as written. */
@@ -180,7 +203,8 @@ test("acp: at Auto an edit in the temporary folder and a read of a place that ho
   for (const step of [edit, read, cat]) assert.equal((await acpStep(step, "edits", p.root)).cards[0]?.risk, "high", `edits: ${step.title}`);
 });
 
-test("acp: at Auto a write to the home folder, a read of a key, git's own folder in the temporary folder and a link out of it still ask, high", async () => {
+test("acp: at Auto a write to the home folder, a read of a key, git's own folder in the temporary folder and a link out of it still ask, high", async (t) => {
+  scratchHome(t);
   const p = places();
   for (const step of [
     { kind: "edit", title: "Edit", locations: [{ path: p.homeFile }] },
@@ -194,6 +218,19 @@ test("acp: at Auto a write to the home folder, a read of a key, git's own folder
     assert.equal(out.picked, "no", JSON.stringify(step.locations ?? step.title));
     assert.equal(out.cards[0]?.risk, "high", JSON.stringify(step.locations ?? step.title));
   }
+});
+
+test("acp: at Auto a command that reads a key or a sign-in asks, high, by its name, on a machine with none of them and the project in the home folder", async (t) => {
+  const home = scratchHome(t);
+  const root = join(home, "work", "project");
+  mkdirSync(root, { recursive: true });
+  for (const c of [`cat ${home}/.ssh/id_rsa`, `cat ${home}/.config/*/hosts.yml`, `cat ${home}/.config/gh/hosts.yml`, `cd /usr && cat ../..${home}/.config/*/hosts.yml`, "cat ../../.ssh/id_rsa"]) {
+    const out = await acpStep({ kind: "execute", title: c, rawInput: { command: c } }, "auto", root);
+    assert.equal(out.picked, "no", c);
+    assert.equal(out.cards[0]?.risk, "high", c);
+  }
+  // A read tool's own ask for a key that isn't there goes by its name too.
+  assert.equal((await acpStep({ kind: "read", title: "read", locations: [{ path: join(home, ".ssh", "id_rsa") }] }, "auto", root)).picked, "no");
 });
 
 test("acp: at Auto the agent's own file reads reach the temporary folder and places with no secret, and its writes the temporary folder only", async () => {

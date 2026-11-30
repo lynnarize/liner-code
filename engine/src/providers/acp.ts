@@ -1205,7 +1205,10 @@ export function leaves(word: string, cwd: string, dirs: string[] = [], platform 
   if (windows && /^\/(?![\\/])/.test(path)) return true;
   const full = remote(path, platform) ? path : windows ? pathsOf(platform).resolve(cwd, path) : walked(path, cwd, pathsOf(platform), files);
   if ([cwd, ...dirs].some((d) => inFolder(d, full, platform, files))) return false;
-  return windows || files.exists(full);
+  // A key or a sign-in is judged by its name, not by whether it's there yet: `cat ~/.ssh/id_rsa` on a machine with no key
+  // reads one on the next that has it, and the agent can't be told it's fine because this one doesn't. A * or ? here is a
+  // letter of the name (the word was escaped), which secretPlace would read as a pattern that could be .env.
+  return windows || files.exists(full) || keyPlace(full) || (!/[*?[\]{}]/.test(full) && secretPlace(full, platform));
 }
 
 /** The words that change a command's folder on the way, as OpenCode 2.4.2's own shell scanner reads them (popd takes none). */
@@ -1256,7 +1259,11 @@ export function runWords(cwd: string, workdir: unknown, words: string[], home: s
   a cd that hides a key from one hides it from none. `names` is a command that only lists (listsNames).
 */
 export function outsideWord(from: ReturnType<typeof runWords>, cwd: string, dirs: string[] | undefined, auto: boolean, allowed = (_path: string) => false, follows = false, names = false) {
-  const word = from.words.find((w) => !allowed(w.at) && leaves(w.as, cwd, dirs) && !(auto && autoReadWord(w.as, cwd, process.platform, names)))?.at ?? from.beyond;
+  const out = (w: (typeof from.words)[number]) => !allowed(w.at) && leaves(w.as, cwd, dirs) && !(auto && autoReadWord(w.as, cwd, process.platform, names));
+  const first = from.words.find(out);
+  // A key that leaves by its name alone (leaves) may be the one a cd didn't take it to: the card names the one that's there.
+  const there = first && !FILES.exists(first.at) ? from.words.find((w) => w !== first && FILES.exists(w.at) && out(w)) : undefined;
+  const word = (there ?? first)?.at ?? from.beyond;
   return word ?? (follows ? followedOut(from, cwd, dirs ?? [], auto, allowed) : undefined);
 }
 
@@ -1417,15 +1424,18 @@ function doubleStar(part: string, from: string[], files: Files, under: (dir: str
   Whether a pattern can reach outside the project (`~/.s?h/id_*`, `../h?me/.aws/cred*`): by where it starts, gone up as it goes
   (patternRoot), and by each place it matches, since a match may be a link out of the project (`key?` for a link keys -> ~/.ssh),
   and a `..` after it goes up from where that link leads (walked). A folder that isn't there makes the pattern match nothing, as
-  `grep /api/.*` doesn't. From the project, only a link leads a match out, so up to LEAVES_MAX of them are each followed: a
+  `grep /api/.*` doesn't, unless it's under home or a key's. From the project, only a link leads a match out, so up to LEAVES_MAX of them are each followed: a
   pattern over a big node_modules (`ls node_modules/*`) still stays in it.
 */
 function patternLeaves(word: string, cwd: string, dirs: string[], platform: NodeJS.Platform, files: Files) {
   const paths = pathsOf(platform);
   const { at, up } = patternRoot(word, cwd, platform, files);
-  if (!files.exists(at)) return false;
   const inside = (path: string) => [cwd, ...dirs].some((d) => inFolder(d, path, platform, files));
-  if (!inside(paths.resolve(at, ...Array<string>(up).fill("..")))) return true;
+  const top = paths.resolve(at, ...Array<string>(up).fill(".."));
+  // A folder under home or of keys that isn't there yet still leaves (`~/.config/*/hosts.yml` with no ~/.config): the next
+  // machine, or the next run, has it, and the shell fills it in with a sign-in then.
+  if (!files.exists(at)) return !inside(top) && (inFolder(homedir(), at, platform, files) || secretPlace(at, platform));
+  if (!inside(top)) return true;
   const matches = patternMatches(word, cwd, platform, files, LEAVES_MAX);
   if (!matches) return true;
   // As inFolder, with the folders' own real paths found once rather than for each of thousands of matches.

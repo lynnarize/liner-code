@@ -58,7 +58,8 @@ test("A tool of several sources shows them as one chip at the Find row's end, wh
   assert.match(models, /view === "sources" && tool/, "the chip opens no list of sources in place");
   const css = sheet("models.css");
   assert.equal(value(blocks(css, ".lc-pk-chip.lc-pk-srcchip")[0] ?? "", "min-width"), "0");
-  assert.equal(value(blocks(css, ".lc-pk-chip")[0], "height"), "20px");
+  assert.equal(value(blocks(css, ".lc-pk-chip")[0], "height"), "24px");
+  assert.equal(value(blocks(css, ".lc-pk-chip")[0], "border-radius"), "var(--lc-pk-r)", "the chip's corner isn't the picker's rows'");
 });
 test("A row offered by several sources is starred and unstarred by all its ids, the foot's star pressed as the list's Starred has it", () => {
   const models = code("Models.tsx");
@@ -124,7 +125,7 @@ test("The picker's card is never taller than the room its bare Pop was given, on
   assert.match(ui, /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room": `\$\{at\.max\}px` \}/, "the room isn't handed to the picker's card");
   assert.match(ui, /p\.style\.removeProperty\("--lc-pop-room"\)/, "the card is measured at the room it was fitted to");
   const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 340px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 340 whatever room it was given");
+  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 440px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 440 whatever room it was given");
   assert.equal(value(blocks(css, ".lc-pk-mid")[0], "height"), "var(--lc-pk-tall)");
   assert.equal(value(blocks(css, ".lc-pk[data-side] .lc-pk-rail")[0], "height"), "var(--lc-pk-tall)", "the rail doesn't run the card's height");
   assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 1 0", "the models' part doesn't give way");
@@ -186,9 +187,11 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   assert.match(body(models, "export function EffortLine("), /const \{ levels, extras \} = effortParts\(list\);[\s\S]*if \(!levels\.length\) return null;[\s\S]*<EffortSlider levels=\{levels\}/, "the foot's Effort isn't the model's own levels, or shows for a model of none");
   assert.doesNotMatch(models, /view === "effort"|effortOf/, "the narrow form's Effort view is left behind");
   const foot = sheet("models.css");
-  assert.equal(value(blocks(foot, ".lc-pk-fl .lc-pk-slide")[0] ?? "", "height"), "18px", "the foot's track isn't 18 high");
-  assert.equal(value(blocks(foot, ".lc-pk-fl .lc-pk-slide-knob")[0] ?? "", "width"), "14px", "the foot's knob isn't 14 across");
-  assert.equal(value(blocks(foot, ".lc-pk-fl .lc-pk-slide-fill")[0] ?? "", "transform"), "translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 18px)))", "the foot's fill doesn't end 2px past its knob");
+  // One track size in the app: the foot's is the 24px track EffortPart draws elsewhere, with nothing of its own but its room on the line.
+  const footTrack = [...foot.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-pk-fl [^,{]*(lc-pk-slide|lc-dither)/.test(m[1]));
+  assert.deepEqual(footTrack.map((m) => m[1].trim()), [".lc-pk-fl .lc-pk-slide"], "the foot's track has a size or motion of its own again");
+  assert.equal(value(footTrack[0][2], "height"), undefined, "the foot's track has a height of its own again");
+  assert.doesNotMatch(foot, /100% - 18px|right: 9px/, "the 18px track's maths is left behind");
   // The fill moves only as decoration: Reduce motion stops it.
   assert.match(sheet("models.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-pk-slide-fill \{\s*transition: none;/);
   const css = sheet("models.css");
@@ -323,7 +326,7 @@ test("The rail and the cards start on one line, and a hairline parts the models'
   assert.equal(value(blocks(css, ".lc-pk")[0], "align-items"), "start", "the rail and the cards don't share their top");
   for (const sel of [".lc-pk-rail", ".lc-pk-mid", ".lc-pk-side"]) for (const b of blocks(css, sel)) assert.equal(value(b, "margin-top") ?? value(b, "margin"), undefined, `${sel} is moved off the shared top`);
   assert.equal(value(blocks(css, ".lc-pk-foot")[0], "border-top"), "0.5px solid var(--lc-line2)", "nothing parts the scroll from the foot rows");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "72px", "short of room the list can be pushed to nothing");
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "92px", "short of room the list can be pushed to nothing");
 });
 
 test("Short of room the foot gives way and scrolls inside itself, the list keeps three rows and the foot row is never cut", () => {
@@ -333,7 +336,9 @@ test("Short of room the foot gives way and scrolls inside itself, the list keeps
   assert.equal(value(det, "flex"), "0 1 auto", "the foot doesn't give way");
   assert.equal(value(det, "min-height"), "0");
   assert.equal(value(det, "overflow"), "hidden auto", "the foot is cut instead of scrolling");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "72px", "the list doesn't keep three rows");
+  // Three menu rows (28) and the 4 the list stands in at its top and foot.
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "92px", "the list doesn't keep three rows");
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "padding"), "4px");
   assert.equal(value(blocks(css, ".lc-pk-mid > *")[0], "flex"), "none", "the foot row gives way");
   assert.equal(blocks(css, ".lc-pk-mid > .lc-pk-foot").length, 0, "the foot row is let shrink");
 });
@@ -431,10 +436,10 @@ test("In the picker the marks are in their makers' colours, a row's corner follo
   assert.match(brands, /claude: "#D97757"/);
   assert.match(brands, /gemini: \[/, "Gemini isn't its gradient");
   assert.doesNotMatch(brands, /\n  (openai|grok|cursor|opencode|ollama): "#/, "a maker drawn in black is given a colour");
-  // A row 3 in from the card's 8 edge takes a 5 corner, the foot's rows and icon buttons too.
-  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "5px");
+  // A row 4 in from the card's 8 edge takes the lean menu row's 6 corner, the foot's rows and icon buttons too.
+  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "6px", "a row's corner isn't the lean menu row's 6");
   assert.equal(value(blocks(css, ".lc-pk .lc-who-row")[0], "border-radius"), "var(--lc-pk-r)");
-  assert.equal(value(blocks(css, ".lc-pk-ib")[0], "border-radius"), "5px");
+  assert.equal(value(blocks(css, ".lc-pk-ib")[0], "border-radius"), "var(--lc-pk-r)");
   assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "border-radius"), "var(--lc-r-menu)", "the card isn't in the menu shape");
   // One plate slides under the rows; the rows in the list don't light themselves.
   const models = code("Models.tsx");
@@ -494,4 +499,21 @@ test("With Fusion on, the sidekick's model is refused as the lead the same way w
   // Refused before anything is changed: a level pick of the sidekick's model must not drop the sidekick and make it lead.
   assert.match(hook, /if \(sidekickAsLead\(ref\)\) return;\s*onSettings\(\{ agent: `@\$\{ref\}`/, "a level pick of the sidekick's model makes it lead, dropping the sidekick");
   assert.doesNotMatch(hook, /close\(\)|shut\(\)/, "an effort pick closes the picker");
+});
+
+test("A list that shows something else starts at its top, and the hover plate left at an old row's place can't hold it taller than its rows", () => {
+  // OpenCode's long list scrolled down, then the Demo pressed: the plate stayed translated to row 40 at that row's size, an
+  // absolute box inside the scroller that kept its scroll height, so the short list showed blank until scrolled up.
+  const models = code("Models.tsx");
+  const plate = body(models, "function HoverPlate(");
+  const reset = plate.slice(plate.indexOf("useLayoutEffect(() => {"));
+  assert.match(reset, /if \(within\.current\) within\.current\.scrollTop = 0;/, "the list keeps its old scroll when it shows something else");
+  for (const prop of ["transform", "width", "height"]) assert.match(reset, new RegExp(`el\\.style\\.${prop} = "";`), `the put-away plate keeps its ${prop}, holding the scroll area tall`);
+  assert.match(reset, /\}, \[reset\]\);/);
+  const picker = body(models, "export function ModelPicker(");
+  assert.match(picker, /const shownList = listShown\(\{ tool: toolId, view, finding: Boolean\(query\.trim\(\)\), source, inList: inList\?\.title \}\);/, "what counts as another list isn't picker.ts listShown");
+  assert.match(picker, /<HoverPlate within=\{scroll\} reset=\{shownList\} \/>/);
+  // Put away, the plate has no size of its own to hold anything open.
+  const css = sheet("models.css");
+  for (const prop of ["width", "height", "min-height", "min-width"]) assert.equal(value(blocks(css, ".lc-pk-plate")[0], prop), undefined, `the plate has a ${prop} of its own`);
 });

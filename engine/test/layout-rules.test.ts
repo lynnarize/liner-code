@@ -515,13 +515,13 @@ test("The model picker is one card, the rail and the list side by side with the 
     assert.equal(bs.length, 1, `models.css should hold one ${selector} block`);
     return bs[0];
   };
-  // Board B: one card 284 wide, a 33px rail with a hairline at its right, then the list; one fill and shadow, no gaps.
-  assert.equal(value(one(".lc-pk"), "grid-template-columns"), "33px minmax(0, 1fr)", "the rail isn't 33 wide beside the list");
+  // Board B: one card 340 wide, a 37px rail with a hairline at its right, then the list; one fill and shadow, no gaps.
+  assert.equal(value(one(".lc-pk"), "grid-template-columns"), "37px minmax(0, 1fr)", "the rail isn't 37 wide beside the list");
   assert.equal(value(one(".lc-pk"), "gap"), undefined, "the picker's parts stand apart");
-  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 340px\)/, "the card isn't 340 high");
+  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 440px\)/, "the card isn't 440 high");
   assert.equal(value(one(".lc-pk"), "align-items"), "start");
   const card = one(".lc-pk[data-side]");
-  assert.equal(value(card, "width"), "284px", "the card isn't 284 wide");
+  assert.equal(value(card, "width"), "340px", "the card isn't 340 wide");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "background"), "var(--lc-float)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
@@ -533,34 +533,45 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.equal(value(mid, "max-height"), undefined);
   assert.equal(value(mid, "overflow"), "hidden");
   // Only the middle scrolls: every other part keeps its height, and the scroller takes what is left.
-  assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows, the foot or the foot row give up height to the list");
+  assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows or the foot row give up height to the list");
   const scroll = one(".lc-pk-scroll");
   assert.equal(value(scroll, "flex"), "1 1 0", "the models don't take the list's room left over");
   assert.equal(value(scroll, "overflow"), "hidden auto", "the models don't scroll inside the card");
-  // A dense picker: 24px rows touching, 8 in, 7 between parts, a 5 corner, 12.5px; 20px labels at 11.5px; rail buttons 26 by 24.
-  assert.equal(value(one(".lc-pk .lc-pk-top"), "height"), "30px", "Find is not a 30px row");
-  assert.equal(value(one(".lc-who-row.lc-pk-row"), "height"), "24px", "a model's row is not 24 high");
+  // The picker's rows are the app's lean menu rows (app.css .lc-row): the same height, inset, gap and corner, and the
+  // app's text size at 400. Read from the menu's own rule, so a picker that sizes its rows apart again fails here.
+  const app = sheet("app.css");
+  const menuRow = blocks(app, ".lc-row")[0];
+  assert.ok(menuRow, "the app's menu row is gone");
   const row = one(".lc-pk .lc-who-row");
-  assert.equal(value(row, "min-height"), "24px", "Your agents and Older versions are taller than a model's row");
-  assert.equal(value(row, "padding"), "0 8px");
-  assert.equal(value(row, "gap"), "7px");
-  assert.equal(value(row, "font-size"), "12.5px");
-  assert.equal(value(one(".lc-pk"), "--lc-pk-r"), "5px", "a row's corner isn't 5");
-  assert.equal(value(one(".lc-pk .lc-mp-pick"), "min-height"), "24px", "Find's results are taller than a model's row");
+  assert.equal(value(row, "min-height"), value(menuRow, "min-height"), "the picker's rows aren't a menu row's height");
+  assert.equal(value(row, "padding"), value(menuRow, "padding"), "the picker's rows aren't a menu row's inset");
+  assert.equal(value(row, "gap"), value(menuRow, "column-gap"), "the picker's rows aren't a menu row's gap");
+  assert.equal(value(one(".lc-pk"), "--lc-pk-r"), value(menuRow, "border-radius"), "the picker's row corner isn't a menu row's");
+  assert.equal(value(row, "font-size"), "var(--lc-text)", "the picker's rows aren't the app's text size");
+  assert.equal(value(row, "font-weight"), "400");
+  assert.equal(value(one(".lc-pk"), "font-size"), "var(--lc-text)");
+  assert.equal(value(one(".lc-who-row.lc-pk-row"), "height"), value(menuRow, "min-height"), "a model's row isn't a menu row's height");
+  assert.equal(value(one(".lc-pk .lc-mp-pick"), "min-height"), value(menuRow, "min-height"), "Find's results aren't menu rows");
+  const pickerSheet = css.slice(css.indexOf(".lc-pk {"), css.indexOf(".l-root .l-cmd"));
+  assert.doesNotMatch(pickerSheet, /font-size: 1[12]\.5px/, "the picker draws a text size of its own between the app's");
   assert.equal(value(one(".lc-pk-scroll"), "gap"), undefined, "the models' rows have room between them");
   assert.equal(value(one(".lc-pk-models"), "gap"), undefined, "the models' rows have room between them");
-  assert.equal(value(one(".lc-pk-lab"), "height"), "20px", "a label is not 20 high");
-  assert.equal(value(one(".lc-pk-lab"), "font-size"), "11.5px");
-  assert.equal(value(one(".lc-pk-rule"), "margin"), "3px -3px", "the hairline between makers isn't edge to edge with 3 above and below");
-  assert.equal(value(one(".lc-pk-rail"), "width"), "33px", "the rail is not 33 wide");
-  assert.equal(value(one(".lc-pk-tool"), "width"), "26px", "a tool's button is not 26 wide");
-  assert.equal(value(one(".lc-pk-tool"), "height"), "24px", "a tool's button is not 24 high");
+  // A menu's label (app.css .lc-pop-head): 12px, 22 high; the search line keeps its 32; the rail its 28px buttons.
+  const label = blocks(app, ".lc-pop-head")[0];
+  assert.equal(value(one(".lc-pk-lab"), "min-height"), value(label, "min-height"), "a label isn't a menu label's height");
+  assert.equal(value(one(".lc-pk-lab"), "font-size"), value(label, "font-size"), "a label isn't a menu label's size");
+  assert.equal(value(one(".lc-pk-top"), "height"), "32px", "Find is not the 32px search line");
+  assert.equal(value(one(".lc-pk .lc-pk-top"), "height"), undefined, "the picker sizes its search line apart again");
+  assert.equal(value(one(".lc-pk-rule"), "margin"), "4px -4px", "the hairline between makers isn't edge to edge with 4 above and below");
+  assert.equal(value(one(".lc-pk-rail"), "width"), "37px", "the rail is not 37 wide");
+  assert.equal(value(one(".lc-pk-tool"), "width"), "29px", "a tool's button is not 29 wide");
+  assert.equal(value(one(".lc-pk-tool"), "height"), value(menuRow, "min-height"), "a tool's button is not a menu row's 28 high");
   assert.equal(value(one('.lc-pk-tool[aria-pressed="true"]'), "background"), "var(--lc-plate)", "the tool shown isn't in the app's one pressed look");
-  // The foot: a hairline over it, padded 3 3 4, its first line 26 high and its Effort line 22.
+  // The foot: a hairline over it, 4 in as a menu, its first line a menu row's height and its Effort line 24.
   assert.equal(value(one(".lc-pk-det"), "border-top"), "0.5px solid var(--lc-line2)");
-  assert.equal(value(one(".lc-pk-det"), "padding"), "3px 3px 4px");
-  assert.equal(value(one(".lc-pk-sh"), "height"), "26px");
-  assert.equal(value(one(".lc-pk-fl"), "height"), "22px");
+  assert.equal(value(one(".lc-pk-det"), "padding"), "4px");
+  assert.equal(value(one(".lc-pk-sh"), "min-height"), value(menuRow, "min-height"));
+  assert.equal(value(one(".lc-pk-fl"), "min-height"), "24px");
 
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
   const picker = models.slice(models.indexOf("export function ModelPicker("), models.indexOf("export type PickChoice"));
@@ -590,7 +601,7 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.match(pop, /align="start" width=\{PICKER\.width\} out=\{pickerOut\("start"\)\} bare/, "the who chip doesn't open the picker at its width, its list over the chip, drawing its own card");
   assert.match(composer, /side="foot"/, "the who panel isn't the one card");
   const picker_ = readFileSync(new URL("../../ui/src/app/picker.ts", import.meta.url), "utf8");
-  assert.match(picker_, /export const PICKER = \{ rail: 33, list: 251, width: 284, height: 340 \} as const;/, "the picker's sizes moved");
+  assert.match(picker_, /export const PICKER = \{ rail: 37, list: 303, width: 340, height: 440 \} as const;/, "the picker's sizes moved");
   assert.doesNotMatch(picker_, /PICKER_WIDE|PICKER_NARROW|pickerWide/, "the wide and narrow forms are left behind");
 });
 

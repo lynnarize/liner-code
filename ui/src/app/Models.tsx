@@ -15,7 +15,7 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
-import { clickHow, effortIn, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
+import { clickHow, effortIn, listShown, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelTag, NamedSwitch, Pop } from "./ui";
 import "./models.css";
 
@@ -245,7 +245,7 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, height = 
 }
 
 /**
-  One model as a row, 24 high: its maker's mark, the name, how hard it works in grey after it, then the tick on the one
+  One model as a row, a menu row's 28 high: its maker's mark, the name, how hard it works in grey after it, then the tick on the one
   picked (a model added to compare gets a quiet one), else a starred model's place among your stars. No price and no
   sources: the foot says where the model picked runs. An older version reads in the third ink. With `star`, a star follows
   at its very end (a picker with no foot to star from), shown while the row is pointed at or focused, and always once
@@ -328,14 +328,27 @@ function HoverPlate({ within, reset }: { within: RefObject<HTMLElement | null>; 
     box.addEventListener("pointerleave", forget);
     return () => (box.removeEventListener("pointerover", over), box.removeEventListener("pointerleave", forget));
   }, [within]);
-  useEffect(() => ((placed.current = false), plate.current?.removeAttribute("data-on")), [reset]);
+  // Put away when the list shows something else, and its box with it: left at an old row's place (row 40 of a long list),
+  // the plate is an absolute box in the scroller and held its scroll height up, so a shorter list showed blank until
+  // scrolled up. Before paint, so the list never draws at the old height.
+  // The list itself starts again at its top (picker.ts listShown says when what it shows has changed).
+  useLayoutEffect(() => {
+    const el = plate.current;
+    placed.current = false;
+    if (within.current) within.current.scrollTop = 0;
+    if (!el) return;
+    el.removeAttribute("data-on");
+    el.style.transform = "";
+    el.style.width = "";
+    el.style.height = "";
+  }, [reset]);
   return <span ref={plate} className="lc-pk-plate" aria-hidden />;
 }
 
 /** The rail's own entries past the tools (the Demo): a mark, a name, and what the list shows for it. */
 export type RailExtra = { id: string; label: string; mark: MarkKind; title?: string; body: ReactNode };
 /**
-  The rail: one 26 by 24 button a tool that is ready, its own mark, the tool whose models show pressed. A tool installed
+  The rail: one 28px button a tool that is ready, its own mark, the tool whose models show pressed. A tool installed
   but not signed in is there all the same (its models can still be read), quieter, and says so in its name. Under a
   hairline, the places that open a list in the list's place (your agents): kept out of the list so the models have its
   whole height. A place pressed while its list is open, with a dot when what it holds is the pick.
@@ -348,13 +361,13 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace }: { 
         const say = p.signedIn === false ? `${name}, not signed in` : name;
         return (
           <button key={p.id} type="button" className="lc-pk-tool l-focus" data-off={p.signedIn === false || undefined} aria-pressed={p.id === on} aria-label={say} title={say} onClick={() => onPick(p.id)}>
-            <ModelMark kind={railMarkOf(p.id)} size={14} />
+            <ModelMark kind={railMarkOf(p.id)} size={16} />
           </button>
         );
       })}
       {extras.map((x) => (
         <button key={x.id} type="button" className="lc-pk-tool l-focus" aria-pressed={x.id === on} aria-label={x.label} title={x.title ?? x.label} onClick={() => onPick(x.id)}>
-          <ModelMark kind={x.mark} size={14} />
+          <ModelMark kind={x.mark} size={16} />
         </button>
       ))}
       {places.length > 0 && <span className="lc-pk-rail-rule" role="presentation" />}
@@ -524,7 +537,7 @@ function stopTitle(e: EffortInfo, i: number, shown: EffortShown, fallback?: stri
   return e.id === fallback ? `${name} · its own default` : name;
 }
 
-/** The star as a 22px icon button in the picker's foot: it stars every id of its model together (picker.ts toggleStars), so a row is never half starred. */
+/** The star as a 24px icon button in the picker's foot: it stars every id of its model together (picker.ts toggleStars), so a row is never half starred. */
 export function StarButton({ refs }: { refs: string[] }) {
   const { favs, star } = useStars();
   const fav = refs.some((r) => favs.includes(r));
@@ -537,8 +550,8 @@ export function StarButton({ refs }: { refs: string[] }) {
 }
 
 /**
-  Effort as a line of the picker's foot, 22 high: the label (`keyed`: a 50px key, as Fusion's lines have), the track of
-  exactly the model's own levels (EffortSlider, drawn 18 high there), and the level it runs at, grey and plain while its
+  Effort as a line of the picker's foot, 24 high: the label (`keyed`: a 58px key, as Fusion's lines have), the track of
+  exactly the model's own levels (EffortSlider, the app's one track), and the level it runs at, grey and plain while its
   tool's own default runs; whose levels they are on the line's tooltip. Claude Code's Ultracode and Ultrathink follow as a
   line each, the name and the app's switch, what it does on its tooltip; a switch on sets it, off goes back to the level
   picked before it while the foot was up. A model whose tool lists no levels gets no line at all.
@@ -923,7 +936,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
     </div>
   ) : (
     <div className="lc-pk-top">
-      <FindField value={query} onChange={(q) => (setQuery(q), q && setView(""))} field={find} label={tool ? `Find in ${tool.label}` : "Find a model"} icon={14} autoFocus />
+      <FindField value={query} onChange={(q) => (setQuery(q), q && setView(""))} field={find} label={tool ? `Find in ${tool.label}` : "Find a model"} autoFocus />
       {ends && (plan || signed) && (
         <span className="lc-pk-plan" title={signed ? `${tool.label} is signed in` : undefined}>
           {signed && <i className="lc-pk-on" aria-hidden />}
@@ -939,6 +952,8 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
     </div>
   );
   const pinned = typeof first === "function" ? first(toolId) : first;
+  // What the list shows (picker.ts listShown): when it is something else, it starts at its top.
+  const shownList = listShown({ tool: toolId, view, finding: Boolean(query.trim()), source, inList: inList?.title });
   const hasFoot = older.length > 0 || Boolean(footEnd);
   const shows = withFoot && (details !== undefined || shownRow !== undefined);
   return (
@@ -949,7 +964,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
         {top}
         {pinned && !inList && <div className="lc-pk-pin">{pinned}</div>}
         <div ref={scroll} className="lc-pk-scroll">
-          <HoverPlate within={scroll} reset={`${toolId}/${view}/${query.trim() ? "find" : ""}/${source ?? ""}/${inList?.title ?? ""}`} />
+          <HoverPlate within={scroll} reset={shownList} />
           {body}
         </div>
         {note && <div className="lc-pk-note">{note}</div>}

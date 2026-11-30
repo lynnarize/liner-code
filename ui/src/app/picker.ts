@@ -7,9 +7,9 @@ import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
 
 /**
   The picker as one card, in px: the rail of tools (its hairline at its right inside it), then the list, the model picked
-  in the foot under it, 340 high. In a menu or a dialog it is drawn flat at the place's own size instead.
+  in the foot under it, 440 high: room for the app's own menu rows (28) and the one Effort track (24). In a menu or a dialog it is drawn flat at the place's own size instead.
 */
-export const PICKER = { rail: 33, list: 251, width: 284, height: 340 } as const;
+export const PICKER = { rail: 37, list: 303, width: 340, height: 440 } as const;
 /**
   How far the picker hangs out past the edge of its chip it is aligned on (Pop's `out`), so that the list is the part that
   stands over the chip: hung by its left, the rail goes before the chip's left edge; hung by its right, nothing hangs out.
@@ -46,6 +46,13 @@ export const pressPicks = (refused: boolean, key: boolean) => !refused || key;
   it never follows a row pointed at. The foot's model holds the effort, so a level pressed there only sets the effort.
 */
 export const footOf = (value: string | undefined, runs: string | undefined, pair: boolean): "pair" | string | null => (pair ? "pair" : (runs ?? value ?? null));
+/**
+  What the picker's list shows, as one key: the rail's tool or extra, a view opened in place (a place, the sources, the
+  older versions), whether Find's results stand in for it, the source chip's choice, and a caller's list opened in place.
+  When the key changes the list starts at its top and its hover plate is put away; typing on in Find, or a pick that
+  changes no part of it, keeps where the list was.
+*/
+export const listShown = (o: { tool: string; view: string; finding: boolean; source: string | null; inList?: string }) => JSON.stringify([o.tool, o.view, o.finding, o.source, o.inList ?? null]);
 /** A model's sources in the foot: one or two as chips side by side; three or more as one chip naming the one that runs it, which opens them as a list in place. */
 export const sourcesAsChip = (offers: number) => offers >= 3;
 /**

@@ -395,28 +395,31 @@
 }
 
 /*
-  The model picker (Models.tsx ModelPicker; sizes in picker.ts PICKER): one card 284 wide and 340 high in the menu shape
-  (the menu's fill and float shadow, no blur), a 33px rail of tools with a hairline at its right, then the list: the Find
+  The model picker (Models.tsx ModelPicker; sizes in picker.ts PICKER): one card 340 wide and 440 high in the menu shape
+  (the menu's fill and float shadow, no blur), a 37px rail of tools with a hairline at its right, then the list: the Find
   row with the tool's plan and its sources' chip at its end, the pinned rows, the models (the only part that scrolls),
   the foot about the model picked, and the foot row (Older versions, Fusion's switch). Inside a menu or a dialog (no
-  `data-side`) the same parts are drawn flat, the list as wide as the place, with no foot.
+  `data-side`) the same parts are drawn flat, the list as wide as the place, with no foot. Its rows, labels, search line,
+  chips and corners are the app's lean menu's (app.css .lc-row, .lc-pop-head, .l-pop.lc-pop-panel): 28px rows 8 in, 8
+  between their parts, a 6 corner, the app's text size at 400, so the picker reads as every other menu.
 */
-/* The card's one height: 340, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
+/* The card's one height: 440, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
 .lc-pk {
-  /* A row's corner, everywhere in the picker: 5, 3 in from the card's 8, so a row at the card's corner follows it. */
-  --lc-pk-r: 5px;
-  --lc-pk-tall: min(var(--lc-pk-h, 340px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
+  /* A row's corner, everywhere in the picker: the lean menu row's 6 (app.css .lc-row), 4 in from the card's 8. */
+  --lc-pk-r: 6px;
+  --lc-pk-tall: min(var(--lc-pk-h, 440px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
   display: grid;
-  grid-template-columns: 33px minmax(0, 1fr);
+  grid-template-columns: 37px minmax(0, 1fr);
   align-items: start;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--lc-text);
+  font-weight: 400;
   text-align: left;
 }
 /* The one card: the rail and the list side by side with no gap, one fill, one shadow; the cards draw lighter icons, as a menu does. */
 .lc-pk[data-side] {
   --lc-stroke: var(--lc-menu-stroke);
-  width: 284px;
+  width: 340px;
   overflow: hidden;
   border-radius: var(--lc-r-menu);
   background: var(--lc-float);
@@ -425,15 +428,15 @@
 .lc-pk-under {
   grid-column: 1 / -1;
 }
-/* The rail: one 26 by 24 button a tool, its mark bare; the tool whose models show has the app's one pressed look. */
+/* The rail: one 28px button a tool, its 16px mark bare; the tool whose models show has the app's one pressed look. */
 .lc-pk-rail {
   display: flex;
   flex-direction: column;
   gap: 1px;
   box-sizing: border-box;
-  width: 33px;
+  width: 37px;
   max-height: var(--lc-pk-tall);
-  padding: 3px;
+  padding: 4px;
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -449,11 +452,11 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 26px;
-  height: 24px;
+  width: 29px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-pk-r);
   background: none;
   color: var(--l-ink-2);
   cursor: pointer;
@@ -477,8 +480,8 @@
 .lc-pk-tool[data-on]::after {
   content: "";
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 4px;
+  right: 4px;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -536,17 +539,14 @@
   background: none;
   box-shadow: none;
 }
-/* In the model picker, the Find row is 30 high: the search mark, the field, then the tool's plan and its sources' chip at its end. */
+/* In the model picker the Find row keeps the search line's 32 (above); the tool's plan and its sources' chip follow the field, 8 apart as a row's parts. */
 .lc-pk .lc-pk-top {
-  gap: 7px;
-  height: 30px;
-  padding: 0 5px 0 10px;
+  gap: 8px;
   color: var(--l-ink-3);
 }
 /* A list of a caller's in the list's place: the back arrow first, then its Find or its title. */
 .lc-pk .lc-pk-top[data-in] {
-  gap: 3px;
-  padding-left: 4px;
+  gap: 4px;
 }
 .lc-pk-top-t {
   flex: 1;
@@ -557,17 +557,7 @@
   color: var(--l-ink);
 }
 .lc-pk .lc-pk-top .lc-mp-find {
-  gap: 7px;
   min-width: 0;
-  height: 28px;
-  padding: 0;
-}
-.lc-pk .lc-pk-top .lc-mp-find input {
-  font-size: 12.5px;
-}
-.lc-pk .lc-pk-top .lc-mp-find input::placeholder {
-  color: var(--l-ink-3);
-  opacity: 1;
 }
 /*
   A pinned row's word (Automatic) never shrinks; what it means now follows at the row's end, cut with an ellipsis: a
@@ -590,7 +580,7 @@
 .lc-pk-pin {
   display: flex;
   flex-direction: column;
-  padding: 3px;
+  padding: 4px;
   border-bottom: 0.5px solid var(--lc-line2);
 }
 /* The tool's plan at the Find row's end: its name in 12px with a green dot while the tool is signed in. */
@@ -598,8 +588,8 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  padding-right: 5px;
+  gap: 6px;
+  padding-right: 4px;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -610,25 +600,26 @@
   border-radius: 50%;
   background: var(--l-ok);
 }
-/* The sources' chip: one 20px chip naming the choice (All, Zen, Go), which opens the sources as a list in place. */
+/* The sources' chip: one 24px chip naming the choice (All, Zen, Go), which opens the sources as a list in place; a menu row's 6 corner and 8 in. */
 .lc-pk-chip {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  height: 20px;
-  padding: 0 3px 0 7px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-pk-r);
   background: none;
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
   font-size: 12px;
-  color: var(--l-ink);
+  color: var(--l-ink-2);
   cursor: pointer;
 }
 .lc-pk-chip > b {
   font-weight: 500;
+  color: var(--l-ink);
 }
 .lc-pk-chip > svg {
   color: var(--l-ink-3);
@@ -649,9 +640,9 @@
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  /* Three 24px rows at least, whatever the foot under it holds. */
-  min-height: 72px;
-  padding: 3px;
+  /* Three 28px rows at least, and the 4 it stands in from each edge, whatever the foot under it holds. */
+  min-height: 92px;
+  padding: 4px;
   overflow: hidden auto;
   scroll-padding: var(--lc-ring);
   overscroll-behavior: contain;
@@ -668,39 +659,42 @@
   display: flex;
   flex-direction: column;
 }
-/* "Starred" over the starred, or a list of a caller's own name over its rows: 11.5px grey, 20 high. No maker is named so: the marks say it. */
+/* "Starred" over the starred, or a list of a caller's own name over its rows: a menu's label, 12px grey, 22 high (app.css .lc-pop-head). No maker is named so: the marks say it. */
 .lc-pk-lab {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  height: 20px;
+  min-height: 22px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--l-ink-3);
 }
-/* The hairline between one maker's models and the next's, edge to edge as a menu's (board Menus' .sep), 3 above and below. */
+/* The hairline between one maker's models and the next's, edge to edge as a menu's (board Menus' .sep), 4 above and below. */
 .lc-pk-rule {
   flex: none;
   height: 0.5px;
-  margin: 3px -3px;
+  margin: 4px -4px;
   background: var(--lc-line2);
 }
 /*
-  Every row in the picker is a menu's row, dense: 24 high, 8 in, 7 between its parts, a 5 corner, 12.5px, the rows
-  touching. The pinned rows, the foot's, your agents and what a search finds take it as the models do.
+  Every row in the picker is the lean menu's row (app.css .lc-row): 28 high, 8 in, 8 between its parts, a 6 corner, the
+  app's text size at 400, the rows touching. The pinned rows, the foot's, your agents, the lists opened in place and what
+  a search finds take it as the models do.
 */
 .lc-pk .lc-who-row,
 .lc-pk .lc-who-opt {
-  gap: 7px;
-  min-height: 24px;
+  gap: 8px;
+  min-height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-pk-r);
-  font-size: 12.5px;
+  font-size: var(--lc-text);
+  font-weight: 400;
 }
 .lc-pk .lc-mp-pick {
-  gap: 7px;
-  min-height: 24px;
+  gap: 8px;
+  min-height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-pk-r);
 }
@@ -713,15 +707,6 @@
 }
 .lc-mp-row[data-off] .lc-mp-t b .lc-model {
   color: var(--l-ink-3);
-}
-.lc-pk .lc-mp-t b .lc-model {
-  font-size: 12.5px;
-}
-.lc-pk .lc-mp-star {
-  width: 22px;
-  height: 22px;
-  margin-right: 1px;
-  border-radius: 5px;
 }
 /*
   The list's one hover plate (Models.tsx HoverPlate): it slides to the row the mouse is on in 160ms and fades in and out
@@ -777,9 +762,9 @@
 .lc-pk .lc-mp-row + .lc-mp-row {
   margin-top: 0;
 }
-/* A model's row: 24 high, 8 in, its maker's mark, the name, how hard in grey after it, the tick last. */
+/* A model's row: the menu row's 28, its maker's mark, the name, how hard in grey after it, the tick last. */
 .lc-who-row.lc-pk-row {
-  height: 24px;
+  height: 28px;
   white-space: nowrap;
 }
 .lc-pk-row[data-on] {
@@ -800,7 +785,7 @@
   flex: none;
   color: var(--l-ink-3);
 }
-/* The name has first call on the room, cut only when alone it doesn't fit beside the mark and the tick (14 each, two 7 gaps); what follows it is pushed to the row's end. */
+/* The name has first call on the room, cut only when alone it doesn't fit beside the mark and the tick (14 each, two 8 gaps); what follows it is pushed to the row's end. */
 .lc-pk-row > .lc-who-row-t {
   flex: 0 1 auto;
 }
@@ -831,14 +816,14 @@
   border-top: 0.5px solid var(--lc-line2);
 }
 /*
-  The foot (Models.tsx ModelFoot, or Fusion's pair): what the place has picked, under a hairline, padded 3 3 4. Its first
-  line 26 high (the mark, the name in 500, where it runs, the star), then 22px lines (Effort and its track, the extras,
-  Fusion's Sidekick and How it works).
+  The foot (Models.tsx ModelFoot, or Fusion's pair): what the place has picked, under a hairline, 4 in as a menu is. Its
+  first line a menu row's 28 (the mark, the name in 500, where it runs, the star), then 24px lines (Effort and its track,
+  the extras), and Fusion's Sidekick and How it works as menu rows.
 */
 .lc-pk-det {
   display: flex;
   flex-direction: column;
-  padding: 3px 3px 4px;
+  padding: 4px;
   border-top: 0.5px solid var(--lc-line2);
 }
 /*
@@ -859,10 +844,6 @@
 .lc-pk-det-in > * {
   flex: none;
 }
-.lc-pk-det .lc-who-row {
-  min-height: 22px;
-  height: 22px;
-}
 /* How it works never shrinks; the grey note after it gives way, ending in an ellipsis (a plain block, since an ellipsis can't cut a flex box). */
 .lc-pk-note-n {
   display: block;
@@ -871,11 +852,12 @@
   max-width: none;
   margin-left: auto;
 }
+/* The foot's head: a menu row's 28 with the name at a row's size in 500, as a menu's head has it. */
 .lc-pk-sh {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 26px;
+  gap: 8px;
+  min-height: 28px;
   padding: 0 0 0 8px;
   font-weight: 500;
   color: var(--l-ink);
@@ -902,8 +884,7 @@
   white-space: nowrap;
   color: var(--l-ink-3);
 }
-/* A model's sources, where it has several: small chips, the one that runs it pressed. */
-/* Two at most (picker.ts sourcesAsChip); they give way before the star, which is never cut. */
+/* A model's sources, where it has several: small chips, the one that runs it pressed. Two at most (picker.ts sourcesAsChip); they give way before the star, which is never cut. */
 .lc-pk-seg {
   display: flex;
   flex: 0 1 auto;
@@ -918,11 +899,11 @@
 .lc-pk-segb {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 6px 0 5px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-pk-r);
   background: none;
   font: inherit;
   font-size: 12px;
@@ -938,16 +919,16 @@
 .lc-pk-segb .lc-mark[data-brand] {
   fill: currentColor;
 }
-/* A 22px icon button: the foot's star, the back arrow before a caller's list. */
+/* A 24px icon button with a row's 6 corner: the foot's star, the back arrow before a caller's list. */
 .lc-pk-ib {
   display: grid;
   flex: none;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-pk-r);
   background: none;
   color: var(--l-ink-2);
   cursor: pointer;
@@ -968,21 +949,21 @@
 .lc-pk-ib[aria-pressed="true"] svg path {
   fill: currentColor;
 }
-/* A Fusion line's name (Lead, Effort, Sidekick) before its pick: 50 wide, 12px grey. */
+/* A Fusion line's name (Lead, Effort, Sidekick) before its pick: 58 wide as the pair's card had it, 12px grey. */
 .lc-pk-k {
   flex: none;
-  width: 50px;
+  width: 58px;
   font-size: 12px;
   font-weight: 400;
   color: var(--l-ink-3);
 }
-/* The foot's Effort line, 22 high: the label, the track, the level at the right (grey and plain for the tool's own default). */
+/* The foot's Effort line and the extras' lines, 24 apart, their labels 12px grey as the app's card facts: the label, the track, the level at the right (grey and plain for the tool's own default). */
 .lc-pk-fl {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 22px;
+  gap: 8px;
+  min-height: 24px;
   padding: 0 8px;
   font-size: 12px;
   color: var(--l-ink-3);
@@ -1034,13 +1015,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--l-ink);
 }
 /* The foot row at the card's very bottom: Older versions with its count, and Fusion's switch at the right. */
 .lc-pk-foot {
   display: flex;
   gap: 2px;
-  padding: 3px;
+  padding: 4px;
   border-top: 0.5px solid var(--lc-line2);
 }
 .lc-pk-foot > .lc-who-row {
@@ -1048,15 +1028,15 @@
   width: auto;
   min-width: 0;
 }
+/* Its count as a menu row's end reads (app.css .lc-row-end): the row's size, grey. */
 .lc-pk-foot > .lc-who-row > .lc-who-row-n {
-  font-size: 12.5px;
+  font-size: var(--lc-text);
   font-variant-numeric: tabular-nums;
 }
 /* Fusion's switch (board Menus): its mark, its name and the app's switch; the row is the button, with no plate while on. */
 .lc-pk-foot > .lc-pk-fzrow {
   flex: none;
   margin-left: auto;
-  font-weight: 500;
 }
 .lc-pk-fzrow > .lc-who-row-t {
   flex: none;
@@ -1240,7 +1220,7 @@
   gap: 1px;
 }
 .lc-pk-xr-t > b {
-  font-size: 12.5px;
+  font-size: var(--lc-text);
   font-weight: 400;
   color: var(--l-ink);
 }
@@ -1257,37 +1237,15 @@
   flex-direction: column;
   margin-bottom: 4px;
 }
-/*
-  The track in the picker's foot, 18 high on its line: the same stops, fill and ticks, the knob 14 across and 2 in, so its
-  centre travels from 9 to the width less 9 and the fill is moved by the track less 18.
-*/
+/* In the foot the track takes the line's room between its label and its level, at the app's one track size. */
 .lc-pk-fl .lc-pk-slide {
   flex: 1;
   min-width: 0;
-  height: 18px;
   margin: 0;
-}
-.lc-pk-fl .lc-pk-slide-fill {
-  transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 18px)));
-}
-.lc-pk-fl .lc-pk-slide[data-empty] .lc-pk-slide-fill {
-  transform: translateX(-100%);
-}
-.lc-pk-fl .lc-pk-slide-stop::after {
-  top: 6px;
-  left: calc(8px + var(--lc-pk-at, 0.5) * (100% - 18px));
-}
-.lc-pk-fl .lc-pk-slide-knob {
-  width: 14px;
-  height: 14px;
-}
-/* The dots stop at the smaller knob's centre, 9 before the fill's end. */
-.lc-pk-fl .lc-dither > i {
-  right: 9px;
 }
 .lc-pk-none {
   margin: 4px 8px 8px;
-  font-size: 12.5px;
+  font-size: var(--lc-text);
   line-height: 18px;
   color: var(--l-ink-3);
 }

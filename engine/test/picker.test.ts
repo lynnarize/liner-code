@@ -6,17 +6,32 @@
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickHow, effortIn, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { clickHow, effortIn, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
-test("The picker is one card 284 wide and 340 high, a 33px rail and the list beside it, the list standing over its chip", () => {
-  // Board B: the rail, the list and the model's details in one card, no gaps and no card at the side.
-  assert.equal(PICKER.width, 284);
-  assert.equal(PICKER.height, 340);
-  assert.equal(PICKER.rail, 33);
+test("The picker is one card 340 wide and 440 high, a 37px rail and the list beside it, the list standing over its chip", () => {
+  // Board B at the app's own menu sizes: room for 28px rows, the 32px search line and the one 24px Effort track.
+  assert.equal(PICKER.width, 340);
+  assert.equal(PICKER.height, 440);
+  assert.equal(PICKER.rail, 37);
   assert.equal(PICKER.rail + PICKER.list, PICKER.width, "the rail and the list don't make the card's width");
-  assert.equal(pickerOut("start"), 33, "hung by its left, the rail doesn't go before the chip's left edge");
+  assert.equal(pickerOut("start"), 37, "hung by its left, the rail doesn't go before the chip's left edge");
   assert.equal(pickerOut("end"), 0, "hung by its right, something hangs out past the chip");
+});
+
+test("The list starts again at its top whenever what it shows changes, and keeps its place while Find is typed on", () => {
+  const at = { tool: "opencode", view: "", finding: false, source: null as string | null };
+  const base = listShown(at);
+  // OpenCode's long list scrolled down, then the Demo pressed on the rail: the list showed blank until scrolled up.
+  assert.notEqual(listShown({ ...at, tool: "demo" }), base, "another tool or extra keeps the old scroll");
+  assert.notEqual(listShown({ ...at, view: "agents" }), base, "a place opened keeps the old scroll");
+  assert.notEqual(listShown({ ...at, view: "older" }), base, "the older versions keep the old scroll");
+  assert.notEqual(listShown({ ...at, finding: true }), base, "Find's results keep the list's scroll");
+  assert.notEqual(listShown({ ...at, source: "OpenCode Go" }), base, "the source chip's choice keeps the old scroll");
+  assert.notEqual(listShown({ ...at, inList: "Find a sidekick" }), base, "a list opened in place keeps the old scroll");
+  assert.equal(listShown({ ...at, inList: undefined }), base, "nothing changed and the list jumped to its top");
+  // Two parts that could run together are told apart.
+  assert.notEqual(listShown({ ...at, tool: "a/b", view: "" }), listShown({ ...at, tool: "a", view: "b" }));
 });
 
 test("A click on a model keeps the one-card picker open, while Enter or a second click on the pick closes it", () => {

@@ -54,7 +54,7 @@ test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the
   const card = one(models, ".lc-pk[data-side]");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(card, "width"), "284px", "the picker isn't its one card");
+  assert.equal(value(card, "width"), "340px", "the picker isn't its one card");
 });
 
 test("A menu's label is 12px grey on one line cut with an ellipsis, and its rows' ends are 13px grey with keys at 12", () => {

@@ -17,3 +17,15 @@ engine/.local/
 .claude/settings.local.json
 # Private notes: the roadmap and pre-release review stay on this Mac
 docs/ROADMAP.md
+# Ad renders stay on this Mac: frames, videos, pictures and sound are large and are made again from each ad's source
+ads/**/*.jpg
+ads/**/*.jpeg
+ads/**/*.png
+ads/**/*.webp
+ads/**/*.gif
+ads/**/*.mp4
+ads/**/*.mov
+ads/**/*.webm
+ads/**/*.mp3
+ads/**/*.wav
+ads/**/*.m4a

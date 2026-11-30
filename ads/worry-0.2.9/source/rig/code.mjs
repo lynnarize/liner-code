@@ -1,0 +1,33 @@
+// CODE: type an ask, send it, open the Agents panel, watch three agents come back.
+import { open, record, glide, click, clickOn, row, close, W } from './rec.mjs';
+import { rpc } from './rpc.mjs';
+const out = new URL('./takes/code', import.meta.url).pathname;
+let st = (await rpc('state.get')).result;
+const sample = st.projects.find((p) => p.name === 'Sample project'), harb = st.projects.find((p) => p.name === 'harbour-app');
+for (const t of st.threads) if (t.title === 'Fix the tide time after midnight' || t.title.startsWith('Add a week view')) await rpc('thread.remove', { id: t.id });
+const o = await rpc('thread.create', { projectId: sample.id, agent: '@demo:demo', access: 'auto' });
+await rpc('thread.send', { id: o.result.id, text: 'Fix the tide time after midnight' });
+await W(9500);
+await rpc('thread.update', { id: o.result.id, unread: false });
+const p = await open(1100, 688);
+await row(p, 'Fix the tide time after midnight').click({ timeout: 6000 });
+await W(1500);
+await p.evaluate(() => window.__jump(742, 430));
+await p.mouse.move(742, 430);
+const ASK = 'Now add an alert for spring tides. Send agents to look, test and write fixtures at once.';
+await record(p, out, async (mark) => {
+  await W(500);
+  await clickOn(p, p.locator('textarea.lc-field').first(), 650, 0.3, 0.5); mark('focus');
+  await W(250);
+  await p.keyboard.type(ASK, { delay: 26 }); mark('typed');
+  await W(300);
+  const h = await rpc('thread.create', { projectId: harb.id, agent: '@demo:demo', access: 'auto' });
+  rpc('thread.send', { id: h.result.id, text: 'Add a week view with the spring tides marked. Send agents to look, test and write fixtures at once.' });
+  await clickOn(p, p.locator('button[aria-label="Send"]').first(), 550); mark('send');
+  await W(1100);
+  await clickOn(p, p.locator('button[aria-label="Agents"]').first(), 700); mark('agents');
+  await W(500);
+  await glide(p, 690, 470, 900);
+  await W(10500); mark('done');
+});
+await close();

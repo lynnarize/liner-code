@@ -1,0 +1,69 @@
+html, body { width: 1920px; height: 1080px; margin: 0; overflow: hidden; background: #000; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: #000; color: #fff; font-family: "Instrument Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+#stage > * { position: absolute; }
+.w { display: inline-block; }
+
+/* The window holds still between frames: no transitions, no spinning of its own. */
+.win, .win * { transition: none !important; animation: none !important; }
+.win .m-ctx { display: none; }
+.win.ctx-on .m-ctx { display: block; }
+.win .m-bottom { display: flex; height: 0; overflow: hidden; border-top-color: transparent; }
+.win.has-bottom .m-bottom { border-top-color: var(--hair); }
+#win { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 0 0 1px var(--line), 0 40px 120px oklch(0 0 0 / 0.6); }
+#cam { inset: 0; }
+
+#backdrop { inset: 0; width: 1920px; height: 1080px; opacity: 0; }
+#shade { inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(to top, oklch(0 0 0 / 0.88) 0%, oklch(0 0 0 / 0.55) 26%, transparent 52%); }
+
+/* Captions */
+#capMid { left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 78px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; }
+#capLow { left: 120px; bottom: 104px; font-size: 66px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; max-width: 1200px; }
+#capMid em, #capLow em { font-style: normal; }
+.warnc { color: oklch(0.84 0.15 75); }
+.bluec { color: #60A0FA; }
+
+/* The mark and the agents round it */
+#mark { left: 0; top: 0; width: 500px; height: 518px; transform-origin: 50% 50%; overflow: visible; }
+#orbit { inset: 0; width: 1920px; height: 1080px; overflow: visible; }
+#agents { inset: 0; }
+.ag { position: absolute; display: inline-flex; align-items: center; height: 54px; padding: 0 22px; border-radius: 27px; background: oklch(1 0 0 / 0.09); box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12); font-size: 25px; font-weight: 500; white-space: nowrap; transform: translate(-50%, -50%); }
+
+/* Title */
+#title { left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 40px; }
+#title .tmark { width: 200px; height: 207px; flex: none; }
+#title .tw { font-size: 200px; font-weight: 600; letter-spacing: -0.05em; }
+#title .tv { font-size: 200px; font-weight: 600; letter-spacing: -0.05em; color: #60A0FA; }
+
+/* The icon, light and dark */
+#icons { left: 760px; top: 250px; width: 400px; height: 400px; }
+#icons img { position: absolute; inset: 0; width: 400px; height: 400px; }
+
+/* Recap collage */
+#collage { inset: 0; }
+#collage img { position: absolute; left: 0; top: 0; width: 760px; height: 428px; border-radius: 18px; box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12), 0 30px 80px oklch(0 0 0 / 0.6); transform-origin: 50% 50%; object-fit: cover; }
+
+/* The plan-limits pop, which the 0.2.2 sidebar opens from its ring */
+.lim { position: absolute; left: 120px; bottom: 50px; width: 290px; padding: 6px 4px 4px; display: none; }
+.win.lim-on .lim { display: block; }
+.lim .lh { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 10px 4px; font-size: 12.5px; color: var(--ink-3); }
+.lim .lh b { color: var(--ink); font-weight: 500; }
+.lim .lw { padding: 4px 10px 8px; }
+.lim .ll { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); }
+.lim .ll .mono { color: var(--ink); }
+.lim .bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--plate); margin: 6px 0 5px; overflow: visible; }
+.lim .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--ink-2); }
+.lim .bar i.hi { background: var(--warn); }
+.lim .bar b { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--ink-3); }
+.lim small { font-size: 11.5px; color: var(--ink-3); }
+
+/* End */
+#end { left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#end .eline { display: flex; align-items: center; gap: 34px; }
+#end .emark { width: 150px; height: 155px; flex: none; overflow: visible; }
+#end .ew { font-size: 150px; font-weight: 600; letter-spacing: -0.05em; }
+#end .esub { font-size: 40px; font-weight: 500; color: oklch(0.82 0.005 265); margin-top: 34px; letter-spacing: -0.02em; }
+#end .elink { font-family: "Geist Mono", monospace; font-size: 26px; color: oklch(0.65 0.005 265); margin-top: 18px; }
+
+#ripple { left: 0; top: 0; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; opacity: 0; pointer-events: none; }
+#cursor { left: 0; top: 0; width: 34px; height: 34px; opacity: 0; z-index: 20; transform-origin: 4px 3px; filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.5)); }
+#flash { inset: 0; background: #fff; opacity: 0; pointer-events: none; }

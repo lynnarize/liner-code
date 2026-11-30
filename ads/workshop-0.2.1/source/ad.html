@@ -1,0 +1,1144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Liner Code: Workshop</title>
+<style>
+@font-face { font-family: "IS"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; }
+@font-face { font-family: "GM"; src: url("fonts/geist-mono-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "GM"; src: url("fonts/geist-mono-500.woff2") format("woff2"); font-weight: 500; }
+
+/* Liner 2.0: Liner Code's own tokens */
+:root {
+  --bg: oklch(0.984 0.002 265);
+  --tray: oklch(0.962 0.003 265);
+  --surface: #fff;
+  --well: color-mix(in oklab, var(--ink) 4.5%, #fff);
+  --plate: color-mix(in oklab, var(--ink) 7.5%, #fff);
+  --hair: color-mix(in oklab, var(--ink) 8%, transparent);
+  --ink: oklch(0.21 0.008 265);
+  --ink-2: oklch(0.37 0.008 265);
+  --ink-3: oklch(0.5 0.008 265);
+  --ink-4: oklch(0.62 0.006 265);
+  --ink-5: oklch(0.8 0.004 265);
+  --accent: oklch(0.6 0.19 258);
+  --act: oklch(0.6 0.215 27);
+  --ok: oklch(0.6 0.15 152);
+  --okt: oklch(0.47 0.12 152);
+  --okf: oklch(0.6 0.15 152 / 0.12);
+  --danger: oklch(0.6 0.21 25);
+  --ws: oklch(0.5 0.17 292);
+  --ws-fill: oklch(0.6 0.19 292 / 0.12);
+  --ws-deep: oklch(0.44 0.19 292);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+body { font-family: "IS", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; letter-spacing: -0.004em; }
+.mono { font-family: "GM", ui-monospace, monospace; letter-spacing: 0; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+#cam { position: absolute; inset: 0; }
+.scene { position: absolute; inset: 0; display: none; }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.w { display: inline-block; }
+.big { font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 60; }
+
+/* Kinetic type */
+#s-q { background: var(--ink); color: #fff; }
+#s-q .big { font-size: 180px; }
+#s-build { background: var(--ws-deep); color: #fff; }
+#s-build .big { font-size: 300px; letter-spacing: -0.055em; }
+/* The harness, in three beats */
+#s-intro { background: var(--ink); color: #fff; }
+#s-intro .icon { width: 120px; height: 120px; }
+#inName { font-size: 170px; margin-top: 24px; }
+#inSub { font-size: 42px; font-weight: 500; color: oklch(0.78 0.005 265); margin-top: 16px; letter-spacing: -0.02em; }
+#inTools { display: flex; gap: 18px; margin-top: 44px; }
+#inTools .w { height: 66px; padding: 0 28px; border-radius: 33px; background: oklch(1 0 0 / 0.1); font-size: 30px; font-weight: 500; display: inline-flex; align-items: center; }
+#s-cost { background: #fff; }
+.costs { text-align: left; }
+.cl { font-size: 104px; font-weight: 600; letter-spacing: -0.045em; line-height: 1.14; color: var(--ink-4); transform-origin: 0 50%; }
+.cl b { color: var(--ink); font-weight: 600; }
+#costNote { font-size: 40px; color: var(--ink-3); margin-top: 44px; font-weight: 500; letter-spacing: -0.02em; }
+#s-small { background: var(--ink); color: #fff; }
+#s-small .big { font-size: 190px; line-height: 1.04; }
+#smallSub { font-size: 42px; color: oklch(0.78 0.005 265); margin-top: 44px; font-weight: 500; letter-spacing: -0.02em; }
+#s-ws { background: #fff; }
+#wsName { display: flex; align-items: center; gap: 44px; font-size: 230px; color: var(--ws); }
+#wsName svg { width: 190px; height: 190px; }
+#wsSub { font-size: 44px; font-weight: 500; color: var(--ink-3); margin-top: 44px; letter-spacing: -0.02em; }
+.cap .k.ink { background: var(--well); color: var(--ink); }
+#capD { width: 440px; }
+#capD .subs p { width: 430px; }
+
+/* Design: the session's chat at the left, the Design surface in the dock */
+.dchat { position: absolute; left: 0; top: 0; bottom: 0; width: 352px; border-right: 1px solid var(--hair); }
+.dchat .thread { bottom: 168px; }
+.dchat .tcol { width: 316px; }
+.dchat .comp { width: 316px; margin-left: -158px; left: 176px; bottom: 56px; padding: 12px 10px 9px 14px; }
+.dchat .comp .txt { height: 44px; font-size: 14px; }
+.dchat .u span { max-width: 276px; font-size: 13.5px; line-height: 1.45; }
+.onpart { display: block; font-style: normal; font-size: 11.5px; color: var(--accent); font-weight: 500; margin-bottom: 2px; }
+.dcard { border-radius: 12px; box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
+.dthumb { height: 92px; background: #F4F1EA; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dthumb i { display: block; height: 40px; border-radius: 8px; background: oklch(0.29 0.07 252); }
+.dthumb b { display: block; height: 8px; width: 60%; border-radius: 4px; background: #fff; }
+.dthumb span { display: block; height: 8px; width: 80%; border-radius: 4px; background: #fff; }
+.dcap { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; font-size: 12.5px; }
+.dcap b { font-weight: 600; } .dcap span { color: var(--ink-3); } .dcap .btn { margin-left: auto; color: var(--ink); }
+.dock { position: absolute; left: 352px; right: 0; top: 46px; bottom: 0; }
+.dzbar { height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--hair); font-size: 13px; color: var(--ink-2); }
+.dzbar .grow { flex: 1; }
+.ver { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 9px; background: var(--well); font-size: 12.5px; color: var(--ink); }
+.ver i { width: 6px; height: 6px; border-radius: 3px; background: var(--ok); }
+.ib { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); flex: none; }
+.sizes { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--well); }
+.sizes .ib { width: 28px; height: 24px; border-radius: 8px; }
+.sizes .ib.on { background: #fff; box-shadow: 0 0 0 1px var(--hair); color: var(--ink); }
+.btn.sm { height: 28px; padding: 0 11px; font-size: 12.5px; gap: 5px; min-width: 0; }
+.dzc { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; background: var(--well); overflow: hidden; }
+.dempty { position: absolute; left: 0; right: 0; top: 250px; text-align: center; color: var(--ink-2); font-size: 13px; }
+.dempty svg { color: var(--ink-4); margin-bottom: 8px; }
+.dempty small { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 4px; }
+#dFrame { position: absolute; left: 245px; top: 330px; overflow: hidden; background: #F4F1EA; box-shadow: 0 0 0 1px var(--hair), 0 12px 32px oklch(0.3 0.04 265 / 0.12); transform-origin: 50% 50%; }
+#pickRing { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2px var(--accent); pointer-events: none; opacity: 0; }
+#pickRing span { position: absolute; left: -2px; top: -26px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 500; display: inline-flex; align-items: center; white-space: nowrap; }
+#dAsk { position: absolute; width: 300px; background: #fff; border-radius: 12px; padding: 8px; box-shadow: 0 0 0 1px var(--hair), 0 16px 40px -16px oklch(0 0 0 / 0.45); opacity: 0; }
+#dAsk .f { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px 0 10px; border-radius: 10px; background: var(--well); font-size: 13px; }
+#dAsk .f .txt { flex: 1; white-space: nowrap; overflow: hidden; }
+#dAsk .f .txt.ph { color: var(--ink-4); }
+#dAsk .f i { width: 26px; height: 26px; border-radius: 13px; background: var(--act); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+#dAsk small { display: block; font-size: 11.5px; color: var(--ink-3); padding: 6px 4px 0; }
+
+/* The design itself: a tide app's home screen, in its own colours */
+.tide { position: absolute; inset: 0; color: oklch(0.26 0.05 250); padding: 58px 22px 22px; }
+.tide .tstat { position: absolute; left: 30px; top: 16px; font-size: 15px; font-weight: 600; }
+.tide.desktop .tstat { display: none; }
+.tide .tbar { display: flex; align-items: center; gap: 10px; font-size: 17px; margin-bottom: 18px; }
+.tide .tbar b { font-weight: 700; letter-spacing: -0.02em; }
+.tide .tbar span { color: oklch(0.5 0.03 250); }
+.tide .av { margin-left: auto; width: 36px; height: 36px; border-radius: 18px; background: oklch(0.82 0.07 60); }
+.tgrid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.thero { background: oklch(0.29 0.07 252); color: #fff; border-radius: 26px; padding: 22px 22px 16px; }
+.thero small { font-size: 15px; opacity: 0.7; }
+.tnum { font-size: 66px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
+.thero p { font-size: 15px; opacity: 0.75; margin-top: 2px; }
+.tcurve { margin-top: 14px; }
+.tcw { position: relative; }
+.tcw svg { display: block; width: 100%; height: 118px; }
+.tdot { position: absolute; left: 51%; top: 86%; width: 16px; height: 16px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 5px oklch(0.72 0.12 195 / 0.45); transform: translate(-50%, -50%); }
+.tticks { display: flex; justify-content: space-between; font-size: 12px; opacity: 0.6; margin-top: 6px; }
+.tchips { display: flex; gap: 8px; }
+.tchips span { height: 38px; padding: 0 16px; border-radius: 19px; background: #fff; display: inline-flex; align-items: center; font-size: 15px; font-weight: 500; }
+.tchips span:first-child { background: oklch(0.72 0.12 195); color: oklch(0.2 0.05 230); }
+.trows { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.trow2 { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 18px; border-radius: 18px; background: #fff; font-size: 15px; }
+.trow2 b { font-weight: 600; flex: 1; }
+.trow2 span { color: oklch(0.45 0.03 250); }
+.tbtn { margin-top: 16px; height: 56px; border-radius: 28px; background: oklch(0.72 0.12 195); color: oklch(0.2 0.05 230); display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; }
+.tide.tablet { padding: 64px 36px 30px; }
+.tide.tablet .tgrid { grid-template-columns: 1.15fr 1fr; gap: 22px; }
+.tide.desktop { padding: 34px 44px; }
+.tide.desktop .tgrid { grid-template-columns: 1.5fr 1fr; gap: 28px; }
+
+/* Captions beside the window */
+.cap { position: absolute; left: 110px; top: 280px; width: 470px; opacity: 0; }
+.cap .k { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px 0 16px; border-radius: 23px; background: var(--ws-fill); color: var(--ws); font-size: 23px; font-weight: 500; }
+.cap h2 { font-size: 68px; font-weight: 600; letter-spacing: -0.04em; line-height: 1.02; margin-top: 30px; }
+.cap .subs { position: relative; margin-top: 30px; height: 160px; }
+.cap .subs p { position: absolute; left: 0; top: 0; width: 460px; font-size: 30px; line-height: 1.3; color: var(--ink-3); letter-spacing: -0.015em; opacity: 0; }
+.cap .subs p b { color: var(--ink); font-weight: 600; }
+
+/* The window, in app pixels, scaled */
+#win { position: absolute; left: 620px; top: 148px; width: 1080px; height: 800px; transform-origin: 0 0; border-radius: 14px; background: var(--tray); box-shadow: 0 0 0 1px var(--hair), 0 30px 80px oklch(0.3 0.04 265 / 0.14), 0 6px 18px oklch(0.3 0.04 265 / 0.06); display: none; overflow: hidden; font-size: 14px; }
+.side { width: 226px; flex: none; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.lights { display: flex; gap: 8px; padding: 2px 6px 16px; }
+.lights i { width: 12px; height: 12px; border-radius: 6px; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.brand { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 12px; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+.srow { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border-radius: 9px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.srow svg { flex: none; color: var(--ink-3); }
+.srow.on { background: var(--plate); color: var(--ink); font-weight: 500; }
+.slabel { font-size: 12px; color: var(--ink-4); padding: 16px 8px 6px; font-weight: 500; }
+.dot { width: 7px; height: 7px; border-radius: 4px; flex: none; }
+.bar { height: 7px; border-radius: 4px; background: var(--plate); }
+.grow { overflow: hidden; }
+.main { flex: 1; margin: 6px 6px 6px 0; background: var(--surface); border-radius: 11px; box-shadow: 0 0 0 1px var(--hair); position: relative; overflow: hidden; }
+.pane { position: absolute; inset: 0; opacity: 0; }
+.top { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 13.5px; z-index: 3; background: #fff; }
+.top .crumb { color: var(--ink-3); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.top .crumb b { color: var(--ink); font-weight: 500; }
+.chip-ws { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 12px; background: var(--ws-fill); color: var(--ws); font-size: 12.5px; font-weight: 500; }
+
+/* Composer */
+.comp { position: absolute; left: 50%; width: 610px; margin-left: -305px; background: #fff; border-radius: 19px; box-shadow: 0 0 0 1px var(--hair), 0 8px 26px oklch(0.3 0.04 265 / 0.07); padding: 14px 12px 10px 16px; }
+.comp .txt { font-size: 15px; height: 46px; color: var(--ink); line-height: 1.45; }
+.comp .txt.ph { color: var(--ink-4); }
+.caret { display: inline-block; width: 1.5px; height: 18px; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+.strip { display: flex; align-items: center; gap: 8px; }
+.pills { display: flex; align-items: center; height: 30px; border-radius: 15px; background: var(--well); padding: 0 4px; font-size: 13px; color: var(--ink-2); }
+.pills span { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; }
+.pills span + span { border-left: 1px solid var(--hair); }
+.pills b { color: var(--ink); font-weight: 500; }
+.send { margin-left: auto; display: flex; gap: 8px; }
+.send i { width: 30px; height: 30px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.send .at { box-shadow: 0 0 0 1px var(--hair); color: var(--ink-3); }
+.send .go { background: var(--act); color: #fff; }
+.under { position: absolute; left: 50%; width: 610px; margin-left: -305px; display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--ink-3); padding: 0 6px; }
+.under span { display: inline-flex; align-items: center; gap: 6px; }
+.quiet { position: absolute; left: 50%; width: 610px; margin-left: -305px; text-align: center; font-size: 12px; color: var(--ink-4); }
+.modebtn { margin-left: auto; height: 26px; padding: 0 9px 0 8px; border-radius: 13px; }
+.modebtn.ws { background: var(--ws-fill); color: var(--ws); font-weight: 500; }
+.menu { position: absolute; width: 270px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px var(--hair), 0 16px 40px -16px oklch(0 0 0 / 0.45); padding: 4px; opacity: 0; transform-origin: 90% 0; }
+.menu .mi { display: flex; gap: 10px; padding: 8px 9px; border-radius: 11px; }
+.menu .mi svg { flex: none; margin-top: 1px; color: var(--ink-2); }
+.menu .mi b { display: block; font-weight: 500; font-size: 13px; }
+.menu .mi small { display: block; font-size: 12px; color: var(--ink-3); margin-top: 2px; line-height: 1.35; }
+.menu .mi.hl { background: var(--well); }
+.menu .more { border-top: 1px solid var(--hair); margin-top: 4px; padding: 9px 9px 5px 35px; font-size: 13px; color: var(--ink-2); }
+.homeh { position: absolute; left: 0; right: 0; top: 262px; text-align: center; font-size: 31px; font-weight: 600; letter-spacing: -0.035em; }
+.homeh u { text-decoration: none; border-bottom: 2px dotted var(--ink-5); }
+
+/* Thread */
+.thread { position: absolute; left: 0; right: 0; top: 46px; bottom: 204px; overflow: hidden; }
+.tcol { width: 610px; margin: 0 auto; padding-top: 18px; }
+.it { overflow: hidden; }
+.it > div { padding: 3px 3px 14px; margin: 0 -3px; }
+.u { display: flex; justify-content: flex-end; padding-top: 6px; }
+.u span { background: var(--well); border-radius: 17px; padding: 9px 15px; font-size: 14.5px; }
+.head { display: flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--ink-3); padding-top: 4px; }
+.head b { color: var(--ink); font-weight: 600; font-size: 13.5px; }
+.step { display: flex; align-items: center; gap: 9px; height: 26px; font-size: 13.5px; color: var(--ink-2); }
+.step i { width: 16px; height: 16px; border-radius: 8px; background: var(--okf); color: var(--okt); display: inline-flex; align-items: center; justify-content: center; }
+.acard { border-radius: 14px; box-shadow: 0 0 0 1px var(--hair); padding: 16px; background: #fff; }
+.acard .ah { display: flex; align-items: center; gap: 12px; }
+.aicon { width: 40px; height: 40px; border-radius: 11px; background: var(--well); display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); flex: none; }
+.acard .ah b { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; display: block; }
+.acard .ah small { font-size: 13px; color: var(--ink-3); }
+.touch { display: flex; gap: 22px; margin: 16px 0 14px; padding: 12px 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: 13px; }
+.touch div { display: flex; flex-direction: column; gap: 7px; }
+.touch em { font-style: normal; color: var(--ink-4); font-size: 12px; }
+.touch span { display: inline-flex; align-items: center; gap: 6px; }
+.touch .no { color: var(--ink-4); text-decoration: line-through; text-decoration-color: var(--ink-5); }
+.btns { display: flex; align-items: center; gap: 8px; }
+.btns small { font-size: 12.5px; color: var(--ink-3); margin-right: auto; }
+.btn { height: 32px; padding: 0 15px; border-radius: 16px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.btn.second { background: var(--well); color: var(--ink); }
+.btn.act { background: var(--act); color: #fff; min-width: 72px; justify-content: center; }
+.btn.done { background: var(--okf); color: var(--okt); }
+.qb { height: 30px; padding: 0 9px; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+
+/* Commit beats, the add-on */
+.app { position: absolute; inset: 46px 0 0 0; padding: 14px 76px 0 24px; }
+.ahdr { display: flex; align-items: center; gap: 10px; height: 48px; }
+.ahdr b { font-size: 14px; font-weight: 600; }
+.ahdr .n { font-size: 12.5px; color: var(--ink-3); }
+.ahdr .r { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.atitle { font-size: 24px; font-weight: 600; letter-spacing: -0.035em; margin: 8px 0 4px; }
+.anote { font-size: 13px; color: var(--ink-3); }
+.ruler, .lane { display: flex; align-items: center; gap: 6px; }
+.ruler { margin: 22px 0 8px; font-size: 11.5px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+.ruler .lab, .lane .lab { width: 118px; flex: none; }
+.ruler span:not(.lab) { width: 32px; text-align: center; }
+.ruler span.beat { color: var(--ink-2); }
+.lane { margin-bottom: 8px; }
+.lane .lab b { display: block; font-size: 13px; font-weight: 500; }
+.lane .lab small { display: block; font-size: 12px; color: var(--ink-3); }
+.cell { width: 32px; height: 32px; border-radius: 8px; background: var(--well); flex: none; }
+.cell.on { background: color-mix(in oklab, var(--ink) 78%, #fff); }
+.nowp { display: flex; align-items: center; gap: 10px; margin-top: 20px; height: 52px; padding: 0 14px; border-radius: 12px; background: var(--well); font-size: 13.5px; overflow: hidden; }
+.nowp em { font-style: normal; font-size: 12px; color: var(--ink-3); width: 86px; flex: none; }
+.nowp .mono { font-size: 12px; color: var(--ink-3); }
+.nowp .msg { white-space: nowrap; }
+.nowp .ct { margin-left: auto; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* Montage tiles */
+.tile { position: absolute; left: 310px; top: 250px; width: 1300px; height: 720px; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px var(--hair), 0 40px 90px oklch(0.3 0.04 265 / 0.14); overflow: hidden; display: none; transform-origin: 50% 50%; }
+.tile .th { display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 30px; font-size: 22px; }
+.tile .th b { font-weight: 600; letter-spacing: -0.02em; }
+.tile .th .n { color: var(--ink-3); font-size: 19px; }
+.tile .th .r { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.tchip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: var(--well); font-size: 17px; color: var(--ink-2); }
+.live { width: 10px; height: 10px; border-radius: 5px; background: var(--danger); }
+#prompt { position: absolute; left: 0; right: 0; top: 112px; display: none; justify-content: center; }
+#prompt span { display: inline-flex; align-items: center; gap: 14px; height: 76px; padding: 0 34px 0 26px; border-radius: 38px; background: #fff; box-shadow: 0 0 0 1px var(--hair), 0 10px 30px oklch(0.3 0.04 265 / 0.08); font-size: 34px; font-weight: 500; letter-spacing: -0.02em; }
+#prompt span i { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 22px; background: var(--ws-fill); color: var(--ws); font-style: normal; font-size: 22px; }
+#gal { position: absolute; left: 0; top: 76px; }
+.glab { position: absolute; font-size: 17px; color: var(--ink-3); white-space: nowrap; }
+.glab b { color: var(--ink); font-weight: 600; }
+.pbp { padding: 18px 46px 0; }
+.pbp .say { font-size: 46px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.18; min-height: 230px; }
+.pbp .rows { margin-top: 26px; display: flex; flex-direction: column; gap: 6px; }
+.prow { display: flex; align-items: center; gap: 14px; height: 62px; padding: 0 18px; border-radius: 14px; font-size: 20px; }
+.prow:nth-child(odd) { background: var(--well); }
+.prow b { font-weight: 500; } .prow small { color: var(--ink-3); font-size: 18px; } .prow .st { margin-left: auto; color: var(--ink-3); font-size: 17px; display: inline-flex; align-items: center; gap: 8px; }
+.newtag { position: absolute; left: 0; right: 0; top: 1000px; text-align: center; font-size: 28px; color: var(--ink-3); display: none; }
+.newtag b { color: var(--ink); font-weight: 600; }
+.pet { display: flex; height: 644px; }
+.pet .pa { flex: 1; display: flex; align-items: center; justify-content: center; }
+.pet .pb { width: 420px; padding: 60px 40px 0 0; }
+.pet .pb h4 { font-size: 40px; font-weight: 600; letter-spacing: -0.035em; }
+.pet .pb p { font-size: 20px; color: var(--ink-3); margin-top: 8px; }
+.meter { height: 12px; border-radius: 6px; background: var(--well); margin: 34px 0 10px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+.trow { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 16px; border-radius: 12px; background: var(--well); font-size: 18px; margin-top: 10px; }
+.trow .mono { font-size: 16px; color: var(--ink-2); }
+#pix { display: grid; grid-template-columns: repeat(14, 26px); gap: 3px; transform-origin: 50% 100%; }
+#pix i { width: 26px; height: 26px; border-radius: 5px; }
+#grid4head { position: absolute; left: 0; right: 0; top: 70px; text-align: center; font-size: 64px; font-weight: 600; letter-spacing: -0.04em; display: none; }
+
+/* End card */
+#s-end { background: #fff; }
+#s-end .icon { width: 132px; height: 132px; }
+#endName { font-size: 168px; margin-top: 26px; }
+#endPills { display: flex; gap: 16px; margin-top: 44px; }
+#endPills span { display: inline-flex; align-items: center; gap: 12px; height: 66px; padding: 0 28px 0 22px; border-radius: 33px; background: var(--well); font-size: 30px; font-weight: 500; }
+#endPills span.ws { background: var(--ws-fill); color: var(--ws); }
+#endPills svg { width: 26px; height: 26px; }
+#endFoot { margin-top: 54px; font-size: 27px; color: var(--ink-3); display: flex; gap: 34px; align-items: center; }
+#endFoot .mono { color: var(--ink); font-size: 26px; }
+
+#cursor { position: absolute; left: 0; top: 0; width: 30px; height: 30px; opacity: 0; z-index: 50; transform-origin: 4px 3px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="blocks" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M2.75 2.75h4.5v4.5h-4.5ZM2.75 8.75h4.5v4.5h-4.5ZM8.75 8.75h4.5v4.5h-4.5ZM11 2.1l3 3-3 3-3-3Z"/></symbol>
+  <symbol id="sparkle" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M8 2.25Q9.3 6.7 13.75 8 9.3 9.3 8 13.75 6.7 9.3 2.25 8 6.7 6.7 8 2.25Z"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></g></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3.2" d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l13-7.5z"/></symbol>
+  <symbol id="design" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13.25 4.25 8.5 6 2.75h4l1.75 5.75Z"/><path d="M8 13.25V9.4"/><circle cx="8" cy="8.25" r="1.15"/></g></symbol>
+  <symbol id="comment" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M4.25 2.75h7.5a1.5 1.5 0 0 1 1.5 1.5v5.25a1.5 1.5 0 0 1-1.5 1.5H7.5l-3.25 2.5V11a1.5 1.5 0 0 1-1.5-1.5V4.25a1.5 1.5 0 0 1 1.5-1.5Z"/></symbol>
+  <symbol id="code" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M5.75 5 2.75 8l3 3M10.25 5l3 3-3 3"/></symbol>
+  <symbol id="monitor" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.25h4M8 11v2.25"/></g></symbol>
+  <symbol id="tablet" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3.5" y="2" width="9" height="12" rx="1.75"/><path d="M7.25 11.75h1.5"/></g></symbol>
+  <symbol id="device" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.75"/><path d="M7.25 11.75h1.5"/></g></symbol>
+  <symbol id="globe" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25A8.8 8.8 0 0 1 10.3 8 8.8 8.8 0 0 1 8 13.75 8.8 8.8 0 0 1 5.7 8 8.8 8.8 0 0 1 8 2.25Z"/></g></symbol>
+  <symbol id="terminal" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="2"/><path d="m5.25 6.25 2 1.75-2 1.75M8.75 9.75h2"/></g></symbol>
+</svg>
+<div id="stage"><div id="cam">
+
+  <section class="scene center" id="s-q"><div class="big"><span class="w">Missing</span> <span class="w">a</span> <span class="w">feature?</span></div></section>
+  <section class="scene center" id="s-build"><div class="big">Build it.</div></section>
+  <section class="scene center" id="s-intro">
+    <img class="icon" src="icon.png" alt="">
+    <div class="big" id="inName">Liner Code</div>
+    <div id="inSub">A home for the coding agents you already use</div>
+    <div id="inTools"><span class="w">Claude Code</span><span class="w">Codex</span><span class="w">OpenCode</span><span class="w">Hermes</span></div>
+  </section>
+  <section class="scene center" id="s-cost">
+    <div class="costs">
+      <div class="cl"><b>Opus 5.5</b> plans.</div>
+      <div class="cl"><b>DeepSeek V4.1 Flash</b> builds.</div>
+      <div class="cl"><b>Another maker</b> checks.</div>
+    </div>
+    <div id="costNote">Each part goes to the model it needs.</div>
+  </section>
+  <section class="scene center" id="s-small">
+    <div class="big"><span class="w">Agents,</span><br><span class="w">at a small cost.</span></div>
+    <div id="smallSub">Auto gives each message the least work it needs.</div>
+  </section>
+  <section class="scene center" id="s-ws">
+    <div class="big" id="wsName"><svg><use href="#blocks"/></svg>Workshop.</div>
+    <div id="wsSub">Customize Liner Code through conversation.</div>
+  </section>
+
+  <!-- Captions -->
+  <div class="cap" id="cap">
+    <span class="k"><svg width="20" height="20"><use href="#blocks"/></svg>Workshop</span>
+    <h2>Ask for what Liner Code doesn't have.</h2>
+    <div class="subs">
+      <p id="c1">Pick Workshop and say it: <b>turn my commits into a beat machine</b>.</p>
+      <p id="c2">A card shows what it can touch. <b>Nothing goes in until you say yes.</b></p>
+      <p id="c3">Then it's part of the app, drawn in its own look.</p>
+    </div>
+  </div>
+
+  <div class="cap" id="capD">
+    <span class="k ink"><svg width="20" height="20"><use href="#design"/></svg>Design</span>
+    <h2>Your agents draw the screen.</h2>
+    <div class="subs">
+      <p id="d1">Any agent draws it beside the session: <b>Claude Code, Codex, OpenCode or Hermes</b>.</p>
+      <p id="d2">Point at a part and say what should change.</p>
+      <p id="d3">Phone, tablet, desktop. Then <b>Build it</b>, with your own components.</p>
+    </div>
+  </div>
+
+  <!-- The window -->
+  <div id="win">
+    <div class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="brand">Liner Code <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></div>
+      <div class="srow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</div>
+      <div class="srow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Add-ons</div>
+      <div class="grow" id="sideAppWrap"><div class="srow" id="sideApp" style="padding-left:32px"><svg width="15" height="15"><use href="#music"/></svg>Commit beats</div></div>
+      <div class="slabel">liner-code</div>
+      <div class="grow" id="sideNewWrap"><div class="srow" id="sideNew"><span class="dot" style="background:var(--ws)"></span>Turn my commits into a beat…</div></div>
+      <div class="srow"><span class="dot" style="background:var(--ok)"></span>A model in an app</div>
+      <div class="srow"><span class="dot" style="background:var(--ink-5)"></span>Workshop's switch</div>
+      <div class="srow"><span class="dot" style="background:var(--ink-5)"></span><span class="bar" style="width:104px"></span></div>
+      <div class="slabel">tidewater</div>
+      <div class="srow" id="sideDes"><span class="dot" style="background:var(--ok)"></span>Design the home screen</div>
+      <div class="srow"><span class="dot" style="background:var(--ink-5)"></span><span class="bar" style="width:90px"></span></div>
+    </div>
+    <div class="main">
+      <!-- Design -->
+      <div class="pane" id="pDesign">
+        <div class="top"><span class="crumb">tidewater <span>/</span> <b>Design the home screen</b></span>
+          <span style="margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--ink-3)">
+            <span class="qb">Changes</span>
+            <span class="ib"><svg width="15" height="15"><use href="#globe"/></svg></span>
+            <span class="ib" style="background:var(--plate);color:var(--ink)"><svg width="15" height="15"><use href="#design"/></svg></span>
+            <span class="ib"><svg width="15" height="15"><use href="#terminal"/></svg></span>
+          </span>
+        </div>
+        <div class="dchat">
+          <div class="thread" id="dThread"><div class="tcol" id="tDes">
+            <div class="it" data-at="15"><div class="u"><span>Design a home screen for the tide app</span></div></div>
+            <div class="it" data-at="15.4"><div class="head"><b>Opus 5.5</b><span data-swap="15.4,19.5">· drawing</span><span data-swap="19.5">· drew it in 1m</span></div></div>
+            <div class="it" data-at="19.6"><div><div class="dcard"><div class="dthumb"><i></i><b></b><span></span></div><div class="dcap"><b>Tide home</b><span>v1 · phone</span><span class="btn sm second"><svg width="9" height="9"><use href="#play"/></svg>Build it</span></div></div></div></div>
+            <div class="it" data-at="23"><div class="u"><span><em class="onpart">On the tide curve</em>Make the tide curve the hero</span></div></div>
+            <div class="it" data-at="23.4"><div class="head"><b>Opus 5.5</b><span data-swap="23.4,24.5">· drawing version 2</span><span data-swap="24.5">· version 2 in 40s</span></div></div>
+            <div class="it" data-at="28.75"><div class="u"><span>Build version 2 of Tide home into the app</span></div></div>
+            <div class="it" data-at="29.1"><div class="head"><b>DeepSeek V4.1 Flash</b><span data-swap="29.1,31">· building it</span><span data-swap="31">· built it in 3m</span></div></div>
+            <div class="it" data-at="29.3"><div>
+              <div class="step" data-step="29.5"><i><svg width="10" height="10"><use href="#check"/></svg></i>Read 14 components in src/ui</div>
+              <div class="step" data-step="30.1"><i><svg width="10" height="10"><use href="#check"/></svg></i>Wrote HomeScreen.tsx with your Card</div>
+              <div class="step" data-step="30.7"><i><svg width="10" height="10"><use href="#check"/></svg></i>Checked it in the Browser</div>
+            </div></div>
+          </div></div>
+          <div class="comp">
+            <div class="txt" id="cDes"></div>
+            <div class="strip">
+              <div class="pills"><span><b>Auto-High</b><svg width="11" height="11"><use href="#chev"/></svg></span></div>
+              <div class="send"><i class="go"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="dzbar">
+            <span class="qb" style="color:var(--ink);font-weight:500">Tide home<svg width="10" height="10"><use href="#chev"/></svg></span>
+            <span class="ver"><i></i><span id="verLabel">v1 · Live</span></span>
+            <span class="grow"></span>
+            <span class="sizes" id="dSizes"><span class="ib" data-size="desktop" id="szD"><svg width="14" height="14"><use href="#monitor"/></svg></span><span class="ib" data-size="tablet" id="szT"><svg width="14" height="14"><use href="#tablet"/></svg></span><span class="ib" data-size="phone" id="szP"><svg width="14" height="14"><use href="#device"/></svg></span></span>
+            <span class="ib" id="dzComment"><svg width="14" height="14"><use href="#comment"/></svg></span>
+            <span class="ib"><svg width="14" height="14"><use href="#code"/></svg></span>
+            <span class="btn sm act" id="buildBtn"><svg width="10" height="10"><use href="#play"/></svg><span id="buildLabel">Build it</span></span>
+          </div>
+          <div class="dzc" id="dzc">
+            <div class="dempty" id="dEmpty"><svg width="20" height="20"><use href="#design"/></svg><br>No designs yet<small>Ask for a screen, a page or a prototype</small></div>
+            <div id="dFrame"><div class="tide phone" id="tide">
+              <div class="tstat db" data-at="16">9:41</div>
+              <div class="tbar db" data-at="16"><b>Tidewater</b><span>Kettle Cove</span><i class="av"></i></div>
+              <div class="tgrid">
+                <div class="thero db" data-at="16.5">
+                  <small>Next low tide</small>
+                  <div class="tnum" id="tNum">14:52</div>
+                  <p>in 2 h 10 min · 0.4 m</p>
+                  <div class="tcurve db" id="dCurve" data-at="17"><div class="tcw">
+                    <svg viewBox="0 0 340 120" preserveAspectRatio="none"><path d="M0 60 C 30 18, 70 14, 100 42 S 150 112, 175 103 S 250 22, 290 30 S 330 52, 340 58 L340 120 L0 120 Z" fill="oklch(0.72 0.12 195 / 0.28)"/><path d="M0 60 C 30 18, 70 14, 100 42 S 150 112, 175 103 S 250 22, 290 30 S 330 52, 340 58" fill="none" stroke="oklch(0.78 0.12 195)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
+                    <i class="tdot"></i>
+                  </div><div class="tticks"><span>06:00</span><span>12:00</span><span>18:00</span></div></div>
+                </div>
+                <div class="tside">
+                  <div class="tchips db" data-at="17.5"><span>Swim</span><span>Fish</span><span>Walk</span></div>
+                  <div class="trows">
+                    <div class="trow2 db" data-at="18"><b>Tomorrow</b><span>Low 15:31</span><span>High 21:44</span></div>
+                    <div class="trow2 db" data-at="18.25"><b>Thursday</b><span>Low 16:12</span><span>High 22:20</span></div>
+                    <div class="trow2 db" data-at="18.5"><b>Friday</b><span>Low 16:55</span><span>High 23:01</span></div>
+                  </div>
+                  <div class="tbtn db" data-at="19">Plan a swim</div>
+                </div>
+              </div>
+            </div></div>
+            <div id="pickRing"><span>the tide curve</span></div>
+            <div id="dAsk"><div class="f"><span class="txt" id="askTxt"></span><i id="askSend"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div><small>Sends the part with your comment</small></div>
+          </div>
+        </div>
+      </div>
+      <!-- Home -->
+      <div class="pane" id="pHome">
+        <div class="top"><span class="crumb">liner-code <span>/</span> <b>New session</b></span></div>
+        <div class="homeh">What should we build in <u>liner-code</u>?</div>
+        <div class="comp" style="top:322px">
+          <div class="txt" id="cHome"></div>
+          <div class="strip">
+            <div class="pills"><span><b>Auto-High</b><svg width="11" height="11"><use href="#chev"/></svg></span><span>Auto<svg width="11" height="11"><use href="#chev"/></svg></span></div>
+            <div class="send"><i class="at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></i><i class="go" id="homeSend"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div>
+          </div>
+        </div>
+        <div class="under" style="top:438px">
+          <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>This checkout<svg width="10" height="10"><use href="#chev"/></svg></span>
+          <span>on <span class="mono">main</span></span>
+          <span class="modebtn" id="modeBtn"><svg width="13" height="13" id="modeIcon"><use href="#sparkle"/></svg><span id="modeLabel">Standard</span><svg width="10" height="10"><use href="#chev"/></svg></span>
+        </div>
+        <div class="quiet" style="top:472px">Or · start in a scratch folder · carry on a session from Claude Code or Codex · keys</div>
+        <div class="menu" id="modeMenu" style="left:520px; top:470px">
+          <div class="mi" id="miStd"><svg width="15" height="15"><use href="#sparkle"/></svg><div><b>Standard</b><small>Everyday work on your code</small></div></div>
+          <div class="mi" id="miWs"><svg width="15" height="15"><use href="#blocks"/></svg><div><b>Workshop</b><small>Add connections, panels and apps to Liner Code</small></div></div>
+          <div class="more">Modes in Settings…</div>
+        </div>
+      </div>
+
+      <!-- The Workshop session -->
+      <div class="pane" id="pSess">
+        <div class="top"><span class="crumb">liner-code <span>/</span> <b>Turn my commits into a beat machine</b></span><span class="chip-ws"><svg width="13" height="13"><use href="#blocks"/></svg>Workshop</span></div>
+        <div class="thread"><div class="tcol" id="tSess">
+          <div class="it" data-at="21"><div class="u"><span>Turn my commits into a beat machine</span></div></div>
+          <div class="it" data-at="21.4"><div class="head"><b>DeepSeek V4.1 Flash</b><span data-swap="21.4,25">· making it</span><span data-swap="25">· made it in 2m</span></div></div>
+          <div class="it" data-at="21.7"><div>
+            <div class="step" data-step="22"><i><svg width="10" height="10"><use href="#check"/></svg></i>Read the Liner 2.0 design guide</div>
+            <div class="step" data-step="22.75"><i><svg width="10" height="10"><use href="#check"/></svg></i>Read 73 commits from this repository</div>
+            <div class="step" data-step="23.5"><i><svg width="10" height="10"><use href="#check"/></svg></i>Wrote 5 files</div>
+            <div class="step" data-step="24.25"><i><svg width="10" height="10"><use href="#check"/></svg></i>Checked it in a sealed frame</div>
+          </div></div>
+          <div class="it" data-at="25"><div><div class="acard">
+            <div class="ah"><span class="aicon"><svg width="20" height="20"><use href="#music"/></svg></span><div><b>Commit beats</b><small>An app on a page of its own, from the left sidebar</small></div></div>
+            <div class="touch">
+              <div><em>It can touch</em><span><svg width="13" height="13" style="color:var(--ok)"><use href="#check"/></svg>Your files, to read</span></div>
+              <div><em>&nbsp;</em><span><svg width="13" height="13" style="color:var(--ok)"><use href="#check"/></svg>Its own storage</span></div>
+              <div><em>It can't reach</em><span class="no">The internet</span></div>
+              <div><em>&nbsp;</em><span class="no">Your sessions</span></div>
+            </div>
+            <div class="btns"><small>Version 1 · made by DeepSeek V4.1 Flash</small><span class="btn second">Not now</span><span class="btn act" id="addBtn"><span id="addLabel">Add</span></span></div>
+          </div></div></div>
+        </div></div>
+        <div class="comp" style="bottom:92px">
+          <div class="txt ph">Ask for a change to Commit beats, or something new</div>
+          <div class="strip">
+            <div class="pills"><span><b>Auto-High</b><svg width="11" height="11"><use href="#chev"/></svg></span><span>Auto<svg width="11" height="11"><use href="#chev"/></svg></span></div>
+            <div class="send"><i class="at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></i><i class="go"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Commit beats -->
+      <div class="pane" id="pApp">
+        <div class="top"><span class="crumb"><svg width="14" height="14"><use href="#music"/></svg><b>Commit beats</b></span></div>
+        <div class="app" id="appBody">
+          <div class="ahdr"><b>Commit beats</b><span class="n">73 commits · liner-code</span><span class="r"><span class="qb">124 BPM</span><span class="qb" id="barLabel">Bar 1 of 4</span><span class="btn act" id="playBtn"><svg width="12" height="12"><use href="#play"/></svg><span id="playLabel">Play</span></span></span></div>
+          <div id="grid"></div>
+          <div class="nowp"><em>Now playing</em><span class="mono" id="npHash">e641536</span><span class="msg" id="npMsg">Liner Code 0.1.0: first commit</span><span class="ct" id="npCt">1 of 16</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Montage -->
+  <div id="prompt"><span><i><svg width="20" height="20"><use href="#blocks"/></svg>Workshop</i><span id="promptText" style="all:unset">A galaxy of my codebase</span></span></div>
+  <div class="tile" id="tGal">
+    <div class="th"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--ink-2)" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="2.5"/><path d="M4 12c0-3 3.6-5.5 8-5.5s8 2.5 8 5.5-3.6 5.5-8 5.5S4 15 4 12z"/></svg><b>Codebase galaxy</b><span class="n">538 files · liner-code</span><span class="r"><span class="tchip">Fly to a file</span></span></div>
+    <canvas id="gal" width="2600" height="1288" style="width:1300px;height:644px"></canvas>
+    <div class="glab" id="gl0"><b>ui</b> · 412 files</div>
+    <div class="glab" id="gl1"><b>engine</b> · 82 files</div>
+    <div class="glab" id="gl2"><b>desktop</b> · 13</div>
+    <div class="glab" id="gl3" style="color:var(--accent)"><b style="color:var(--accent)">runtime.ts</b> · 1,931 lines</div>
+  </div>
+  <div class="tile" id="tPbp">
+    <div class="th"><span class="live"></span><b>Play-by-play</b><span class="n">3 sessions</span><span class="r"><span class="tchip"><svg width="16" height="16"><use href="#sparkle"/></svg>Asks DeepSeek V4.1 Flash</span></span></div>
+    <div class="pbp">
+      <div class="say" id="pbpSay"></div>
+      <div class="rows">
+        <div class="prow"><span class="dot" style="background:var(--ok);width:10px;height:10px;border-radius:5px"></span><b>Sonnet 5.5</b><small>Refactor the cache layer</small><span class="st">3 files · working</span></div>
+        <div class="prow"><span class="dot" style="background:var(--ink-5);width:10px;height:10px;border-radius:5px"></span><b>GPT-6-Luna</b><small>A test for a week with no Tuesday</small><span class="st">done</span></div>
+        <div class="prow"><span class="dot" style="background:var(--accent);width:10px;height:10px;border-radius:5px"></span><b>Reviewer · Opus 5.5</b><small>Reading the change</small><span class="st">round 1</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="tile" id="tPet">
+    <div class="th"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--ink-2)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8a7 7 0 0 1 14 0v8l-3-2-2 2-2-2-2 2-2-2z"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></svg><b>Pip</b><span class="n">A panel in the dock</span><span class="r"><span class="tchip">Feed it a test run</span></span></div>
+    <div class="pet">
+      <div class="pa"><div id="pix"></div></div>
+      <div class="pb">
+        <h4 id="petLevel">Level 3</h4>
+        <p>Grows a little every time your tests pass.</p>
+        <div class="meter"><i id="petMeter"></i></div>
+        <p style="font-size:17px;margin-top:0" id="petCount">11 of 12 to level 4</p>
+        <div class="trow" style="margin-top:34px"><svg width="18" height="18" style="color:var(--ok)"><use href="#check"/></svg><span class="mono">forecast.test.ts</span><span style="margin-left:auto;color:var(--ink-3)" id="petPassed">11 passed</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="tile" id="tBeats">
+    <div class="th"><svg width="24" height="24" style="color:var(--ink-2)"><use href="#music"/></svg><b>Commit beats</b><span class="n">73 commits</span><span class="r"><span class="tchip">Bar 2 of 4</span></span></div>
+    <div id="grid2" style="padding: 40px 40px 0; transform: scale(1.5); transform-origin: 0 0"></div>
+  </div>
+  <div id="grid4head">Pages, panels and apps. Each from one ask.</div>
+  <div class="newtag" id="newtag"><b>New in 0.2.1:</b> an add-on can ask one of your models</div>
+
+  <section class="scene center" id="s-end">
+    <img class="icon" src="icon.png" alt="">
+    <div class="big" id="endName">Liner Code</div>
+    <div id="endPills">
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20 12 4l7 16"/><path d="M8.5 13h7"/></svg>Agents at a small cost</span>
+      <span><svg><use href="#design"/></svg>Designs</span>
+      <span class="ws"><svg><use href="#blocks"/></svg>Workshop</span>
+    </div>
+    <div id="endFoot"><span>0.2.1</span><span>Free and open source</span><span>Mac and Windows</span><span class="mono">github.com/lynnarize/liner-code</span></div>
+  </section>
+
+  <svg id="cursor" viewBox="0 0 30 30"><path d="M5 3 L5 24 L10.5 18.8 L14.2 27 L17.6 25.5 L14 17.6 L21.5 17.4 Z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
+</div><div id="flash"></div></div>
+
+<script src="pattern.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const PAT = window.PATTERN;
+const B = 60 / PAT.bpm;            // one beat, in seconds; everything below is timed in beats
+const END = 98;
+// The Workshop part was timed from its own beat 0; it plays from beat 28 on.
+const W = 28;
+const DURATION = END * B;
+const cl = (x) => Math.max(0, Math.min(1, x));
+const P = (b, a, z) => cl((b - a) / (z - a));
+const eo = (x) => 1 - Math.pow(1 - x, 4);
+const eo2 = (x) => 1 - Math.pow(1 - x, 2.2);
+const eio = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
+const lerp = (a, z, x) => a + (z - a) * x;
+const on = (b, a, z) => b >= a && b < z;
+function focus(el, x, dy = 12, blur = 10) {
+  el.style.opacity = x;
+  el.style.filter = x >= 0.999 ? "none" : `blur(${((1 - x) * blur).toFixed(2)}px)`;
+  el.style.transform = `translateY(${((1 - x) * dy).toFixed(2)}px)`;
+}
+// A slam: lands on its beat from a little larger and blurred, settles in a fifth of a beat.
+function slam(el, b, at, from = 1.22) {
+  if (b < at) { el.style.opacity = 0; return; }
+  const x = eo(P(b, at, at + 0.22));
+  el.style.opacity = Math.min(1, P(b, at, at + 0.05) + 0.001);
+  el.style.transform = `scale(${lerp(from, 1, x).toFixed(4)})`;
+  el.style.filter = x > 0.98 ? "none" : `blur(${((1 - x) * 14).toFixed(2)}px)`;
+}
+const show = (el, v, d = "") => (el.style.display = v ? d : "none");
+
+// Commits for the grid's "Now playing", oldest first: this repository's own.
+const COMMITS = [
+  ["e641536", "Liner Code 0.1.0: first commit"], ["8305c3f", "MIT licence, third-party notices, and neutral model marks"],
+  ["ac28521", "Point the update feed at lynnarize/liner-code"], ["6f230e2", "The composer shrinks again when you delete lines"],
+  ["c73f6a3", "Liner Code 0.1.5 (alpha)"], ["1cc047e", "Liner Code 0.1.9 (alpha)"],
+  ["575357a", "Add-ons, phase 1: connections from a prompt"], ["5e24010", "Add-ons: fixes from trying them in a dev session"],
+  ["ba051de", "Add-ons, phase 2: panels in Settings, receipts, and tests"], ["a39b9da", "Remove the session tray's glass setting"],
+  ["c275ae1", "Add-ons menu with Create your add-on, and full-page apps"], ["f63e41f", "Liner Code 0.2.0 (alpha)"],
+  ["32611a1", "Workshop, Liner 2.0 for add-ons, and a Home strip that fits"], ["cbf8a5e", "Pick models from a tier list"],
+  ["f2af0b1", "Workshop only when you ask for it, and an icon for every mode"], ["4bf6adf", "A model in an app, picked in Liner Code's own popup"],
+];
+const LANES = [["kick", "Kick", "Features"], ["clap", "Clap", "Fixes"], ["hat", "Hat", "Docs"], ["stab", "Stab", "Refactors"]];
+
+function buildGrid(host) {
+  host.insertAdjacentHTML("beforeend", `<div class="ruler"><span class="lab"></span>${Array.from({ length: 16 }, (_, i) => `<span class="${i % 4 ? "" : "beat"}">${i + 1}</span>`).join("")}</div>`);
+  for (const [k, name, kind] of LANES)
+    host.insertAdjacentHTML("beforeend", `<div class="lane" data-lane="${k}"><span class="lab"><b>${name}</b><small>${kind}</small></span>${'<span class="cell"></span>'.repeat(16)}</div>`);
+  return LANES.map(([k]) => $$(`[data-lane="${k}"] .cell`, host));
+}
+const cellsA = buildGrid($("#grid"));
+const cellsB = buildGrid($("#grid2"));
+// Paints a bar of the pattern; with a playhead (a step, fractional), lights its column and flashes hits.
+function paint(cells, bar, head) {
+  const pat = PAT.bars[bar % 4];
+  LANES.forEach(([k], li) => cells[li].forEach((c, s) => {
+    const hit = pat[k].includes(s);
+    let bg = hit ? "color-mix(in oklab, var(--ink) 78%, #fff)" : "var(--well)";
+    let sc = 1;
+    if (head !== undefined) {
+      const d = head - s;
+      if (d >= 0 && d < 1) {
+        if (hit) { const f = 1 - d; bg = `color-mix(in oklab, var(--accent) ${Math.round(60 + 40 * f)}%, var(--ink))`; sc = 1 + 0.16 * Math.max(0, 1 - d * 2.2); }
+        else bg = "var(--plate)";
+      }
+    }
+    c.style.background = bg;
+    c.style.transform = sc > 1.001 ? `scale(${sc.toFixed(3)})` : "";
+  }));
+}
+
+// Typing, with a caret.
+function typing(el, text, b, a, z, ph) {
+  if (b < a) { el.className = "txt ph"; el.textContent = ph; return; }
+  const n = Math.round(text.length * P(b, a, z));
+  el.className = "txt";
+  el.innerHTML = text.slice(0, n) + (b < z + 1 ? '<span class="caret"></span>' : "");
+}
+
+// A thread: items grow to their height at their beat; steps and swaps follow the beat too.
+const tSess = $("#tSess"), tDes = $("#tDes");
+let items = [], dItems = [], dViewH = 0;
+function thread(b, viewH) { threadOf(tSess, items, b, viewH); }
+function threadOf(col, items, b, viewH) {
+  let total = 18;
+  for (const it of items) {
+    const g = eo(P(b, it.at, it.at + 0.6));
+    it.el.style.height = (it.h * g).toFixed(2) + "px";
+    focus(it.el.firstElementChild, eo(P(b, it.at, it.at + 0.7)), 8, 8);
+    total += it.h * g;
+    $$("[data-swap]", it.el).forEach((s) => {
+      const [a, z] = s.dataset.swap.split(",").map(Number);
+      s.style.display = b >= a && (isNaN(z) || b < z) ? "" : "none";
+    });
+    $$("[data-step]", it.el).forEach((s) => focus(s, eo(P(b, +s.dataset.step, +s.dataset.step + 0.45)), 6, 6));
+  }
+  col.style.transform = `translateY(${-Math.max(0, total - viewH + 10).toFixed(2)}px)`;
+}
+
+// The galaxy: files as stars around their folders, turning.
+const gal = $("#gal"), gx = gal.getContext("2d");
+let seed = 11;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += rnd(); return (s - 2) / 1.2; };
+const CLUSTERS = [[-0.3, 0, 0, 412, 0.85], [1.75, 0.2, -0.5, 82, 0.42], [-1.75, -0.45, 0.8, 13, 0.24], [-0.9, 1.0, 1.3, 3, 0.12]];
+const STARS = [];
+CLUSTERS.forEach(([cx, cy, cz, n, r], ci) => { for (let i = 0; i < n; i++) STARS.push({ x: cx + gauss() * r, y: cy + gauss() * r * 0.55, z: cz + gauss() * r, c: ci, s: 0.6 + rnd() * 1.6 }); });
+const HERO = STARS.length; STARS.push({ x: 1.85, y: 0.05, z: -0.35, c: 1, s: 3.2, hero: true });
+// What runtime.ts imports: a few stars in ui and engine, joined to it.
+const LINKS = [3, 40, 77, 120, 168, 201, 255, 300, 351, 398, 418, 433, 451, 470];
+function proj(p, ang, tilt) {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  let x = p.x * ca - p.z * sa, z = p.x * sa + p.z * ca, y = p.y;
+  const ct = Math.cos(tilt), st = Math.sin(tilt);
+  const y2 = y * ct - z * st, z2 = y * st + z * ct;
+  const f = 7 / (7 + z2);
+  return [1300 + x * 520 * f, 644 + y2 * 520 * f, f, z2];
+}
+function drawGalaxy(b) {
+  const ang = 0.4 + (b - 48) * 0.16, tilt = 0.32;
+  gx.setTransform(1, 0, 0, 1, 0, 0);
+  gx.clearRect(0, 0, 2600, 1288);
+  const pulse = 1 + 0.25 * Math.exp(-((b % 1) * 6));
+  const pts = STARS.map((p) => [p, ...proj(p, ang, tilt)]).sort((a, z) => z[4] - a[4]);
+  const [hx0, hy0] = proj(STARS[HERO], ang, tilt);
+  gx.lineWidth = 2;
+  for (const i of LINKS) {
+    const [x, y] = proj(STARS[i], ang, tilt);
+    gx.strokeStyle = `oklch(0.6 0.19 258 / ${(0.16 + 0.22 * (pulse - 1) * 4).toFixed(3)})`;
+    gx.beginPath(); gx.moveTo(hx0, hy0); gx.lineTo(x, y); gx.stroke();
+  }
+  for (const [p, x, y, f] of pts) {
+    const r = p.s * f * (p.hero ? 2.4 * pulse : 1) * 4.2;
+    gx.beginPath();
+    gx.arc(x, y, r, 0, Math.PI * 2);
+    gx.fillStyle = p.hero ? "oklch(0.6 0.19 258)" : `oklch(0.21 0.008 265 / ${(0.25 + 0.6 * Math.min(1, (f - 0.6) * 1.6)).toFixed(3)})`;
+    gx.fill();
+  }
+  // Labels follow their cluster's centre; the hero star's label sits beside it.
+  [[-0.3, 0, 0], [1.75, 0.2, -0.5], [-1.75, -0.45, 0.8]].forEach((c, i) => {
+    const [x, y] = proj({ x: c[0], y: c[1] - (i === 0 ? 1.0 : i === 1 ? 0.7 : 0.45), z: c[2] }, ang, tilt);
+    const l = $("#gl" + i); l.style.left = (x / 2 - 40) + "px"; l.style.top = (76 + y / 2 - 14) + "px";
+  });
+  const [hx, hy] = proj(STARS[HERO], ang, tilt);
+  const l3 = $("#gl3"); l3.style.left = (hx / 2 + 20) + "px"; l3.style.top = (76 + hy / 2 - 12) + "px";
+}
+
+// Pip, in pixels: 0 is empty, 1 ink, 2 eye.
+const PIP = [
+  "00000111100000", "00011111111000", "00111111111100", "01111111111110", "01112111121110", "01112111121110",
+  "01111111111110", "01111100111110", "01111111111110", "01111111111110", "01101101101100", "01001001001000",
+];
+$("#pix").innerHTML = PIP.join("").split("").map((c) => `<i style="background:${c === "0" ? "transparent" : c === "2" ? "#fff" : "color-mix(in oklab, var(--ink) 82%, #fff)"}"></i>`).join("");
+
+const SAY = "And Sonnet is into the cache layer, three files deep, tests still green. Here comes the Reviewer.";
+$("#pbpSay").innerHTML = SAY.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
+
+// Cursor keyframes in beats, measured from the elements once laid out.
+let cursorKeys = [];
+const centerOf = (sel, dx = 0, dy = 0) => { const r = $(sel).getBoundingClientRect(); return [r.left + r.width / 2 + dx, r.top + r.height / 2 + dy]; };
+function cursor(b) {
+  const c = $("#cursor");
+  const k = cursorKeys.find((s) => b >= s[0].b - 0.4 && b <= s[s.length - 1].b + 0.4);
+  if (!k) { c.style.opacity = 0; return; }
+  c.style.opacity = Math.min(P(b, k[0].b - 0.4, k[0].b), 1 - P(b, k[k.length - 1].b, k[k.length - 1].b + 0.4));
+  let x = k[0].x, y = k[0].y;
+  for (let i = 1; i < k.length; i++) {
+    if (b >= k[i - 1].b && b <= k[i].b) { const m = eio(P(b, k[i - 1].b, k[i].b)); x = lerp(k[i - 1].x, k[i].x, m); y = lerp(k[i - 1].y, k[i].y, m); break; }
+    if (b > k[i].b) { x = k[i].x; y = k[i].y; }
+  }
+  let s = 1;
+  for (const p of k) if (p.click && b > p.b && b < p.b + 0.4) s = 1 - 0.15 * Math.sin(Math.PI * P(b, p.b, p.b + 0.4));
+  c.style.transform = `translate(${(x - 5).toFixed(1)}px, ${(y - 3).toFixed(1)}px) scale(${s.toFixed(3)})`;
+}
+
+// Design: the size it's drawn at, easing from one to the next when it's switched.
+const SIZE = { phone: [390, 844, 46], tablet: [834, 1112, 30], desktop: [1280, 800, 14] };
+const SWITCH = [[0, "phone"], [25.1, "tablet"], [26.1, "desktop"], [27.1, "phone"]];
+function frameAt(b) {
+  let i = 0;
+  for (let k = 0; k < SWITCH.length; k++) if (b >= SWITCH[k][0]) i = k;
+  const cur = SWITCH[i][1], prev = i ? SWITCH[i - 1][1] : cur;
+  const x = i ? eio(P(b, SWITCH[i][0], SWITCH[i][0] + 0.4)) : 1;
+  const fit = (n) => { const [w, h, r] = SIZE[n]; return [w, h, Math.min(458 / w, 640 / h), r]; };
+  const a = fit(prev), z = fit(cur);
+  return { size: x < 0.5 ? prev : cur, w: lerp(a[0], z[0], x), h: lerp(a[1], z[1], x), k: lerp(a[2], z[2], x), r: lerp(a[3], z[3], x) };
+}
+function design(b) {
+  const vis = on(b, 12, 32);
+  $("#pDesign").style.opacity = vis ? 1 : 0;
+  $("#sideDes").classList.toggle("on", vis);
+  if (!vis) return;
+  const win = $("#win");
+  win.style.display = "flex";
+  const e = eo(P(b, 12, 12.8)), out = eio(P(b, 31.4, 32));
+  win.style.transform = `translate(${((1 - e) * 220 - 30).toFixed(1)}px, ${(-out * 60).toFixed(1)}px) scale(1.2)`;
+  win.style.opacity = Math.min(e * 1.4, 1 - out);
+  win.style.filter = e < 0.99 ? `blur(${((1 - e) * 14).toFixed(1)}px)` : out > 0.01 ? `blur(${out * 14}px)` : "none";
+  typing($("#cDes"), "Design a home screen for the tide app", b, 12.4, 14.6, "Ask for a change, or a screen to design");
+  if (dItems.length) threadOf(tDes, dItems, b, dViewH);
+  // The surface: empty, then drawn part by part as the agent's edits land
+  $("#dEmpty").style.opacity = 1 - P(b, 15.6, 16);
+  const fr = $("#dFrame");
+  fr.style.opacity = b >= 15.9 ? 1 : 0;
+  const f = frameAt(b);
+  fr.style.width = f.w.toFixed(1) + "px";
+  fr.style.height = f.h.toFixed(1) + "px";
+  fr.style.borderRadius = f.r.toFixed(1) + "px";
+  fr.style.transform = `translate(-50%, -50%) scale(${f.k.toFixed(4)})`;
+  $("#tide").className = "tide " + f.size;
+  $$("#tide .db").forEach((el) => {
+    const at = +el.dataset.at, x = eo(P(b, at, at + 0.45));
+    el.style.opacity = x;
+    el.style.transform = x > 0.999 ? "" : `translateY(${((1 - x) * 18).toFixed(1)}px)`;
+    el.style.filter = x > 0.98 ? "none" : `blur(${((1 - x) * 8).toFixed(1)}px)`;
+  });
+  // Version 2: the curve becomes the hero
+  const v2 = eo(P(b, 24, 24.6));
+  $("#dCurve svg").style.height = lerp(118, 250, v2).toFixed(1) + "px";
+  $("#tNum").style.fontSize = lerp(66, 44, v2).toFixed(1) + "px";
+  $("#verLabel").textContent = b >= 24 ? "v2 · Live" : "v1 · Live";
+  // Picking the curve, and the comment on it
+  const dz = $("#dzc"), zr = dz.getBoundingClientRect(), sc = zr.width / dz.offsetWidth;
+  const cr = $("#dCurve").getBoundingClientRect();
+  const ring = $("#pickRing"), ask = $("#dAsk");
+  ring.style.opacity = on(b, 20.35, 23.1) ? Math.min(eo(P(b, 20.35, 20.55)), 1 - P(b, 22.9, 23.1)) : 0;
+  ring.style.left = ((cr.left - zr.left) / sc - 6).toFixed(1) + "px";
+  ring.style.top = ((cr.top - zr.top) / sc - 6).toFixed(1) + "px";
+  ring.style.width = (cr.width / sc + 12).toFixed(1) + "px";
+  ring.style.height = (cr.height / sc + 12).toFixed(1) + "px";
+  const av = on(b, 20.85, 23.1) ? Math.min(eo(P(b, 20.85, 21.1)), 1 - P(b, 22.9, 23.1)) : 0;
+  ask.style.opacity = av;
+  ask.style.left = Math.max(12, (cr.left - zr.left) / sc + cr.width / sc / 2 - 150).toFixed(1) + "px";
+  ask.style.top = ((cr.bottom - zr.top) / sc + 16).toFixed(1) + "px";
+  ask.style.transform = `translateY(${((1 - av) * -6).toFixed(1)}px)`;
+  const at = $("#askTxt"), txt = "Make the tide curve the hero";
+  if (b < 21) { at.className = "txt ph"; at.textContent = "What should change here?"; }
+  else { const n = Math.round(txt.length * P(b, 21, 22.4)); at.className = "txt"; at.innerHTML = txt.slice(0, n) + (b < 22.75 ? '<span class="caret" style="height:15px"></span>' : ""); }
+  $("#dzComment").style.background = on(b, 20, 23) ? "var(--plate)" : "";
+  $$("#dSizes .ib").forEach((el) => el.classList.toggle("on", el.dataset.size === SWITCH.filter(([t]) => b >= t).pop()[1]));
+  const built = b >= 31;
+  $("#buildBtn").className = "btn sm " + (built ? "second" : "act");
+  $("#buildLabel").textContent = built ? "Build again" : "Build it";
+}
+
+// Impacts: a short shake on the camera and a white flash, on the cuts the music hits.
+const IMPACTS = [[4, 0.5], [8, 1], [12, 0.5], [36, 1], [40, 0.7], [60, 1.2], [76, 0.6], [80, 0.6], [84, 0.6], [88, 0.7], [92, 0.9]];
+const FLASH = [8, 36, 60];
+let zoom = null;
+
+function render(t) {
+  const b = t / B;
+  const stage = $("#stage");
+
+  // Grounds cut on the beat.
+  stage.style.background = b < 4 ? "var(--ink)" : b < 8 ? "#fff" : b < 12 ? "var(--ink)" : b < 32 ? "var(--bg)" : b < 36 ? "var(--ink)" : b < 40 ? "var(--ws-deep)" : b < 44 ? "#fff" : b < 92 ? "var(--bg)" : "#fff";
+
+  // 1. The harness: Liner Code, the tools it drives
+  const ia = $("#s-intro");
+  show(ia, on(b, 0, 4));
+  if (on(b, 0, 4)) {
+    slam($(".icon", ia), b, 0, 1.4);
+    slam($("#inName"), b, 0.5, 1.3);
+    focus($("#inSub"), eo(P(b, 1.25, 1.9)), 14, 10);
+    $$("#inTools .w").forEach((w, i) => slam(w, b, 2 + i * 0.5, 1.4));
+  }
+  // 2. Who does what
+  const co = $("#s-cost");
+  show(co, on(b, 4, 8));
+  if (on(b, 4, 8)) {
+    $$(".cl", co).forEach((l, i) => slam(l, b, 4 + i, 1.18));
+    focus($("#costNote"), eo(P(b, 7, 7.6)), 14, 10);
+  }
+  // 3. Agents, at a small cost
+  const sm = $("#s-small");
+  show(sm, on(b, 8, 12));
+  if (on(b, 8, 12)) {
+    $$(".big .w", sm).forEach((w, i) => slam(w, b, 8 + i, 1.4));
+    focus($("#smallSub"), eo(P(b, 10, 10.6)), 14, 10);
+    const x = eio(P(b, 11.5, 12));
+    sm.style.opacity = 1 - x; sm.style.filter = x > 0 ? `blur(${x * 18}px)` : "none";
+  }
+
+  // 4. Design
+  const win = $("#win");
+  win.style.display = "none";
+  design(b);
+  const capD = on(b, 12.2, 32) ? Math.min(eo(P(b, 12.2, 13)), 1 - eio(P(b, 31.4, 32))) : 0;
+  focus($("#capD"), capD, 14, 12);
+  focus($("#d1"), on(b, 12.5, 20) ? Math.min(eo(P(b, 12.5, 13.2)), 1 - P(b, 19.7, 20)) : 0, 10, 8);
+  focus($("#d2"), on(b, 20, 25) ? Math.min(eo(P(b, 20, 20.7)), 1 - P(b, 24.7, 25)) : 0, 10, 8);
+  focus($("#d3"), on(b, 25, 32) ? eo(P(b, 25, 25.7)) : 0, 10, 8);
+
+  // 5. Missing a feature? Build it. Workshop.
+  const q = $("#s-q");
+  show(q, on(b, 32, 36));
+  if (on(b, 32, 36)) $$(".w", q).forEach((w, i) => slam(w, b, 32 + i, 1.35));
+  const bu = $("#s-build");
+  show(bu, on(b, 36, 40));
+  if (on(b, 36, 40)) {
+    const big = $(".big", bu);
+    slam(big, b, 36, 1.5);
+    if (b > 36.22) big.style.transform = `scale(${(1 + 0.04 * (b - 36.22)).toFixed(4)})`;
+  }
+  const ws = $("#s-ws");
+  show(ws, on(b, 40, 44));
+  if (on(b, 40, 44)) {
+    slam($("#wsName"), b, 40, 1.4);
+    focus($("#wsSub"), eo(P(b, 41.25, 41.9)), 16, 12);
+    const x = eio(P(b, 43.4, 44));
+    ws.style.opacity = 1 - x; ws.style.filter = x > 0 ? `blur(${x * 18}px)` : "none"; ws.style.transform = `scale(${1 + 0.06 * x})`;
+  }
+
+  // 6. Workshop's build, the beat and the montage
+  workshop(b - W);
+
+  // 7. End card
+  const end = $("#s-end");
+  show(end, b >= 92);
+  if (b >= 92) {
+    slam($(".icon", end), b, 92, 1.4);
+    slam($("#endName"), b, 92.5, 1.3);
+    $$("#endPills span").forEach((p, i) => slam(p, b, 93.25 + i * 0.25, 1.3));
+    focus($("#endFoot"), eo(P(b, 94.5, 95.2)), 14, 10);
+  }
+
+  // Camera shake and flashes
+  let sx = 0, sy = 0;
+  for (const [at, amp] of IMPACTS) if (b >= at && b < at + 0.8) { const d = (b - at) / 0.8, k = amp * 14 * Math.pow(1 - d, 2); sx += Math.sin(b * 61) * k; sy += Math.cos(b * 47) * k; }
+  $("#cam").style.transform = sx || sy ? `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)` : "none";
+  let fl = 0;
+  for (const at of FLASH) if (b >= at && b < at + 0.5) fl = Math.max(fl, 0.85 * (1 - P(b, at, at + 0.5)));
+  $("#flash").style.opacity = fl;
+
+  cursor(b);
+}
+
+// The Workshop part, in its own beats (render passes b - W).
+function workshop(b) {
+  // 4. The window
+  const win = $("#win");
+  const wOn = on(b, 16, 48);
+  if (wOn) {
+    win.style.display = "flex";
+    const e = eo(P(b, 16, 16.8));
+    let tx = (1 - e) * 220, ty = 0, sc = 1.25;
+    if (zoom && b >= 32) {
+      const z = eio(P(b, 32, 33.2));
+      sc = lerp(1.25, zoom.s, z); tx = lerp(0, zoom.x, z); ty = lerp(0, zoom.y, z);
+      // A small push on every beat, around the frame's centre.
+      if (b >= 33.2 && b < 47.4) {
+        const k = 1 + 0.014 * Math.exp(-(b % 1) * 7);
+        tx = 960 - 620 - (960 - 620 - tx) * k; ty = 540 - 148 - (540 - 148 - ty) * k; sc *= k;
+      }
+    }
+    const out = eio(P(b, 47.4, 48));
+    win.style.transform = `translate(${tx.toFixed(1)}px, ${(ty - out * 60).toFixed(1)}px) scale(${sc.toFixed(4)})`;
+    win.style.opacity = Math.min(e * 1.4, 1 - out);
+    win.style.filter = e < 0.99 ? `blur(${((1 - e) * 14).toFixed(1)}px)` : out > 0.01 ? `blur(${out * 14}px)` : "none";
+  }
+  // Panes
+  $("#pHome").style.opacity = on(b, 16, 21) ? 1 : 0;
+  $("#pSess").style.opacity = on(b, 21, 30) ? eo(P(b, 21, 21.4)) : 0;
+  $("#pApp").style.opacity = on(b, 30, 48) ? eo(P(b, 30, 30.4)) : 0;
+  // Sidebar
+  const gNew = eo(P(b, 21, 21.5)), gApp = eo(P(b, 28.1, 28.6));
+  $("#sideNewWrap").style.height = 32 * gNew + "px"; $("#sideNewWrap").style.opacity = gNew;
+  $("#sideAppWrap").style.height = 32 * gApp + "px"; $("#sideAppWrap").style.opacity = gApp;
+  $("#sideNew").classList.toggle("on", on(b, 21, 30));
+  $("#sideApp").classList.toggle("on", on(b, 30, 48));
+
+  // Home: Standard → Workshop, then the ask
+  if (on(b, 16, 21)) {
+    const menu = $("#modeMenu");
+    const mo = on(b, 16.85, 17.75) ? Math.min(eo(P(b, 16.85, 17.15)), 1 - eio(P(b, 17.6, 17.75))) : 0;
+    menu.style.opacity = mo;
+    menu.style.transform = `translateY(${(1 - mo) * -6}px) scale(${0.97 + 0.03 * mo})`;
+    const ws = b >= 17.62;
+    $("#miWs").classList.toggle("hl", on(b, 17.25, 17.75));
+    $("#modeBtn").classList.toggle("ws", ws);
+    $("#modeLabel").textContent = ws ? "Workshop" : "Standard";
+    $("#modeIcon use").setAttribute("href", ws ? "#blocks" : "#sparkle");
+    typing($("#cHome"), "Turn my commits into a beat machine", b, 18, 20.3, "Ask for a change, paste an error, or drop in a screenshot");
+  }
+  // The session
+  if (on(b, 21, 30) && items.length) {
+    thread(b, 800 - 46 - 204);
+    const added = b >= 28;
+    $("#addBtn").className = "btn " + (added ? "done" : "act");
+    $("#addLabel").textContent = added ? "Added" : "Add";
+  }
+  // Commit beats
+  if (b >= 30 && b < 48) {
+    const playing = b >= 32;
+    $("#playLabel").textContent = playing ? "Stop" : "Play";
+    $("#playBtn").className = "btn " + (playing ? "second" : "act");
+    const rel = (b - 32) * 4;                           // sixteenths since the drop
+    const bar = playing ? Math.floor(rel / 16) : 0;
+    $("#barLabel").textContent = `Bar ${Math.min(4, bar + 1)} of 4`;
+    paint(cellsA, bar, playing ? rel % 16 : undefined);
+    const ci = playing ? Math.min(15, Math.floor(b - 32)) : 0;
+    $("#npHash").textContent = COMMITS[ci][0];
+    $("#npMsg").textContent = COMMITS[ci][1];
+    $("#npCt").textContent = `${ci + 1} of 16`;
+  }
+
+  // Captions beside the window
+  const capV = on(b, 16.2, 32.6) ? Math.min(eo(P(b, 16.2, 17)), 1 - eio(P(b, 32, 32.6))) : 0;
+  focus($("#cap"), capV, 14, 12);
+  focus($("#c1"), on(b, 16.5, 24.5) ? Math.min(eo(P(b, 16.5, 17.2)), 1 - P(b, 24.2, 24.5)) : 0, 10, 8);
+  focus($("#c2"), on(b, 24.5, 29.5) ? Math.min(eo(P(b, 24.5, 25.2)), 1 - P(b, 29.2, 29.5)) : 0, 10, 8);
+  focus($("#c3"), on(b, 29.5, 32.6) ? eo(P(b, 29.5, 30.2)) : 0, 10, 8);
+
+  // 5. Montage, a bar each: the ask slams in, then what it made
+  const pr = $("#prompt");
+  const mOn = on(b, 48, 60);
+  pr.style.display = mOn ? "flex" : "none";
+  const tiles = [["#tGal", 48, "A galaxy of my codebase"], ["#tPbp", 52, "A play-by-play of my agents"], ["#tPet", 56, "A pet that grows when my tests pass"]];
+  if (mOn) {
+    const cur = tiles.find(([, at]) => on(b, at, at + 4));
+    $("#promptText").textContent = cur[2];
+    slam($("#prompt > span"), b, cur[1], 1.25);
+  }
+  for (const [sel, at] of tiles) {
+    const el = $(sel);
+    const vis = on(b, at, at + 4) || on(b, 60, 64);
+    el.style.display = vis ? "block" : "none";
+    if (on(b, at, at + 4)) {
+      const x = eo(P(b, at + 0.25, at + 0.6));
+      el.style.opacity = P(b, at + 0.25, at + 0.32);
+      el.style.transform = `translateY(${((1 - x) * 90).toFixed(1)}px) scale(${lerp(0.9, 1, x).toFixed(4)})`;
+      el.style.filter = x > 0.98 ? "none" : `blur(${((1 - x) * 14).toFixed(1)}px)`;
+    }
+  }
+  // The new-in-0.2.1 note under the play-by-play
+  const nt = $("#newtag");
+  show(nt, on(b, 53, 56), "block");
+  if (on(b, 53, 56)) focus(nt, eo(P(b, 53, 53.6)), 10, 8);
+  if (on(b, 48, 52) || on(b, 60, 64)) drawGalaxy(b);
+  if (on(b, 52, 56) || on(b, 60, 64)) $$("#pbpSay .w").forEach((w, i) => focus(w, b >= 60 ? 1 : eo(P(b, 52.6 + i * 0.16, 53.1 + i * 0.16)), 6, 6));
+  if (on(b, 56, 64)) {
+    const hop = b >= 60 ? 0 : Math.max(0, Math.sin(Math.PI * Math.min(1, (b % 1) / 0.5))) * (b % 1 < 0.5 ? 1 : 0);
+    const grown = b >= 58;
+    const g = eo(P(b, 58, 58.4));
+    $("#pix").style.transform = `translateY(${(-hop * 26).toFixed(1)}px) scale(${lerp(1, 1.2, g).toFixed(3)})`;
+    $("#petLevel").textContent = grown ? "Level 4" : "Level 3";
+    $("#petMeter").style.width = (grown ? 8 + 6 * P(b, 58.4, 60) : lerp(80, 100, P(b, 56.5, 58))) + "%";
+    $("#petCount").textContent = grown ? "1 of 14 to level 5" : "11 of 12 to level 4";
+    $("#petPassed").textContent = b >= 57.5 ? "12 passed" : "11 passed";
+  }
+  // The last bar: all four, two by two
+  const t4 = $("#tBeats");
+  show(t4, on(b, 60, 64), "block");
+  const h4 = $("#grid4head");
+  show(h4, on(b, 60, 64), "block");
+  if (on(b, 60, 64)) {
+    slam(h4, b, 60.75, 1.2);
+    const spots = [["#tBeats", 60, 0, 0], ["#tGal", 60.25, 1, 0], ["#tPbp", 60.5, 0, 1], ["#tPet", 60.75, 1, 1]];
+    for (const [sel, at, cx, cy] of spots) {
+      const el = $(sel);
+      const x = eo(P(b, at, at + 0.4));
+      // Two columns of 702 by 389, under the headline.
+      const s = 0.54;
+      const X = (cx ? 978 : 240) - (310 + (1300 * (1 - s)) / 2);
+      const Y = (cy ? 605 : 190) - (250 + (720 * (1 - s)) / 2);
+      el.style.display = "block";
+      el.style.opacity = Math.min(1, x * 3);
+      el.style.transform = `translate(${(X + (cx ? 140 : -140) * (1 - x)).toFixed(1)}px, ${(Y + 40 * (1 - x)).toFixed(1)}px) scale(${(s * lerp(0.9, 1, x)).toFixed(4)})`;
+      el.style.transformOrigin = "50% 50%";
+      el.style.filter = x > 0.98 ? "none" : `blur(${((1 - x) * 12).toFixed(1)}px)`;
+    }
+    paint(cellsB, 1, ((b - 60) * 4) % 16);
+    const out = eio(P(b, 63.6, 64));
+    if (out > 0) for (const sel of ["#tBeats", "#tGal", "#tPbp", "#tPet"]) { $(sel).style.opacity = 1 - out; }
+  }
+
+}
+
+function measure() {
+  render(22 * B);
+  $$("#tDes > .it").forEach((el) => (el.style.height = "auto"));
+  dItems = $$("#tDes > .it").map((el) => ({ el, at: +el.dataset.at, h: el.scrollHeight }));
+  dViewH = $("#dThread").clientHeight;
+  render(19.9 * B);
+  const cmt = centerOf("#dzComment");
+  const curve = centerOf("#dCurve");
+  render(21.5 * B);
+  const askSend = centerOf("#askSend");
+  render(24.8 * B);
+  const szT = centerOf("#szT"), szD = centerOf("#szD"), szP = centerOf("#szP");
+  render(28 * B);
+  const build = centerOf("#buildBtn");
+  const designKeys = [
+    { b: 19.4, x: cmt[0] - 160, y: cmt[1] + 170 },
+    { b: 20, x: cmt[0], y: cmt[1], click: true },
+    { b: 20.75, x: curve[0], y: curve[1], click: true },
+    { b: 22.75, x: askSend[0], y: askSend[1], click: true },
+    { b: 24.6, x: szT[0] - 30, y: szT[1] + 50 },
+    { b: 25, x: szT[0], y: szT[1], click: true },
+    { b: 26, x: szD[0], y: szD[1], click: true },
+    { b: 27, x: szP[0], y: szP[1], click: true },
+    { b: 28.5, x: build[0], y: build[1], click: true },
+    { b: 29.2, x: build[0] - 70, y: build[1] + 90 },
+  ];
+  const at = (x) => (x + W) * B;
+  render(at(22));
+  $$("#tSess > .it").forEach((el) => (el.style.height = "auto"));
+  items = $$("#tSess > .it").map((el) => ({ el, at: +el.dataset.at, h: el.scrollHeight }));
+  render(at(17));
+  const mode = centerOf("#modeBtn");
+  const ws = centerOf("#miWs", -60, 0);
+  render(at(19));
+  const send = centerOf("#homeSend");
+  render(at(27));
+  const add = centerOf("#addBtn");
+  render(at(29));
+  const side = centerOf("#sideApp", -20, 0);
+  render(at(31));
+  const play = centerOf("#playBtn");
+  // The zoom into the grid: its centre to the frame's, as large as fits.
+  const wl = 620, wt = 148;
+  const rs = [".ahdr", "#grid", ".nowp"].map((sel) => $(sel).getBoundingClientRect());
+  const L = Math.min(...rs.map((r) => r.left)), R = Math.max(...rs.map((r) => r.right));
+  const T = Math.min(...rs.map((r) => r.top)), Bt = Math.max(...rs.map((r) => r.bottom));
+  const gc = [((L + R) / 2 - wl) / 1.25, ((T + Bt) / 2 - wt) / 1.25];   // in app px
+  const s = Math.min(1760 / ((R - L) / 1.25), 940 / ((Bt - T) / 1.25));
+  zoom = { s, x: 960 - wl - s * gc[0], y: 540 - wt - s * gc[1] };
+  const wsKeys = [
+    { b: 16.3, x: mode[0] - 120, y: mode[1] + 120 },
+    { b: 16.85, x: mode[0], y: mode[1], click: true },
+    { b: 17.55, x: ws[0], y: ws[1], click: true },
+    { b: 18.2, x: send[0] - 90, y: send[1] + 60 },
+    { b: 20.6, x: send[0], y: send[1], click: true },
+    { b: 22.5, x: send[0] - 30, y: send[1] + 180 },
+    { b: 27.75, x: add[0], y: add[1], click: true },
+    { b: 29.4, x: side[0], y: side[1], click: true },
+    { b: 32, x: play[0], y: play[1], click: true },
+    { b: 32.6, x: play[0] + 40, y: play[1] + 70 },
+  ].map((k) => ({ ...k, b: k.b + W }));
+  cursorKeys = [designKeys, wsKeys];
+}
+
+window.DURATION = DURATION;
+window.seek = (t) => render(t);
+window.ready = document.fonts.ready.then(() => { measure(); render(0); return true; });
+
+const q = new URLSearchParams(location.search);
+if (!q.has("capture")) {
+  window.ready.then(() => {
+    if (q.has("t")) return render(+q.get("t"));
+    if (q.has("b")) return render(+q.get("b") * B);
+    const t0 = performance.now();
+    const tick = () => { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+</script>
+</body>
+</html>

@@ -26,8 +26,6 @@ import { headOf, isWide, lastScanOf, scanTarget } from "./security-targets.ts";
 export const DAILY_CAP = 10;
 /** It never looks more often than this. */
 export const POLL_MIN_MS = 5 * 60_000;
-/** The words Settings' row shows under Scan new pull requests. */
-export const WATCH_NOTE = `Scans a pull request as it opens or gets new commits, one at a time, never a draft, at most ${DAILY_CAP} a day, while Liner Code is open.`;
 
 /** What the watcher remembers: per pull request ("pr:<project>:<n>"), its head commit, when GitHub last said it changed, and whether it was a draft then. */
 export type WatchState = { v: 1; baselined: boolean; seen: Record<string, { sha?: string; updatedAt: number; draft?: boolean }>; day: string; count: number; /** Scans that couldn't start, per pull request: how many times at that head commit, and when last. */ failed?: Record<string, { sha?: string; n: number; at: number }> };

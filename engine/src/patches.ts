@@ -1,5 +1,5 @@
 /*
-  Declarative layered configuration patches (inspired by DeepSeek Harness's cordis.patch overlays).
+  Declarative layered configuration patches.
   Reads optional `~/.liner/patch.json` (user layer) and `<project>/.liner/patch.json` (project layer),
   merging only allowlisted runtime fields so projects and power users can customize presets, subagent
   limits, sidekick context mode, worktree layout, spend caps, and permission rules without editing state.json.

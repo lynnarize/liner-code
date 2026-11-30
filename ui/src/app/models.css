@@ -420,7 +420,7 @@
 .lc-pk[data-side="card"] {
   grid-template-columns: 37px 320px 288px;
 }
-/* A row's corner in the cards: the menu row's 6, 4 in from the card's 8 (a lean menu's, Capy's). The cards draw lighter icons, as a menu does. */
+/* A row's corner in the cards: the menu row's 6, 4 in from the card's 8 (a lean menu's). The cards draw lighter icons, as a menu does. */
 .lc-pk[data-side] {
   --lc-pk-r: 6px;
   --lc-stroke: var(--lc-menu-stroke);
@@ -705,7 +705,7 @@
   background: var(--lc-line2);
 }
 /*
-  Every row in the picker is a menu's row, as dense as Capy's: 28 high, 8 in, 8 between its parts, the rows touching. The
+  Every row in the picker is a menu's row, dense: 28 high, 8 in, 8 between its parts, the rows touching. The
   pinned rows (Fusion), the foot's (Your agents, Older versions) and what a search finds take it as the models do.
 */
 .lc-pk .lc-who-row {
@@ -924,7 +924,7 @@
 .lc-pk-star[aria-pressed="true"] svg path {
   fill: currentColor;
 }
-/* The side card: what the pointed model is, where it runs, its price, its effort and its star, its facts 12px lines 20 apart as Capy's card. */
+/* The side card: what the pointed model is, where it runs, its price, its effort and its star, its facts 12px lines 20 apart. */
 .lc-pk-side {
   position: relative;
   display: flex;
@@ -1333,7 +1333,7 @@
 /*
   ---------- Search and commands, ⌘K (Liner's CommandMenu, App.tsx; board Menus) ----------
   Liner's own sheet is vendored and stays as it is: these say the board's look over it, a step more specific (`.l-root`,
-  the body's class) since Liner's sheet loads after this one. The card's 12 corner (Capy's palette's) in the menu's fill,
+  the body's class) since Liner's sheet loads after this one. The card's 12 corner in the menu's fill,
   edge and soft shadow, no blur behind it or on its way in; a 44px field with the search icon; grey group labels; rows 38
   high at a menu's 8 corner, in ink at 13 regular, their mark or icon bare in the muted grey and drawn lighter, grey second
   words and a key at the end; a grey foot line of keys over a rule.

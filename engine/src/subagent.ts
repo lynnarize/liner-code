@@ -2,7 +2,7 @@
   Ephemeral subagents for providers that don't have working native subagents in Liner Code
   (OpenCode, where ACP drops child permissions so its own task/subagent is denied; Cursor, Grok,
   and added ACP agents). Claude Code, Codex, Hermes and Antigravity keep their own native
-  subagents, matching T3 Code's native-first approach.
+  subagents.
 
   Read-only subagents (mode: "read", the default) run in parallel up to SUBAGENT_MAX_CONCURRENT
   when the lead emits multiple calls in one turn; write subagents (mode: "write") queue behind any

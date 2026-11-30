@@ -26,7 +26,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 const save = (patch: Partial<Settings>) => rpc("settings.save", patch).catch((e) => (fail(e), null));
 const copy = (text: string, said = "Copied") => void navigator.clipboard.writeText(text).then(() => toast(said));
 
-/** An app's logo on a tile: T3 Code's pictures for the four apps (app-logos.ts), an icon for a terminal agent or another app. */
+/** An app's logo on a tile: the pictures for the four apps (app-logos.ts), an icon for a terminal agent or another app. */
 export function AppLogo({ kind, size = 18 }: { kind: McpAppKind; size?: number }) {
   const src = APP_LOGO[kind];
   if (src) return <img src={src} width={size} height={size} alt="" className="lc-mcp-logo" />;

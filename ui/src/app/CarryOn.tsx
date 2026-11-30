@@ -4,7 +4,7 @@
   Code and Codex in your projects not brought in yet, newest first (sessions.recent, one read of both tools for every
   project). Sessions that wait on you are in the list's own groups already, so they aren't here.
   It shows in two places, from one list (useCarry): the first three as cards under Home's box (HomeCarry, "All N" opens
-  the whole list there), and the whole list as a panel beside the sidebar, from its More menu and its Sessions menu
+  the whole list there), and the whole list as a panel beside the sidebar, from its Folders menu, Sessions while grouped by status
   (CarryOn). A switch in Settings ("Show Carry on on Home", Settings.carryOn, on unless turned off) takes both away,
   and with them every read behind them: neither is mounted while it is off.
 */
@@ -28,6 +28,8 @@ let recentFound: { at: number; key: string; theirs: RecentSession[] } | null = n
 let recentPending: { key: string; p: Promise<RecentSession[]> } | null = null;
 type Changed = { at: number; n: number; added: number; removed: number; branch?: string };
 const changedFound = new Map<string, Changed>();
+// The sessions on their way in, by tool and id, for Home's cards and the sidebar's panel together.
+const bringing = new Set<string>();
 const changedPending = new Map<string, Promise<Changed>>();
 /** How long what Carry on found stands before it asks again. */
 const RECENT_FOR = 60_000;
@@ -170,17 +172,24 @@ function useCarry(projectId: string | undefined, canCarry: boolean, onOpen: (id:
       window.clearTimeout(t);
     };
   }, [asked, gitHere, stale]);
-  const bring = (x: RecentSession) =>
-    void rpc("sessions.import", { projectId: x.projectId, tool: x.tool, id: x.id }).then(
-      (t) => {
-        // Brought in, it's in the list now: Carry on lets it go.
-        const left = (list: RecentSession[]) => list.filter((y) => !(y.tool === x.tool && y.id === x.id));
-        if (recentFound) recentFound = { ...recentFound, theirs: left(recentFound.theirs) };
-        setFound((f) => f && left(f));
-        onOpen(t.id);
-      },
-      (e: Error) => toast.error(e.message),
-    );
+  const bring = (x: RecentSession) => {
+    // A second press while it is still coming in (a double click on Home's card, which stays until it lands) sends nothing.
+    const key = `${x.tool}:${x.id}`;
+    if (bringing.has(key)) return;
+    bringing.add(key);
+    void rpc("sessions.import", { projectId: x.projectId, tool: x.tool, id: x.id })
+      .then(
+        (t) => {
+          // Brought in, it's in the list now: Carry on lets it go.
+          const left = (list: RecentSession[]) => list.filter((y) => !(y.tool === x.tool && y.id === x.id));
+          if (recentFound) recentFound = { ...recentFound, theirs: left(recentFound.theirs) };
+          setFound((f) => f && left(f));
+          onOpen(t.id);
+        },
+        (e: Error) => toast.error(e.message),
+      )
+      .finally(() => bringing.delete(key));
+  };
   const carry = canCarry && project ? (changed?.n ?? 0) : 0;
   const theirs = found ? found.slice(0, RECENT_MAX - (carry ? 1 : 0)) : [];
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "a project";
@@ -259,7 +268,7 @@ function CarryList({ c, now, intro, close, onCarryOn }: { c: Carry; now: number;
 }
 
 /**
-  Carry on beside the sidebar: one row in the More menu and the Sessions menu with the count at its end (`onCount` tells
+  Carry on beside the sidebar: one row in the Folders menu (Sessions while grouped by status) with the count at its end (`onCount` tells
   the sidebar the count): pressing it opens a panel beside the sidebar, by where the work is, so however much there is
   your sessions don't move. The panel hangs from a button kept out of sight at the heading's end (`opener` presses it),
   so it opens level with the heading. Pressing one there brings it in and opens it, or for the work not committed,

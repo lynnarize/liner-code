@@ -1,10 +1,10 @@
 /*
-  OAuth 2.1 for apps that sign in to Liner MCP themselves (Claude, ChatGPT), after T3 Code's auth/McpOAuth.ts and
-  auth/mcpOAuthHttp.ts: dynamic client registration with the client's name and redirects signed into its id (so registering
+  OAuth 2.1 for apps that sign in to Liner MCP themselves (Claude, ChatGPT):
+  dynamic client registration with the client's name and redirects signed into its id (so registering
   stores nothing), the authorization code grant with PKCE S256 only, short-lived access tokens and a refresh token that is
   used up as it's used. Redirects must be https, or http on this Mac's loopback.
 
-  Unlike T3, /authorize asks nothing in the browser: it makes a sign-in that waits for you in the Liner app, as a card that
+  /authorize asks nothing in the browser: it makes a sign-in that waits for you in the Liner app, as a card that
   says who wants in and lets you choose what it may do (Read only, Asks first, Trusted), and shows a page that waits until
   you've answered there. Only then does the browser go back to the app with a code (or with access_denied). The code is good
   once, for a minute, and only with the verifier the app made, so a code seen on the way is no use to anyone else.

@@ -58,7 +58,8 @@ import { startDesigns } from "./Design";
 import { HiddenBrowsers } from "./Browser";
 import { is, matches, MENU_COMMANDS, menuKeys, pressed, setBindings, shortcutOf } from "./keymap";
 import { currentTab, faceKept, getFace, HOME_TAB, openTab as openDesignTab, setFace, showTab, tabKey, toggleFace, useFace, useTabs } from "./face";
-import { keptOnFaceChange } from "./face-pages";
+import { keptOnFaceChange, shownSessions } from "./face-pages";
+import { besideSideOf, besideView } from "./beside";
 import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
 // Liner Design's store and sidebar body load with the face, never for someone who stays in Code.
 const DesignSide = lazyAgain(() => import("./design/Layers").then((m) => m.DesignSide));
@@ -100,7 +101,7 @@ const isView = (v: unknown): v is View => {
 const readView = (): View => keptRead<View>(sessionStorage, "lc:view", { kind: "home" }, isView);
 
 /*
-  F6 and ⇧F6 move between the window's areas, T3 Code's workspace areas (docs/user/keyboard-focus.md):
+  F6 and ⇧F6 move between the window's areas:
   the sidebar, the thread, the composer and the panel, skipping any that's hidden or absent, and
   back to where you last were in each. A dialog that's open (⌘K) keeps the keyboard. Beside another
   session, the thread, the composer and the panel are the side you're in (`side`).
@@ -204,8 +205,7 @@ export function App() {
   const providers = useEngine((s) => s.providers);
   const [view, setViewNow] = useState<View>(readView);
   /*
-    Where you have been in this window, for Back and Forward (the sidebar's head, as Claude Code and
-    Devin have them). Going to another place, or another session, leaves the one you were on behind
+    Where you have been in this window, for Back and Forward (the sidebar's head). Going to another place, or another session, leaves the one you were on behind
     you; a change within a place (Home's project, a session opened beside) does not.
   */
   const trail = useRef<{ back: View[]; forward: View[]; left?: View }>({ back: [], forward: [] });
@@ -461,14 +461,14 @@ export function App() {
   useEffect(() => bridge.status(JSON.parse(traySay)), [traySay]);
   useEffect(() => {
     const off = onNotify((e) => {
-      // Either side of Open beside is on screen.
-      const open = view.kind === "session" && (view.id === e.threadId || besideThread?.id === e.threadId) && document.hasFocus();
+      // A session counts as on screen only in the face that draws it: either side of Open beside in Code, the tab's in Design, the scan's in Security (face-pages.ts).
+      const open = shownSessions(face, view, { besideId: besideThread?.id, designThreadId: designTab?.threadId, secThreadId }).includes(e.threadId) && document.hasFocus();
       if (open) return;
       if (notifyOn) bridge.notify(e.title, e.body, e.threadId);
       if (e.kind === "error" && document.hasFocus()) toast.error(e.title, { description: e.body });
     });
     return () => void off();
-  }, [view, notifyOn, besideThread?.id]);
+  }, [view, notifyOn, besideThread?.id, face, designTab?.threadId, secThreadId]);
 
   // A session a rule settled says so, with an Undo. Its name is read as it comes, so the listener stays put.
   useEffect(
@@ -634,7 +634,7 @@ export function App() {
   };
   const addProject = () => void bridge.pickFolder().then((p) => (p ? rpc("project.add", { path: p }).then((x) => go({ kind: "home", projectId: x.id })) : undefined)).catch((e: Error) => toast.error(e.message));
   // Create your add-on (the sidebar's Add-ons menu, the Add-ons page): a new task in Workshop, in the
-  // project New session would pick (Scratch when there's none), with DeepSeek Harness's ask written in the
+  // project New session would pick (Scratch when there's none), with an ask written in the
   // box and not sent, so you go on to say what it should be.
   const createAddon = async () => {
     try {
@@ -681,10 +681,10 @@ export function App() {
   };
   const openBeside = (id: string, side: number) => {
     if (view.kind !== "session") return openSession(id);
-    const keep = side === 1 && besideThread ? besideThread.id : view.id;
-    if (keep === id) return;
-    setSideFocus(side === 1 ? 0 : 1);
-    setView(side === 1 ? { kind: "session", id, beside: keep } : { kind: "session", id: keep, beside: id });
+    const next = besideView(view.id, besideThread?.id, id, side);
+    if (!next) return;
+    setSideFocus(next.focus);
+    setView({ kind: "session", id: next.id, beside: next.beside });
   };
   /*
     What App hands a session, Settings and their panels, each with one identity for the window's life
@@ -769,7 +769,7 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Held alone, ⌘ shows ⌘1 to ⌘9 on the rows they open, as T3 Code does; not over an overlay or in a terminal, where the keys aren't the sidebar's.
+  // Held alone, ⌘ shows ⌘1 to ⌘9 on the rows they open; not over an overlay or in a terminal, where the keys aren't the sidebar's.
   useEffect(() => watchJumpHints({ mac: os.macKeys, rows: sidebarRows, label: (n) => os.keys(`mod+${n}`), blocked: () => hasOpenModal() || Boolean(document.activeElement?.closest(".xterm")) }), []);
   // F6 goes back to where you last were in each area.
   useEffect(() => {
@@ -883,7 +883,7 @@ export function App() {
     if (here) {
       const branch = here.worktree?.branch ?? projects.find((p) => p.id === here.projectId)?.branch;
       items.push(
-        // The panel's surfaces, opened beside this session (T3 Code's palette lists them too).
+        // The panel's surfaces, opened beside this session.
         // The details card first, under the Session key it had as a surface: it shows wherever the panel stands.
         { id: "surface-session", label: "Show session details", group: "This session", icon: <I.details size={16} />, shortcut: shortcutOf("surface.session"), onSelect: () => openSession(here.id, "session") },
         ...SURFACES.map((s) => ({ id: `surface-${s.id}`, label: s.id === "linked" ? "Pick a pull request in this project" : `Open ${s.label}`, group: "This session", icon: <s.icon size={16} />, shortcut: shortcutOf(`surface.${s.id}`), onSelect: () => showSurface(here.id, s.id) })),
@@ -893,7 +893,7 @@ export function App() {
         { id: "pin", label: here.pinned ? "Unpin" : "Pin", group: "This session", icon: <I.pin size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, pinned: !here.pinned }) },
         { id: "unread", label: unreadRow(here).title, group: "This session", icon: <I.bell size={16} />, onSelect: () => (markUnread(here.id, unreadRow(here).unread), void rpc("thread.update", { id: here.id, unread: unreadRow(here).unread })) },
         { id: "settle", label: "Settle", group: "This session", keywords: ["done"], icon: <I.settle size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, done: true, unread: false }) },
-        { id: "beside", label: "Open beside", group: "This session", keywords: ["split", "two sessions"], icon: <I.split size={16} />, keepOpen: true, onSelect: () => setBesideOf(1) },
+        { id: "beside", label: "Open beside", group: "This session", keywords: ["split", "two sessions"], icon: <I.split size={16} />, keepOpen: true, onSelect: () => setBesideOf(besideSideOf(besideThread?.id, sideFocus)) },
         {
           id: "export",
           label: "Export as Markdown",
@@ -979,7 +979,7 @@ export function App() {
     lastCommands.current = items;
     return items;
     // New session and New routine read where you are and your last project, so they're here too.
-  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, found, asked, keysSeen, face].map(whileOpen)]);
+  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, found, asked, keysSeen, face, sideFocus].map(whileOpen)]);
   const besidePicks = useMemo<CommandItem[]>(
     () =>
       besideOf === null
@@ -1052,7 +1052,7 @@ export function App() {
                 </>
                 )
               }
-              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons" })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onPullRequests={() => go({ kind: "prs" })} prsOn={view.kind === "prs" && !settings} onIssues={() => go({ kind: "issues" })} issuesOn={view.kind === "issues" && !settings} onPutAway={leave} onBeside={(id) => (view.kind === "session" && view.id !== id ? (setSideFocus(1), setView({ kind: "session", id: view.id, beside: id })) : openSession(id))} />
+              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons" })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onPullRequests={() => go({ kind: "prs" })} prsOn={view.kind === "prs" && !settings} onIssues={() => go({ kind: "issues" })} issuesOn={view.kind === "issues" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
           </div>
           {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
@@ -1073,7 +1073,7 @@ export function App() {
               </Boundary>
             ) : view.kind === "session" && current ? (
               besideThread ? (
-                // Two sessions side by side (TasteCode's Open beside): each has its header, its composer and its panels; keys go to the one you're in.
+                // Two sessions side by side (Open beside): each has its header, its composer and its panels; keys go to the one you're in.
                 <div ref={besides} className="lc-besides" onFocusCapture={(e) => pickSide(e.currentTarget, e.target)} onPointerDownCapture={(e) => pickSide(e.currentTarget, e.target)}>
                   {[current, besideThread].map((t, i) => (
                     <div key={t.id} className="lc-beside">

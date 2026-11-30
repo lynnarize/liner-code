@@ -1,6 +1,5 @@
 /*
-  The folder for sessions with no project is named "No project", as T3 Code names its own (the owner, 2026-11-29: "rename
-  scratch to no project like t3"). It was "Scratch". The folder on disk keeps its place, so sessions already in it stay.
+  The folder for sessions with no project is named "No project" (the owner's ask, 2026-11-29). It was "Scratch". The folder on disk keeps its place, so sessions already in it stay.
 */
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -53,8 +52,9 @@ test("A no-project folder listed as Scratch before takes the new name the next t
   assert.equal(store.projects.find((x) => x.id === first.id)?.name, "No project");
 });
 
-test("Home's project menu offers No project, and not while you are in it under either name", () => {
+test("Home's project menu offers No project, and not while you are in it, even from a project of yours named Scratch", () => {
+  // The store renames only the old no-project folder (store.ts): a project of yours called Scratch is another project.
   const home = readFileSync(new URL("../../ui/src/app/Home.tsx", import.meta.url), "utf8");
-  assert.match(home, /project\.name !== NO_PROJECT && project\.name !== "Scratch" \? \[\{ title: NO_PROJECT,/);
+  assert.match(home, /project\.name !== NO_PROJECT \? \[\{ title: NO_PROJECT,/);
   assert.doesNotMatch(home, /A scratch folder/);
 });

@@ -1,5 +1,5 @@
 /*
-  OpenCode's slash commands on its V2 server (T3 Code #27378): "/name args" naming one of the folder's commands runs it on
+  OpenCode's slash commands on its V2 server: "/name args" naming one of the folder's commands runs it on
   the session's command endpoint instead of reaching the model as words, and a command that never calls the model still
   ends its turn. Run with `npm test -w engine`.
 */
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandOf, OpenCodeDaemon, OpenCodeServerSession } from "../src/providers/opencode-server.ts";
 import type { OpenOptions } from "../src/providers/types.ts";
-import { baseOpts, mockOpenCode, recorder, settled, tick, until } from "./opencode-t3-mock.ts";
+import { baseOpts, mockOpenCode, recorder, settled, tick, until } from "./opencode-v2-mock.ts";
 
 async function setup(extra: Partial<OpenOptions> = {}) {
   const mock = await mockOpenCode();

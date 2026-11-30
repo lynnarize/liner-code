@@ -204,7 +204,7 @@ test("A card is on the line with the card fill and a 0.5px ring, radius 10, padd
   assert.ok(lineRow.indexOf("{third}") > lineRow.indexOf("</div>"), "the third line is inside the pick");
   assert.match(row, /third=\{card \? <CardLive t=\{t\} appAsk=\{appAsk\} working=\{busy\} title=\{t\.title \|\| "New session"\} \/> : undefined\}/);
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
-  assert.match(live, /const ask = useCardAsk\(t, appAsk\);\s*const steps = useCardSteps\(t\.id, working\);/);
+  assert.match(live, /const ask = useCardAsk\(t, appAsk\);[\s\S]*?const steps = working \? \(t\.steps \?\? null\) : null;/);
   assert.match(live, /data-primary=\{c\.primary \|\| undefined\}/);
   assert.match(live, /if \(working && steps && steps\.total > 0\)/);
   assert.equal(stepWords({ done: 2, current: 2, total: 5 }), "Step 3 of 5");

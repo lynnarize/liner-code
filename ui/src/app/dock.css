@@ -4,32 +4,13 @@
 */
 
 /* ---------- The header's icon buttons ----------
-   Claude Code's: icon buttons of one size, grey, a wash under the one you point at and a plate
-   under the one that's open. The panel's row ends with them (Panel.tsx). Each icon is 16px at a
-   whole-pixel offset (7px into 30), so its strokes stay on the device pixels icons.tsx drew them for. */
+   A short rule between the session header's icon groups (Session.tsx). */
 .lc-sbar-sep {
   flex: none;
   width: 1px;
   height: 16px;
   margin: 0 2px;
   background: var(--l-line-2);
-}
-.lc-sbar-b {
-  position: relative;
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  border-radius: 8px;
-}
-@media (hover: hover) {
-  .lc-sbar-b:hover {
-    background: var(--l-wash);
-  }
-}
-.lc-sbar-b[aria-pressed="true"],
-.lc-sbar-b[data-open] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
 }
 
 /* ---------- The toggles at the top row's right end, and the panel's head row (Switcher.tsx) ----------
@@ -532,7 +513,7 @@
   color: var(--l-ink-2);
   font-size: 13px;
   line-height: 1.45;
-  animation: l-blur-in 300ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 300ms var(--l-ease-out) backwards;
 }
 .lc-addon-blocked > svg {
   flex: none;
@@ -566,7 +547,7 @@
   border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-  animation: l-blur-in 320ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 320ms var(--l-ease-out) backwards;
 }
 .lc-addon-crash-i {
   display: grid;
@@ -608,9 +589,6 @@
   flex-wrap: wrap;
   grid-column: 1 / -1;
   gap: 6px;
-}
-.lc-addon-note {
-  flex: 1;
 }
 .lc-addon-menu .lc-row small {
   font-variant-numeric: tabular-nums;
@@ -767,7 +745,7 @@
   border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-  animation: l-blur-in 360ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 360ms var(--l-ease-out) backwards;
 }
 .lc-offer-head {
   display: flex;

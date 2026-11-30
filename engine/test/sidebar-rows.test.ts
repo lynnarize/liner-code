@@ -1,11 +1,11 @@
 /*
-  Code's sidebar in T3 Code's shapes (2026-11-28), and since lines with live sessions (2026-11-29) its sessions on their
+  Code's sidebar rows and folders (2026-11-28), and since lines with live sessions (2026-11-29) its sessions on their
   folders' lines (sidebar-lines-live.test.ts has the line, the cards and the rows on it): a flat row of three lines in a
   put-away list, a finished row told apart by colour alone; a folder is its label, the project's tile in its own colour, its
   name and a chevron; only the ··· on a row (Pin and Settle are in its menu); the state line carries the state alone; the
   Folders menu over the list holds what the view menu did; The Wall sits beside the Search field; Add-ons and Settled are rows
   at the list's foot. Read from the source and from session-state.ts, which plain Node runs. Run with
-  `node --test engine/test/sidebar-t3-rows.test.ts`.
+  `node --test engine/test/sidebar-rows.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";

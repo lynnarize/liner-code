@@ -61,7 +61,7 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
     };
   }
   if (e.protocol === "responses") {
-    // T3 Code's managed Codex sets the same two: no OpenAI sign-in, and plain HTTP rather than a websocket.
+    // No OpenAI sign-in, and plain HTTP rather than a websocket.
     const provider = { name: e.label, base_url: url, wire_api: "responses", requires_openai_auth: false, supports_websockets: false, ...(key ? { env_key: KEY_VAR } : {}) };
     return { model, env: key ? { ...env, [KEY_VAR]: key } : env, config: { model_provider: nameOf(e), [`model_providers.${nameOf(e)}`]: provider } };
   }

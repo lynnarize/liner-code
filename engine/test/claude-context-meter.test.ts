@@ -1,6 +1,6 @@
 /*
-  Claude Code's context meter (T3 Code 0.1.14 nightly): after an advisor call it reads the last main-model pass, not the
-  passes added up (T3 #41816), and /clear empties it (T3 #29961). Run with `node --test engine/test/claude-t3-context.test.ts`.
+  Claude Code's context meter: after an advisor call it reads the last main-model pass, not the
+  passes added up, and /clear empties it. Run with `node --test engine/test/claude-context-meter.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,9 +13,9 @@ import { claude } from "../src/providers/claude.ts";
 import type { Provider, ProviderSession, TurnSink } from "../src/providers/types.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
-import { ev, opts, recorder, result, standIn, until, zero } from "./claude-t3-stand.ts";
+import { ev, opts, recorder, result, standIn, until, zero } from "./claude-sdk-stand-in.ts";
 
-// The usage event T3 replayed from its issue #41781: two main-model passes around an advisor pass, 1,089,209 added up.
+// A usage event with two main-model passes around an advisor pass, 1,089,209 added up.
 const ADVISOR = {
   input_tokens: 4,
   cache_read_input_tokens: 1087272,
@@ -41,7 +41,7 @@ test("After an advisor call, the streamed context reads the last main-model pass
     made[0].emit(result({ user_message_uuids: [made[0].sent[0].uuid] }));
     await turn;
     s.close();
-    assert.deepEqual(contexts(r.used), [545196], "2 + 543,743 + 1,008 + 443, as T3's test expects, not 1,089,209");
+    assert.deepEqual(contexts(r.used), [545196], "2 + 543,743 + 1,008 + 443, the last main-model pass, not 1,089,209");
   } finally {
     restore();
   }
@@ -77,7 +77,7 @@ test("After /clear the context reads empty, and the next request's size is its o
     await t1;
     assert.deepEqual(contexts(before.r.used), [166100, 166100]);
 
-    // Claude CLI 2.1.304 answers /clear with these frames and makes no API request (T3 #29961).
+    // Claude CLI 2.1.304 answers /clear with these frames and makes no API request.
     const cleared = recorder();
     const t2 = s.turn("/clear", cleared.sink, new AbortController().signal);
     await until(() => made[0].sent.length === 2, "the /clear went");

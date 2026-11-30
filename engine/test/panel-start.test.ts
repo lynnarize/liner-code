@@ -1,5 +1,5 @@
 /*
-  The right panel's start page (the owner approved the board "as drawn", 2026-11-27, after Kimi's empty right panel): what
+  The right panel's start page (the owner approved the board "as drawn", 2026-11-27): what
   the panel shows open with nothing in it. Its rows run from surface-row.ts startPage, and the rest is read as text.
   Run with `node --test engine/test/panel-start.test.ts`.
 */

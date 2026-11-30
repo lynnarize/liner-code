@@ -1,6 +1,6 @@
 /*
-  The sidebar, in Liner 2.0, since 2026-11-26 in Capy's layout and since 2026-11-27 in line and dot,
-  since 2026-11-28 in T3 Code's shapes, 256 wide (224 to 420 by its edge), and since 2026-11-29 in lines with live sessions
+  The sidebar, in Liner 2.0, since 2026-11-26 in its own layout and since 2026-11-27 in line and dot,
+  since 2026-11-28 in three-line shapes, 256 wide (224 to 420 by its edge), and since 2026-11-29 in lines with live sessions
   (the owner's "ok this are good. build it" on the fused mockup): no colour but a session's state and a project's own, space
   between its parts. Its top row has nothing but the traffic lights, then Hide, Back and Forward beside them, and the window's
   drag area after (every face has this row). Under it, in every face, one Search field (⌘K, said in its title) with the
@@ -33,7 +33,8 @@ import { prefersReducedMotion } from "@liner/lib/spring";
 import { createPortal } from "react-dom";
 import type { AgentProfile, McpAsk, ProviderInfo, RoutineRun, Thread } from "@contracts";
 import { bridge } from "./bridge";
-import { isSubagent, itemsWhere, onStream, rpc, useEngine } from "./engine";
+import { isSubagent, itemsWhere, rpc, useEngine } from "./engine";
+import { useMcpCards } from "./mcp-cards";
 import { appIcon } from "./Addon";
 import { I, MARK_WORD, ModelMark, N, wt, type MarkKind } from "./icons";
 import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWall, plural, providerLabel, since, toolMarkOf, type Bucket } from "./model";
@@ -81,7 +82,7 @@ type Props = {
   /** An app's page of its own (an add-on panel placed "page"), and the one on screen. */
   onApp?: (id: string) => void;
   appOn?: string | null;
-  /** The Add-ons page: everything your agents made for Liner Code (DeepSeek Harness's Plugins entry). */
+  /** The Add-ons page: everything your agents made for Liner Code. */
   onAddons?: () => void;
   addonsOn?: boolean;
   /** Build an add-on, the last row under Add-ons at the foot: the Add-ons page's Make one with an agent (App's createAddon). */
@@ -144,8 +145,7 @@ function useStored<T extends string>(key: string, fallback: T, allowed: readonly
 export { asksYou, needsYou, waitsOnYou };
 /**
   How a row and its card show a session on its shelf: a pinned one that waits on you as Needs you
-  (its dot, its words, its mark). T3 Code reads a row's state from the thread alone, its pin apart
-  (sidebar/SidebarThreadRow.tsx, resolveSidebarThreadStatus).
+  (its dot, its words, its mark): a row's state comes from the thread alone, its pin apart.
 */
 const standing = (t: Thread, shelf: Bucket, now = Date.now()): Bucket => (shelf === "pinned" && waitsOnYou(t, now) ? "needs" : shelf);
 
@@ -229,7 +229,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   // Add-ons kept from before, in a window with no Add-ons page to offer, reads as the folders rather than an empty list.
   const view: View = kept === "addons" && !onAddons ? "folder" : kept;
   const [order, setOrder] = useStored<Order>("lc:sb-order", "activity", ["activity", "started"]);
-  // By folder (the default) or by status: every open session in one flat list with no folders and no line, live ones first, as T3 Code's (the owner, 2026-11-29).
+  // By folder (the default) or by status: every open session in one flat list with no folders and no line, live ones first (the owner, 2026-11-29).
   const [groupBy, setGroupBy] = useStored<"folder" | "status">("lc:sb-group", "folder", ["folder", "status"]);
   // A folder's tile: its initials on its own colour (the default), the usual folder icon, or nothing before its name (the owner, 2026-11-29). Drawn by app.css from the nav's data-tile.
   const [tiles, setTiles] = useStored<"letters" | "folder" | "none">("lc:sb-tile", "letters", ["letters", "folder", "none"]);
@@ -255,7 +255,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const drawn: string[] = [];
   // What a row does, reached through one ref so the rows (memoised) take no new callbacks: each press reads what's current (set after the list is built, below).
   const ctl = useRef<RowCtl>(null as unknown as RowCtl);
-  // Rows picked for one action on them all, and where a ⇧-click's run starts (T3 Code: threadSelectionStore.ts).
+  // Rows picked for one action on them all, and where a ⇧-click's run starts.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
   /*
@@ -269,19 +269,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   usePrWatch();
   const prDot = usePrDot();
   // What apps outside Liner Code wait on you for (Liner MCP's Asks first): the session each is about says so in amber (board Approve).
-  const [appAsks, setAppAsks] = useState<McpAsk[]>([]);
-  useEffect(() => {
-    let live = true;
-    void rpc("mcp.cards", {}).then(
-      (c) => live && setAppAsks(c.asks),
-      () => {},
-    );
-    const off = onStream((e) => e.type === "mcp" && setAppAsks(e.asks));
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
+  // Read again after a reconnect, as their card is (mcp-cards.ts): an ask that died with the engine leaves the row.
+  const appAsks = useMcpCards().asks;
   const askFor = useMemo(() => new Map(appAsks.filter((a) => a.threadId).map((a) => [a.threadId!, a] as const)), [appAsks]);
   const taps = useRef<number[]>([]);
   const ownTap = useRef(false);
@@ -502,7 +491,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     "data-drop": dropOn === target || undefined,
   });
 
-  /* ---------- Picking several rows (T3 Code: Sidebar.tsx's handleThreadClick, threadSelectionStore.ts) ---------- */
+  /* ---------- Picking several rows ---------- */
 
   // Only sessions still in the list count: one archived elsewhere leaves the pick.
   const pickedThreads = useMemo(() => threads.filter((t) => picked.has(t.id) && !t.archived), [threads, picked]);
@@ -573,7 +562,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     one Undo. Sessions still at work, and those waiting on you (an approval, a question, a plan, an
     answer you haven't read: whatever Needs you holds), stay where they are; settled, they'd leave
     Needs you and the Dock's count. With none left, the project leaves the list until it has a
-    session again (T3 Code's auto-settle passes over a pending request too: ThreadSettlementService.ts).
+    session again (settling passes over a pending request too).
   */
   const settleProject = async (projectId: string, name: string) => {
     const known = new Set(projects.map((p) => p.id));
@@ -687,7 +676,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   /**
     The card's contents: only what the row doesn't say. The title in full, where it is (its project and branch), who works on
     it by name (the row has their mark only), the Mac and whether it has a worktree of its own, when it started and what it has
-    used, and its pull request's number and how it stands (since T3 Code's shapes, the row's own words say it only when they're the pull
+    used, and its pull request's number and how it stands (since the three-line shapes, the row's own words say it only when they're the pull
     request's). No keys: they're in Settings, Keyboard. How it stands, its changes and when it last moved are the row's.
   */
   const cardBody = (t: Thread) => {
@@ -996,7 +985,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       // The Session line switched off in the list's menu: no line and no hollow rings (app.css).
       data-line={line === "off" ? "off" : undefined}
     >
-      {/* Nothing but the traffic lights, then Hide, Back and Forward beside them (board Quiet, as T3 Code's row), and the window's drag area after. The name is at the foot. */}
+      {/* Nothing but the traffic lights, then Hide, Back and Forward beside them (board Quiet), and the window's drag area after. The name is at the foot. */}
       <div className="lc-sb-head" data-drag>
         <button type="button" className="lc-ib lc-sb-hb l-focus" aria-label="Hide the sidebar" title="Hide the sidebar" onClick={onHide}>
           <N.sidebar size={16} />
@@ -1430,7 +1419,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
           </span>
         )}
         <span className="lc-grow" />
-        {/* Pull requests and Issues beside Settings (T3 Code's foot), lit while their page is open: Code's pages, so in Code alone (Design's and Security's longer names need the room). */}
+        {/* Pull requests and Issues beside Settings, lit while their page is open: Code's pages, so in Code alone (Design's and Security's longer names need the room). */}
         {onPullRequests && face === "code" && (
           <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={prsOn ? "page" : undefined} aria-label={prDot ? "Pull requests, one waits for your review" : "Pull requests"} title={prDot ? "Pull requests: one waits for your review" : "Pull requests"} onClick={onPullRequests}>
             <N.pr size={16} />
@@ -1713,7 +1702,7 @@ function exportSession(threadId: string) {
   its own words, what it does now, a problem) and, when there is one, what can be answered or watched from here (CardLive); or
   a quiet row, its stop a mark, a filled dot or a hollow ring (side-folders.ts stopOf), its title, and a second line only when
   that says something the stop does not. Grouped by status the same shapes, each naming its project at its second line's end.
-  In a put-away list (SideRow, T3 Code's shapes since 2026-11-28) three lines: the project's tile and name with the time, the
+  In a put-away list (SideRow, three-line shapes since 2026-11-28) three lines: the project's tile and name with the time, the
   title, the state line, led by the state mark or its pull request's mark (rowWords; a pull request as "#131 open, checks
   passed", prLine), and while you point at it or the keyboard is on it the tool that runs it and where at its end (SideFacts).
   Pointing at any row, the ··· that opens its menu (Pin and Settle are there) takes its title's end. A question is amber until
@@ -1824,7 +1813,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   const mark = markStateOf(t, { busy, looking });
   const said = rowWords(t, { busy, agents: agentsNow, seenQ, snoozed: bucket === "snoozed", now });
   /*
-    The state line carries the state alone (T3 Code's rows, 2026-11-28): no project (a folder or the flat row's first line says
+    The state line carries the state alone (2026-11-28): no project (a folder or the flat row's first line says
     it) and not the app that started it (the hover card says that). A pull request is said once, "#131 open, checks passed",
     after its mark and in its colour; an app waiting on your yes for this session says only that, in amber.
   */

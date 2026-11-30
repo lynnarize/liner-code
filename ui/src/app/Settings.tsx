@@ -1,5 +1,5 @@
 /*
-  Settings open as a pop-up over the app, as T3 Code's do: a large rounded sheet over the dimmed window, with the
+  Settings open as a pop-up over the app: a large rounded sheet over the dimmed window, with the
   places down its left (a search that narrows them, then five groups, the first and the last with no heading) and one
   place at a time on the right, under a header that says where you are and closes it. Every page has one shape: a
   title over each group, the group a bordered card, and each row a name, one line on why, and one control at its right
@@ -698,14 +698,14 @@ const MOTION_NOTES: Record<Motion, string> = {
 };
 
 /**
-  Carry on's one switch (the owner's ruling, 2026-11-27): on by default; off, Home has no cards, the sidebar's More menu
+  Carry on's one switch (the owner's ruling, 2026-11-27): on by default; off, Home has no cards, the sidebar's Folders menu
   no Carry on row, and nothing looks for work to carry on (CarryOn.tsx is not mounted). It is the engine's, so it holds
   in every window.
 */
 function CarryOnField() {
   const on = useEngine((x) => carryOnOn(x.settings));
   return (
-    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's More menu too.">
+    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's Folders menu too.">
       <NamedSwitch name="Show Carry on on Home" checked={on} onCheckedChange={(carryOn) => save({ carryOn })} />
     </Field>
   );
@@ -1977,12 +1977,17 @@ function Registry({ onDone }: { onDone: () => void }) {
   const [own, setOwn] = useState(false);
   const [label, setLabel] = useState("");
   const [command, setCommand] = useState("");
+  // One add at a time, whatever starts it: the engine checks the tools for seconds, and an Enter pressed again meanwhile
+  // would save the same command a second time under a new id (gemini, gemini-2).
+  const adding = useRef(false);
   const load = (force = false) =>
     void rpc("acp.registry", { force })
       .then((r) => (setList(r.agents), setError(r.error)))
       .catch((e) => (setList([]), setError(e instanceof Error ? e.message : String(e))));
   useEffect(() => load(), []);
   const add = async (params: { registryId: string } | { label: string; command: string }) => {
+    if (adding.current) return;
+    adding.current = true;
     setBusy("registryId" in params ? params.registryId : "own");
     try {
       const a = await rpc("acp.add", params);
@@ -1990,6 +1995,7 @@ function Registry({ onDone }: { onDone: () => void }) {
       onDone();
     } catch (e) {
       fail(e);
+      adding.current = false;
       setBusy(null);
     }
   };
@@ -2009,7 +2015,7 @@ function Registry({ onDone }: { onDone: () => void }) {
           </label>
           <label className="lc-st-form-w">
             <span>Command</span>
-            <input className="lc-input lc-mono" value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => e.key === "Enter" && command.trim() && void add({ label, command })} placeholder="gemini --acp" spellCheck={false} />
+            <input className="lc-input lc-mono" value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.repeat && command.trim() && void add({ label, command })} placeholder="gemini --acp" spellCheck={false} />
           </label>
         </div>
         <div className="lc-st-form-f">
@@ -2809,9 +2815,10 @@ function ScriptsEditor({ project }: { project: Project }) {
   const [list, setList] = useState<ProjectScript[]>(project.scripts ?? []);
   const [npm, setNpm] = useState<string[]>([]);
   useEffect(() => setList(project.scripts ?? []), [JSON.stringify(project.scripts ?? [])]);
+  // Only package.json is read: the branches would start four or more git processes for every project on the page.
   useEffect(() => {
-    void rpc("git.branches", { projectId: project.id })
-      .then((r) => setNpm(r.npmScripts))
+    void rpc("project.npmScripts", { projectId: project.id })
+      .then(setNpm)
       .catch(() => {});
   }, [project.id]);
   const commit = (next: ProjectScript[]) => {

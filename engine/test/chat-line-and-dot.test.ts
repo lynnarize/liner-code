@@ -45,7 +45,7 @@ test("The Plan card is a bordered card: the card fill, a 0.5px edge at the card 
   assert.match(blocks(crew, '.lc-ccard-r[data-s="working"] .lc-ccard-t').join(""), /color: var\(--l-ink\)/);
 });
 
-test("Your message is a bubble on the right in a grey of its own (T3's #ebebed in the light look) with a 0.5px edge and its corner small where it points at you, at most 84% wide", () => {
+test("Your message is a bubble on the right in a grey of its own (#ebebed in the light look) with a 0.5px edge and its corner small where it points at you, at most 84% wide", () => {
   const css = sheet("app.css");
   assert.equal(one(css, ".lc-you p", "max-width"), "84%");
   assert.equal(one(css, ".lc-you p", "background"), "var(--lc-bubble)");

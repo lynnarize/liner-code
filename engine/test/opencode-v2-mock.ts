@@ -1,5 +1,5 @@
 /*
-  A small in-process OpenCode 2 server (`opencode serve`'s /api/* and its /api/event stream) for the opencode-t3-* tests:
+  A small in-process OpenCode 2 server (`opencode serve`'s /api/* and its /api/event stream) for the OpenCode server driver tests that use it:
   commands, the inbox and history are its state, and each test says what a prompt, a command or an interrupt does.
 */
 import assert from "node:assert/strict";

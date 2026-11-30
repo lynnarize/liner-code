@@ -26,7 +26,7 @@ export const commandsAsk = (projectId: string, agent: string, threadId: string |
 });
 
 /**
-  The icon a command's row carries in the "/" list, as Antigravity's list has one on each row: Liner Code's own by what
+  The icon a command's row carries in the "/" list, one on each row: Liner Code's own by what
   they do, the tools' common ones by their names, and the slash for any other (a command a tool or you added).
   Names of icons in icons.tsx `I`.
 */

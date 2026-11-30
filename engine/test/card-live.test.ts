@@ -115,7 +115,8 @@ test("The Wall reads its asks and its gate through the cards' rules, and the car
   assert.doesNotMatch(wall, /ask\.risk !== "high"/, "the Wall keeps a gate of its own beside the shared one");
   const live = readFileSync(new URL("../../ui/src/app/card-live.ts", import.meta.url), "utf8");
   assert.match(live, /const id = t\.status === "waiting" && !appAsk \? t\.id : undefined;\n  const items = useItemsWhere\(id, isAskItem\);/, "a card holds a timeline it has no ask from");
-  assert.match(live, /const id = on \? threadId : undefined;\n  const items = useItemsWhere\(id, isPlanItem\);/, "a card holds a timeline it shows no steps from");
+  // A working card's steps come on its thread (Thread.steps): it holds no timeline for them.
+  assert.doesNotMatch(live, /useItemsWhere\(id, isPlanItem\)/, "a working card holds its timeline for a count of steps");
   assert.match(live, /\(e: unknown\) => \(toast\.error\(e instanceof Error \? e\.message : String\(e\)\), false\),/, "a refused answer is thrown into the card");
   // The comment says what the dedupe covers: the cards' own presses, not the Wall's.
   assert.doesNotMatch(live, /Wall's copy of the card/);

@@ -1,6 +1,6 @@
 /*
   A scan's questions, docked at its composer as the ask docked there is drawn (Ask.tsx): the needs-you mark and who
-  asks on top with "2 of 3", the question as its headline, the answers lettered A, B, C, the first the scan's own guess,
+  asks on top with "2 of 3", the question as its headline, the answers (their letters unshown, A, B, C still pick them), the first the scan's own guess,
   marked "My guess" with its reason at the row's end, and Skip (or Esc) at its foot, with Skip the rest while two or more are left. A, B or C (or a
   click) takes an answer and goes on; the composer under the card takes your own words, and Enter in it alone takes the
   guess (ScanSession does those two). Nothing goes on by itself: the scan waits until every question is answered or skipped.

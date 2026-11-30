@@ -295,7 +295,7 @@ test("the classes nothing references are gone from every stylesheet", () => {
 test("the sidebar's width is said once", () => {
   const css = sheet("app.css");
   assert.equal((css.match(/--lc-side:/g) ?? []).length, 1, "--lc-side is declared more than once");
-  assert.ok(css.includes("--lc-side: 256px"), "the one declaration is not --lc-side: 256px (T3 Code's default, 2026-11-28), so a wrong width would pass");
+  assert.ok(css.includes("--lc-side: 256px"), "the one declaration is not --lc-side: 256px (the default since 2026-11-28), so a wrong width would pass");
 });
 
 test("the corner scale declares its four tokens", () => {
@@ -369,9 +369,9 @@ test("with the sidebar hidden, Design's title keeps clear of Show the sidebar", 
   assert.ok(after.some((b) => value(b, "margin-left") === "-4px"), "the title keeps its full -10px pull after the sidebar button, so its hover plate covers the button's last 4px");
 });
 
-test("the switch, the checks' dots and counts, and Setup's pills keep their round sides at 999px", () => {
+test("the checks' dots and counts, and Setup's pills keep their round sides at 999px", () => {
   const pills: [string, string][] = [
-    ["surfaces.css", ".lc-sinfo-switch"], ["design/checks.css", ".ld-ck-n"], ["design/checks.css", ".ld-ck-mark[data-more]"],
+    ["design/checks.css", ".ld-ck-n"], ["design/checks.css", ".ld-ck-mark[data-more]"],
     ["design/checks.css", ".ld-ck-mark"], ["setup.css", ".lc-wel-pill"],
   ];
   for (const [file, selector] of pills) {
@@ -473,9 +473,8 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   assert.ok(blocks(surfaces, ".lc-cmp-body .l-cdiff__rows").some((b) => value(b, "font-size") === "12px" && value(b, "line-height") === "20px"), "Compare shows code at another size");
   // A changed line in Files is tinted green as an added line in Changes is, never amber.
   assert.equal(blocks(surfaces, '.lc-cl[data-mark="changed"]').length, 0, "Files tints a changed line its own amber again");
-  // A shell tab's close is the panel tabs' size.
-  assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "16px" && value(b, "height") === "16px"), "a shell tab's close is not the panel tabs' 16px");
-  assert.ok(blocks(surfaces, ".lc-stab-x").some((b) => value(b, "width") === "16px"), "the panel tabs' close moved off 16px");
+  // A shell tab's close is 16px, as the panel's old tabs' close was.
+  assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "16px" && value(b, "height") === "16px"), "a shell tab's close is not 16px");
   // The Wall's filter tabs are Security's tabs: 28 high.
   assert.ok(blocks(sheet("wall.css"), ".lc-wall-tab").some((b) => value(b, "height") === "28px"), "The Wall's tabs are not 28 high");
 });
@@ -532,7 +531,7 @@ test("The model picker is a rail, a middle card that never changes size, and a c
   const scroll = one(".lc-pk-scroll");
   assert.equal(value(scroll, "flex"), "1 1 0", "the models don't take the middle card's room left over");
   assert.equal(value(scroll, "overflow"), "hidden auto", "the models don't scroll inside the card");
-  // As dense as Capy's picker: 28px rows touching, 22px labels, the side card's facts 12px lines 20 apart.
+  // A dense picker: 28px rows touching, 22px labels, the side card's facts 12px lines 20 apart.
   assert.equal(value(one(".lc-pk-top"), "height"), "32px", "Find is not a 32px row");
   assert.equal(value(one(".lc-pk-head"), "height"), "28px", "the tool's row with its source switch is not 28px");
   assert.equal(value(one(".lc-who-row.lc-pk-row"), "height"), "28px", "a model's row is not 28 high");

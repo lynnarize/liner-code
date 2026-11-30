@@ -2,8 +2,7 @@
   The Files surface: the session's folder as a tree, with what the turns changed marked, and
   the file you pick beside it. Lines the latest turn touched carry a mark in the gutter:
   added, or changed. Show changes opens the diff at that file. Images show as images, Markdown
-  rendered (or as its source), and an HTML page as source with a way to open it in the Browser
-  (T3 Code: files/FilePreviewPanel.tsx).
+  rendered (or as its source), and an HTML page as source with a way to open it in the Browser.
 
   A link to a file elsewhere in the app (an answer's Markdown, the Terminal) opens it here, at its
   line: dispatch `lc:open-file` with { path, line, threadId }. The session it
@@ -68,7 +67,7 @@ function inFolder(path: string, cwd: string) {
   return p.replace(/^\.\//, "");
 }
 
-/** Rendered or source, for Markdown and SVG: your last pick, remembered (T3 Code keeps it the same way). */
+/** Rendered or source, for Markdown and SVG: your last pick, remembered. */
 function useRendered() {
   const [rendered, set] = useState(() => {
     try {
@@ -338,7 +337,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
               </PaneFile>
               <div className="lc-files-code">
                 {kind === "image" && !asSource ? (
-                  // An image, on a checkerboard so a transparent one still reads (T3 Code: files/PreviewImage.tsx).
+                  // An image, on a checkerboard so a transparent one still reads.
                   !image ? (
                     <span className="l-shimmer lc-files-wait">Opening {baseOf(sel)}</span>
                   ) : image.error ? (
@@ -354,7 +353,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                 ) : file.binary ? (
                   <p className="lc-quiet lc-files-none">{!file.size ? file.text : file.size > SHOWS_UP_TO ? `Too large to show here, at ${sizeOf(file.size)}. Open it in your editor.` : `A binary file, ${sizeOf(file.size)}.`}</p>
                 ) : kind === "markdown" && !asSource ? (
-                  // Rendered with the app's own Markdown (T3 Code: files/FileMarkdownPreview.tsx).
+                  // Rendered with the app's own Markdown.
                   <div className="lc-files-md">
                     <StreamedMarkdown className="lc-md" text={file.text} streaming={false} animate={false} />
                   </div>

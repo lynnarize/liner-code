@@ -159,7 +159,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   useEffect(() => unwarm, []);
 
   // ⌘Enter starts the session without opening it: a toast offers it, and Home clears for the next
-  // ask (T3 Code: web components/chat/backgroundThread.ts). The composer sends either way; the key
+  // ask. The composer sends either way; the key
   // is read here, as it goes by, before the composer takes it.
   const background = useRef(false);
   /*
@@ -333,7 +333,7 @@ function ProjectName({ project, projects, onPick, onSample, onScratch }: { proje
           close={close}
           onPick={(p) => (onPick(p.id), close())}
           more={[
-            ...(project.name !== NO_PROJECT && project.name !== "Scratch" ? [{ title: NO_PROJECT, icon: <I.notes size={16} />, onPick: () => (close(), onScratch()) }] : []),
+            ...(project.name !== NO_PROJECT ? [{ title: NO_PROJECT, icon: <I.notes size={16} />, onPick: () => (close(), onScratch()) }] : []),
             ...(showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample()) }] : []),
           ]}
         />

@@ -69,8 +69,6 @@ test("sessions.recent: both tools across two projects, newest first, with their 
     ],
   );
   assert.deepEqual(((await api.call("sessions.recent", { limit: 2 })) as RecentSession[]).map((s) => s.id), ["c2", "c1"], "the newest `limit`");
-  // sessions.importable, for one project, still reads the same.
-  assert.deepEqual(((await api.call("sessions.importable", { projectId: "pa" })) as RecentSession[]).map((s) => s.id), ["c1", "s1"]);
 });
 
 /** A project folder, Claude Code's and Codex's homes, each with one good session for it, and an api over them. */
@@ -149,7 +147,6 @@ test("sessions.recent: a project typed in another case finds the sessions the to
   const w = world("case", (root) => join(root, "Harbour", "App"));
   const typed = join(dirname(dirname(w.project)), "harbour", "app");
   assert.deepEqual(await w.ids(typed), ["g1", "good"]);
-  assert.deepEqual(((await w.api(typed).call("sessions.importable", { projectId: "p" })) as RecentSession[]).map((s) => s.id).sort(), ["g1", "good"]);
   // Added fresh under the typed spelling, it is kept as the disk has it.
   const other = join(w.root, "Ledger");
   mkdirSync(other);

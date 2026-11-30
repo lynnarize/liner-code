@@ -1,5 +1,5 @@
 /*
-  Settings as a pop-up over the app (Settings.tsx), in T3 Code's shape: the window dims, and a large rounded sheet
+  Settings as a pop-up over the app (Settings.tsx): the window dims, and a large rounded sheet
   sits over it, 96px in from the sides and 36px from the top and bottom on a 1440 by 900 window, less on a smaller
   one. The sheet is solid paper whatever is behind the window, as every overlay is. Down its left, on a tint of the
   ground: Find a setting, then the places in five groups, the first unlabelled and the last (Archive, About and
@@ -598,7 +598,7 @@ b > .lc-st-code {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  animation: l-unblur 220ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 220ms var(--l-ease-out) backwards;
 }
 .lc-ck-tier li > .lc-stepmark {
   margin-top: 2px;

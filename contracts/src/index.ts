@@ -423,6 +423,12 @@ export type Thread = {
     The engine sets it as the session waits and clears it as it stops waiting; unset in sessions saved before it.
   */
   asking?: { text: string };
+  /**
+    How far its plan has got, as the chat's Plan card shows it (plan-steps.ts planStepsOf): steps done, the one running
+    (0-based, or null), how many. A working session's card in the sidebar reads it here, never from the timeline. The engine
+    counts it as a plan or a turn's mark is put; unset with no plan, and dropped when the engine starts.
+  */
+  steps?: { done: number; current: number | null; total: number };
   /** Messages you wrote while it worked, sent in order when the turn ends. */
   queue?: QueuedMessage[];
   /** The Reviewer's last word on this session's changes. */
@@ -456,7 +462,7 @@ export type Thread = {
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
   startedBy?: { appId: string; name: string; kind: McpAppKind; /** It waits for your Allow before its first message goes (an app at Asks first). */ asks?: boolean };
   /**
-    How the agent works in it, fixed for the session's life (DeepSeek Harness's agent presets):
+    How the agent works in it, fixed for the session's life:
     unset is Standard; "creator" is Workshop, which adds to Liner Code itself (its connections,
     panels and apps) through conversation; "agent:<id>" is a custom mode, one of your named agents'
     instructions laid over whichever model the session runs.
@@ -711,43 +717,11 @@ export type AddonManifest = ConnectionManifest | DshConnectionManifest | PanelMa
 export type SessionMode = "standard" | "creator" | `agent:${string}`;
 /**
   The modes Liner Code comes with, as Settings › Modes and the new-session picker show them, with
-  their guide: an intro, Mode details, and How to use with example tasks (DeepSeek Harness's
-  preset guide, ui-agent-preset/guide-locales.ts, its words for Liner Code).
+  their guide: an intro, Mode details, and How to use with example tasks.
 */
 export type ModeGuide = { id: "standard" | "creator"; name: string; blurb: string; intro: string; details: { h: string; p: string }[]; examples: { h: string; ask: string; expect: string }[] };
-/** What Create your add-on writes in a new Workshop task's box, not sent (DeepSeek Harness's own ask, ui-entry-customization). */
+/** What Create your add-on writes in a new Workshop task's box, not sent. */
 export const CREATE_ADDON_ASK = "Create a Liner Code add-on with a left sidebar entry.";
-/** Words in an add-on, a page or a list of them that are about the feature, not one to make ("the add-ons page"). */
-const ABOUT_ADDONS = /^('s\b|(page|list|menu|settings|api|code|system|manifest|bridge|loader|store|engine|feature|folder|dir|directory|tests?|ui|button|section|sidebar|guide|docs?|install|installer|card|frame|offer|flow|permissions?|versions?)\b)/;
-/** Another program's add-ons, which a project of yours may be: named before ("my Firefox add-on") or after it, in the same sentence ("the add-on for Firefox", "make the add-on work in Chrome"). */
-const OTHERS = "firefox|chrome|browser|edge|safari|wordpress|blender|anki|excel|word|outlook|office|google|gmail|sheets|workspace|vs ?code|figma|thunderbird|kodi|warcraft|wow|minecraft|godot|unity|unreal|home assistant|obsidian|raycast|alfred";
-const OTHERS_ADDONS = new RegExp(`\\b(${OTHERS})$`);
-const FOR_OTHERS = new RegExp(`^[^.?!\\n]*?\\b(for|in|into|to|on|inside) (the |my |our |a )?(${OTHERS})\\b`);
-/**
-  Whether an ask is for an add-on to Liner Code itself (Home no longer switches to Workshop on it:
-  Workshop starts only from Create your add-on or the mode picker): an add-on (or addon) of any kind, unless it's about the add-ons feature ("the
-  add-ons page"); or something to make in Liner Code: a panel, an app, a page, a tab, a sidebar
-  entry, a connection, a plugin, an extension, a widget, an integration. Work on a project's own
-  plugins or panels doesn't count: that names no add-on and no Liner. In Liner Code's own source
-  (`ownSource`), "add a tab to Liner" is work on the code, so only an add-on by name counts there.
-*/
-export function asksForAddon(text: string, { ownSource = false } = {}) {
-  const t = text.toLowerCase().replace(/\s+/g, " ");
-  const liner = /\bliner\b/.test(t);
-  for (const m of t.matchAll(/\badd-?ons?\b ?/g)) {
-    const after = t.slice(m.index + m[0].length);
-    const before = t.slice(0, m.index).trimEnd();
-    if (ABOUT_ADDONS.test(after) || OTHERS_ADDONS.test(before) || (!liner && FOR_OTHERS.test(after))) continue;
-    // "the add-ons" on its own is the feature; "the add-on I asked for" is one being made.
-    if (/\b(the|liner code's|liner's)$/.test(before) && m[0].trim().endsWith("s")) continue;
-    return true;
-  }
-  if (!liner || ownSource) return false;
-  // One to make: "a panel", "my own app", or the thing right after the verb ("bikin plugin").
-  const verb = "create|make|build|add|write|generate|design|set up|give me|i want|i'd like|i would like|i need|buat|buatkan|bikin|bikinkan|tambah|tambahkan";
-  const thing = "panel|app|page|tab|sidebar (?:entry|item|app|link)|connection|plugin|plug-in|extension|widget|integration";
-  return new RegExp(`\\b(${verb})\\b`).test(t) && new RegExp(`\\b((a|an|my|new|own|another|one|sebuah|satu)( [\\w-]+){0,2}?|${verb}) (${thing})s?\\b`).test(t);
-}
 export const BUILTIN_MODES: ModeGuide[] = [
   {
     id: "standard",
@@ -755,7 +729,7 @@ export const BUILTIN_MODES: ModeGuide[] = [
     blurb: "Work with code, files and information. Right for most tasks, with search, editing, terminal commands and Liner Code's own tools as needed.",
     intro: "Choose Standard mode for a new task. Describe what you want done, point to the files that matter, and say how to check the result.",
     details: [
-      { h: "How it works", p: "The agent calls its tools directly to read and edit files, search, and run terminal commands, with Liner Code's own beside them: the Browser, the Design surface, pages in the chat, memory and earlier sessions. Solo, Plan or Auto in the composer still decides who works on it." },
+      { h: "How it works", p: "The agent calls its tools directly to read and edit files, search, and run terminal commands, with Liner Code's own beside them: the Browser, the Design surface, pages in the chat, memory and earlier sessions. Which model works on it, alone or with a sidekick, is still your pick in the composer." },
       { h: "When to choose it", p: "Start here for everyday coding, file work and research. It can still offer to make an app at the end of a turn, on a card you answer." },
     ],
     examples: [
@@ -1018,8 +992,8 @@ export type Item =
       addon?: AddonAsk;
     })
   /**
-    An agent's offer, at the end of its turn, to make something as an app in Liner Code (DeepSeek
-    Harness's creation card): what it would be, where it would go, what it would touch. Create makes
+    An agent's offer, at the end of its turn, to make something as an app in Liner Code:
+    what it would be, where it would go, what it would touch. Create makes
     it in a background session (`child`) and adds it as `addon`; Undo removes it and Restore brings
     it back. A newer offer in the session replaces one not yet started.
   */
@@ -1175,7 +1149,7 @@ export type Settings = {
   capUsd?: number;
   /** Keeps the Mac from sleeping while an agent works (on unless turned off). */
   keepAwake?: boolean;
-  /** Carry on: three cards under Home's box, its row in the sidebar's More menu and the look for past sessions behind them (on unless turned off). */
+  /** Carry on: three cards under Home's box, its row in the sidebar's Folders menu and the look for past sessions behind them (on unless turned off). */
   carryOn?: boolean;
   /** The menu bar item: what works and what needs you (on unless turned off). */
   menuBar?: boolean;
@@ -1228,7 +1202,7 @@ export type Settings = {
   endpoints?: Endpoint[];
   /** Per tool model ("<provider>:<model>", toolPicturesKey), whether it takes pictures, as you set it. Unset: it does. API endpoints keep theirs on Endpoint.pictures. */
   toolPictures?: Record<string, boolean>;
-  /** Liner Design's picture models (Settings › Models › Pictures), OpenAI-Images-compatible endpoints; their keys are in the keychain (pictureKey). */
+  /** Liner Design's picture models (Settings › Agent tools › AI pictures), OpenAI-Images-compatible endpoints; their keys are in the keychain (pictureKey). */
   pictures?: PictureEndpoint[];
   /** A voucher was redeemed: its model (VOUCHER) is in the picker. */
   voucher?: boolean;
@@ -1420,7 +1394,7 @@ export type KeyBinding = { key: string; command: string; when?: string };
 export type ProjectScript = { id: string; name: string; command: string; onWorktree?: boolean; key?: string };
 export type SidebarGroup = { id: string; name: string };
 
-/** Carry on shows (Home's cards, the More menu's row, the look for past sessions) unless it was turned off in Settings. */
+/** Carry on shows (Home's cards, the Folders menu's row, the look for past sessions) unless it was turned off in Settings. */
 export const carryOnOn = (s: Pick<Settings, "carryOn">): boolean => s.carryOn !== false;
 
 /* Routines: work that runs on its own. Models read and report; code in the engine decides. */
@@ -1431,7 +1405,7 @@ export const carryOnOn = (s: Pick<Settings, "carryOn">): boolean => s.carryOn !=
 */
 export const ROUTINES_ON: boolean = false;
 
-/** The name of the folder for sessions with no project of their own (project.scratch), as T3 Code names its own. It was "Scratch" before. */
+/** The name of the folder for sessions with no project of their own (project.scratch). It was "Scratch" before. */
 export const NO_PROJECT = "No project";
 export type Trigger =
   | { kind: "schedule"; every: "hour" | "day" | "weekday" | "week"; at?: string; day?: number }
@@ -1701,7 +1675,7 @@ export type LaunchServer = {
 export type LaunchAsk = { key: string; command: string; cwd: string; env: Record<string, string>; port: number; risk: Risk; risky?: string[] };
 
 /**
-  Check my tools (Settings › Models, engine/src/doctor.ts): is each tool there, does it work, and does it still do what Liner
+  Check my tools (Settings › Agent tools, engine/src/doctor.ts): is each tool there, does it work, and does it still do what Liner
   Code tells it. Tier 1 is free and instant (found, version, sign-in, model list, Liner Code's tools). Tier 2 is free and takes
   a few seconds: the real tool is pointed at a test model inside the engine and asked to write a file and run a command at Read
   only and at Ask first. Tier 3 costs one short message per tool (two for an API endpoint), on your plan or key.
@@ -1727,6 +1701,8 @@ export type Rpc = {
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
   "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[] }, Project];
+  /** A project's package.json script names, read without git (Settings › Projects suggests `npm run` from them). */
+  "project.npmScripts": [{ projectId: string }, string[]];
   /** The project's branches and worktrees, for starting a session from one. */
   "git.branches": [{ projectId: string }, { current?: string; base?: string; branches: { name: string; lastCommitAt?: number; sha?: string }[]; worktrees: { path: string; branch?: string; threadId?: string; sha?: string }[]; npmScripts: string[] }];
   /** Removes worktrees whose sessions are archived or gone. */
@@ -1737,7 +1713,7 @@ export type Rpc = {
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with
-    a higher number came after it (T3 Code: client-runtime state/threads.ts, snapshotSequence).
+    a higher number came after it.
   */
   "thread.load": [{ id: string }, { items: Item[]; seq: number }];
   /** Agents outside Liner Code: whether they may in, and the commands that add its MCP server to Claude Code and Codex. */
@@ -1882,7 +1858,7 @@ export type Rpc = {
   /** Keeps an image of your own (base64), made a JPEG. */
   "background.save": [{ data: string; name: string }, null];
   "background.remove": [Record<string, never>, null];
-  /** The dots behind Home: whether a picture of their own is kept, and the AI pictures models from Settings › Models (no url, no key). */
+  /** The dots behind Home: whether a picture of their own is kept, and the AI pictures models from Settings › Agent tools (no url, no key). */
   "wallpaper.info": [Record<string, never>, { picture: boolean; models: { id: string; name: string }[] }];
   /** The dots' picture as a JPEG (base64), or null when there isn't one. */
   "wallpaper.image": [Record<string, never>, { data: string; type: string } | null];
@@ -1896,17 +1872,15 @@ export type Rpc = {
   /** A pull request title and description, from the branch's changes and the session. */
   "pr.draft": [{ threadId: string }, { title: string; body: string; by: string }];
   /** A question about a session's case on the Desk, answered by a quick model from the session and the case (`context`); the session itself carries on undisturbed. */
-  "desk.ask": [{ threadId: string; question: string; context: string }, { answer: string; by: string }];
   /** Stops the commit message, PR draft or Desk answer being written for a session (its card closed): that call fails with WRITER_CANCELLED, which is no error to show. */
-  "writer.cancel": [{ threadId: string; kind: "message" | "draft" | "desk" }, null];
+  "writer.cancel": [{ threadId: string; kind: "message" | "draft" }, null];
   /** The Session surface: where a session runs, and what fills its context. */
   "thread.info": [{ id: string }, SessionInfo];
   /** A pair's use, by model, and how its briefs went: the crew chip's list. */
   "thread.shares": [{ id: string }, PairShare];
   /** The session as Markdown (or JSON), saved in Downloads or at a custom path; where it went. */
-  "thread.export": [{ id: string; path?: string; format?: "md" | "json" }, { path: string }];
+  "thread.export": [{ id: string; format?: "md" | "json" }, { path: string }];
   /** Past Claude Code, Codex, OpenCode and Hermes sessions in the project's folder, newest first. */
-  "sessions.importable": [{ projectId: string }, ImportableSession[]];
   /** The newest of them across your code projects (`limit`, 6 by default), each with its project: Claude Code's folders and Codex's sessions read once for them all. */
   "sessions.recent": [{ limit?: number }, RecentSession[]];
   /** Brings one in as a session here: its timeline, and its own id, so the next turn carries it on. */
@@ -2110,7 +2084,7 @@ export type Rpc = {
   /** The picture models Settings has. */
   "pictures.models": [Record<string, never>, PictureModel[]];
   /** Asks the picture model for `count` pictures (1 when left out) into the design's assets/: their paths from the design's folder. */
-  "pictures.make": [{ threadId: string; cwd: string; file: string; prompt: string; size: { w: number; h: number }; count?: number; model?: string; /** false: the lean's colours are left out of the ask. */ lean?: boolean }, { paths: string[]; cost?: number; ms: number }];
+  "pictures.make": [{ threadId: string; /** The asker's own name for this call, which the engine's pictures.progress events carry back (else the engine makes one). */ call?: string; cwd: string; file: string; prompt: string; size: { w: number; h: number }; count?: number; model?: string; /** false: the lean's colours are left out of the ask. */ lean?: boolean }, { paths: string[]; cost?: number; ms: number }];
   /** A picture file of the person's own into the design's assets/: its path from the design's folder, as pictures.make's. */
   "pictures.add": [PictureAdd, { path: string }];
   "device.list": [Record<string, never>, { devices: Device[]; ready: boolean; detail?: string }];
@@ -2139,7 +2113,6 @@ export type Rpc = {
   /** Runs a tool's own updater (all the tools with one waiting, without `id`), once no session is working on it. */
   "updates.tool": [{ id?: BuiltinProvider }, Updates];
   /** Cancels a queued tool update (all queued tools without `id`) before it starts running. */
-  "updates.cancelTool": [{ id?: BuiltinProvider }, Updates];
   /** Puts an update's notice away until a newer version comes out. */
   "updates.dismiss": [{ key: "app" | BuiltinProvider }, Updates];
   /** Runs one tier of Check my tools on one tool, or on every tool without `tool`; answers with the rows it changed. */
@@ -2179,8 +2152,9 @@ export type Rpc = {
   "security.bringin.github": [{ projectId: string }, BringInResult];
   "security.bringin.sarif": [{ projectId: string; path?: string; text?: string }, BringInResult];
   "security.model.read": [{ projectId: string }, ThreatModel];
-  "security.model.text": [{ projectId: string }, { file: string; exists: boolean; text: string }];
-  "security.model.write": [{ projectId: string; text: string }, ThreatModel];
+  "security.model.text": [{ projectId: string }, { file: string; exists: boolean; text: string; /** A hash of the text, "" when there is none: the write's `base`. */ rev: string }];
+  /** With `base` (the text's `rev`), refused (an error starting FRAME_CHANGED) when the file changed since it was read; nothing written. */
+  "security.model.write": [{ projectId: string; text: string; base?: string }, ThreatModel];
   "security.scan.options": [{ projectId: string }, ScanChoices];
   "security.scan.start": [ScanOptions, { scan: ScanRecord; thread?: Thread }];
   "security.scan.stop": [{ id: string }, ScanRecord];
@@ -2208,7 +2182,6 @@ export type Rpc = {
   "swarm.swapModel": [{ threadId: string; name: string; model: string; reason?: string }, SwarmSnapshot];
   "swarm.wake": [{ threadId: string; name: string; note?: string }, SwarmSnapshot];
   "swarm.hibernate": [{ threadId: string; name?: string }, SwarmSnapshot];
-  "swarm.stopWorker": [{ threadId: string; name: string }, SwarmSnapshot];
   "swarm.killWorker": [{ threadId: string; name: string }, SwarmSnapshot];
   "swarm.land": [{ threadId: string; name: string }, { snapshot: SwarmSnapshot; summary: string }];
   "swarm.stopAll": [{ threadId: string }, SwarmSnapshot];
@@ -2241,6 +2214,22 @@ export function newerVersion(a?: string, b?: string) {
   if (!x || !y) return false;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
+}
+
+/** How an engine refused its home exits (engine/src/store.ts holdHome): the shell says why instead of starting it again (desktop/src/engine.ts). */
+export const HOME_HELD = 3;
+
+/** The Team ID in `codesign -dv --verbose=2`'s words; nothing for an ad-hoc or unsigned app. Shared, so the engine's check of a download and the shell's at the swap read it alike. */
+export function teamIn(out: string) {
+  const id = /^TeamIdentifier=(.+)$/m.exec(out)?.[1]?.trim();
+  return id && id !== "not set" ? id : undefined;
+}
+
+/** "github:o/n", "o/n", "https://github.com/o/n.git", { url } → "o/n": where releases come from, read alike by the engine's updater and the shell's Help menu. */
+export function repoName(v: unknown): string | undefined {
+  const s = typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { url?: unknown }).url === "string" ? (v as { url: string }).url : "";
+  const m = /^(?:github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(s.trim()) ?? /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(s.trim());
+  return m?.[1];
 }
 export * from "./cast.ts";
 export * from "./lineup.ts";

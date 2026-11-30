@@ -9,9 +9,28 @@ const engine = process.env.LINER_ENGINE ?? "http://127.0.0.1:7317";
 const token = process.env.LINER_TOKEN ?? "liner-dev";
 const proxy = { target: engine, changeOrigin: true, headers: { "x-liner-token": token } };
 
+/**
+  Whether a call to /rpc or /events may have the token added: one from the app's own page (or no page at all). The proxy
+  adds the token to whatever it passes on, so without this any web page open while npm run dev runs could post to
+  localhost:5179/rpc and drive the engine.
+  The port is the one the call came in on, not 5179: the isolated runs in .claude/launch.json start Vite with --port.
+*/
+export const devCaller = (origin: string | undefined, port: number | undefined) => !origin || (!!port && [`http://localhost:${port}`, `http://127.0.0.1:${port}`, `http://[::1]:${port}`].includes(origin));
+/** Refuses a call to /rpc or /events from another origin before the proxy takes it. /panel-frame and /dsh are asked for by opaque-origin frames, and keep their own keys. */
+const ownCallers = (): Plugin => ({
+  name: "own-callers",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (!/^\/(rpc|events)(?:[?/]|$)/.test(req.url ?? "") || devCaller(req.headers.origin, req.socket?.localPort)) return next();
+      res.statusCode = 403;
+      res.end("Forbidden");
+    });
+  },
+});
+
 /*
-  The modules a ported DeepSeek Harness plugin's frame shares, as DSH's page shares them (React and
-  React DOM, platform.ts there): the app's own React, bundled once into a script the frame runs
+  The modules a ported DeepSeek Harness plugin's frame expects its host page to share (React and
+  React DOM): the app's own React, bundled once into a script the frame runs
   before the plugin's client.js (contracts/src/dsh.ts). Imported as text: virtual:dsh-platform.
 */
 const dshPlatform = (): Plugin => ({
@@ -34,7 +53,7 @@ const dshPlatform = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), dshPlatform()],
+  plugins: [react(), dshPlatform(), ownCallers()],
   base: "./",
   resolve: {
     alias: {

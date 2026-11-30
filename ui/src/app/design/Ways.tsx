@@ -65,13 +65,15 @@ export function waysOf(frames: DesignFrame[]): Way[] {
 // What a take by another tool cost and took: its session's usage, once its first turn is done.
 /** A cost said plainly: "under 1¢" for one above nothing that would round to $0.00. */
 const costText = (n: number) => (n > 0 && n < 0.005 ? "under 1¢" : money(n));
-function costOf(thread: Thread | undefined, items: ReturnType<typeof getState>["items"]) {
+const costOf = (thread: Thread | undefined) => {
+  const cost = thread && thread.status !== "running" ? thread.usage?.costUsd : undefined;
+  return cost && cost > 0 ? cost : undefined;
+};
+/** Its turns' time, added up (the take is usually one turn): a number, so a label hears a change of it and not every streamed frame. */
+function secondsOf(thread: Thread | undefined, items: ReturnType<typeof getState>["items"][string] | undefined) {
   if (!thread || thread.status === "running") return undefined;
-  // Its turns' time, added up (the take is usually one turn).
-  const turns = (items[thread.id] ?? []).filter((x) => x.kind === "turn");
-  const seconds = turns.length ? turns.reduce((a, x) => a + (x.kind === "turn" ? (x.seconds ?? 0) : 0), 0) || undefined : undefined;
-  const cost = thread.usage?.costUsd;
-  return { cost: cost && cost > 0 ? cost : undefined, seconds };
+  const turns = (items ?? []).filter((x) => x.kind === "turn");
+  return turns.length ? turns.reduce((a, x) => a + (x.kind === "turn" ? (x.seconds ?? 0) : 0), 0) || undefined : undefined;
 }
 
 // ---------- On the lean: the frame's colours, each one of the lean's, a shade of one, or a grey
@@ -171,13 +173,22 @@ async function threeHere(frame: string, node?: string) {
   await rpc("thread.send", { id: t.id, text, mode: "queue", design: { file: s.file.id, ...(sel ? { sel } : {}) }, shown }).catch((e: Error) => toast.error(e.message));
 }
 
-/** One take each by other tools: a session each, in this folder, on the same design file. */
+/** The design a run of takes by other tools draws in: kept from its start, as another design can be opened while a take is drawn. */
+type Target = { cwd: string; file: string };
+const isOpen = (at: Target) => getDesign().cwd === at.cwd && getDesign().file?.id === at.file;
+/** Takes a take away in its own design: through the store while that design is open (the canvas follows), else in its file. */
+async function takeAway(at: Target, frame: string) {
+  if (isOpen(at)) return void (await design.removeFrames([frame]));
+  await rpc("canvas.frame.remove", { cwd: at.cwd, file: at.file, frame }).catch(() => undefined);
+}
+const notAsked = (tools: { name: string }[]) => void (tools.length && toast(`${tools.map((t) => t.name).join(", ")} ${tools.length === 1 ? "wasn't" : "weren't"} asked for a take`, { description: "Another design was opened, so the takes stopped. Open the design again to ask once more." }));
+
 /**
   Why a take by another tool failed, or undefined when it drew: its turn ended in an error (it
   couldn't sign in, a key was missing, its process died), or it ended without the take's frame
   having changed at all (an untouched copy is not a take).
 */
-async function failure(session: string, frame: string, startRev: string | undefined): Promise<string | undefined> {
+async function failure(session: string, at: Target, frame: string, startRev: string | undefined): Promise<string | undefined> {
   await loadItems(session, true).catch(() => undefined);
   const st = getState();
   const t = st.threads.find((x) => x.id === session);
@@ -188,9 +199,7 @@ async function failure(session: string, frame: string, startRev: string | undefi
   const words = (m?: string) => (m ? m.replace(/\s+/g, " ").trim().slice(0, 160) : undefined);
   if (t?.status === "error" || t?.status === "limited" || (last && last.kind === "turn" && (last.status === "error" || last.status === "stopped")))
     return words(said && said.kind === "error" ? said.message : undefined) ?? words(t?.limit?.message) ?? "its turn ended in an error.";
-  const s = getDesign();
-  if (!s.cwd || !s.file) return undefined;
-  const now = await rpc("canvas.frame.read", { cwd: s.cwd, file: s.file.id, frame }).catch(() => undefined);
+  const now = await rpc("canvas.frame.read", { cwd: at.cwd, file: at.file, frame }).catch(() => undefined);
   if (!now) return "its frame is no longer there.";
   if (startRev !== undefined && now.rev === startRev) return "its turn ended without changing the frame.";
   return undefined;
@@ -214,17 +223,22 @@ async function settled(threadId: string, ms = 30 * 60_000) {
   (by.thread) for its cost and time; a tool that fails to start leaves no take, and says why.
   Never run against the real tools yet.
 */
+/** A take's session that was never asked anything goes, so it isn't left in the sidebar empty under the take's name. */
+const unasked = (session: string) => void rpc("thread.remove", { id: session }).catch(() => {});
+
 async function onePerTool(frame: string, tools: { ref: string; name: string }[]) {
   const s = getDesign();
   const f = s.file?.frames.find((x) => x.id === frame);
   const t = threadNow();
-  if (!f || !t || !s.file || s.mock) return;
-  const file = s.file.id;
+  if (!f || !t || !s.cwd || !s.file || s.mock) return;
+  const at: Target = { cwd: s.cwd, file: s.file.id };
+  const file = at.file;
   const way = `${f.id}~${Date.now().toString(36)}`;
   const access = t.access === "read" ? "read" : "ask";
   const made: string[] = [];
-  for (const tool of tools) {
-    if (shownOld() || getDesign().file?.id !== file) return;
+  for (const [i, tool] of tools.entries()) {
+    if (!isOpen(at)) return void notAsked(tools.slice(i));
+    if (shownOld()) return;
     let session: string;
     try {
       session = (await rpc("thread.create", { projectId: t.projectId, agent: tool.ref, access, worktree: false, title: `${f.name}, a take by ${tool.name}` })).id;
@@ -232,31 +246,35 @@ async function onePerTool(frame: string, tools: { ref: string; name: string }[])
       toast.error(`${tool.name} couldn't start`, { description: (e as Error).message });
       continue;
     }
+    // makeTakes adds to the design open now: never another one opened while the session was made.
+    if (!isOpen(at)) return void (unasked(session), notAsked(tools.slice(i)));
     const [id] = await makeTakes(f, [{ agent: tool.ref, name: tool.name, thread: session }], way);
     if (!id) {
+      unasked(session);
       toast.error(`${tool.name}'s take couldn't be made`, { description: "Its frame wasn't added, so nothing was asked." });
       continue;
     }
     sessions[id] = session;
     keepSessions();
     made.push(id);
-    design.select(made.map((x) => ({ frame: x })));
+    if (isOpen(at)) design.select(made.map((x) => ({ frame: x })));
     // The take's page as it starts (a copy of the original): a turn that leaves it so drew nothing.
-    const startRev = (await rpc("canvas.frame.read", { cwd: s.cwd!, file, frame: id }).catch(() => undefined))?.rev;
+    const startRev = (await rpc("canvas.frame.read", { cwd: at.cwd, file, frame: id }).catch(() => undefined))?.rev;
     try {
-      const sel = selectionOf({ ...getDesign(), sel: [{ frame: f.id }, { frame: id }], node: undefined });
+      const sel = isOpen(at) ? selectionOf({ ...getDesign(), sel: [{ frame: f.id }, { frame: id }], node: undefined }) : { file, frames: [f.id, id], nodes: [] };
       const text = `Draw another way of “${f.name}” (frames/${f.id}.html) into frames/${id}.html, which starts as a copy of it. Change only that one file. ${RULES}`;
       await rpc("thread.send", { id: session, text, mode: "queue", design: { file, ...(sel ? { sel } : {}) }, shown: { text: `Draw another way of ${f.name}`, chips: [{ kind: "frame", label: f.name }] } });
     } catch (e) {
-      await design.removeFrames([id]);
+      await takeAway(at, id);
       made.pop();
+      unasked(session);
       toast.error(`${tool.name} couldn't start`, { description: `${(e as Error).message} Its take is taken away.` });
       continue;
     }
     await settled(session);
-    const failed = await failure(session, id, startRev);
+    const failed = await failure(session, at, id, startRev);
     if (failed) {
-      await design.removeFrames([id]);
+      await takeAway(at, id);
       made.pop();
       toast.error(`${tool.name}'s take is gone: ${failed}`);
     }
@@ -352,18 +370,18 @@ export function WayLabel({ frame }: { frame: DesignFrame }) {
   const by = byOf(frame);
   const own = sessionOf(frame);
   const thread = useEngine((s) => (own ? s.threads.find((t) => t.id === own) : undefined));
-  const items = useEngine((s) => (own ? s.items : undefined));
+  const seconds = useEngine((s) => (own ? secondsOf(s.threads.find((t) => t.id === own), s.items[own]) : undefined));
   useHoldItems([own]);
   const providers = useEngine((s) => s.providers);
-  if (!by?.way) return null;
   // The session's own turns, for the time: loaded here, since its session isn't open in this window.
   const done = thread && thread.status !== "running";
   useEffect(() => {
     if (own && done) void loadItems(own).catch(() => undefined);
   }, [own, done]);
-  const known = thread && items ? costOf(thread, items) : undefined;
-  const cost = by.cost ?? known?.cost;
-  const secs = by.ms !== undefined ? by.ms / 1000 : known?.seconds;
+  // After every hook: a frame becomes a take (or stops being one) without a remount, so the hooks must be the same each time.
+  if (!by?.way) return null;
+  const cost = by.cost ?? costOf(thread);
+  const secs = by.ms !== undefined ? by.ms / 1000 : seconds;
   const ref = by.agent.startsWith("@") ? by.agent.slice(1) : undefined;
   return (
     <>
@@ -533,7 +551,6 @@ export function WaysRow() {
   const file = useDesign((s) => s.file);
   const sel = useDesign((s) => s.sel);
   const threads = useEngine((s) => s.threads);
-  const items = useEngine((s) => s.items);
   const ways = useMemo(() => waysOf(file?.frames ?? []), [file]);
   const w = ways.find((x) => [...x.takes, ...(x.orig ? [x.orig] : [])].some((f) => sel.some((y) => y.frame === f.id)));
   useHoldItems(w ? w.takes.map(sessionOf) : []);
@@ -541,7 +558,7 @@ export function WaysRow() {
   // Keep is ink only as the tray's one button (tray-ink.ts).
   const ink = useTrayInk(picked ? "keep" : undefined);
   if (!w) return null;
-  const costs = w.takes.map((f) => costOf(threads.find((t) => t.id === sessionOf(f)), items)?.cost);
+  const costs = w.takes.map((f) => costOf(threads.find((t) => t.id === sessionOf(f))));
   const total = costs.every((c) => c !== undefined) ? costs.reduce((a, b) => a! + b!, 0) : undefined;
   const names = new Set(w.takes.map((f) => byOf(f)?.name));
   return (

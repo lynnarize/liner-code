@@ -340,7 +340,7 @@ export function sandboxProfile(o: { home: string; linerHome: string; own: string
   const builds = `(regex #"/(${anyCase("cmakelists")}|[^/]*${anyCase("requirements")}[^/]*|[^/]*${anyCase("constraints")}[^/]*)\\.${anyCase("txt")}$")`;
   const kept2 = `(require-all (require-any ${sub(named)}) (vnode-type REGULAR-FILE) (regex #"\\.(${[...INERT, ...TEXT].map(anyCase).join("|")})$") ${plain} (require-not ${steers}) (require-not ${builds}))`;
   const secret = [
-    ...[".ssh", ".aws", ".gnupg", ".kube", ".docker", ".config", ".azure", ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".gitconfig", ".claude", ".claude.json", ".codex", ".cursor", ".gemini", ".hermes", ".local/share", ".zsh_history", ".bash_history", ".zshrc", ".bashrc", ".profile", ".zprofile", ".env"].map(h),
+    ...[".ssh", ".aws", ".gnupg", ".kube", ".docker", ".config", ".azure", ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".gitconfig", ".claude", ".claude.json", ".codex", ".cursor", ".gemini", ".hermes", ".local/share", ".zsh_history", ".bash_history", ".zshrc", ".bashrc", ".profile", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bash_profile", ".bash_login", ".env", ".pgpass", ".vault-token", ".terraform.d", ".cargo/credentials", ".cargo/credentials.toml"].map(h),
     ...["Keychains", "Cookies", "Mail", "Messages", "Safari", "Application Support/Google", "Application Support/Firefox", "Application Support/Arc", "Application Support/BraveSoftware", "Application Support/Claude", "Application Support/Liner Code", "Application Support/Code/User"].map((p) => h(`Library/${p}`)),
     o.linerHome,
   ].flatMap(both);

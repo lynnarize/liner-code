@@ -9,7 +9,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { signedAsOurs, teamIn, waiting } from "../src/signed.ts";
+import { teamIn } from "../../contracts/src/index.ts";
+import { signedAsOurs, waiting } from "../src/signed.ts";
 
 /** A Liner Code.app small enough for a test: /usr/bin/true under the app's name, signed ad hoc. */
 function miniApp(dir: string, version: string) {

@@ -29,7 +29,7 @@ test("The session details card floats from the top row's first toggle, one choic
   assert.match(read("pinned.ts"), /localStorage\.setItem\(KEY, v \? "1" : "0"\)/, "the toggle's state isn't kept across launches");
 });
 
-test("While the details card shows, the chat stays centred in the sheet and moves aside only as far as the card needs, as T3 Code's does", () => {
+test("While the details card shows, the chat stays centred in the sheet and moves aside only as far as the card needs", () => {
   const css = read("app.css");
   const shift = "clamp(0px, calc(var(--lc-measure) + 60px + 2 * var(--lc-pin-gutter) - 100cqi), var(--lc-pin-gutter))";
   const at = css.indexOf("@container lc-thread (min-width: 640px)");
@@ -57,8 +57,8 @@ test("While the details card shows, the chat stays centred in the sheet and move
   assert.match(rule(css, ".lc-pin"), /z-index: 4;/, "the column isn't under the message box's 5");
 });
 
-test("The details card is flat as T3 Code's is: its own fill and a 0.5px edge, no drop shadow, and scrolling never cuts its corner", () => {
-  // The owner, 2026-11-27: "side session remove shadow. make it same background as t3 code". The card is parted from the
+test("The details card is flat: its own fill and a 0.5px edge, no drop shadow, and scrolling never cuts its corner", () => {
+  // The owner, 2026-11-27: "side session remove shadow". The card is parted from the
   // chat by the card fill (white on the light sheet, a step off the dark one) and its 0.5px edge alone. What the old
   // shadow test protected still holds: the scroller is the card itself, whose ring is drawn outside it, and the column
   // round it doesn't clip.
@@ -74,7 +74,7 @@ test("The details card is flat as T3 Code's is: its own fill and a 0.5px edge, n
 });
 
 test("The details card is as lean as a menu: 30px rows at 13 regular on a 6px corner, a card with a 12px corner 4 in, and no money anywhere in it", () => {
-  // The owner, 2026-11-27: "make it more lean to capy". It was 34px rows at 13.5/500 on a 16px corner, 6 in.
+  // The owner, 2026-11-27: make it leaner. It was 34px rows at 13.5/500 on a 16px corner, 6 in.
   const css = read("app.css");
   const box = rule(css, ".lc-dcard");
   assert.match(box, /border-radius: var\(--lc-r-card\);/);

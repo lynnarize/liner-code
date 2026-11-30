@@ -1,7 +1,7 @@
 /*
-  Claude Code's Auto turned off by its settings (T3 #43162): a session asked for Auto that Claude Code starts in another mode
+  Claude Code's Auto turned off by its settings: a session asked for Auto that Claude Code starts in another mode
   says once that Claude's settings did it, and the permission picker reads disableAutoMode from the settings files to show
-  Auto as off with the reason. Run with `node --test engine/test/claude-t3-auto.test.ts`.
+  Auto as off with the reason. Run with `node --test engine/test/claude-auto-off.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { createApi } from "../src/api.ts";
 import { autoOffBy, claude } from "../src/providers/claude.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
-import { opts, recorder, result, standIn, tick, until } from "./claude-t3-stand.ts";
+import { opts, recorder, result, standIn, tick, until } from "./claude-sdk-stand-in.ts";
 
 /** A project folder and a Claude home of their own, with these settings files written. */
 function place(files: { project?: unknown; local?: unknown; user?: unknown; remote?: unknown } = {}) {

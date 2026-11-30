@@ -743,3 +743,23 @@ test("scan, round 6: questions past the three aren't asked, and the model is tol
   const inside = look.slice(look.indexOf("<finding>\n"), look.lastIndexOf("</finding>"));
   assert.doesNotMatch(inside.slice("<finding>".length), /<\/?\s*(finding|second-look)/);
 });
+
+test("scan: the second look writes the project's security record once with every verdict, not once per finding", async () => {
+  const { sec, store, answers } = rig();
+  const { scan, thread: t } = await startScan(sec, { projectId: "p", depth: "project", reader: own, secondLook: "codex:gpt-5.5", stopsAfter: 30 });
+  for (let i = 1; i <= 5; i++) await call(sec, "security_report_finding", { title: `Problem number ${i} in the alerts`, severity: "low", lead: "a", wrong: "b" }, { threadId: t!.id, sidekick: false });
+  const ids = sec.findings("p").filter((f) => f.scan === scan.id).map((f) => f.id);
+  assert.equal(ids.length, 5);
+  answers.look = `Read them all.\n<second-look>${JSON.stringify({ words: "Read them all.", findings: ids.map((id, i) => ({ id, verdict: i % 2 ? "unconfirmed" : "confirmed", why: "Read it." })) })}</second-look>`;
+  // Each write of the record, by how many of the five carry a verdict when it is written.
+  const looked: number[] = [];
+  const s = sec as unknown as { save: (p: string) => void };
+  const save = s.save.bind(sec);
+  s.save = (p: string) => (looked.push(sec.findings("p").filter((f) => ids.includes(f.id) && f.look.state !== "none").length), save(p));
+  store.patchThread(t!.id, { status: "running" });
+  store.patchThread(t!.id, { status: "done" });
+  await until(() => sec.scan(scan.id).state !== "running" && !sec.scan(scan.id).looking, 5000);
+  assert.deepEqual(sec.findings("p").filter((f) => ids.includes(f.id)).map((f) => f.look.state).sort(), ["confirmed", "confirmed", "confirmed", "unconfirmed", "unconfirmed"]);
+  assert.deepEqual(looked.filter((n) => n > 0 && n < 5), [], `a write held only some of the verdicts: ${looked.join(", ")}`);
+  assert.equal(looked.filter((n, i) => n === 5 && (looked[i - 1] ?? 0) < 5).length, 1, "the verdicts went in one write");
+});

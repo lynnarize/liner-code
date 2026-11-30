@@ -26,7 +26,7 @@
   font-size: 12px;
   line-height: 20px;
   color: var(--l-ink-2);
-  animation: l-blur-in 240ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 240ms var(--l-ease-out) backwards;
 }
 .lc-pcheck-tasks > li {
   overflow: hidden;
@@ -66,7 +66,7 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--l-ink-2);
-  animation: l-blur-in 220ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 220ms var(--l-ease-out) backwards;
 }
 .lc-sent-g {
   display: grid;

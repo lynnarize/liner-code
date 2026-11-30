@@ -4,7 +4,7 @@
   is never touched, and are kept under refs/liner/ so git's cleanup doesn't drop them.
   Ignored files (node_modules, build output) are left out, as git leaves them out.
 */
-import { copyFileSync, existsSync, rmSync, statSync, utimesSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { FileChange, FileDiff } from "../../contracts/src/index.ts";
@@ -16,28 +16,26 @@ const git = (cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: strin
 
 /**
   Paths handed to git as names, never as patterns: a file called `*.txt` or `:x` is that file and
-  no other (T3 Code's `:(literal)` pathspecs, GitVcsDriver.ts diffCheckpoints).
+  no other.
 */
 export const literal = (paths: string[]) => paths.map((p) => `:(literal)${p}`);
 
 /**
   How a patch is asked for when a model reads it, `git apply` takes it or an export keeps it: the
   same whatever your git config says (colors, an external diff tool, textconv filters, other
-  prefixes). T3 Code's GitVcsDriverCore.ts PATCH_RENDER_PREFIX_ARGS and REVIEW_DIFF_ARGS.
+  prefixes).
 */
 export const PATCH = ["--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
 
 /**
   The throwaway index never splits, so writing it can't expire the shared index your own still
-  reads, and never asks a file monitor, which knows only your own index (T3 Code's GitVcsDriver.ts
-  captureCheckpoint).
+  reads, and never asks a file monitor, which knows only your own index.
 */
 const SCRATCH = ["-c", "core.fsmonitor=false", "-c", "core.splitIndex=false", "-c", "splitIndex.sharedIndexExpire=never"];
 
 /**
   A failure that's gone a moment later: another git holding a lock, or a file that went between git
-  listing it and reading it (a build writing as the snapshot runs). T3 Code's vcs/VcsProcess.ts
-  isTransientGitExit.
+  listing it and reading it (a build writing as the snapshot runs).
 */
 const transient = (stderr: string) => /unable to create [^\n]*\.lock['"]?: file exists/i.test(stderr) || /(?:unable to stat|lstat\(|error: open\()[^\n]+: no such file or directory/i.test(stderr);
 
@@ -63,8 +61,7 @@ export async function isRepo(cwd: string) {
 /**
   Where a project's folder sits in its repository: "" at the top, "web/" for a folder inside one
   (a project in a monorepo, or in a home folder that is a repository itself). Paths here are the
-  project's own, as the rest of Liner Code reads them; T3 Code keeps them from the repository's top
-  and runs git from there instead.
+  project's own, as the rest of Liner Code reads them.
 */
 export async function prefixOf(cwd: string) {
   const r = await git(cwd, ["rev-parse", "--show-prefix"]);
@@ -94,7 +91,7 @@ async function seed(cwd: string, index: string, env: NodeJS.ProcessEnv, head: bo
     const own = resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", "index"])).stdout.trim());
     // Git trusts a file's size and time only when it's older than the index that recorded them. A
     // copy made now would vouch for a same-size edit made in the second the real index was written,
-    // so the copy is dated a second before its source (T3 Code's GitVcsDriver.ts captureCheckpoint).
+    // so the copy is dated a second before its source.
     const time = Math.floor(statSync(own).mtimeMs / 1000) - 1;
     if (time > 0) {
       copyFileSync(own, index);
@@ -112,7 +109,7 @@ async function seed(cwd: string, index: string, env: NodeJS.ProcessEnv, head: bo
 /**
   `git add -A` into the throwaway index. A folder in the project that's a repository of its own with
   no commit yet stops it ("does not have a commit checked out"), so then it's added again without
-  those folders (T3 Code's GitVcsDriver.ts stageFiles). The session's designs (.liner/) are never
+  those folders. The session's designs (.liner/) are never
   a turn's changes. They're left out with a glob: once .liner/ is ignored too (designs.ts), git
   refuses a plain exclude that names it ("paths are ignored"), and a glob it takes either way.
 */
@@ -159,7 +156,7 @@ export async function capture(cwd: string, name: string): Promise<string | null>
 
 /**
   `git diff --numstat -z`, path by path. A rename's counts come with an empty path, then its old and
-  new paths as records of their own (T3 Code's checkpointing/Diffs.ts parseTurnDiffFilesFromNumstat).
+  new paths as records of their own.
   Without -z, git quotes a name like café.txt as "caf\303\251.txt", which matches no file.
 */
 export function numstat(out: string) {
@@ -202,7 +199,7 @@ export async function changes(cwd: string, from: string, to: string, o: { turn?:
     const status = code === "A" || code === "C" ? "added" : code === "D" ? "deleted" : code === "R" ? "renamed" : "modified";
     out.push({ path, status, added, removed, rel: true, ...(code === "R" ? { from: was } : {}) });
   }
-  // T3 Code's checkpointing/Diffs.ts isGitImport: a file neither of whose paths the turn wrote came in with HEAD.
+  // A file neither of whose paths the turn wrote came in with HEAD.
   return authored ? out.filter((f) => authored.has(f.path) || (f.from !== undefined && authored.has(f.from))) : out;
 }
 
@@ -221,7 +218,7 @@ export async function changedPaths(cwd: string, from: string, to: string): Promi
   project's own paths; null when HEAD stayed put, so every change is the turn's. Each snapshot's
   parent is the HEAD it was taken on. What differed from HEAD at either end is the turn's (or
   yours); of the commits that came or went, those made during the turn count, and of a merge only
-  its conflict fixes. T3 Code's GitVcsDriver.ts listAuthoredPaths.
+  its conflict fixes.
 */
 export async function authoredPaths(cwd: string, from: string, to: string): Promise<Set<string> | null> {
   const heads = await git(cwd, ["log", "--no-walk=unsorted", "--format=%P %ct", `${from}^{commit}`, `${to}^{commit}`]);
@@ -252,7 +249,7 @@ export async function authoredPaths(cwd: string, from: string, to: string): Prom
 }
 
 const MAX = 400_000;
-/** What one diff card holds in all: 60 files of 400,000 characters a side would be tens of MB in one reply (T3 Code's CheckpointDiffQuery.ts shares one budget too). */
+/** What one diff card holds in all: 60 files of 400,000 characters a side would be tens of MB in one reply. */
 const ALL = 4_000_000;
 /** `text` cut to `n` characters, never through the middle of an emoji. */
 const clip = (text: string, n: number) => {
@@ -308,8 +305,10 @@ export async function restore(cwd: string, from: string, files: FileChange[]) {
       const r = await git(cwd, ["checkout", from, "--", ...literal([...back])], { GIT_INDEX_FILE: index });
       if (r.code !== 0) throw new Error(`git couldn't put the files back: ${(r.stderr || r.stdout).trim().split("\n").pop() || `exit ${r.code}`}`);
     }
-    // A path that's both (a rename onto a name another file left) was just put back, so it stays.
-    for (const p of drop) if (!back.has(p)) rmSync(join(cwd, p), { force: true });
+    // A path that's both (a rename onto a name another file left) was just put back, so it stays. A folder here is a repository
+    // the turn cloned or made inside the project (git lists one as a single entry): it stays where it is with its own history,
+    // and the turn's other new files still go.
+    for (const p of drop) if (!back.has(p) && !lstatSync(join(cwd, p), { throwIfNoEntry: false })?.isDirectory()) rmSync(join(cwd, p), { force: true });
   } finally {
     rmSync(index, { force: true });
   }
@@ -363,8 +362,7 @@ export async function undo(cwd: string, name: string, turns: Undo[], force = fal
 
 /**
   Holds snapshots another thread took, under this thread's own name: a fork's copied checkpoints then
-  outlive the session they came from, whose refs go when it's deleted (T3 Code: orchestration-v2/
-  CheckpointService.ts keeps refs by checkpoint scope, not by the thread that took them).
+  outlive the session they came from, whose refs go when it's deleted.
 */
 export async function keep(cwd: string, name: string, commits: string[]) {
   const refs = [...new Set(commits)].map((c, n) => [`refs/liner/${name}/kept-${n}`, c] as const);

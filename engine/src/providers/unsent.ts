@@ -1,6 +1,5 @@
 /*
-  A message a very early Stop cut off before the tool recorded it (T3 Code: CodexAdapterV2.ts and provider-opencode
-  v2/adapter.ts, promptDropped). The timeline shows it, so the person thinks the tool has it: the driver that knows it
+  A message a very early Stop cut off before the tool recorded it. The timeline shows it, so the person thinks the tool has it: the driver that knows it
   didn't (codex-server.ts, opencode-server.ts) keeps it and puts it in front of the next message, once.
 */
 

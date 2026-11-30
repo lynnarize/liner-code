@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { Security } from "../src/security.ts";
 import { Store } from "../src/store.ts";
 import { entropy, excerptOf, isPlaceholder, masked, parseAudit, runChecks, secretsIn, shownLine } from "../src/security-checks.ts";
+import { secretsAdded } from "../src/security-targets.ts";
 
 // Made-up secrets in the shapes the checks know, put together here so this file holds none whole.
 const AWS = ["AK", "IA", "Q7RZ4MBN2XWD5KTE"].join("");
@@ -262,4 +263,35 @@ test("checks: a big repository never holds the engine's thread for long", async 
   clearInterval(beat);
   assert.ok(Date.now() - t > 150, `the run took ${Date.now() - t} ms, too short to tell`);
   assert.ok(worst < 100, `the thread was held ${worst} ms`);
+});
+
+test("checks: a pull request's secret stays open when the project's free checks run, since they never read the pull request", async () => {
+  const added = (file: string) => [`diff --git a/${file} b/${file}`, "new file mode 100644", "--- /dev/null", `+++ b/${file}`, "@@ -0,0 +1 @@", `+export const aws = "${AWS}";`].join("\n");
+  // The pull request adds a file the working copy doesn't have, and one the base branch holds clean.
+  for (const files of [{ "README.md": "# Sample\n" }, { "README.md": "# Sample\n", "src/keys.ts": "export const aws = process.env.AWS_KEY;\n" }] as Record<string, string>[]) {
+    const { sec } = rig(files);
+    sec.addMany("p", secretsAdded(added("src/keys.ts"), { kind: "pr", projectId: "p", number: 7 }), "free checks");
+    assert.equal(sec.findings("p")[0].state, "open");
+    await runChecks(sec, "p");
+    const f = sec.findings("p").find((x) => x.target)!;
+    assert.equal(f.state, "open", `with ${Object.keys(files).join(", ")} in the project`);
+  }
+});
+
+test("checks: a pull request's secret that reaches the working copy is the project's, so taking it out closes it as fixed", async () => {
+  const added = [`diff --git a/src/keys.ts b/src/keys.ts`, "new file mode 100644", "--- /dev/null", `+++ b/src/keys.ts`, "@@ -0,0 +1 @@", `+export const aws = "${AWS}";`].join("\n");
+  const { sec, path } = rig({ "README.md": "# Sample\n" });
+  sec.addMany("p", secretsAdded(added, { kind: "pr", projectId: "p", number: 7 }), "free checks");
+  // The pull request is merged: the key is in the working copy now, and the free checks find it there.
+  mkdirSync(join(path, "src"), { recursive: true });
+  writeFileSync(join(path, "src/keys.ts"), `export const aws = "${AWS}";\n`);
+  git(path, "add", "-A");
+  await runChecks(sec, "p");
+  assert.equal(sec.findings("p").length, 1, "the working copy's key is the pull request's finding, not a second one");
+  assert.equal(sec.findings("p")[0].state, "open");
+  // Then it is taken out, and the next run closes it, as it does for any secret the project's checks found.
+  writeFileSync(join(path, "src/keys.ts"), "export const aws = process.env.AWS_KEY;\n");
+  git(path, "add", "-A");
+  await runChecks(sec, "p");
+  assert.equal(sec.findings("p")[0].state, "fixed");
 });

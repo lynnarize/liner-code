@@ -11,14 +11,14 @@
   composer, which keeps the keys: Enter answers only as askKey (ask-text.ts) says. Add-on cards,
   questions, plans and the PR card's test run stay where they were.
 */
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MutableRefObject, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
 import { PR_TEST_TOOL, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
 import { accessOf, agentOf, plural } from "./model";
 import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
-import { askKey, bitsOf, rowsOf } from "./ask-text";
+import { askKey, bitsOf, keyPressTooSoon, rowsOf } from "./ask-text";
 import * as os from "./os";
 
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -370,6 +370,12 @@ export function AskDock({ dock }: { dock: DockAsk }) {
   // no reason given it says none rather than guess one.
   const why = high ? (it.why?.find((w) => w.kind === "undo") ?? it.why?.[0]) : it.why?.find((w) => w.kind !== "undo");
   const headline = headlineOf(it);
+  // An answer's own button, with the keyboard on it as the next ask swaps in under it: a key pressed as this ask came was
+  // meant for the one before it (ask-text.ts keyPressTooSoon), and a held key, which clicks on every repeat, answers once.
+  const press = (go: () => void) => ({
+    onKeyDown: (e: KeyEvent<HTMLButtonElement>) => void (e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()),
+    onClick: (e: MouseEvent<HTMLButtonElement>) => void (!keyPressTooSoon(e.detail, Date.now(), dock.shownAt) && go()),
+  });
   const one = !high && it.grants?.length === 1 ? it.grants[0] : undefined;
   // Board Light: the amber mark and the question on the head line, one grey line of who asks under it, the command in a
   // block. With no words of its own, who asks is the head line.
@@ -454,13 +460,13 @@ export function AskDock({ dock }: { dock: DockAsk }) {
           {high ? (
             // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
             // "Can't be undone" line say what it is, and it offers no "don't ask again".
-            <button type="button" className="lc-dask-run l-focus" data-solo onClick={() => dock.run()}>
+            <button type="button" className="lc-dask-run l-focus" data-solo {...press(() => dock.run())}>
               {shell ? "Run it" : /push/i.test(it.title) ? "Push" : "Allow"}
             </button>
           ) : (
             <>
               <span className="lc-dask-split">
-                <button type="button" className="lc-dask-run l-focus" onClick={() => dock.run()}>
+                <button type="button" className="lc-dask-run l-focus" {...press(() => dock.run())}>
                   {yes}
                 </button>
                 <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-dask-arrow" trigger={<I.chevU size={12} />}>
@@ -468,7 +474,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
                 </Pop>
               </span>
               {one && (
-                <button type="button" className="lc-dask-also l-focus" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} onClick={() => dock.run(one.kind)}>
+                <button type="button" className="lc-dask-also l-focus" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(() => dock.run(one.kind))}>
                   <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span>
                 </button>
               )}

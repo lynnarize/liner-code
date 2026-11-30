@@ -1,5 +1,5 @@
 /*
-  Icon buttons draw their icon at 16px across the app, as T3 Code's do (the owner's ask, 2026-11-28): a button whose only
+  Icon buttons draw their icon at 16px across the app (the owner's ask, 2026-11-28): a button whose only
   content is an icon asks for `size={16}`, in every face, Settings, the panel, the session header, the message box, the
   details card, the Wall and pop-ups. The size is asked for in the source, never shrunk by CSS, because the icon wrappers
   set the stroke from it (icons.tsx). A stylesheet can't say what a button holds, so this reads the .tsx sources.
@@ -22,7 +22,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
     fold, the details card's ›, a split button's arrow);
   - a checkbox's tick, which is a state mark;
   - the info mark set in the Add-ons page's opening sentence, an inline glyph in text;
-  - the model picker's stars, icons inside a menu's rows (14, as Capy's lean menus have them);
+  - the model picker's stars, icons inside a menu's rows (14, as the lean menus have them);
   - the details card's buttons, which draw at 14 as the card is one of the lean, menu-like surfaces (lean-menus.test.ts);
   - Routines, switched off on purpose (ROUTINES_ON) and left as they are;
   - Send, whose arrow and square are sized from its own `size` prop (16 unless a caller asks otherwise, ui.tsx).

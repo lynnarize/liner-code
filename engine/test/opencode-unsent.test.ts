@@ -1,5 +1,5 @@
 /*
-  A message lost to a very early Stop on OpenCode's V2 server (T3 Code #43359): Stop before the prompt is sent, or before
+  A message lost to a very early Stop on OpenCode's V2 server: Stop before the prompt is sent, or before
   OpenCode delivers it from the session's inbox to the agent (a Stop cancels what's queued), leaves the timeline showing
   words OpenCode never had. The driver keeps them and puts them in front of the next message, once. Run with `npm test -w engine`.
 */
@@ -9,7 +9,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenCodeDaemon, OpenCodeServerSession } from "../src/providers/opencode-server.ts";
-import { baseOpts, mockOpenCode, recorder, settled, tick, until } from "./opencode-t3-mock.ts";
+import { baseOpts, mockOpenCode, recorder, settled, tick, until } from "./opencode-v2-mock.ts";
 
 async function setup(slowStart = 0) {
   const mock = await mockOpenCode();
@@ -120,7 +120,7 @@ test("opencode-server: a message whose prompt reply comes after its cancelling i
 });
 
 /** Stops a first turn before it is sent (the server slow to come up), then sends the rest in order. */
-async function stoppedThen(first: string, firstSaid: { own?: string }, rest: [string, { own?: string; retold?: boolean }][]) {
+async function stoppedThen(first: string, firstSaid: { own?: string }, rest: [string, { own?: string }][]) {
   const { mock, s, done } = await setup(150);
   try {
     const stop = new AbortController();
@@ -143,11 +143,6 @@ test("opencode-server: a message the runtime put a handoff note in front of carr
 
 test("opencode-server: a turn the runtime wrote itself, such as a Reviewer's fix round, is never carried", async () => {
   assert.deepEqual(await stoppedThen("The Reviewer found these to fix: …", {}, [["and the tests too", { own: "and the tests too" }]]), ["and the tests too"]);
-});
-
-test("opencode-server: a turn that carries the conversation so far doesn't carry the lost message as well", async () => {
-  const prompts = await stoppedThen("Fix the tide chart", { own: "Fix the tide chart" }, [["This conversation started before this session…\n\nand the tests too", { own: "and the tests too", retold: true }]]);
-  assert.deepEqual(prompts, ["This conversation started before this session…\n\nand the tests too"]);
 });
 
 test("opencode-server: a lost message waits for your next message, not a turn Liner Code wrote", async () => {

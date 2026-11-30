@@ -12,12 +12,12 @@ import { createApi } from "./api.ts";
 import { Routines } from "./routines.ts";
 import { Runtime } from "./runtime.ts";
 import { startServer } from "./server.ts";
-import { Store } from "./store.ts";
+import { holdHome, Store } from "./store.ts";
 import { Proxies } from "./proxy.ts";
 import { DeviceLogs, listeningPorts, Terminals } from "./surfaces.ts";
 import { Launcher } from "./launch.ts";
 import { Watch } from "./watch.ts";
-import { AgentTools } from "./agent-tools.ts";
+import { AgentTools, reachedLabels } from "./agent-tools.ts";
 import { Designs } from "./designs.ts";
 import { designCtx, resetWatches, turnReady } from "./canvas.ts";
 import { Security } from "./security.ts";
@@ -27,7 +27,7 @@ import { Offers } from "./offers.ts";
 import { Sources } from "./sources.ts";
 import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
-import { ROUTINES_ON } from "../../contracts/src/index.ts";
+import { HOME_HELD, ROUTINES_ON } from "../../contracts/src/index.ts";
 import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
 import { Awake } from "./awake.ts";
@@ -64,6 +64,18 @@ if (process.env.LINER_SECRETS === "stdin") {
 }
 delete process.env.LINER_SECRETS;
 
+// One engine to a home: a second (npm run dev beside the app) would write the first's sessions away (store.ts holdHome).
+// It stops here, before it says it's ready, with a code the shell doesn't start it again for (desktop engine.ts).
+let letGoHome = () => {};
+try {
+  // An engine still quitting (the app reopened at once, an update's restart) gets fifteen seconds to let go: the shell's
+  // reaper ends a stuck one after ten.
+  letGoHome = holdHome(undefined, 15_000);
+} catch (e) {
+  console.error(`[engine] ${e instanceof Error ? e.message : String(e)}`);
+  process.exit(HOME_HELD);
+}
+process.once("exit", () => letGoHome());
 const store = new Store();
 // Anonymous usage counts (usage-ping.ts): only from the app's own engine, never a test's, a dev run's or one from source.
 const pingTo = usageTarget({ env: process.env, home: store.home, dev, bundled: BUNDLED });
@@ -165,6 +177,8 @@ const offers = new Offers({
 extras.offers = offers;
 // Add-ons someone else made, from GitHub or a folder: staged, checked, and added only on the card's yes.
 const sources = new Sources(addons, env);
+// The card for a connection names the agent tools installed here, as an agent's own add does (agent-tools.ts).
+sources.reaches = () => reachedLabels(runtime.providerInfo);
 sources.network = () => store.settings.addonNetwork ?? "ask";
 extras.sources = sources;
 tools.offers = offers;
@@ -197,7 +211,7 @@ const server = await startServer({
   },
   outside: (key, tool, args, gone, client) => (outside.now?.allows(key) ? mcp.callStdio(client, tool, args, gone) : null),
   knows: { surface: (key) => Boolean(key && tools.threadOf(key)), outside: (key) => Boolean(outside.now?.allows(key)) },
-  check: { page: (t) => tools.checkPage(t), call: (t, b) => tools.checkCall(t, b), report: (t, b) => tools.checkReport(t, b as never), settle: (t) => tools.checkSettle(t) },
+  check: { open: (t) => tools.checkOpen(t), page: (t) => tools.checkPage(t), call: (t, b) => tools.checkCall(t, b), report: (t, b) => tools.checkReport(t, b as never), settle: (t) => tools.checkSettle(t) },
   dsh: (token, rest, search, req, res) => dsh.serve(token, rest, search, req, res),
   promo: (rest, req, res) => runtime.promo.serve(rest, req, res),
   // No window left: every canvas and design watch goes, and the windows that come back watch again as they open their designs.

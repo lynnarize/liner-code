@@ -2,9 +2,7 @@
   A DeepSeek Harness plugin's browser half, in a panel's sealed frame. DSH loads a plugin's
   client.js into its own page: the bundle calls window.__ModuleLoader__.load({ id, factory }), and
   its factory, given `require`, returns a Cordis plugin ({ inject, apply }) whose apply(ctx) puts
-  React components into the app's slots with ctx.slots.inject and ctx.slots.register
-  (packages/client/modules, packages/client/web/src/platform.ts, and the plugin skill's
-  references/ui-plugin.md, in github.com/deepseek-ai/deepseek-harness, MIT).
+  React components into the app's slots with ctx.slots.inject and ctx.slots.register.
 
   Here the same bundle runs in a panel's frame, under a loader of Liner Code's shaped like DSH's:
   `require` answers the shared modules DSH's page shares (React and React DOM; the rest are said to
@@ -24,7 +22,7 @@ export const DSH_TOKEN = /^[a-f0-9]{32}$/;
 export const DSH_BASE = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/dsh\/[a-f0-9]{32}\/$/;
 
 /**
-  DeepSeek Harness's design tokens (packages/client/ui-theme/src/styles/design-platform.css), each
+  DeepSeek Harness's design tokens, each
   set from Liner Code's own (the panel's --bg, --ink…), so a plugin styled with DSH's aliases draws
   in the app's colours. Radii and type sizes are DSH's own values.
 */

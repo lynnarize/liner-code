@@ -1,6 +1,6 @@
 /*
   Settings › Source control & issues: which tools that know about your code are on this Mac, and whether they're signed
-  in. Each is asked the way T3 Code asks it (the source-control packages, server halves, MIT): its version, then its own sign-in
+  in. Each is asked its version, then its own sign-in
   status, with short timeouts and the PATH agents get. Only names come back, never a token; the two keys Liner keeps
   itself (a Bitbucket app password, a Linear API key) live in the keychain like the Models keys, and the engine holds them
   in memory under scmKey(id). Of these, only GitHub (through gh) and Linear drive lists in this build (worklists.ts).
@@ -8,8 +8,8 @@
   It also holds the small pieces the Source control settings change elsewhere: the merge method a Merge uses when none is
   picked, the commit style a drafted message follows, and the pull request template a drafted body follows.
 */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
 import type { MergeMethod, ScmTool, ScmTokenId, Settings } from "../../contracts/src/index.ts";
 import { scmKey, scmSettings } from "../../contracts/src/index.ts";
 import { run as runCmd, which as whichCmd, type RunResult } from "./exec.ts";
@@ -30,8 +30,8 @@ export function versionIn(text: string): string | undefined {
 
 /**
   gh's sign-in: `gh auth status --json hosts` (gh 2.81 and later) names each account and whether it's active; older gh
-  prints "Logged in to github.com account NAME" (or "as NAME"). The active, signed-in account wins (T3 Code's
-  gitHubAuthStatus.ts). Never a token: gh shows only a masked one, and nothing here keeps it.
+  prints "Logged in to github.com account NAME" (or "as NAME"). The active, signed-in account wins.
+  Never a token: gh shows only a masked one, and nothing here keeps it.
 */
 export function parseGhAuth(out: string): { signedIn: boolean; account?: string } {
   try {
@@ -49,7 +49,7 @@ export function parseGhAuth(out: string): { signedIn: boolean; account?: string 
   return m ? { signedIn: true, account: m[1] } : { signedIn: false };
 }
 
-/** glab's sign-in, from `glab auth status`'s words: "Logged in to gitlab.com as NAME" (T3 Code's gitLabAuthStatus.ts). */
+/** glab's sign-in, from `glab auth status`'s words: "Logged in to gitlab.com as NAME". */
 export function parseGlabAuth(out: string): { signedIn: boolean; account?: string } {
   const m = /Logged in to .+? as\s+([^\s(]+)/i.exec(out);
   return m ? { signedIn: true, account: m[1] } : { signedIn: false };
@@ -65,7 +65,7 @@ export function azHasDevops(out: string): boolean {
   }
 }
 
-/** tea's logins, from `tea login list --output json`: the default one, else the first (T3 Code's ForgejoCli.ts). */
+/** tea's logins, from `tea login list --output json`: the default one, else the first. */
 export function parseTeaLogins(out: string): { signedIn: boolean; account?: string } {
   try {
     const l = JSON.parse(out) as { user?: string; default?: string | boolean; valid?: string | boolean }[];
@@ -83,7 +83,7 @@ export function parseFjAuth(out: string): { signedIn: boolean; account?: string 
   return line ? { signedIn: true, account: line.split("@")[0] } : { signedIn: false };
 }
 
-/** Cursor Origin's sign-in, from `origin auth status --json` (T3 Code's OriginCli.ts): its email names the account. */
+/** Cursor Origin's sign-in, from `origin auth status --json`: its email names the account. */
 export function parseOriginAuth(out: string): { signedIn: boolean; account?: string } {
   try {
     const j = JSON.parse(out) as { authenticated?: boolean; tokenValid?: boolean; account?: { email?: string | null } | null };
@@ -164,7 +164,7 @@ export async function scanTools(ctx: ScmCtx): Promise<ScmTool[]> {
       return a.signedIn ? { signedIn: true, account: a.account, how: later("GitLab") } : { signedIn: false, how: HOW.glabOut };
     },
   });
-  // az starts Python, which is slow, so it gets longer (T3 Code's AzureDevOpsSourceControlProvider.ts).
+  // az starts Python, which is slow, so it gets longer.
   const az = probe(ctx, "azure", "az", {
     missing: HOW.az,
     timeout: 20_000,
@@ -260,11 +260,34 @@ export function commitStyleNote(s: Partial<Settings>): string {
 /** Where GitHub, GitLab and others look for a pull request template, in the order GitHub reads them. */
 const TEMPLATE_PLACES = [".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md", "pull_request_template.md", "PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md", "docs/PULL_REQUEST_TEMPLATE.md", ".gitlab/merge_request_templates/Default.md"];
 
-/** The repository's pull request template, or undefined: one file of those places, else the first in .github/PULL_REQUEST_TEMPLATE/. */
+/**
+  The repository's pull request template, or undefined: one file of those places, else the first in .github/PULL_REQUEST_TEMPLATE/.
+  Only a file inside the repository is read: a committed link (the file, the folder, or .github itself) to ~/.ssh/id_ed25519
+  would put a key in the draft prompt with nobody asked, as memory.ts workspaceMemoryPath refuses for MEMORY.md.
+*/
 export function prTemplate(root: string): string | undefined {
-  const read = (p: string) => {
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(root);
+  } catch {
+    return undefined;
+  }
+  // Where a path really is, when that is inside the repository; else undefined.
+  const inside = (p: string) => {
     try {
-      const t = readFileSync(p, "utf8").trim();
+      const real = realpathSync(p);
+      const rel = relative(realRoot, real);
+      return rel && !rel.startsWith("..") && !isAbsolute(rel) ? real : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const read = (p: string) => {
+    const real = inside(p);
+    try {
+      // A regular file only: a link to a pipe or a device would hold the read.
+      if (!real || !statSync(real).isFile()) return undefined;
+      const t = readFileSync(real, "utf8").trim();
       return t ? t.slice(0, 8000) : undefined;
     } catch {
       return undefined;
@@ -274,8 +297,8 @@ export function prTemplate(root: string): string | undefined {
     const t = read(join(root, p));
     if (t) return t;
   }
-  const dir = join(root, ".github", "PULL_REQUEST_TEMPLATE");
-  if (!existsSync(dir)) return undefined;
+  const dir = inside(join(root, ".github", "PULL_REQUEST_TEMPLATE"));
+  if (!dir) return undefined;
   try {
     const first = readdirSync(dir).filter((f) => /\.md$/i.test(f)).sort()[0];
     return first ? read(join(dir, first)) : undefined;

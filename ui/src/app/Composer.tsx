@@ -23,6 +23,7 @@ import type { Access, CommandInfo, SkillInfo, Effort, PairTuning, PairWays, Proj
 import { castOf, costOf, frontierClass, listedHere, openCodeHasGo, pairCostOf, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { is } from "./keymap";
+import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
 import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
@@ -148,7 +149,7 @@ export function ChoiceChip({ icon, label, clear, className }: { icon?: ReactNode
 export function SendBox({ value, onChange, onSend, placeholder, label = "Message", lines, autoFocus, stop, disabled, field, onEscape, className, enter = "send", sendOff }: { value: string; onChange: (v: string) => void; onSend: () => void; placeholder?: string; label?: string; lines?: number; autoFocus?: boolean; stop?: { onStop: () => void; title?: string }; disabled?: boolean; field?: RefObject<HTMLInputElement | HTMLTextAreaElement | null>; onEscape?: () => void; className?: string; enter?: "send" | "line"; sendOff?: boolean }) {
   const ready = Boolean(value.trim()) && !disabled && !sendOff;
   const keys = (e: KeyEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    // Enter that picks an input method's word isn't a send (T3 Code: BranchPicker.tsx).
+    // Enter that picks an input method's word isn't a send.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (enter === "line" && e.key === "Enter") {
       if (!(os.macKeys ? e.metaKey : e.ctrlKey)) return;
@@ -242,7 +243,7 @@ function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoi
   What gives way, in order, when the tray's controls don't fit on one line: the queue-or-steer
   note shortens, then keeps only its key; access keeps only its icon, who drops its effort and then
   its name; last, the row wraps. Each is tried until nothing spills, so a long name or a narrow window costs words,
-  never an overlap (T3 Code's composer measures its controls the same way). It refits when the
+  never an overlap. It refits when the
   tray resizes, a control changes, or a font arrives.
 */
 const GIVE = ["short", "note", "access", "effort", "who", "wrap"];
@@ -288,7 +289,7 @@ const MAX_LINES = 8;
 
 /*
   Drafts last: one per session and one for Home, in localStorage, so a restart finds them. A sent
-  draft goes, and only the 50 newest are kept (T3 Code: composerDraftStore.ts). Storage can be
+  draft goes, and only the 50 newest are kept. Storage can be
   full or shut (a private window): then a draft lasts as long as the composer.
 */
 const DRAFTS = "lc:drafts:v1";
@@ -357,7 +358,7 @@ function warmFor(t: Thread) {
   void rpc("thread.warm", { id: t.id }).catch(() => {});
 }
 
-/** A paste this big (in bytes, as T3 Code counts it: chat/useComposerAttachmentIntake.ts) comes as a text file. */
+/** A paste this big (in bytes) comes as a text file. */
 const PASTE_AS_FILE = 32 * 1024;
 const bytesOf = (s: string) => (s.length * 3 < PASTE_AS_FILE ? s.length : new TextEncoder().encode(s).byteLength);
 /** pasted-143205.txt, by the time of the paste; a second in the same second gets -2. */
@@ -423,7 +424,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // Claude Code through another maker's API: its Auto can't run there, so it runs as Edits on its own (engine: claude.ts modeOf).
   const noAuto = model ? providers.find((p) => p.id === splitModel(model).provider)?.supports.auto === false : false;
   // Claude Code's settings turning its auto mode off here (engine: claude.ts autoOffBy): Auto can't be picked, and says why. Asked
-  // again each time the picker opens, as the settings can change under it (T3 Code: runtimeModeLimits.ts).
+  // again each time the picker opens, as the settings can change under it.
   const [autoOff, setAutoOff] = useState<string | null>(null);
   const autoAsked = useRef(0);
   const askAutoOff = () => {
@@ -474,7 +475,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     caretToEnd.current = true;
     setText(saved);
   }, [draftKey]);
-  // Quitting doesn't wait for that moment (T3 Code: composerDraftStore.ts).
+  // Quitting doesn't wait for that moment.
   useEffect(() => {
     window.addEventListener("beforeunload", flushDraft);
     return () => window.removeEventListener("beforeunload", flushDraft);
@@ -672,7 +673,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         mention.kind === "/"
           ? [...extra, ...tools.commands.filter((c) => `${c.name} ${c.description}`.toLowerCase().includes(q)).sort((a, b) => rank(a.name) - rank(b.name)).map((c): Choice => ({ key: c.name, insert: `/${c.name}`, label: `/${c.name}`, hint: c.hint, note: c.description, kind: "/" }))]
           : tools.skills.filter((x) => `${x.name} ${x.description}`.toLowerCase().includes(q)).sort((a, b) => rank(a.name) - rank(b.name)).map((x): Choice => ({ key: x.name, insert: `$${x.name}`, label: `$${x.name}`, note: x.description, kind: "$", path: x.path }));
-      // Every command, the list scrolling past its height as Antigravity's does; skills stay at the first twelve.
+      // Every command, the list scrolling past its height; skills stay at the first twelve.
       setFound(list.slice(0, mention.kind === "/" ? 80 : 12));
       setHl(0);
     }
@@ -758,7 +759,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       t = steerBody[1].trim();
     }
     if ((!t && !sent.length) || sending.current) return;
-    // An edited queued message goes back in its place (T3 Code: chat/useQueuedRunEdit.ts). If the
+    // An edited queued message goes back in its place. If the
     // turn ended and took it meanwhile, or files came along (a queued message holds only text), it
     // goes as a new message instead.
     const edit = editing;
@@ -849,7 +850,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   /*
     Send now: out of the queue and into the running turn, read at its next step; with no turn
     running it starts one. A tool that can't take it mid-turn queues it again, at the end; it goes
-    back where it was (T3 Code: chat/QueuedRunsControl.tsx).
+    back where it was.
   */
   const steered = useRef<{ text: string; at: number; until: number } | null>(null);
   // The messages whose Send-now is on its way: a held shortcut or a second press must not send one twice.
@@ -895,8 +896,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     if (!thread) return;
     const onKey = (e: KeyboardEvent) => {
       if (!live.current.keys) return;
+      // A key something else took (⌘K runs its row on any Enter) is not the session's (defaultPrevented first).
+      if (e.defaultPrevented) return;
       // A held key repeats, and each repeat would send the next queued message: only the first press sends.
       if (e.key !== "Enter" || !e.shiftKey || !(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing || e.repeat) return;
+      // Nor is one pressed in a dialog. This walks the page, so it comes after the key test and not on every letter typed.
+      if (anyModal(document.querySelectorAll(MODAL))) return;
       // The side chat's box hears the key too: only one box steers, the one with the focus, else the session's own (composer-rules.ts).
       const at = document.activeElement;
       const focus = at && root.current?.contains(at) ? "mine" : at?.closest(".lc-composer") ? "other" : "none";
@@ -928,7 +933,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   useEffect(() => onText?.(text), [text]);
 
   // Text a new task starts with: an empty box takes it, else it follows what's there as a paragraph of
-  // its own (DeepSeek Harness's whenDraftExists "append"), once. It isn't sent: the caret waits at its end.
+  // its own, once. It isn't sent: the caret waits at its end.
   const caretToEnd = useRef(false);
   useEffect(() => {
     if (!seed) return;
@@ -1390,7 +1395,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               });
             }}
             onKeyDown={(e) => {
-              // Enter, Tab, Escape and the arrows belong to the input method while it composes (T3 Code: ComposerPromptEditorTiptap.tsx).
+              // Enter, Tab, Escape and the arrows belong to the input method while it composes.
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (mention && found.length) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1499,7 +1504,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               )}
               {found.map((f, i) =>
                 f.kind === "/" ? (
-                  // A command as Antigravity's list has it: its icon, its name without the slash, what it does in grey; Liner Code's own read as the tools' do, no tag. A row that does something else when picked keeps its tag (a design skill's Load for this design).
+                  // A command's row: its icon, its name without the slash, what it does in grey; Liner Code's own read as the tools' do, no tag. A row that does something else when picked keeps its tag (a design skill's Load for this design).
                   <button key={f.key} type="button" role="option" aria-selected={i === hl} className="lc-mention-row l-focus" data-kind="/" title={f.hint ? `${f.label} ${f.hint}` : f.label} onMouseEnter={() => setHl(i)} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
                     <CommandIcon name={f.label.slice(1)} />
                     <span className="lc-mention-n">{f.label.slice(1)}</span>

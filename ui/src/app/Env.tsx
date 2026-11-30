@@ -52,12 +52,12 @@ const THEN: { id: Then; title: string; note: string }[] = [
 const THEN_WORD: Record<Then, string> = { push: "Push", pr: "Open a pull request", commit: "Nothing" };
 
 /**
-  The session's menu, opened from its title (Claude Code's title menu, TasteCode's chat menu): the
+  The session's menu, opened from its title: the
   session's own actions first (its details in the Session surface, rename, pin, open beside), then where it works: the machine and folder, your editor, project scripts, the branch,
   and committing what changed.
 */
 export function EnvMenu({ thread, project, files, lines, onChanges, onRename, actions }: { thread: Thread; project: Project; files: number; lines: { added: number; removed: number }; onChanges: () => void; onRename: () => void; actions?: (close: () => void) => ReactNode }) {
-  // The session's title is the button, with a small chevron, as in Claude Code. A double-click still renames it.
+  // The session's title is the button, with a small chevron. A double-click still renames it.
   return (
     <Pop
       label={`${thread.title}: the session's menu, its details, to rename it, pin it, or change where it works`}
@@ -469,7 +469,7 @@ const ROW_MARK: Record<RowState, ReactNode> = {
 };
 
 /**
-  The card's agents (the owner's ask after Antigravity's overview card, in line and dot): only while the session has agents
+  The card's agents (the owner's ask, in line and dot): only while the session has agents
   at all (agent-rows.ts hasAgents, as the Session surface's row asks); a rule, a grey label with the mode and how many, which
   opens the Agents surface; then the tree as the Agents surface and the agents popup build it (Crew.tsx crewRows, teamTree),
   in compact 28px rows on a guide line, folding, eight at most. It reads what the app already holds: no ask of its own.

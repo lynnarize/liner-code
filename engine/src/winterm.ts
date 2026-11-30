@@ -3,7 +3,7 @@
   module): PowerShell on pipes, running a small loop that prints a prompt, reads a line and runs
   it, with the line editing a terminal would do (echo, Backspace, Ctrl+U, Ctrl+C) done here. Each
   line's output streams back as it comes. A full-screen program (vim, an agent's own UI) needs a
-  real console (ConPTY, as T3 Code gets from node-pty) and doesn't draw here.
+  real console (ConPTY) and doesn't draw here.
 */
 import { createRequire } from "node:module";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";

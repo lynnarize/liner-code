@@ -31,6 +31,7 @@ import { aloneQuestion, answersHere, asksOf, lastTurnOf, waitingOn } from "./car
 import * as os from "./os";
 import { wordRead, wordWrite } from "./kept";
 import { settingsOver } from "./menu-keys";
+import { keyPressTooSoon } from "./ask-text";
 import type { MarkState } from "./session-state";
 import "./wall.css";
 
@@ -414,7 +415,7 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
       }
       // A letter starts a message to the picked tile: its field takes the key as it comes, and the pick
       // is held to that session from here. So does an input method's first key, Process or 229 (the
-      // test T3 Code knows an input method's keys by: ComposerPromptEditorTiptap.tsx), and an accent's
+      // test an input method's keys are known by), and an accent's
       // (Dead): with the field focused now, what it composes lands there.
       if (((e.key.length === 1 && e.key !== " ") || e.key === "Process" || e.keyCode === 229 || e.key === "Dead") && pick) {
         const f = fields.current.get(pick);
@@ -532,6 +533,10 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
   const first = question?.questions[0];
   // Only a question asked alone is answered here; several open the session, as a high-risk step or a plan does.
   const q = aloneQuestion(question);
+  // When what it asks came into view: a key press on a button too soon after was meant for the ask before it (ask-text.ts keyPressTooSoon).
+  const came = useRef({ id: "", at: 0 });
+  const asking = ask?.id ?? question?.id;
+  if (asking && came.current.id !== asking) came.current = { id: asking, at: Date.now() };
   const answer = (allow: boolean) => act(() => rpc("approval.answer", { threadId: t.id, itemId: ask!.id, allow }));
   const choose = (label: string) => act(() => rpc("question.answer", { threadId: t.id, itemId: question!.id, answers: { [q!.question]: label } }));
 
@@ -625,10 +630,10 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                 <div className="lc-wt-acts">
                   {askHere ? (
                     <>
-                      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+                      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(false)}>
                         Not this
                       </button>
-                      <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy} onClick={() => answer(true)}>
+                      <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(true)}>
                         {shell ? "Run it" : "Allow"}
                       </button>
                     </>
@@ -650,7 +655,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                 {q && q.options.length > 0 ? (
                   <div className="lc-wt-choices">
                     {q.options.slice(0, 4).map((o) => (
-                      <button key={o.label} type="button" className="lc-wt-chip l-focus" title={o.description} disabled={busy} onClick={() => choose(o.label)}>
+                      <button key={o.label} type="button" className="lc-wt-chip l-focus" title={o.description} disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && choose(o.label)}>
                         {o.label}
                       </button>
                     ))}

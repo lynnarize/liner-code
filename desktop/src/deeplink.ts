@@ -61,12 +61,20 @@ export function extractLaunchTarget(argv: readonly string[], cwd?: string, isDir
   }
   // Skip the app's own arguments and flags, then look for an explicit directory path passed on launch.
   for (const arg of argv.slice(skip)) {
-    if (!arg || arg.startsWith("-") || arg === "." || arg.endsWith(".asar") || /\.(?:js|cjs|mjs|ts|exe|app)$/i.test(arg)) continue;
+    // A liner-code link that parseDeepLink refused (a ".." in it, say) is never a folder you typed: resolved as a path, it
+    // named any folder on the disk, added without the question a link's folder gets.
+    if (!arg || arg.startsWith("-") || arg === "." || arg.endsWith(".asar") || /\.(?:js|cjs|mjs|ts|exe|app)$/i.test(arg) || /^liner-code:/i.test(arg)) continue;
     const candidate = cwd ? resolve(cwd, arg) : resolve(arg);
     if (isDir(candidate)) return { kind: "project", path: candidate };
   }
   return null;
 }
+
+/**
+  Whether this copy claims liner-code links from the system. A copy run from the repo (npm run app:dev) would hand them to
+  bare Electron, and a test copy under LINER_HOME would take them from the installed app, until that launched again.
+*/
+export const claimsScheme = (o: { packaged: boolean; home?: string }) => o.packaged && !o.home;
 
 function defaultIsDir(p: string): boolean {
   try {

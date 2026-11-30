@@ -7,7 +7,7 @@
   one ··· with Rename, Duplicate and Delete (the canvas's label, ⌘D and Delete). A press
   picks; ⌘[ and ⌘] move what's picked up or down in its stack, here or on the canvas.
 */
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "@liner/components/toast/toast";
 import type { DesignFile, DesignFrame, TreeNode } from "@contracts";
 import { I, StateMark } from "../icons";
@@ -103,6 +103,41 @@ const kindIcon = (n: TreeNode) => (n.kind === "stack" ? <D.stack size={14} /> : 
 /** A layer as `open` and `picked` know it: by its frame too, as a copied frame has the very same layer ids as its original. */
 const layerKey = (frame: string, id: string) => `${frame}:${id}`;
 
+/*
+  The tree by keys, as the ARIA tree pattern has it: Tab reaches one row (the picked one, else the first frame), the arrows
+  move among the rows the list shows (a picked layer's row is a stop of its own too), Right opens a row (or goes into it) and Left folds it (or goes to its parent), and
+  Enter or Space picks it as a press does. The twisties stay out of the Tab order, as the arrows do what they do.
+*/
+function treeKeys(e: KeyboardEvent<HTMLDivElement>) {
+  const row = e.target as HTMLElement;
+  if (row.getAttribute("role") !== "treeitem") return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+  const i = rows.indexOf(row);
+  const level = Number(row.getAttribute("aria-level"));
+  const open = row.getAttribute("aria-expanded");
+  const go = (to: HTMLElement | undefined) => to?.focus();
+  const twisty = () => row.querySelector<HTMLButtonElement>(":scope > button.ld-ly-tw")?.click();
+  if (e.key === "ArrowDown") go(rows[i + 1]);
+  else if (e.key === "ArrowUp") go(rows[i - 1]);
+  else if (e.key === "ArrowRight") open === "false" ? twisty() : open === "true" && go(rows[i + 1]);
+  else if (e.key === "ArrowLeft") open === "true" ? twisty() : go(rows.slice(0, i).reverse().find((r) => Number(r.getAttribute("aria-level")) < level));
+  else if (e.key === "Enter" || e.key === " ") row.click();
+  else return;
+  e.preventDefault();
+}
+
+/*
+  A press on a row picks it and leaves the focus off it, as before the rows could take the focus: a row focused by a press
+  would keep Space and Enter for itself, so Space held would no longer pan and Enter would no longer edit the text just
+  picked. Only Tab and the arrows walk the rows. The rename field and the buttons in a row keep their own focus.
+*/
+function pressOnly(e: MouseEvent<HTMLDivElement>) {
+  const t = e.target as Element;
+  if (t.closest("input, button") || !t.closest('[role="treeitem"]')) return;
+  e.preventDefault();
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+
 function Nodes({ frame, node, depth, open, onToggle, picked }: { frame: string; node: TreeNode; depth: number; open: Set<string>; onToggle: (id: string) => void; picked: Set<string> }) {
   return (
     <>
@@ -112,9 +147,9 @@ function Nodes({ frame, node, depth, open, onToggle, picked }: { frame: string; 
         const on = open.has(k);
         return (
           <div key={c.id} role="none">
-            <div className="ld-ly" role="treeitem" aria-level={depth + 1} aria-selected={picked.has(k)} aria-expanded={has ? on : undefined} data-on={picked.has(k) || undefined} style={{ paddingLeft: 8 + depth * 14 }} onClick={(e) => design.select(e.shiftKey ? [...getDesign().sel, { frame, node: c.id }] : [{ frame, node: c.id }])}>
+            <div className="ld-ly l-focus" role="treeitem" tabIndex={picked.has(k) ? 0 : -1} aria-level={depth + 1} aria-selected={picked.has(k)} aria-expanded={has ? on : undefined} data-on={picked.has(k) || undefined} style={{ paddingLeft: 8 + depth * 14 }} onClick={(e) => design.select(e.shiftKey ? [...getDesign().sel, { frame, node: c.id }] : [{ frame, node: c.id }])}>
               {has ? (
-                <button type="button" className="ld-ly-tw" aria-label={on ? "Fold" : "Open"} onClick={(e) => (e.stopPropagation(), onToggle(k))}>
+                <button type="button" className="ld-ly-tw" tabIndex={-1} aria-label={on ? "Fold" : "Open"} onClick={(e) => (e.stopPropagation(), onToggle(k))}>
                   {on ? <I.chevD size={12} /> : <I.chevR size={12} />}
                 </button>
               ) : (
@@ -167,10 +202,12 @@ function LayerList() {
     else next.add(id);
     return next;
   });
+  // The frame row Tab reaches: the picked one's (also when a layer in it is picked, whose row may be folded away), else the first.
+  const tabTo = frames.find((f) => sel.some((x) => x.frame === f.id))?.id;
   if (!frames.length) return <div className="ld-none">No frames on this page yet. Press F for one, or ask in the dock.</div>;
   return (
-    <div className="ld-layers" role="tree" aria-label="Layers">
-      {frames.map((f) => {
+    <div className="ld-layers" role="tree" aria-label="Layers" onKeyDown={treeKeys} onMouseDown={pressOnly}>
+      {frames.map((f, i) => {
         const root = tree[f.id];
         // Open only when its outline is there to show: a frame picked a moment ago is marked open
         // before its outline arrives, and a press then must open it, not shut it.
@@ -179,9 +216,10 @@ function LayerList() {
         return (
           <div key={f.id} role="none">
             <div
-              className="ld-ly"
+              className="ld-ly l-focus"
               data-top
               role="treeitem"
+              tabIndex={(tabTo ? tabTo === f.id : i === 0) ? 0 : -1}
               aria-level={1}
               aria-expanded={on}
               aria-selected={sel.some((x) => x.frame === f.id && !x.node)}
@@ -196,6 +234,7 @@ function LayerList() {
               <button
                 type="button"
                 className="ld-ly-tw"
+                tabIndex={-1}
                 aria-label={on ? "Fold" : "Open"}
                 onClick={(e) => {
                   e.stopPropagation();

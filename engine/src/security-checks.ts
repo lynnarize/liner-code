@@ -811,6 +811,9 @@ async function checkNow(sec: Security, projectId: string, root: string, scan?: s
   // What a check raised before and finds no more is fixed; only where the check ran in full, and a secret only where its file was read again (or isn't tracked any more).
   const closing = (f: SecurityFinding) => {
     if (f.state !== "open" || seen.has(f.key) || f.sources.some((s) => s !== "checks") || !f.rule) return false;
+    // A pull request's finding is the pull request's lines, which the project's own checks never read: its own scan settles it.
+    // Once these checks meet it in the working copy (the pull request was merged) it is the project's, below, and closes here.
+    if (f.target) return false;
     const id = (Object.keys(RULE_OF) as FreeCheckId[]).find((k) => RULE_OF[k].test(f.rule!));
     if (!id) return false;
     const o = outs[id];
@@ -819,7 +822,13 @@ async function checkNow(sec: Security, projectId: string, root: string, scan?: s
     return true;
   };
   const now = Date.now();
-  sec.updateMany(projectId, (x) => (closing(x) ? { ...x, state: "fixed", activity: [...x.activity, { at: now, kind: "fixed", text: "Fixed: the free checks no longer find it", by: BY, ...(scan ? { scan } : {}) }] } : null));
+  // A pull request's finding these checks met in the working copy drops its pull request, so a later run that no longer finds it
+  // closes it; the pull request may be merged and never scanned again.
+  const project = (x: SecurityFinding): SecurityFinding => {
+    const { target: _, ...rest } = x;
+    return rest;
+  };
+  sec.updateMany(projectId, (x) => (closing(x) ? { ...x, state: "fixed", activity: [...x.activity, { at: now, kind: "fixed", text: "Fixed: the free checks no longer find it", by: BY, ...(scan ? { scan } : {}) }] } : x.target && x.state === "open" && seen.has(x.key) ? project(x) : null));
   const done: FreeCheckRun = { projectId, results, added, at, ...(scan ? { scan } : {}) };
   sec.setChecks(done);
   sec.changed(["findings"], projectId);

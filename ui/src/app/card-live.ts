@@ -1,14 +1,15 @@
 /*
-  What a live session's card in the sidebar reads from its timeline: the ask one press answers, and its plan's steps. The
-  rules are the Wall's (card-live-logic.ts, where plain Node tests them), so a card and a tile answer the same asks the
-  same way. A card reads a timeline only while it has something to show from it, so a sidebar of live sessions holds a
-  handful of timelines, and lets each go (engine.ts holdItems) once its card is gone or has nothing more to ask.
+  What a live session's card in the sidebar reads from its timeline: the ask one press answers. The rules are the Wall's
+  (card-live-logic.ts, where plain Node tests them), so a card and a tile answer the same asks the same way. A card reads a
+  timeline only while it waits on you (a waiting session streams nothing), so a sidebar of live sessions holds a handful of
+  timelines, and lets each go (engine.ts holdItems) once its card is gone or has nothing more to ask. A working card's plan
+  steps come on its thread (Thread.steps, counted by the engine), so a working session's streamed words never reach it.
 */
 import { useEffect, useMemo } from "react";
 import type { McpAsk, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, loadItems, rpc, useItemsWhere } from "./engine";
-import { answerLedger, cardAskOf, isAskItem, isPlanItem, planStepsOf, type CardCall } from "./card-live-logic";
+import { answerLedger, cardAskOf, isAskItem, type CardCall } from "./card-live-logic";
 
 export { aloneQuestion, answersHere, asksOf, cardAskOf, lastTurnOf, planStepsOf, stepsOf, waitingOn, type Asks } from "./card-live-logic";
 
@@ -50,12 +51,4 @@ export function useCardAsk(t: Thread, appAsk?: McpAsk): CardAsk {
   useLoaded(id);
   const plan = useMemo(() => (id ? cardAskOf(t, items, appAsk) : null), [id, t.status, items, appAsk]);
   return useMemo(() => plan && { itemId: plan.itemId, kind: plan.kind, choices: plan.choices.map((c) => ({ label: c.label, primary: c.primary, send: () => answer(c.call) })) }, [plan]);
-}
-
-/** A session's plan counted, read while `on` (a working session's card); null with no plan, or while off. */
-export function useCardSteps(threadId: string, on: boolean): CardSteps {
-  const id = on ? threadId : undefined;
-  const items = useItemsWhere(id, isPlanItem);
-  useLoaded(id);
-  return useMemo(() => (id ? planStepsOf(items) : null), [id, items]);
 }

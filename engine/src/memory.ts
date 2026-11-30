@@ -176,12 +176,14 @@ const termsOf = (q: string) => [...new Set(q.toLowerCase().match(/[\p{L}\p{N}_.-
   The best matches for `query` in a project's sessions (all of them, archived too, except
   `skip`): your messages and the agents' answers, scored by how many of the query's words each
   holds and how often, newer first on a tie. A snippet is the part around the first match.
+  The person's own search (`person`) leaves archived sessions out and keeps one hit a session, the
+  best: the app shows only open sessions, once each, so the others took the places and hid sessions that matched.
 */
 export function searchSessions(store: Store, projectId: string, query: string, o: { skip?: string; limit?: number; person?: boolean } = {}): SessionHit[] {
   const terms = termsOf(query);
   if (!terms.length) return [];
   const hits: (SessionHit & { score: number })[] = [];
-  for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip)) {
+  for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip && !(o.person && x.archived))) {
     // Its name as the agent knows it, worked out once a thread and only when something in it matched: it reads the thread's first message.
     let title: string | undefined;
     for (const it of store.peek(t.id, ["user", "text"])) {
@@ -199,8 +201,11 @@ export function searchSessions(store: Store, projectId: string, query: string, o
       hits.push({ threadId: t.id, title: o.person ? t.title : (title ??= titleForAgents(store, t)), at: it.at, who: it.kind === "user" ? "you" : "agent", snippet, score: found.length * 10 + Math.min(count, 10) });
     }
   }
-  return hits
-    .sort((a, b) => b.score - a.score || b.at - a.at)
+  const better = (a: { score: number; at: number }, b: { score: number; at: number }) => b.score - a.score || b.at - a.at;
+  const best = new Map<string, (typeof hits)[number]>();
+  if (o.person) for (const h of hits) if (!best.has(h.threadId) || better(h, best.get(h.threadId)!) < 0) best.set(h.threadId, h);
+  return (o.person ? [...best.values()] : hits)
+    .sort(better)
     .slice(0, o.limit ?? 8)
     .map(({ score: _, ...h }) => h);
 }

@@ -46,7 +46,7 @@ test("a message of yours reaches the driver with your own words apart, and no co
   }
 });
 
-test("a message sent with the conversation so far in front tells the driver so, and which words are yours", async () => {
+test("a message sent with the conversation so far in front tells the driver which words are yours", async () => {
   const f = fake();
   try {
     // A conversation from before this session (no session of the tool's saved): the next turn carries it.
@@ -56,7 +56,7 @@ test("a message sent with the conversation so far in front tells the driver so, 
     await runtime.send("t", "and the tests too");
     const last = f.turns.at(-1)!;
     assert.match(last.text, /<earlier>/, "the runtime put the conversation in front");
-    assert.deepEqual(last.said, { own: "and the tests too", retold: true });
+    assert.deepEqual(last.said, { own: "and the tests too" });
   } finally {
     f.restore();
   }

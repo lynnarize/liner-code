@@ -1,5 +1,5 @@
 /*
-  Liner MCP's apps and the gate every call goes through (T3 Code: apps/server/src/mcp/McpToolAccess.ts, auth/McpOAuth.ts).
+  Liner MCP's apps and the gate every call goes through.
 
   McpApps keeps the apps let in, in ~/.liner-code/mcp-apps.json (LINER_HOME moves it), readable only by you. An app's key
   ("lc_" and 32 random bytes) and its OAuth tokens are never kept: only their SHA-256, compared in constant time. A key is

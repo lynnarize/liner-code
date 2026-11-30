@@ -1,6 +1,6 @@
 /*
   Your own dots behind Home: a picture, words, or one of three scenes the app paints (a moon over
-  water, ridges at dusk, northern lights), drawn as a grid of dots after Capy's Home. The picture is
+  water, ridges at dusk, northern lights), drawn as a grid of dots. The picture is
   painted small (two pixels a cell), shrunk to one pixel a cell, and each cell's light becomes one
   dot: squares in a 4×4 ordered dither, halftone squares that grow with the light, or round ones.
   Two inks put indigo in the shadows and pale lavender in the lights; one ink says the light by how
@@ -9,7 +9,7 @@
   starts neither faint nor full, and it's cropped to fill Home round a focus point you drag. The
   dots fade under the message box (measured, as the sea does), are dimmed round the heading and the
   box so what's written there reads, and thin out at the paper's edges. The light look prints
-  instead, after Capy's light Home: a fine mosaic in the picture's own colours (or the ink's) laid
+  instead: a fine mosaic in the picture's own colours (or the ink's) laid
   over the paper see-through, the three scenes in day colours, and the paper coming back toward
   the foot (drawMosaic).
 
@@ -261,7 +261,7 @@ function paintWords(c: CanvasRenderingContext2D, W: number, H: number, text: str
 }
 
 /*
-  The light look prints like a soft print on white paper (Capy's light Home): white gets no dots,
+  The light look prints like a soft print on white paper: white gets no dots,
   so the three night scenes would print as a dense field. Each has a day version instead, in
   pastels with a lot of white sky: the moon at a pale dawn, a pale dusk, and the lights on white.
 */
@@ -686,7 +686,7 @@ function drawDots(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number, 
 }
 
 /*
-  The light look prints the picture as a mosaic, as Capy's light Home does: every cell is filled,
+  The light look prints the picture as a mosaic: every cell is filled,
   opaque, in an 8×8 ordered dither with four steps of lightness, and the whole layer is laid over
   the paper see-through (60% at the default Light), so white stays white, colours wash toward the
   paper into pastels and black becomes a soft grey. Over it the paper comes back toward the foot,
@@ -703,7 +703,7 @@ const BAYER8 = (() => {
 })();
 /** How much of the layer shows over light paper: 60% at the default Light, from 12% to all of it. */
 const layerOf = (o: Draw) => clamp((0.6 * o.light) / 50, 0.12, 1);
-/** The paper coming back over the layer toward the foot (Capy's light stops), as strong as "Fades under the box" says (70%, the default, is all of it). */
+/** The paper coming back over the layer toward the foot, as strong as "Fades under the box" says (70%, the default, is all of it). */
 const FADE_STOPS: [number, number][] = [[0, 0], [0.3, 0], [0.48, 0.48], [0.66, 0.86], [0.82, 1], [1, 1]];
 
 let tile: HTMLCanvasElement | null = null;

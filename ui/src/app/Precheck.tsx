@@ -1,6 +1,6 @@
 /*
   The prompt check at the composer (engine/src/precheck.ts): one quiet row in the tray's head with what the check says of the
-  draft, its one action as a small button, and a close mark. After Devin's ("This draft looks like several independent tasks"
+  draft, its one action as a small button, and a close mark ("This draft looks like several independent tasks"
   with "Split into child sessions", "This task looks unrelated to the current session" with "Start new session").
 
   The rules that read only the words run as you type, a moment after you stop, and never hold the send. The one that may ask

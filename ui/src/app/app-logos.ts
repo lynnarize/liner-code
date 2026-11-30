@@ -1,7 +1,7 @@
 /*
   The logos of the apps outside Liner Code that reach it through Liner MCP (contracts/src/mcp.ts, McpAppKind), for a
-  session's sidebar row and anywhere else an app is named. The pictures are T3 Code's (MIT,
-  apps/web/src/components/mcp/logos), copied into assets/apps. A terminal agent and another app have none: their row
+  session's sidebar row and anywhere else an app is named. The pictures are under the MIT licence
+  (THIRD_PARTY_NOTICES.md), kept in assets/apps. A terminal agent and another app have none: their row
   draws an icon instead.
 */
 import type { McpAppKind } from "@contracts";

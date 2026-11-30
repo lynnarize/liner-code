@@ -583,8 +583,8 @@ test("acp: a quoted path is one word, on any platform, and a login shell's scrip
   writeFileSync(join(away, "First Last", "config"), "secret");
   mkdirSync(join(root, "my src"));
   writeFileSync(join(root, "my src", "a.ts"), "a");
-  assert.deepEqual(commandWords(String.raw`cat "C:\Users\First Last\.ssh\config"`), ["cat", String.raw`C:\Users\First Last\.ssh\config`]);
-  assert.deepEqual(commandWords(`grep -n "a b" --file="c d/e" 'f g' -r`), ["grep", "a b", "c d/e", "f g"]);
+  assert.deepEqual(commandWords(String.raw`cat "C:\Users\First Last\.ssh\config"`, "win32"), ["cat", String.raw`C:\Users\First Last\.ssh\config`]);
+  assert.deepEqual(commandWords(`grep -n "a b" --file="c d/e" 'f g' -r`), ["grep", "-n", "a b", "--file=c d/e", "c d/e", "f g", "-r"]);
   assert.deepEqual(commandWords(`cat 'a b'/../c`), ["cat", "a b/../c"], "the parts of one word stay one word");
   assert.deepEqual(commandWords("bash -lc 'head ../x'"), ["head", "../x"], "what `readsOnly` reads inside a login shell is read here too");
   assert.deepEqual(commandWords(`sh -c "cat 'a b'"`), ["cat", "a b"]);

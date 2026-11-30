@@ -4,9 +4,9 @@
   - .lc-ht, the halftone: laid behind the head of a card that is alive or chosen (the plan in work, the model you
     picked, an ask, a pull request, a session card on Home). Put it as the first child of a positioned card; it fills
     the card, takes its corners and lets the pointer through. From the left by default; .lc-ht-corner from the top
-    right corner along a quarter circle, .lc-ht-down from the top, .lc-ht-left from the right. .lc-ht-soft and
+    right corner along a quarter circle. .lc-ht-soft and
     .lc-ht-faint make it quieter, .lc-ht-big puts it on a 6px grid. Its colour is the action colour (Liner red) unless
-    one of .lc-ht-blue, -ok, -prog, -warn, -bad or -ink says the card's state, or --lc-ht-c is set.
+    one of .lc-ht-blue, -ok, -prog, -warn or -bad says the card's state, or --lc-ht-c is set.
   - .lc-ht-fill: the same, solid where it starts and then dots, as the fill of a track.
   - .lc-dotbar: a measured bar as rows of dots (the session details card's Context, a file's share): one colour, or a row
     of coloured spans, runs under the grid and the grid lets it through. 12px high by default.
@@ -46,12 +46,6 @@
   -webkit-mask-image: linear-gradient(var(--lc-ht-d), #000 0, transparent 38%);
   mask-image: linear-gradient(var(--lc-ht-d), #000 0, transparent 38%);
 }
-.lc-ht-down {
-  --lc-ht-d: to bottom;
-}
-.lc-ht-left {
-  --lc-ht-d: to left;
-}
 /* From a corner: the halftone thins along a quarter circle, so it never ends on a straight edge. */
 .lc-ht-corner {
   -webkit-mask-image: radial-gradient(farthest-side at 100% 0, #000 0, #000 10%, transparent 100%);
@@ -88,9 +82,6 @@
 }
 .lc-ht-bad {
   --lc-ht-c: var(--l-danger);
-}
-.lc-ht-ink {
-  --lc-ht-c: var(--l-ink-2);
 }
 /* Solid where it starts, then dots: the fill of a track. */
 .lc-ht.lc-ht-fill {

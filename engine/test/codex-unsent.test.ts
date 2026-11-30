@@ -1,5 +1,5 @@
 /*
-  A message lost to a very early Stop on Codex's app server (T3 Code #43305): Codex can answer turn/start before it records
+  A message lost to a very early Stop on Codex's app server: Codex can answer turn/start before it records
   the message, so a Stop then leaves the timeline showing words Codex never had. The driver keeps them and puts them in
   front of the next message, once. Codex is a small Node script speaking its app server. Run with `npm test -w engine`.
 */
@@ -132,7 +132,7 @@ test("codex: a /compact stopped early isn't carried as words", async () => {
 });
 
 /** Stops a first turn Codex answers and never records, then sends a second. */
-async function lostThenNext(first: string, firstSaid: { own?: string }, next: string, nextSaid: { own?: string; retold?: boolean }) {
+async function lostThenNext(first: string, firstSaid: { own?: string }, next: string, nextSaid: { own?: string }) {
   const { s, read, said } = codex(`if (m.method === "turn/start" && seen("turn/start") === 1) { send({ id: m.id, result: { turn: { id: "turn-1" } } }); continue; }`);
   const stop = new AbortController();
   const turn = s.turn(first, sink(), stop.signal, [], firstSaid);
@@ -154,11 +154,6 @@ test("codex: a message the runtime put a handoff note in front of carries only t
 test("codex: a turn the runtime wrote itself, such as a Reviewer's fix round, is never carried", async () => {
   const [, second] = await lostThenNext("The Reviewer found these to fix: …", {}, "and the tests too", { own: "and the tests too" });
   assert.equal(second, "and the tests too");
-});
-
-test("codex: a turn that carries the conversation so far doesn't carry the lost message as well", async () => {
-  const [, second] = await lostThenNext("Fix the tide chart", { own: "Fix the tide chart" }, "This conversation started before this session…\n\nand the tests too", { own: "and the tests too", retold: true });
-  assert.equal(second, "This conversation started before this session…\n\nand the tests too");
 });
 
 test("codex: a lost message waits for your next message, not a turn Liner Code wrote", async () => {

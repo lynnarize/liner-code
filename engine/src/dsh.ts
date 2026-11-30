@@ -2,9 +2,7 @@
   DeepSeek Harness plugins, ported: a DSH plugin package (from npm, "dsh-media-desk", or a folder on
   this Mac) read into a Liner Code add-on, for the same card as any add-on from outside (sources.ts).
 
-  A DSH plugin is an npm package with a `dsh` block in its package.json
-  (github.com/deepseek-ai/deepseek-harness, MIT: the plugin skill in
-  packages/preset/agent-preset/skills/cordis-plugin-development, packages/client/modules):
+  A DSH plugin is an npm package with a `dsh` block in its package.json:
   - `dsh.bundle.patch`, a cordis.patch.yml whose `insert` rows turn on plugins: the package's own
     Node half (its main export, a Cordis plugin), or DSH's own, like @deepseek-ai/dsh-mcp-client
     with a server's settings.

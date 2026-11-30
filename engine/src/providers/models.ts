@@ -273,8 +273,7 @@ const LEVEL_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
   Antigravity history, closed or not). Signed in, it lists "<id>\t<label>" lines, each Gemini model once per thinking level
   ("gemini-3.8-flash-high\tGemini 3.8 Flash (High)"), the older form of its ids, which it still takes: those become one model
   whose effort levels they are, as the session's thought_level option takes them. Where a session has listed its base ids
-  (`families`, its model option's values), a line goes with the longest of them it starts with, as T3 Code reads those ids
-  (apps/server/src/provider/acp/AntigravityAcpSupport.ts, legacyAntigravityFamily, MIT); before any session, two or more
+  (`families`, its model option's values), a line goes with the longest of them it starts with; before any session, two or more
   lines that differ only by a level make one model, and one listed once keeps its whole id ("gpt-oss-120b-medium").
   Signed out, or with a key it was told to use and doesn't have, it says so and exits 1; anything else is unknown.
 */

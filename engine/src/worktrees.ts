@@ -1,29 +1,48 @@
 /*
   The worktrees Liner Code makes for sessions: their submodules checked out, put back when a
   session comes back to one that's gone, and let go only when nothing in them would be lost.
-  T3 Code's storageCleanup.ts, vcs/worktreeRemoval.ts and orchestration-v2/ProviderTurnStartService.ts.
 */
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, relative, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { run } from "./exec.ts";
+
+/**
+  The folder worktrees go in, from the "Where worktrees live" setting: a leading ~ is the home folder, as the field's own
+  placeholder shows it. Empty, or a path that isn't absolute (which git and mkdir would each read against a different folder),
+  is Liner's own.
+*/
+export function worktreeRootOf(settings: { worktreeRoot?: string }, linerHome: string, home = homedir()): string {
+  const set = settings.worktreeRoot?.trim().replace(/^~(?=\/|$)/, home);
+  return set && isAbsolute(set) ? set : join(linerHome, "worktrees");
+}
 
 /**
   Resolves where a new worktree directory should be created: either under Liner's external
   `defaultRoot` ("sibling") or inside `<repoRoot>/.worktrees/<tid>` ("inside", automatically
-  appending `.worktrees/` to `.git/info/exclude` so the repo stays clean).
+  appending `.worktrees/` to the repository's info/exclude so the repo stays clean).
 */
 export function resolveWorktreePath(repoRoot: string, tid: string, defaultRoot: string, place?: "sibling" | "inside"): string {
   if (place === "inside") {
     const dir = join(repoRoot, ".worktrees");
     mkdirSync(dir, { recursive: true });
     try {
-      const exclude = join(repoRoot, ".git", "info", "exclude");
-      if (existsSync(exclude)) {
-        const cur = readFileSync(exclude, "utf8");
-        if (!cur.split(/\r?\n/).some((l) => l.trim() === ".worktrees" || l.trim() === ".worktrees/")) {
-          appendFileSync(exclude, `${cur.endsWith("\n") ? "" : "\n"}.worktrees/\n`);
-        }
+      // Found through git: in a linked worktree (a worktree session's own checkout) .git is a file, and the exclude that holds
+      // for it is the shared one in the common dir; a repository made from an empty template has no info/exclude yet. When git
+      // can't say, the checkout's own .git/info/exclude, if it has one.
+      let exclude: string | undefined;
+      try {
+        exclude = resolve(repoRoot, execFileSync("git", ["rev-parse", "--git-path", "info/exclude"], { cwd: repoRoot, encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }).trim());
+        mkdirSync(dirname(exclude), { recursive: true });
+      } catch {
+        exclude = join(repoRoot, ".git", "info", "exclude");
+        if (!existsSync(exclude)) exclude = undefined;
+      }
+      const cur = exclude && existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
+      if (exclude && !cur.split(/\r?\n/).some((l) => l.trim() === ".worktrees" || l.trim() === ".worktrees/")) {
+        appendFileSync(exclude, `${cur === "" || cur.endsWith("\n") ? "" : "\n"}.worktrees/\n`);
       }
     } catch {
       // Non-standard .git file or read-only info/exclude: worktree still works.
@@ -63,7 +82,7 @@ const lastLine = (r: { stdout: string; stderr: string }) => (r.stderr || r.stdou
 
 /**
   A new worktree's submodules, which `git worktree add` leaves empty: the project's tools or source
-  may be in them (T3 Code's GitVcsDriverCore.ts createWorktree). Returns what went wrong, or null.
+  may be in them. Returns what went wrong, or null.
 */
 export async function submodules(root: string): Promise<string | null> {
   if (!existsSync(join(root, ".gitmodules"))) return null;
@@ -73,7 +92,7 @@ export async function submodules(root: string): Promise<string | null> {
 
 /**
   Why a worktree has to stay for what's in it: changes not committed, untracked files included.
-  null when there are none (T3 Code's storageCleanup.ts localChangesReason).
+  null when there are none.
 */
 export async function localChanges(root: string): Promise<string | null> {
   const r = await git(root, ["status", "--porcelain=v1", "-z", "--ignore-submodules=none", "--untracked-files=all"]);
@@ -89,6 +108,36 @@ export async function localChanges(root: string): Promise<string | null> {
 }
 
 /**
+  Why a worktree has to stay for another worktree inside it: a Teamwork writer's, put in a session's own worktree when
+  worktrees live inside. `.worktrees/` is in the shared exclude, so the session's status doesn't see it, and `git worktree
+  remove` would delete it along with the session's, its uncommitted work included. One with nothing to lose (or locked, which
+  git would otherwise not check) goes with it, and its own removal later only prunes it. null when none holds anything.
+*/
+async function heldInside(repo: string, root: string): Promise<string | null> {
+  const r = await git(repo, ["worktree", "list", "--porcelain"]);
+  if (r.code !== 0) return null;
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  const top = real(root);
+  for (const block of r.stdout.split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/);
+    const path = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+    if (!path || !existsSync(path)) continue;
+    const rel = relative(top, real(path));
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) continue;
+    if (lines.some((l) => l === "locked" || l.startsWith("locked "))) return `it holds another worktree (${path}), which is locked`;
+    const changes = await localChanges(path);
+    if (changes) return `it holds another worktree (${path}), and that one ${changes.replace(/^it /, "")}`;
+  }
+  return null;
+}
+
+/**
   Removes a worktree once nothing in it would be lost, and never with --force: one with changes
   stays, and git itself refuses one that's locked or holds submodules. Its branch stays either way.
   Returns why it stayed, or null once it's gone. `repo` is the project's own checkout.
@@ -100,15 +149,16 @@ export async function removeWorktree(repo: string, root: string): Promise<string
   }
   const changes = await localChanges(root);
   if (changes) return changes;
-  // git's own check passes untracked files over when status.showUntrackedFiles is "no", and would delete them (T3 Code's vcs/worktreeRemoval.ts).
+  const held = await heldInside(repo, root);
+  if (held) return held;
+  // git's own check passes untracked files over when status.showUntrackedFiles is "no", and would delete them.
   const r = await git(repo, ["-c", "status.showUntrackedFiles=normal", "worktree", "remove", "--", root]);
   return r.code === 0 ? null : lastLine(r) || "git wouldn't remove it";
 }
 
 /**
   Puts a session's worktree back where it was, on its branch; when the branch is gone too, a new one
-  of that name from where the project's checkout is (T3 Code's orchestration-v2/ProviderTurnStartService.ts
-  recreateMissingWorktree). Throws when git can't.
+  of that name from where the project's checkout is. Throws when git can't.
 */
 export async function recreateWorktree(repo: string, root: string, branch: string) {
   // A worktree deleted by hand is still registered until it's pruned, and git won't add one there.

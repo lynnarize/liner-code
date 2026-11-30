@@ -416,22 +416,29 @@ const noElement = (e: unknown) => /There's no element/.test(refusal(e));
 const changedSince = (e: unknown) => refusal(e).startsWith(FRAME_CHANGED) || noElement(e);
 
 let saving = 0;
-let savePatch: DesignPatch["frames"] = [];
+/** The changes waiting to be written, with the design they were made in: another design opened within the wait (frame ids are name slugs, so it often has a frame of the same id) never gets them. */
+let savePatch: { cwd: string; file: string; frames: NonNullable<DesignPatch["frames"]> } | undefined;
 /** Writes frames' places and sizes, a moment after the last change (a drag sends many). */
 function saveFrames(changes: NonNullable<DesignPatch["frames"]>) {
+  const s = state;
+  if (s.mock || !s.cwd || !s.file) return;
+  if (savePatch && (savePatch.cwd !== s.cwd || savePatch.file !== s.file.id)) flushFrames();
+  const p = (savePatch ??= { cwd: s.cwd, file: s.file.id, frames: [] });
   for (const c of changes) {
-    const i = savePatch!.findIndex((x) => x.id === c.id);
-    if (i < 0) savePatch!.push(c);
-    else savePatch![i] = { ...savePatch![i], ...c };
+    const i = p.frames.findIndex((x) => x.id === c.id);
+    if (i < 0) p.frames.push(c);
+    else p.frames[i] = { ...p.frames[i], ...c };
   }
   clearTimeout(saving);
-  saving = window.setTimeout(() => {
-    const s = state;
-    const patch = savePatch!;
-    savePatch = [];
-    if (s.mock || !s.cwd || !s.file || !patch.length) return;
-    void rpc("canvas.save", { cwd: s.cwd, file: s.file.id, patch: { frames: patch } }).catch((e: Error) => set({ error: e.message }));
-  }, 250);
+  saving = window.setTimeout(flushFrames, 250);
+}
+/** Writes the waiting changes now: before another design opens, the last tab closes or the window goes. */
+function flushFrames() {
+  clearTimeout(saving);
+  const p = savePatch;
+  savePatch = undefined;
+  if (!p?.frames.length) return;
+  void rpc("canvas.save", { cwd: p.cwd, file: p.file, patch: { frames: p.frames } }).catch((e: Error) => void (state.cwd === p.cwd && state.file?.id === p.file && set({ error: e.message })));
 }
 
 /** `batched`: a drag's in-between moves, heard once a frame as pan and zoom are (the state itself is new at once). */
@@ -537,7 +544,7 @@ function watchFile(cwd?: string, file?: string) {
     void rpc("canvas.watch", { ...watching, on: true }).catch(() => {});
   }
 }
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => watchFile());
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => (flushFrames(), watchFile()));
 let wasConnected = getState().connected;
 subscribeEngine(() => {
   const now = getState().connected;
@@ -578,6 +585,13 @@ function park() {
   if (!at || !s.cwd || !s.file || s.mock || s.cwd !== at.cwd || s.file.id !== at.file) return;
   if (s.scrub !== undefined) design.scrub();
   parked.set(at.key, { cwd: s.cwd, file: s.file.id, zoom: s.zoom, pan: s.pan, page: s.page, tool: s.tool === "play" ? "select" : s.tool, sel: s.sel, undos: [...undos], redos: [...redos], revs: { ...s.revs }, pending: s.pending });
+}
+/** Parks the tab shown now before another design is opened without show() (adopt): the next show() then finds it parked. The same design keeps its steps. */
+function parkShown(cwd: string, file: string) {
+  if (!shownAt || (shownAt.cwd === cwd && shownAt.file === file)) return;
+  park();
+  shownAt = undefined;
+  parkKey = undefined;
 }
 /** Who makes the session of a tab that has none yet (the shell sets it): a design's first ask makes it. */
 let sessionMaker: (() => Promise<string>) | undefined;
@@ -685,19 +699,11 @@ export const design = {
   setFace(face: Face) {
     setFace(face);
   },
-  toggleFace() {
-    design.setFace(state.face === "design" ? "code" : "design");
-  },
-  /** The session the face is for: its folder's design files, and where edits are written. */
-  bind(threadId: string | undefined, cwd: string | undefined) {
-    if (state.threadId === threadId && state.cwd === cwd) return;
-    const folderChanged = state.cwd !== cwd;
-    setNow({ threadId });
-    if (folderChanged && cwd) void design.open(cwd);
-  },
   /** Opens a folder's design file: the one named, else the latest; none leaves the face on Design Home. */
   async open(cwd: string, file?: string) {
     if (state.mock) return openMock(cwd);
+    // A move or rename still waiting is written first, so the file read below has it.
+    flushFrames();
     // Only the newest open lands: two designs of one folder opened fast (⌃Tab twice), the first to be asked never wins over the second.
     const seq = ++openSeq;
     const stale = () => state.cwd !== cwd || seq !== openSeq;
@@ -765,18 +771,9 @@ export const design = {
       // the list stays as it was
     }
   },
-  /** A new design file, opened on the canvas. */
-  async create(cwd: string, title: string, size?: DesignSize) {
-    if (state.mock) {
-      await openMock(cwd);
-      return state.file;
-    }
-    const df = await rpc("canvas.create", { cwd, title, size });
-    await design.open(cwd, df.id);
-    return df;
-  },
   /** None open (the last design tab closed, Tabs.tsx): the file's watch and events let go, and the next show opens afresh. */
   close() {
+    flushFrames();
     // An open still on its way counts as stale, so it doesn't land a file (with its watch and events) that no tab shows.
     openSeq++;
     scrubbed = undefined;
@@ -1019,6 +1016,8 @@ export const design = {
         // sessionStorage unavailable
       }
     }
+    // The tab shown before (Open in Liner Design runs from the Code face, not through show()) is parked first, so its view and steps wait for it.
+    parkShown(cwd, df.id);
     // Opened first, so the step below belongs to this file's undo.
     await design.open(cwd, df.id);
     const base = `${d.size[0].toUpperCase()}${d.size.slice(1)} / ${d.title}`;
@@ -1234,17 +1233,6 @@ export const design = {
     const { [frame]: _gone, ...rest } = state.pending;
     setNow({ pending: ops.length ? { ...rest, [frame]: ops } : rest });
     tellSelection();
-  },
-  /** Drops changes held for a live frame (after they went to code, or were let go). */
-  clearPending(frame: string) {
-    const { [frame]: _gone, ...pending } = state.pending;
-    setNow({ pending });
-  },
-  setPresence(frame: string, p: Presence | undefined) {
-    const presence = { ...state.presence };
-    if (p) presence[frame] = p;
-    else delete presence[frame];
-    setNow({ presence });
   },
   clearError() {
     setNow({ error: undefined });

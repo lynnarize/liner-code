@@ -162,7 +162,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
     <ReviewIn.Provider value={reviewIn}>
     <div className="lc-tl">
       {turns.map(({ turn, n, items: list }) => (
-        // One turn that can't show says so in its place; the rest of the thread stays (T3 Code's RenderErrorBoundary).
+        // One turn that can't show says so in its place; the rest of the thread stays.
         <Boundary key={turn} label="This turn" quiet>
           <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} hidePlan={card?.plan.id} />
         </Boundary>
@@ -289,8 +289,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   const unplanned = (i: number) => running && !items.slice(i + 1).some((x) => x.kind === "proposal");
   // Which part of the turn an item is in: the planner's words read as a plan, the builder's as they are.
   let at: Mark | undefined;
-  // The steps between two things said, and the thinking between them: one group (Claude Code's and
-  // T3 Code's work groups). A part's groups fold into one line once the part is over (below).
+  // The steps between two things said, and the thinking between them: one group.
+  // A part's groups fold into one line once the part is over (below).
   let run: Entry[] = [];
   // A row is keyed by the item that started it, even thinking that ended too short to keep a line:
   // while it streamed it was the row's first entry, so the row keeps its key when it drops out.
@@ -432,7 +432,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     }
   }
   flush();
-  // An offer to make an app shows once its turn has ended, after the answer (DeepSeek Harness's card).
+  // An offer to make an app shows once its turn has ended, after the answer.
   if (!running) for (const o of offers) blocks.push({ key: o.id, node: <OfferCard threadId={threadId} it={o} who={whoOf(at ?? marker, agents, providers)} /> });
   // A part's groups as one: its steps, its rows and the agents it sent, at its first group's place, so the part folds to
   // one line above what it said. While the part works its steps are the live line's (LiveLine), and only the agents it
@@ -470,7 +470,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     blocks.splice(you + 1, 0, { key: `sum-${marker.id}`, id: marker.id, part: "", trail: { entries: [], rows: [], sent: [], who: whoOf(marker, agents, providers) } });
   }
   const lastTrail = blocks.findLastIndex((b) => b.trail);
-  // Over, a turn one agent answered ends with Copy alone (T3 Code): who answered is the composer's, how long and what it cost the folded line.
+  // Over, a turn one agent answered ends with Copy alone: who answered is the composer's, how long and what it cost the folded line.
   const words = !running && marker && parts.size <= 1 && end && end.status !== "running" ? items.flatMap((x) => (x.kind === "text" ? [untag(x.text)] : [])).join("\n\n") : "";
   if (words && marker)
     blocks.push({
@@ -578,8 +578,8 @@ const PART_NOW: Record<TurnPart, string> = { build: "Building", refine: "Finishi
 
 /**
   Clocks that tick by writing their own text, so a running turn doesn't draw its list again every
-  second: one timer for all of them at each pace, there only while one is up (T3 Code:
-  apps/web/src/lib/tickTextContent.ts). The live line's clock ticks in tenths, the rest each second.
+  second: one timer for all of them at each pace, there only while one is up.
+  The live line's clock ticks in tenths, the rest each second.
 */
 const tickers = new Map<number, { fns: Set<() => void>; timer: number }>();
 function onTick(fn: () => void, every: number) {
@@ -914,7 +914,7 @@ function Thought({ it }: { it: Extract<Item, { kind: "reasoning" }> }) {
 
 /**
   Before you send: the session's model was changed to another tool's, so your next message hands that tool the conversation
-  as a note (T3 Code's "Context handoff pending", client-runtime handoff.ts resolvePendingHandoff). As the engine decides it
+  as a note. As the engine decides it
   (runtime.ts openSession `switched`): a saved session of another tool's. Not while a turn runs, when the row it puts says it.
   From the model the engine names too (switchedFrom), not the newest turn, which is the new model's own when it failed.
 */
@@ -940,7 +940,7 @@ function Ahead({ threadId, items, providers }: { threadId: string; items: Item[]
 
 /**
   Where the session moved to another tool: from which model to which, at what effort, and the handoff note the one taking
-  over was sent, folded under it to read (T3 Code's handoff row, apps/web/src/components/chat/V2LifecycleRow.tsx).
+  over was sent, folded under it to read.
 */
 function Switched({ h, providers }: { h: Handoff; providers: ProviderInfo[] }) {
   const [open, setOpen] = useState(false);
@@ -1103,7 +1103,7 @@ const writes = (t: Tool) => t.toolKind === "edit" || t.toolKind === "write";
 
 /**
   The turn's tool calls as steps: reads in a row gather into one, so do edits in a row to the same
-  file (T3 Code's work log groups them the same way, so a run of edits isn't a stack of rows), and
+  file (so a run of edits isn't a stack of rows), and
   so do the agent's turns at the Browser.
 */
 export function trailSteps(tools: Tool[], cp?: Checkpoint, names?: FrameNamer): TrailStep[] {
@@ -2582,8 +2582,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
 
 /*
   What you attached to a message: pictures as thumbnails that open larger, other files as chips
-  with their names (T3 Code: UserMessageContextChips.tsx, ExpandedImageDialog.tsx,
-  media/AttachmentImage.tsx). The engine keeps them in its attachments folder and reads them
+  with their names. The engine keeps them in its attachments folder and reads them
   back only from there.
 */
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;

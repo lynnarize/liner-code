@@ -4,7 +4,7 @@
   and the comparison view. Same rules as the rest: white paper, washes for grouping, one accent.
 */
 
-/* ---------- The panel's tabs ---------- */
+/* ---------- The panel's surfaces ---------- */
 .lc-surface {
   display: flex;
   flex: 1;
@@ -23,199 +23,6 @@
   visibility: hidden;
   pointer-events: none;
 }
-/* The panel's header (the one top row): its tabs are 30 high, as the session header's buttons, with
-   13px names, an icon and a name each while they fit (Panel.tsx decides). */
-.lc-stabs {
-  gap: 2px;
-  padding: 0 8px 0 8px;
-}
-/* The row scrolls sideways, which clips on every side: 4px of room (given back by the margin)
-   keeps the open tab's rim and shadow whole. */
-.lc-stabs-row {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  margin: -4px;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.lc-stabs-row::-webkit-scrollbar {
-  display: none;
-}
-/* Scrolled, the row fades over 16px at an end with tabs beyond it, and only there (Panel.tsx sets
-   which). The mask is on the tab list alone, so the buttons round it are never faded. */
-.lc-stabs-row[data-fade-l] {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px);
-  mask-image: linear-gradient(90deg, transparent, #000 16px);
-}
-.lc-stabs-row[data-fade-r] {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
-}
-.lc-stabs-row[data-fade-l][data-fade-r] {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
-}
-/* Every tab keeps its name (TasteCode v0.5): when the strip runs short, as few as it takes give way
-   to their icons, from the row's start, and the open one keeps its own. Panel.tsx decides, from the
-   names' widths. */
-.lc-stab[data-icon] .lc-stab-b {
-  gap: 0;
-  padding: 0 8px;
-}
-/* Down to its icon a tab has no close of its own (the close sat on the icon, so a press on the tab
-   closed it): a middle click or its right-click menu closes it (Panel.tsx). */
-.lc-stab[data-icon] .lc-stab-x {
-  display: none;
-}
-.lc-stab[data-icon]:hover .lc-stab-b > svg {
-  opacity: 1;
-}
-/* Down to its icon, Changes keeps its count beside it. */
-.lc-stab[data-icon] .lc-stab-n {
-  margin-left: 5px;
-}
-.lc-stab[data-icon] .lc-stab-b > span {
-  max-width: 0;
-}
-.lc-stab {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  max-width: 180px;
-  height: 30px;
-  border-radius: 8px;
-  transition:
-    background 160ms ease,
-    box-shadow 160ms ease;
-}
-.lc-stab[data-on] {
-  background: var(--l-wash-2);
-  box-shadow: none;
-}
-/* With the plate measured, it carries the white; the tab itself stays clear so the plate can glide. */
-.lc-stabs-row {
-  position: relative;
-}
-.lc-stabs-row[data-plate] .lc-stab[data-on] {
-  background: none;
-  box-shadow: none;
-}
-.lc-stab-plate {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  height: 30px;
-  margin-top: -15px;
-  border-radius: 8px;
-  background: var(--l-wash-2);
-  box-shadow: none;
-  pointer-events: none;
-}
-.lc-stab-plate[data-moved] {
-  transition:
-    transform 420ms var(--l-spring-smooth),
-    width 420ms var(--l-spring-smooth);
-}
-.lc-stab {
-  z-index: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-stab-plate[data-moved] {
-    transition: none;
-  }
-}
-@media (hover: hover) {
-  .lc-stab:not([data-on]):hover {
-    background: var(--l-wash);
-  }
-}
-.lc-stab-b {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 9px 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-stab-b > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-stab[data-on] .lc-stab-b {
-  color: var(--l-ink);
-}
-.lc-stab-b > svg {
-  flex: none;
-  transition: opacity 140ms ease;
-}
-/* Close sits where the icon is and takes its place while you point at the tab (as Safari does),
-   so no tab keeps empty room for it and none changes width. */
-.lc-stab-x {
-  position: absolute;
-  top: 50%;
-  left: 7px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  translate: 0 -50%;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--l-ink-4);
-  opacity: 0;
-  cursor: pointer;
-  transition: opacity 140ms ease;
-}
-.lc-stab:hover .lc-stab-x,
-.lc-stab-x:focus-visible {
-  opacity: 1;
-}
-.lc-stab:hover .lc-stab-b > svg,
-.lc-stab:has(.lc-stab-x:focus-visible) .lc-stab-b > svg {
-  opacity: 0;
-}
-/* The apps you pinned, at the strip's start: an icon each, a press away. */
-.lc-stab-pin {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .lc-stab-pin:hover {
-    background: var(--l-wash);
-    color: var(--l-ink);
-  }
-}
-@media (hover: hover) {
-  .lc-stab-x:hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
-}
-
 .lc-panel {
   container-type: inline-size;
 }
@@ -413,7 +220,7 @@
   color: var(--l-ink-2);
   white-space: nowrap;
   pointer-events: none;
-  animation: l-blur-in 260ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 260ms var(--l-ease-out) backwards;
 }
 .lc-br-ask {
   position: absolute;
@@ -827,7 +634,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation: l-unblur 300ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 300ms var(--l-ease-out) backwards;
 }
 .lc-dev-screen[data-pointing] {
   cursor: crosshair;
@@ -912,7 +719,7 @@
   font-weight: 600;
   letter-spacing: -0.012em;
   line-height: 21px;
-  animation: l-unblur 360ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 360ms var(--l-ease-out) backwards;
 }
 .lc-pr-title > span {
   display: inline-flex;
@@ -1015,14 +822,6 @@
   border-top-color: currentColor;
   border-radius: 50%;
   animation: l-spin 900ms linear infinite;
-}
-.lc-pr-warn {
-  padding: 10px 12px;
-  border-radius: var(--lc-r-card);
-  background: color-mix(in oklab, var(--l-warn) 12%, transparent);
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--l-warn-text);
 }
 .lc-pr-body {
   height: 120px;
@@ -1133,7 +932,7 @@
   border-radius: 18px;
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-  animation: l-blur-in 380ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 380ms var(--l-ease-out) backwards;
 }
 .lc-rt-card[data-off] .lc-rt-h,
 .lc-rt-card[data-off] .lc-rt-who {
@@ -1813,7 +1612,7 @@
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
   white-space: normal;
-  animation: l-blur-in 320ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 320ms var(--l-ease-out) backwards;
 }
 .lc-rv-q {
   display: flex;
@@ -1911,7 +1710,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  animation: l-blur-in 380ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 380ms var(--l-ease-out) backwards;
 }
 .lc-cmp-col + .lc-cmp-col {
   border-left: 0.5px solid var(--lc-hair);
@@ -2087,7 +1886,7 @@
   border-radius: var(--lc-r-card);
   background: var(--lc-plate);
   box-shadow: none;
-  animation: l-blur-in 300ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 300ms var(--l-ease-out) backwards;
 }
 
 /* The Reviewer's word in the session's bar: quiet text in its colour beside a small mark, no pill. */
@@ -2235,8 +2034,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lc-spick h2,
-  .lc-spick-b,
   .lc-rt-card,
   .lc-rv-thread,
   .lc-rv-ask,
@@ -2612,7 +2409,7 @@
   width: min(580px, calc(100% - 20px));
 }
 /*
-  The commands as Antigravity lists them: across the whole box, about nine rows before it scrolls, each its icon, its name
+  The commands: across the whole box, about nine rows before it scrolls, each its icon, its name
   in ink and what it does in grey on the same line, at the same size, 8 apart.
 */
 .lc-mention[aria-label="Commands"] {
@@ -2673,7 +2470,7 @@
   /* It floats over the text with the composer, so it is solid: the accent's wash on the paper. */
   background: color-mix(in oklab, var(--l-accent) 10%, var(--l-surface));
   font-size: 13px;
-  animation: l-blur-in 300ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 300ms var(--l-ease-out) backwards;
 }
 .lc-goal-k {
   flex: none;
@@ -2912,24 +2709,6 @@
   margin: 0;
   padding: 16px 0;
   font-size: 13px;
-}
-.lc-pick.lc-st-addb {
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink-2);
-}
-.lc-pick.lc-st-addb[data-open] {
-  background: var(--l-wash-2);
-}
-@media (hover: hover) {
-  .lc-pick.lc-st-addb:hover {
-    background: var(--l-wash-2);
-  }
 }
 .lc-st-form {
   display: grid;
@@ -3693,7 +3472,7 @@
   font-size: 13px;
   line-height: 1.45;
   color: var(--l-ink-3);
-  animation: l-unblur 320ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 320ms var(--l-ease-out) backwards;
 }
 .lc-appr-strip .lc-check {
   display: inline-flex;
@@ -3779,7 +3558,7 @@
 
 
 /* ---------- The trail: a turn's work, compact ---------- */
-/* A part's steps once it is over, as T3 Code's work log draws them: one grey line that says how long
+/* A part's steps once it is over: one grey line that says how long
    it worked, how many steps and the kinds it used, open for every step in the same quiet style, each
    with its kind's mark. While it works they are the live line at the chat's foot (timeline.css). The
    Wall's tiles draw their steps the same way (wall.css). */
@@ -4664,7 +4443,7 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
   transform-origin: 0 0;
   transition: none;
 }
-/* The agent's pointer (T3 Code: preview/AgentBrowserCursor.tsx): it glides to each point, bright
+/* The agent's pointer: it glides to each point, bright
    for a moment after it acts, faint between; a click rings out from its tip. */
 .lc-br-pointer {
   position: absolute;
@@ -4678,7 +4457,7 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
   transition:
     transform 380ms var(--l-spring-smooth),
     opacity 260ms ease;
-  animation: l-blur-in 200ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
 .lc-br-pointer[data-lit] {
   opacity: 1;
@@ -4729,7 +4508,7 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
   padding: 20px;
   font-size: 12px;
 }
-/* On a checkerboard, so a transparent image still reads (T3 Code: files/PreviewImage.tsx). */
+/* On a checkerboard, so a transparent image still reads. */
 .lc-files-img img {
   max-width: 100%;
   height: auto;
@@ -4814,7 +4593,7 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
 }
 
 /*
-  The bottom panel (TasteCode v0.5): the session's shells and script runs, under the thread and
+  The bottom panel: the session's shells and script runs, under the thread and
   its composer, a third of the column's height. Its strip is the panel's header: the shells as
   tabs, a + for another, the open shell's folder and tools, and the way to put it away. Nothing
   stacks over the output.
@@ -4878,7 +4657,7 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
 }
 /*
   In a narrow session the strip gives way: the folder first, then the tabs, each down to its icon
-  and a few letters (T3 Code truncates its terminals' labels the same way: ThreadTerminalDrawer.tsx);
+  and a few letters;
   past that it scrolls. Hide stands outside the scroller, at its end, so nothing runs over it and
   it never scrolls away.
 */
@@ -4959,7 +4738,7 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
 }
 
 /*
-  The chat, after Claude Code: the conversation's text starts where the composer's text does
+  The chat: the conversation's text starts where the composer's text does
   (the card's own padding), and your messages end where its controls end. A folded row ends in a
   small triangle; a turn's changes read as a row ("2 files changed +3 −1 · View changes"); agents
   a model started stay in sight under their row while they work.
@@ -4975,28 +4754,7 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
   color: var(--l-ink-4);
 }
 
-/*
-  Long names, wherever they'd push a control out of its row. A path gives up its folders first, so
-  the file's own name stays in sight.
-*/
-.lc-path {
-  display: flex;
-  min-width: 0;
-}
-.lc-path > span:first-child {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-path > span:last-child {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Long names, wherever they'd push a control out of its row. */
 .lc-rv .lc-pane-shows > .lc-branch {
   max-width: 40%;
 }
@@ -5102,121 +4860,8 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
   overflow-wrap: anywhere;
 }
 
-/* ---------- 0.2.7: the Session surface's rows, as the board draws them ---------- */
-.lc-sinfo-v {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-button.lc-sinfo-go {
-  width: 100%;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-button.lc-sinfo-go:disabled {
-  cursor: default;
-}
-.lc-sinfo-bar {
-  height: 4px;
-  margin: 2px 0 6px;
-  border-radius: 2px;
-  background: var(--l-wash-2);
-  overflow: hidden;
-}
-.lc-sinfo-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--l-ink-3);
-  transition: width 500ms ease;
-}
-.lc-sinfo-chip {
-  padding: 0 7px;
-  border-radius: 6px;
-  background: var(--l-wash-2);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 20px;
-}
-/* A connection's switch for this session: off a wash with a grey knob, on ink with a paper knob at the right. */
-.lc-sinfo-switch {
-  position: relative;
-  flex: none;
-  width: 30px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--l-wash-2);
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-.lc-sinfo-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--l-ink-4);
-  transition: transform 150ms ease, background 150ms ease;
-}
-.lc-sinfo-switch[aria-checked="true"] {
-  background: var(--l-ink);
-}
-.lc-sinfo-switch[aria-checked="true"]::after {
-  background: var(--lc-paper);
-  transform: translateX(12px);
-}
-
 /* ---------- 0.2.7, second pass: one plain column, plain rows ---------- */
 /* The Reviewer in the session's bar is a control: 13 regular. */
 .lc-verdict {
   font-weight: 400;
-}
-/* The Session surface's rows: a row that is a button (Context, the files changed) is 13 like the
-   rest and starts on the same edge, without the button's own padding. A section head's right-hand
-   value is regular; the head's name keeps 500. */
-button.lc-sinfo-go {
-  padding: 0;
-  font-size: 13px;
-}
-.lc-sinfo-card .lc-pop-head,
-.lc-sinfo-card .lc-pop-head :is(.l-num, .lc-quiet) {
-  font-weight: 400;
-}
-.lc-sinfo-chip {
-  font-weight: 400;
-}
-/* The guide: each surface a plain row (icon, name, one-line note, key at the right), no fill,
-   no ring, no tile behind the icon; a wash as you point at it, at an 8px corner. */
-.lc-spick-b {
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: none;
-  box-shadow: none;
-  transition: background 140ms ease;
-}
-@media (hover: hover) {
-  .lc-spick-b:hover {
-    background: var(--l-wash);
-    box-shadow: none;
-  }
-}
-.lc-spick-i {
-  width: 20px;
-  height: 20px;
-  border-radius: 0;
-  background: none;
-}
-.lc-spick-grid {
-  gap: 2px;
 }

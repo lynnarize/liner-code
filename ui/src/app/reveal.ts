@@ -4,8 +4,7 @@
   it loads with the panel.
 
   Each session's own, so a link opens in the Files of the session it's in and not in every one on
-  screen (Open beside shows two). T3 Code opens a link the same way, in its thread's panel:
-  ChatMarkdown.tsx's onOpenFile, rightPanelStore.ts's openFile(threadRef, path).
+  screen (Open beside shows two).
 */
 export type Reveal = { threadId: string; path: string; line?: number; at: number };
 let waiting: Reveal | null = null;

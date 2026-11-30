@@ -5,12 +5,12 @@
   that the thread shows through. Menus, popovers, ⌘K and toasts are solid. Your picture sits
   behind the session.
   Motion follows Liner: state never overshoots, exits are faster than entrances, text and
-  cards arrive by coming into focus, and reduced motion keeps only the fades.
+  cards arrive with a short fade and no blur, and reduced motion keeps only the fades.
 */
 
 :root {
-  /* The interface is set in the system's own face, as T3 Code Nightly is (2026-11-27, the owner: "t3 nightly text and
-     background are cleaner"): SF Pro on a Mac, and the Inter the app ships where there is no system face so named. Code
+  /* The interface is set in the system's own face (2026-11-27, the owner: the text and background read cleaner that
+     way): SF Pro on a Mac, and the Inter the app ships where there is no system face so named. Code
      is the system's mono, with the shipped Geist Mono after it. Nothing is fetched. Only the app's name keeps
      Instrument Sans. SF carries its own tracking for each size, so body text adds none; headings keep a little. */
   --l-font-display: -apple-system, BlinkMacSystemFont, "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
@@ -19,8 +19,8 @@
   --lc-font-name: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --l-track-body: 0em;
   --l-track-display: -0.012em;
-  /* The sidebar's width until you drag its edge: 256, T3 Code's default, since 2026-11-28 when 240 still cut a session's
-     title to a few words; 240 (Capy's) from 2026-11-26, 264 before Capy's layout. A dragged width rides on the shell
+  /* The sidebar's width until you drag its edge: 256 since 2026-11-28, when 240 still cut a session's
+     title to a few words; 240 from 2026-11-26, 264 before that. A dragged width rides on the shell
      (SideRail.tsx), from 224 to 420 (side-width.ts). */
   --lc-side: 256px;
   /* The one top row: the sidebar's head, the session's header and the panel's tabs share it (44, as
@@ -33,7 +33,7 @@
   --lc-ring: 4px;
   /* Corners, four sizes (line and dot, 2026-11-27): a row, chip, icon button or session row 8; a field 10; a card or the
      sheet 12; the message box and a large pop-up 16. Where the board says 7, 9 or 11 the next token up is used. A menu or
-     pop-up is 8, Capy's, since the owner asked for its lean menus (2026-11-27); its own token, so the fields keep their 10. */
+     pop-up is 8, since the owner asked for lean menus (2026-11-27); its own token, so the fields keep their 10. */
   --lc-r-row: 8px;
   --lc-r-menu: 8px;
   --lc-r-field: 10px;
@@ -52,7 +52,7 @@
   --lc-text-chat: 14px;
   --lc-line-chat: 22px;
   --lc-features: "calt";
-  /* Motion for what opens and closes (the study after Kimi, approved 2026-11-27): one place for its curves and lengths, the
+  /* Motion for what opens and closes (the motion study, approved 2026-11-27): one place for its curves and lengths, the
      same numbers as motion.ts MOTION. Out of its button and settling (ease-out), into it and quick (ease-in), an even curve
      for a dialog, and one that starts at once and settles for widths and folds. Exits are shorter than entrances. */
   --lc-ease-out: cubic-bezier(0, 0, 0.2, 1);
@@ -99,7 +99,7 @@ html[data-action="ink"] {
   the ground the sidebar sits on (--l-bg), the sheet (--l-surface), four inks, two strengths of line, two of wash,
   and the state colours. The fourth ink is for words that must still read (4.5:1 on the sidebar's ground); the fifth
   is for marks and rules only, never words.
-  The light look is T3 Code Nightly's (the owner, 2026-11-27: "t3 nightly text and background are cleaner"): grounds
+  The light look (the owner, 2026-11-27: the text and background read cleaner this way): grounds
   nearly one tone (the sidebar #fafafa, the sheet #fcfcfc, cards, menus and the message box #fff), so the sheet's 0.5px
   ring alone parts it from the sidebar; zinc inks, softer than the near-black they were.
 */
@@ -138,7 +138,7 @@ html[data-action="ink"] {
   --lc-field: var(--lc-well);
   --lc-float: var(--l-raised);
   --lc-g4: color-mix(in oklab, var(--l-ink) 10%, var(--lc-paper));
-  /* Your message's bubble: a grey of its own (T3's #ebebed), apart from the white cards. */
+  /* Your message's bubble: a grey of its own (#ebebed in the light look), apart from the white cards. */
   --lc-bubble: color-mix(in oklab, var(--l-ink) 7.5%, var(--lc-paper));
   /* The agent's answers, at 90% of the ink, so a long answer reads lighter than the chrome round it. */
   --lc-ink-chat: color-mix(in oklab, var(--l-ink) 90%, transparent);
@@ -157,18 +157,18 @@ html[data-action="ink"] {
   --lc-blue: oklch(0.5 0.17 264);
   /* A merged pull request's purple: Liner has no token of its own for it (the state mark, .lc-mk). */
   --lc-merged: oklch(0.52 0.19 300);
-  /* What moves while something runs (the state mark's Working): Capy's progress yellow, a gold on the light
+  /* What moves while something runs (the state mark's Working): a progress yellow, a gold on the light
      sheet so three small pixels still show. Yellow, not the amber of Needs you. */
   --lc-progress: oklch(0.7 0.16 82);
   /* No text lighter than this: the fourth grey is the third's zinc-500, 4.6:1 on the sidebar's ground and 4.7:1 on the
-     sheet; any lighter (T3's #9f9fa9 is 2.5:1) and the small words that use it stop reading. */
+     sheet; any lighter (#9f9fa9 is 2.5:1) and the small words that use it stop reading. */
   --l-ink-4: #71717b;
-  /* What floats (a menu, a pop-up, ⌘K, a dialog): a 0.5px edge and Capy's very soft overlay shadow, three short layers that
-     lift it without a dark pool under it (the owner, 2026-11-27: "make it more lean to capy"). */
+  /* What floats (a menu, a pop-up, ⌘K, a dialog): a 0.5px edge and a very soft overlay shadow, three short layers that
+     lift it without a dark pool under it (the owner, 2026-11-27: leaner). */
   --lc-float-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05);
-  /* Inside a menu: the row under the pointer (Capy's black 4%), an icon in a muted grey (3.5:1 on the menu, Capy's
+  /* Inside a menu: the row under the pointer (black 4%), an icon in a muted grey (3.5:1 on the menu;
      #919193 is 3.2), a › fainter still (3.1:1), and icons drawn at 0.8 of the family's stroke (icons.tsx), so a 14px icon's
-     line is 1.2px as Capy's are. */
+     line is 1.2px. */
   --lc-menu-hl: color-mix(in oklab, var(--l-ink) 4%, transparent);
   --lc-icon: color-mix(in oklab, var(--l-ink) 47%, var(--lc-float));
   --lc-icon-faint: color-mix(in oklab, var(--l-ink) 43%, var(--lc-float));
@@ -186,7 +186,7 @@ html[data-action="ink"] {
   --l-bg: #070708;
   --l-surface: #101012;
   --l-ink: #f4f4f5;
-  /* Neutral greys, T3's dark muted #a1a1a1 for the third: the cool #8d8d95 it was read murky on the near-black. */
+  /* Neutral greys, a dark muted #a1a1a1 for the third: the cool #8d8d95 it was read murky on the near-black. */
   --l-ink-2: #c4c4c6;
   --l-ink-3: #a1a1a3;
   --l-ink-5: #616166;
@@ -299,8 +299,7 @@ textarea,
 .lc-pre,
 .lc-you p,
 .l-cdiff__card,
-.lc-thought-t,
-.lc-fields dd {
+.lc-thought-t {
   -webkit-user-select: text;
   user-select: text;
 }
@@ -324,15 +323,6 @@ pre {
 .lc-quiet {
   color: var(--l-ink-3);
 }
-/* A scroller's edge fades its content out over 28px instead of a rule (line and dot's chat): at its top, or at both ends. */
-.lc-fade-top {
-  -webkit-mask-image: linear-gradient(#0000 0, #000 28px);
-  mask-image: linear-gradient(#0000 0, #000 28px);
-}
-.lc-fade-y {
-  -webkit-mask-image: linear-gradient(#0000 0, #000 28px, #000 calc(100% - 28px), #0000 100%);
-  mask-image: linear-gradient(#0000 0, #000 28px, #000 calc(100% - 28px), #0000 100%);
-}
 
 /* ---------- The window: one ground, and the paper ---------- */
 /*
@@ -353,7 +343,7 @@ pre {
   padding: var(--lc-gap) var(--lc-gap) var(--lc-gap) 0;
   background: var(--lc-ground);
   /* With Motion set to Full the sidebar's column opens over 300ms and shuts over 240, on a curve that starts at once and
-     settles (the study after Kimi); Quick keeps its 180 (the Motion section below). */
+     settles (the motion study); Quick keeps its 180 (the Motion section below). */
   transition: grid-template-columns var(--lc-side-shut) var(--lc-ease-settle);
 }
 .lc-app[data-sidebar] {
@@ -428,7 +418,7 @@ html[data-motion="quick"] .lc-app:not([data-sidebar]) .lc-side {
   opacity: 0;
   transition-duration: 260ms;
 }
-/* Full: as it shuts, what it holds slides 8px left and fades over 180ms, and comes back the same way (Kimi's nudge). */
+/* Full: as it shuts, what it holds slides 8px left and fades over 180ms, and comes back the same way (a nudge). */
 html:not([data-motion="quick"]) .lc-side > .lc-sb {
   transition:
     opacity var(--lc-side-fade) ease,
@@ -699,24 +689,6 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   --lc-tag: var(--l-accent);
   background: var(--l-accent-soft);
   color: var(--l-accent-text);
-}
-.lc-pill {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--l-wash);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--l-ink-2);
-}
-.lc-pill[data-tone="ok"] {
-  background: var(--lc-add);
-  color: var(--l-ok-text);
-}
-.lc-pill[data-tone="danger"] {
-  background: var(--lc-del);
-  color: var(--l-danger-text);
 }
 .lc-model {
   display: inline-flex;
@@ -989,7 +961,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
-  /* One lean menu shape in the app, Capy's (2026-11-27): an 8px corner, 4px above and below and at the sides, its rows
+  /* One lean menu shape in the app (2026-11-27): an 8px corner, 4px above and below and at the sides, its rows
      touching, each 28 high with a 6px corner 4px in; the menu's own fill, a 0.5px edge and a very soft shadow, no blur; its
      icons muted and drawn lighter (--lc-stroke, icons.tsx). Liner's own sheet loads after this one, so the selector carries
      Liner's class to outweigh it. */
@@ -1027,7 +999,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   animation: none;
 }
 /*
-  Menus and pop-ups out of their button and back into it (the study after Kimi, 2026-11-27). In over 200ms, settling: a fade,
+  Menus and pop-ups out of their button and back into it (the motion study, 2026-11-27). In over 200ms, settling: a fade,
   4px and 96% to rest, no blur, from the point Pop, ContextMenu and SubMenu set as transform-origin (the trigger's centre on
   the edge the panel hangs from, motion.ts originOf). Out over 140ms, quicker: a fade and 96%, into the same point, through
   the closing state they keep it mounted in (usePresence); closing, it takes no presses. Opened again while it closes
@@ -1085,7 +1057,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
     transform: translateX(-4px) scale(0.96);
   }
 }
-/* A menu's grey label, Capy's: 12px, at least 22 high and 4 under what is over it, its words on the rows' words (8 in from the
+/* A menu's grey label: 12px, at least 22 high and 4 under what is over it, its words on the rows' words (8 in from the
    4px edge), one line cut with an ellipsis (a long session title never takes two); a live note at its right end in the same grey. */
 .lc-pop-head {
   display: flex;
@@ -1140,7 +1112,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   border-top: 0;
 }
 /*
-  The app's one menu row (ui.tsx Row), in every menu and picker, as lean as Capy's: one line 28 high, a 6px corner, a
+  The app's one menu row (ui.tsx Row), in every menu and picker, lean: one line 28 high, a 6px corner, a
   14px icon in the muted icon grey and 8 to the title in ink at 13px regular, its value or key at the far right in 13px
   or 12px grey, a tick in ink or a › in the faint grey. A row with no icon starts its words where the icons start. A row
   that keeps a note under its title (a confirm about to act) grows to two lines; nothing else does.
@@ -1330,7 +1302,7 @@ svg.lc-mark {
 
 /* ---------- Sidebar ---------- */
 /* With no lights to follow (Windows, a browser), the head row's 32px sit centred on the top row's 44,
-   which starts at the window's gap like the sidebar does. Since Capy's layout (2026-11-26) every part
+   which starts at the window's gap like the sidebar does. Since the layout of 2026-11-26 every part
    is 8 in from both edges and sets its own space above it (no gap), as the board measures them; the
    foot reaches to the edges for its hairline. */
 .lc-sb {
@@ -1393,7 +1365,7 @@ html[data-native="mac"] .lc-sb {
   min-height: 32px;
   padding: 2px 0 2px 4px;
 }
-/* The traffic lights sit at the top left of the window: the row is as high as they are round their centre, and its buttons sit beside them (board Quiet, 2026-11-28, as T3 Code's). */
+/* The traffic lights sit at the top left of the window: the row is as high as they are round their centre, and its buttons sit beside them (board Quiet, 2026-11-28). */
 html[data-native="mac"] .lc-sb-head {
   height: 34px;
   min-height: 34px;
@@ -1735,7 +1707,7 @@ html[data-native="mac"] .lc-sb-head {
 }
 /*
   A face's places as short rows, 1px apart (Design's and Security's bodies; Code's are the Wall's icon beside the field and
-  the foot's groups since 2026-11-28, the blocks "Code's rows in T3 Code's shapes" and "The foot's groups" at the end of this sheet).
+  the foot's groups since 2026-11-28, the blocks "Code's rows in three-line shapes" and "The foot's groups" at the end of this sheet).
 */
 .lc-sb-top {
   display: flex;
@@ -1811,18 +1783,6 @@ html[data-native="mac"] .lc-sb-head {
   font-weight: 500;
   color: var(--l-ink);
   cursor: pointer;
-}
-.lc-me-av {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--l-wash-2);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--l-ink-2);
 }
 
 /* ---------- The state mark ----------
@@ -2289,10 +2249,10 @@ html[data-native="mac"] .lc-sb-head {
   font-weight: 600;
 }
 /*
-  The title is its menu's button, as in Claude Code: medium weight in the second ink with a small
+  The title is its menu's button: medium weight in the second ink with a small
   chevron, a wash under both on hover and while the menu is open. It gives up its width before the
   chips, the tabs and the buttons do, down to room for a few letters and its chevron, and ends in an
-  ellipsis (T3 Code's title narrows the same way: chat/ChatHeader.tsx). Past that the bar's own
+  ellipsis. Past that the bar's own
   narrow widths take over (lc-bar, below and in dock.css).
 */
 .lc-tt-pop {
@@ -2510,9 +2470,9 @@ html[data-native="mac"] .lc-sb-head {
 }
 /*
   The session details card (line and dot, board Details): it floats under the top row's right end, 6px under the row and
-  10px in from the sheet's edge, in the column .lc-pin holds (Session.tsx). Flat, as T3 Code's is (the owner, 2026-11-27:
+  10px in from the sheet's edge, in the column .lc-pin holds (Session.tsx). Flat (the owner, 2026-11-27:
   "side session remove shadow"): the card's own fill on the sheet and a 0.5px edge, no drop shadow. Inside it is as lean as a
-  menu (the owner, 2026-11-27: "make it more lean to capy"): a 12px corner, 4px in, rows 30 high on a 6px corner, words at
+  menu (the owner, 2026-11-27: leaner): a 12px corner, 4px in, rows 30 high on a 6px corner, words at
   13 regular in ink with their notes in grey, icons 14 in the muted grey drawn lighter. While it shows, the chat and the message
   box keep a gutter clear of it (its width, its 10px and 24 more) and centre in the room that is left; hidden, they
   centre across the sheet. Under 640px of thread there is no room for both, and it stands over the chat's right edge.
@@ -2962,7 +2922,7 @@ button.lc-dr-main {
 }
 @container lc-thread (min-width: 640px) {
   /* The chat's own box always ends one gutter short of the sheet's edge, so its scrollbar runs down beside the card and
-     never under it (in a wide window it used to come out from behind the card). As in T3 Code, what is in the chat still
+     never under it (in a wide window it used to come out from behind the card). What is in the chat still
      stays centred in the whole sheet and moves aside only as far as the card needs (--lc-pin-shift): a wide window keeps
      it in the middle, a narrower one slides it left until it is centred in the room beside the card, and no further. So
      the inside is set back right by half of what the box gave up and the shift did not ask for.
@@ -3111,7 +3071,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   color: var(--l-ink-3);
   font-size: 14px;
   line-height: 20px;
-  animation: l-unblur 420ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 420ms var(--l-ease-out) backwards;
 }
 .lc-fresh b {
   margin-top: 8px;
@@ -3165,7 +3125,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-blk {
   min-width: 0;
 }
-/* A new block fades in short and nearly in place: no blur and no rise to chase (2026-11-26, calmer, after Capy). */
+/* A new block fades in short and nearly in place: no blur and no rise to chase (2026-11-26, calmer). */
 .lc-blk[data-fresh] {
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
@@ -3191,7 +3151,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   gap: 4px;
   margin-bottom: 6px;
 }
-/* Your message: a bubble on the right in a grey of its own (T3's in the light look) with a 0.5px edge, its corner small where it points at you (board Main). */
+/* Your message: a bubble on the right in a grey of its own in the light look with a 0.5px edge, its corner small where it points at you (board Main). */
 .lc-you p {
   max-width: 84%;
   margin: 0;
@@ -3496,7 +3456,7 @@ html[data-theme="light"] .lc-md .l-md-code {
 
 /* Folds: rows open on grid rows, so nothing resizes in one frame. */
 /* 240ms both ways on a curve that starts at once and settles; what it holds fades in over 160ms from 60ms in, as the room opens,
-   and out over 120 as it shuts (the study after Kimi). */
+   and out over 120 as it shuts (the motion study). */
 .lc-fold {
   display: grid;
   grid-template-rows: 0fr;
@@ -3792,36 +3752,6 @@ html[data-theme="light"] .lc-md .l-md-code {
   line-height: 21px;
   overflow-wrap: anywhere;
 }
-.lc-fields {
-  display: grid;
-  margin: 0;
-  overflow: hidden;
-  border-radius: var(--lc-r-card);
-  background: var(--l-wash);
-  box-shadow: inset 0 0 0 0.5px var(--l-line);
-}
-.lc-fields > div {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 12px;
-}
-.lc-fields > div + div {
-  box-shadow: 0 -0.5px 0 var(--lc-hair);
-}
-.lc-fields dt {
-  font-size: 13px;
-  color: var(--l-ink-3);
-}
-.lc-fields dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-.lc-fields dd.lc-mono {
-  font-size: 12px;
-}
 .lc-fields-quiet {
   margin: 0 10px;
 }
@@ -3879,7 +3809,7 @@ html[data-theme="light"] .lc-md .l-md-code {
   background: var(--l-wash);
   font-size: 13px;
   color: var(--l-ink-2);
-  animation: l-unblur 360ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
 .lc-answered > span {
   min-width: 0;
@@ -3991,7 +3921,7 @@ html[data-theme="light"] .lc-md .l-md-code {
   padding: 3px 0;
   font-size: 14px;
   line-height: 20px;
-  animation: l-unblur 320ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
 .lc-psteps[data-edit] li {
   align-items: center;
@@ -4180,7 +4110,7 @@ button.lc-trow-open {
 }
 /* In a session the composer is glass: the thread scrolling under it shows through, blurred
    (Settings › Appearance › Glass). Its choices sit straight on it, with no bar of their own.
-   The glass is a layer of its own under the card's content, as T3 Code draws its composer's:
+   The glass is a layer of its own under the card's content:
    blurred on the card itself, each frame of a live page beside it (a game in the Browser) had
    the window drawn again from the thread to the panel. */
 html:not([data-composer="solid"]) .lc-thread-foot .lc-card {
@@ -4530,8 +4460,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   color: var(--l-ink-3);
   cursor: pointer;
 }
-.lc-tray-note > svg,
-.lc-note-short {
+.lc-tray-note > svg {
   display: none;
 }
 @media (hover: hover) {
@@ -4543,12 +4472,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
    note's short form, then its key alone; then access down to its icon, who without its effort,
    then down to its mark; then the row wraps, and a bar on a line of its own may cut its who's name. */
 .lc-card-row[data-give~="short"] .lc-note-long {
-  display: none;
-}
-.lc-card-row[data-give~="short"] .lc-note-short {
-  display: inline;
-}
-.lc-card-row[data-give~="note"] .lc-note-short {
   display: none;
 }
 .lc-card-row[data-give~="note"] .lc-tray-note > svg {
@@ -4946,12 +4869,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   .lc-who-opt:not([data-on]):hover {
     background: var(--l-wash-2);
   }
-}
-.lc-who-sep {
-  flex: none;
-  height: 1px;
-  margin: 5px 4px;
-  background: var(--l-line);
 }
 .lc-who-note {
   margin: 0;
@@ -5373,7 +5290,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   text-align: center;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  animation: l-unblur 520ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 520ms var(--l-ease-out) backwards;
 }
 /* The tray's 720, so the card in it is the session's 712. */
 .lc-home-compose {
@@ -5533,7 +5450,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-panel {
   min-width: 0;
   min-height: 0;
-  /* With Full, it waits a moment for its column to open first (the study after Kimi); it never slides. */
+  /* With Full, it waits a moment for its column to open first (the motion study); it never slides. */
   animation: lc-panel-in var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after) backwards;
 }
 @keyframes lc-panel-in {
@@ -5549,23 +5466,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 @keyframes lc-panel-out {
   to {
     opacity: 0;
-  }
-}
-.lc-panel-top {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  min-height: var(--lc-head);
-  box-sizing: border-box;
-  padding: 0 8px 0 10px;
-}
-.lc-panel-top .lc-ib {
-  color: var(--l-ink-4);
-}
-@media (hover: hover) {
-  .lc-panel-top .lc-ib:hover {
-    color: var(--l-ink);
   }
 }
 /* Beside the thread the panel is a card; over the whole paper it is flat with its row. */
@@ -6870,7 +6770,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   .lc-stage > .lc-scroll,
   .lc-thread-foot,
   .lc-top,
-  .lc-panel-top,
   .lc-fold,
   .lc-fold > div,
   .lc-sb-plate {
@@ -7313,7 +7212,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   border: 0.5px solid var(--l-line-2);
   border-radius: 14px;
   background: none;
-  animation: l-blur-in 320ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
 .lc-prc-head {
   display: flex;
@@ -7399,7 +7298,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 @keyframes lc-prc-row {
   from {
     opacity: 0;
-    filter: blur(5px);
     translate: 0 5px;
   }
 }
@@ -7447,7 +7345,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-size: 14px;
   line-height: 20px;
   color: var(--l-ink-2);
-  animation: l-unblur 360ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 180ms ease-out backwards;
 }
 .lc-prc-note code {
   padding: 1px 5px;
@@ -7499,7 +7397,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--lc-well);
-  animation: l-unblur 300ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 300ms var(--l-ease-out) backwards;
 }
 .lc-prc-hunks li[data-active] {
   box-shadow: inset 0 0 0 1px var(--l-accent-line);
@@ -7557,7 +7455,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-size: 13px;
   line-height: 24px;
   color: var(--l-ink-2);
-  animation: l-unblur 300ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 300ms var(--l-ease-out) backwards;
 }
 .lc-prc-ck {
   display: grid;
@@ -7762,7 +7660,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   padding: 0 2px 0 12px;
   font-size: 13px;
   color: var(--l-ink-3);
-  animation: l-blur-in 260ms var(--l-ease-out) backwards;
+  animation: lc-focus-in 260ms var(--l-ease-out) backwards;
 }
 .lc-cold > svg {
   flex: none;
@@ -7870,7 +7768,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
     transition: none;
   }
 }
-/* Two sessions side by side (TasteCode's Open beside): each its own column, a hairline between. */
+/* Two sessions side by side (Open beside): each its own column, a hairline between. */
 .lc-besides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -7999,7 +7897,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 
 /* ---------- Motion: Full and Quick ----------
    Settings › Appearance › Motion, put on html[data-motion] by look.ts. Full is the motion as it was
-   drawn: a view comes in with its fade, slide and unblur each time it opens, one you have seen too.
+   drawn: a view comes in with its fade and slide each time it opens, one you have seen too.
    Quick, the default, shows a view you open as it is and keeps every move for what arrives while you
    watch: entering() in look.ts ends what a view starts as it opens, before its first frame. That is
    done from script, not from a rule here, because a rule on the view's root has to come off again,
@@ -8027,7 +7925,7 @@ html[data-motion="quick"][data-native="mac"] .lc-top {
   transition-timing-function: var(--l-spring-smooth);
 }
 
-/* ---------- 0.2.7: the sidebar, after Claude Code's and Devin's ---------- */
+/* ---------- 0.2.7: the sidebar ---------- */
 /*
   The head is the name with Back, Forward and Hide at its right end, so the sidebar is 20 wider
   than it was (264). Under it your places are plain rows (New session lit while Home is up,
@@ -8044,7 +7942,7 @@ html[data-motion="quick"][data-native="mac"] .lc-top {
 .lc-sb-head {
   gap: 2px;
 }
-/* The head row's Hide, Back and Forward: 28 square ghosts with the row corner and 16px drawings in the third ink (T3 Code's size, 2026-11-28). */
+/* The head row's Hide, Back and Forward: 28 square ghosts with the row corner and 16px drawings in the third ink (2026-11-28). */
 .lc-sb-hb {
   width: 28px;
   height: 28px;
@@ -8150,7 +8048,7 @@ html[data-motion="quick"][data-native="mac"] .lc-top {
   white-space: nowrap;
 }
 
-/* ---------- 0.2.7: Home, as Devin lays it out ---------- */
+/* ---------- 0.2.7: Home ---------- */
 /*
   The composer sits in the middle of the paper, a touch below centre. The project's name and
   This checkout / Worktree rest on top of it.
@@ -8261,7 +8159,7 @@ html[data-motion="quick"][data-native="mac"] .lc-top {
   border-radius: var(--lc-r-row);
   font-size: 12px;
 }
-/* ---------- 0.2.7, second pass: type as Devin sets it, and the sidebar as the mockup lays it ---------- */
+/* ---------- 0.2.7, second pass: type, and the sidebar as the mockup lays it ---------- */
 /*
   Chrome is 13px at weight 400. Only a section head or a picked item goes to 500; 600 is for the
   app's name, Home's project name and real headings. Answers (.lc-md) and code keep their own.
@@ -8275,7 +8173,7 @@ body,
   font-synthesis: none;
   text-rendering: auto;
 }
-/* The sidebar: places at 13 medium, lit or not, as Capy's (the list's labels: SideList's block). */
+/* The sidebar: places at 13 medium, lit or not (the list's labels: SideList's block). */
 .lc-sb-nav {
   font-size: 13px;
   font-weight: 500;
@@ -8304,7 +8202,7 @@ body,
 }
 
 /*
-  The sidebar against the approved board (Capy's layout, 2026-11-26): the head row's buttons end 8
+  The sidebar against the approved board (the layout of 2026-11-26): the head row's buttons end 8
   in from the sidebar's edge; session rows stack with no gap at a 6px corner; the foot runs to the
   sidebar's edges (its hairline) with the name 8 in and Settings, 32 square with its 20px drawing, 6
   from the right.
@@ -8669,12 +8567,12 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   margin-top: var(--lc-head);
 }
 
-/* ---------- 0.2.7, third pass: the sidebar's head in T3 Code's order ---------- */
+/* ---------- 0.2.7, third pass: the sidebar's head in its new order ---------- */
 /*
   Hide the sidebar, then the window's drag area, then Back and Forward (0.2.8: the name went to the
   foot, and the arrows to the row's right end, where they end with the list's + under them; they
   no longer run into the sidebar's right inset to make room for "Liner Design"). On macOS the row
-  starts just past the traffic lights. Since Capy's layout (2026-11-26) the drag area comes first
+  starts just past the traffic lights. Since the layout of 2026-11-26 the drag area comes first
   and Search, Hide, Back and Forward sit together at the right end; Settings' own head still starts here.
 */
 html[data-native="mac"] .lc-sb-head {
@@ -8728,8 +8626,8 @@ html[data-native="mac"] .lc-sb-head {
 /* ---------- 0.2.8: the sidebar's name at the foot, its list on one grid, and Carry on ---------- */
 /*
   The top row: the drag area, then Search, Hide, Back and Forward at the right end (Sidebar.tsx;
-  the counts pill that stood there went with Capy's layout, 2026-11-26). With no lights (Windows,
-  Linux, a browser) the row is the same, as Claude's and Codex's apps have it.
+  the counts pill that stood there went with the layout of 2026-11-26). With no lights (Windows,
+  Linux, a browser) the row is the same.
 */
 html:not([data-native="mac"]) .lc-sb-head {
   padding-left: 7px;
@@ -8862,7 +8760,7 @@ html:not([data-native="mac"]) .lc-sb-head {
 }
 /*
   The name at the foot, set as the brand kit's wordmark: "Liner" in ink and the face in grey after
-  it, both at 600, in the name's own type at 16 (Capy's layout) and drawn a little tight, then the
+  it, both at 600, in the name's own type at 16 (the layout of 2026-11-26) and drawn a little tight, then the
   small arrow that says it opens the switch, level with the middle of the small letters. No tile;
   its words start 16 in, on the Sessions heading. The foot is 48 high (its rule above) with the name
   34 in it and Settings centred on the same line.
@@ -8923,7 +8821,7 @@ span.lc-sb-name {
   it or it's folded, and folded, what hides in it at its end; a row two lines and 44 high on the
   same grid, the mark level with the title, the title at 13.5, under it what it is doing or how it
   ended at 12.5, a 20px end. No borders, no fills but the open row's plate and the pointer's wash.
-  Code's sidebar draws them smaller, in Capy's layout (the `compact` rules after these, 2026-11-26).
+  Code's sidebar draws them smaller, in the layout of 2026-11-26 (the `compact` rules after these, 2026-11-26).
 */
 .lc-sl-head {
   display: flex;
@@ -9483,7 +9381,7 @@ span.lc-sb-name {
   padding: 0;
 }
 /*
-  The sidebar in Capy's layout (approved board Main, 2026-11-26). In every face the heading is at 13
+  The sidebar in the layout of approved board Main (2026-11-26). In every face the heading is at 13
   medium 16 in from the sidebar's edge, 32 high with 4 under it, its buttons at the right, and a
   group's header is one 28px line at 12 (since line and dot: the fold arrow, the name, and folded its
   count at the end). In Code the Filter's field is right under the heading, groups (Pinned too) are
@@ -9658,7 +9556,7 @@ span.lc-sb-name {
   height: 18px;
 }
 /*
-  ⌘1 to ⌘9 while ⌘ is held (jump-hints.ts, after T3 Code): the key takes the place of the row's end, its mark and time and
+  ⌘1 to ⌘9 while ⌘ is held (jump-hints.ts): the key takes the place of the row's end, its mark and time and
   the actions under the pointer, on the title's line in the time's size and ink, and goes when the key is let go.
 */
 .lc-side [data-jump]::after {
@@ -9683,7 +9581,7 @@ span.lc-sb-name {
 .lc-sl-mark:empty {
   display: none;
 }
-/* A row that is finished and read, or not started, shows no mark, as Capy's do: nothing waits on you there, and a grey
+/* A row that is finished and read, or not started, shows no mark: nothing waits on you there, and a grey
    diamond on every such row was noise. The time on its second line says when; the title takes the room (2026-11-26).
    Working, Needs you, finished and not opened (blue), a problem and a pull request's states keep theirs. */
 .lc-sl-row[data-compact] .lc-sl-mark:has(> .lc-mk:is([data-s="done"], [data-s="new"])) {
@@ -9731,7 +9629,7 @@ span.lc-sb-name {
   display: none;
 }
 /*
-  The buttons lie over the title's end rather than cutting it short, as Capy's row actions do (a 32px fade under them,
+  The buttons lie over the title's end rather than cutting it short (a 32px fade under them,
   2026-11-28): the title keeps its whole line and fades out where the buttons begin, so pointing at a row never turns
   "QA the app again, audit th" into "QA the app again. …". The fade is a mask on the words, not a fill behind the
   buttons, so it reads the same on the open row's card, the wash under the pointer and a see-through window.
@@ -9751,7 +9649,7 @@ span.lc-sb-name {
   --lc-acts-over: 62px;
 }
 /*
-  Code's rows in T3 Code's shapes (2026-11-28, the owner: "behave like t3 code per project … by status make it 3 row"): one
+  Code's rows in three-line shapes (2026-11-28, the owner: per project, or by status, each row three lines): one
   shape for every row of a view, never a row that loses a line, 1px apart, the open one on its raised card (the plate).
   Since cards and folders (2026-11-29) only the put-away places (Snoozed, Settled, Archive) draw these rows, all flat: three
   lines, 8 above and below, the project's name at 12 medium in grey with the time, 2 under them the title, 4 under that the state line. The title at 14 medium, full
@@ -10507,7 +10405,7 @@ span.lc-sb-name {
   width: 16px;
   height: 16px;
 }
-/* No icon (the list menu's Folder icon, None): nothing stands before a folder's name, in the list or on a flat row, as Claude Code's groups are. */
+/* No icon (the list menu's Folder icon, None): nothing stands before a folder's name, in the list or on a flat row. */
 .lc-sb[data-tile="none"] .lc-sb-fd-tile,
 .lc-sb[data-tile="none"] .lc-sl-place > .lc-crumb-tile {
   display: none;
@@ -10666,7 +10564,7 @@ button.lc-cardl-r {
 
 /* ---------- Reduce motion: what still fades ----------
    Under the system's Reduce motion foundation.css cuts every animation and transition to 1ms. What appears and goes over the
-   page keeps a plain 100ms fade both ways (the study after Kimi): menus and pop-ups, tips, hover cards, dialogs and their scrim.
+   page keeps a plain 100ms fade both ways (the motion study): menus and pop-ups, tips, hover cards, dialogs and their scrim.
    Nothing scales, slides or blurs; widths and folds change at once (their rules above). These carry body's two classes to
    outrank foundation's, which loads after this sheet. */
 @media (prefers-reduced-motion: reduce) {

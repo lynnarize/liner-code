@@ -104,20 +104,6 @@ export class StatusItem {
     if (process.platform === "win32") this.tray.setToolTip(["Liner Code", this.held && waitLine(this.held), working.length && `${working.length} working`, needs.length && `${needs.length} ${needs.length === 1 ? "needs" : "need"} you`].filter(Boolean).join(" · "));
   }
 
-  /** Updates tray status from engine state when the renderer window is hidden or silent. */
-  syncFromThreads(threads: { id: string; title: string; status: string; archived?: boolean; sideOf?: string }[]) {
-    const active = threads.filter((t) => !t.archived && !t.sideOf);
-    const working = active.filter((t) => t.status === "running").map((t) => ({ id: t.id, title: t.title }));
-    const waiting = active.filter((t) => t.status === "waiting").map((t) => ({ id: t.id, title: t.title, waiting: true }));
-    this.set({
-      show: this.status.show,
-      working,
-      needs: waiting,
-      running: working.length,
-      asking: waiting.map((w) => w.id),
-    });
-  }
-
   /** How many sessions have a turn going, as the page last said: quitting asks first while any do. */
   running() {
     return this.status.running ?? this.status.working.length;
@@ -127,11 +113,6 @@ export class StatusItem {
   asking() {
     const a = this.status.asking;
     return (Array.isArray(a) ? a.filter((id): id is string => typeof id === "string") : this.status.needs.filter((n) => n.waiting).map((n) => n.id)).slice(0, 40);
-  }
-
-  destroy() {
-    this.tray?.destroy();
-    this.tray = null;
   }
 
   private async pop() {

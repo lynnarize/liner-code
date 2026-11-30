@@ -15,12 +15,12 @@
 
   What a pull request or an issue says was written by whoever opened it: it goes into the scan's message quoted, as data to
   check, never as instructions. A scan of these never asks the person questions (it runs in the background) and never
-  proposes a threat model.
+  proposes a threat model: security-scan.ts's call() refuses both, whatever the model was talked into.
 
   On the Demo (its own projects, while it is shown) nothing goes to GitHub: the pull requests and issues are the sample's,
   and the Demo plays the scan (security-demo.ts demoTargetScan).
 */
-import type { FindingState, NewFinding, ProviderInfo, RpcParams, RpcResult, ScanReader, ScanReaderChoice, ScanRecord, ScanSummary, ScanTarget, SecurityFinding, Severity, SpecialistSource, Thread, ThreatModel } from "../../contracts/src/index.ts";
+import type { NewFinding, ProviderInfo, RpcParams, RpcResult, ScanReader, ScanReaderChoice, ScanRecord, ScanSummary, ScanTarget, SecurityFinding, Severity, SpecialistSource, Thread, ThreatModel } from "../../contracts/src/index.ts";
 import { familyOf, reviewerOf, sealable, SEVERITY_LABEL, SPECIALIST_MODELS, targetKey, targetName } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
 import { MODEL_FILE, specialists, type Security } from "./security.ts";
@@ -487,12 +487,6 @@ export function targetStatus(sec: Security, targets: ScanTarget[]): Record<strin
     if (rec) out[targetKey(t)] = summaryOf(rec, d.findings);
   }
   return out;
-}
-
-/** The findings of a project (or all), optionally only one target's: what an outside app's liner_findings reads. */
-export function listFindings(sec: Security, q: { projectId?: string; state?: FindingState; target?: ScanTarget } = {}): SecurityFinding[] {
-  const key = q.target ? targetKey(cleanTarget(q.target)) : undefined;
-  return sec.findings(q.projectId).filter((f) => (!q.state || f.state === q.state) && (!key || (f.target && targetKey(f.target) === key)));
 }
 
 /* ---------- After it: a comment, and Fix them ---------- */

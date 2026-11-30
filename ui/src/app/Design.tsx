@@ -9,7 +9,6 @@
   for real, and the surface remembers which version you had built.
 
   The timeline's card for each version (DesignCard) draws a small picture of it and opens it here.
-  Ideas from Kun's Design mode (github.com/KunAgent/Kun) and T3 Code's previews; no code from either.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -738,7 +737,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
   A version an agent showed, on the timeline. Beside the chat (Settings › Appearance), a small
   picture of it that opens it in the Design surface, and can show itself here instead. In the
   chat, the design itself, wide and with nothing drawn round it, as part of the answer, its
-  buttons over it while you point at it (T3 Code: HtmlRenderFrame.tsx). Drawn once it's in view.
+  buttons over it while you point at it. Drawn once it's in view.
 */
 export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem }) {
   const where = useLook().designs;

@@ -1,6 +1,6 @@
 /*
-  The sidebar's ⌘1 to ⌘9, shown only while you hold ⌘ (Ctrl off the Mac), as T3 Code does (Sidebar.logic.ts
-  useThreadJumpHintsVisible, 0.1.7): the key has to be held alone for a moment, so a quick ⌘C or ⌘K never flashes them, and
+  The sidebar's ⌘1 to ⌘9, shown only while you hold ⌘ (Ctrl off the Mac):
+  the key has to be held alone for a moment, so a quick ⌘C or ⌘K never flashes them, and
   they go the moment it is let go. Every other place in the app keeps its keys to itself (Settings, Keyboard lists them).
 
   The badges are drawn by the stylesheet from a data-jump on the rows App's ⌘1 to ⌘9 open (.lc-side [data-row]), so the

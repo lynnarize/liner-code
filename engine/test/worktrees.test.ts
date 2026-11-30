@@ -339,3 +339,28 @@ test("A fix of a pull request's findings runs nothing of the pull request as its
   assert.ok(!existsSync(join(marks, "setup")), "the setup command didn't run on the pull request's code");
   assert.ok(store.timeline(t.id).some((x) => x.kind === "notice" && /set up/i.test(x.text)), "the session says its setup was left out");
 });
+
+test("clean-up takes a Teamwork writer's worktree its deleted session left behind, and keeps one a live session's team still uses", async () => {
+  const { dir, home, store, call } = await setup();
+  const root = join(home, "worktrees");
+  mkdirSync(root, { recursive: true });
+  // The swarm names a writer's worktree swarm-<the last six letters of its session's id>-<name> (swarm.ts).
+  const left = join(root, "swarm-gone01-ada");
+  await git(dir, "worktree", "add", "-q", "-b", "swarm/gone01-ada", left);
+  const live = await call<Thread>("thread.create", { projectId: "p", agent: "demo" });
+  const short = live.id.replace(/[^a-zA-Z0-9]/g, "").slice(-6);
+  const used = join(root, `swarm-${short}-bea`);
+  await git(dir, "worktree", "add", "-q", "-b", `swarm/${short}-bea`, used);
+  const r = await call<{ removed: number; kept: number }>("worktrees.clean", { projectId: "p" });
+  assert.equal(r.removed, 1);
+  assert.ok(!existsSync(left), "the one its session left behind goes");
+  assert.ok(existsSync(used), "the live session's writer keeps its checkout");
+  assert.ok(store.thread(live.id));
+});
+
+test("a Teamwork writer's worktree follows the project's own worktree layout, as a session's does", async () => {
+  const { store, runtime } = await setup();
+  store.putProject({ ...store.project("p"), worktreePlace: "inside" });
+  const host = (runtime.swarm as unknown as { host: { projectWorktreePlace?: (id: string) => string | undefined } }).host;
+  assert.equal(host.projectWorktreePlace?.("p"), "inside");
+});

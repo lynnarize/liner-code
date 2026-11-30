@@ -1,9 +1,9 @@
 /*
-  The motion study after Kimi (approved by the owner 2026-11-27, "Yes, build it"): menus and pop-ups close with a motion and
+  The motion of menus, pop-ups and folds (approved by the owner 2026-11-27, "Yes, build it"): menus and pop-ups close with a motion and
   open out of their button, dialogs fade in and out, icon buttons have the app's own tip, hover cards linger, folds are
   quicker with their content fading, the sidebar and panel take 300 / 240ms at Full with Quick as it was, and Reduce motion
   keeps a 100ms fade. The decisions run from motion.ts; the rest is read from the sources and sheets, since a stylesheet has
-  nothing to run. Run with `node --test engine/test/motion-after-kimi.test.ts`.
+  nothing to run. Run with `node --test engine/test/motion-open-close.test.ts`.
 */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

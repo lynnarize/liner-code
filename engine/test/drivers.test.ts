@@ -739,7 +739,9 @@ switch (m.method) {
 test("codex: an archived thread is unarchived and resumed; a lost one starts a new thread and says so", async () => {
   const { CodexServerSession } = await import("../src/providers/codex-server.ts");
   const fake = script("codex", CODEX);
-  const env = (mode: string) => ({ ...process.env, LINER_BIN_CODEX: fake.file, FAKE_LOG: fake.log, FAKE_MODE: mode });
+  // An empty CODEX_HOME keeps the person's own Codex config (its model_reasoning_summary) out of what this test sees.
+  const home = mkdtempSync(join(tmpdir(), "lc-codex-home-"));
+  const env = (mode: string) => ({ ...process.env, CODEX_HOME: home, LINER_BIN_CODEX: fake.file, FAKE_LOG: fake.log, FAKE_MODE: mode });
   const { sink } = recorder();
 
   const archived = new CodexServerSession(opts({ resume: "t-1", env: env("archived") }));
@@ -759,7 +761,7 @@ test("codex: an archived thread is unarchived and resumed; a lost one starts a n
   lost.close();
   const start = fake.read().find((m) => m.method === "turn/start");
   assert.equal(start?.params?.threadId, "new-thread");
-  assert.equal(start?.params?.summary, "detailed");
+  assert.equal(start?.params?.summary, "auto");
   const input = start?.params?.input as { type: string; url?: string }[];
   assert.equal(input[1].type, "image");
   assert.match(input[1].url ?? "", /^data:image\/png;base64,/);

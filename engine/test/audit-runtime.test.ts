@@ -236,7 +236,7 @@ test("handoff: a session stopped before the tool took your message still gets th
   }
 });
 
-test("handoff: once the tool has its session, a failed turn isn't sent the conversation again (T3 Code doesn't redeliver either)", async () => {
+test("handoff: once the tool has its session, a failed turn isn't sent the conversation again, since the tool already has it", async () => {
   let turn = 0;
   const { texts: sent, restore } = fake(async (_t, sink) => {
     sink.session("new");

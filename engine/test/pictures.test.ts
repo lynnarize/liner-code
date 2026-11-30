@@ -14,6 +14,7 @@ import type { DesignFile, EngineEvent } from "../../contracts/src/index.ts";
 import { emptyUsage, pictureKey } from "../../contracts/src/index.ts";
 import { createFile, designCtx, readFile, saveFile, type DesignCtx } from "../src/canvas.ts";
 import { ADD_MAX, ANSWER_MAX, call, checkEndpointUrl, fetchLinked, NO_ONE, normalIp, placeInto, privateIp, rpc, sizeFor } from "../src/pictures.ts";
+import { byId, parse } from "../src/canvas-html.ts";
 import { Store } from "../src/store.ts";
 
 /** A design file on disk as any writer leaves it (the canvas reads it back through peekFile / readFile). */
@@ -69,6 +70,8 @@ function setup(url?: string, ask: NonNullable<DesignFile["pictures"]>["ask"] = "
   return { cwd, home, store, ctx, events, asks, no: () => (say = false), at: { ...ctx, threadId: "t", sidekick: false } };
 }
 const said = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? "").join("");
+/** An element's attributes by name, as the canvas's parser reads them: their order in the file is the writer's. */
+const attrsOf = (html: string, id: string) => Object.fromEntries(byId(parse(html), id)!.attrs.map((a) => [a.name, a.value]));
 
 test("pictures: made by the endpoint, saved under assets/, put into a frame, the lean's colours sent, asked once a session", async () => {
   const api = await fake(() => ({ status: 200, body: { data: [{ b64_json: PNG }], usage: { cost: 0.04 } } }));
@@ -81,7 +84,7 @@ test("pictures: made by the endpoint, saved under assets/, put into a frame, the
     const path = /assets\/[\w-]+\.png/.exec(text)![0];
     assert.equal(readFileSync(join(cwd, ".liner/designs/tide-tables", path)).toString("base64"), PNG);
     const html = readFileSync(join(cwd, ".liner/designs/tide-tables/frames/web-launch.html"), "utf8");
-    assert.match(html, new RegExp(`<div data-l="hero" class="hero" style="height:200px;background-image:url\\(\\.\\./${path}\\);background-size:cover;background-position:center" data-by="ChatGPT Images" data-prompt="The estuary at low water, from above">`), "the old background goes, the rest of the style stays");
+    assert.deepEqual(attrsOf(html, "hero"), { "data-l": "hero", class: "hero", style: `height:200px; background-image: url(../${path}); background-size: cover; background-position: center`, "data-by": "ChatGPT Images", "data-prompt": "The estuary at low water, from above" }, "the old background goes, the rest of the style stays");
     assert.match(html, /<p data-l="[a-z0-9]+">Low water<\/p>/, "written through the canvas's frame writer, so what was new is stamped");
     assert.equal(api.seen[0].url, "/v1/images/generations");
     assert.equal(api.seen[0].auth, `Bearer ${KEY}`);
@@ -96,7 +99,9 @@ test("pictures: made by the endpoint, saved under assets/, put into a frame, the
     // "first": the session said yes once; an img gets a src.
     await call("design_picture", { prompt: "A tide gauge", width: 400, height: 400, into: { frame: "web-launch", id: "pic" } }, at);
     assert.equal(asks.length, 1, "asked before the first picture only");
-    assert.match(readFileSync(join(cwd, ".liner/designs/tide-tables/frames/web-launch.html"), "utf8"), /<img data-l="pic" alt="" src="\.\.\/assets\/a-tide-gauge-[\w-]+\.png" data-by="ChatGPT Images" data-prompt="A tide gauge">/);
+    const pic = attrsOf(readFileSync(join(cwd, ".liner/designs/tide-tables/frames/web-launch.html"), "utf8"), "pic");
+    assert.match(pic.src, /^\.\.\/assets\/a-tide-gauge-[\w-]+\.png$/);
+    assert.deepEqual([pic.alt, pic["data-by"], pic["data-prompt"]], ["", "ChatGPT Images", "A tide gauge"]);
     assert.ok(!JSON.stringify(events).includes(KEY), "no event carries the key");
   } finally {
     api.close();
@@ -166,7 +171,7 @@ test("pictures: with no model set, a plain sentence and nothing made; a failing 
 test("pictures: sizes by shape, and a picture placed by data-l only where that id is", () => {
   assert.deepEqual([sizeFor(1280, 800), sizeFor(390, 844), sizeFor(500, 520)], ["1536x1024", "1024x1536", "1024x1024"]);
   assert.throws(() => placeInto(frame, "missing", "../assets/a.png", "x"), /no element missing/);
-  assert.match(placeInto('<img data-l="a" src="old.png"/>', "a", "../assets/b.png", "M"), /^<img data-l="a" src="\.\.\/assets\/b\.png" data-by="M" \/>$/);
+  assert.equal(placeInto('<img data-l="a" src="old.png"/>', "a", "../assets/b.png", "M"), '<img data-l="a" src="../assets/b.png" data-by="M"/>');
 });
 
 test("pictures: lean false sends no palette, and the layer remembers it for Make again", async () => {
@@ -176,10 +181,11 @@ test("pictures: lean false sends no palette, and the layer remembers it for Make
     await call("design_picture", { prompt: "Mudflats at dawn", width: 400, height: 400, lean: false, into: { frame: "web-launch", id: "pic" } }, at);
     assert.equal(api.seen[0].body.prompt, "Mudflats at dawn", "no palette");
     const html = readFileSync(join(cwd, ".liner/designs/tide-tables/frames/web-launch.html"), "utf8");
-    assert.match(html, /<img data-l="pic" alt="" src="[^"]+" data-by="ChatGPT Images" data-prompt="Mudflats at dawn" data-lean="0">/);
+    assert.deepEqual([attrsOf(html, "pic")["data-by"], attrsOf(html, "pic")["data-prompt"], attrsOf(html, "pic")["data-lean"]], ["ChatGPT Images", "Mudflats at dawn", "0"]);
     await call("design_picture", { prompt: "Mudflats at noon", width: 400, height: 400, into: { frame: "web-launch", id: "pic" } }, at);
     assert.match(String(api.seen[1].body.prompt), /Keep to this palette/, "left out, the lean goes with it as before");
-    assert.match(readFileSync(join(cwd, ".liner/designs/tide-tables/frames/web-launch.html"), "utf8"), /data-prompt="Mudflats at noon">/, "data-lean only when off; the old marks don't pile up");
+    const noon = readFileSync(join(cwd, ".liner/designs/tide-tables/frames/web-launch.html"), "utf8");
+    assert.deepEqual([attrsOf(noon, "pic")["data-prompt"], attrsOf(noon, "pic")["data-lean"], noon.match(/data-prompt=/g)?.length], ["Mudflats at noon", undefined, 1], "data-lean only when off; the old marks don't pile up");
     await rpc(() => ctx)["pictures.make"]({ threadId: "t", cwd, file: "tide-tables", prompt: "Shingle", size: { w: 400, h: 400 }, lean: false });
     assert.equal(api.seen[2].body.prompt, "Shingle");
   } finally {
@@ -405,5 +411,33 @@ test("privateIp catches transition, multicast, reserved, site-local and discard 
   }
   for (const a of ["203.0.113.7", "2001:db8::1", "8.8.8.8", "64:ff9b::8.8.8.8", "::ffff:0:8.8.8.8", "2002:0808:0808::"]) {
     assert.equal(privateIp(a), false, a);
+  }
+});
+
+test("design_picture into an element the frame hasn't got is refused before anyone is asked or charged", async () => {
+  const api = await fake(() => ({ status: 200, body: { data: [{ b64_json: PNG }] } }));
+  try {
+    const { cwd, asks, at } = setup(api.url, "always");
+    await assert.rejects(call("design_picture", { prompt: "Sand", width: 100, height: 100, into: { frame: "web-launch", id: "nope" } }, at), /There's no element nope in Web \/ Launch/);
+    assert.equal(asks.length, 0, "nobody asked");
+    assert.equal(api.seen.length, 0, "the endpoint never called");
+    assert.deepEqual(existsSync(join(cwd, ".liner/designs/tide-tables/assets")) ? readdirSync(join(cwd, ".liner/designs/tide-tables/assets")) : [], []);
+  } finally {
+    api.close();
+  }
+});
+
+test("A picture ask that names its call reports its progress under that call", async () => {
+  const api = await fake(() => ({ status: 200, body: { data: [{ b64_json: PNG }, { b64_json: PNG }, { b64_json: PNG }] } }));
+  try {
+    const s = setup(api.url, "never");
+    await rpc(() => s.ctx)["pictures.make"]({ threadId: "t", call: "c1", cwd: s.cwd, file: "tide-tables", prompt: "Shingle", size: { w: 400, h: 400 }, count: 3 });
+    const progress = s.events.filter((e): e is Extract<EngineEvent, { type: "pictures.progress" }> => e.type === "pictures.progress");
+    assert.ok(progress.length > 0);
+    assert.ok(progress.every((e) => e.call === "c1"), JSON.stringify(progress.map((e) => e.call)));
+    assert.equal(progress[0].done, 0);
+    assert.equal(progress.at(-1)!.done, 3);
+  } finally {
+    api.close();
   }
 });

@@ -1,12 +1,12 @@
 /*
   Claude 5.1 and later write a short line before a tool call (a reply to a steer, a progress note) as a second thinking block
-  in a row; Liner Code shows it as text, as T3 Code does (T3 #41085, claudeWritesUpdatesAsThinking). Run with
-  `node --test engine/test/claude-t3-thinking.test.ts`.
+  in a row; Liner Code shows it as text, since it is said to the person. Run with
+  `node --test engine/test/claude-updates-as-thinking.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claude, writesUpdatesAsThinking } from "../src/providers/claude.ts";
-import { ev, opts, recorder, result, standIn, until, zero, type Said } from "./claude-t3-stand.ts";
+import { ev, opts, recorder, result, standIn, until, zero, type Said } from "./claude-sdk-stand-in.ts";
 
 /** One streamed message: thinking blocks with these words (an empty one has no deltas, as with thinking not shown), then `last`. */
 async function stream(model: string, thoughts: string[], last: "tool" | "text" | "end") {
@@ -81,7 +81,7 @@ test("Without a stream, each block's snapshot is read the same way: the update b
   }
 });
 
-test("Which models write their updates as thinking: 5.1 and later, by T3 Code's rule", () => {
+test("Which models write their updates as thinking: 5.1 and later", () => {
   assert.equal(writesUpdatesAsThinking("claude-opus-5-5"), true);
   assert.equal(writesUpdatesAsThinking("claude-fable-5-1"), true);
   assert.equal(writesUpdatesAsThinking("claude-sonnet-6"), true);

@@ -7,7 +7,7 @@
   and the time since it last did something; under it what it does, how it ended or what it wants,
   and its facts at the line's end (SideFacts: its own worktree, who works on it, its pull request's
   number). The Wall's tiles take the same words (rowWords) and facts.
-  Since 2026-11-26 (Capy's layout) every face's folders are `compact`, and since line and dot
+  Since 2026-11-26 every face's folders are `compact`, and since line and dot
   (2026-11-27, board Main) a group's header is the fold arrow, the name and, folded, its count at the
   end. Compact rows: the title with the mark or the time at its end, and under it the words on the
   left, the facts on the right (who runs it, where, its pull request).
@@ -251,7 +251,7 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** With `compact`: it waits on you or has news you haven't seen, so its title is in full ink like the open one's. */
   loud?: boolean;
   /**
-    With `compact`, Code's rows in its put-away places (T3 Code's shapes, 2026-11-28; since cards and folders, 2026-11-29, a
+    With `compact`, Code's rows in its put-away places (three-line shapes, 2026-11-28; since cards and folders, 2026-11-29, a
     session elsewhere in Code is a card or a line, SideCards.tsx): "flat", three lines, `place` (the project's tile and name)
     with the time at its end, the title, then the state line. The state line is the mark, then the words in their tone, and
     the facts at its end only while you point at the row or the keyboard is on it. A finished row differs by colour alone (`quiet`).
@@ -278,7 +278,7 @@ export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow
       <span className="lc-sl-words">{words}</span>
     </span>
   );
-  // Code's rows (T3 Code's shapes): every row of a view the same height. The mark leads the state line, outside the words so a
+  // Code's rows (three-line shapes): every row of a view the same height. The mark leads the state line, outside the words so a
   // new step's words never draw the mark again (it plays its change across the dots), and the facts wait for the pointer or the keyboard (app.css).
   if (compact && shape)
     return (

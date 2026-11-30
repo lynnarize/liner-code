@@ -4,7 +4,7 @@ import { SIDE_DEFAULT, SIDE_MIN, sideClamp, sideMax, sideRead, sideStep, sideWri
 /*
   The sidebar's edge, which you drag to widen or narrow it (side-width.ts says why and by how much). It sits over the seam
   between the sidebar and the sheet, 8 wide, and shows a hairline only while you point at it a moment, drag it, or reach it
-  with the keyboard. A double-click puts the default back, as Capy's does. It sets --lc-side on the shell itself rather
+  with the keyboard. A double-click puts the default back. It sets --lc-side on the shell itself rather
   than through App's state, so a drag draws the sidebar and the chat again but not the whole app for every pixel.
 
   The shell is the edge's own parent (.lc-app), found through the edge's element: a ref on the shell is not there yet when

@@ -72,56 +72,6 @@
   gap: 2px;
   padding: 2px 0 0;
 }
-.lc-crp-h {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 4px 8px 8px;
-  font-size: 13px;
-}
-.lc-crp-h b {
-  font-weight: 600;
-}
-.lc-crp-r {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 32px;
-  box-sizing: border-box;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  color: var(--l-ink-2);
-}
-.lc-crp-r > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-button.lc-crp-r {
-  cursor: pointer;
-}
-button.lc-crp-r:hover {
-  background: var(--l-wash-2);
-}
-.lc-crp-r b {
-  flex: none;
-  font-weight: 600;
-  color: var(--l-ink);
-}
-.lc-crp-t {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
-}
 .lc-crp-role {
   flex: none;
   padding: 1px 7px;
@@ -141,12 +91,6 @@ button.lc-crp-r:hover {
   height: 1px;
   margin: 5px 6px;
   background: var(--lc-hair);
-}
-.lc-crp-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 2px 2px;
 }
 /*
   A pair's use, by model: its mark, name and role, its tokens at the end, and under them a flat bar
@@ -321,7 +265,7 @@ button.lc-crp-r:hover {
   white-space: nowrap;
 }
 
-/* A row opened in place (Peek): its last few steps hang under its mark, as Claude Code shows them. */
+/* A row opened in place (Peek): its last few steps hang under its mark. */
 .lc-fan-ag[data-open] {
   background: var(--l-wash);
 }
@@ -450,12 +394,6 @@ button.lc-crp-r:hover {
 .lc-cr .lc-pane-row {
   width: calc(100% + 16px);
   margin: 0 -8px;
-}
-.lc-cr-empty {
-  margin: 10px 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--l-ink-3);
 }
 .lc-cr-row,
 .lc-cr-bg {
@@ -655,21 +593,6 @@ button.lc-cr-bg:hover {
   color: var(--l-ink-3);
 }
 
-.lc-cr-pill {
-  display: inline-block;
-  max-width: 100%;
-  min-width: 0;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--l-wash-2);
-  font-size: 12px;
-  line-height: 22px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-2);
-}
 /* One agent (board Agent): its status row, how long and its counts at the right end in mono. */
 .lc-cr-astat {
   display: flex;

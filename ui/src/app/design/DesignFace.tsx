@@ -436,7 +436,8 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
         return;
       }
       if (e.key === "Delete" || e.key === "Backspace") return s.sel.length ? (done(), void remove()) : undefined;
-      if (e.key === "Enter" && s.node?.kind === "text" && s.sel[0]?.node === s.node.id) {
+      // Enter on a row of Layers picks that row (Layers.tsx treeKeys), never edits the text picked before.
+      if (e.key === "Enter" && s.node?.kind === "text" && s.sel[0]?.node === s.node.id && !(e.target instanceof Element && e.target.matches('[role="treeitem"]'))) {
         done();
         design.edit({ frame: s.sel[0].frame, node: s.node.id });
         return editText(s.sel[0].frame, s.node.id, true);

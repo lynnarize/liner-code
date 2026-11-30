@@ -1,6 +1,6 @@
 /*
-  Modes: how the agent works in a session, picked when it starts and fixed for its life (DeepSeek
-  Harness's agent presets). Standard is everyday work. Workshop (DeepSeek's Creator mode) changes Liner Code itself through
+  Modes: how the agent works in a session, picked when it starts and fixed for its life.
+  Standard is everyday work. Workshop changes Liner Code itself through
   conversation: the agent makes connections, panels and apps, each asked for on a card. A custom mode
   is one of your named agents, laid over whichever model the session runs: named agents are only ever
   a way to give a model instructions.
@@ -89,7 +89,7 @@ export function ModeChip({ thread }: { thread: Thread }) {
 
 type Guide = { intro: string; details: { h: string; p: string }[]; examples: { h: string; ask: string; expect: string }[] };
 
-/** A mode's guide, as DeepSeek Harness opens it from its card: Mode details, or How to use with tasks to copy. */
+/** A mode's guide, opened from its card: Mode details, or How to use with tasks to copy. */
 function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide: Guide; tab: "details" | "how"; onTab: (t: "details" | "how") => void; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   return (

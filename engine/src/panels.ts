@@ -11,6 +11,7 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import type { Item, PanelAccess, PanelPlace, Thread } from "../../contracts/src/index.ts";
 import { PANEL_API } from "../../contracts/src/index.ts";
+import { PATCH } from "./checkpoints.ts";
 import { outside, run } from "./exec.ts";
 import { gitStatus, listFiles } from "./files.ts";
 import { readFile } from "./surfaces.ts";
@@ -159,7 +160,8 @@ export async function panelCall(env: PanelEnv, w: PanelWhere, method: PanelMetho
     }
     case "git.diff": {
       const file = typeof args.path === "string" && args.path.trim() ? readable(root(), args.path) : undefined;
-      const gitArgs = ["diff", "--relative", ...(file ? ["--", file] : [])];
+      // As every other diff in the engine: a plain patch, and nothing the folder's own config names runs from here.
+      const gitArgs = ["-c", "core.fsmonitor=false", "diff", "--relative", ...PATCH, ...(file ? ["--", file] : [])];
       const r = await run("git", gitArgs, { cwd: root(), timeout: 15000 });
       if (r.code !== 0 && !r.stdout) return { diff: "", truncated: false };
       const MAX = 500_000;

@@ -280,7 +280,7 @@ test("a plan the tool proposes in its turn waits there: approved, the turn goes 
     sink.text("Built it.");
   });
   try {
-    const { store, runtime } = session();
+    const { store, runtime } = session({ access: "read" });
     const working = runtime.send("t", "add a theme system");
     await until(() => store.timeline("t").some((x) => x.kind === "proposal" && x.state === "asking"), "the plan asks");
     assert.equal(store.thread("t").status, "waiting");
@@ -289,7 +289,7 @@ test("a plan the tool proposes in its turn waits there: approved, the turn goes 
     await working;
     assert.deepEqual(answers, [{ approve: true, note: undefined, plan: "1. Add a theme store\n2. Test it" }]);
     assert.equal(store.thread("t").status, "done");
-    assert.equal(store.thread("t").access, "auto", "it carries on on Auto, as Claude Code's plan mode does");
+    assert.equal(store.thread("t").access, "auto", "from Read only it carries on on Auto, as Claude Code's plan mode does");
     // A card left over with nobody waiting (its turn ended): answering it says so and it expires.
     store.putItem("t", { kind: "proposal", id: "old", turn: 1, at: 1, title: "Old", plan: "1. Old", state: "asking" });
     assert.throws(() => runtime.answerProposal("t", "old", true), /stopped waiting/);

@@ -4,8 +4,7 @@
   it shows (the one gate the Wall and the sidebar's cards share), the buttons that answer it, and its plan counted as
   steps. The hooks that load the timeline and send the answers are in card-live.ts.
 */
-import type { Item, McpAsk, PlanEntry, RpcParams, Thread } from "../../../contracts/src/index.ts";
-import { planCard } from "./chat-cards.ts";
+import type { Item, McpAsk, RpcParams, Thread } from "../../../contracts/src/index.ts";
 
 type Ask = Extract<Item, { kind: "approval" }>;
 type Asked = Extract<Item, { kind: "question" }>;
@@ -117,29 +116,5 @@ export function answerLedger() {
   };
 }
 
-/** A plan counted: how many steps are done, which one is running (0-based, or null), how many there are. */
-export type Steps = { done: number; current: number | null; total: number };
-
-export function stepsOf(entries: PlanEntry[]): Steps {
-  const at = entries.findIndex((e) => e.status === "in_progress");
-  return { done: entries.filter((e) => e.status === "completed").length, current: at < 0 ? null : at, total: entries.length };
-}
-
-/** The items a plan is read from: the plans and the turns' marks, which a streamed word doesn't change. */
-export const isPlanItem = (it: Item) => it.kind === "plan" || it.kind === "turn";
-
-/*
-  Whether the run that made a plan was stopped, as the chat's Plan card asks it (model.ts planStatus and planEnd, which
-  plain Node can't load): the last mark of the plan's own turn, else the group's; stopped is any end but done.
-*/
-function stoppedRun(items: Item[], turn: number) {
-  const marks = items.filter((x): x is Mark => x.kind === "turn");
-  const status = marks.filter((m) => m.turn === turn).at(-1)?.status ?? (!marks.length ? undefined : marks.some((m) => m.status === "running") ? "running" : marks[marks.length - 1].status);
-  return Boolean(status) && status !== "running" && status !== "done";
-}
-
-/** The plan a session's card counts: the chat's Plan card (chat-cards.ts planCard), so a finished plan of an older turn or a stopped run counts for nothing. */
-export function planStepsOf(items: Item[]): Steps | null {
-  const card = planCard(items, (turn) => stoppedRun(items, turn));
-  return card && card.plan.entries.length ? stepsOf(card.plan.entries) : null;
-}
+// A plan counted: the engine counts it for the card (Thread.steps), by these rules from contracts, said here with the rest of the card's rules.
+export { isPlanItem, planStepsOf, stepsOf, type Steps } from "../../../contracts/src/plan-steps.ts";

@@ -1,10 +1,9 @@
 /*
-  How an ACP session starts and what it hears between turns, after T3 Code's 0.1.11 to 0.1.14 nightlies
-  (plans/t3-nightly-2026-11-28.md, items 4, 8, 10, 11 and 12): a start the agent never answers gives up (T3 Code #40864), /compact
-  on a process just started waits for the agent's command list (#39891), usage said after a turn has ended reaches the thread's
-  meter and nothing else (#40220, #40629), Antigravity's update_steps fills the Plan card (#41923), and agy 1.5.0 is refused
-  (#43087). Against small fake agents (acp-t3-fake.ts) and, for the runtime's part, a stand-in tool.
-  Run with `node --test engine/test/acp-t3-session.test.ts`.
+  How an ACP session starts and what it hears between turns: a start the agent never answers gives up, /compact
+  on a process just started waits for the agent's command list, usage said after a turn has ended reaches the thread's
+  meter and nothing else, Antigravity's update_steps fills the Plan card, and agy 1.5.0 is refused.
+  Against small fake agents (acp-fake-agent.ts) and, for the runtime's part, a stand-in tool.
+  Run with `node --test engine/test/acp-session-start.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +16,7 @@ import { ANTIGRAVITY, setCommandsWaitMs, setHandshakeMs, toolGate } from "../src
 import type { OpenOptions, Provider, ProviderSession, TurnSink } from "../src/providers/types.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
-import { fakeAgent, live, recorder, tick } from "./acp-t3-fake.ts";
+import { fakeAgent, live, recorder, tick } from "./acp-fake-agent.ts";
 import { noLeaks } from "./leaks.ts";
 
 noLeaks();
@@ -84,7 +83,7 @@ test("A fresh ACP process's /compact waits for the command list the agent sends 
 });
 
 test("A process started again in the same folder knows its tool's /compact from the last one at once", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "lc-t3-cwd-"));
+  const cwd = mkdtempSync(join(tmpdir(), "lc-acp-cwd-"));
   const agent = fakeAgent({ onNew: `up({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "/compact" }] })` });
   const one = agent.open({ cwd }, {}, "acp.fake-compact-heard");
   await one.turn("hi", recorder().sink, live());
@@ -164,8 +163,8 @@ function standIn(canCompact?: () => boolean | Promise<boolean>) {
 }
 
 function runtimeWith() {
-  const store = new Store(mkdtempSync(join(tmpdir(), "lc-t3-home-")));
-  store.putProject({ id: "p", name: "p", path: mkdtempSync(join(tmpdir(), "lc-t3-dir-")), git: false, createdAt: Date.now() });
+  const store = new Store(mkdtempSync(join(tmpdir(), "lc-acp-home-")));
+  store.putProject({ id: "p", name: "p", path: mkdtempSync(join(tmpdir(), "lc-acp-dir-")), git: false, createdAt: Date.now() });
   store.putThread({ id: "t", projectId: "p", title: "Work", agent: "@hermes:m", status: "idle", access: "edits", turns: 0, usage: emptyUsage(), createdAt: Date.now(), updatedAt: Date.now() } as Thread);
   const runtime = new Runtime(store, process.env);
   runtime.providerInfo = [info("hermes")];

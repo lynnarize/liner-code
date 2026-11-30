@@ -100,7 +100,7 @@ test("Settled is the foot's row with every project's count; The Wall's label say
 });
 
 test("A project's header in the list is the fold arrow, the name, and folded, its count at the end", () => {
-  // The compact header Liner Design and Security still draw (Code's folders are its own: SideCards.tsx, sidebar-t3-rows.test.ts).
+  // The compact header Liner Design and Security still draw (Code's folders are its own: SideCards.tsx, sidebar-rows.test.ts).
   const folder = list.slice(list.indexOf("{compact ? ("), list.indexOf(") : (", list.indexOf("{compact ? (") + 4));
   const arrow = folder.indexOf("<I.chevR size={12} />");
   const name = folder.indexOf('<span className="lc-sl-fold-n">');

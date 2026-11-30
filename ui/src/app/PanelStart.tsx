@@ -1,5 +1,5 @@
 /*
-  The panel's start page (the owner approved the board "as drawn", 2026-11-27, after Kimi's empty right panel): what the
+  The panel's start page (the owner approved the board "as drawn", 2026-11-27): what the
   right panel shows while it is open with nothing in it, in place of an empty frame or a surface nobody asked for. One
   centred column, at most 388 wide, 64 under the head, in three groups of lean rows: Start here, In this session (only what
   the session has now, else nothing) and Your apps. What each row says and does is surface-row.ts startPage, so it is

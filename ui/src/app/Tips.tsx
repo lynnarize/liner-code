@@ -1,5 +1,5 @@
 /*
-  The app's own tip on a button that is an icon alone (the motion study after Kimi, 2026-11-27), in place of the system's
+  The app's own tip on a button that is an icon alone (the motion study, 2026-11-27), in place of the system's
   title tooltip: the top row's toggles, the panel head's +, Fill the window and Hide the panel, the sidebar's top row, the
   message box's + and Send, a pane's tools, and every other icon-only button. One part for the whole window, mounted once
   (App.tsx): it watches the pointer and the keyboard over the page, so no button needs its own code. A button gives its tip

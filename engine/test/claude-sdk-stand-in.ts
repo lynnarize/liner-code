@@ -1,5 +1,5 @@
 /*
-  A stand-in for the Claude Agent SDK's query(), and a sink that writes down what it's told, for the claude-t3 tests: each
+  A stand-in for the Claude Agent SDK's query(), and a sink that writes down what it's told, for the Claude Code driver tests that use it: each
   query is a Claude Code the test speaks for, frame by frame.
 */
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";

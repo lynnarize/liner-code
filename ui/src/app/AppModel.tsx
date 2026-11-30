@@ -1,7 +1,7 @@
 /*
   A model in an app (access.ai): Liner Code's own popup, never the app's, where you pick which of
-  your models an app may ask and allow it (DeepSeek Harness hands its plugins the host's model,
-  ctx.llm, the same way: the plugin never holds a key). It's just a model: what the app sends in,
+  your models an app may ask and allow it (a DeepSeek Harness plugin reaches the host's model through
+  ctx.llm: the plugin never holds a key). It's just a model: what the app sends in,
   text out, with no tools, files or agent, billed to that model's account. Only models that can
   answer that way are offered (plainWay): your API endpoints' and Claude Code's.
 

@@ -92,7 +92,7 @@ a lean message box and Session details in one card. **Compact** under the messag
 - Teamwork and a Swarm are no longer pinned over the chat or kept as a card at its end: their chip,
   and turning a team on, open the team in the Agents panel on the right. Liner Design's chat and a
   Liner Security scan, which have no Agents panel, keep the team's card.
-- The sidebar is a little wider (240, Capy's default) so titles say more, and it reads the same in
+- The sidebar is a little wider (240) so titles say more, and it reads the same in
   Code, Design and Security: every session or design is a one-line title with its state at the right
   end and the time on the second line, and each list's heading has the same Filter and ··· at its
   right end.
@@ -417,10 +417,10 @@ whale on Home.**
   a session no longer asks about is a plain menu with a way back.
 - A Working mark is never tinted by a model or an agent.
 - The keyboard settings say Show or hide the Session card, settle and Changes.
-- The model picker is as dense as Capy's: 28px rows that touch, shorter labels and head rows, and a
+- The model picker is denser: 28px rows that touch, shorter labels and head rows, and a
   side card whose facts, Effort, Ultracode and Star all fit without scrolling. More models show at
   once in the same size.
-- The Session card pins at the chat's top right, as T3 Code's does, and stays there as you move
+- The Session card pins at the chat's top right and stays there as you move
   between sessions until you press its icon again; the chat and the message box make room for it in
   a wide window. With Teamwork or a Swarm on, the team's card pins under it on its own (turning a
   team on no longer opens the Agents panel), and the team's chip shows or hides it until you next
@@ -1370,7 +1370,7 @@ levels now hold**, and its subagents are off for now (below).
 
 **Update from 0.2.1 if you have it.** On a Mac Liner Code does it by itself (Restart to update), or
 download the new DMG. **On Windows, Liner Code now installs:** run the new setup. **A cleaner
-window**, after TasteCode v0.5, in Liner 2.0's own look, and **a new icon** that turns dark with your
+window** in Liner 2.0's own look, and **a new icon** that turns dark with your
 Mac.
 
 ### New

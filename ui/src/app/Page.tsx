@@ -1,7 +1,7 @@
 /*
   A page an agent showed you: a chart, a table, a mockup. It runs in a sandboxed frame with no
   network and no way into the app (no same-origin, a strict content policy), sized to what it
-  holds, on the thread's own ground with nothing drawn round it (T3 Code: HtmlRenderFrame.tsx).
+  holds, on the thread's own ground with nothing drawn round it.
   The app's colours reach it as CSS variables, and follow light and dark while it's open. Where
   designs open beside the chat it shows its top, to open in the panel; in the chat, all of it.
 */

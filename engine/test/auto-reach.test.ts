@@ -324,6 +324,26 @@ test("opencode server: at Auto an edit in the temporary folder and a read with n
   assert.equal((await serverAsk("edits", p.root, read, "read")).cards[0]?.risk, "high");
 });
 
+test("opencode server: at Auto a session in a worktree doesn't take the person's checkout in a temporary folder as a temporary place, and still writes in other temporary places", async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-oc-wt-")));
+  const app = join(top, "app");
+  const wt = join(top, "wt");
+  mkdirSync(join(app, ".git", "worktrees", "wt"), { recursive: true });
+  mkdirSync(join(app, "src"), { recursive: true });
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, ".git"), `gitdir: ${join(app, ".git", "worktrees", "wt")}\n`);
+  for (const [ask, tool] of [
+    [{ action: "edit", resources: [join(app, "src", "x.ts")] }, "edit"],
+    [{ action: "external_directory", resources: [`${join(app, "src")}/*`], metadata: { parentDir: join(app, "src") } }, "edit"],
+    [{ action: "external_directory", resources: [`${join(app, "src")}/*`], metadata: { parentDir: join(app, "src") } }, "webfetch"],
+  ] as const) {
+    const out = await serverAsk("auto", wt, ask, tool);
+    assert.equal(out.reply, "reject", JSON.stringify(ask));
+    assert.equal(out.cards[0]?.risk, "high", JSON.stringify(ask));
+  }
+  assert.deepEqual(await serverAsk("auto", wt, { action: "edit", resources: [join(top, "other.txt")] }, "edit"), { reply: "once", cards: [] });
+});
+
 test("opencode server: at Auto a write to the home folder, a key, a reach to edit outside and a link out of the temporary folder still ask, high", async () => {
   const p = places();
   for (const [ask, tool] of [
@@ -448,7 +468,7 @@ test("a high-risk session ask is a plain press, not a hold, and Enter answers it
   const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
   const ask = src("Ask.tsx");
   assert.doesNotMatch(ask, /HoldToConfirm|Hold to/, "the dock's ask holds nothing");
-  assert.match(ask, /\{high \? \(\s*(?:\/\/[^\n]*\n\s*)*<button type="button" className="lc-dask-run l-focus" data-solo onClick=\{\(\) => dock\.run\(\)\}>/, "high risk is the one white button");
+  assert.match(ask, /\{high \? \(\s*(?:\/\/[^\n]*\n\s*)*<button type="button" className="lc-dask-run l-focus" data-solo \{\.\.\.press\(\(\) => dock\.run\(\)\)\}>/, "high risk is the one white button");
   const timeline = src("Timeline.tsx");
   const card = timeline.slice(timeline.indexOf("function Approval("), timeline.indexOf("function Approval(") + 6000);
   assert.match(card, /hold=\{false\}/, "the timeline's card never holds, whatever its risk");

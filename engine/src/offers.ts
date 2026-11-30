@@ -6,8 +6,7 @@
   chatting; when that session's turn ends, the engine adds what it made, if it touches no more than
   the card said. Then Keep, or Undo (removed, its files kept) and Restore.
 
-  DeepSeek Harness's creation recommendations (packages/experimental/creation-recommendations,
-  MIT) are the flow and the words; ours makes a panel (addons.ts) rather than a plugin, and the
+  It makes a panel (addons.ts), and the
   child is an ordinary session you can open and watch, in Workshop, so it has the guide and
   draws in Liner 2.0 (creator.ts).
 */

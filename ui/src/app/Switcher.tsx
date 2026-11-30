@@ -172,7 +172,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
 }
 
 /**
-  +, as lean as Capy's "open a tab" menu (the owner, 2026-11-27): the session's title as its grey label; the surfaces that
+  +, a lean "open a tab" menu (the owner, 2026-11-27): the session's title as its grey label; the surfaces that
   hold something now and every one open as a tab (surface-row.ts surfaceRows), each with its key, the open ones ticked; More,
   to the side, with every other surface and Your apps; New side chat; the session's shells, live, and New terminal; then a
   grey line saying what listens. Showing or hiding the terminal is the top row's toggle and its key, not a row here.

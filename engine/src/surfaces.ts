@@ -102,7 +102,7 @@ _, status = os.waitpid(pid, 0)
 sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
 `;
 
-/** How much of a terminal's output is kept: T3 Code's limits (apps/server/src/terminal/Manager.ts). */
+/** How much of a terminal's output is kept. */
 const BACKLOG_LINES = 5_000;
 const BACKLOG_BYTES = 8 * 1024 * 1024;
 /** Small writes join the last part, so a chatty command doesn't leave a long list behind. */
@@ -237,8 +237,8 @@ export function clampTermSize(cols: number, rows: number): { cols: number; rows:
 
 /**
   Each terminal outlives the Terminal that shows it: switching sessions or shutting the panel
-  only lets go of the view, and coming back attaches to the same shell and replays its backlog
-  (T3 Code's terminal manager does the same). A terminal ends when you close its tab, when its
+  only lets go of the view, and coming back attaches to the same shell and replays its backlog.
+  A terminal ends when you close its tab, when its
   session is archived or deleted, or when the engine quits.
 */
 export class Terminals {
@@ -251,7 +251,7 @@ export class Terminals {
   }
 
   open(cwd: string, cols: number, rows: number, command?: string, threadId?: string, title?: string) {
-    // Refused here, where the app can say so (T3 Code: terminal/Manager.ts assertValidCwd).
+    // Refused here, where the app can say so.
     if (!existsSync(cwd)) throw new Error("This session's folder isn't there any more.");
     const size = clampTermSize(cols, rows);
     const id = uid("tm");
@@ -544,18 +544,6 @@ async function windowsListeners(env: NodeJS.ProcessEnv) {
   return parseNetstat(`${v4.stdout}\n${v6.stdout}`, names);
 }
 
-/** pid → the session named in its environment, from macOS `ps -E`, which prints it after the command. */
-export function parseThreads(out: string) {
-  const threads = new Map<number, string>();
-  const tag = new RegExp(`(?:^|\\s)${THREAD_ENV}=(\\S+)`);
-  for (const line of out.split("\n")) {
-    const m = /^\s*(\d+)\s(.*)$/.exec(line);
-    const t = m && tag.exec(m[2])?.[1];
-    if (t) threads.set(Number(m[1]), t);
-  }
-  return threads;
-}
-
 /**
   Which of these listeners are the session's: marked as its own (exec.ts markedPids: THREAD_ENV in the environment where that
   can be read, the session's marker file held where it's handed on), or started by a process that is. The second rule is for
@@ -638,7 +626,7 @@ async function scan(env: NodeJS.ProcessEnv, mine?: { threadId: string; folders: 
   The process group that stopping `pid` signals: a shell gives each job a group of its own, so the
   group is the dev server with whatever started it (npm and its shell). Null when the group also
   holds `self` (the engine), something it runs under, or something it started directly (an agent's
-  CLI, a Terminal's shell); then only the server's own process is stopped. T3 Code's rule.
+  CLI, a Terminal's shell); then only the server's own process is stopped.
 */
 export function stoppableGroup(table: Map<number, { ppid: number; pgid: number }>, pid: number, self: number): number | null {
   const group = table.get(pid)?.pgid;

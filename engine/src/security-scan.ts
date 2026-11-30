@@ -620,12 +620,18 @@ async function secondLook(sec: Security, scanId: string, threadId: string, live:
   const v = parseLook(out, fresh.map((f) => f.id));
   const at = Date.now();
   const results: Extract<SecurityItem, { type: "look" }>["results"] = [];
+  const looks = new Map<string, SecurityFinding["look"]>();
   for (const f of fresh) {
     const r = v.results.get(f.id)!;
     const words = error ? `Couldn't confirm: the second look didn't finish (${error}).` : r.why && maskText(r.why);
-    sec.update(f.id, (x) => ({ ...x, look: { state: r.state, by, ...(words ? { words } : {}), at }, activity: [...x.activity, { at, kind: "looked", text: r.state === "confirmed" ? "Confirmed by a second look" : "A second look couldn't confirm it", by, scan: scanId }] }), true);
+    looks.set(f.id, { state: r.state, by, ...(words ? { words } : {}), at });
     results.push({ finding: f.id, title: f.title, state: r.state, ...(words ? { words } : {}) });
   }
+  // Every verdict in one write of the project's record, not a write of the whole file per finding.
+  sec.updateMany(rec.projectId, (x) => {
+    const look = looks.get(x.id);
+    return look ? { ...x, look, activity: [...x.activity, { at, kind: "looked", text: look.state === "confirmed" ? "Confirmed by a second look" : "A second look couldn't confirm it", by, scan: scanId }] } : null;
+  });
   put(sec, threadId, { type: "look", scan: scanId, by, state: error ? "failed" : "done", ...(v.words && !error ? { words: maskText(v.words) } : {}), seconds: Math.round((at - started) / 1000), results, ...(error ? { error } : {}) }, id, started);
   sec.patchScan(scanId, { looking: false });
   sec.changed(["findings"], rec.projectId);
@@ -914,6 +920,9 @@ export async function call(sec: Security, name: string, args: Record<string, unk
     // Over (done, stopped, failed, or left by an engine that quit): an ordinary Read only chat now, where only the two
     // that read answer; nothing puts its record back to asking or running.
     if (!READS.has(name) && scan && (!liveOf(sec, scan.id) || (scan.state !== "running" && scan.state !== "asking"))) return fail(`This scan has ended, so ${name} isn't taken any more. Answer from what you read; a new scan is started from Liner Security.`);
+    // A pull request's or an issue's scan runs in the background, where nobody has its session open: a card there would stop
+    // its clock and hold Scan new PRs for half an hour. The prompt says so too, but what the target says could talk a model past it.
+    if ((name === "security_ask" || name === "security_propose_model") && scan?.target) return fail("A scan of a pull request or an issue runs in the background and doesn't ask: go by your best guess from the code and say so in the finding.");
   }
   const projectId = t.projectId;
   try {

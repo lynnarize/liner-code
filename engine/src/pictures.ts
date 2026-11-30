@@ -1,7 +1,7 @@
 /*
   Liner Design's AI pictures (pictures a model generates from words, never the person's own files):
   the AI pictures model the lead calls (design_picture, or the inspector's Picture pane), an
-  OpenAI-Images-compatible endpoint set up in Settings › Models ("AI pictures"), optional:
+  OpenAI-Images-compatible endpoint set up in Settings › Agent tools ("AI pictures"), optional:
   settings.pictures, its key in the keychain as pictureKey(id). A picture is saved as a PNG under
   the design file's assets/; the lean's colours go with every ask, so pictures keep to them, unless
   the ask says lean: false. The design file names its model (pictures.model: an endpoint's id, or
@@ -17,10 +17,12 @@
 */
 import { createHash } from "node:crypto";
 import type { DesignFile, PictureEndpoint, PictureModel } from "../../contracts/src/index.ts";
+import type { FrameOp } from "../../contracts/src/design.ts";
 import { pictureKey } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { LOOPBACK, addressesOf, normalIp, privateIp } from "./ip.ts";
 import { designDir, designFor, drawNow, linkFree, frameOf, readFile, readFrame, writeFrame, type DesignCall, type DesignCtx, type DesignRpc } from "./canvas.ts";
+import { applyOps, byId, parse, stamp } from "./canvas-html.ts";
 import { atomic, readLean } from "./lean.ts";
 import { uid } from "./store.ts";
 
@@ -217,7 +219,7 @@ async function ask(e: PictureEndpoint, key: string | undefined, o: Ask, save: (b
   paths from the design's folder ("assets/harbour-1.png"). Throws a plain sentence when there's no
   model, or the endpoint fails; the key is never in it.
 */
-export async function make(ctx: DesignCtx, o: { threadId?: string; cwd: string; slug: string; prompt: string; size: { w: number; h: number }; count?: number; model?: string; lean?: boolean; signal?: AbortSignal }): Promise<Made> {
+export async function make(ctx: DesignCtx, o: { threadId?: string; call?: string; cwd: string; slug: string; prompt: string; size: { w: number; h: number }; count?: number; model?: string; lean?: boolean; signal?: AbortSignal }): Promise<Made> {
   const file = readFile(ctx, o.cwd, o.slug);
   // A model named in the ask wins; else the file's own (null: no one), else Settings' first.
   const chosen = o.model ? endpointOf(ctx, o.model) : modelFor(ctx, file);
@@ -228,7 +230,8 @@ export async function make(ctx: DesignCtx, o: { threadId?: string; cwd: string; 
   if (!prompt) throw new Error("Say what the picture shows.");
   const count = Math.max(1, Math.min(MAX_COUNT, Math.floor(o.count ?? 1)));
   const key = ctx.keys.get(pictureKey(e.id));
-  const call = uid("pic");
+  // The asker's own name for it, when it gave one (the inspector's Make), so its progress events find their row.
+  const call = o.call ?? uid("pic");
   const started = Date.now();
   const progress = (done: number, error?: string) => o.threadId && ctx.emit({ type: "pictures.progress", threadId: o.threadId, call, done, count, at: Date.now(), ...(error ? { error } : {}) });
   progress(0);
@@ -261,23 +264,18 @@ export async function drawOne(ctx: Pick<DesignCtx, "store" | "keys">, o: { promp
   return { ...got[0], model: e.label || e.model, ms: Date.now() - started, ...(r.cost !== undefined ? { cost: r.cost } : {}) };
 }
 
-/** Puts a picture into an element of a frame by its data-l: an img's src, anything else's background. It keeps who made it, the words, and data-lean="0" when the lean's colours were left out, for "Make again". */
+/**
+  Puts a picture into an element of a frame by its data-l: an img's src, anything else's background. It keeps who made it, the
+  words, and data-lean="0" when the lean's colours were left out, for "Make again". Through canvas-html's applyOps, as the
+  inspector's Picture pane does (Pictures.tsx placeIn): the real parser finds the id however it's quoted, a style is split
+  where CSS splits it (a data: URL's ';' stays inside its url()), and each value is written for its attribute's own quotes.
+*/
 export function placeInto(html: string, id: string, src: string, by: string, made: { prompt?: string; lean?: boolean } = {}): string {
-  const re = new RegExp(`<([a-zA-Z][\\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?\\sdata-l=["']${id.replace(/[^\w-]/g, "")}["'](?:[^>"']|"[^"]*"|'[^']*')*)>`);
-  const m = re.exec(html);
-  if (!m) throw new Error(`There's no element ${id} in that frame. design_tree lists them.`);
-  const self = /\/\s*$/.test(m[2]);
-  let attrs = m[2].replace(/\s*\/\s*$/, "").replace(/\sdata-(?:by|prompt|lean)=("[^"]*"|'[^']*')/g, "");
-  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const mark = ` data-by="${esc(by)}"${made.prompt ? ` data-prompt="${esc(made.prompt.slice(0, 2000))}"` : ""}${made.lean === false ? ' data-lean="0"' : ""}`;
-  if (m[1].toLowerCase() === "img") attrs = /\ssrc=/.test(attrs) ? attrs.replace(/\ssrc=("[^"]*"|'[^']*'|[^\s>]+)/, ` src="${src}"`) : `${attrs} src="${src}"`;
-  else {
-    const fill = `background-image:url(${src});background-size:cover;background-position:center`;
-    const style = /\sstyle=("([^"]*)"|'([^']*)')/.exec(attrs);
-    const rest = style ? (style[2] ?? style[3] ?? "").split(";").filter((p) => p.trim() && !/^\s*background(-image|-size|-position)?\s*:/i.test(p)).join(";") : "";
-    attrs = style ? attrs.replace(style[0], ` style="${rest ? `${rest};` : ""}${fill}"`) : `${attrs} style="${fill}"`;
-  }
-  return `${html.slice(0, m.index)}<${m[1]}${attrs}${mark}${self ? " /" : ""}>${html.slice(m.index + m[0].length)}`;
+  const el = byId(parse(stamp(html).html), id);
+  if (!el) throw new Error(`There's no element ${id} in that frame. design_tree lists them.`);
+  const marks = { "data-by": by, "data-prompt": made.prompt ? made.prompt.slice(0, 2000) : null, "data-lean": made.lean === false ? "0" : null };
+  const ops: FrameOp[] = el.tag === "img" ? [{ id, attr: { src, ...marks } }] : [{ id, style: { background: null, "background-image": `url(${src})`, "background-size": "cover", "background-position": "center" } }, { id, attr: marks }];
+  return applyOps(html, ops).html;
 }
 
 /** The picture files a person may add, by their first bytes: never by the name or a claimed type. SVG (script) is not among them. */
@@ -336,9 +334,9 @@ const asked = (ctx: Pick<DesignCtx, "keep" | "store">) =>
 export function rpc(x: () => DesignCtx): DesignRpc<PicturesMethod> {
   return {
     "pictures.models": () => models(x()),
-    "pictures.make": async ({ threadId, cwd, file, prompt, size, count, model, lean }) => {
+    "pictures.make": async ({ threadId, call, cwd, file, prompt, size, count, model, lean }) => {
       const c = x();
-      const r = await make(c, { threadId, cwd: c.folder(cwd), slug: file, prompt, size, count, model, lean });
+      const r = await make(c, { threadId, ...(call ? { call } : {}), cwd: c.folder(cwd), slug: file, prompt, size, count, model, lean });
       return { paths: r.paths, ms: r.ms, ...(r.cost !== undefined ? { cost: r.cost } : {}) };
     },
     "pictures.add": ({ cwd, file, name, data }) => {
@@ -369,6 +367,8 @@ export async function call(name: string, args: Record<string, unknown>, at: Desi
   const into = args.into && typeof args.into === "object" ? (args.into as { frame?: unknown; id?: unknown }) : null;
   const target = into ? frameOf(file, into.frame) : null;
   if (target?.kind === "live") throw new Error(`${target.name} is a live frame: put the picture in the project's own files instead.`);
+  // A wrong id is refused now, before the person is asked and the picture is made and charged for.
+  if (target && !byId(parse(stamp(readFrame(at, cwd, slug, target.id)).html), String(into?.id ?? ""))) throw new Error(`There's no element ${String(into?.id ?? "").slice(0, 40)} in ${target.name}, so no picture was made. design_tree lists them.`);
   const e = chosen;
   const when = file.pictures?.ask ?? "first";
   // A picture lands in the design's assets/: the session draws, and its files' "as it was" copies are taken first (canvas.ts).

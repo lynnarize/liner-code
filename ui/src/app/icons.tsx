@@ -20,7 +20,7 @@
   1.25px below (thinner, because a 1.5 line closes up the counters of a 12px glyph). An icon that
   draws heavier on purpose (send's 1.7, the dots' 2, the level's bars) keeps that proportion to
   1.5, so its dots and bars don't thin out. Sizes in use are 12, 14, 16 and 20.
-  Menus, pop-ups and the session details card draw lighter, as Capy's do (2026-11-27): there the stroke is multiplied by
+  Menus, pop-ups and the session details card draw lighter (2026-11-27): there the stroke is multiplied by
   --lc-stroke (app.css sets 0.8 on the menu surface and the card), so a 14px icon's line is 1.2px. It rides on the
   stroke a wrapper computes, so the rule above still sets it from the size; an icon drawn heavier on purpose (a mark,
   Fusion's two strokes, send, the dots) is a mark, not a line glyph, and keeps its own weight everywhere.
@@ -147,7 +147,7 @@ export const I = {
       <path d="M12 12.25v-8.5" strokeOpacity={n >= 3 ? 1 : 0.28} />
     </S>
   ),
-  /** Goes ahead on its own: two arrowheads, as Claude Code marks accepting edits. */
+  /** Goes ahead on its own: two arrowheads. */
   auto: (p: P) => <S {...p}><path d="M3.75 4.5 7.25 8l-3.5 3.5M8.75 4.5 12.25 8l-3.5 3.5" /></S>,
   /** The box's commands: a slash in a square. */
   slash: (p: P) => <S {...p}><rect x="2.75" y="2.75" width="10.5" height="10.5" rx="2.75" /><path d="M9.25 5.5 6.75 10.5" /></S>,
@@ -161,7 +161,6 @@ export const I = {
   shield: (p: P) => <S {...p}><path d="M8 13.75s4.75-1.9 4.75-6.15V3.9L8 2.25 3.25 3.9v3.7C3.25 11.85 8 13.75 8 13.75Z" /><path d="m6 7.9 1.4 1.4 2.6-2.8" /></S>,
   shieldOff: (p: P) => <S {...p}><path d="M12.75 7.6V3.9L8 2.25 5.6 3.08M3.25 4.6v3c0 4.25 4.75 6.15 4.75 6.15s1.7-.68 3.05-2.05M2.25 2.25l11.5 11.5" /></S>,
   box: (p: P) => <S {...p}><rect x="2.25" y="2.75" width="11.5" height="3.25" rx="1" /><path d="M3.25 6v6.25a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V6M6.5 8.75h3" /></S>,
-  drive: (p: P) => <S {...p}><ellipse cx="8" cy="4" rx="5.25" ry="1.75" /><path d="M2.75 4v8c0 .97 2.35 1.75 5.25 1.75s5.25-.78 5.25-1.75V4M2.75 8c0 .97 2.35 1.75 5.25 1.75S13.25 8.97 13.25 8" /></S>,
   back: (p: P) => <S {...p}><path d="M7 3.75 2.75 8 7 12.25M3 8h10.25" /></S>,
   forward: (p: P) => <S {...p}><path d="M9 3.75 13.25 8 9 12.25M13 8H2.75" /></S>,
   pr: (p: P) => <S {...p}><circle cx="4.5" cy="3.75" r="1.5" /><circle cx="4.5" cy="12.25" r="1.5" /><circle cx="11.5" cy="12.25" r="1.5" /><path d="M4.5 5.25v5.5M11.5 10.75V6.5a2 2 0 0 0-2-2H7.25M9 2.75 7.25 4.5 9 6.25" /></S>,
@@ -180,7 +179,6 @@ export const I = {
   /** A calendar page: a period to pick (Security's Overview). */
   calendar: (p: P) => <S {...p}><rect x="2.75" y="3.5" width="10.5" height="9.75" rx="2" /><path d="M2.75 6.75h10.5M5.5 2.25v2.5M10.5 2.25v2.5" /></S>,
   hand: (p: P) => <S {...p}><path d="M5.5 8.5V4.25a.95.95 0 0 1 1.9 0V7.5M7.4 7V3.4a.95.95 0 0 1 1.9 0V7M9.3 7V4.1a.95.95 0 0 1 1.9 0v4.6c0 2.7-1.6 4.55-3.9 4.55-1.5 0-2.4-.8-3.2-2L2.9 8.9a.95.95 0 0 1 1.5-1.1l1.1 1.2" /></S>,
-  branchIf: (p: P) => <S {...p}><path d="M8 2.75V7M8 7l-3.75 3.5v2.75M8 7l3.75 3.5v2.75" /></S>,
   comment: (p: P) => <S {...p}><path d="M4.25 2.75h7.5a1.5 1.5 0 0 1 1.5 1.5v5.25a1.5 1.5 0 0 1-1.5 1.5H7.5l-3.25 2.5V11a1.5 1.5 0 0 1-1.5-1.5V4.25a1.5 1.5 0 0 1 1.5-1.5Z" /></S>,
   label: (p: P) => <S {...p}><path d="M2.75 3.5v4.1l5.65 5.65 4.85-4.85L7.6 2.75H3.5a.75.75 0 0 0-.75.75Z" /><circle cx="5.6" cy="5.6" r=".9" /></S>,
   eye: (p: P) => <S {...p}><path d="M1.9 8S4.1 3.9 8 3.9 14.1 8 14.1 8 11.9 12.1 8 12.1 1.9 8 1.9 8Z" /><circle cx="8" cy="8" r="1.9" /></S>,
@@ -188,7 +186,6 @@ export const I = {
   home: (p: P) => <S {...p}><path d="M2.75 7 8 2.75 13.25 7v5.25a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1Z" /><path d="M6.25 13.25v-3.5h3.5v3.5" /></S>,
   rotate: (p: P) => <S {...p}><path d="M2.75 8a5.25 5.25 0 1 0 1.54-3.71" /><path d="M3.75 1.9v2.75H6.5" /></S>,
   inbox: (p: P) => <S {...p}><path d="M2.75 9h3l.9 1.6h2.7l.9-1.6h3M4.4 3.25h7.2l1.65 5.75v3.75H2.75V9Z" /></S>,
-  close2: (p: P) => <S {...p}><circle cx="8" cy="8" r="5.5" /><path d="m6 6 4 4m0-4-4 4" /></S>,
   dot: (p: P) => <S {...p} w={0}><circle cx="8" cy="8" r="3" fill="currentColor" /></S>,
   /** Not started, or waiting its turn: an empty ring, the size of the tick's reach, so a list of steps keeps one column. */
   ring: (p: P) => <S {...p}><circle cx="8" cy="8" r="4.25" /></S>,
@@ -218,9 +215,7 @@ export const I = {
   /** The mark in one ink, where the accent would shout (the Demo's mark, a custom agent's disc). */
   markMono: (p: P) => <S {...p} w={2}><path d="M3.45 13.05 7.05 2.95M8.95 13.05 12.55 2.95" /></S>,
   /** Best: a cut stone, the finest you have; a star would read as a favourite or a rating. */
-  gem: (p: P) => <S {...p}><path d="M5 3.25h6l2.75 3.5L8 13 2.25 6.75Z" /><path d="M2.25 6.75h11.5M6.25 6.75 8 13l1.75-6.25" /></S>,
   /** Fast: a step forward with motion lines. The bolt stays for triggers. */
-  speed: (p: P) => <S {...p}><path d="M8.5 4.25 12.25 8 8.5 11.75" /><path d="M2.75 5.75h3M1.75 8h4.5M2.75 10.25h3" /></S>,
   /** Fusion: two rings that overlap, two models working as one. */
   fusion: (p: P) => <S {...p} w={2}><path d="M3.45 13.05 7.05 2.95" /><path d="M8.95 13.05 12.55 2.95" stroke="var(--lc-act)" /></S>,
   /** Modes: a switch, because you pick how it works. */

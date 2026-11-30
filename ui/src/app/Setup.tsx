@@ -44,7 +44,7 @@ const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: bool
 const KEY_OF: Partial<Record<string, string>> = { claude: "anthropic", codex: "openai" };
 /** A tool's state, the way its line says it: a tool still asking you to sign in (with no key standing in) isn't ready. */
 const toolState = (p: ProviderInfo | undefined, id: string, keys: string[]) => (!p ? "looking" : p.available && p.adapter ? (p.signedIn === false && !keys.includes(KEY_OF[id] ?? "") ? "signin" : "ready") : p.available ? "soon" : "install");
-/** The keys that work today. The ones still to come are in Settings › Models. */
+/** The keys that work today. The ones still to come are in Settings › Agent tools. */
 const KEYS: { id: "anthropic" | "openai"; name: string }[] = [
   { id: "anthropic", name: "Anthropic" },
   { id: "openai", name: "OpenAI" },
@@ -381,8 +381,8 @@ function Projects({ onAdds, opened, toggle }: { onAdds: (a: Adds) => void } & Op
   // Not when it's in your projects already (Home knows it the same way: the project the Demo works in).
   const hasSample = useEngine((s) => s.projects.some((p) => p.agent === "demo"));
   const offer = showDemo && !hasSample;
-  // Offered, never ticked for you: nothing is added to your projects that you did not pick (the owner, 2026-11-29, after T3 Code,
-  // which lists only what you add yourself: "don't auto import folder").
+  // Offered, never ticked for you: nothing is added to your projects that you did not pick (the owner, 2026-11-29:
+  // "don't auto import folder").
   const [sample, setSample] = useState(false);
   const open = opened === "projects";
   const [clone, setClone] = useState("");

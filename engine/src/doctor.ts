@@ -1,5 +1,5 @@
 /*
-  Check my tools (Settings › Models). Liner Code drives CLIs it doesn't control, and a new version of one can stop obeying an
+  Check my tools (Settings › Agent tools). Liner Code drives CLIs it doesn't control, and a new version of one can stop obeying an
   access level without anyone noticing: OpenCode 2 ignored every level until a hand-run check on the real tool caught it. So
   this answers, per tool and per API endpoint: is it there, does it work, and does it still do what Liner Code tells it.
 
@@ -17,8 +17,8 @@
      (plain.ts), and one tool call through its tool, because many "compatible" endpoints answer text but break on tools.
 
   Results stay in memory, with the time they ran. A probe never makes a session: nothing shows in the sidebar, and only tier 3
-  logs usage, under "check", as quiet() logs a read. The shape of the result follows T3 Code's provider status (apps/web/src/
-  components/settings/providerStatus.ts: not found, not signed in, sign-in not checked), with a sentence on what to do.
+  logs usage, under "check", as quiet() logs a read. The result reads as a status (not found, not signed in,
+  sign-in not checked), with a sentence on what to do.
 */
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";

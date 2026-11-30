@@ -1,5 +1,5 @@
 /*
-  Liner MCP's tools at work (T3 Code's orchestrator MCP server), for both doors: Claude Code or Codex in a terminal,
+  Liner MCP's tools at work, for both doors: Claude Code or Codex in a terminal,
   through a small MCP server on stdio (outside.ts), and apps on the internet through the app listener (mcp-http.ts). They
   list your projects and sessions, read one, start one, message it and wait for it, and read pull requests, issues and
   findings. It's off until you turn it on in Settings › Liner MCP; then a key in ~/.liner-code/outside.json, readable only
@@ -50,13 +50,16 @@ export function readout(t: Thread, items: Item[], turns = 3, title = t.title) {
 */
 export type CallCtx = { access?: Access; startedBy?: Thread["startedBy"]; waitMax?: number; gone?: AbortSignal; appId?: string; allowStart?: (t: Thread, message: string) => Promise<boolean> };
 
-/** How many lines a list sends at once: a cloud bot reads a page, then asks for the next with its cursor. */
+/**
+  How many lines a list sends at once: a cloud bot reads a page, then asks for the next with its cursor. Only the page's
+  items are written out (`line`), so a list whose lines cost something (a session's name reads its log) pays for one page.
+*/
 const PAGE = 20;
-function paged(lines: string[], cursor: unknown, empty: string, size = PAGE) {
+function paged<T>(items: T[], cursor: unknown, empty: string, size = PAGE, line: (x: T) => string = String) {
   const from = Math.max(0, Math.floor(Number(cursor) || 0));
-  const page = lines.slice(from, from + size);
+  const page = items.slice(from, from + size).map(line);
   if (!page.length) return text(from ? "No more." : empty);
-  const more = from + size < lines.length ? `\nNext cursor: ${from + size} (${lines.length - from - size} more)` : "";
+  const more = from + size < items.length ? `\nNext cursor: ${from + size} (${items.length - from - size} more)` : "";
   return text(`${page.join("\n")}${more}`);
 }
 /** An app's mark on a session once its start was answered: no longer waiting for your Allow. */
@@ -162,8 +165,7 @@ export class Outside {
         case "liner_sessions": {
           const p = args.project ? this.project(args.project) : null;
           const list = this.store.threads.filter((t) => !t.archived && !t.sideOf && (!p || t.projectId === p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
-          const lines = list.map((t) => `${t.id} · ${titleForAgents(this.store, t)} · ${this.store.projects.find((x) => x.id === t.projectId)?.name ?? "?"} · ${t.status}`);
-          return paged(lines, args.cursor, "No sessions.", Math.min(50, Math.max(1, Number(args.limit) || PAGE)));
+          return paged(list, args.cursor, "No sessions.", Math.min(50, Math.max(1, Number(args.limit) || PAGE)), (t) => `${t.id} · ${titleForAgents(this.store, t)} · ${this.store.projects.find((x) => x.id === t.projectId)?.name ?? "?"} · ${t.status}`);
         }
         case "liner_read": {
           const t = this.thread(args.session);

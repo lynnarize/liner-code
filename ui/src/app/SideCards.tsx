@@ -8,13 +8,14 @@
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
   Styles: app.css, the block headed "Left tab: lines with live sessions" (class prefix lc-sb-).
 */
-import { forwardRef, useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { forwardRef, useRef, useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { McpAsk, Thread } from "@contracts";
 import { cx } from "@liner/lib/hooks";
 import { I } from "./icons";
 import { listArrows } from "./SideList";
 import { stepWords, type Stop } from "./side-folders.ts";
-import { answerHeld, useCardAsk, useCardSteps, type CardSteps } from "./card-live";
+import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
+import { keyPressTooSoon } from "./ask-text";
 
 /** A working session's plan: one square a step (done, the one running, and those to do), then "Step k of n". */
 export function StepSquares({ steps }: { steps: NonNullable<CardSteps> }) {
@@ -51,9 +52,13 @@ export function takeAnswered() {
 */
 export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: McpAsk; working: boolean; title: string }) {
   const ask = useCardAsk(t, appAsk);
-  const steps = useCardSteps(t.id, working);
+  // Its plan's steps come on the thread (the engine counts them), so a working card reads no timeline.
+  const steps = working ? (t.steps ?? null) : null;
   // A press is on its way: the buttons wait for it, and the card's own state takes over once it lands.
   const [sending, setSending] = useState(false);
+  // When the ask under the buttons came into view: they are keyed by label, so the keyboard stays on them as the next one swaps in.
+  const shown = useRef({ id: "", at: 0 });
+  if (ask && shown.current.id !== ask.itemId) shown.current = { id: ask.itemId, at: Date.now() };
   if (ask && ask.choices.length)
     return (
       <div className="lc-sb-go" role="group" aria-label={`Answer ${title} here`}>
@@ -66,7 +71,11 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
             // Off while its answer is on its way, and after the engine took it until the item's new state arrives (card-live.ts answerHeld).
             disabled={sending || answerHeld(ask.itemId)}
             aria-label={`${c.label}, ${title}`}
+            // A held key clicks again on every repeat: only the first press answers.
+            onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
             onClick={(e) => {
+              // A key pressed as this ask came was meant for the one before it (ask-text.ts keyPressTooSoon).
+              if (keyPressTooSoon(e.detail, Date.now(), shown.current.at)) return;
               const el = e.currentTarget;
               // From the keyboard (a click with no pointer) or with the keyboard on it: remember where its row stood among the others.
               if (e.detail === 0 || document.activeElement === el) {

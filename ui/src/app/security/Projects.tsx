@@ -1,5 +1,5 @@
 /*
-  Liner Security: Projects (board G), Devin's Repositories page in Liner's shape. One bordered card per folder Liner Code
+  Liner Security: Projects (board G). One bordered card per folder Liner Code
   knows, so a project's facts read as one thing, each named above its value: open findings as a thin bar, the last scan,
   the threat model, the free checks, and Scan (Start a scan for that folder). The open card holds two tiles: the areas
   its SECURITY.md names with a square per open finding in each ("Open in your editor" opens the file), and its scans with who
@@ -9,7 +9,7 @@
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ScanRecord, SecurityFinding, SecurityProject } from "@contracts";
-import { SEVERITIES } from "@contracts";
+import { FRAME_CHANGED, SEVERITIES } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { rpc, useEngine } from "../engine";
@@ -109,7 +109,7 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
 
 /** One folder's card: its facts in a row, and when open, its areas and its scans. */
 /**
-  One folder as a row of the table (after Devin's Repositories, in Liner's look): its name, open findings as a thin bar
+  One folder as a row of the table: its name, open findings as a thin bar
   and a count, the last scan, the threat model and the free checks, each short enough for its column; Scan and the open
   chevron at the end, shown on hover, on keyboard focus and on the open row. A click anywhere on it opens it in place,
   with its areas and its scans under it in the same box.
@@ -191,26 +191,43 @@ function Inside({ p }: { p: SecurityProject }) {
   const [editingMd, setEditingMd] = useState(false);
   const [mdText, setMdText] = useState("");
   const [mdSaving, setMdSaving] = useState(false);
+  // The file's revision when the editor read it, and the newer text when a save found it changed (a scan's answers, your
+  // own editor): Save never writes over what it didn't show you.
+  const mdRev = useRef("");
+  const [mdTheirs, setMdTheirs] = useState<{ text: string; rev: string } | null>(null);
   const openInlineEditor = async () => {
     try {
       const r = await rpc("security.model.text", { projectId: p.projectId });
+      mdRev.current = r.rev;
+      setMdTheirs(null);
       setMdText(r.text || `# Security threat model — ${p.name}\n\n## Areas\n\n### Authentication & Sessions\n- Key entry points, tokens, and session boundaries.\n\n### Data & Storage\n- Sensitive data handling and access controls.\n`);
       setEditingMd(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     }
   };
-  const saveInlineEditor = async () => {
+  /** `base`: "Keep mine", written on the newer text the refusal brought (still refused if it moves on again). */
+  const saveInlineEditor = async (base = mdRev.current) => {
     setMdSaving(true);
     try {
-      await rpc("security.model.write", { projectId: p.projectId, text: mdText });
+      await rpc("security.model.write", { projectId: p.projectId, text: mdText, base });
       toast.success(`Saved ${p.threatModel.file}`);
+      setMdTheirs(null);
       setEditingMd(false);
     } catch (e) {
+      // Changed since it was read: your text stays in the box, nothing is overwritten, and you choose. When the new text
+      // can't be read, there is nothing to load over yours: the Save row stays, and the next Save is refused and reads again.
+      if (e instanceof Error && e.message.startsWith(FRAME_CHANGED)) return void rpc("security.model.text", { projectId: p.projectId }).then((r) => setMdTheirs({ text: r.text, rev: r.rev }), () => toast.error(`${p.threatModel.file} changed since you opened it and couldn't be read again`, { description: "Your text is still here, not saved." }));
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setMdSaving(false);
     }
+  };
+  const loadTheirs = () => {
+    if (!mdTheirs) return;
+    mdRev.current = mdTheirs.rev;
+    setMdText(mdTheirs.text);
+    setMdTheirs(null);
   };
 
   return (
@@ -233,14 +250,26 @@ function Inside({ p }: { p: SecurityProject }) {
               value={mdText}
               onChange={(e) => setMdText(e.target.value)}
             />
-            <div className="lo-md-acts">
-              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={() => setEditingMd(false)}>
-                Cancel
-              </button>
-              <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor()}>
-                {mdSaving ? "Saving…" : `Save ${p.threatModel.file}`}
-              </button>
-            </div>
+            {mdTheirs ? (
+              <div className="lo-md-acts" role="alert">
+                <span className="lo-q lo-md-clash">{p.threatModel.file} changed since you opened it. Your text is still here, not saved.</span>
+                <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={loadTheirs}>
+                  Load its new text
+                </button>
+                <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor(mdTheirs.rev)}>
+                  Keep mine
+                </button>
+              </div>
+            ) : (
+              <div className="lo-md-acts">
+                <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={() => setEditingMd(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor()}>
+                  {mdSaving ? "Saving…" : `Save ${p.threatModel.file}`}
+                </button>
+              </div>
+            )}
           </div>
         ) : !p.threatModel.exists ? (
           <p className="lo-q lo-tilep">No {p.threatModel.file} yet. Draft one inline above, or let the first full-project scan write one.</p>

@@ -337,7 +337,7 @@ export const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : 
   (building its plan, finishing its draft, fixing what a check found: the turn item's `part`)
   joins it, so a hand-off reads as one turn; `n` counts the turns you see. Given the turns it made
   last time, a turn none of whose items changed keeps its very list, so its view can skip
-  redrawing while another turn streams (T3 Code's useTimelineRows keeps its rows the same way).
+  redrawing while another turn streams.
 */
 export function turnsOf(items: Item[], before?: Map<number, Item[]>) {
   const map = new Map<number, Item[]>();
@@ -391,8 +391,6 @@ export function checkpointsOf(items: Item[]) {
 }
 
 export const sumLines = (files: { added: number; removed: number }[]) => files.reduce((s, f) => ({ added: s.added + f.added, removed: s.removed + f.removed }), { added: 0, removed: 0 });
-/** The lines a session's turns left not committed and not undone, from its timeline (the details card's Changes reads the same checkpoints). */
-export const openLines = (items: Item[]) => sumLines(checkpointsOf(items).filter((c) => !c.reverted && !c.committed).flatMap((c) => c.files));
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only. */
 export const codeProjects = (ps: Project[]) => ps.filter((p) => p.kind !== "design");

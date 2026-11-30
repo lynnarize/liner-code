@@ -1,6 +1,6 @@
 /*
   A part of the app that broke says so in its own place, with a way to try again, instead of
-  taking the whole window with it (T3 Code's RenderErrorBoundary does the same). The window, each
+  taking the whole window with it. The window, each
   turn of a thread and each surface in the panel stand behind one, as do the paper's pages and the
   agent dialog. A part whose code didn't load (a chunk asked for as the engine restarts) says
   "Couldn't open this", and Try again asks for it again (early.ts).

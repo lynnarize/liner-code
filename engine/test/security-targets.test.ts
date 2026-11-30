@@ -321,3 +321,21 @@ test("A chip reads a scan's finish from the record the engine sends, at once, ke
   assert.deepEqual(summaryFromRecord(was, rec), { scanId: "sc1", threadId: "th", state: "done", high: 0, medium: 1, low: 0, lead: "It's real.", at: 9, verdict: "real", severity: "medium" });
   assert.equal(summaryFromRecord(null, { ...rec, state: "asking" }).state, "running");
 });
+
+test("A pull request's scan can't ask the person a question, so its clock keeps running and no card goes up", async () => {
+  const { sec } = rig();
+  // A card the person never answers: the old code waited on it with the scan's clock stopped.
+  let cards = 0;
+  (sec.host.runtime as unknown as Record<string, unknown>).askQuestions = () => (cards++, { id: "q1", end: () => {}, answer: new Promise(() => {}) });
+  const one = await scanTarget(sec, { target: { kind: "pr", projectId: "p", number: 131 } });
+  const at = { threadId: one.threadId, sidekick: false };
+  const asked = call(sec, "security_ask", { questions: [{ question: "Are admins trusted?", answers: ["Yes", "No"], guess_reason: "x" }] }, at);
+  const r = await Promise.race([asked, tick(200).then(() => undefined)]);
+  assert.ok(r, "the ask was answered at once, not left waiting on a card");
+  assert.equal(r.isError, true);
+  assert.match(textOf(r), /runs in the background/);
+  assert.equal(sec.scan(one.scanId).state, "running");
+  assert.equal(cards, 0, "no question card went up");
+  // Proposing a threat model is refused in the same words, not as something the person chose.
+  assert.match(textOf(await call(sec, "security_propose_model", { text: "# Model\n" }, at)), /runs in the background/);
+});

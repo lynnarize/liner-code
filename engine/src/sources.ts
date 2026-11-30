@@ -69,6 +69,11 @@ export class Sources {
   private env: NodeJS.ProcessEnv;
   /** Whether panels may reach the internet at all (Settings › Add-ons). */
   network: () => "ask" | "never" = () => "ask";
+  /**
+    The agent tools on this Mac a connection would reach, by name, for its card: the engine sets it from what is installed
+    (main.ts, agent-tools.ts reachedLabels). Unset, every tool that takes one.
+  */
+  reaches: () => string[] = () => ["Claude Code", "Codex", "OpenCode", "Hermes", "Antigravity CLI"];
 
   constructor(addons: Addons, env: NodeJS.ProcessEnv) {
     this.addons = addons;
@@ -150,7 +155,7 @@ export class Sources {
       const ask: AddonAsk =
         manifest.kind === "panel"
           ? { ...this.addons.panelAsk(manifest, path, shown, files!), scope: "all" }
-          : { ...this.addons.askOf(manifest, path, shown, ["Claude Code", "Codex", "OpenCode", "Hermes"]), scope: "all" };
+          : { ...this.addons.askOf(manifest, path, shown, this.reaches()), scope: "all" };
       return { token, from, ask };
     } catch (e) {
       if (clone) rmSync(clone, { recursive: true, force: true });
@@ -195,7 +200,7 @@ export class Sources {
     const saves = manifest.kind === "panel" && manifest.dsh?.host && sandboxWords() ? savesFolder(this.env.HOME ?? homedir(), [manifest.name, manifest.id], join(this.addons.dir, manifest.id, "folders.json")) : null;
     const dsh = manifest.dsh ? { package: manifest.dsh.package, version: manifest.dsh.version, host: !!manifest.dsh.host, ...(manifest.dsh.host && sandboxWords() ? { sandbox: sandboxWords()! } : {}), ...(manifest.dsh.tools?.length ? { tools: manifest.dsh.tools.map((t) => t.name), gives: manifest.dsh.tools } : {}), ...(said?.texts.length ? { instructions: said.texts.join("\n\n") } : {}), ...(said?.live ? { instructionsLive: true } : {}), ...(saves?.path ? { saves: { path: saves.path, ...(saves.why ? { why: saves.why } : {}) } } : {}), left: read.left, size: read.size } : undefined;
     if (manifest.kind === "panel") return { token: o.token, from: o.from, ask: { ...this.addons.panelAsk(manifest, path, shown, read.files!), scope: "all", ...(dsh ? { dsh } : {}) } };
-    return { token: o.token, from: o.from, ask: { ...this.addons.askOf(manifest, path, shown, ["Claude Code", "Codex", "OpenCode", "Hermes"]), scope: "all", ...(dsh ? { dsh } : {}) } };
+    return { token: o.token, from: o.from, ask: { ...this.addons.askOf(manifest, path, shown, this.reaches()), scope: "all", ...(dsh ? { dsh } : {}) } };
   }
 
   /**

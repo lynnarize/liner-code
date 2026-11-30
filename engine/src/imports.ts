@@ -5,7 +5,7 @@
   Claude Code keeps them in <config>/projects/<folder with every other character as ->/<id>.jsonl;
   Codex in <home>/sessions/YYYY/MM/DD/rollout-*.jsonl, each starting with its id and folder.
 */
-import { closeSync, constants, createReadStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, createReadStream, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { homedir } from "node:os";
@@ -528,15 +528,5 @@ export async function streamTranscript(tool: ImportableSession["tool"], id: stri
   }
   const rl = createInterface({ input: createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
   for await (const line of rl) p.consume(parse(line));
-  return p.result();
-}
-
-/** A session's timeline as Liner Code keeps one, with how many turns it had and its model. */
-export function transcript(tool: ImportableSession["tool"], id: string, cwd: string, env: NodeJS.ProcessEnv) {
-  const file = findTranscriptFile(tool, id, cwd, env);
-  const p = makeParser(tool, cwd);
-  const raw = readFileSync(file, "utf8");
-  if (file.endsWith(".json")) p.consume(parse(raw));
-  else for (const line of raw.split("\n")) p.consume(parse(line));
   return p.result();
 }

@@ -559,9 +559,9 @@ td .where{display:block;margin-top:3px;font:400 11.5px/1.5 var(--font-mono);colo
 <main class="page">
 
   <header class="read">
-    <p class="eyebrow">Layout study · TasteCode v0.5 against Liner Code 0.2.1 · 5 November 2026</p>
+    <p class="eyebrow">Layout study · Liner Code 0.2.1 · 5 November 2026</p>
     <h1>A cleaner shell for Liner Code</h1>
-    <p class="lede">TasteCode v0.5 rebuilt its window so that every column has one header, one row of tabs and nothing stacked on top of them. This page takes that layout, fits Liner Code's sessions, surfaces and agents into it, and draws it in Liner 2.0: the same tokens, the same type, the same red Send.</p>
+    <p class="lede">A window where every column has one header, one row of tabs and nothing stacked on top of them. This page fits Liner Code's sessions, surfaces and agents into that layout, and draws it in Liner 2.0: the same tokens, the same type, the same red Send.</p>
   </header>
 
   <div class="stats" role="list">
@@ -931,7 +931,7 @@ td .where{display:block;margin-top:3px;font:400 11.5px/1.5 var(--font-mono);colo
   <section aria-labelledby="h-apps">
     <div class="read">
       <h2 id="h-apps">Add-ons and the apps you make</h2>
-      <p>Agent-made apps keep the three places you picked on 3 November, after DeepSeek Harness: <b>Right panel</b>, <b>Session tab</b> and <b>Global page</b>. Each one lands in a part the new shell already has, so none of them adds a bar. The "Make it an app" card at the end of a turn doesn't change: its "Add to" still offers the three, plus Write your own.</p>
+      <p>Agent-made apps keep the three places you picked on 3 November: <b>Right panel</b>, <b>Session tab</b> and <b>Global page</b>. Each one lands in a part the new shell already has, so none of them adds a bar. The "Make it an app" card at the end of a turn doesn't change: its "Add to" still offers the three, plus Write your own.</p>
     </div>
     <div class="places">
       <div class="place">
@@ -1118,30 +1118,6 @@ td .where{display:block;margin-top:3px;font:400 11.5px/1.5 var(--font-mono);colo
       <div class="m-bubble" style="left:190px;top:380px"><span>You · on "Tomorrow"</span>Quieter than the time, and spelled out.</div>
     </div>
   </template>
-
-  <!-- ===================== findings ===================== -->
-  <section class="read" aria-labelledby="h-tc" style="max-width:none">
-    <div class="read">
-      <h2 id="h-tc">What TasteCode v0.5 does</h2>
-      <p>Read from its 70-second release video, two frames a second. Each pattern, then what it means for Liner Code.</p>
-    </div>
-    <div class="finds">
-      <div class="find"><div><h3>Sections that appear when they have something</h3><p>Needs you, Pinned, Projects, then "Archived 3" at the end. Needs you is only there while a chat waits.</p></div><span class="verdict take">Take</span><p class="us">Our "Needs you" bucket is already defined in <code class="c">Sidebar.tsx:57</code>; it just never draws as a section.</p></div>
-      <div class="find"><div><h3>One line per chat</h3><p>The provider's mark, the title, and at the end a spinner while it works, a dot when it's back, or its age.</p></div><span class="verdict take">Take</span><p class="us">Our line one (project · status · time) moves to the hover card, which already opens after 450 ms.</p></div>
-      <div class="find"><div><h3>A header that names the chat</h3><p>Title and a ··· menu on the left, two icons on the right: one for a bottom panel, one for a right panel.</p></div><span class="verdict adapt">Adapt</span><p class="us">We keep the branch, the Reviewer badge, Changes and Run. They're ours and get used every turn.</p></div>
-      <div class="find"><div><h3>One panel with its own tabs</h3><p>The right panel has labelled tabs ("Review ×", then +) and nothing stacked above them.</p></div><span class="verdict adapt">Adapt</span><p class="us">Our twelve surfaces and add-on tabs all live there, one key each. Terminal and runs open below.</p></div>
-      <div class="find"><div><h3>Open beside</h3><p>Right-click a chat, Open beside: two chats, each with its own header, composer and model.</p></div><span class="verdict adapt">Adapt</span><p class="us">Compare stays for one prompt to several models. Open beside is for two sessions you're running.</p></div>
-      <div class="find"><div><h3>A composer in four parts</h3><p>+, a few toggles, then a context ring, the model with its effort as dots, and Send.</p></div><span class="verdict adapt">Adapt</span><p class="us">Our "Who works on this" chip (Solo, Plan then build, Auto) carries the effort dots, and the plan-limit meter joins the context ring. The box keeps its shape and copy.</p></div>
-      <div class="find"><div><h3>Agents a model starts, grouped</h3><p>"Running 3 subagents", then one line each: name, task, "Running · 1 tool · 2m 14s".</p></div><span class="verdict take">Take</span><p class="us">One more folded row in our turn layout, open by default while they run.</p></div>
-      <div class="find"><div><h3>Plan limits at a glance</h3><p>A popover per provider: what's left, a bar, and when it resets.</p></div><span class="verdict take">Take</span><p class="us">Opens from the composer's context ring and the footer's usage ring. Usage stays as the full page.</p></div>
-      <div class="find"><div><h3>An update that waits</h3><p>"Installs when 2 chats finish", with Install now (it stops them first) and Install later.</p></div><span class="verdict take">Take</span><p class="us">A small card above the sidebar's footer, in place of the notice on Home.</p></div>
-      <div class="find"><div><h3>Chips above the composer for project, place and branch</h3><p>A new chat shows its folder, Local and the branch on top of the box.</p></div><span class="verdict">Skip</span><p class="us">Home's strip (option C, picked on 4 November) already says where it runs and on which branch, under the box.</p></div>
-      <div class="find"><div><h3>A note when you switch model mid-chat</h3><p>"Switched to Codex", then "Picking up from Claude Code".</p></div><span class="verdict">Skip</span><p class="us">Our hand-offs stay silent and fold into the turn, as decided on 1 November.</p></div>
-      <div class="find"><div><h3>A map of your prompts on the left edge</h3><p>Short ticks, one per message you sent.</p></div><span class="verdict ours">Ours</span><p class="us">Liner Code already has it as "Your prompts" (<code class="c">Session.tsx:692</code>).</p></div>
-      <div class="find"><div><h3>Layout presets and dotted settings rows</h3><p>Onboarding offers Classic, Inbox, Bottom and Right; settings rows run a dotted leader to the value.</p></div><span class="verdict">Skip</span><p class="us">Later, one setting could choose where the panel opens. The dotted rows aren't our look.</p></div>
-      <div class="find"><div><h3>A yellow "needs you"</h3><p>A yellow dot, and yellow in the headline.</p></div><span class="verdict adapt">Adapt</span><p class="us">A <code class="c">--warn</code> dot, as Liner 2.0 has it. No coloured text.</p></div>
-    </div>
-  </section>
 
   <section aria-labelledby="h-today">
     <div class="read">
@@ -1333,7 +1309,7 @@ td .where{display:block;margin-top:3px;font:400 11.5px/1.5 var(--font-mono);colo
       </div>
       <div class="phase">
         <div class="k">Step 3 · New parts</div>
-        <h3>From TasteCode, in our words</h3>
+        <h3>New parts</h3>
         <ul>
           <li>Open beside, from the row's menu and the title's ···.<code>App.tsx:471-518 · Session.tsx</code></li>
           <li>The composer's tray: effort dots in the who-works chip, one ring for context and limits.<code>Composer.tsx:790-852, 1196-1227</code></li>
@@ -1344,7 +1320,7 @@ td .where{display:block;margin-top:3px;font:400 11.5px/1.5 var(--font-mono);colo
     </div>
   </section>
 
-  <p class="foot">Sources: the TasteCode v0.5 release video (70 s), read at two frames a second, and Liner Code at 0921b33 on design-and-api-endpoints. The mock is drawn by hand in Liner 2.0's tokens with Liner Code's own copy; nothing from TasteCode's screens is copied into it. Model names and the tidewater project are the same examples the README uses.</p>
+  <p class="foot">Sources: Liner Code at 0921b33 on design-and-api-endpoints. The mock is drawn by hand in Liner 2.0's tokens with Liner Code's own copy. Model names and the tidewater project are the same examples the README uses.</p>
 </main>
 
 <script>

@@ -20,8 +20,8 @@ export function bucketOf(t: Thread, now = Date.now()): Bucket {
   if (t.done) return "settled";
   if (t.pinned) return "pinned";
   if (t.status === "running") return "working";
-  // Files changed and not committed don't wait on you: committing is yours to do or not (T3 Code
-  // marks only what asks, fails or hasn't been seen, too).
+  // Files changed and not committed don't wait on you: committing is yours to do or not
+  // (only what asks, fails or hasn't been seen is marked).
   const needs = (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited" || t.unread || t.turns === 0;
   // Agents it sent still at work in the background: it works, though its turn has ended.
   return needs ? "needs" : t.agentsAtWork ? "working" : "open";
@@ -150,7 +150,7 @@ export function prLine(pr: NonNullable<Thread["pr"]>): string {
 
 /**
   Whether Code's sidebar draws a session's row as live (its title in full ink, its state line in its state's colour) or finished
-  (the title in the second ink, the words grey): colour alone, never the row's height (T3 Code's shapes, 2026-11-28). Live: it works (`busy`: its turn runs or agents it sent still do), waits on you,
+  (the title in the second ink, the words grey): colour alone, never the row's height (three-line shapes, 2026-11-28). Live: it works (`busy`: its turn runs or agents it sent still do), waits on you,
   hit a limit, ran into a problem, the Reviewer blocked it, it finished and you haven't opened it (`looking` clears that for the
   open session in a focused window, as markStateOf does), it is snoozed with a line that says when it wakes, or it has files to
   review or a pull request that is open (checks running, passed or failed). Quiet: finished and read, not started, a merged or

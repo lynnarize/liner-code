@@ -1,9 +1,8 @@
 /*
-  Two access holes in the ACP driver that T3 Code fixed in its 0.1.11 to 0.1.14 nightlies (plans/t3-nightly-2026-11-28.md, items
-  1 and 2): an edit that names a file outside the project only in its diff, its input or an earlier update, which Edits, Auto
-  and Reviewer let through by its in-project locations (T3 Code #43046); and an agent that leaves its plan mode by itself
-  during a Read only turn, which nothing put back (T3 Code #40818). Against small fake agents (acp-t3-fake.ts).
-  Run with `node --test engine/test/acp-t3-access.test.ts`.
+  Two access holes in the ACP driver: an edit that names a file outside the project only in its diff, its input or an earlier
+  update, which Edits, Auto and Reviewer let through by its in-project locations; and an agent that leaves its plan mode by itself
+  during a Read only turn, which nothing put back. Against small fake agents (acp-fake-agent.ts).
+  Run with `node --test engine/test/acp-access-holes.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,12 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
 import { changedPaths, setSwitchMs } from "../src/providers/acp.ts";
-import { fakeAgent, live, opts, recorder, tick } from "./acp-t3-fake.ts";
+import { fakeAgent, live, opts, recorder, tick } from "./acp-fake-agent.ts";
 import { noLeaks } from "./leaks.ts";
 
 noLeaks();
 
-const outside = join(mkdtempSync(join(tmpdir(), "lc-t3-outside-")), "notes.md");
+const outside = join(mkdtempSync(join(tmpdir(), "lc-acp-outside-")), "notes.md");
 
 /** An agent whose prompt sends `updates` for its call "e1", then asks to run it, and logs the answer. */
 function editor(updates: unknown[], toolCall: Record<string, unknown> = {}) {

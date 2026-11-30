@@ -195,8 +195,8 @@ function Frame({ source, addon, preview, thread, agentName, visible, info }: { s
   const [run, setRun] = useState(0);
   // Asked again for its files: a ported plugin whose program didn't start tries it again.
   const [tries, setTries] = useState(0);
-  // Its process ended (panelFrame's port closed): the frame steps aside, as DeepSeek Harness's slot
-  // does, and its tab and the Add-ons page say so and offer Retry. Its other frames may be fine. It
+  // Its process ended (panelFrame's port closed): the frame steps aside,
+  // and its tab and the Add-ons page say so and offer Retry. Its other frames may be fine. It
   // stands until a frame says it's back, here or one that came up to retry it from the Add-ons page,
   // so a Retry that brings nothing up says so rather than leaving the tab blank.
   const [ended, setEnded] = useState(() => !preview && isPanelStopped(addon));
@@ -496,7 +496,7 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
 
 /**
   An app's page of its own, from the left sidebar's Add-ons: it takes the conversation's place, with a
-  way back to where you were (DeepSeek Harness's main-area page, reached from its sidebar entry).
+  way back to where you were.
 */
 export function AppPage({ id, back, onBack, sidebar, onSidebar }: { id: string; back: string; onBack: () => void; sidebar: boolean; onSidebar: () => void }) {
   const info = useEngine((s) => s.addons.find((a) => a.id === id && a.panel));
@@ -556,7 +556,7 @@ export function willTouch(a: PanelAsk["access"], place: PanelPlace) {
 }
 
 /**
-  The card an agent offers at the end of its turn (DeepSeek Harness's creation card, its words):
+  The card an agent offers at the end of its turn:
   what it would make, Add to (the right panel, a session tab, a global page, or where you write),
   what it will touch; Create makes it in a background session, then Installing, Installed, and
   Keep or Undo; Undo keeps its files, so Bring it back brings it back. Stop stops it while it's made.

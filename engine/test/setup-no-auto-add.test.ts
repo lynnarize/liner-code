@@ -1,6 +1,6 @@
 /*
-  The setup page adds nothing to your projects that you did not pick (the owner, 2026-11-29, after T3 Code, which lists
-  only the projects you add yourself): the repositories it finds on this Mac and the sample project are offered
+  The setup page adds nothing to your projects that you did not pick (the owner, 2026-11-29: the list
+  holds only the projects you add yourself): the repositories it finds on this Mac and the sample project are offered
   unticked. Before, the newest three and the sample were ticked for you, and each run of the setup brought three more in.
   Read from the source. Run with `node --test engine/test/setup-no-auto-add.test.ts`.
 */

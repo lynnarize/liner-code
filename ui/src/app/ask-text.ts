@@ -156,10 +156,17 @@ export function bitsOf(row: string): Bit[] {
   return bits;
 }
 
-/** How long after the last change to the box Enter is still the box's (T3 Code: composerTypingGuard.ts). */
+/** How long after the last change to the box Enter is still the box's. */
 const TYPING_GUARD = 1500;
 /** How long an ask must have been in view before a key can answer it: a key pressed as it came was meant for what was there before. */
 const SHOWN_GUARD = 600;
+
+/**
+  A press on an answer's own button that came from the keyboard (a click with no pointer, `detail` 0) too soon after its ask
+  came into view: the keyboard stays on the button as the next ask swaps in under it, so a held or second Enter would answer
+  one never seen. The box's Enter goes by the same rule (askKey); a pointer press is always meant.
+*/
+export const keyPressTooSoon = (detail: number, now: number, shownAt: number) => detail === 0 && now - shownAt < SHOWN_GUARD;
 
 type AskKeyIn = {
   key: string;

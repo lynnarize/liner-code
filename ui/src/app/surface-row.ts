@@ -30,7 +30,7 @@ export type SurfaceNow = {
 };
 
 /**
-  Capy's lean "open a tab" menu (the owner, 2026-11-27): + lists the three surfaces every session has, then only those that
+  A lean "open a tab" menu (the owner, 2026-11-27): + lists the three surfaces every session has, then only those that
   hold something now (Agents with agents, Pull request with one or a remote to open one on, Design with a canvas, Device with
   a simulator up), and any surface open as a tab, ticked, so it can be put away from here. The rest go under More (`more`),
   each with its key, so nothing + reached before is more than two presses away. Side chat has a row of its own under the
@@ -151,8 +151,8 @@ function endWords(e: StartEnd | undefined): string {
 }
 
 /**
-  The panel's start page, shown while the panel is open with nothing in it (the owner approved the board, 2026-11-27, after
-  Kimi's empty right panel). Three groups: Start here, the five rows every session has, each ending in a live fact when the
+  The panel's start page, shown while the panel is open with nothing in it (the owner approved the board, 2026-11-27).
+  Three groups: Start here, the five rows every session has, each ending in a live fact when the
   app already holds one (changed files and lines; a server this session started); In this session, only the
   surfaces + lists for what the session has now (none, and the group is left out); Your apps, the person's add-on apps and
   always New add-on last. Each row's press is the same RowPick its row in + makes.

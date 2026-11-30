@@ -1,5 +1,5 @@
 /*
-  A small ACP agent for the acp-t3-* tests: a Node script that answers the handshake, logs every line it gets, and runs the
+  A small ACP agent for the ACP driver tests that use it: a Node script that answers the handshake, logs every line it gets, and runs the
   test's own lines at the points a test needs. In them: `up(update)` sends a session update, `note(v)` puts a line of its own in the log, `ask(method, params)` asks the
   client and waits for its answer, `wait(ms)`, and `turn`, the number of the prompt under way (1 for the first).
 */
@@ -29,7 +29,7 @@ export type FakeAgent = {
 };
 
 export function fakeAgent(f: FakeAgent) {
-  const dir = mkdtempSync(join(tmpdir(), "lc-t3-agent-"));
+  const dir = mkdtempSync(join(tmpdir(), "lc-acp-agent-"));
   const file = join(dir, "agent");
   const log = join(dir, "log.jsonl");
   writeFileSync(log, "");
@@ -90,7 +90,7 @@ process.stdin.on("data", (d) => {
   return { file, read, open };
 }
 
-export const opts = (extra: Partial<OpenOptions> = {}) => ({ cwd: mkdtempSync(join(tmpdir(), "lc-t3-cwd-")), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { ...process.env }, ...extra }) as OpenOptions;
+export const opts = (extra: Partial<OpenOptions> = {}) => ({ cwd: mkdtempSync(join(tmpdir(), "lc-acp-cwd-")), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { ...process.env }, ...extra }) as OpenOptions;
 export const live = () => new AbortController().signal;
 export const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 

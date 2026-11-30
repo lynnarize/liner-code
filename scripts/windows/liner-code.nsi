@@ -290,4 +290,6 @@ Section "Uninstall"
   ; Only if it's empty now: whatever else was put in the folder stays.
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTKEY}"
+  ; The liner-code:// links Liner Code claimed as it ran (main.ts), which would point at a copy that's gone.
+  DeleteRegKey HKCU "Software\Classes\liner-code"
 SectionEnd

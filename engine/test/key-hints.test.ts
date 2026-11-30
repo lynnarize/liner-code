@@ -1,6 +1,6 @@
 /*
   Keys are not hinted all over the app (the owner's ask, 2026-11-28): no key at a menu row's end, on an ask's buttons, in the
-  session card or in a plain button's tip. What stays is what T3 Code shows: the panel toggles' tips name their keys, and the
+  session card or in a plain button's tip. What stays: the panel toggles' tips name their keys, and the
   sidebar's ⌘1 to ⌘9 come up only while ⌘ is held alone. Settings, Keyboard and the ⌘K list still list every key.
   Run with `node --test engine/test/key-hints.test.ts`.
 */
@@ -26,7 +26,7 @@ test("No menu row, ask button, session card or plain tip in the app names a key"
   assert.doesNotMatch(read("Composer.tsx"), /Queue for next turn \(Enter\)|\(\$\{os\.mod\}\$\{os\.shift\}Enter\)/, "the queue's buttons name their keys");
 });
 
-test("The panel toggles keep their keys in their tips, as T3 Code's do", () => {
+test("The panel toggles keep their keys in their tips", () => {
   const sw = read("Switcher.tsx");
   assert.match(sw, /title=\{tip\(details\.on \? "Hide session details" : "Show session details", "surface\.session"\)\}/, "session details lost its key");
   assert.match(sw, /title=\{tip\(below \? "Hide the terminal" : "Show the terminal", "surface\.terminal"\)\}/, "the terminal's toggle lost its key");
@@ -44,7 +44,7 @@ test("⌘ held alone counts for the sidebar's jump badges, and any other key wit
   assert.equal(heldAlone(k({ metaKey: true }), false), false, "the Windows key off the Mac does");
   for (const key of ["Meta", "Control", "1", "9"]) assert.equal(keepsHints(key), true, `${key} takes the badges away`);
   for (const key of ["c", "k", "0", "Enter", "Shift"]) assert.equal(keepsHints(key), false, `⌘${key} leaves the badges up`);
-  assert.equal(JUMP_WAIT, 200, "the wait isn't T3 Code's 200 ms");
+  assert.equal(JUMP_WAIT, 200, "the wait isn't 200 ms");
 });
 
 test("The badges go on the rows ⌘1 to ⌘9 open, take the row end's place, and are kept from overlays and terminals", () => {

@@ -82,7 +82,7 @@
   box-shadow: 0 0 0 0.5px var(--lc-hair);
   cursor: pointer;
   transition: box-shadow 160ms var(--l-ease-out);
-  animation: l-unblur 320ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 320ms var(--l-ease-out) backwards;
 }
 /* Its words stay readable and selectable: the text cursor where there's text to select. */
 .lc-wt :is(.lc-wt-brief, .lc-wt-cmd, .lc-wt-q, .lc-wt-why, .lc-wt-error, .lc-wt-field) {

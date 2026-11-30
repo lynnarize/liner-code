@@ -72,6 +72,9 @@ export async function dropFiles(files: FileList | File[], at: { x: number; y: nu
   const src = (p: string) => `../${p}`;
   const cwd = s.cwd;
   const fid = s.file.id;
+  const page = s.page;
+  // The uploads take a while: another design tab shown meanwhile keeps its own design open, and nothing of this drop lands on it.
+  const stillOpen = () => getDesign().cwd === cwd && getDesign().file?.id === fid;
 
   if (frame) {
     // Where they go is known before anything is written.
@@ -84,6 +87,7 @@ export async function dropFiles(files: FileList | File[], at: { x: number; y: nu
       if (path) got.push({ name: r.f.name, path, w: r.w, h: r.h });
     }
     if (!got.length) return;
+    if (!stillOpen()) return void toast(`Nothing was added to ${frame.name}`, { description: "Another design was opened while the pictures were saved. They are in the assets/ folder of the design you dropped them on." });
     const x = Math.round(at.x - frame.x);
     const y = Math.round(at.y - frame.y);
     // On a picked picture layer: its picture is replaced (the first file; the rest go in beside it).
@@ -124,7 +128,7 @@ export async function dropFiles(files: FileList | File[], at: { x: number; y: nu
     const name = r.f.name.replace(/\.[^.]+$/, "");
     const html = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<style>\n*{box-sizing:border-box;margin:0}\nbody{width:${w}px;min-height:${h}px}\nimg{display:block;width:${Math.round(r.w * k)}px;height:${Math.round(r.h * k)}px}\n</style>\n</head>\n<body>\n<img src="${attr(src(path))}" alt="${attr(name)}">\n</body>\n</html>\n`;
     try {
-      const next = await rpc("canvas.frame.add", { cwd, file: fid, frame: { name, w, h, x, y: Math.round(at.y), page: getDesign().page }, html });
+      const next = await rpc("canvas.frame.add", { cwd, file: fid, frame: { name, w, h, x, y: Math.round(at.y), page }, html });
       // Each new frame told from the ones known so far, this drop's own included.
       const f = next.frames.find((g) => !known.has(g.id));
       if (f) (known.add(f.id), added.push(f.id));
@@ -134,7 +138,8 @@ export async function dropFiles(files: FileList | File[], at: { x: number; y: nu
       toast.error(`${r.f.name} wasn't added`, { description: e instanceof Error ? e.message : String(e) });
     }
   }
-  if (!added.length) return;
+  // Shown in another tab by now: the frames are in their design, which reads them again when its tab is shown.
+  if (!added.length || !stillOpen()) return;
   await design.open(cwd, fid);
   design.select(added.map((frame) => ({ frame })));
   // The new frames, as one step: undone, they go together; done again, they come back.

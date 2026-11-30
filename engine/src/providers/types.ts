@@ -10,7 +10,7 @@ import type { Connection } from "../addons.ts";
 
 /**
   What a tool wrote to stderr, fit for the timeline, which is shown and saved: home folders become ~,
-  and keys, tokens and sign-in links come out (T3 Code: provider-acp stderr.ts). A value `env` holds
+  and keys, tokens and sign-in links come out. A value `env` holds
   under a secret's name goes too, whatever it looks like.
 */
 export function scrub(text: string, env: NodeJS.ProcessEnv = process.env) {
@@ -120,7 +120,7 @@ export type TurnSink = {
 
 /**
   A turn the tool started by itself, with no message from you: work it left running in the
-  background finished, and it answers about it (T3 Code: ClaudeAdapterV2.ts, its wake turns).
+  background finished, and it answers about it.
   The runtime runs it as a turn of its own on the timeline.
 */
 export type WakeTurn = {
@@ -217,8 +217,6 @@ export type OpenOptions = {
 export type TurnText = {
   /** The person's own words in it, when it sends a message of theirs: only these are kept when a Stop leaves the tool without them (unsent.ts). */
   own?: string;
-  /** It carries the conversation so far (a handoff note), so a message the tool never got is in it already. */
-  retold?: boolean;
 };
 
 /** One live connection to an agent for one thread. Turns run one at a time. */
@@ -266,7 +264,7 @@ export interface ProviderSession {
     Whether closing it now, between turns, would end nothing of its own and lose nothing: no turn of it under way, nothing it
     started still running that would die with its process (a command or an agent in the background, a schedule, a wake), and a
     conversation of its own it resumes where it was. Asked by the runtime before it closes a session that sat idle (Runtime,
-    idleCheck), as T3 Code asks its adapters (orchestration-v2/ProviderSessionManager.ts, hasPendingBackgroundWork). Unset, or
+    idleCheck). Unset, or
     false where it can't tell: never closed for idleness.
   */
   settled?(): boolean | Promise<boolean>;
@@ -304,6 +302,6 @@ export interface Provider {
 /**
   How long a tool is told to wait on one call to Liner Code's tools, in seconds: a card waits for you, and a sidekick's
   brief runs up to 10 minutes. Left to themselves Codex gives up after 5 minutes, OpenCode after one, and a low
-  MCP_TOOL_TIMEOUT of yours would cut Claude Code short (T3 Code: CodexAdapterV2.ts sets tool_timeout_sec on its own server too).
+  MCP_TOOL_TIMEOUT of yours would cut Claude Code short.
 */
 export const LINER_WAIT_SEC = 1800;

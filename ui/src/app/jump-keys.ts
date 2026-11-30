@@ -3,7 +3,7 @@
   under plain Node (engine/test/key-hints.test.ts), as card-live-logic.ts is to card-live.ts.
 */
 
-/** How long the key is held before the badges show: T3 Code's THREAD_JUMP_HINT_SHOW_DELAY_MS. */
+/** How long the key is held before the badges show. */
 export const JUMP_WAIT = 200;
 
 export type Mods = { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean };

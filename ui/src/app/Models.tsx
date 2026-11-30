@@ -15,7 +15,7 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
-import { clickHow, effortIn, listShown, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
+import { clickHow, effortIn, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelTag, NamedSwitch, Pop } from "./ui";
 import "./models.css";
 
@@ -393,7 +393,7 @@ export type EffortHook = { label?: string; of: (ref: string) => string | undefin
   A list of a caller's in the list's place (Fusion's sidekick, how the pair works): its title, or a Find of its own that
   stands in the Find row after a back arrow, what it holds, and its way back (the arrow, Escape).
 */
-export type InList = { title: string; find?: { value: string; onChange: (q: string) => void; field: RefObject<HTMLInputElement | null> }; body: ReactNode; onBack: () => void };
+export type InList = { title: string; find?: { value: string; onChange: (q: string) => void; field: RefObject<HTMLInputElement | null> }; body: ReactNode; onBack: () => void; /** Leaves it whole, for a press on the rail (picker.ts leaveCallerList); without it, onBack. */ onClose?: () => void };
 /** A place on the rail, under the tools, that opens a list in the list's place (your agents). */
 export type Place = { id: string; label: string; icon: ReactNode; on?: boolean; note?: string; body: ReactNode };
 
@@ -771,7 +771,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
     refocus(() => mid.current?.querySelector<HTMLElement>(`[data-view="${was}"]`) ?? rail.current?.querySelector<HTMLElement>(`[data-view="${was}"]`) ?? find.current);
   };
   // A list of the caller's open in the list's place goes first, so what was pressed is what shows.
-  const pickTool = (id: string) => (callerList?.onBack(), setToolId(id), setView(""), setQuery(""));
+  const pickTool = (id: string) => (leaveCallerList(callerList), setToolId(id), setView(""), setQuery(""));
   const toRail = () => rail.current?.querySelector<HTMLElement>("[aria-pressed='true']")?.focus();
   const toList = () => (mid.current?.querySelector<HTMLElement>(".lc-pk-scroll [data-rove][data-on]") ?? mid.current?.querySelector<HTMLElement>(".lc-pk-scroll [data-rove]") ?? find.current)?.focus();
   /** Right from the list: the foot's first control, remembering the row it came from. */
@@ -959,7 +959,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
   return (
     <div className="lc-pk" data-side={side || undefined} style={{ "--lc-pk-h": `${height}px` } as CSSProperties} onKeyDown={keys}>
       {/* While a place's list is open no tool is pressed: the rail says what the list shows. */}
-      <ToolRail tools={tools} extras={railExtras} places={places} on={placeOpen ? "" : extra ? extra.id : (tool?.id ?? "")} open={view} rail={rail} onPick={pickTool} onPlace={(id) => (callerList ? (callerList.onBack(), enter(id)) : view === id ? leave() : enter(id))} />
+      <ToolRail tools={tools} extras={railExtras} places={places} on={placeOpen ? "" : extra ? extra.id : (tool?.id ?? "")} open={view} rail={rail} onPick={pickTool} onPlace={(id) => (callerList ? (leaveCallerList(callerList), enter(id)) : view === id ? leave() : enter(id))} />
       <section ref={mid} className="lc-pk-mid" aria-label="Models">
         {top}
         {pinned && !inList && <div className="lc-pk-pin">{pinned}</div>}

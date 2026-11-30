@@ -1825,12 +1825,15 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     ) : undefined;
 
   /** What of the pair's is open in the list's place: the sidekick's list (with Find a sidekick), how the pair works, or one line's choices. */
+  // A press on the rail leaves each whole (onClose) and puts no focus back on the foot; closeLists is reached through an
+  // arrow since it is defined further down.
   let pairList: InList | undefined;
   if (own && picking)
     pairList = {
       title: "Find a sidekick",
       find: { value: pairQ, onChange: setPairQ, field: pairFind },
       onBack: shut,
+      onClose: () => closeLists(),
       body: (
         <div ref={pairCol} className="lc-pk-own" role="group" aria-label="Sidekick">
           {/* A search over every model, else the few best ready. */}
@@ -1849,6 +1852,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     pairList = {
       title: "How Fusion works here",
       onBack: shut,
+      onClose: () => closeLists(),
       body: (
         <div ref={pairCol} className="lc-pk-own" role="group" aria-label="How Fusion works here">
           <div className="lc-how-h">
@@ -1877,6 +1881,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     pairList = {
       title: `${line === "effort" ? "The lead's effort" : HOW.find((h) => h.k === line)?.name}, for this session`,
       onBack: () => toLines(line),
+      onClose: () => closeLists(),
       body: (
         <div ref={pairCol} className="lc-pk-own" role="group" aria-label={line === "effort" ? "The lead's effort" : HOW.find((h) => h.k === line)?.name}>
           {/* The lead's effort is the same part as everywhere a level is picked (the slider and the switches), not a list of its own. */}

@@ -40,6 +40,12 @@ export const pickSends = (how: PickHow) => how.twice !== true;
 */
 export const pressPicks = (refused: boolean, key: boolean) => !refused || key;
 /**
+  What a press on the rail (a tool or a place) does to a list a caller has open in the list's place: leaves it whole
+  (`onClose`), so what was pressed is what shows. Its back arrow and Escape go one step back instead, and from one of
+  Fusion's line choices that step is the lines, which would still stand where the tool's models should be.
+*/
+export const leaveCallerList = (list: { onBack: () => void; onClose?: () => void } | undefined) => void (list ? (list.onClose ?? list.onBack)() : undefined);
+/**
   What the picker's foot shows: the pair while one runs (`pair`), else the model the place says runs (`runs`: a session run
   by one of your agents, or moved to another model by a usage limit, runs a model the list ticks nothing for), else the
   model the place has picked; with neither, nothing. Whatever the rail shows and wherever the pointer or the keyboard is:

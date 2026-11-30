@@ -76,7 +76,7 @@ test("The foot shows the model picked and never the one pointed at, so nothing i
   assert.doesNotMatch(models, /\bDwell\b|aimAt|settle\(|DWELL_MS|useEasedHeight|overCard|data-aim|onLit|cardKey/, "the pointer's dwell is left behind");
   assert.doesNotMatch(read("picker.ts"), /DWELL_MS|export function settle|cardKey/, "the dwell's rules are left with nothing using them");
   // A tool pressed on the rail changes the list, never the foot.
-  assert.match(picker, /const pickTool = \(id: string\) => \(callerList\?\.onBack\(\), setToolId\(id\), setView\(""\), setQuery\(""\)\);/);
+  assert.match(picker, /const pickTool = \(id: string\) => \(leaveCallerList\(callerList\), setToolId\(id\), setView\(""\), setQuery\(""\)\);/);
 });
 test("The arrow keys reach every row of the picker and Right goes into its foot, Left and Escape there coming back to the row it left", () => {
   assert.match(code("Session.tsx"), /first=\{<Row title="Automatic" rove /, "the Reviewer's Automatic is skipped by Up and Down");
@@ -379,8 +379,13 @@ test("Fusion turned off or on closes a list it had open in the list's place and 
 
 test("While a list is open in place, a press on a rail tool or a place closes it first, and Find's results refuse the sidekick as the list does", () => {
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
-  assert.match(picker, /const pickTool = \(id: string\) => \(callerList\?\.onBack\(\), /, "a tool pressed leaves the caller's list open");
-  assert.match(picker, /onPlace=\{\(id\) => \(callerList \? \(callerList\.onBack\(\), enter\(id\)\)/, "a place pressed leaves the caller's list open");
+  // Whole, not one step back: from a line's choices one step is the lines, which still stand in the list's place.
+  assert.match(picker, /const pickTool = \(id: string\) => \(leaveCallerList\(callerList\), /, "a tool pressed leaves the caller's list open");
+  assert.match(picker, /onPlace=\{\(id\) => \(callerList \? \(leaveCallerList\(callerList\), enter\(id\)\)/, "a place pressed leaves the caller's list open");
+  const who = body(code("Composer.tsx"), "function WhoPanel(");
+  const lists = who.slice(who.indexOf("let pairList"), who.indexOf("const freshSide"));
+  assert.equal((lists.match(/onBack: /g) ?? []).length, 3);
+  assert.equal((lists.match(/onClose: \(\) => closeLists\(\)/g) ?? []).length, 3, "a list of Fusion's has no way to be left whole");
   assert.match(picker, /<ModelSearch [^\n]*refuse=\{refuse\}/, "Find's results pick the sidekick");
   const search = body(code("Models.tsx"), "export function ModelSearch(");
   assert.match(search, /pressPicks\(Boolean\(refused\), e\.detail === 0\)/);

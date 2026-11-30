@@ -6,7 +6,7 @@
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickHow, effortIn, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { clickHow, effortIn, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
 test("The picker is one card 340 wide and 440 high, a 37px rail and the list beside it, the list standing over its chip", () => {
@@ -88,6 +88,18 @@ test("With Fusion on the sidekick's row does not pick under the mouse, and a key
   assert.equal(pressPicks(true, false), false, "a click on the sidekick's row picked it");
   assert.equal(pressPicks(true, true), true, "Enter on the sidekick's row was dropped without a word");
   assert.equal(pressPicks(false, false), true);
+});
+
+test("A press on the rail while one of Fusion's line choices is open leaves the list whole, not one step back to the lines", () => {
+  const did: string[] = [];
+  const line = { onBack: () => did.push("back to the lines"), onClose: () => did.push("closed") };
+  leaveCallerList(line);
+  assert.deepEqual(did, ["closed"], "the rail's tool or place stayed hidden under How Fusion works here");
+  // A list with no way to leave it whole goes back its one step, which leaves it.
+  const one: string[] = [];
+  leaveCallerList({ onBack: () => one.push("back") });
+  assert.deepEqual(one, ["back"]);
+  leaveCallerList(undefined);
 });
 
 type M = { name: string; maker: string; desc?: string; legacy?: boolean };

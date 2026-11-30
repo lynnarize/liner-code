@@ -9,7 +9,6 @@
   for real, and the surface remembers which version you had built.
 
   The timeline's card for each version (DesignCard) draws a small picture of it and opens it here.
-  Ideas from Kun's Design mode (github.com/KunAgent/Kun) and T3 Code's previews; no code from either.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -688,7 +687,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                   <span className="lc-code">{picked.selector}</span>
                   <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
                   <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                    <I.close size={14} />
+                    <I.close size={16} />
                   </button>
                 </div>
                 {/* The message box's field and Send: the part goes with your words. */}
@@ -698,17 +697,17 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
           </div>
           <div className="lc-dz-zoom" role="group" aria-label="Zoom">
             <button type="button" className="l-focus" aria-label="Zoom out" title="Zoom out" disabled={scale <= ZOOMS[0] + 0.001} onClick={() => zoomBy(-1)}>
-              <I.minus size={14} />
+              <I.minus size={16} />
             </button>
             <span className="l-num" aria-live="polite">
               {Math.round(scale * 100)}%
             </span>
             <button type="button" className="l-focus" aria-label="Zoom in" title="Zoom in" disabled={scale >= ZOOMS[ZOOMS.length - 1] - 0.001} onClick={() => zoomBy(1)}>
-              <I.plus size={14} />
+              <I.plus size={16} />
             </button>
             <i aria-hidden />
             <button type="button" className="l-focus" aria-label="Fit it to the panel" title="Fit it to the panel" aria-pressed={zoom === null} onClick={() => setZoom(null)}>
-              <I.fit size={14} />
+              <I.fit size={16} />
             </button>
           </div>
         </div>
@@ -738,7 +737,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
   A version an agent showed, on the timeline. Beside the chat (Settings › Appearance), a small
   picture of it that opens it in the Design surface, and can show itself here instead. In the
   chat, the design itself, wide and with nothing drawn round it, as part of the answer, its
-  buttons over it while you point at it (T3 Code: HtmlRenderFrame.tsx). Drawn once it's in view.
+  buttons over it while you point at it. Drawn once it's in view.
 */
 export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem }) {
   const where = useLook().designs;
@@ -798,10 +797,10 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
             <span className="lc-dz-chip">v{it.version}</span>
             <span className="lc-dz-over" role="group" aria-label={it.title}>
               <button type="button" className="l-focus" aria-label="Open in the panel" title="Open in the panel" onClick={open}>
-                <I.panel size={14} />
+                <I.panel size={16} />
               </button>
               <button type="button" className="l-focus" aria-label="Full screen" title="Full screen" disabled={html === null} onClick={() => setFull(true)}>
-                <I.expand size={14} />
+                <I.expand size={16} />
               </button>
             </span>
           </div>
@@ -910,7 +909,7 @@ function DesignFull({ it, html, onOpen, onClose }: { it: DesignItem; html: strin
           <I.panel size={14} /> Open in the panel
         </button>
         <button ref={close} type="button" className="lc-ib l-focus" aria-label="Close full screen" title="Close (Esc)" onClick={onClose}>
-          <I.close size={14} />
+          <I.close size={16} />
         </button>
       </div>
       <div ref={stage} className="lc-dz-full-stage" onClick={(e) => e.target === e.currentTarget && onClose()}>

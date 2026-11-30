@@ -1,5 +1,5 @@
 /*
-  Settings open as a pop-up over the app, as T3 Code's do: a large rounded sheet over the dimmed window, with the
+  Settings open as a pop-up over the app: a large rounded sheet over the dimmed window, with the
   places down its left (a search that narrows them, then five groups, the first and the last with no heading) and one
   place at a time on the right, under a header that says where you are and closes it. Every page has one shape: a
   title over each group, the group a bordered card, and each row a name, one line on why, and one control at its right
@@ -324,12 +324,10 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
           <div className="lc-sb-find lc-st-find" role="search">
             <I.search size={16} />
             <input ref={find} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" onKeyDown={onFindKey} />
-            {query ? (
+            {query && (
               <button type="button" className="lc-ib l-focus" aria-label="Clear" onClick={() => (setQuery(""), find.current?.focus())}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
-            ) : (
-              <span className="lc-sb-key">{isMac ? "⌘F" : "Ctrl F"}</span>
             )}
           </div>
           <nav ref={nav} className="lc-st-nav" aria-label="Settings" onKeyDown={walk}>
@@ -700,14 +698,14 @@ const MOTION_NOTES: Record<Motion, string> = {
 };
 
 /**
-  Carry on's one switch (the owner's ruling, 2026-11-27): on by default; off, Home has no cards, the sidebar's More menu
+  Carry on's one switch (the owner's ruling, 2026-11-27): on by default; off, Home has no cards, the sidebar's Folders menu
   no Carry on row, and nothing looks for work to carry on (CarryOn.tsx is not mounted). It is the engine's, so it holds
   in every window.
 */
 function CarryOnField() {
   const on = useEngine((x) => carryOnOn(x.settings));
   return (
-    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's More menu too.">
+    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's Folders menu too.">
       <NamedSwitch name="Show Carry on on Home" checked={on} onCheckedChange={(carryOn) => save({ carryOn })} />
     </Field>
   );
@@ -1115,7 +1113,7 @@ function ThemeRow({ name, note, colors, liner, on, onUse, onEdit, onRemove }: { 
       )}
       {onRemove && (
         <button type="button" className="lc-ib l-focus" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}>
-          <I.trash size={14} />
+          <I.trash size={16} />
         </button>
       )}
     </Field>
@@ -1589,7 +1587,7 @@ function ProviderRow({ p, fallback, onRemove, login, children }: { p?: ProviderI
     >
       {children}
       {login ? (
-        <Pop label={`More for ${p?.label ?? fallback}`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={14} />}>
+        <Pop label={`More for ${p?.label ?? fallback}`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
               <Row title="Sign in" note="In the Terminal" icon={<I.terminal size={16} />} onPick={() => (close(), bridge.runInTerminal(login))} />
@@ -1599,7 +1597,7 @@ function ProviderRow({ p, fallback, onRemove, login, children }: { p?: ProviderI
         </Pop>
       ) : (
         <button type="button" className="lc-ib l-focus" aria-label={`Remove ${p?.label ?? fallback}`} title="Remove" onClick={onRemove}>
-          <I.trash size={14} />
+          <I.trash size={16} />
         </button>
       )}
     </Field>
@@ -1979,12 +1977,17 @@ function Registry({ onDone }: { onDone: () => void }) {
   const [own, setOwn] = useState(false);
   const [label, setLabel] = useState("");
   const [command, setCommand] = useState("");
+  // One add at a time, whatever starts it: the engine checks the tools for seconds, and an Enter pressed again meanwhile
+  // would save the same command a second time under a new id (gemini, gemini-2).
+  const adding = useRef(false);
   const load = (force = false) =>
     void rpc("acp.registry", { force })
       .then((r) => (setList(r.agents), setError(r.error)))
       .catch((e) => (setList([]), setError(e instanceof Error ? e.message : String(e))));
   useEffect(() => load(), []);
   const add = async (params: { registryId: string } | { label: string; command: string }) => {
+    if (adding.current) return;
+    adding.current = true;
     setBusy("registryId" in params ? params.registryId : "own");
     try {
       const a = await rpc("acp.add", params);
@@ -1992,6 +1995,7 @@ function Registry({ onDone }: { onDone: () => void }) {
       onDone();
     } catch (e) {
       fail(e);
+      adding.current = false;
       setBusy(null);
     }
   };
@@ -2011,7 +2015,7 @@ function Registry({ onDone }: { onDone: () => void }) {
           </label>
           <label className="lc-st-form-w">
             <span>Command</span>
-            <input className="lc-input lc-mono" value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => e.key === "Enter" && command.trim() && void add({ label, command })} placeholder="gemini --acp" spellCheck={false} />
+            <input className="lc-input lc-mono" value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.repeat && command.trim() && void add({ label, command })} placeholder="gemini --acp" spellCheck={false} />
           </label>
         </div>
         <div className="lc-st-form-f">
@@ -2088,7 +2092,7 @@ function CustomModels() {
       {mine.map((c) => (
         <Field key={`${c.provider}:${c.id}`} lead={<span className="lc-st-mark"><ModelMark kind={markOf(`${c.provider}:${c.id}`)} size={16} /></span>} title={c.label || c.id} note={`${providerLabel(`${c.provider}:`, providers)} · ${c.id}`}>
           <button type="button" className="lc-ib l-focus" aria-label={`Remove ${c.label || c.id}`} title="Remove" onClick={() => save({ customModels: mine.filter((x) => x !== c) })}>
-            <I.trash size={14} />
+            <I.trash size={16} />
           </button>
         </Field>
       ))}
@@ -2210,7 +2214,7 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
                     onSave(rules.filter((_, j) => j !== i));
                   }}
                 >
-                  {asked ? "Remove it" : <I.close size={14} />}
+                  {asked ? "Remove it" : <I.close size={16} />}
                 </button>
               </div>
             );
@@ -2584,7 +2588,7 @@ function Projects() {
               </span>
               {isNative() && (
                 <button type="button" className="lc-ib l-focus" aria-label={`Show ${p.name} in ${os.fileManager}`} title={`Show in ${os.fileManager}`} onClick={() => bridge.reveal(p.path)}>
-                  <I.folder size={14} />
+                  <I.folder size={16} />
                 </button>
               )}
               <button
@@ -2705,7 +2709,7 @@ function MemoryEditor({ project }: { project: Project }) {
           <div key={`${i}:${f}`} className="lc-mem-row">
             <span>{f}</span>
             <button type="button" className="lc-ib l-focus" aria-label={`Forget: ${f}`} title="Forget it" onClick={() => void rpc("memory.forget", { projectId: project.id, fact: f }).then(setFacts).catch(fail)}>
-              <I.close size={14} />
+              <I.close size={16} />
             </button>
           </div>
         ))}
@@ -2811,9 +2815,10 @@ function ScriptsEditor({ project }: { project: Project }) {
   const [list, setList] = useState<ProjectScript[]>(project.scripts ?? []);
   const [npm, setNpm] = useState<string[]>([]);
   useEffect(() => setList(project.scripts ?? []), [JSON.stringify(project.scripts ?? [])]);
+  // Only package.json is read: the branches would start four or more git processes for every project on the page.
   useEffect(() => {
-    void rpc("git.branches", { projectId: project.id })
-      .then((r) => setNpm(r.npmScripts))
+    void rpc("project.npmScripts", { projectId: project.id })
+      .then(setNpm)
       .catch(() => {});
   }, [project.id]);
   const commit = (next: ProjectScript[]) => {
@@ -2835,7 +2840,7 @@ function ScriptsEditor({ project }: { project: Project }) {
               New worktrees
             </label>
             <button type="button" className="lc-ib l-focus" aria-label={`Remove ${x.name || "the script"}`} onClick={() => commit(list.filter((_, k) => k !== i))}>
-              <I.close size={14} />
+              <I.close size={16} />
             </button>
           </span>
         ))}
@@ -2893,7 +2898,7 @@ function ScriptKey({ value, name, others, onChange }: { value?: string; name: st
       </button>
       {value && !recording && (
         <button type="button" className="lc-ib l-focus" aria-label={`Take the keys off ${name}`} title="No keys" onClick={() => onChange(undefined)}>
-          <I.close size={14} />
+          <I.close size={16} />
         </button>
       )}
     </span>
@@ -3034,7 +3039,7 @@ function Archive() {
               tone={said.tone}
               facts={<SideFacts branch={t.worktree?.branch} model={ref ? markOf(ref) : undefined} modelName={ref ? modelLabel(ref, providers) : undefined} pr={t.pr && { number: t.pr.number, tone: prSaid(t.pr).num, said: prSaid(t.pr).text }} />}
               acts={
-                <Pop label={`Bring back or delete ${t.title || "this session"}`} menu align="end" width={220} triggerClass="lc-sb-a" triggerAttrs={{ title: "Bring it back, delete" }} trigger={<I.more size={14} />}>
+                <Pop label={`Bring back or delete ${t.title || "this session"}`} menu align="end" width={220} triggerClass="lc-sb-a" triggerAttrs={{ title: "Bring it back, delete" }} trigger={<I.more size={16} />}>
                   {(close) => (
                     <>
                       <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={16} />} onPick={() => (close(), back(t))} />

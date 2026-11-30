@@ -2,7 +2,7 @@
   An agent using a session's Browser. The engine asks (an agent.browser event); the session's
   Browser surface answers when it's on screen. When it isn't, the session opens it, if the
   session itself is open; otherwise the app keeps a Browser for it out of sight, where the page's
-  scripts run and its console is read just the same (T3 Code keeps a headless browser for this).
+  scripts run and its console is read just the same.
   Only with no window at all does the agent hear that the Browser isn't open, and the engine
   reads the page from the server instead.
 */
@@ -96,8 +96,7 @@ function handlerFor(threadId: string, wait: number) {
 
 /**
   A page you opened from the session's Terminal (⌘-click on localhost:5173): the session's Browser
-  comes up and goes there the way an agent's `open` does (T3 Code: web
-  components/preview/openTerminalLinkInPreview.ts).
+  comes up and goes there the way an agent's `open` does.
 */
 export async function browseTo(threadId: string, url: string) {
   const h = await handlerFor(threadId, 5000);

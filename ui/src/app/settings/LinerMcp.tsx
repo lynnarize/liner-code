@@ -26,7 +26,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 const save = (patch: Partial<Settings>) => rpc("settings.save", patch).catch((e) => (fail(e), null));
 const copy = (text: string, said = "Copied") => void navigator.clipboard.writeText(text).then(() => toast(said));
 
-/** An app's logo on a tile: T3 Code's pictures for the four apps (app-logos.ts), an icon for a terminal agent or another app. */
+/** An app's logo on a tile: the pictures for the four apps (app-logos.ts), an icon for a terminal agent or another app. */
 export function AppLogo({ kind, size = 18 }: { kind: McpAppKind; size?: number }) {
   const src = APP_LOGO[kind];
   if (src) return <img src={src} width={size} height={size} alt="" className="lc-mcp-logo" />;
@@ -346,7 +346,7 @@ function CheckRow({ c, after, now, s, onRetry, onCheck, onHalt }: { c: Step; aft
             <span className="lc-mcp-addr">
               <Mono>{c.fix}</Mono>
               <button type="button" className="lc-ib l-focus" aria-label="Copy the command" onClick={() => copy(c.fix!, "Command copied")}>
-                <I.copy size={13} />
+                <I.copy size={16} />
               </button>
             </span>
           )}
@@ -428,7 +428,7 @@ function Reach({ s, onRetry, onCheck, onHalt }: { s: McpStatus; onRetry: () => v
           <span className="lc-mcp-addr">
             <Mono>{s.publicUrl}</Mono>
             <button type="button" className="lc-ib l-focus" aria-label="Copy the address" onClick={() => copy(s.publicUrl!)}>
-              <I.copy size={13} />
+              <I.copy size={16} />
             </button>
           </span>
         ) : (
@@ -728,7 +728,7 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
             <b id="lc-mcp-add-t">Add an app</b>
           </span>
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => onClose()}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
         <div className="lc-mcp-add-body">

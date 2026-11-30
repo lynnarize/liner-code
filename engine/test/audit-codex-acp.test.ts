@@ -1047,7 +1047,7 @@ const startedPatch = (path: string, threadId = "root") => `send({ method: "item/
 
 test("codex: an edit outside the project, or one granting a folder outside it, is high and leaves no rule", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "lc-audit-cwd-"));
-  const inside = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd }, startedPatch(`${cwd}/a.ts`));
+  const inside = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd, access: "ask" }, startedPatch(`${cwd}/a.ts`));
   assert.equal(inside.risk, "medium");
   assert.equal(inside.rule, "Edit");
   const outside = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd }, startedPatch("/etc/hosts"));
@@ -1091,9 +1091,25 @@ test("codex: an edit it doesn't name yet is yours to read, with no rule", async 
   assert.match(card.description ?? "", /didn't say which files/);
 });
 
+test("codex: at Auto a session in a worktree doesn't take the person's checkout in a temporary folder as a temporary place, for an edit or more access", async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-cx-wt-")));
+  const app = join(top, "app");
+  const wt = join(top, "wt");
+  mkdirSync(join(app, ".git", "worktrees", "wt"), { recursive: true });
+  mkdirSync(join(app, "src"), { recursive: true });
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, ".git"), `gitdir: ${join(app, ".git", "worktrees", "wt")}\n`);
+  const mine = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd: wt, access: "auto" }, startedPatch(join(app, "src", "x.ts")));
+  assert.equal(mine?.risk, "high", "an edit of the checkout is outside the project");
+  const scratch = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd: wt, access: "auto" }, startedPatch(join(top, "other.txt")));
+  assert.notEqual(scratch?.risk, "high", "another temporary place is as good as the project");
+  const more = await codexCard({ method: "item/permissions/requestApproval", params: { itemId: "c1", permissions: { fileSystem: { write: [join(app, "src")] } } } }, { cwd: wt, access: "auto" });
+  assert.ok(more, "more access to write in the checkout asks");
+});
+
 test("codex: a subagent's edit shows its files", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "lc-audit-cwd-"));
-  const card = await codexCard({ method: "item/fileChange/requestApproval", params: { threadId: "kid", itemId: "p1" } }, { cwd }, startedPatch(`${cwd}/kid.ts`, "kid"));
+  const card = await codexCard({ method: "item/fileChange/requestApproval", params: { threadId: "kid", itemId: "p1" } }, { cwd, access: "ask" }, startedPatch(`${cwd}/kid.ts`, "kid"));
   assert.deepEqual(card.fields, [{ label: "File", value: "kid.ts" }]);
   assert.equal(card.risk, "medium");
 });

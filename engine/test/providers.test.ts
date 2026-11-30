@@ -398,7 +398,9 @@ test("acp: reading goes by itself at every level, unless it leaves the project o
   const { root, away } = project();
   writeFileSync(join(root, ".env"), "KEY=1");
   const step = (kind: string, path: string | undefined, access: Access) => acpStep({ kind, title: "read", locations: path === undefined ? [] : [{ path }] }, access, { cwd: root });
-  for (const access of ACCESS) {
+  // Every place outside the project here is a sibling in the temporary folder, which Auto reaches by itself since the owner
+  // asked it to ask less (auto-reach.test.ts holds Auto to places outside it); the other levels still ask.
+  for (const access of ACCESS.filter((a) => a !== "auto")) {
     for (const [kind, path] of [["read", "src/a.ts"], ["read", join(root, "src", "a.ts")], ["read", ".env.example"], ["search", "src"], ["search", undefined]] as const) assert.deepEqual(await step(kind, path, access), { picked: "yes", cards: [] }, `${access}: ${kind} ${path}`);
     for (const [kind, path] of [["read", "link/secret.txt"], ["read", join(away, "secret.txt")], ["search", "link"]] as const) {
       const out = await step(kind, path, access);
@@ -440,7 +442,9 @@ test("acp: an ask to go outside the project is high and yours, whatever kind it 
   // As OpenCode's external_directory comes: a write's first ask, then a command's.
   const write = { kind: "other", title: away, locations: [{ path: join(away, "new.txt") }, { path: away }], rawInput: { filepath: join(away, "new.txt"), parentDir: away } };
   const command = { kind: "other", title: `cat ${away}/secret.txt`, locations: [{ path: away }], rawInput: { command: `cat ${away}/secret.txt`, directories: [away] } };
-  for (const access of ACCESS)
+  // Every place outside the project here is a sibling in the temporary folder, which Auto reaches by itself since the owner
+  // asked it to ask less (auto-reach.test.ts holds Auto to places outside it); the other levels still ask.
+  for (const access of ACCESS.filter((a) => a !== "auto"))
     for (const call of [write, command]) {
       const out = await acpStep(call, access, { cwd: root });
       assert.equal(out.picked, "no", access);
@@ -554,7 +558,9 @@ test("acp: a command that only reads keeps to the project: what leaves it, by a 
   const { root, away } = project();
   writeFileSync(join(root, ".env"), "KEY=1");
   const run = (command: string, access: Access) => acpStep({ kind: "execute", title: command, rawInput: { command } }, access, { cwd: root });
-  for (const access of ACCESS) {
+  // Every place outside the project here is a sibling in the temporary folder, which Auto reaches by itself since the owner
+  // asked it to ask less (auto-reach.test.ts holds Auto to places outside it); the other levels still ask.
+  for (const access of ACCESS.filter((a) => a !== "auto")) {
     // OpenCode asks to go outside for none of these (1.19.5).
     for (const command of [`head ${join(away, "secret.txt")}`, `head ../${basename(away)}/secret.txt`, "cat link/secret.txt", "ls link", "grep -r x link/", "cd link && cat secret.txt", "grep --file=link/secret.txt x src/a.ts", "cat $HOME/x", 'cat "$HOME/x"', "cat ~/x"]) {
       const out = await run(command, access);
@@ -577,14 +583,16 @@ test("acp: a quoted path is one word, on any platform, and a login shell's scrip
   writeFileSync(join(away, "First Last", "config"), "secret");
   mkdirSync(join(root, "my src"));
   writeFileSync(join(root, "my src", "a.ts"), "a");
-  assert.deepEqual(commandWords(String.raw`cat "C:\Users\First Last\.ssh\config"`), ["cat", String.raw`C:\Users\First Last\.ssh\config`]);
-  assert.deepEqual(commandWords(`grep -n "a b" --file="c d/e" 'f g' -r`), ["grep", "a b", "c d/e", "f g"]);
+  assert.deepEqual(commandWords(String.raw`cat "C:\Users\First Last\.ssh\config"`, "win32"), ["cat", String.raw`C:\Users\First Last\.ssh\config`]);
+  assert.deepEqual(commandWords(`grep -n "a b" --file="c d/e" 'f g' -r`), ["grep", "-n", "a b", "--file=c d/e", "c d/e", "f g", "-r"]);
   assert.deepEqual(commandWords(`cat 'a b'/../c`), ["cat", "a b/../c"], "the parts of one word stay one word");
   assert.deepEqual(commandWords("bash -lc 'head ../x'"), ["head", "../x"], "what `readsOnly` reads inside a login shell is read here too");
   assert.deepEqual(commandWords(`sh -c "cat 'a b'"`), ["cat", "a b"]);
   assert.deepEqual(commandWords("cat a.txt | head && ls b"), ["cat", "a.txt", "head", "ls", "b"]);
   const run = (command: string, access: Access) => acpStep({ kind: "execute", title: command, rawInput: { command } }, access, { cwd: root });
-  for (const access of ACCESS) {
+  // Every place outside the project here is a sibling in the temporary folder, which Auto reaches by itself since the owner
+  // asked it to ask less (auto-reach.test.ts holds Auto to places outside it); the other levels still ask.
+  for (const access of ACCESS.filter((a) => a !== "auto")) {
     for (const command of [`cat "${join(away, "First Last", "config")}"`, `cat '${join(away, "First Last", "config")}'`, `cat "link/First Last/config"`, `bash -lc 'head link/secret.txt'`, `sh -c "head ../${basename(away)}/secret.txt"`]) {
       const out = await run(command, access);
       assert.equal(out.cards[0]?.risk, "high", `${access}: ${command}`);
@@ -763,7 +771,10 @@ test("acp: an attachment reads with no card at every level, and is never written
     assert.ok(wrote.cards.every((c) => c.rule === undefined), "and no Don't ask again covers it");
     const rm = { kind: "execute", title: `rm ${file}`, locations: [], rawInput: { command: `rm ${file}` } };
     const openRm = { kind: "other", title: `rm ${file}`, locations: [{ path: away }], rawInput: { command: `rm ${file}`, directories: [away] } };
-    assert.equal((await acpReach(rm, openRm, rm, access, { cwd: root, dirs })).cards[0].risk, "high", `${access}: nor does a command that changes it get through as a read`);
+    // At Auto the attachment's folder here is in the temporary folder, which Auto reaches by itself: the command then asks as
+    // any delete does (risk.ts, ASKS), at its own risk.
+    if (access === "auto") assert.equal((await acpReach(rm, openRm, rm, access, { cwd: root, dirs })).cards[0].fields.find((f) => f.label === "Command")?.value, `rm ${file}`, "auto: the delete still comes to the runtime");
+    else assert.equal((await acpReach(rm, openRm, rm, access, { cwd: root, dirs })).cards[0].risk, "high", `${access}: nor does a command that changes it get through as a read`);
   }
   const named = join(away, "prod.env");
   assert.deepEqual(await acpReach({ ...read, locations: [{ path: named }] }, { ...openRead, locations: [{ path: named }, { path: away }], rawInput: { filepath: named, parentDir: away } }, ownRead, "ask", { cwd: root, dirs }), { picked: ["yes", "yes"], cards: [] }, "you attached it, whatever it's called");

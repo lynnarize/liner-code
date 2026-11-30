@@ -1,5 +1,5 @@
 /*
-  OpenCode through a shared `opencode serve` HTTP + SSE daemon (V2 `/api/*`), as T3 Code drives
+  OpenCode through a shared `opencode serve` HTTP + SSE daemon (V2 `/api/*`), for
   OpenCode 2. One daemon is pooled per binary + provider config so every session and every native
   subagent share a single process (~a few MB per worker instead of spawning a separate CLI process),
   with zero cold-start on subagents.
@@ -24,9 +24,10 @@ import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
 import { commandRisk, isDestructive, readsOnly, ruleFor } from "../risk.ts";
-import { CANCEL_MS, commandWords, fromFolder, gitInside, inFolder, jsonc, leaves, linerCall, opencodeOwn, plainOutput, RENAMED, secretFile } from "./acp.ts";
+import { CANCEL_MS, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, opencodeOwn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
-import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
+import { moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
 type PermRule = { action: string; resource: string; effect: "allow" | "deny" | "ask" };
@@ -57,8 +58,8 @@ export const setDaemonIdleMs = (ms: number) => void (daemonIdleMs = ms);
   How long a folder's model list is waited for, in ms. A folder OpenCode hasn't loaded yet answers with an empty list, then
   (the first folder of a cold server) with a startup snapshot that names every model under "opencode" alone, and says
   `model.updated` for the folder once its real list is in: 2.4.2 took 0.9 seconds cold and 0.1 for a second folder. `said` is
-  the wait for that word; an OpenCode that never says it is read every `every` until two reads agree, for `agree` at most, as
-  T3 Code settles a catalog (provider-opencode OpencodeProviderStatus.ts settleOpenCode2Catalog). A test shortens them.
+  the wait for that word; an OpenCode that never says it is read every `every` until two reads agree, for `agree` at most.
+  A test shortens them.
 */
 export const OPENCODE_MODELS = { said: 5000, agree: 5000, every: 250 };
 /** Maximum characters kept per tool output or subagent report. */
@@ -92,6 +93,11 @@ const ACTION_KIND: Record<string, ToolKind> = {
 };
 
 const COMPACT = /^\/compact\s*$/;
+/** "/name args" as a command and its arguments. */
+export function commandOf(text: string): { name: string; text: string } | undefined {
+  const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  return m ? { name: m[1], text: m[2] ?? "" } : undefined;
+}
 /** A count of tokens as the timeline says it: 23k. */
 const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 /** What one step of OpenCode's put in the model's context, from its `tokens` (input leaves out the cache it read and wrote). */
@@ -126,6 +132,24 @@ export function stripLeadingCd(command: string, cwd: string): string {
   const rawDir = m[1] ?? m[2] ?? (m[3] ?? "").replace(/\\ /g, " ");
   const norm = (p: string) => p.replace(/\/+$/, "");
   return norm(rawDir) === norm(cwd) ? m[4].trimStart() : command;
+}
+
+/**
+  A multiple choice's answer from the card, its labels joined with ", " (ui question-seed.ts answerOf), as the options'
+  values, by label in `value`. A label may hold ", " too, so the longest run of parts that is a label is that label, and
+  what is left is your own words, as one more.
+*/
+function picked(said: string, value: Map<string, string>): string[] {
+  const parts = said.split(", ");
+  const out: string[] = [];
+  const mine: string[] = [];
+  for (let i = 0; i < parts.length; ) {
+    let n = parts.length - i;
+    while (n > 0 && !value.has(parts.slice(i, i + n).join(", "))) n--;
+    if (n > 0) out.push(value.get(parts.slice(i, i + n).join(", "))!), (i += n);
+    else mine.push(parts[i++]);
+  }
+  return mine.length ? [...out, mine.join(", ")] : out;
 }
 
 /**
@@ -213,7 +237,7 @@ function yourRules(cwd: string, env: NodeJS.ProcessEnv): Json {
   }
 }
 
-/** Two rule lists alike, rule by rule (T3 Code: provider-opencode v2/adapter.ts, sameRules). */
+/** Two rule lists alike, rule by rule. */
 const sameRules = (a: PermRule[] | undefined, b: PermRule[]) => a?.length === b.length && a.every((r, i) => r.action === b[i].action && r.resource === b[i].resource && r.effect === b[i].effect);
 
 /** A server's password under either of OpenCode's names: neither may reach a command an agent runs. */
@@ -222,10 +246,10 @@ const PASSWORDS = ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"];
 const SESSION_VARS = [THREAD_ENV, "LINER_WORKTREE_PORT_OFFSET"];
 
 /**
-  Builds daemon-level `OPENCODE_CONFIG_CONTENT` preserving any endpoint provider config while enforcing
-  ask-by-default permissions. Per-session rules (`opencodeSessionRules`) handle `liner_*` isolation
-  and `task*`/`subagent*` gating — never put `"liner_*": "deny"` or `"subagent*": "allow"` here
-  because OpenCode v2 config permissions override session permissions.
+  Builds daemon-level `OPENCODE_CONFIG_CONTENT`, keeping any endpoint's provider config and making every permission ask by
+  default. It is only the fallback for a session with no rules of its own: a session's rules (`opencodeSessionRules`) are the
+  last OpenCode reads and decide, so what is one session's (`liner_*` isolation, `task*`/`subagent*` gating) belongs there,
+  never in this config, which every session on the shared server reads.
 */
 export function daemonConfigContent(env: NodeJS.ProcessEnv): string {
   let base: Json = {};
@@ -248,8 +272,8 @@ export function daemonConfigContent(env: NodeJS.ProcessEnv): string {
 
 /**
   The name a session's Liner MCP server goes by on the shared server: from its thread and what it is there (a lead, a sidekick,
-  a coordinator, a scan), so a session has the same name after the engine restarts and resumes with its tools reachable (T3
-  Code: provider-opencode v2/adapter.ts t3McpServerName, `t3-code-<thread>`), and two sessions never share one; the rules keep
+  a coordinator, a scan), so a session has the same name after the engine restarts and resumes with its tools reachable,
+  and two sessions never share one; the rules keep
   one from another's either way (opencodeSessionRules). It was its surface key's file, made anew each run (agent-tools.ts),
   and every resume after a restart started over. A team's workers share their thread, so a worker's still comes from its key's
   file, and its saved rules are written again on resume instead (ensureReady).
@@ -317,6 +341,8 @@ export class OpenCodeDaemon {
   private sseReady: Promise<void>;
   private markSseReady: (() => void) | null = null;
   private idleTimer: NodeJS.Timeout | undefined;
+  /** Sessions being set up on it (hold): not yet registered, and the idle timer must not end the server under them. */
+  private setting = 0;
   private closed = false;
   private onDead?: () => void;
   /** The marker the server and all it starts carry (exec.ts Mark), so a shutdown, or the next engine after a crash, ends them. */
@@ -337,6 +363,8 @@ export class OpenCodeDaemon {
   private dropping = new Map<string, Promise<unknown>>();
   /** The folders whose model list the server has said is loaded (`model.updated`), as it names them. */
   private modelsSaid = new Set<string>();
+  /** The last command list this server gave for each folder that wasn't empty (OpenCodeServerSession.commandNames). */
+  readonly commandsIn = new Map<string, Set<string>>();
   /** Who waits to hear that of a folder (models). */
   private modelsWaits = new Map<string, Set<() => void>>();
   /** Whether it's OpenCode's own server (not an API endpoint's), so a change to its models is a change to the tool's list. */
@@ -405,7 +433,6 @@ export class OpenCodeDaemon {
       // anything, so no command an agent runs inherits it (2.3.2: cli serve; its own `opencode acp` starts its server so). With
       // OPENCODE_SERVER_PASSWORD and the plain mode, every command had it, and one used it to reach the server's /api/session.
       // Still readable in the server's own environment by what runs as you (ps -E), as with ACP: 2.3.2 reads it from there alone.
-      // (T3 Code: provider-opencode v2/OpenCode2Server.ts serverEnvironment drops the inherited 1.x name the same way.)
       OPENCODE_PASSWORD: password,
       OPENCODE_CONFIG_CONTENT: daemonConfigContent(env),
       [RUN_ENV]: mark.value,
@@ -572,10 +599,27 @@ export class OpenCodeDaemon {
     for (const [kid] of this.parents) {
       if (this.rootOf(kid) === undefined && !this.isStopping(kid)) this.parents.delete(kid);
     }
-    if (this.sessions.size === 0 && !this.closed && this.child && daemonIdleMs > 0) {
+    this.armIdle();
+  }
+
+  /** A session is being set up on it: the server stays until that session registers or its setup fails (release). */
+  hold() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.setting++;
+  }
+
+  release() {
+    this.setting = Math.max(0, this.setting - 1);
+    this.armIdle();
+  }
+
+  /** With no session on it and none being set up, the server ends after daemonIdleMs. */
+  private armIdle() {
+    if (this.sessions.size === 0 && this.setting === 0 && !this.closed && this.child && daemonIdleMs > 0) {
       clearTimeout(this.idleTimer);
       this.idleTimer = setTimeout(() => {
-        if (this.sessions.size === 0) void this.shutdown();
+        if (this.sessions.size === 0 && this.setting === 0) void this.shutdown();
       }, daemonIdleMs);
       this.idleTimer.unref?.();
     }
@@ -763,6 +807,8 @@ export class OpenCodeDaemon {
     }
     const sid = typeof data.sessionID === "string" ? data.sessionID : typeof (data.form as Json | undefined)?.sessionID === "string" ? String((data.form as Json).sessionID) : undefined;
     if (!sid) return;
+    // Whether a turn's message reached the agent is its session's to hear even after a Stop, when it matters most (sent).
+    if ((type === "session.inbox.delivered" || type === "session.inbox.cancelled") && typeof data.inboxID === "string") this.sessions.get(sid)?.inboxSaid(data.inboxID, type === "session.inbox.delivered");
     if (this.isStopping(sid)) {
       this.suppressStopped(sid, type, data);
       return;
@@ -880,8 +926,8 @@ const MODEL_LISTENERS = new Set<() => void>();
 let modelsTimer: NodeJS.Timeout | undefined;
 /**
   Tells `fn` when OpenCode's own server says its models changed (a sign-in, a provider or plugin added, a folder loaded), so
-  the tool's list is asked again while the app runs rather than at the next launch. T3 Code re-reads its catalog on the same
-  event (provider-opencode OpencodeProviderStatus.ts makeOpenCode2CatalogWatch), 250 ms after the last of a burst.
+  the tool's list is asked again while the app runs rather than at the next launch, 250 ms after the
+  last of a burst.
 */
 export function onOpenCodeModels(fn: () => void) {
   MODEL_LISTENERS.add(fn);
@@ -1017,6 +1063,20 @@ export class OpenCodeServerSession implements ProviderSession {
   private windows: Promise<Map<string, number>> | null = null;
   /** The notice a compaction under way updates when it ends. */
   private compactKey: string | null = null;
+  /** Whether the root session started anything this turn (an execution, an inbox item): a command that starts nothing sends no event that ends its turn. */
+  private begun = false;
+  /**
+    The message the last turn sent, until OpenCode delivers it to the agent (`session.inbox.delivered`) or drops it
+    (`session.inbox.cancelled`, as a Stop takes what's queued): a Stop that comes first can leave the agent never having it.
+    Its inbox id once the prompt's reply says it.
+  */
+  private sent: { text: string; id?: string; known: Promise<void>; know: () => void } | null = null;
+  /** What became of inbox items heard of before their prompt's reply named them, by id (the newest 50). */
+  private fates = new Map<string, boolean>();
+  /** What you sent that OpenCode never delivered, put in front of your next message (unsent.ts). */
+  private unsent: string | undefined;
+  /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
+  private checkout: string | null | undefined;
   /** Settle window in ms after subagents finish (shortened in tests). */
   settleMs = 1500;
   /** Interval in ms between active-turn reconciliation checks (shortened in tests). */
@@ -1061,6 +1121,18 @@ export class OpenCodeServerSession implements ProviderSession {
       throw e;
     }
     this.daemon = d;
+    // Held until this session is on it: closing the last session a minute before arms its idle timer, which could end it
+    // while this one's Liner tools connect, and the first message failed with "OpenCode server closed."
+    d.hold();
+    try {
+      return await this.setUp(d, sink);
+    } finally {
+      d.release();
+    }
+  }
+
+  /** Puts this session on its server: its Liner tools and add-ons, the session itself (new, resumed or forked), its environment. */
+  private async setUp(d: OpenCodeDaemon, sink: TurnSink): Promise<OpenCodeDaemon> {
     await d.waitSse();
 
     // OpenCode v2 scopes runtime MCP servers by `location[directory]`; without it, servers register on the daemon's cwd instead of the project folder.
@@ -1141,8 +1213,8 @@ export class OpenCodeServerSession implements ProviderSession {
       }
       if (r.status < 200 || r.status >= 300 || !r.data?.data?.id) throw new Error(`OpenCode couldn't load session ${this.o.resume} (${r.status}).`);
       // Its saved rules are brought to this session's own (its Liner server's name, its level's subagents, your denies) rather than
-      // the conversation started over: a server name from before a restart, or rules an older Liner Code wrote, would hold it back
-      // (T3 Code: provider-opencode v2/adapter.ts writes a session's rules again when they differ, sameRules). Only a server that
+      // the conversation started over: a server name from before a restart, or rules an older Liner Code wrote, would hold it back.
+      // Only a server that
       // won't take them starts over, with the conversation so far.
       if (!sameRules(r.data.data.permissions, rules)) {
         const w = await d.request("PATCH", `/api/session/${encodeURIComponent(r.data.data.id)}`, { permissions: rules }, AbortSignal.timeout(10_000)).catch(() => null);
@@ -1182,18 +1254,42 @@ export class OpenCodeServerSession implements ProviderSession {
     return d;
   }
 
-  async turn(text: string, sink: TurnSink, signal: AbortSignal, attached?: string[]): Promise<void> {
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, attached?: string[], said: TurnText = {}): Promise<void> {
     if (this.closed) throw new Error("This OpenCode session was closed.");
-    const d = await this.ensureReady(sink);
-    if (!d) return this.fallback!.turn(text, sink, signal, attached);
+    // A resume that starts over sends the conversation so far, which has the message OpenCode never got: it isn't carried as well.
+    const d = await this.ensureReady(sink).catch((e: unknown) => {
+      if (e instanceof ResumeFailed) this.unsent = undefined;
+      throw e;
+    });
+    if (!d) return this.fallback!.turn(text, sink, signal, attached, said);
     const sid = this.sessionID!;
-    // Stopped before it began: nothing of a turn is set up, since the cleanup below runs only for a turn that starts.
-    if (signal.aborted) return;
+    const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
+    // "/name args" naming one of the folder's commands runs it (POST /api/session/:id/command) rather than going to the model
+    // as words, as OpenCode's own app does. Only a bare one: one
+    // with files goes as a message. A "/word" OpenCode doesn't know goes as a message too.
+    const asked = !attached?.length && !COMPACT.test(text) ? commandOf(text) : undefined;
+    const command = asked && !signal.aborted && (await this.commandNames(d, asked.name, stopped)).has(asked.name) ? asked : undefined;
+    // Words for the model, not a /compact or a command.
+    const plain = !command && !COMPACT.test(text);
+    // Your own words in them, as the runtime says them (not what Liner Code wrote around them): only they are kept when
+    // OpenCode never got them.
+    const own = plain && said.own !== undefined && !COMPACT.test(said.own) ? said.own : undefined;
+    // The last turn was stopped before it was known whether OpenCode delivered its message: its inbox says, which may come
+    // just after the Stop. One still unknown is taken as delivered, as it may yet be.
+    if (this.sent) await within(this.sent.known, 1500, stopped);
+    if (this.sent) this.settle(this.sent, false);
+    // Stopped before it began: nothing of a turn is set up, since the cleanup below runs only for a turn that starts. Nothing
+    // was sent either, so your message goes with the next one.
+    if (signal.aborted) {
+      if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+      return;
+    }
     d.clearStopping(sid);
     this.sink = sink;
     this.signal = signal;
     this.readRefused = false;
     this.parentBusy = true;
+    this.begun = false;
     this.rootIdleMisses = 0;
     this.lastEventAt = Date.now();
     clearTimeout(this.settleTimer);
@@ -1201,6 +1297,9 @@ export class OpenCodeServerSession implements ProviderSession {
     clearInterval(this.reconcileTimer);
     this.reconcileTimer = undefined;
     this.calls.clear();
+    // A subagent an earlier turn ran has ended (a turn can't end while one runs, and Stop stops them): kept, it made every
+    // later turn wait out the settle window for a `<subagent>` wake it can't send, and a Stop mark it again. Its row stays drawn.
+    for (const [id, a] of this.agents) if (a.status !== "running") this.agents.delete(id);
 
     const files = (attached ?? []).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
     // Stop ends the turn once the server has answered its interrupt, which ends the execution and its commands (one that ignores
@@ -1229,33 +1328,61 @@ export class OpenCodeServerSession implements ProviderSession {
       this.reconcileTimer.unref?.();
     }
 
+    // A message of yours OpenCode never got goes in front of this one, and is kept again if this one doesn't reach it either.
+    const carried = own !== undefined ? this.unsent : undefined;
+    const words = withUnsent(carried, text);
+    // The swarm's tool names go with words for the model, never as a command's arguments: a command leaves them for the next message.
     const promptText =
-      this.o.swarm && this.serverName && !this.toldServer && !COMPACT.test(text)
-        ? `(Liner Swarm MCP tools on this session are ${this.serverName}_swarm_manage, ${this.serverName}_swarm_post, and ${this.serverName}_swarm_read — call them by these exact names.)\n\n${text}`
-        : text;
-    if (this.o.swarm && this.serverName && !COMPACT.test(text)) this.toldServer = true;
+      this.o.swarm && this.serverName && !this.toldServer && plain
+        ? `(Liner Swarm MCP tools on this session are ${this.serverName}_swarm_manage, ${this.serverName}_swarm_post, and ${this.serverName}_swarm_read — call them by these exact names.)\n\n${words}`
+        : words;
+    if (this.o.swarm && this.serverName && plain) this.toldServer = true;
+    let sent: OpenCodeServerSession["sent"] = null;
+    if (own !== undefined) {
+      this.unsent = undefined;
+      let know = () => {};
+      const known = new Promise<void>((r) => (know = r));
+      sent = this.sent = { text: moreUnsent(carried, own), known, know };
+    }
 
     try {
       await new Promise<void>((resolveTurn, rejectTurn) => {
         this.done = resolveTurn;
         this.fail = rejectTurn;
+        // The prompt isn't cut off by Stop: its reply names the inbox item, whose delivery or cancelling says whether the agent got it.
         const send = COMPACT.test(text)
           ? d.request("POST", `/api/session/${encodeURIComponent(sid)}/compact`, {}, signal)
-          : d.request("POST", `/api/session/${encodeURIComponent(sid)}/prompt`, { text: promptText, ...(files.length ? { files } : {}) }, signal);
+          : command
+            ? this.runCommand(d, sid, command, signal)
+            : d.request("POST", `/api/session/${encodeURIComponent(sid)}/prompt`, { text: promptText, ...(files.length ? { files } : {}) });
         send.then(
           (r) => {
             if (r.status < 200 || r.status >= 300) {
+              // Not taken: after a Stop it goes with your next message, else the turn fails, saying why.
+              if (sent) this.settle(sent, signal.aborted);
+              if (signal.aborted) return;
               const msg = ((r.data as Json | undefined)?.message ?? (r.data as Json | undefined)?.error ?? r.text) || `OpenCode answered ${r.status}`;
               this.failTurn(new Error(String(msg).slice(0, 300)));
+              return;
             }
+            if (!sent) return;
+            const id = (r.data as { data?: { id?: unknown } } | undefined)?.data?.id;
+            // One with no id to follow is taken as delivered.
+            if (typeof id !== "string") return this.settle(sent, false);
+            sent.id = id;
+            const fate = this.fates.get(id);
+            if (fate !== undefined) this.settle(sent, !fate);
           },
           (e) => {
+            if (sent) this.settle(sent, signal.aborted);
             if (!signal.aborted) this.failTurn(e instanceof Error ? e : new Error(String(e)));
           },
         );
       });
     } finally {
       signal.removeEventListener("abort", onAbort);
+      // A turn that ended without a Stop had your message, or failed where you saw it: only a stopped one is left to its inbox to say.
+      if (sent && !signal.aborted) this.settle(sent, false);
       clearTimeout(this.settleTimer);
       this.settleTimer = undefined;
       clearInterval(this.reconcileTimer);
@@ -1266,6 +1393,96 @@ export class OpenCodeServerSession implements ProviderSession {
       this.done = null;
       this.fail = null;
     }
+  }
+
+  /**
+    The commands OpenCode has for this folder (GET /api/command): its own, the project's and its plugins'. Asked on each
+    "/word", since a folder's change. A server new to the folder fills its list in steps (2.4.2, seen: none at first, then
+    its own, then the project's 100 to 230 ms later), so the first time, or while the "/" menu has a command it lacks, it's
+    asked again every 100 ms until it has the name or stays the same three times, about a second and a half at most,
+    unless Stop comes. An empty one after that is the last list this server gave the folder.
+  */
+  private async commandNames(d: OpenCodeDaemon, name: string, stopped: Promise<void>): Promise<Set<string>> {
+    const cwd = this.o.cwd;
+    let gone = false;
+    void stopped.then(() => (gone = true));
+    const ask = async () => {
+      const r = await d.request<{ data?: { name?: unknown }[] }>("GET", `/api/command?location[directory]=${encodeURIComponent(cwd)}`, undefined, AbortSignal.timeout(3000)).catch(() => null);
+      const list = r?.status === 200 && Array.isArray(r.data?.data) ? r.data.data : [];
+      return new Set(list.flatMap((c) => (typeof c?.name === "string" ? [c.name] : [])));
+    };
+    const menu = () => Boolean(heardCommands("opencode", cwd)?.some((c) => c.name === name));
+    let names = await ask();
+    for (let i = 0, same = 0; i < 15 && same < 3 && !gone && !names.has(name) && (!d.commandsIn.has(cwd) || menu()); i++) {
+      await within(stopped, 100, stopped);
+      if (gone) break;
+      const next = await ask();
+      same = next.size && next.size === names.size && [...next].every((n) => names.has(n)) ? same + 1 : 0;
+      names = next;
+    }
+    if (names.size) d.commandsIn.set(cwd, names);
+    return names.size ? names : (d.commandsIn.get(cwd) ?? names);
+  }
+
+  /**
+    Runs one of OpenCode's commands (POST /api/session/:id/command, `{ name, text }` with its arguments as text). One that never
+    calls the model starts no execution, so no event would end its turn: once its reply is in, a turn that started nothing,
+    with the session not running, nothing in its inbox and nothing added to its history, ends.
+    Stopped before it was sent, it isn't: Stop's interrupt ends the turn.
+  */
+  private async runCommand(d: OpenCodeDaemon, sid: string, command: { name: string; text: string }, signal: AbortSignal): Promise<{ status: number; data?: unknown; text: string }> {
+    const at = `/api/session/${encodeURIComponent(sid)}`;
+    // Where its history stood before, so what the command added can be told from what was there (null: none; undefined: unknown).
+    const newest = await d.request<{ data?: { id?: unknown }[] }>("GET", `${at}/message?order=desc&limit=1`, undefined, AbortSignal.timeout(5000)).catch(() => null);
+    const before = newest?.status === 200 && Array.isArray(newest.data?.data) ? (typeof newest.data.data[0]?.id === "string" ? newest.data.data[0].id : null) : undefined;
+    if (signal.aborted) return { status: 204, text: "" };
+    const done = this.done;
+    const r = await d.request("POST", `${at}/command`, { name: command.name, text: command.text });
+    if (r.status < 200 || r.status >= 300 || signal.aborted || before === undefined || this.begun || this.done !== done) return r;
+    const limit = AbortSignal.timeout(5000);
+    const [active, inbox, history] = await Promise.all([
+      d.request<{ data?: Record<string, unknown> }>("GET", "/api/session/active", undefined, limit).catch(() => null),
+      d.request<{ data?: unknown[] }>("GET", `${at}/inbox`, undefined, limit).catch(() => null),
+      d.request<{ data?: { id?: unknown; type?: unknown }[] }>("GET", `${at}/message?order=desc&limit=20`, undefined, limit).catch(() => null),
+    ]);
+    if (this.begun || this.done !== done || signal.aborted) return r;
+    // What it couldn't tell is left to the turn's events, and to reconcile.
+    const running = active?.status === 200 && active.data?.data && typeof active.data.data === "object" ? sid in active.data.data : undefined;
+    const queued = inbox?.status === 200 && Array.isArray(inbox.data?.data) ? inbox.data.data.length > 0 : undefined;
+    const list = history?.status === 200 && Array.isArray(history.data?.data) ? history.data.data : undefined;
+    if (running !== false || queued !== false || !list) return r;
+    // An execution that already ended left history behind, and its events may still trail the reply.
+    const added: { type?: unknown }[] = [];
+    for (const m of list) {
+      if (m?.id === before) break;
+      added.push(m);
+    }
+    if (added.some((m) => m?.type === "user" || m?.type === "assistant" || m?.type === "idle")) return r;
+    this.parentBusy = false;
+    this.finishTurn();
+    return r;
+  }
+
+  /**
+    An item of this session's inbox was delivered to the agent or cancelled, heard whatever the turn (OpenCodeDaemon.dispatchRaw):
+    a Stop's turn has ended by the time it cancels what's queued (interruptTree).
+  */
+  inboxSaid(id: string, delivered: boolean) {
+    const sent = this.sent;
+    if (sent?.id === id) this.settle(sent, !delivered);
+    else if (sent && !sent.id) {
+      this.fates.set(id, delivered);
+      if (this.fates.size > 50) this.fates.delete(this.fates.keys().next().value!);
+    }
+  }
+
+  /** Whether the message the last turn sent reached the agent: one it never got goes in front of your next message. */
+  private settle(sent: NonNullable<OpenCodeServerSession["sent"]>, dropped: boolean) {
+    if (this.sent !== sent) return;
+    this.sent = null;
+    this.fates.clear();
+    if (dropped) this.unsent = moreUnsent(this.unsent, sent.text);
+    sent.know();
   }
 
   /**
@@ -1652,6 +1869,7 @@ export class OpenCodeServerSession implements ProviderSession {
       case "session.execution.started":
       case "session.inbox.enqueued": {
         this.parentBusy = true;
+        this.begun = true;
         clearTimeout(this.settleTimer);
         this.settleTimer = undefined;
         break;
@@ -1773,6 +1991,15 @@ export class OpenCodeServerSession implements ProviderSession {
         const before = contextOf(data.tokens);
         const why = data.reason === "manual" ? "" : " to make room";
         sink.notice(`OpenCode compacted the conversation${why}${before ? ` (${kTokens(before)} tokens before)` : ""}.`, this.compactKey ?? undefined);
+        this.compactKey = null;
+        // No step ends in a compaction, so the meter would keep the size from before it beside Compact: none is shown until the
+        // next step says what the context holds now (claude.ts the same).
+        sink.usage({ contextTokens: 0 });
+        break;
+      }
+      case "session.compaction.failed": {
+        const msg = (data.error as { message?: unknown } | undefined)?.message;
+        if (this.compactKey) sink.notice(`OpenCode couldn't compact the conversation${typeof msg === "string" && msg ? `: ${short(msg, 160)}` : "."}`, this.compactKey);
         this.compactKey = null;
         break;
       }
@@ -2038,24 +2265,56 @@ export class OpenCodeServerSession implements ProviderSession {
     // the call); every part is judged too, and with that event missed, the parts are the command, one to a line.
     const shell = low === "bash" || low === "shell";
     const callID = typeof (data.source as Json | undefined)?.id === "string" ? String((data.source as Json).id) : "";
-    const whole = shell ? String(this.inputs.get(callID)?.command ?? meta.command ?? "").trim() : "";
+    const input = this.inputs.get(callID);
+    const whole = shell ? String(input?.command ?? meta.command ?? "").trim() : "";
     const parts = shell ? resources.map((r) => r.trim()).filter((r) => r && r !== "*") : [];
     const command = whole || parts.join("\n");
     const judged = shell ? [...new Set([command, ...parts])].filter(Boolean) : [];
     const reader = kind === "exec" && judged.length > 0 && judged.every((c) => readsOnly(c));
     const dirs = [...(this.o.dirs ?? []), opencodeOutputs(this.o.env)];
     const metaPath = typeof meta.path === "string" ? meta.path : typeof meta.filePath === "string" ? meta.filePath : undefined;
-    const paths = kind === "exec" ? [] : [...resources.filter((r) => r && r !== "*"), ...(resources.length === 0 && metaPath ? [metaPath] : [])];
+    // A search's resource is what it looks for, not a place: OpenCode 2.4.2's grep and glob ask with the pattern (`/api/v1`,
+    // `// TODO`) and the folder they search as `metadata.path`, whose reach outside the project came as its own
+    // external_directory ask first. So the folder is what's judged, the project when it names none.
+    const paths = kind === "exec" ? [] : low === "grep" || low === "glob" ? (metaPath ? [metaPath] : []) : [...resources.filter((r) => r && r !== "*"), ...(resources.length === 0 && metaPath ? [metaPath] : [])];
     const handed = (p: string) => kind !== "edit" && (kind !== "exec" || reader) && dirs.some((dir) => inFolder(dir, resolve(this.o.cwd, p)));
-    const stray = paths.find((p) => !inFolder(this.o.cwd, p) && !handed(p));
+    // At Auto, a temporary folder is as good as the project, and a read or a search may go to any place outside it that holds no
+    // secret (acp.ts, tempPlace and readableOutside), and a command that only lists names any folder there (listsNames), as the
+    // ACP driver lets them. Writing anywhere else outside, and every secret, still asks.
+    const auto = this.access === "auto";
+    // The ask to go outside comes ahead of its step's own, and only that call's name says what the step is.
+    // A subagent's calls are named in its own list (onChildEvent), the lead's in `calls`.
+    const callName = (childID ? this.agents.get(childID)?.callNames.get(callID) : undefined) ?? this.calls.get(callID)?.name ?? "";
+    const step: ToolKind = low === "external_directory" ? (ACTION_KIND[callName.toLowerCase()] ?? "other") : kind;
+    const stepCommand = low === "external_directory" && step === "exec" ? String(this.inputs.get(callID)?.command ?? "").trim() : "";
+    const readish = step === "read" || step === "search" || (kind === "exec" ? reader : Boolean(stepCommand) && readsOnly(stepCommand));
+    const names = kind === "exec" ? reader && judged.every(listsNames) : Boolean(stepCommand) && readsOnly(stepCommand) && listsNames(stepCommand);
+    // The call's working folder is where a command runs, not what it reads: when it reads only what it names (readsNamed), the
+    // folder is only listed, and its words are judged from there below, as the ACP driver judges them. One that reads its folder
+    // whole with none named (a recursive grep, rg, find, git) reads it, and a folder under home asks.
+    const ran = typeof input?.workdir === "string" && input.workdir.trim() ? resolve(this.o.cwd, input.workdir.trim().replace(/^~(?=$|[\\/])/, this.o.env.HOME || homedir())) : undefined;
+    const byName = (kind === "exec" ? reader && judged.every(readsNamed) : Boolean(stepCommand) && readsOnly(stepCommand) && readsNamed(stepCommand));
+    const runsIn = (p: string) => ran !== undefined && resolve(this.o.cwd, p.replace(/[\\/]\*+$/, "")) === ran;
+    const autoPlace = (p: string) => auto && (readish ? tempPlace(p, this.o.cwd, false) || readableOutside(p, this.o.cwd, process.platform, undefined, undefined, names || (byName && runsIn(p))) : this.scratch(p));
+    const stray = paths.find((p) => !inFolder(this.o.cwd, p) && !handed(p) && !autoPlace(p));
     const gitDir = kind === "edit" && paths.some((p) => gitInside(this.o.cwd, p));
     const scoped = paths.length > 0 && !stray && !gitDir;
-    const words = reader ? judged.flatMap((c) => commandWords(c)) : [];
-    const beyond = words.find((w) => leaves(w, this.o.cwd, dirs));
+    const bare = reader ? judged.flatMap((c) => commandWords(c)) : [];
+    // Each word as a path from every folder it may be read in (runFolders): judged from the project alone, a key named from a
+    // workdir or after a cd named nothing there and went unasked. `~` and a variable stay as written, for leaves to judge. Each is
+    // the path (`at`) and the shell word that judges it (`as`, its folder escaped, asWord).
+    const from = runWords(this.o.cwd, input?.workdir, bare, this.o.env.HOME || homedir());
+    const words = from.words;
+    // With too many folders to judge from, a relative word could be read anywhere, so it's taken as leaving.
+    const beyond = outsideWord(from, this.o.cwd, dirs, auto, undefined, reader && judged.some(followsLinks), names);
     const extDir = low === "external_directory" ? (resources[0] || String(meta.parentDir ?? "")) : "";
-    const extHanded = Boolean(extDir) && handed(extDir);
+    // Every folder it asks to reach: at Auto each must pass, for a step whose own ask comes after it (a read, a search, an edit,
+    // a command), or each be a temporary folder whatever the step.
+    const extDirs = low === "external_directory" ? [...new Set([...resources.filter((r) => r && r !== "*"), ...(meta.parentDir !== undefined ? [String(meta.parentDir)] : [])])] : [];
+    const extAuto = auto && extDirs.length > 0 && (["read", "search", "edit", "exec"].includes(step) ? extDirs.every((p) => autoPlace(p)) : extDirs.every((p) => this.scratch(p)));
+    const extHanded = (Boolean(extDir) && handed(extDir)) || extAuto;
     const away = stray ?? beyond ?? (extDir && !extHanded ? extDir : undefined);
-    const secret = [...paths, ...words].some((p) => secretFile(p) && !handed(p));
+    const secret = paths.some((p) => secretFile(p) && !handed(p)) || words.some((w) => secretFile(w.as) && !handed(w.at));
     const reads = (kind === "read" ? scoped : low === "external_directory" ? extHanded : (kind === "search" || reader) && !away) && !secret;
     const ownLiner = Boolean(this.serverName && action.startsWith(`${this.serverName}_`));
 
@@ -2083,7 +2342,9 @@ export class OpenCodeServerSession implements ProviderSession {
     }
 
     const childLabel = childID ? this.agents.get(childID)?.agent.name ?? "Subagent" : undefined;
-    const file = away ?? (gitDir ? paths.find((p) => gitInside(this.o.cwd, p)) : undefined) ?? paths[0];
+    // The place it reaches as the ACP driver's cards say it (reachWhy): where a pattern through a link really leads, not its letters from the project.
+    const left = beyond !== undefined && away === beyond ? words.find((w) => w.at === beyond)?.as : undefined;
+    const file = (away ? reachWhy(away, left, this.o.cwd, this.o.env.HOME || homedir()).place : undefined) ?? (gitDir ? paths.find((p) => gitInside(this.o.cwd, p)) : undefined) ?? paths[0];
     const fields = [command && { label: "Command", value: command }, file && { label: "File", value: fromFolder(this.o.cwd, file) }, { label: "Where", value: this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
     const loose = Boolean(away) || (kind === "edit" && !scoped);
     const rule = loose || low === "execute" ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? low : /^[\w.:-]+$/.test(action) ? `tool ${action}` : undefined;
@@ -2124,10 +2385,16 @@ export class OpenCodeServerSession implements ProviderSession {
     return first ? `${action}: ${short(first.includes("/") ? where(first) : first, 60)}` : action;
   }
 
-  /** Routes an OpenCode V2 `form.created` prompt to Liner Code's question card and posts the reply. */
+  /**
+    Routes an OpenCode V2 `form.created` prompt to Liner Code's question card and posts the reply. OpenCode 2's fields are
+    `{ key, title, description, type, options, custom }` and it reads the answer under each `key`, a multiple choice's as a
+    list of its options' values; a skipped card cancels the form
+    (session.form.cancel with its message, which 2.4.2 takes as DELETE /api/session/:id/form/:formID).
+  */
   private async handleForm(data: Json, _childID?: string) {
     const d = this.daemon;
-    const form = data.form as { id?: string; sessionID?: string; title?: string; fields?: { name?: string; label?: string; description?: string; options?: { value?: string; label?: string }[] }[] } | undefined;
+    type Field = { key?: string; name?: string; title?: string; label?: string; description?: string; type?: string; hidden?: boolean; when?: unknown[]; options?: { value?: string; label?: string; description?: string }[] };
+    const form = data.form as { id?: string; sessionID?: string; title?: string; fields?: Field[] } | undefined;
     const formId = form?.id;
     const targetSession = form?.sessionID ?? this.sessionID;
     if (!d?.alive || !formId || !targetSession || this.seenForms.has(formId)) return;
@@ -2137,28 +2404,55 @@ export class OpenCodeServerSession implements ProviderSession {
     const signal = this.signal;
     if (!sink || !signal || signal.aborted) return;
     const fields = Array.isArray(form?.fields) ? form.fields : [];
-    const questions: Question[] = fields.map((f, i) => ({
-      header: f.label || f.name || `Field ${i + 1}`,
-      question: f.description || f.label || f.name || form?.title || "Answer",
-      options: (f.options ?? []).map((o) => ({ label: o.label || o.value || "", description: "" })).filter((o) => o.label),
-      multiSelect: false,
-    }));
+    const at = `/api/session/${encodeURIComponent(targetSession)}/form/${encodeURIComponent(formId)}`;
+    // Without a message OpenCode ends the step, which only a Stop means; a skip lets the turn go on, as the card says.
+    const cancel = (message?: string) => d.request("DELETE", `${at}${message ? `?message=${encodeURIComponent(message)}` : ""}`).catch(() => {});
+    // A field the card can't ask (a link to open, a hidden one, one that hangs on another) isn't answered with a guess.
+    const odd = fields.find((f) => (f.type !== undefined && f.type !== "string" && f.type !== "multiselect") || f.hidden === true || (Array.isArray(f.when) && f.when.length > 0));
+    if (odd) {
+      sink.notice(`OpenCode asked a question Liner Code can't show (${odd.title || odd.key || "a field"}), so it was declined.`);
+      await cancel("Liner Code can't show this question to the user. Continue without an answer.");
+      return;
+    }
+    const labelOf = (o: { value?: string; label?: string }) => o.label || o.value || "";
+    const questions: Question[] = fields.map((f, i) => {
+      const header = f.title || f.label || f.name || `Question ${i + 1}`;
+      return {
+        header,
+        question: f.description || header,
+        options: (f.options ?? []).map((o) => ({ label: labelOf(o), description: o.description || "" })).filter((o) => o.label),
+        multiSelect: f.type === "multiselect",
+      };
+    });
     this.pendingAsks++;
     try {
       const answers = questions.length ? await sink.ask(questions, signal).catch(() => null) : {};
-      const answer: Record<string, unknown> = {};
-      if (answers) {
-        fields.forEach((f, i) => {
-          const key = f.name || f.label || `field_${i}`;
-          const val = answers[questions[i]?.question ?? ""];
-          if (val !== undefined) answer[key] = val;
-        });
+      if (!answers) {
+        await cancel(signal.aborted ? undefined : "The user dismissed this question. Continue without an answer.");
+        return;
       }
-      await d.request("POST", `/api/session/${encodeURIComponent(targetSession)}/form/${encodeURIComponent(formId)}/reply`, { answer }).catch(() => {});
+      const answer: Record<string, string | string[]> = {};
+      fields.forEach((f, i) => {
+        const key = f.key || f.name || f.label || `field_${i}`;
+        const said = answers[questions[i]?.question ?? ""];
+        if (typeof said !== "string" || !said.trim()) return;
+        const value = new Map((f.options ?? []).map((o) => [labelOf(o), o.value ?? labelOf(o)]));
+        answer[key] = f.type === "multiselect" ? picked(said, value) : (value.get(said) ?? said);
+      });
+      await d.request("POST", `${at}/reply`, { answer }).catch(() => {});
     } finally {
       this.pendingAsks--;
       this.maybeFinish();
     }
+  }
+
+  /**
+    Whether Auto writes a path by itself as in the project: in a temporary folder (tempPlace), but never in the person's own
+    checkout when this session works in a worktree of it and the checkout lives in one (acp.ts and runtime.ts, scratch).
+  */
+  private scratch(path: string) {
+    if (this.checkout === undefined) this.checkout = checkoutOf(this.o.cwd) ?? null;
+    return tempPlace(path, this.o.cwd, true) && !(this.checkout && inFolder(this.checkout, resolve(this.o.cwd, path.replace(/[\\/]\*+$/, ""))));
   }
 
   private finishTurn() {

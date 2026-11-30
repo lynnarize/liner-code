@@ -1,5 +1,5 @@
 /*
-  Add-ons, from the left sidebar (DeepSeek Harness's Plugins page): what you've added to Liner Code,
+  Add-ons, from the left sidebar: what you've added to Liner Code,
   each in a plain sentence with its switch, and the ways to add another: an agent makes it in
   Workshop, it comes from GitHub or a folder, or you connect a service with its key. A row opens
   its details: where it shows, what it can touch, its versions, who made it, and Remove. Settings ›

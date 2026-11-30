@@ -1,5 +1,5 @@
 /*
-  Whether the session details card is pinned at the chat's right (Session.tsx, as T3 Code pins its own): one choice for every
+  Whether the session details card is pinned at the chat's right (Session.tsx): one choice for every
   session and every launch, so it stays where you left it as you move between sessions. Kept in localStorage, which can
   be shut (a private window): then it lasts as long as the page.
 */

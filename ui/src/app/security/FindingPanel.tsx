@@ -83,7 +83,7 @@ function Words({ text, tight }: { text: string; tight?: boolean }) {
 function Excerpt({ x, onOpen }: { x: CodeExcerpt; onOpen?: () => void }) {
   return (
     <div className="lf-x-exc">
-      <PaneFile path={`${x.file}${x.hit.length ? `:${x.hit[0]}` : ""}`}>{onOpen && <PaneTool label="Open in your editor" icon={<I.external size={14} />} onClick={onOpen} />}</PaneFile>
+      <PaneFile path={`${x.file}${x.hit.length ? `:${x.hit[0]}` : ""}`}>{onOpen && <PaneTool label="Open in your editor" icon={<I.external size={16} />} onClick={onOpen} />}</PaneFile>
       <div className="lf-x-ev" role="group" aria-label={`${x.file}, from line ${x.start}`}>
         {x.lines.map((l, i) => {
           const n = x.start + i;
@@ -312,7 +312,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
               places.map((x, i) => <Excerpt key={i} x={x} onOpen={open(x.file)} />)
             ) : (
               <div className="lf-x-exc">
-                <PaneFile path={`${f.file}${f.line ? `:${f.line}` : ""}`}>{open(f.file!) && <PaneTool label="Open in your editor" icon={<I.external size={14} />} onClick={open(f.file!)} />}</PaneFile>
+                <PaneFile path={`${f.file}${f.line ? `:${f.line}` : ""}`}>{open(f.file!) && <PaneTool label="Open in your editor" icon={<I.external size={16} />} onClick={open(f.file!)} />}</PaneFile>
                 <div className="lf-x-txt"><p className="lf-x-quiet">No lines came with this finding, only the file.</p></div>
               </div>
             )}

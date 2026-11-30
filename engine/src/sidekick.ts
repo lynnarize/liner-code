@@ -236,8 +236,11 @@ export async function tookBackOf(marks: BriefMark[], end: string | null, changed
   return out;
 }
 
-/** Who a usage record of a session is in its pair: the sidekick's own, else the lead's. The Reviewer's and the desk's reads are neither. */
-const roleOf = (agent: string): "lead" | "sidekick" | undefined => (agent === "sidekick" ? "sidekick" : agent === "reviewer" || agent === "desk" || agent.startsWith("addon:") ? undefined : "lead");
+/**
+  Who a usage record of a session is in its pair: the sidekick's own, else the lead's. The Reviewer's and the desk's reads are
+  neither, and nor are a Teamwork worker's (swarm:<name>) or a subagent's, which run on models of their own in the same session.
+*/
+const roleOf = (agent: string): "lead" | "sidekick" | undefined => (agent === "sidekick" ? "sidekick" : agent === "reviewer" || agent === "desk" || agent === "subagent" || agent.startsWith("addon:") || agent.startsWith("swarm:") ? undefined : "lead");
 
 /**
   A pair's use, by model, and how its briefs went (thread.shares), from its session's usage records

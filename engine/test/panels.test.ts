@@ -321,7 +321,7 @@ test("frame: the content policy and the bridge come first, its own files go in, 
 
 // desktop/test/panel-network.test.ts tries all of this in real Electron; here, that it's served.
 test("panel frame: its header takes WebRTC and every other host away, however it's asked for", async () => {
-  const check = { page: () => "<p>check</p>", call: async () => null, report: () => {}, settle: async () => {} };
+  const check = { open: () => true, page: () => "<p>check</p>", call: async () => null, report: () => {}, settle: async () => {} };
   const server = await startServer({ store: new Store(home()), api: { call: async () => null, ready: Promise.resolve() }, snapshot: async () => ({}) as never, token: "t", port: 0, check });
   const at = (path: string) => fetch(`http://127.0.0.1:${server.port}${path}`);
   try {

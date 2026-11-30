@@ -72,8 +72,7 @@ const listeners = new Set<() => void>();
 
 /*
   Text deltas wait for the frame and go in together: a reply streaming a hundred tokens a second
-  copies its timeline once a frame, not once a token (T3 Code coalesces its live events the same
-  way, in orchestration-v2/ThreadLiveEventCoalescer.ts). Any other event takes them first, so
+  copies its timeline once a frame, not once a token. Any other event takes them first, so
   nothing lands out of order.
 */
 const deltas = new Map<string, Map<string, string>>();
@@ -150,8 +149,7 @@ export const onStream = (fn: (e: Stream) => void) => {
 
 /**
   Timelines being fetched, and what came for them meanwhile. Each event is numbered (`seq`); once the
-  timeline is in, only those after the moment it was read are applied, so none is lost or applied twice
-  (T3 Code: client-runtime state/threads.ts, applyEventsLocked against snapshotSequence).
+  timeline is in, only those after the moment it was read are applied, so none is lost or applied twice.
 */
 type Numbered = EngineEvent & { seq?: number };
 const loading = new Map<string, { events: Numbered[]; done: Promise<void>; mark: object }>();
@@ -351,7 +349,6 @@ async function connect() {
   for (;;) {
     // The engine writes at least a heartbeat every 15 seconds: three missed means it has stopped answering
     // (frozen, or the connection is half open), so the stream is dropped and the app says it's reconnecting
-    // (T3 Code: client-runtime connection/supervisor.ts probes the same way).
     const cut = new AbortController();
     let quiet = 0;
     const listen = () => {

@@ -19,7 +19,7 @@ import { toast } from "@liner/components/toast/toast";
 import { addToDraft, SendBox } from "./Composer";
 import { getState, loadItems, rpc, useEngine, useItems } from "./engine";
 import { I, MARK_WORD } from "./icons";
-import { agentOf, ago, clock, isModelAgent, markOf, mergeFiles, modelLabel, onTheWall, plural, providerLabel, sumLines, threadModel, turnsOf, wallShown } from "./model";
+import { agentOf, ago, clock, isModelAgent, markOf, mergeFiles, modelLabel, onTheWall, plural, providerLabel, sumLines, threadModel, wallShown } from "./model";
 import { markLabelOf, markStateOf, needsReview, prSaid, seenAsk, statusKind, wallKind, type WallKind } from "./session-state";
 import { isStep, LiveLine, trailSteps } from "./Timeline";
 import { pairOf } from "./Crew";
@@ -27,9 +27,11 @@ import { rowWords, SideFacts, SideMark } from "./SideList";
 import { Lines, ShowSidebar } from "./ui";
 import { PaneButton, PaneNote, PaneStatus } from "./Pane";
 import { CardLines } from "./CardLines";
+import { aloneQuestion, answersHere, asksOf, lastTurnOf, waitingOn } from "./card-live";
 import * as os from "./os";
 import { wordRead, wordWrite } from "./kept";
 import { settingsOver } from "./menu-keys";
+import { keyPressTooSoon } from "./ask-text";
 import type { MarkState } from "./session-state";
 import "./wall.css";
 
@@ -238,24 +240,6 @@ type Info = {
   model?: string;
 };
 
-/*
-  The last turn as turnsOf groups it (the turns that carried it on joined to it), without grouping
-  the whole timeline: a streaming tile reads this once a frame. It finds where the last group
-  starts, the newest turn whose first mark isn't a part, and groups only what's from there on.
-*/
-function lastTurnOf(items: Item[]): Item[] {
-  if (!items.length) return [];
-  const first = new Map<number, Mark | null>();
-  for (const it of items) {
-    const had = first.get(it.turn);
-    if (had === undefined) first.set(it.turn, it.kind === "turn" ? it : null);
-    else if (had === null && it.kind === "turn") first.set(it.turn, it);
-  }
-  const turns = [...first.keys()].sort((a, b) => b - a);
-  const start = turns.find((n) => !first.get(n)?.part) ?? turns[turns.length - 1];
-  return turnsOf(items.filter((x) => x.turn >= start)).at(-1)?.items ?? [];
-}
-
 /** A working or waiting tile shows no brief, so its reply's words aren't read for one on every frame. */
 function infoOf(t: Thread, items: Item[], brief: boolean): Info {
   const last = lastTurnOf(items);
@@ -265,9 +249,8 @@ function infoOf(t: Thread, items: Item[], brief: boolean): Info {
   const lastCp = cps.at(-1);
   const cp = lastCp && cps.length > 1 ? { ...lastCp, files: mergeFiles(cps.flatMap((c) => c.files)) } : lastCp;
   const steps = trailSteps(last.filter((x): x is Tool => x.kind === "tool" && isStep(x)), cp);
-  const ask = last.findLast((x): x is Ask => x.kind === "approval" && x.state === "asking");
-  const question = last.findLast((x): x is Asked => x.kind === "question" && x.state === "asking");
-  const plan = last.findLast((x): x is Plan => x.kind === "proposal" && x.state === "asking");
+  // What it asks is read as the sidebar's cards read it (card-live.ts), so a tile and a card answer the same asks.
+  const { ask, question, plan } = asksOf(last);
   const text = last.findLast((x): x is Extract<Item, { kind: "text" }> => x.kind === "text" && Boolean(x.text.trim()));
   const files = cp?.files ?? [];
   const waiting = [ask, question, plan].filter((x) => x !== undefined).map((x) => x.at);
@@ -432,7 +415,7 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
       }
       // A letter starts a message to the picked tile: its field takes the key as it comes, and the pick
       // is held to that session from here. So does an input method's first key, Process or 229 (the
-      // test T3 Code knows an input method's keys by: ComposerPromptEditorTiptap.tsx), and an accent's
+      // test an input method's keys are known by), and an accent's
       // (Dead): with the field focused now, what it composes lands there.
       if (((e.key.length === 1 && e.key !== " ") || e.key === "Process" || e.keyCode === 229 || e.key === "Dead") && pick) {
         const f = fields.current.get(pick);
@@ -542,16 +525,18 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
   const words = said.asks ? said.text : said.text === "Finished" ? project : [project, said.text].filter(Boolean).join(" · ");
 
   // What it waits on, said on the tile with what one press can do about it.
-  const ask = t.status === "waiting" ? info.ask : undefined;
-  const question = t.status === "waiting" && !ask ? info.question : undefined;
-  const plan = t.status === "waiting" && !ask && !question ? info.plan : undefined;
+  const { ask, question, plan } = waitingOn(t, info);
   const shell = ask && (ask.tool === "Bash" || ask.tool === "shell" || ask.tool === "execute" || ask.tool === PR_TEST_TOOL);
-  // A step that's high risk is held to allow in the session, and an add-on's card is read there: here they open it.
-  const askHere = ask && ask.risk !== "high" && !ask.addon;
+  // A step that's high risk is read whole in the session, and so is an add-on's card: here they open it (card-live.ts, the sidebar's cards' gate too).
+  const askHere = ask && answersHere(ask);
   const command = ask?.fields.find((f) => f.label === "Command" || f.label === "File")?.value;
   const first = question?.questions[0];
   // Only a question asked alone is answered here; several open the session, as a high-risk step or a plan does.
-  const q = question?.questions.length === 1 ? first : undefined;
+  const q = aloneQuestion(question);
+  // When what it asks came into view: a key press on a button too soon after was meant for the ask before it (ask-text.ts keyPressTooSoon).
+  const came = useRef({ id: "", at: 0 });
+  const asking = ask?.id ?? question?.id;
+  if (asking && came.current.id !== asking) came.current = { id: asking, at: Date.now() };
   const answer = (allow: boolean) => act(() => rpc("approval.answer", { threadId: t.id, itemId: ask!.id, allow }));
   const choose = (label: string) => act(() => rpc("question.answer", { threadId: t.id, itemId: question!.id, answers: { [q!.question]: label } }));
 
@@ -645,10 +630,10 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                 <div className="lc-wt-acts">
                   {askHere ? (
                     <>
-                      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+                      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(false)}>
                         Not this
                       </button>
-                      <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy} onClick={() => answer(true)}>
+                      <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(true)}>
                         {shell ? "Run it" : "Allow"}
                       </button>
                     </>
@@ -670,7 +655,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                 {q && q.options.length > 0 ? (
                   <div className="lc-wt-choices">
                     {q.options.slice(0, 4).map((o) => (
-                      <button key={o.label} type="button" className="lc-wt-chip l-focus" title={o.description} disabled={busy} onClick={() => choose(o.label)}>
+                      <button key={o.label} type="button" className="lc-wt-chip l-focus" title={o.description} disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && choose(o.label)}>
                         {o.label}
                       </button>
                     ))}

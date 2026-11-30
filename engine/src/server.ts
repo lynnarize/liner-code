@@ -31,7 +31,7 @@ type Hooks = (id: string, key: string, body: unknown, headers: Record<string, st
 type Surface = (key: string, tool: string, args: Record<string, unknown>, gone?: AbortSignal, client?: string) => Promise<unknown> | null;
 type Outside = Surface;
 /** A panel being checked out of sight (agent-tools.ts): its page, its bridge's calls, its report, and word once it has settled. */
-type Check = { page(token: string): string | null; call(token: string, body: Record<string, unknown>): Promise<unknown>; report(token: string, body: unknown): void; settle(token: string): Promise<void> };
+type Check = { open(token: string): boolean; page(token: string): string | null; call(token: string, body: Record<string, unknown>): Promise<unknown>; report(token: string, body: unknown): void; settle(token: string): Promise<void> };
 /** A ported plugin's request: true when it was its to answer. */
 type Dsh = (token: string, rest: string, search: string, req: IncomingMessage, res: ServerResponse) => boolean;
 /** The promo's relay (promo.ts): `rest` is what follows /promo/v1. */
@@ -41,6 +41,8 @@ type Promo = (rest: string, req: IncomingMessage, res: ServerResponse) => Promis
 export const BATCH_MS = 16;
 /** What may wait unread for one app before it's let go: one that stopped reading (a frozen window) reconnects to a fresh snapshot instead of filling the engine's memory. */
 export const BEHIND_BYTES = 4 * 1024 * 1024;
+/** The most a panel check's report (twenty errors and blocked hosts kept) or one of its bridge calls may send: room for a storage.set of a panel's whole 1 MB (addons.ts STORAGE_MAX). */
+const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
 export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; alone?: () => void }) {
@@ -96,12 +98,12 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
   };
 
-  const body = async (req: IncomingMessage) => {
+  const body = async (req: IncomingMessage, max = 64 * 1024 * 1024) => {
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const c of req) {
       size += (c as Buffer).length;
-      if (size > 64 * 1024 * 1024) throw new Error("That's too large to send.");
+      if (size > max) throw new Error("That's too large to send.");
       chunks.push(c as Buffer);
     }
     return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
@@ -157,6 +159,10 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
         beat = setInterval(() => res.write("\n"), 15000);
         return;
       }
+      // A JSON call only. A web page can send a plain-text or form post to any address without asking first, and the dev
+      // server's proxy adds the token to whatever it passes on (ui/vite.config.ts); a JSON one needs the browser to ask
+      // first, and nothing here answers that ask with a yes. Every caller of ours sends JSON.
+      if (!/^application\/json\s*(;|$)/i.test(String(req.headers["content-type"] ?? ""))) return void res.writeHead(415).end("Unsupported Media Type");
       try {
         const { method, params } = await body(req);
         const result = await api.call(String(method), params);
@@ -202,6 +208,8 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     const check = /^\/addon-check\/([a-f0-9]{36})(?:\/(call|report|settle))?$/.exec(url.pathname);
     if (check && o.check) {
       const [, tok, part] = check;
+      // Any page can post here: the body is read only for a check that is open, and a report or a bridge call is small.
+      if ((part === "call" || part === "report") && req.method === "POST" && !o.check.open(tok)) return void res.writeHead(404).end();
       try {
         if (!part && req.method === "GET") {
           const page = o.check.page(tok);
@@ -213,11 +221,11 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           return void res.writeHead(200, { "content-type": "image/gif", "cache-control": "no-store" }).end(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));
         }
         if (part === "call" && req.method === "POST") {
-          const r = await o.check.call(tok, (await body(req)) as Record<string, unknown>);
+          const r = await o.check.call(tok, (await body(req, CHECK_BYTES)) as Record<string, unknown>);
           return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(r));
         }
         if (part === "report" && req.method === "POST") {
-          o.check.report(tok, await body(req));
+          o.check.report(tok, await body(req, CHECK_BYTES));
           return void res.writeHead(204).end();
         }
       } catch (e) {

@@ -30,7 +30,7 @@ export type SurfaceNow = {
 };
 
 /**
-  Capy's lean "open a tab" menu (the owner, 2026-11-27): + lists the three surfaces every session has, then only those that
+  A lean "open a tab" menu (the owner, 2026-11-27): + lists the three surfaces every session has, then only those that
   hold something now (Agents with agents, Pull request with one or a remote to open one on, Design with a canvas, Device with
   a simulator up), and any surface open as a tab, ticked, so it can be put away from here. The rest go under More (`more`),
   each with its key, so nothing + reached before is more than two presses away. Side chat has a row of its own under the
@@ -88,9 +88,8 @@ const START_TITLE: Record<(typeof START_HERE)[number], string> = { changes: "Cha
 /** The surfaces "In this session" can list: the ones + lists only while the session has them (surfaceRows). */
 export const SESSION_ONLY = ["agents", "pr", "design", "device"];
 
-/** A row's right end: a live fact the app already holds, else the row's key. */
+/** A row's right end: a live fact the app already holds, or nothing. Keys are left to Settings, Keyboard. */
 export type StartEnd =
-  | { kind: "key"; keys: string }
   | { kind: "changes"; files: number; added: number; removed: number }
   | { kind: "server"; port: number }
   | { kind: "agents"; n: number; working: boolean }
@@ -118,8 +117,6 @@ export type StartInput = {
   worked: number;
   /** The person's apps for this project, in +'s order (moreRows). */
   apps: readonly { id: string; name: string; line?: string; icon?: string }[];
-  /** A surface's key in words ("⇧⌘F"), when it has one. */
-  keyOf: (id: string) => string | undefined;
 };
 
 /** A pull request's state as its row's end says it, in the board's words, with its colour. */
@@ -146,7 +143,7 @@ const hueOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)
 
 /** A row's end in words, for its accessible name. */
 function endWords(e: StartEnd | undefined): string {
-  if (!e || e.kind === "key") return "";
+  if (!e) return "";
   if (e.kind === "changes") return `, ${e.files} ${e.files === 1 ? "file" : "files"}${e.added || e.removed ? `, ${e.added} lines added, ${e.removed} removed` : ""}`;
   if (e.kind === "server") return `, localhost:${e.port} listens`;
   if (e.kind === "agents") return `, ${e.n} ${e.working ? "working" : "worked"}`;
@@ -154,21 +151,17 @@ function endWords(e: StartEnd | undefined): string {
 }
 
 /**
-  The panel's start page, shown while the panel is open with nothing in it (the owner approved the board, 2026-11-27, after
-  Kimi's empty right panel). Three groups: Start here, the five rows every session has, each ending in a live fact when the
-  app already holds one (changed files and lines; a server this session started) or else its key; In this session, only the
+  The panel's start page, shown while the panel is open with nothing in it (the owner approved the board, 2026-11-27).
+  Three groups: Start here, the five rows every session has, each ending in a live fact when the
+  app already holds one (changed files and lines; a server this session started); In this session, only the
   surfaces + lists for what the session has now (none, and the group is left out); Your apps, the person's add-on apps and
   always New add-on last. Each row's press is the same RowPick its row in + makes.
 */
 export function startPage(x: StartInput): { here: StartRow[]; session: StartRow[]; apps: StartRow[] } {
-  const key = (id: string): StartEnd | undefined => {
-    const k = x.keyOf(id);
-    return k ? { kind: "key", keys: k } : undefined;
-  };
   const own = x.servers.find((s) => s.owner === "session");
   const here = START_HERE.filter((id) => id === "side" || id === "terminal" || x.ids.includes(id)).map((id): StartRow => {
     const end: StartEnd | undefined =
-      id === "changes" && x.changes.files > 0 ? { kind: "changes", ...x.changes } : id === "browser" && own ? { kind: "server", port: own.port } : key(id);
+      id === "changes" && x.changes.files > 0 ? { kind: "changes", ...x.changes } : id === "browser" && own ? { kind: "server", port: own.port } : undefined;
     return { id, title: START_TITLE[id], end, pick: pickOf(id), name: START_TITLE[id] + endWords(end) };
   });
   const { top } = surfaceRows(x.ids, { ...x.now, open: [] });

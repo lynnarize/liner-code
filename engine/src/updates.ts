@@ -22,7 +22,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
 import type { AppUpdate, BuiltinProvider, Settings, ToolUpdate, Updates } from "../../contracts/src/index.ts";
-import { APP_BUNDLE_ID as BUNDLE_ID, APP_BUNDLE_NAME as APP_NAME, newerVersion, updateModes } from "../../contracts/src/index.ts";
+import { APP_BUNDLE_ID as BUNDLE_ID, APP_BUNDLE_NAME as APP_NAME, newerVersion, repoName, teamIn, updateModes } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
 import { enginePath } from "./paths.ts";
 import type { Store } from "./store.ts";
@@ -68,20 +68,10 @@ function versionParts(s?: string) {
 }
 export const versionOf = (s?: string) => versionParts(s)?.join(".");
 
-/** The Team ID in `codesign -dv` output; nothing for an ad-hoc or unsigned app. */
-export function teamIn(out: string) {
-  const id = /^TeamIdentifier=(.+)$/m.exec(out)?.[1]?.trim();
-  return id && id !== "not set" ? id : undefined;
-}
+// The Team ID in `codesign -dv` output, and where releases come from: one rule with the shell (contracts), re-exported for the tests.
+export { repoName, teamIn };
 const teamOf = async (app: string) => teamIn((await run("codesign", ["-dv", "--verbose=2", app], { timeout: 60_000 })).stderr);
 export const newer = newerVersion;
-
-/** "github:o/n", "o/n", "https://github.com/o/n.git", { url } → "o/n". */
-export function repoName(v: unknown): string | undefined {
-  const s = typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { url?: unknown }).url === "string" ? (v as { url: string }).url : "";
-  const m = /^(?:github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(s.trim()) ?? /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(s.trim());
-  return m?.[1];
-}
 
 /** The release archive for this machine (macOS zip, Windows installer/zip, or Linux AppImage/tar). */
 export function pickAsset<T extends { name: string }>(assets: T[], arch = process.arch, platform: NodeJS.Platform = process.platform): T | undefined {
@@ -712,20 +702,6 @@ export class Updater {
     if (id && !asked.length) throw new Error("There's nothing newer to update to.");
     for (const t of asked) this.wanted.add(t.id);
     void this.next();
-    return this.state;
-  }
-
-  /** Cancels a queued tool update (all queued updates without an id) before it starts running. */
-  cancelTool(id?: BuiltinProvider) {
-    const ids = id ? [id] : [...this.wanted];
-    let changed = false;
-    for (const key of ids) if (this.wanted.delete(key)) changed = true;
-    this.tools = this.tools.map((t) => {
-      if ((id && t.id !== id) || t.state !== "waiting") return t;
-      changed = true;
-      return { ...t, state: newer(t.latest, t.current) ? "available" : "current", busy: undefined };
-    });
-    if (changed) this.emit();
     return this.state;
   }
 

@@ -111,7 +111,7 @@
 /* ---------- Your prompts, at the thread's left edge ----------
    One tick a prompt, spread 9px apart and squeezed to fit when there are many, centred on what
    you can see of the conversation like the Rail on the right. The one you're reading under is
-   darker; the one you point at grows, its neighbours a little (T3 Code's minimap does the same). */
+   darker; the one you point at grows, its neighbours a little. */
 .lc-pmap {
   position: absolute;
   z-index: 5;
@@ -300,7 +300,7 @@
   text-decoration-color: currentColor;
 }
 
-/* ---------- 0.2.7: the turn, after Devin and Claude Code ---------- */
+/* ---------- 0.2.7: the turn ---------- */
 /* What the turn changed: one bordered card (board Main), its faint fill and 0.5px edge, a 36px head with the count, the
    lines and Review, then a 30px row a file under a hairline. */
 .lc-foot-row:has(> .lc-ledger) {
@@ -428,7 +428,7 @@ button.lc-ledger-r {
 .lc-ledger-r[data-here] {
   background: var(--l-wash);
 }
-/* The answer's end: Copy alone, at the column's left edge (T3 Code's assistant row), its icon on the text's edge. */
+/* The answer's end: Copy alone, at the column's left edge, its icon on the text's edge. */
 .lc-turn-end {
   display: flex;
   align-items: center;
@@ -524,11 +524,6 @@ button.lc-ledger-r {
   margin-left: auto;
 }
 /* Under the hairline: one step, in a box one line high that never grows. */
-.lc-ll-under {
-  margin: 2px 0 0 7px;
-  padding-left: 15px;
-  border-left: 0.5px solid var(--lc-hair);
-}
 .lc-ll-tick {
   position: relative;
   height: 30px;

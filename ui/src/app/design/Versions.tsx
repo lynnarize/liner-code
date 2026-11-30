@@ -25,10 +25,11 @@ import "./build.css";
 const when = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 
-/** What a kept copy is, in words: a turn, or what was there before a turn was brought back. */
+/** What a kept copy is, in words: a turn, your own edits between turns, or what was there before a turn was brought back. */
 export function nameOf(v: CanvasVersion) {
-  // backKind: what was being brought back when the copy was taken; "before" means it was the undo of a bring-back.
-  return v.kind === "before" ? (v.backKind === "before" ? "Before an undo" : v.back !== undefined ? `Before bringing back turn ${v.back}` : "Before a bring-back") : `Turn ${v.turn}`;
+  // backKind: what was being brought back when the copy was taken; "before" means it was the undo of a bring-back, and "yours"
+  // is your edits between turns, kept as the next turn began.
+  return v.kind === "before" ? (v.backKind === "yours" ? `Your changes before turn ${v.back}` : v.backKind === "before" ? "Before an undo" : v.back !== undefined ? `Before bringing back turn ${v.back}` : "Before a bring-back") : `Turn ${v.turn}`;
 }
 
 // The list is read again after a bring-back or its undo, without waiting for the event.

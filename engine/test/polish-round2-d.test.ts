@@ -173,25 +173,21 @@ test("item 2: a second git.message for the same session stops the first, and the
   }
 });
 
-test("item 2: a cancel before the quick model is asked stops it there, and a PR draft and a Desk answer stop the same way", async () => {
+test("item 2: a cancel before the quick model is asked stops it there, and a PR draft stops the same way", async () => {
   const tool = hanging();
   try {
     const { api } = writerRig();
     const draft = api.call("pr.draft", { threadId: "t" });
     draft.catch(() => {});
-    const desk = api.call("desk.ask", { threadId: "t", question: "What changed?", context: "" });
-    desk.catch(() => {});
-    await until(() => tool.seen.opened === 2, "both were asked");
+    await until(() => tool.seen.opened === 1, "it was asked");
     await api.call("writer.cancel", { threadId: "t", kind: "draft" });
     await assert.rejects(draft, (e: Error) => e.message === WRITER_CANCELLED);
-    await api.call("writer.cancel", { threadId: "t", kind: "desk" });
-    await assert.rejects(desk, (e: Error) => e.message === WRITER_CANCELLED);
     // Asked and cancelled at once, while it still reads the diff: the model is never opened.
     const early = api.call("git.message", { threadId: "t" });
     early.catch(() => {});
     await api.call("writer.cancel", { threadId: "t", kind: "message" });
     await assert.rejects(early, (e: Error) => e.message === WRITER_CANCELLED);
-    assert.equal(tool.seen.opened, 2, "no third session opened for a message already stopped");
+    assert.equal(tool.seen.opened, 1, "no second session opened for a message already stopped");
   } finally {
     tool.restore();
   }

@@ -60,11 +60,10 @@ test("The side chat's box offers one model, with no Fusion and nothing that make
   const composer = app("Composer.tsx");
   assert.ok(/<WhoPanel [^>]*solo=\{aside\}/.test(composer), "the box doesn't pass its side chat's mark to the who panel");
   const panel = span(composer, "function WhoPanel(", "export function PermissionRows(");
-  // Fusion is the small card under the model's card (board Menus): the who panel offers it only when the box isn't a side chat's.
-  assert.ok(/under=\{solo \|\| way === "demo" \? undefined : \(_t, open\) => fusionSwitch\(open\)\}/.test(panel), "Enable Fusion is offered in a side chat");
-  assert.ok(/const fusionOn = \(\) => \{\s*if \(solo \|\| own \|\| !freshSide\) return;/.test(panel), "Enable Fusion still makes a pair in a side chat");
-  assert.ok(/card=\{\(key, _t, inPlace\) => \(key === "fusion" && !solo && own \? fusionCard\(pairTool, inPlace\) : undefined\)\}/.test(panel), "Fusion's card is offered in a side chat");
-  assert.ok(/const pickFusion = \(t: string, effort\?: string\) => \{\s*if \(solo\) return;/.test(panel), "picking Fusion still makes a pair in a side chat");
+  // Fusion is the switch at the card's foot (board B): the who panel offers it, and the pair in its foot and lists, only when the box isn't a side chat's.
+  assert.ok(/footEnd=\{solo \|\| way === "demo" \? undefined : fusionSwitch\}/.test(panel), "the Fusion switch is offered in a side chat");
+  assert.ok(/const fusionOn = \(\) => \{\s*if \(solo \|\| own \|\| !freshSide\) return;/.test(panel), "the Fusion switch still makes a pair in a side chat");
+  assert.ok(/details=\{solo \? undefined : pairBlock\}/.test(panel) && /inList=\{solo \? undefined : pairList\}/.test(panel), "Fusion's pair is offered in a side chat");
   // The rail only shows a tool's models now: pressing a tool starts nothing, so no other tool's pair can start there.
   assert.doesNotMatch(panel, /const pickTool =/, "pressing a tool on the rail still changes the session");
   assert.ok(/showDemo && !solo\s*\?/.test(panel), "the Demo's scripted Fusion run is offered in a side chat");

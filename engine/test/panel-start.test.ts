@@ -1,5 +1,5 @@
 /*
-  The right panel's start page (the owner approved the board "as drawn", 2026-11-27, after Kimi's empty right panel): what
+  The right panel's start page (the owner approved the board "as drawn", 2026-11-27): what
   the panel shows open with nothing in it. Its rows run from surface-row.ts startPage, and the rest is read as text.
   Run with `node --test engine/test/panel-start.test.ts`.
 */
@@ -15,7 +15,6 @@ const blocksOf = (css: string, prefix: string) => [...css.matchAll(/([^{}]+)\{([
 
 const IDS = ["side", "browser", "design", "terminal", "files", "changes", "pr", "linked", "device", "agents"];
 const LABEL: Record<string, string> = { agents: "Agents", pr: "Pull request", design: "Design", device: "Device" };
-const KEYS: Record<string, string> = { changes: "⇧⌘D", files: "⇧⌘F", browser: "⇧⌘B", session: "⇧⌘I", side: "⇧⌘C", terminal: "⇧⌘T" };
 const input = (o: Partial<StartInput> = {}): StartInput => ({
   ids: IDS,
   labelOf: (id) => LABEL[id] ?? id,
@@ -25,7 +24,6 @@ const input = (o: Partial<StartInput> = {}): StartInput => ({
   thread: {},
   worked: 0,
   apps: [],
-  keyOf: (id) => KEYS[id.replace(/^surface\./, "")],
   ...o,
 });
 
@@ -82,17 +80,19 @@ test("Start here lists Changes, Files, Browser, New side chat and New terminal, 
   assert.equal((sw.match(/runScript\(/g) ?? []).length, 1, "Switcher starts a shell in more than one place");
 });
 
-test("A Start here row ends in a live fact when the app holds one: changed files and lines, a server this session started; else its key", () => {
+test("A Start here row ends in a live fact when the app holds one: changed files and lines, a server this session started; else nothing, never its key", () => {
   const plain = startPage(input()).here;
-  assert.deepEqual(plain.map((r) => r.end), [{ kind: "key", keys: "⇧⌘D" }, { kind: "key", keys: "⇧⌘F" }, { kind: "key", keys: "⇧⌘B" }, { kind: "key", keys: "⇧⌘C" }, { kind: "key", keys: "⇧⌘T" }]);
+  assert.deepEqual(plain.map((r) => r.end), [undefined, undefined, undefined, undefined, undefined], "a row with no live fact ends in something, as its key once did");
+  assert.deepEqual(plain.map((r) => r.name), ["Changes", "Files", "Browser", "New side chat", "New terminal"]);
+  assert.doesNotMatch(read("PanelStart.tsx"), /e\.kind === "key"|keyOf/, "the start page still draws a surface's key");
   const busy = startPage(input({ changes: { files: 3, added: 27, removed: 6 }, servers: [{ port: 3000, owner: "project" }, { port: 5179, owner: "session" }, { port: 5180, owner: "session" }] })).here;
   assert.deepEqual(busy[0].end, { kind: "changes", files: 3, added: 27, removed: 6 }, "Changes doesn't end in its files and lines");
   assert.equal(busy[0].name, "Changes, 3 files, 27 lines added, 6 removed");
   assert.deepEqual(busy[2].end, { kind: "server", port: 5179 }, "Browser doesn't end in the first server this session started");
   assert.equal(busy[2].name, "Browser, localhost:5179 listens");
-  assert.deepEqual(busy[1].end, { kind: "key", keys: "⇧⌘F" }, "Files lost its key");
+  assert.equal(busy[1].end, undefined, "Files ends in something with no fact to say");
   const others = startPage(input({ servers: [{ port: 3000, owner: "project" }, { port: 8080, owner: null }] })).here;
-  assert.deepEqual(others[2].end, { kind: "key", keys: "⇧⌘B" }, "a server another session or tool started is shown as this session's");
+  assert.equal(others[2].end, undefined, "a server another session or tool started is shown as this session's");
   // The numbers are the commit tab's, handed down from the session.
   assert.match(read("Session.tsx"), /changes=\{\{ files: openFiles \|\| wtChanges, added: openFiles > 0 \? lines\.added : 0, removed: openFiles > 0 \? lines\.removed : 0 \}\}/);
   assert.deepEqual(startPage(input({ changes: { files: 2, added: 0, removed: 0 } })).here[0].end, { kind: "changes", files: 2, added: 0, removed: 0 });

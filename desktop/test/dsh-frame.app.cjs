@@ -1,5 +1,5 @@
 /*
-  Run by dsh-frame.test.ts inside real Electron: a ported DeepSeek Harness plugin's page, in a
+  Run by dsh-frame.test.ts inside real Electron: a DeepSeek Harness plugin's page as an add-on, in a
   panel's sealed frame, as the window builds it. A fake plugin bundle registers with the loader,
   draws with the shared React, and from its frame fetches its own program's route and picture at
   its base (/dsh/<token>/), and something else on this Mac. Each case prints one JSON line.

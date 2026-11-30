@@ -583,7 +583,7 @@ export function CrewCard({ threadId, team = true }: { threadId: string; team?: b
 /*
   `team` false: no card here, for a Teamwork, a Swarm or a plain crew of agents. A Code session's own Agents panel (the
   right tab) lists them, the header's chip opens it, and the chat's "Started 3 agents" line says who went, so a card kept
-  at the chat's end only said it again, with marks and clocks of its own (2026-11-26, after Capy). Liner Design's chat and
+  at the chat's end only said it again, with marks and clocks of its own (2026-11-26). Liner Design's chat and
   a Liner Security scan have no such panel, so theirs stays.
 */
 function CrewCardOf({ thread, team }: { thread: Thread; team: boolean }) {
@@ -851,7 +851,7 @@ function reviewWord(r: Review) {
 /**
   The agents a part of a turn sent, under its work: "Started 3 agents", each on a branch under
   the one that sent it, with what it's doing now, its model and its counts; once they're done,
-  what each sent back. Pressing one opens its newest steps in place, as Claude Code does (Peek), with Open in Agents for its
+  what each sent back. Pressing one opens its newest steps in place (Peek), with Open in Agents for its
   whole trail in the Agents surface. Whether they're at work is
   theirs to say, not the trail's: a trail the model has gone on past (a plan, a word) is no longer
   live, while the agents it sent still are. A pair's sidekick reads as itself: its model, its brief,
@@ -971,7 +971,7 @@ function earlierOf(t: Tool, kept: AgentStep[]) {
 const stepAt = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /**
-  An agent's row opened in place, as Claude Code opens one: its last few steps under it, a thought in quiet italics, the one at
+  An agent's row opened in place: its last few steps under it, a thought in quiet italics, the one at
   work with its mark, how many came before, and Open in Agents for the whole trail. The same for every tool; one whose tool
   says nothing of its steps (OpenCode, Antigravity) says so.
 */
@@ -1701,7 +1701,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
             </button>
             {kids.length > 0 && (
               <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={isFolded ? `Expand ${m.role}` : `Collapse ${m.role}`} aria-expanded={!isFolded} onClick={() => toggleFold(m.name)}>
-                {isFolded ? <I.chevR size={12} /> : <I.chevD size={12} />}
+                {isFolded ? <I.chevR size={16} /> : <I.chevD size={16} />}
               </button>
             )}
             {m.state !== "skipped" && (
@@ -1711,7 +1711,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 width={230}
                 label={`Actions for ${m.role}`}
                 triggerClass="lc-ib l-focus lc-sw-more"
-                trigger={<I.more size={14} />}
+                trigger={<I.more size={16} />}
               >
                 {(close) => (
                   <>
@@ -1903,7 +1903,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 </div>
                 {!isSwarmMode && topWorkers.length > 0 && (
                   <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={folded.has("coordinator") ? "Expand Teamwork Coordinator" : "Collapse Teamwork Coordinator"} aria-expanded={!folded.has("coordinator")} onClick={() => toggleFold("coordinator")}>
-                    {folded.has("coordinator") ? <I.chevR size={12} /> : <I.chevD size={12} />}
+                    {folded.has("coordinator") ? <I.chevR size={16} /> : <I.chevD size={16} />}
                   </button>
                 )}
               </div>

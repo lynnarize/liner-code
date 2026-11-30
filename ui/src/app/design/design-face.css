@@ -370,9 +370,6 @@ html[data-motion="quick"] .ld-face {
   flex: none;
   color: var(--l-ink-3);
 }
-.ld-tt-note {
-  margin: 6px 10px 2px;
-}
 .ld-title {
   display: inline-flex;
   align-items: center;
@@ -412,10 +409,6 @@ html[data-motion="quick"] .ld-face {
 }
 .ld-num {
   font-variant-numeric: tabular-nums;
-}
-.ld-k {
-  font-size: 12px;
-  color: var(--l-ink-3);
 }
 .ld-cv {
   position: relative;
@@ -986,7 +979,7 @@ html[data-motion="quick"] .ld-face {
 /* ---------- 0.2.7, third pass: Design Home laid out as Code's Home ---------- */
 /*
   Where the design lives sits on top of the box as Home's project name, the box in the middle of the
-  paper and Pick up under it (app.css: "0.2.7: Home, as Devin lays it out"). The skills row that
+  paper and Pick up under it (app.css: "0.2.7: Home"). The skills row that
   fits what you typed rests on the box, joined to it, under the name.
 */
 .ld-home-head {

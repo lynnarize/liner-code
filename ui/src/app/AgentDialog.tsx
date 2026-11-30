@@ -12,8 +12,8 @@ import { Glyph, I, ModelMark } from "./icons";
 import { keptLevel } from "./picker";
 import { accessOf, AGENT_LEVELS, allModels, effortsFor, markOf, modelLabel, onClaude, plural } from "./model";
 import { ACCESS_ICONS, PermissionRows } from "./Composer";
-import { EffortPick, ModelPicker, usePickerWide } from "./Models";
-import { PICKER_NARROW, PICKER_WIDE, pickerOut } from "./picker";
+import { EffortPick, ModelPicker } from "./Models";
+import { PICKER, pickCloses, pickerOut, pickSends } from "./picker";
 import { PanelHead, Pop, Row, Sep } from "./ui";
 import * as os from "./os";
 import { closeSheet, openSheet } from "./sheet";
@@ -32,7 +32,6 @@ const PRESETS: Preset[] = [
 export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: AgentProfile; onClose: () => void }) {
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
-  const pickerWide = usePickerWide();
   const models = useMemo(() => allModels(providers), [providers]);
   const ref = useRef<HTMLDialogElement>(null);
   // A press that started inside: a selection dragged out past the frame ends on the dialog, and isn't a click outside.
@@ -181,7 +180,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
             <small>Joins your team. Every project can use it.</small>
           </span>
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={onClose}>
-            <I.close size={14} />
+            <I.close size={16} />
           </button>
         </div>
         <div className="lc-ad-body">
@@ -224,8 +223,8 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
                 <span className="lc-ad-l">Model</span>
                 <Pop
                   label="Its model"
-                  width={pickerWide ? PICKER_WIDE : PICKER_NARROW}
-                  out={pickerOut("start", pickerWide)}
+                  width={PICKER.width}
+                  out={pickerOut("start")}
                   bare
                   triggerClass="lc-ad-dd"
                   trigger={
@@ -237,7 +236,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
                     </>
                   }
                 >
-                  {(close) => <ModelPicker value={model} autoFocus side={pickerWide ? "card" : "line"} effort={{ of: effortHere, held: holds, pick: (ref, id) => (setModel(ref), pickLevel(id), close()) }} onPick={(r) => (setModel(r), close())} />}
+                  {(close) => <ModelPicker value={model} autoFocus side="foot" effort={{ of: effortHere, held: holds, pick: (ref, id) => (setModel(ref), pickLevel(id)) }} onPick={(r, how) => (pickSends(how) && setModel(r), pickCloses(how) && close())} />}
                 </Pop>
               </div>
               <div className="lc-ad-f">

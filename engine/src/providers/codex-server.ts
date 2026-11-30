@@ -5,23 +5,26 @@
   running turn. Access maps onto Codex's sandbox and approval policy:
   - read:  read-only sandbox, never asks (a session that only reads)
   - ask:   read-only sandbox, asks to do anything more (every edit and write comes to you)
-  - edits: workspace-write sandbox, asks before commands it doesn't trust
+  - edits: workspace-write sandbox, edits in the project go ahead, asks before commands it doesn't trust
   - auto:  workspace-write sandbox, Codex decides when to ask
-  - review: workspace-write sandbox; what Codex doesn't trust goes to the Reviewer, then to you
+  - review: workspace-write sandbox, edits in the project go ahead; what Codex doesn't trust goes to the Reviewer, then to you
   - full:  full access; Codex still asks when it judges a step risky
 */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, ErrorWhy, PlanEntry, Question } from "../../../contracts/src/index.ts";
+import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
 import { closesOnExit, jsonLines, killTree, marking, spawn, THREAD_ENV, threadMark, which, withCodexPath } from "../exec.ts";
 import { VERSION } from "../version.ts";
-import { commandRisk, ruleFor } from "../risk.ts";
+import { argvLine, commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
-import { gitInside, inFolder } from "./acp.ts";
+import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
 import { dataUrl } from "./attachments.ts";
-import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type WakeTurn } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
+import { moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
 type Msg = { id?: number | string; method?: string; params?: Json; result?: Json; error?: { code?: number; message: string } };
@@ -50,6 +53,12 @@ const short = (s: unknown, n = 80) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 
+/** Where an update moves its file, from a change's kind (item/started) or an applyPatchApproval's file change: both carry move_path. */
+const movedTo = (kind: unknown): string[] => {
+  const to = kind && typeof kind === "object" ? (kind as { move_path?: unknown }).move_path : undefined;
+  return typeof to === "string" && to ? [to] : [];
+};
+
 /** A Codex step's row titles, said one way by `codex exec` (codex.ts), the app server and an agent's own steps (stepOf). */
 export const editTitle = (paths: string[]) => `Edit ${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ` and ${paths.length - 3} more` : ""}`;
 export const mcpTitle = (server: unknown, tool: unknown, args: unknown) => (server === "liner" ? linerTitle(String(tool), args) : `${server} · ${tool}`);
@@ -76,12 +85,12 @@ export const unwrap = (cmd: string) => {
 
 /**
   Codex's models that reason, from its catalog (codex.ts fills it as it detects Codex): a turn on one
-  asks for detailed reasoning summaries, which the catalog may default to none. Empty until then,
-  when every turn asks, as T3 Code does.
+  asks for reasoning summaries, which the catalog may default to none. Empty until then,
+  when every turn asks.
 */
 export const reasoning = new Set<string>();
 
-/** Codex holds a thread for one writer, across every client on this CODEX_HOME (T3 Code: CodexAdapterV2.ts, isCodexActiveWriterError). */
+/** Codex holds a thread for one writer, across every client on this CODEX_HOME. */
 const IN_USE = /already has an active writer/i;
 const IN_USE_TEXT = "This conversation is open in another Codex client, such as the Codex CLI or an IDE extension. Codex lets one client write to it at a time. Quit that client, then send your message again.";
 
@@ -93,18 +102,49 @@ const LISTED_AFTER_MS = [0, 300, 1000];
 /** A request Liner Code has no answer for: JSON-RPC's "method not found". */
 class Unknown extends Error {}
 
-/** What you sent, as Codex takes it: the text, and your images as data URLs (T3 Code: CodexAdapterV2.ts, resolveCodexAttachment). */
+/** A message sent with turn/start, the turn Codex said took it (once it said), and a way to hear when it's known whether Codex recorded it. */
+type Sent = { text: string; turnId: string | null; known: Promise<void>; know: () => void };
+
+/** What you sent, as Codex takes it: the text, and your images as data URLs. */
 function input(text: string, files: string[] = []) {
   const images = files.flatMap((f) => {
     const url = dataUrl(f);
     return url ? [{ type: "image", url }] : [];
   });
-  // A lone surrogate (half an emoji, from a cut) makes Codex drop the whole line and never answer (T3 Code: CodexAdapterV2.ts).
+  // A lone surrogate (half an emoji, from a cut) makes Codex drop the whole line and never answer.
   return [{ type: "text", text: text.toWellFormed(), text_elements: [] }, ...images];
 }
 
 /** A Codex failure is a usage limit when Codex says so, by code or in words. */
 export const isLimit = (e: { codexErrorInfo?: unknown; message?: string }) => e.codexErrorInfo === "usageLimitExceeded" || /usage limit|rate limit|hit your limit/i.test(e.message ?? "");
+
+/**
+  A top-level key of the person's ~/.codex/config.toml, as a string: only what comes before the first table, since a profile's or an
+  agent's table has keys of the same name (`[profiles.cheap]` with its own `model`), and in either kind of TOML quotes.
+*/
+export function codexConfigKey(env: NodeJS.ProcessEnv, key: string) {
+  try {
+    const top = readFileSync(join(env.CODEX_HOME || join(homedir(), ".codex"), "config.toml"), "utf8").split(/^\s*\[/m)[0];
+    return new RegExp(`^\\s*${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "m").exec(top)?.slice(1).find((x) => x !== undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+type LimitSpan = { usedPercent: number; windowDurationMins?: number | null; resetsAt?: number | null };
+export type CodexLimits = { limitId?: string | null; limitName?: string | null; primary?: LimitSpan | null; secondary?: LimitSpan | null; planType?: string | null };
+/**
+  One of Codex's rate-limit snapshots as the Usage windows Liner Code shows, said one way by account/rateLimits/read (codex.ts) and the
+  live session's account/rateLimits/updated, so a pushed window takes the place of the one read (store.onWindow goes by label). The main
+  allowance ("codex") goes unnamed: a pushed update may leave its name out.
+*/
+export function codexWindows(sn: CodexLimits): LimitWindow[] {
+  const kindOf = (mins: number | null | undefined) => (!mins ? {} : { minutes: mins, ...(mins <= 300 ? { kind: "session" as const } : mins >= 40000 ? { kind: "monthly" as const } : mins >= 10000 ? { kind: "weekly" as const } : {}) });
+  const span = (mins: number | null | undefined, fallback: string) => (!mins ? fallback : mins <= 300 ? `${Math.round(mins / 60)}-hour window` : mins >= 40000 ? "Monthly" : mins >= 10000 ? "Weekly" : `${Math.round(mins / 1440)}-day window`);
+  const name = sn.limitName && sn.limitId !== "codex" ? `${sn.limitName}, ` : "";
+  const window = (w: LimitSpan | null | undefined, fallback: string) => (w ? [{ label: `${name}${span(w.windowDurationMins, fallback)}`, usedPercent: w.usedPercent, resetsAt: w.resetsAt ? w.resetsAt * 1000 : undefined, ...kindOf(w.windowDurationMins) }] : []);
+  return [...window(sn.primary, "Short window"), ...window(sn.secondary, "Long window")];
+}
 
 /** Codex's error codes for a request its policy refused, and for no capacity to run it (Codex 0.169's CodexErrorInfo). */
 const REFUSED = new Set(["cyberPolicy", "bioPolicy", "misalignmentPolicyViolation"]);
@@ -113,7 +153,7 @@ const OVERLOADED = new Set(["serverOverloaded", "flexUnavailable", "policyCapaci
 const REFUSED_WORDS = /^(This request has been flagged for possible cybersecurity risk|This content was flagged for possible biological risk|This request was blocked due to a misalignment policy violation)\b/;
 /**
   Whether a Codex failure is a refusal under its policy or an overloaded or down service, so another tool could carry
-  on. By code first (T3 Code: CodexAdapterV2.ts, which retries "serverOverloaded"); a code with an HTTP status in it
+  on. By code first; a code with an HTTP status in it
   (a stream that failed, retries that ran out) counts as down on a 503 or 529. Words only where no code came.
 */
 export function codexWhy(e: { codexErrorInfo?: unknown; message?: string }): ErrorWhy | undefined {
@@ -241,7 +281,7 @@ export class CodexServer {
       await this.request("initialize", { clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION }, capabilities: { experimentalApi: true, requestAttestation: false } });
       this.notify("initialized", {});
     })().catch((e) => {
-      // Refused with the process up: the next ask starts again rather than standing on this for good (T3 Code: CodexAdapterV2.ts, a failed open is discarded).
+      // Refused with the process up: the next ask starts again rather than standing on this for good.
       if (this.child === child) this.close();
       throw e;
     });
@@ -333,14 +373,18 @@ export class CodexServerSession implements ProviderSession {
   private changes = new Map<string, string[]>();
   /**
     Codex's running totals at its last report, by thread (a subagent's thread reports its own), to count
-    each step from; none yet in this process (T3 Code: CodexAdapterV2.ts, usageStateForThread).
+    each step from; none yet in this process.
   */
   private counted = new Map<string, { input: number; cached: number; output: number }>();
   /**
-    Turns you stopped: their late turn/completed ends nothing (T3 Code: CodexAdapterV2.ts, activeTurns). The newest 100: one whose
+    Turns you stopped: their late turn/completed ends nothing. The newest 100: one whose
     end never comes isn't kept for the session's life.
   */
   private stale = new Set<string>();
+  /** Turns of this connection Codex has said started (turn/started), the newest 50: one not among them can't be interrupted yet (interrupt). */
+  private begun = new Set<string>();
+  /** Interrupts waiting for their turn to start, by turn. */
+  private queued = new Map<string, () => void>();
   private staleAdd(turnId: string) {
     this.stale.add(turnId);
     if (this.stale.size > 100) this.stale.delete(this.stale.values().next().value!);
@@ -353,12 +397,14 @@ export class CodexServerSession implements ProviderSession {
   private opening: Promise<void> | null = null;
   /** The turn's start is still waiting on Codex: if Codex exits now, that request fails with the same words, which are said once, by the throw. */
   private starting = false;
-  /** While a turn/start is unanswered, the turns that ended: only its answer tells this turn's end from an earlier one's (T3 Code: CodexAdapterV2.test.ts, "rejects a previous run's native turn"). */
+  /** While a turn/start is unanswered, the turns that ended: only its answer tells this turn's end from an earlier one's. */
   private early: Map<string, Json> | null = null;
   /** A /compact is the turn: Codex may run it as a turn of its own, which it says with turn/started. */
   private compacting = false;
   /** A retry's line on the timeline, while Codex retries. */
   private retry: string | null = null;
+  /** The main allowance's windows as Codex last pushed them (account/rateLimits/updated): a usage limit says from them when it reopens. */
+  private windows: LimitWindow[] = [];
   /** Subagents' turns running, by thread (each thread on this connection is this session's: it has its own process). */
   private others = new Map<string, string>();
   /** Commands running, by item, with the process Codex says stops each: none for one that went through a card (see processOf). */
@@ -375,6 +421,15 @@ export class CodexServerSession implements ProviderSession {
   private halted = new Set<string>();
   /** What's waiting to wake the parent, if anything is; a subagent finishing meanwhile joins it. */
   private waking: { pending: boolean; details: string[] } | null = null;
+  /**
+    The message the last turn sent, until Codex records it (a userMessage item) or its turn ends: Codex can answer turn/start
+    before it records the message, so a Stop that comes first can leave it never having it.
+  */
+  private sent: Sent | null = null;
+  /** What you sent that Codex never recorded, put in front of your next message (unsent.ts). */
+  private unsent: string | undefined;
+  /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
+  private checkout: string | null | undefined;
   private o: OpenOptions;
 
   constructor(o: OpenOptions) {
@@ -421,11 +476,15 @@ export class CodexServerSession implements ProviderSession {
     const alone = this.o.sidekick || this.o.scan ? { "agents.enabled": false, "features.multi_agent": false } : {};
     // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting).
     const inside = this.o.scan ? { web_search: "disabled" } : {};
-    const config = Object.keys(mcp).length || this.o.config || this.o.sidekick || this.o.scan ? { ...mcp, ...alone, ...inside, ...this.o.config } : null;
-    const common = { cwd: this.o.cwd, approvalPolicy: p.approval, sandbox: p.sandbox, model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config };
+    // Codex's own goals off: Codex starts a goal's next turn by itself once a turn ends, where no turn of Liner Code's shows it, asks
+    // in it or stops it. Liner Code's /goal runs its own turns. An endpoint's config may still set it.
+    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config };
+    // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
+    // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
+    const common = { cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", sandbox: p.sandbox, model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config };
     let r: Json | null = null;
     if (this.thread) {
-      // Only the thread's settings: its turns are already on the timeline (T3 Code: CodexAdapterV2.ts, resumeThread).
+      // Only the thread's settings: its turns are already on the timeline.
       const threadId = this.thread;
       const resume = () => this.server.request("thread/resume", { threadId, excludeTurns: true, ...common });
       r = await resume().catch((e: Error) => {
@@ -446,14 +505,13 @@ export class CodexServerSession implements ProviderSession {
   /**
     The app server started and its handshake done ahead of your message (warm): `initialize` only. The thread (thread/start or
     thread/resume) waits for the turn, so no message leaves no empty thread in Codex's history. The turn's open() waits on the same
-    start, or begins again if this one failed (CodexServer.ready). As T3 Code does: CodexAdapterV2.ts initializes in openSession
-    and starts the thread in ensureThread.
+    start, or begins again if this one failed (CodexServer.ready).
   */
   async warm() {
     await this.server.ready();
   }
 
-  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = [], said: TurnText = {}) {
     this.sink = sink;
     this.signal = signal;
     this.streamed.clear();
@@ -469,21 +527,32 @@ export class CodexServerSession implements ProviderSession {
       const asked = Boolean(this.thread && this.turnId);
       if (this.thread && this.turnId) {
         this.staleAdd(this.turnId);
-        void this.server.request("turn/interrupt", { threadId: this.thread, turnId: this.turnId }).then(() => end?.(), () => end?.());
+        void this.interrupt(this.thread, this.turnId).then(() => end?.(), () => end?.());
       }
       // Stop reaches everything this turn set going: the subagents' turns and the commands running, its own
-      // and theirs, which turn/interrupt leaves (T3 Code: CodexAdapterV2.ts interrupts the whole lineage and terminates tracked terminals).
+      // and theirs, which turn/interrupt leaves.
       for (const [threadId, turnId] of this.others) void this.server.request("turn/interrupt", { threadId, turnId }).catch(() => {});
       for (const [item, c] of this.running) if (c.turnId === this.turnId || this.others.get(c.threadId) === c.turnId) void this.endCommand(item);
       if (!asked) this.done?.();
     };
     // Stop ends the turn while Codex is still starting or hasn't answered its start, which may never come (as acp.ts does).
     const aborted = new Promise<null>((r) => (signal.aborted ? r(null) : signal.addEventListener("abort", () => r(null), { once: true })));
+    // Your own words, as the runtime says them (not what Liner Code wrote around them, a wake-up's or a /compact): only they
+    // are kept when Codex never got them.
+    const own = said.own !== undefined && said.own.trim() !== "/compact" && text.trim() !== "/compact" ? said.own : undefined;
+    let sent: Sent | null = null;
     try {
+      // The last turn was stopped before it was known whether Codex recorded its message: the end of that turn says, which
+      // may come just after its Stop. One still unknown is taken as got, as a slow start (its MCP servers starting) may yet take it.
+      if (this.sent) await within(this.sent.known, 1500, aborted);
+      if (this.sent) this.settle(this.sent, false);
       // One opening at a time: a turn sent after a Stop mid-open stands on it rather than starting a second thread.
       await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
-      // Stopped while Codex was starting: nothing was asked of it yet.
-      if (signal.aborted) return;
+      // Stopped while Codex was starting: nothing was asked of it yet, so your message goes with the next one.
+      if (signal.aborted) {
+        if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+        return;
+      }
       if (!this.thread) throw new Error("Codex didn't start a thread.");
       sink.session(this.thread);
       // A thread Codex can't resume isn't swapped for a new one in silence: the runtime sends the new one the
@@ -491,6 +560,8 @@ export class CodexServerSession implements ProviderSession {
       if (this.lost) {
         const lost = this.lost;
         this.lost = undefined;
+        // The conversation so far has the message Codex never got, so it isn't carried as well.
+        this.unsent = undefined;
         throw new ResumeFailed(`Codex couldn't resume its thread ${lost}.`);
       }
       const p = POLICY[this.o.access];
@@ -509,13 +580,23 @@ export class CodexServerSession implements ProviderSession {
         } else {
           const model = codexModel(this.o.model);
           this.early = new Map();
+          // A message of yours Codex never got goes in front of this one, and is kept again if this one doesn't reach it either.
+          const carried = own !== undefined ? this.unsent : undefined;
+          if (own !== undefined) {
+            this.unsent = undefined;
+            let know = () => {};
+            const known = new Promise<void>((r) => (know = r));
+            sent = this.sent = { text: moreUnsent(carried, own), turnId: null, known, know };
+          }
           const start = this.server.request("turn/start", {
             threadId: this.thread,
-            input: input(text, files),
-            // The catalog can default summaries to none; ask for them on every turn of a model that reasons (T3 Code: CodexAdapterV2.ts).
-            ...(!model || !reasoning.size || reasoning.has(model) ? { summary: "detailed" } : {}),
+            input: input(withUnsent(carried, text), files),
+            // The catalog can default summaries to none, so a model that reasons is asked for them on every turn; but turn/start
+            // overrides your config, so it's yours or auto: some providers (Amazon Bedrock) refuse detailed.
+            ...(!model || !reasoning.size || reasoning.has(model) ? { summary: String(this.o.config?.model_reasoning_summary ?? codexConfigKey(this.o.env, "model_reasoning_summary") ?? "auto") } : {}),
             cwd: this.o.cwd,
             approvalPolicy: p.approval,
+            approvalsReviewer: "user",
             sandboxPolicy: sandboxPolicy(p.sandbox, this.o.cwd),
             model,
             effort,
@@ -525,14 +606,21 @@ export class CodexServerSession implements ProviderSession {
           if (!r) {
             this.stopping = true;
             const threadId = this.thread;
+            const mine = sent;
             void start.then((x) => {
               const turnId = String((x.turn as Json | undefined)?.id ?? "");
+              // Whether it recorded your message is for that turn's items and end to say (heard).
+              if (mine && this.sent === mine) mine.turnId = turnId;
               this.staleAdd(turnId);
-              return this.server.request("turn/interrupt", { threadId, turnId });
-            }).catch(() => {});
+              return this.interrupt(threadId!, turnId);
+            }, () => void (mine && this.settle(mine, true))).catch(() => {});
             return;
           }
           this.turnId = String((r.turn as Json | undefined)?.id ?? "");
+          // Codex may fold this message into a turn of yours still running, answering with that turn's id: a stopped one's
+          // events are this turn's now, not a stopped turn's to drop.
+          this.stale.delete(this.turnId);
+          if (sent && this.sent === sent) sent.turnId = this.turnId;
           const ended = this.early.get(this.turnId);
           this.early = null;
           if (ended) this.onNotify("turn/completed", ended);
@@ -547,6 +635,8 @@ export class CodexServerSession implements ProviderSession {
       await finished;
     } finally {
       signal.removeEventListener("abort", stop);
+      // A turn that ended without a Stop had your message, or failed where you saw it: only a stopped one is left to its end to say.
+      if (sent && !signal.aborted) this.settle(sent, false);
       // Agents still at work go on past this turn, which didn't wait for them: in the background, on their rows, until they end.
       for (const [kid, a] of this.agents)
         if (a.sink === sink && a.status === "running") {
@@ -571,8 +661,7 @@ export class CodexServerSession implements ProviderSession {
     Codex takes a thread's MCP servers as it starts or resumes. Its config/mcpServer/reload rebuilds
     from config.toml, which Liner Code never writes, and keeps what a thread started with as it was;
     and a thread/resume with new settings is ignored while the thread is loaded. So a thread under
-    way gets new connections by being reopened for its next turn, resuming where it was (T3 Code
-    sends its servers on thread/start and thread/resume the same way: CodexAdapterV2.ts). One not
+    way gets new connections by being reopened for its next turn, resuming where it was. One not
     started yet just takes them; one still opening has already sent the old ones, so it's reopened too.
   */
   async connect(connections: Connection[]) {
@@ -591,7 +680,7 @@ export class CodexServerSession implements ProviderSession {
   }
 
   /**
-    Stops one agent, the rest going on (T3 Code interrupts the whole lineage only on Stop). Codex's
+    Stops one agent, the rest going on (the whole lineage is interrupted only on Stop). Codex's
     wait_agent returns only for an agent that finished or was shut down: an interrupt alone left the
     parent waiting out its timeout (a minute) and never told. Archiving the agent's thread shuts it
     down as close_agent does: the parent's wait returns at once, saying "shutdown", and Codex tells it
@@ -636,8 +725,8 @@ export class CodexServerSession implements ProviderSession {
   /**
     Nothing would end or be lost with its app server now (ProviderSession.settled): no turn under way, opening or offered, no
     command or agent of its or its agents' still running, a thread it resumes, and Codex's own list of what runs in the background
-    (a dev server an earlier turn left) empty for that thread and its agents'. T3 Code asks the same of its tracked commands and
-    agents (CodexAdapterV2.ts, hasPendingBackgroundWork); the list is asked here too, since a command can outlive what was tracked.
+    (a dev server an earlier turn left) empty for that thread and its agents'. The list is asked
+    as well as the tracked commands and agents, since a command can outlive what was tracked.
     A list that doesn't come, or doesn't say, is "can't tell".
   */
   /** How long settled() waits for Codex's list of what runs in the background, here so a test can shorten it. */
@@ -666,6 +755,29 @@ export class CodexServerSession implements ProviderSession {
     return gone;
   }
 
+  /**
+    Interrupts a turn, once Codex has started it. Codex answers turn/start before the turn starts (turn/started), and an
+    interrupt between the two is refused ("no active turn to interrupt") while the turn then runs to its end, and the next
+    message is folded into it (codex-cli 0.172.0, seen with a Stop a few ms after sending). So a refused one is asked again
+    as the turn starts, for up to ten seconds.
+  */
+  private interrupt(threadId: string, turnId: string): Promise<unknown> {
+    const ask = () => this.server.request("turn/interrupt", { threadId, turnId });
+    return ask().catch((e: Error) => {
+      if (!/no active turn/i.test(e.message)) throw e;
+      if (this.begun.has(turnId)) return ask();
+      return new Promise((ok, no) => {
+        const timer = setTimeout(() => (this.queued.delete(turnId), no(e)), 10_000);
+        timer.unref?.();
+        this.queued.set(turnId, () => {
+          clearTimeout(timer);
+          this.queued.delete(turnId);
+          ask().then(ok, no);
+        });
+      });
+    });
+  }
+
   /** Stops a command Codex runs, as turn/interrupt doesn't (an older Codex doesn't know this, and the interrupt is all it gets). */
   private async endCommand(item: string) {
     const c = this.running.get(item);
@@ -677,8 +789,8 @@ export class CodexServerSession implements ProviderSession {
 
   /**
     The process of a command that went through a card: its item/started has none, as it hasn't
-    started, and nothing says it later (T3 Code goes by that id alone: CodexAdapterV2.ts,
-    trackRunningCommandItem). Codex's list of what's running goes by item, so a dev server an
+    started, and nothing says it later, so it goes by that id alone.
+    Codex's list of what's running goes by item, so a dev server an
     earlier turn left running stays. A command approved a moment before Stop can take a moment to
     be on the list.
   */
@@ -712,6 +824,9 @@ export class CodexServerSession implements ProviderSession {
     }
     if (method === "turn/started") {
       const turnId = String((p.turn as Json | undefined)?.id ?? "");
+      this.begun.add(turnId);
+      if (this.begun.size > 50) this.begun.delete(this.begun.values().next().value!);
+      this.queued.get(turnId)?.();
       if (own) {
         // The /compact under way: Stop can reach it now, and its end says it's over.
         if (this.compacting) this.turnId ||= turnId;
@@ -746,8 +861,8 @@ export class CodexServerSession implements ProviderSession {
 
   /**
     Codex tells a running parent what its subagent found by itself, and never wakes one that has
-    finished, so the result would go unread: the parent gets it as a turn of its own (T3 Code:
-    CodexAdapterV2.ts, only direct children wake an idle root turn). Not after Stop.
+    finished, so the result would go unread: the parent gets it as a turn of its own
+    (only direct children wake an idle root turn). Not after Stop.
   */
   private kidEnded(kid: { prompt: string; said: string }, status: string) {
     const offer = this.o.wake;
@@ -769,14 +884,44 @@ export class CodexServerSession implements ProviderSession {
     offer(wake);
   }
 
+  /**
+    Whether Codex recorded the message the last turn sent: its userMessage item says it did, and its turn ending interrupted
+    without one says it never will. Heard before a stopped turn's events are
+    dropped (stale), since a Stop is when it matters.
+  */
+  private heard(method: string, p: Json) {
+    const sent = this.sent;
+    if (!sent || (typeof p.threadId === "string" && this.thread && p.threadId !== this.thread)) return;
+    const item = p.item as Json | undefined;
+    if ((method === "item/started" || method === "item/completed") && item?.type === "userMessage") {
+      const turnId = typeof p.turnId === "string" ? p.turnId : null;
+      // Before Codex said which turn took it, a stopped turn's late item isn't this message's.
+      if (sent.turnId === null ? !turnId || !this.stale.has(turnId) : !turnId || turnId === sent.turnId) this.settle(sent, false);
+    } else if (method === "turn/completed") {
+      const turn = p.turn as { id?: string; status?: string; items?: Json[] } | undefined;
+      const id = turn?.id ?? null;
+      if (sent.turnId === null ? !id || this.stale.has(id) : id !== sent.turnId) return;
+      this.settle(sent, turn?.status === "interrupted" && !(turn.items ?? []).some((i) => i?.type === "userMessage"));
+    }
+  }
+
+  /** It's known whether Codex got a message: one it never got goes in front of your next message. */
+  private settle(sent: Sent, dropped: boolean) {
+    if (this.sent !== sent) return;
+    this.sent = null;
+    if (dropped) this.unsent = moreUnsent(this.unsent, sent.text);
+    sent.know();
+  }
+
   private onNotify(method: string, p: Json) {
+    this.heard(method, p);
     this.track(method, p);
-    // A turn you stopped: its late items and deltas aren't the next turn's, and its end is forgotten even between turns
-    // (T3 Code: CodexAdapterV2.ts, interruptingNativeTurns). Its tokens still count.
+    // A turn you stopped: its late items and deltas aren't the next turn's, and its end is forgotten even between turns.
+    // Its tokens still count.
     if (method === "turn/completed" && this.stale.delete(String((p.turn as Json | undefined)?.id))) return;
     if (typeof p.turnId === "string" && this.stale.has(p.turnId) && method !== "thread/tokenUsage/updated") return;
     // Another thread on this connection (a subagent Codex started) is at work: it counts its tokens,
-    // but its words, steps and turn ends aren't this turn's (T3 Code: CodexAdapterV2.ts keeps them apart by thread).
+    // but its words, steps and turn ends aren't this turn's.
     const other = typeof p.threadId === "string" && Boolean(this.thread) && p.threadId !== this.thread;
     // What an agent does in its own thread goes on its row, whether or not a turn of yours runs.
     if (other) this.agentWork(method, p);
@@ -785,7 +930,7 @@ export class CodexServerSession implements ProviderSession {
     const item = p.item as Json | undefined;
     // Only this turn's agents keep its watchdog quiet: one left from an earlier turn isn't this turn at work.
     if (other && method !== "thread/tokenUsage/updated") return void ((this.agents.get(String(p.threadId))?.sink ?? sink) === sink && sink.heard?.());
-    // Codex is back after retrying: its line stops saying it's trying (T3 Code: CodexAdapterV2.ts resolves the retry on the next activity).
+    // Codex is back after retrying: its line stops saying it's trying, on its next activity.
     if (this.retry && (method === "item/started" || method === "item/agentMessage/delta" || method === "item/reasoning/summaryTextDelta" || method === "item/reasoning/textDelta" || method === "turn/completed")) {
       const failed = method === "turn/completed" && (p.turn as Json | undefined)?.status !== "completed";
       if (!failed) sink.notice("Codex hit a problem and got past it.", this.retry);
@@ -822,14 +967,27 @@ export class CodexServerSession implements ProviderSession {
         sink.plan(steps.map((s): PlanEntry => ({ title: s.step, status: s.status === "completed" ? "completed" : s.status === "inProgress" ? "in_progress" : "pending" })));
         return;
       }
+      case "account/rateLimits/updated": {
+        // The live session's own word on the plan's windows, so none is started after the turn to read them (codex.limits); sparse:
+        // only the main allowance (another model's may come with no name to tell it by), and a window whose span it gives, since
+        // the read labels by span.
+        const sn = (p.rateLimits ?? {}) as CodexLimits;
+        if (sn.limitId && sn.limitId !== "codex") return;
+        const spanned = (w: CodexLimits["primary"]) => (w && typeof w.windowDurationMins === "number" && typeof w.usedPercent === "number" ? w : null);
+        for (const w of codexWindows({ ...sn, primary: spanned(sn.primary), secondary: spanned(sn.secondary) })) {
+          this.windows = [...this.windows.filter((x) => x.label !== w.label), w];
+          sink.window?.(w);
+        }
+        return;
+      }
       case "thread/tokenUsage/updated": {
         const u = p.tokenUsage as { total?: Json; last?: Json; modelContextWindow?: number | null } | undefined;
         const t = (u?.total ?? {}) as { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number };
-        // The last request's whole count is how full the context is (T3 Code reads it the same way).
+        // The last request's whole count is how full the context is.
         const last = (u?.last ?? {}) as { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; totalTokens?: number };
         // The totals are the thread's, from before this process too when it resumed one: a step is what they grew
         // by since the last report. With none to count from yet, or totals that went back, it's the newest
-        // response's own use (as T3 Code counts it).
+        // response's own use.
         const now = { input: t.inputTokens ?? 0, cached: t.cachedInputTokens ?? 0, output: t.outputTokens ?? 0 };
         const key = String(p.threadId ?? this.thread ?? "");
         const base = this.counted.get(key);
@@ -850,7 +1008,7 @@ export class CodexServerSession implements ProviderSession {
           this.retry ??= `retry-${this.turnId ?? ""}`;
           return sink.notice(`${e.message ?? "Codex hit a problem"}; it's trying again.`, this.retry);
         }
-        // turn/completed brings the same error again: it's said there, once (as T3 Code does).
+        // turn/completed brings the same error again: it's said there, once.
         this.failure = e;
         // A /compact with no turn of its own: nothing more will come.
         if (this.compacting && !this.turnId) {
@@ -869,7 +1027,12 @@ export class CodexServerSession implements ProviderSession {
         const failed = turn?.status === "interrupted" ? null : ((turn?.status === "failed" ? turn.error : null) ?? this.failure);
         this.failure = null;
         if (failed) {
-          if (isLimit(failed)) sink.limited(failed.message ?? "Codex hit its usage limit.");
+          if (isLimit(failed)) {
+            // It reopens once every full window has.
+            const full = this.windows.filter((w) => w.usedPercent >= 100);
+            const until = full.length && full.every((w) => w.resetsAt) ? Math.max(...full.map((w) => w.resetsAt!)) : undefined;
+            sink.limited(failed.message ?? "Codex hit its usage limit.", until);
+          }
           else {
             const why = codexWhy(failed);
             sink.error(failed.message ?? "Codex stopped with an error.", why ? { why } : undefined);
@@ -984,7 +1147,7 @@ export class CodexServerSession implements ProviderSession {
         });
         this.agentSays(kid);
         // Its name: Codex 0.167.0 tells only the model that sent it (the spawn's output), and says it of the agent's
-        // thread, its nickname or role, when asked (T3 Code: CodexAdapterV2.ts reads a child's thread the same way).
+        // thread, its nickname or role, when asked.
         if (name === "Subagent")
           void this.server.request("thread/read", { threadId: kid, includeTurns: false }).then(
             (r) => {
@@ -1134,9 +1297,35 @@ export class CodexServerSession implements ProviderSession {
     }
   }
 
-  /** A file change's paths, from the project's folder. */
+  /** A file change's paths, from the project's folder. A moved file's new place is one of them: the move writes there, so the
+   *  project, git's-folder and Auto checks have to see it (PatchChangeKind's move_path). */
   private pathsOf(it: Json) {
-    return ((it.changes as { path: string }[] | undefined) ?? []).map((c) => c.path.replace(`${this.o.cwd}/`, ""));
+    const changes = (it.changes as { path: string; kind?: unknown }[] | undefined) ?? [];
+    return changes.flatMap((c) => [c.path, ...movedTo(c.kind)]).map((x) => x.replace(`${this.o.cwd}/`, ""));
+  }
+
+  /**
+    Whether Auto writes a path by itself as in the project: in a temporary folder (tempPlace), but never in the person's own
+    checkout when this session works in a worktree of it and the checkout lives in one (acp.ts and runtime.ts, scratch).
+  */
+  private scratch(path: string) {
+    if (this.checkout === undefined) this.checkout = checkoutOf(this.o.cwd) ?? null;
+    return tempPlace(path, this.o.cwd, true) && !(this.checkout && inFolder(this.checkout, resolve(this.o.cwd, path))) && !this.holdsProject(path);
+  }
+
+  /**
+    Whether a folder Codex asks to write holds the project, and so git's own folder and Codex's settings there: a grant of the
+    temporary folder the project is in, or of the project itself, writes its hooks as surely as one of .git does (gitInside).
+  */
+  private holdsProject(path: string) {
+    if (this.checkout === undefined) this.checkout = checkoutOf(this.o.cwd) ?? null;
+    const full = resolve(this.o.cwd, path);
+    return inFolder(full, this.o.cwd) || Boolean(this.checkout && inFolder(full, this.checkout));
+  }
+
+  /** Whether a path is in the project's .codex or .agents folder, Codex's own settings and skills there, by where it really is. */
+  private codexOwn(x: string) {
+    return [".codex", ".agents"].some((d) => inFolder(join(this.o.cwd, d), resolve(this.o.cwd, x)));
   }
 
   /** Codex asks: a command, an edit, or a question. Each becomes a card and waits for you. */
@@ -1154,7 +1343,7 @@ export class CodexServerSession implements ProviderSession {
       return method.includes("requestApproval") ? { decision: "decline" } : {};
     }
     if (method === "item/commandExecution/requestApproval" || method === "execCommandApproval") {
-      const command = unwrap(Array.isArray(p.command) ? (p.command as string[]).join(" ") : String(p.command ?? ""));
+      const command = unwrap(Array.isArray(p.command) ? argvLine(p.command) : String(p.command ?? ""));
       // What it asks beyond the command: a host to reach (with no command at all, for a managed network's
       // ask), or more access for this command. Allow grants it, so it's shown, it's yours to read, and no
       // rule or read-only command passes it along.
@@ -1174,12 +1363,19 @@ export class CodexServerSession implements ProviderSession {
       return method === "execCommandApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/fileChange/requestApproval" || method === "applyPatchApproval") {
-      const paths = this.changes.get(String(p.itemId)) ?? Object.keys((p.fileChanges as Json | undefined) ?? {});
+      const paths = this.changes.get(String(p.itemId)) ?? Object.entries((p.fileChanges as Json | undefined) ?? {}).flatMap(([x, c]) => [x, ...movedTo(c)]);
       // An edit outside the project, a folder granted outside it, an edit into git's own folder (or onto a HEAD), or an edit
-      // that names no file is yours each time: high, so Auto and the Reviewer leave it to you, and no rule (as acp.ts does; T3 Code: provider-acp clientPolicy.ts).
-      const stray = [...paths, ...(p.grantRoot ? [String(p.grantRoot)] : [])].find((x) => !inFolder(this.o.cwd, x));
-      const gitDir = paths.find((x) => gitInside(this.o.cwd, x));
+      // that names no file is yours each time: high, so Auto and the Reviewer leave it to you, and no rule (as acp.ts does).
+      // At Auto a temporary folder is as good as the project (acp.ts, tempPlace): its real path, and never git's own folder there.
+      const auto = this.o.access === "auto";
+      const stray = [...paths, ...(p.grantRoot ? [String(p.grantRoot)] : [])].find((x) => !inFolder(this.o.cwd, x) && !(auto && this.scratch(x)));
+      // A grantRoot is write access to all of it for the rest of the session: git's own folder there is as an edit into it.
+      const gitDir = [...paths, ...(p.grantRoot ? [String(p.grantRoot)] : [])].find((x) => gitInside(this.o.cwd, x) || (x === p.grantRoot && this.holdsProject(x)));
       const loose = Boolean(stray || gitDir) || !paths.length;
+      // At Edits and at Reviewer decides an edit of files it names in the project goes ahead, as Claude Code's acceptEdits and the
+      // ACP drivers have it (acp.ts, `free`): Codex's untrusted policy, kept so commands ask, asks about every edit too. More access
+      // (a grantRoot) is still yours, and so is an edit of Codex's own settings in the project, which its sandbox keeps from it.
+      if ((this.o.access === "edits" || this.o.access === "review") && !loose && !p.grantRoot && !paths.some((x) => this.codexOwn(x))) return method === "applyPatchApproval" ? { decision: "approved" } : { decision: "accept" };
       const why = stray ? `${stray} is outside the project.` : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : !paths.length ? "Codex didn't say which files this changes." : undefined;
       const description = [why, p.reason as string | undefined].filter(Boolean).join("\n\n") || undefined;
       const because = stray ? [{ kind: "outside" as const, text: `it changes ${stray}, outside the project` }] : gitDir ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : !paths.length ? [{ kind: "changes" as const, text: "Codex didn't say which files it changes" }] : [];
@@ -1194,9 +1390,9 @@ export class CodexServerSession implements ProviderSession {
       return { answers: Object.fromEntries(qs.map((q) => [q.id, { answers: answers?.[q.question] ? [answers[q.question]] : [] }])) };
     }
     if (method === "item/permissions/requestApproval") {
-      // More access for the rest of the turn: granted as asked, or nothing (T3 Code: CodexAdapterV2.ts, permissionsResponseFromDecision).
+      // More access for the rest of the turn: granted as asked, or nothing.
       const want = (p.permissions ?? {}) as { network?: { enabled?: boolean | null } | null; fileSystem?: { read?: string[] | null; write?: string[] | null; entries?: { access?: string; path?: { path?: string; pattern?: string } }[] | null } | null };
-      // Codex is moving from the read and write lists to `entries`, which also carry globs and special paths (T3 Code: CodexAdapterV2.ts).
+      // Codex is moving from the read and write lists to `entries`, which also carry globs and special paths.
       const named = (e: { path?: { path?: string; pattern?: string } }) => e.path?.path ?? e.path?.pattern ?? JSON.stringify(e.path);
       const entries = want.fileSystem?.entries ?? [];
       // Codex sends a path in both while it moves over: each shows once.
@@ -1208,8 +1404,18 @@ export class CodexServerSession implements ProviderSession {
       // Allow grants what was asked, so nothing asked for goes unseen, even in a shape not known here.
       const fields = listed.length && !odd ? listed : [...listed, { label: "Asked for", value: JSON.stringify(p.permissions ?? {}) }];
       // Writing outside the project is a step out of its sandbox: yours, not the Reviewer's. A glob or a special path can't be told to be inside.
-      const wide = !listed.length || odd || write.some((x) => /[*?{[]/.test(x) || !inFolder(this.o.cwd, x));
-      const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "permissions", title: "Grant Codex more access", description: (p.reason as string | undefined) ?? undefined, risk: wide ? "high" : "medium", fields, why: [{ kind: "outside", text: "it asks for more access than its sandbox gives" }] }, signal);
+      // Git's own folder in the project is too (its hooks and settings run code outside the sandbox), and Codex's own settings there:
+      // Codex's sandbox keeps both read-only on purpose, so writing them is a step out of it, and so is writing a folder that holds them (gitInside, codexOwn, holdsProject).
+      const guarded = (x: string) => gitInside(this.o.cwd, x) || this.codexOwn(x) || this.holdsProject(x);
+      const wide = !listed.length || odd || write.some((x) => /[*?{[]/.test(x) || !inFolder(this.o.cwd, x) || guarded(x));
+      // At Auto, more access that only writes in a temporary folder and reads places that hold no secret is granted without a
+      // card (acp.ts, tempPlace and readableOutside): never the network, a pattern, or a shape not known here.
+      const plain = (x: string) => !/[*?{[]/.test(x);
+      if (this.o.access === "auto" && listed.length && !odd && !want.network?.enabled && write.every((x) => plain(x) && !guarded(x) && (inFolder(this.o.cwd, x) || this.scratch(x))) && read.every((x) => plain(x) && (inFolder(this.o.cwd, x) || tempPlace(x, this.o.cwd, false) || readableOutside(x, this.o.cwd))))
+        return { permissions: p.permissions ?? {}, scope: "turn" };
+      const inGit = write.some((x) => gitInside(this.o.cwd, x));
+      const why = [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }, ...(inGit ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : [])];
+      const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "permissions", title: "Grant Codex more access", description: (p.reason as string | undefined) ?? undefined, risk: wide ? "high" : "medium", fields, why }, signal);
       return a.allow ? { permissions: p.permissions ?? {}, scope: "turn" } : { permissions: {}, scope: "turn" };
     }
     if (method === "mcpServer/elicitation/request") {

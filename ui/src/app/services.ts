@@ -4,7 +4,7 @@
   against the service (its API answers there, asking for a key) when it went in; a service that
   speaks Anthropic's Messages is listed that way, since Claude Code then runs it with every tool
   it has. Models aren't listed: they change too often, and Find its models asks the service.
-  Addresses as Kun's provider catalog (github.com/KunAgent/Kun) and each service's docs give them.
+  Addresses as each service's docs give them.
 */
 import type { EndpointProtocol } from "@contracts";
 import * as os from "./os";

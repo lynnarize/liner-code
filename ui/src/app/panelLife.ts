@@ -1,13 +1,13 @@
 /*
   Which panels stopped running, across the window, and the session each was beside: a frame hears
-  its process end (Addon.tsx) and the Add-ons page shows it, as DeepSeek Harness's Plugins page does:
+  its process end (Addon.tsx) and the Add-ons page shows it:
   a Problem tag, the reason, Retry. It's this window's knowledge, so it's kept here rather than in
   the engine. A panel runs only where it's shown, so nothing here can start one: Retry brings up a
   new frame, in its own tab or by going to where it ran, and only a frame that loads clears this.
 */
 import { useSyncExternalStore } from "react";
 
-/** What a stopped panel says, in DeepSeek Harness's shape: on the Add-ons page beside its Problem tag, and in its own tab. */
+/** What a stopped panel says: on the Add-ons page beside its Problem tag, and in its own tab. */
 export const STOPPED_REASON = "Reason: it stopped running. Anything it was showing is gone.";
 
 let stopped: ReadonlyMap<string, string | undefined> = new Map();

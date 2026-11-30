@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { EngineEvent, Project, ProviderInfo, RpcMethod, RpcParams, RpcResult, Settings } from "../../contracts/src/index.ts";
-import { findingKey, noSeverities, sealable, SEVERITIES, SPECIALIST_MODELS } from "../../contracts/src/index.ts";
+import { CodedError, findingKey, FRAME_CHANGED, noSeverities, sealable, SEVERITIES, SPECIALIST_MODELS } from "../../contracts/src/index.ts";
 import type { DismissReason, SecurityFinding, SecurityFindingAdded, FindingEvent, FindingState, FreeCheckRun, NewFinding, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, Severity, SeverityCounts, SecondLookState, SpecialistSource, ThreatArea, ThreatModel } from "../../contracts/src/index.ts";
 import type { Runtime } from "./runtime.ts";
 import { uid, writeAtomic, type Store } from "./store.ts";
@@ -658,24 +658,32 @@ export class Security {
     this.load(projectId).modelFile = rel === MODEL_FILE ? undefined : rel;
     this.save(projectId);
   }
-  /** Reads the raw SECURITY.md text for inline viewing/editing. */
-  modelText(projectId: string): { file: string; exists: boolean; text: string } {
+  /** Reads the raw SECURITY.md text for inline viewing/editing, with its revision (a hash of the text, "" when there is none). */
+  modelText(projectId: string): { file: string; exists: boolean; text: string; rev: string } {
     const p = this.project(projectId);
     const file = this.modelFile(projectId);
     const abs = join(p.path, file);
     try {
-      if (!insideReal(p.path, abs)) return { file, exists: false, text: "" };
+      if (!insideReal(p.path, abs)) return { file, exists: false, text: "", rev: "" };
       const st = statSync(abs);
-      if (st.isFile() && st.size < 1_000_000) return { file, exists: true, text: readFileSync(abs, "utf8") };
+      if (st.isFile() && st.size < 1_000_000) {
+        const text = readFileSync(abs, "utf8");
+        return { file, exists: true, text, rev: createHash("sha256").update(text).digest("hex").slice(0, 16) };
+      }
     } catch {
       // not written yet
     }
-    return { file, exists: false, text: "" };
+    return { file, exists: false, text: "", rev: "" };
   }
-  /** Writes the project's SECURITY.md safely inside the project folder and returns the updated ThreatModel. */
-  writeModel(projectId: string, text: string): ThreatModel {
+  /**
+    Writes the project's SECURITY.md safely inside the project folder and returns the updated ThreatModel. With `base` (the
+    rev it was read at), refused when the file changed since: a scan's saved answers, a first scan's own model or your edits
+    in another editor are never written over unseen.
+  */
+  writeModel(projectId: string, text: string, base?: string): ThreatModel {
     const p = this.project(projectId);
     const file = this.modelFile(projectId);
+    if (base !== undefined && base !== this.modelText(projectId).rev) throw new CodedError("FRAME_CHANGED", `${FRAME_CHANGED} ${file} changed since it was read, so nothing was written.`);
     const abs = join(p.path, file);
     const rel = relative(p.path, abs);
     if (!rel || outside(rel)) throw new Error("The threat model must live inside the project folder.");
@@ -848,7 +856,7 @@ export function rpc(x: () => Security): SecurityRpc {
     "security.bringin.sarif": (p) => bringSarif(x(), p),
     "security.model.read": ({ projectId }) => x().model(projectId),
     "security.model.text": ({ projectId }) => x().modelText(projectId),
-    "security.model.write": ({ projectId, text }) => x().writeModel(projectId, text),
+    "security.model.write": ({ projectId, text, base }) => x().writeModel(projectId, text, base),
     "security.scan.options": ({ projectId }) => scanOptions(x(), projectId),
     "security.scan.start": (p) => startScan(x(), p),
     "security.scan.stop": ({ id }) => stopScan(x(), id),

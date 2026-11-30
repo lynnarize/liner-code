@@ -152,7 +152,7 @@ test("a step's mark has the dots only while it runs: finished is a tick, waiting
   assert.match(css, /\.lc-mk\[data-s="working"\] > i \{\s*opacity: 0\.22;/, "working's box isn't at rest under its light");
 });
 
-test("What moves while something runs is in colour, as Capy's progress marks are: Working and Checks in a yellow of their own, light and dark, apart from Needs you's amber", () => {
+test("What moves while something runs is in colour: Working and Checks in a yellow of their own, light and dark, apart from Needs you's amber", () => {
   const css = app("app.css");
   const light = /:root \{[\s\S]*?--lc-progress: (oklch\([^)]*\));/.exec(css);
   const dark = /\[data-theme="dark"\] \{[^}]*?--lc-progress: (oklch\([^)]*\));/.exec(css);

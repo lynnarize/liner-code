@@ -1,0 +1,84 @@
+/* The site's dark look (site/src/styles/site.css), at 1920 x 1080. */
+:root {
+  --ground: #0f1115; --ink: #eceef1; --muted: #a2a8b2; --faint: #7b828d; --dim: #3a3f49;
+  --rule: rgba(236, 238, 241, 0.11); --ring: rgba(236, 238, 241, 0.1);
+  --accent: #5b96f7; --accent-fill: #2a6fe8; --stage: #1b2029;
+  --display: "Inter Tight", "Inter", system-ui, sans-serif;
+  --text: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; }
+body { overflow: hidden; }
+#frame { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--text); -webkit-font-smoothing: antialiased; transform-origin: 0 0; }
+.sc, .split { position: absolute; inset: 0; display: none; }
+.mono { font-family: var(--mono); font-weight: 500; font-size: 22px; letter-spacing: 0; color: var(--faint); }
+.mark { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; }
+.mark .ac { stroke: var(--accent); }
+
+/* Rails, rules and the handles where they cross. */
+#rails { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.rail { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule); }
+.rule { position: absolute; left: 96px; right: 96px; height: 1px; background: var(--rule); }
+.hd { position: absolute; width: 9px; height: 9px; background: var(--ground); border: 1.5px solid var(--accent); }
+#top, #foot { position: absolute; left: 96px; right: 96px; height: 84px; display: flex; align-items: center; justify-content: space-between; padding: 0 56px; z-index: 6; }
+#top { top: 0; } #foot { bottom: 0; }
+.brand { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-weight: 600; font-size: 28px; letter-spacing: -0.02em; }
+.brand .mark { width: 30px; height: 30px; }
+.ticks { display: flex; gap: 8px; align-items: center; }
+.ticks i { width: 22px; height: 4px; background: var(--dim); }
+
+/* 1 and 6. Comment lines. */
+.cl { position: absolute; left: 252px; display: flex; align-items: center; gap: 30px; font-family: var(--display); font-weight: 600; font-size: 104px; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
+.cl .mark { width: 104px; height: 104px; flex: none; }
+.cl .caret { display: inline-block; width: 9px; height: 94px; margin-left: 12px; background: var(--accent); vertical-align: -10px; }
+.cl .ok { width: 86px; height: 86px; margin-left: 26px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 2 and 7. The lockup. */
+.lockup { position: absolute; left: 0; right: 0; top: 318px; display: flex; align-items: center; justify-content: center; gap: 34px; }
+.lockup .big { width: 176px; height: 176px; }
+.lockup .name { font-family: var(--display); font-weight: 600; font-size: 176px; letter-spacing: -0.04em; line-height: 1; }
+.lead { position: absolute; left: 0; right: 0; top: 556px; text-align: center; font-size: 42px; color: var(--muted); letter-spacing: -0.01em; }
+.w { display: inline-block; white-space: pre; }
+.toolsay { position: absolute; left: 0; right: 0; top: 736px; text-align: center; color: var(--accent); }
+.tools { position: absolute; left: 0; right: 0; top: 800px; display: flex; justify-content: center; gap: 46px; list-style: none; }
+.tools li { display: flex; align-items: center; gap: 13px; font-family: var(--display); font-weight: 500; font-size: 31px; letter-spacing: -0.01em; }
+.tools svg { width: 38px; height: 38px; }
+#s-end .lockup { top: 300px; }
+#s-end .lead { top: 540px; }
+.url { position: absolute; left: 0; right: 0; top: 664px; display: flex; justify-content: center; }
+.url span { font-size: 40px; color: var(--ink); padding: 18px 40px; border: 1.5px solid var(--accent); }
+.fine { position: absolute; left: 0; right: 0; top: 968px; text-align: center; font-size: 21px; color: var(--faint); }
+
+/* 3. The faces. */
+.faces { position: absolute; left: 0; right: 0; top: 50px; display: flex; justify-content: center; gap: 44px; font-family: var(--display); font-weight: 600; font-size: 104px; letter-spacing: -0.035em; line-height: 1.1; transform-origin: 50% 0; }
+.caps p { position: absolute; left: 0; right: 0; top: 186px; text-align: center; font-size: 32px; color: var(--muted); letter-spacing: -0.005em; }
+.fstage { position: absolute; left: 97px; width: 1726px; top: 268px; height: 812px; overflow: hidden; background: var(--stage); }
+.fstage .rule { left: 0; right: 0; z-index: 2; }
+.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lens { position: absolute; overflow: hidden; border-radius: 14px; background: #0c0d10; box-shadow: 0 0 0 1px var(--ring), 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 12px 28px -12px rgba(0, 0, 0, 0.55); }
+.lens .shot { position: absolute; left: 0; top: 0; width: 100%; height: auto; transform-origin: 0 0; }
+.lens .edge { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; }
+
+/* 4. Split scenes: words on one side, a stage flush to the other rail. */
+.split .panel { position: absolute; top: 85px; height: 910px; width: 1064px; overflow: hidden; background: var(--stage); }
+.split.L .panel { left: 759px; } .split.R .panel { left: 97px; }
+.split .col { position: absolute; top: 85px; height: 910px; width: 572px; }
+.split.L .col { left: 152px; } .split.R .col { left: 1212px; }
+.split .txt { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: none; flex-direction: column; justify-content: center; }
+.split .tag { color: var(--accent); margin-bottom: 30px; font-size: 24px; }
+.split h2 { font-family: var(--display); font-weight: 600; font-size: 74px; letter-spacing: -0.032em; line-height: 1.03; text-wrap: balance; }
+.split p { margin-top: 30px; font-size: 31px; line-height: 1.36; color: var(--muted); letter-spacing: -0.005em; text-wrap: pretty; }
+
+/* 5. Rows. */
+#s-also .tag { position: absolute; left: 152px; top: 150px; color: var(--accent); font-size: 24px; }
+#s-also .rows { position: absolute; left: 97px; right: 97px; top: 226px; }
+#s-also .row { position: relative; height: 170px; display: flex; align-items: center; padding: 0 56px; border-top: 1px solid var(--rule); }
+#s-also .row b { width: 700px; flex: none; font-family: var(--display); font-weight: 600; font-size: 64px; letter-spacing: -0.03em; }
+#s-also .row span { font-size: 31px; color: var(--muted); line-height: 1.3; }
+.lay { position: absolute; inset: 0; overflow: hidden; }
+.cam { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; }
+.cam .shot { position: static; display: block; }
+.ring { position: absolute; border: 2px solid var(--accent); border-radius: 12px; }
+#s-faces .lens { transform-origin: 50% 0; }
+.cam .ring { border-style: solid; border-color: var(--accent); }

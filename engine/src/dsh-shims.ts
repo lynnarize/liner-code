@@ -3,8 +3,7 @@
   in a form that runs on its own, answered by Liner Code inside that program's process: dsh-host.ts
   maps @deepseek-ai/dsh-tools and @deepseek-ai/dsh-settings here. Never loaded by the engine.
 
-  defineTool is DSH's (github.com/deepseek-ai/deepseek-harness, MIT: packages/core/tools/src/
-  schema.ts, json-schema.ts, contracts.ts), written small: the schema DSL a plugin declares its
+  defineTool stands in for DSH's own, written small: the schema DSL a plugin declares its
   parameters in, compiled to the JSON Schema a model sees; arguments checked against it before the
   tool's body runs, a call with bad ones failing in words rather than running; and its output's
   render, which makes what the agent reads. What DSH's registry does around that (policy, approval,
@@ -18,7 +17,7 @@
 export const SHIMMED = ["@deepseek-ai/dsh-tools", "@deepseek-ai/dsh-settings"];
 
 /**
-  DSH's web_search and web_fetch (packages/web/tool-web), which DSH's agent gets over the search and
+  DSH's web_search and web_fetch, which DSH's agent gets over the search and
   fetch providers a plugin registers with ctx.web: a plugin that registers one gives these tools.
 */
 export const WEB_TOOLS = {
@@ -26,7 +25,7 @@ export const WEB_TOOLS = {
   web_fetch: { name: "web_fetch", description: "Fetch the content of a specific HTTP(S) URL and return it decoded to text.", provider: "registerFetchProvider" },
 } as const;
 
-/** DSH's error with a code a caller can route on (packages/llm/llm, HarnessError). */
+/** DSH's error with a code a caller can route on (HarnessError). */
 export class HarnessError extends Error {
   readonly code: string;
   constructor(message: string, code: string, options?: { cause?: unknown }) {

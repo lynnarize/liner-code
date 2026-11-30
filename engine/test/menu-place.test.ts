@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDGE, GAP, panelLeft, panelSide, sideMenuLeft, WHOLE_MIN, placeMenu, TOP_ROW } from "../../ui/src/app/menu-place.ts";
-import { PICKER, PICKER_NARROW, PICKER_WIDE, pickerOut } from "../../ui/src/app/picker.ts";
+import { PICKER, pickerOut } from "../../ui/src/app/picker.ts";
 
 const vw = 1200;
 const vh = 800;
@@ -72,7 +72,7 @@ test("A right-click's menu stays inside the window sideways", () => {
   assert.equal(placeMenu({ at: { x: 2, y: 200 }, w: 240, h: 200, vw, vh }).left, EDGE);
 });
 
-// The model picker's bare Pop under or over the message box's who chip: its cards 476 high.
+// The model picker's bare Pop under or over the message box's who chip: tall panels (476) to test the room rules.
 const roomAt = (chipTop: number, chipBottom: number, vh: number) => ({ below: vh - chipBottom - GAP - EDGE, above: chipTop - GAP - TOP_ROW });
 
 test("The model picker opens below its chip when it all fits there", () => {
@@ -116,25 +116,20 @@ test("The model picker hung below Home's chip stays inside the window sideways, 
   assert.ok(left + 636 <= 1200 - EDGE, "the picker runs past the window's right edge");
 });
 
-test("The model picker's list, not its side card, stands over the chip: the card goes past the chip to the right, and the picker slides left only as far as the window makes it", () => {
+test("The model picker's list, not its rail, stands over the chip, and the card slides left only as far as the window makes it", () => {
   const chip = { left: 1001, right: 1073, width: 72 };
-  const listLeft = (left: number) => left + PICKER.rail + PICKER.gap;
-  // A 1440 window, the message box's chip: the list ends on the chip's right edge, the card stands past it.
-  const out = pickerOut("end", true);
-  const left = panelLeft("end", chip, PICKER_WIDE, EDGE, 1440 - EDGE, out);
-  assert.equal(listLeft(left) + PICKER.list, chip.right, "the list does not end on the chip's right edge");
-  assert.ok(left + PICKER_WIDE <= 1440 - EDGE, "the card runs past the window");
-  // A window with no room for the card past the chip: it slides left by what is missing and no more, so the list stays the nearest part.
-  const tight = panelLeft("end", { left: 831, right: 903, width: 72 }, PICKER_WIDE, EDGE, 1100 - EDGE, out);
-  assert.equal(tight + PICKER_WIDE, 1100 - EDGE);
-  // Without its card (a narrow window) nothing hangs past the chip.
-  assert.equal(pickerOut("end", false), 0);
-  assert.equal(panelLeft("end", chip, PICKER_NARROW, EDGE, 1440 - EDGE, pickerOut("end", false)), chip.right - PICKER_NARROW);
-  // Hung by its left (a field in a dialog): the list starts on the field's left edge, the rail before it.
+  const listLeft = (left: number) => left + PICKER.rail;
+  // Hung by its right (a model's chip): nothing hangs past the chip, the card's right edge on the chip's.
+  assert.equal(pickerOut("end"), 0);
+  assert.equal(panelLeft("end", chip, PICKER.width, EDGE, 1440 - EDGE, pickerOut("end")), chip.right - PICKER.width);
+  // Hung by its left (the message box's who chip, a field in a dialog): the list starts on the chip's left edge, the rail before it.
   const field = { left: 400, right: 640, width: 240 };
-  assert.equal(listLeft(panelLeft("start", field, PICKER_WIDE, EDGE, 1440 - EDGE, pickerOut("start", true))), field.left);
+  assert.equal(listLeft(panelLeft("start", field, PICKER.width, EDGE, 1440 - EDGE, pickerOut("start"))), field.left);
   // A field at the window's left edge keeps the rail inside.
-  assert.equal(panelLeft("start", { left: 20, right: 200, width: 180 }, PICKER_WIDE, EDGE, 1440 - EDGE, pickerOut("start", true)), EDGE);
+  assert.equal(panelLeft("start", { left: 20, right: 200, width: 180 }, PICKER.width, EDGE, 1440 - EDGE, pickerOut("start")), EDGE);
+  // A window with no room past the chip: the card slides left by what is missing and no more.
+  const tight = panelLeft("start", { left: 1000, right: 1072, width: 72 }, PICKER.width, EDGE, 1100 - EDGE, pickerOut("start"));
+  assert.equal(tight + PICKER.width, 1100 - EDGE);
 });
 
 test("A side menu opens to the right of its menu while the window has room there, and to the left only when it has not", () => {

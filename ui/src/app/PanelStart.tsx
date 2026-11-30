@@ -1,5 +1,5 @@
 /*
-  The panel's start page (the owner approved the board "as drawn", 2026-11-27, after Kimi's empty right panel): what the
+  The panel's start page (the owner approved the board "as drawn", 2026-11-27): what the
   right panel shows while it is open with nothing in it, in place of an empty frame or a surface nobody asked for. One
   centred column, at most 388 wide, 64 under the head, in three groups of lean rows: Start here, In this session (only what
   the session has now, else nothing) and Your apps. What each row says and does is surface-row.ts startPage, so it is
@@ -18,7 +18,7 @@ import { SURFACES, surfaceOf } from "./Surfaces";
 import { type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
 import { canPr, hasCanvas, isCanvasItem, moreRows, startPage, type StartRow } from "./surface-row";
-import { keys, runPick, useBooted } from "./Switcher";
+import { runPick, useBooted } from "./Switcher";
 
 /** The icon a Start here or In this session row leads with, by its surface. */
 const ICON: Record<string, (p: { size?: number }) => ReactNode> = { side: I.comment, terminal: I.terminal };
@@ -62,7 +62,6 @@ export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
     thread,
     worked,
     apps: ordered,
-    keyOf: (id) => keys(`surface.${id}`),
   });
   const press = (r: StartRow) => runPick({ thread, dock, onDock, onBelow, onMake }, r.pick);
   return (
@@ -113,13 +112,12 @@ function Lead({ row }: { row: StartRow }) {
   return <Icon size={16} />;
 }
 
-/** The row's grey right end: changed files and lines, a server that listens, the agents at work, the pull request's state, or a key. */
+/** The row's grey right end: changed files and lines, a server that listens, the agents at work, or the pull request's state. */
 function End({ row }: { row: StartRow }) {
   const e = row.end;
   if (!e) return null;
   return (
     <span className="lc-start-k" aria-hidden>
-      {e.kind === "key" && e.keys}
       {e.kind === "changes" && (
         <>
           <span>{e.files === 1 ? "1 file" : `${e.files} files`}</span>

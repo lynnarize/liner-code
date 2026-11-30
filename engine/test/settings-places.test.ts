@@ -33,7 +33,7 @@ test("Every moved name leads to a place that exists, and no place's own id is al
   }
 });
 
-test("The places come in T3 Code's five groups, in order, with Archive and About and updates at the foot.", () => {
+test("The places come in five groups, in order, with Archive and About and updates at the foot.", () => {
   const order = ["", "Agents", "Code", "Connections", "foot"];
   const groups = PLACES.map((p) => order.indexOf(p.group));
   assert.ok(groups.every((g) => g >= 0));

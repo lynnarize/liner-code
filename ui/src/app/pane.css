@@ -119,16 +119,12 @@
 }
 .lc-pane-seg > .lc-pane-tool {
   width: 26px;
-  height: 22px;
+  height: 24px;
   border-radius: 6px;
 }
 .lc-pane-seg > .lc-pane-tool[aria-pressed="true"] {
   background: var(--lc-g4);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
-}
-.lc-pane-seg > .lc-pane-tool > svg {
-  width: 14px;
-  height: 14px;
 }
 /* The head's picker: quiet words and a small chevron, washed as you point or while it is open. */
 .lc-pane-pick {

@@ -1,6 +1,6 @@
 /*
-  How risky a tool call is, for the approval card: high risk approves with a hold instead of a
-  press, and in Full access the guard still asks about anything that can't be undone. Each table
+  How risky a tool call is, for the approval card: high risk is shown whole, offers no "don't ask
+  again" and is never Auto's or the Reviewer's to answer, and in Full access the guard still asks about anything that can't be undone. Each table
   carries why it matched, so what the card says came from the check that decided (approval `why`).
 */
 import { homedir } from "node:os";
@@ -75,8 +75,10 @@ const MEDIUM: [RegExp, ApprovalWhy][] = [
   [/\bcurl\b.*-X\s*(POST|PUT|DELETE|PATCH)/i, { kind: "network", text: "it sends a request that changes something on a server" }],
 ];
 
+/** What's quoted in a word, single quotes then double, each one's text caught: a `\"` in double quotes stays in them, as readsOnly pairs them. */
+export const QUOTES = String.raw`'([^']*)'|"((?:[^"\\]|\\[\s\S])*)"`;
 /** One word as the shell reads it, so a quoted space stays inside it. */
-const WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s"';&|])+`;
+const WORD = String.raw`(?:${QUOTES}|[^\s"';&|])+`;
 /** A command's words as the shell reads them, quotes still on. */
 export const shellWords = (command: string) => command.match(new RegExp(WORD, "g")) ?? [];
 /**
@@ -114,6 +116,13 @@ export function riskOf(command: string): { risk: Risk; why?: ApprovalWhy } {
 }
 
 /**
+  A command an agent sends as argv, as one shell line: each argument that holds a space, a quote or a pattern goes in single
+  quotes, so it stays the one word the agent runs (`Application Support/…/Cookies`), and `['bash', '-lc', 'npm test']` still
+  reads as a login shell's script (unwrapped).
+*/
+export const argvLine = (argv: unknown[]) => argv.map((a) => (/^[\w./:=@%+,-]+$/.test(String(a)) ? String(a) : `'${String(a).replace(/'/g, "'\\''")}'`)).join(" ");
+
+/**
   The script a login shell is handed, the way Codex runs commands. Only when the outer shell hands it
   over as written: one quoted string with no quote of its kind inside it, and in double quotes no
   backslash, $ or backtick it would expand first.
@@ -141,8 +150,11 @@ export function readsOnly(command: string) {
   // A lone & and a new line start another command as surely as ; does.
   return bare.split(/&&|\|\||;|\||&|[\r\n]/).every((part) => {
     // Not a cd into git's own folder: a shell the tool keeps between commands writes the next one's `config` there.
+    // Nor a cd of a flag or `--` alone, which goes home as a bare cd does (bash, zsh and sh), nor `cd -`, back where it was:
+    // the folder it takes the next command to isn't one its words say.
     const cd = /^cd\s+(\S+)$/.exec(part.trim());
-    if (cd && intoGit(cd[1].replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]))) return false;
+    const to = cd?.[1].replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]);
+    if (to !== undefined && (to.startsWith("-") || intoGit(to))) return false;
     const p = part.trim().replace(/^cd\s+\S+$/, "pwd");
     const words = p.split(/\s+/).map((w) => w.replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]));
     // A whole word: tree-sitter, cat-file-writer and the like are programs of their own.
@@ -283,7 +295,8 @@ const GREPS = /(?:^|[\s;&|(`"'])(?:[ef]?grep|rg|ag|ack|findstr|select-string|sls
 function patternNamesSecret(command: string) {
   // Command by command (a quoted separator splits too early, which only ever reads more words as names).
   for (const part of command.split(/[;&|\r\n]/)) {
-    const words = shellWords(part);
+    // A $ in double quotes that stands for itself is no variable (`grep "TODO$"`, a search's end of line).
+    const words = shellWords(part).map((w) => w.replace(/"([^"]*)"/g, (_, inner: string) => `"${literalDollars(inner)}"`));
     // Searches and git match their own arguments against file names (`rg -g '.e*'`, `grep --include`, a pathspec), so in
     // them a quoted pattern counts too. Elsewhere only what the shell fills in: what isn't quoted, and what's in double
     // quotes when a `$` or a backtick is in them; text quoted plainly is dropped, which only lets the rest match more.
@@ -318,6 +331,14 @@ function patternNamesSecret(command: string) {
 }
 
 /**
+  Double-quoted text with each $ that stands for itself taken out: one at the end, or before a space, a |, a ), a /, a ., a
+  backslash or a quote (`"TODO$"`, `"a$\|b$"`, a search's end of line), which the shell leaves as it is. Only those: zsh, a
+  Mac's own shell, fills in `$=name`, `$~name`, `$^name` and `$+name` in double quotes too, so a $ before anything else is
+  kept, for leaves to ask.
+*/
+export const literalDollars = (text: string) => text.replace(/\$(?=$|[\s|)/.\\'"])/g, "");
+
+/**
   Whether a pattern could match a .env name: anything with `.env` at its end or followed by a dot, or `.envrc`. Read as
   one machine over both, the pattern's pieces against the name's, with letters standing for themselves (any case: a
   Mac's disk doesn't tell them apart) and `*`, `?`, a set, a `{…}` or a `$…` for what they can be.
@@ -338,9 +359,12 @@ function globCouldBeEnv(pattern: string) {
       if (close > i) i = close;
       else if (ch === "$") while (/[a-z0-9_]/.test(p[i + 1] ?? "")) i++;
     } else if (ch === "?") pieces.push({ star: false, can: new Set(REPS) });
-    else if (ch === "[" && p.indexOf("]", i + 2) > i) {
-      const end = p.indexOf("]", i + 2);
+    else if (ch === "[" && p.indexOf("]", i + (/[!^]/.test(p[i + 1] ?? "") ? 3 : 2)) > i) {
+      // A ] first in the set, or right after its ! or ^, is in it (`[!]a]`), as the shell reads it.
+      const end = p.indexOf("]", i + (/[!^]/.test(p[i + 1] ?? "") ? 3 : 2));
       let body = p.slice(i + 1, end);
+      // A POSIX class (`[[:alpha:]]`, `[[.x.]]`, `[[=e=]]`) isn't read here, and the shell makes it what it may: any name, then.
+      if (/\[[:.=]/.test(body)) return true;
       const not = /^[!^]/.test(body);
       if (not) body = body.slice(1);
       const has = new Set<string>();
@@ -416,9 +440,10 @@ const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"];
 
 /**
   What Auto's rule needs besides the command: the platform, the home folder, folders a skill grant counts as inside
-  (skillOffer).
+  (skillOffer), and `temp`: at Auto, whether a path from the root is really in a temporary folder (acp.ts, tempPlace, which
+  follows links, as this text can't), where Auto writes and runs as in the project.
 */
-export type JudgeOptions = { platform?: NodeJS.Platform; home?: string; inside?: string[] };
+export type JudgeOptions = { platform?: NodeJS.Platform; home?: string; inside?: string[]; temp?: (path: string) => boolean };
 
 /**
   What Auto runs without asking on a tool with no safety check of its own (OpenCode and the other ACP tools, Antigravity,
@@ -480,6 +505,7 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
     if (SPARE.test(place)) continue;
     // Home is outside unless the project is under it and the path says so in full.
     const written = place.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=$|[\\/])/, home);
+    if (o.temp && paths.isAbsolute(written) && o.temp(written)) continue;
     // `~someone` is another person's home.
     if (/^[~$]/.test(written)) return { ok: false, why: { kind: "outside", text: "it names another person's home folder" }, outside: [place] };
     const full = fold(paths.resolve(written));
@@ -493,7 +519,7 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
   }
   if (!outside.length) {
     // All of the above is the floor. What passes it still runs only when every part of it is one the list knows.
-    const why = unknownWhy(command, { platform, paths, fold, root, script, cwd, home });
+    const why = unknownWhy(command, { platform, paths, fold, root, script, cwd, home, temp: o.temp });
     return why ? { ok: false, why } : { ok: true };
   }
   // Named for what it is: a script an interpreter runs, in its skill's folder when it's one; else the place as written.
@@ -525,7 +551,7 @@ const PRINTS_KEYS: ApprovalWhy = { kind: "level", text: "it prints the shell's v
 const ELSEWHERE: ApprovalWhy = { kind: "outside", text: "it names a place outside the project" };
 
 /** What the allowlist needs from judge: where the folder is, and the skill script you allowed, if any, in full and folded. */
-type Known = { platform: NodeJS.Platform; paths: typeof posix; fold: (p: string) => string; root: string; script?: string; cwd: string; home: string };
+type Known = { platform: NodeJS.Platform; paths: typeof posix; fold: (p: string) => string; root: string; script?: string; cwd: string; home: string; temp?: (path: string) => boolean };
 
 /** Programs that reach the network or another machine, named for why they ask. */
 const NET_PROGRAMS = /^(?:curl|wget|dig|nslookup|host|ping|nc|ncat|netcat|socat|telnet|ftp|sftp|ssh|scp|rsync|gh|hub|glab|aws|gcloud|gsutil|az|kubectl|helm|terraform|pulumi|vercel|netlify|fly|flyctl|heroku|firebase|wrangler|railway|docker|podman|http|https|xh|ngrok|npx|bunx|pnpx|brew|pip|pip3|pipx|uv|poetry|gem|apt|apt-get|port|invoke-webrequest|invoke-restmethod|iwr|irm)$/;
@@ -903,7 +929,8 @@ function unknownWhy(command: string, k: Known): ApprovalWhy | undefined {
     if (t === undefined) return FILLS_IN;
     if (t === "/dev/null") continue;
     // Into the folder only: a path from the root must be in it (the floor let the temporary folders through as places).
-    if (k.paths.isAbsolute(t) && !k.fold(k.paths.resolve(t)).startsWith(k.root + k.paths.sep)) return WRITES_WHY;
+    // Or, at Auto, into a temporary folder, by its real path (JudgeOptions.temp).
+    if (k.paths.isAbsolute(t) && !k.fold(k.paths.resolve(t)).startsWith(k.root + k.paths.sep) && !k.temp?.(t)) return WRITES_WHY;
     if (r.op === ">" && gitPlace(t)) return GIT_FOLDER;
   }
   for (const x of p.list) {
@@ -927,7 +954,7 @@ function simpleWhy(words: string[], k: Known): ApprovalWhy | undefined {
   if (!READERS.test(first.toLowerCase()) && k.platform !== "win32") {
     for (const w of args) {
       const m = /^(?:-[A-Za-z]+|[^=]*=)?(\/.*)$/.exec(w);
-      if (m && m[1] !== "/dev/null" && !k.fold(k.paths.resolve(m[1])).startsWith(k.root + k.paths.sep) && k.fold(k.paths.resolve(m[1])) !== k.root) return ELSEWHERE;
+      if (m && m[1] !== "/dev/null" && !k.fold(k.paths.resolve(m[1])).startsWith(k.root + k.paths.sep) && k.fold(k.paths.resolve(m[1])) !== k.root && !k.temp?.(m[1])) return ELSEWHERE;
     }
   }
   // Nor, unless it only reads, git's own folder or a HEAD of a repository of its own: as a word, a flag's value or glued to
@@ -1049,7 +1076,7 @@ export function hazardOf(command: string, cwd: string, platform: NodeJS.Platform
     if (name === "cd") {
       const [to] = words;
       if (words.length !== 1 || to === undefined || to.startsWith("-") || away(to)) return ELSEWHERE;
-      if (intoGit(to)) return GIT_FOLDER;
+      if (to.startsWith("-") || intoGit(to)) return GIT_FOLDER;
       continue;
     }
     // sed writes with -i, or a script's w.
@@ -1374,8 +1401,7 @@ function plainFetch(program: "curl" | "wget", words: string[], bound: Set<string
   a `$( )` too) with its words, quotes kept, a substitution as \u0001, and what it starts with (keywords, variables set)
   taken off. Flags say what else was there. None when the text can't be read for sure: an unclosed quote, a backslash,
   a backtick, `$'…'`, a subshell, braces, a heredoc or a process substitution, a comment, `case` or `function`.
-  T3 Code hands this to OpenCode, whose bash tool parses each command with tree-sitter and asks for each part on its own
-  (packages/opencode/src/tool/bash.ts); this is the small part of that the grants need, refusing what it doesn't know.
+  This is the small part of a shell parser the grants need, refusing what it doesn't know.
 */
 /** `fed`: what a pipe hands it is its input (it follows a `|`). */
 type Simple = { words: string[]; raw: string[]; nested: boolean; fed: boolean };

@@ -5,3 +5,15 @@
 // The pages a face draws itself: its Home and a session. Every other page (Add-ons, Usage, the Wall, an app) is reached
 // from Liner Code's sidebar, so a change of face leaves it: the paper would otherwise keep it under another face's sidebar.
 export const keptOnFaceChange = (kind: string) => kind === "home" || kind === "session";
+
+/*
+  The sessions the paper draws, so a notification for one of them can wait: a face keeps a Code session as its view while it
+  draws its own (Liner Security its scan or none, Liner Design its tab's session or Design Home), so a Code session counts as
+  on screen only in Code, either side of Open beside.
+*/
+export function shownSessions(face: string, view: { kind: string; id?: string }, o: { besideId?: string; designThreadId?: string; secThreadId?: string }): string[] {
+  // Under Security and Design only Home and a session are the face's own pages (App.tsx); any other page shows no session.
+  const own = view.kind === "home" || view.kind === "session";
+  const ids = face === "security" && own ? [o.secThreadId] : face === "design" && own ? [o.designThreadId] : view.kind === "session" ? [view.id, o.besideId] : [];
+  return ids.filter((x): x is string => Boolean(x));
+}

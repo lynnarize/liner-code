@@ -5,21 +5,20 @@
   command will do, the command a row a step, why it came to you and where it runs; then Not this,
   and Run it with an arrow for the ways to say yes for longer. Typing into the empty box, or Not
   this, turns it into sending it back with your words. What can't be undone is shown whole, in a
-  red ring, and only a hold runs it.
+  red ring, and a plain press runs it, with no way to say yes for longer.
 
   Session.tsx makes the dock (useDockAsk) and hands it both to the tray's head (AskDock) and to the
   composer, which keeps the keys: Enter answers only as askKey (ask-text.ts) says. Add-on cards,
   questions, plans and the PR card's test run stay where they were.
 */
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MutableRefObject, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
 import { PR_TEST_TOOL, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { HoldToConfirm } from "@liner/components/hold-to-confirm/hold-to-confirm";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
 import { accessOf, agentOf, plural } from "./model";
-import { BackRow, Kbd, MenuFoot, Pop, Row, Sep } from "./ui";
-import { askKey, bitsOf, rowsOf } from "./ask-text";
+import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
+import { askKey, bitsOf, keyPressTooSoon, rowsOf } from "./ask-text";
 import * as os from "./os";
 
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -298,8 +297,8 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
   if (rules) return <Rules threadId={dock.threadId} onBack={() => setRules(false)} />;
   return (
     <>
-      <Row title={`${yes} once`} end={<Kbd>↵</Kbd>} onPick={() => pick()} />
-      {(it.grants ?? []).map((g, i) => {
+      <Row title={`${yes} once`} onPick={() => pick()} />
+      {(it.grants ?? []).map((g) => {
         const w = grantWords(g);
         return (
           <Row
@@ -322,7 +321,6 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
             }
             // What the grant covers is read before it is given, so it stays under the row.
             keepNote
-            end={i === 0 ? <Kbd>{os.mod}↵</Kbd> : undefined}
             onPick={() => pick(g.kind)}
           />
         );
@@ -372,6 +370,12 @@ export function AskDock({ dock }: { dock: DockAsk }) {
   // no reason given it says none rather than guess one.
   const why = high ? (it.why?.find((w) => w.kind === "undo") ?? it.why?.[0]) : it.why?.find((w) => w.kind !== "undo");
   const headline = headlineOf(it);
+  // An answer's own button, with the keyboard on it as the next ask swaps in under it: a key pressed as this ask came was
+  // meant for the one before it (ask-text.ts keyPressTooSoon), and a held key, which clicks on every repeat, answers once.
+  const press = (go: () => void) => ({
+    onKeyDown: (e: KeyEvent<HTMLButtonElement>) => void (e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()),
+    onClick: (e: MouseEvent<HTMLButtonElement>) => void (!keyPressTooSoon(e.detail, Date.now(), dock.shownAt) && go()),
+  });
   const one = !high && it.grants?.length === 1 ? it.grants[0] : undefined;
   // Board Light: the amber mark and the question on the head line, one grey line of who asks under it, the command in a
   // block. With no words of its own, who asks is the head line.
@@ -443,7 +447,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
       {mode === "back" ? (
         <div className="lc-dask-acts">
           <button type="button" className="lc-dask-run l-focus" data-solo onClick={dock.sendBack}>
-            Send it back <kbd>↵</kbd>
+            Send it back
           </button>
           <button type="button" className="lc-dask-ghost l-focus" onClick={() => dock.setMode("choose")}>
             Back
@@ -454,28 +458,30 @@ export function AskDock({ dock }: { dock: DockAsk }) {
       ) : (
         <div className="lc-dask-acts">
           {high ? (
-            <HoldToConfirm className="lc-dask-hold" duration={900} resetAfter={null} hintLabel="Keep holding" doneLabel={shell ? "Running it" : "Allowed"} onConfirm={() => dock.run()}>
-              {shell ? "Hold to run" : /push/i.test(it.title) ? "Hold to push" : "Hold to allow"}
-            </HoldToConfirm>
+            // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
+            // "Can't be undone" line say what it is, and it offers no "don't ask again".
+            <button type="button" className="lc-dask-run l-focus" data-solo {...press(() => dock.run())}>
+              {shell ? "Run it" : /push/i.test(it.title) ? "Push" : "Allow"}
+            </button>
           ) : (
             <>
               <span className="lc-dask-split">
-                <button type="button" className="lc-dask-run l-focus" onClick={() => dock.run()}>
-                  {yes} <kbd>↵</kbd>
+                <button type="button" className="lc-dask-run l-focus" {...press(() => dock.run())}>
+                  {yes}
                 </button>
                 <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-dask-arrow" trigger={<I.chevU size={12} />}>
                   {(close) => <Ways dock={dock} yes={yes} close={close} />}
                 </Pop>
               </span>
               {one && (
-                <button type="button" className="lc-dask-also l-focus" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} onClick={() => dock.run(one.kind)}>
-                  <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span> <kbd>{os.mod}↵</kbd>
+                <button type="button" className="lc-dask-also l-focus" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(() => dock.run(one.kind))}>
+                  <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span>
                 </button>
               )}
             </>
           )}
           <button type="button" className="lc-dask-ghost l-focus" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
-            Not this <kbd>esc</kbd>
+            Not this
           </button>
           <span className="lc-grow" />
           {say}

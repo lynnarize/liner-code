@@ -279,7 +279,7 @@ test("antigravity: an ask for one of Liner Code's tools through call_mcp_tool go
     "the title without the wrapper's name": { kind: "execute", title: "MCP Tool design_files", rawInput: { ServerName: "liner", ToolName: "design_files", Arguments: {} } },
   };
   for (const [what, call] of Object.entries(realLookalikes)) assert.equal((await agyAsk(call)).card, true, what);
-  // The marker Antigravity's ACP server puts on an MCP call (T3 Code, runtimeModel.ts): server and tool in its input.
+  // The marker Antigravity's ACP server puts on an MCP call: server and tool in its input.
   assert.deepEqual(await agyAsk({ kind: "other", title: "Running design_files", _meta: { is_mcp_tool_call: true }, rawInput: { server: "liner", tool: "design_files" } }), { card: false, picked: "yes" });
   assert.equal((await agyAsk({ kind: "other", title: "Running design_files", _meta: { is_mcp_tool_call: true }, rawInput: { server: "xliner", tool: "design_files" } })).card, true);
 });
@@ -363,7 +363,7 @@ test("antigravity: found or not, the gate applied, and its sign-in and models fr
   // Each its own file: what a file's --version said is kept by the file (checkGate).
   const old = await antigravity.detect(envOf(fakeAgy(), { FAKE_VERSION: "1.4.9" }));
   assert.equal(old.available, false);
-  assert.match(old.detail!, /needs 1\.5\.0 or later/);
+  assert.match(old.detail!, /needs 1\.5\.1 or later/);
   const editor = await antigravity.detect(envOf(fakeAgy(), { FAKE_VERSION: `1.11.2\\n${"0123456789".repeat(4)}\\narm64` }));
   assert.equal(editor.available, false, "an old agy alias of the editor's");
   assert.match(editor.detail!, /editor's launcher/);
@@ -499,7 +499,7 @@ test("antigravity: Google's models, a built-in with tools of its own, told Liner
   assert.match(toolsNote(linerName("cursor"), "cursor"), /- design_show shows a screen/);
 });
 
-// ---- Round 4: what the independent run on the real agy found, and what T3 Code showed.
+// ---- Round 4: what the independent run on the real agy found.
 
 /** Until the fake has been sent a prompt: the session is up, its turn under way. */
 test("antigravity: Stop pressed before the prompt went (agy still starting, or the look before it) sends no prompt at all", async () => {
@@ -770,7 +770,7 @@ test("antigravity: resume before load where agy offers it; a loaded session's hi
   }
 });
 
-test("antigravity: a refusal stop is its quota, not a refusal; Liner Code doesn't offer to write files for it; a model the account can't use is said in T3 Code's words", async () => {
+test("antigravity: a refusal stop is its quota, not a refusal; Liner Code doesn't offer to write files for it; a model the account can't use is said plainly, with what to do", async () => {
   const fake = fakeAgy();
   const s = antigravity.open(opts(envOf(fake, { FAKE_STOP: "refusal", FAKE_BADMODEL: "gemini-9" }), { model: "gemini-9" }));
   const r = recorder();

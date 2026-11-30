@@ -6,13 +6,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { APP_BUNDLE_ID, APP_BUNDLE_NAME, newerVersion } from "../../contracts/src/index.ts";
-
-/** The Team ID in `codesign -dv --verbose=2`'s words, or nothing for an ad-hoc or unsigned bundle. */
-export function teamIn(out: string) {
-  const id = /^TeamIdentifier=(.+)$/m.exec(out)?.[1]?.trim();
-  return id && id !== "not set" ? id : undefined;
-}
+import { APP_BUNDLE_ID, APP_BUNDLE_NAME, newerVersion, teamIn } from "../../contracts/src/index.ts";
 
 const teamOf = (app: string) => teamIn(spawnSync("codesign", ["-dv", "--verbose=2", app], { encoding: "utf8", timeout: 60_000 }).stderr ?? "");
 

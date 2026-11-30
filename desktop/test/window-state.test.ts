@@ -2,16 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterCrash, closeOf, engineStatusDue, hideEvery, senderOf, type Hideable } from "../src/window-state.ts";
-
-test("the menu-bar item reads the engine itself only once no window's page is alive, never over a quiet page", () => {
-  // A window open (or hidden by the close button on a Mac) whose page has said nothing for a minute: its last word stands.
-  assert.equal(engineStatusDue([{ destroyed: false }]), false);
-  assert.equal(engineStatusDue([{ destroyed: true }, { destroyed: false }]), false);
-  // Every window gone: no page is there to say, so the engine is read.
-  assert.equal(engineStatusDue([{ destroyed: true }]), true);
-  assert.equal(engineStatusDue([]), true);
-});
+import { afterCrash, closeOf, hideEvery, senderOf, type Hideable } from "../src/window-state.ts";
 
 test("a page that keeps going is loaded again three times a minute, then asked about once, not once a crash", () => {
   let gone: number[] = [];

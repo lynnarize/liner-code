@@ -1,0 +1,7 @@
+// node look.mjs <out.jpg> [js to run with (p, W, rpc)]   a look at the build, for setting takes up
+import { open, close, W, face } from './rec.mjs';
+import { rpc } from './rpc.mjs';
+const p = await open(1200, 663, { 'liner-code:sea-hello': '1', 'liner.design-chat': process.env.CHAT ?? 'min' });
+if (process.argv[3]) await new Function('p', 'W', 'rpc', 'face', `return (async () => { ${process.argv[3]} })()`)(p, W, rpc, face).catch((e) => console.log('ERR', e.message.slice(0, 400)));
+await p.screenshot({ path: process.argv[2], type: 'jpeg', quality: 80 });
+await close();

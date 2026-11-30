@@ -1,13 +1,13 @@
 /*
   The Pull requests and Issues pages without a page (ui/src/app/worklists-logic.ts): what the search field's filters
-  keep, the groups each page shows and their order, a pull request's checks said short, a session's pull request said on
-  its sidebar row, the briefs a session starts with, the page head's count and the message box's usage ring.
+  keep, the groups each page shows and their order, a pull request's checks said short, the briefs a session starts
+  with, the page head's count and the message box's usage ring.
   Run with `node --test engine/test/worklists-pages.test.ts`.
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { IssueItem, PrItem, Thread, ToolLimits } from "../../contracts/src/index.ts";
-import { age, appAskWords, canCheckIssue, checksSaid, headShaOf, issueProject, prStart, groupIssues, groupPrs, headCount, issueBrief, issueMatches, labelColor, parseSearch, prBrief, prLine, prMatches, ringOf, spanWord, splitPath, waitsOnYourReview } from "../../ui/src/app/worklists-logic.ts";
+import type { IssueItem, PrItem, ToolLimits } from "../../contracts/src/index.ts";
+import { age, appAskWords, canCheckIssue, checksSaid, headShaOf, issueProject, prStart, groupIssues, groupPrs, headCount, issueBrief, issueMatches, labelColor, parseSearch, prBrief, prMatches, ringOf, spanWord, splitPath, waitsOnYourReview } from "../../ui/src/app/worklists-logic.ts";
 
 const pr = (o: Partial<PrItem>): PrItem => ({ projectId: "fs", project: "foreshore", host: "github", number: 1, title: "A change", url: "https://github.com/o/r/pull/1", state: "open", author: "devon", mine: false, reviewRequested: false, branch: "liner/a", base: "main", additions: 1, deletions: 0, files: 1, labels: [], updatedAt: 0, ...o });
 const issue = (o: Partial<IssueItem>): IssueItem => ({ projectId: "fs", project: "foreshore", tracker: "github", key: "#1", number: 1, title: "Something is wrong", url: "https://github.com/o/r/issues/1", state: "open", author: "kai", assignedToMe: false, labels: [], comments: 0, updatedAt: 0, ...o });
@@ -72,16 +72,6 @@ test("The amber dot shows only for an open pull request someone else asked you t
   assert.equal(waitsOnYourReview([pr({ reviewRequested: true, mine: true })]), false);
   assert.equal(waitsOnYourReview([pr({ reviewRequested: true, state: "merged" })]), false);
   assert.equal(waitsOnYourReview([]), false);
-});
-
-test("A session's pull request is said on its row by number and how it stands", () => {
-  const p = (state: string, checks?: NonNullable<Thread["pr"]>["checks"]) => ({ number: 129, url: "", state, checks }) as NonNullable<Thread["pr"]>;
-  assert.equal(prLine(p("OPEN", { state: "passed" } as never)).text, "#129 is ready to merge");
-  assert.equal(prLine(p("OPEN")).text, "#129 waits for review");
-  assert.deepEqual(prLine(p("OPEN", { state: "failed", failed: 1 } as never)), { text: "#129: 1 check failed", tone: "danger", num: "bad" });
-  assert.equal(prLine(p("OPEN", { state: "running" } as never)).text, "#129's checks are running");
-  assert.equal(prLine(p("MERGED")).text, "#129 is merged");
-  assert.equal(prLine(p("closed")).text, "#129 was closed");
 });
 
 test("A session started from a pull request or an issue is told which, where it is, and to reference it", () => {

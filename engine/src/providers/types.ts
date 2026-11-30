@@ -10,7 +10,7 @@ import type { Connection } from "../addons.ts";
 
 /**
   What a tool wrote to stderr, fit for the timeline, which is shown and saved: home folders become ~,
-  and keys, tokens and sign-in links come out (T3 Code: provider-acp stderr.ts). A value `env` holds
+  and keys, tokens and sign-in links come out. A value `env` holds
   under a secret's name goes too, whatever it looks like.
 */
 export function scrub(text: string, env: NodeJS.ProcessEnv = process.env) {
@@ -120,7 +120,7 @@ export type TurnSink = {
 
 /**
   A turn the tool started by itself, with no message from you: work it left running in the
-  background finished, and it answers about it (T3 Code: ClaudeAdapterV2.ts, its wake turns).
+  background finished, and it answers about it.
   The runtime runs it as a turn of its own on the timeline.
 */
 export type WakeTurn = {
@@ -209,6 +209,14 @@ export type OpenOptions = {
   hermesCounted?: { input: number; output: number; reads: number };
   /** Saves updated Hermes cumulative session counters on the thread record. */
   onHermesCounted?: (c: { input: number; output: number; reads: number }) => void;
+  /** The session's context as the tool says it with no turn open (an ACP agent's usage_update after its prompt answered): the thread's meter only, no turn's state. */
+  onUsage?: (u: Pick<Usage, "contextTokens" | "contextWindow">) => void;
+};
+
+/** What the runtime says of a turn's text beyond the text itself (ProviderSession.turn). */
+export type TurnText = {
+  /** The person's own words in it, when it sends a message of theirs: only these are kept when a Stop leaves the tool without them (unsent.ts). */
+  own?: string;
 };
 
 /** One live connection to an agent for one thread. Turns run one at a time. */
@@ -217,7 +225,7 @@ export interface ProviderSession {
     Runs one turn; resolves when the agent stops. `files` are your attachments, saved on disk and
     named in the text: images and PDFs also go to the model as they are where the tool takes them.
   */
-  turn(text: string, sink: TurnSink, signal: AbortSignal, files?: string[]): Promise<void>;
+  turn(text: string, sink: TurnSink, signal: AbortSignal, files?: string[], said?: TurnText): Promise<void>;
   /** A message for the running turn, read at the agent's next step. False (or a promise of it) if it couldn't take it. */
   steer?(text: string, files?: string[]): boolean | Promise<boolean>;
   /**
@@ -256,12 +264,12 @@ export interface ProviderSession {
     Whether closing it now, between turns, would end nothing of its own and lose nothing: no turn of it under way, nothing it
     started still running that would die with its process (a command or an agent in the background, a schedule, a wake), and a
     conversation of its own it resumes where it was. Asked by the runtime before it closes a session that sat idle (Runtime,
-    idleCheck), as T3 Code asks its adapters (orchestration-v2/ProviderSessionManager.ts, hasPendingBackgroundWork). Unset, or
+    idleCheck). Unset, or
     false where it can't tell: never closed for idleness.
   */
   settled?(): boolean | Promise<boolean>;
-  /** Whether this session handles `/compact` natively rather than treating it as a plain chat message. */
-  canCompact?(): boolean;
+  /** Whether this session handles `/compact` natively rather than treating it as a plain chat message; a promise where it must ask its tool first (acp.ts). */
+  canCompact?(signal?: AbortSignal): boolean | Promise<boolean>;
   /** Ends the tool's process and what it started, whatever is in flight; a promise where ending all of it takes a moment (acp.ts). */
   close(): void | Promise<void>;
 }
@@ -271,6 +279,8 @@ export interface Provider {
   detect(env: NodeJS.ProcessEnv): Promise<ProviderInfo>;
   /** The tool's slash commands and skills in this folder. */
   commands?(env: NodeJS.ProcessEnv, cwd: string): Promise<{ commands: CommandInfo[]; skills: SkillInfo[] }>;
+  /** Why the tool's own Auto is off in this folder (Claude Code's settings turning auto mode off), for the permission picker; undefined when nothing says so. */
+  autoOff?(env: NodeJS.ProcessEnv, cwd: string): Promise<string | undefined>;
   /** The signed-in plan's usage windows, when the tool can say. `readGoKey`: the person agreed to Liner Code reading the tool's saved OpenCode Go key (Settings.readGoKey). */
   limits?(env: NodeJS.ProcessEnv, scratch: string, o?: { readGoKey?: boolean }): Promise<Omit<ToolLimits, "provider" | "label" | "at"> | null>;
   /** Asks the tool which models it runs, in a scratch folder. Slower than detect; the engine caches it. `signal`: give up, and end what was started for it. */
@@ -292,6 +302,6 @@ export interface Provider {
 /**
   How long a tool is told to wait on one call to Liner Code's tools, in seconds: a card waits for you, and a sidekick's
   brief runs up to 10 minutes. Left to themselves Codex gives up after 5 minutes, OpenCode after one, and a low
-  MCP_TOOL_TIMEOUT of yours would cut Claude Code short (T3 Code: CodexAdapterV2.ts sets tool_timeout_sec on its own server too).
+  MCP_TOOL_TIMEOUT of yours would cut Claude Code short.
 */
 export const LINER_WAIT_SEC = 1800;

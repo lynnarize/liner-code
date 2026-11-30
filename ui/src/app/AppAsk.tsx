@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import type { McpAsk, McpLevel, McpSignIn } from "@contracts";
 import { MCP_KIND_NAMES, MCP_LEVEL_NAMES, mcpTrustWords } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { onStream, rpc, useEngine } from "./engine";
+import { rpc } from "./engine";
+import { useMcpCards } from "./mcp-cards";
 import { ModelMark } from "./icons";
 import { ago, markOf } from "./model";
 import { NamedSwitch } from "./ui";
@@ -20,20 +21,6 @@ import "./app-ask.css";
 const GAP = 16;
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const when = (at: number) => (Date.now() - at < 60_000 ? "now" : ago(at));
-
-/** The cards waiting, from the engine: read as the window opens or reconnects, then kept by its "mcp" events. */
-function useCards() {
-  const [cards, setCards] = useState<{ asks: McpAsk[]; signIns: McpSignIn[] }>({ asks: [], signIns: [] });
-  const connected = useEngine((x) => x.connected);
-  useEffect(() => {
-    if (!connected) return;
-    let live = true;
-    void rpc("mcp.cards", {}).then((c) => live && setCards(c)).catch(() => {});
-    const off = onStream((e) => void (e.type === "mcp" && setCards({ asks: e.asks, signIns: e.signIns })));
-    return () => ((live = false), off());
-  }, [connected]);
-  return cards;
-}
 
 type Place = { bottom: number; right: number; width?: number };
 /**
@@ -60,7 +47,7 @@ function usePlace(any: boolean) {
 }
 
 export function AppAsk() {
-  const { asks, signIns } = useCards();
+  const { asks, signIns } = useMcpCards();
   const any = asks.length + signIns.length > 0;
   const at = usePlace(any);
   if (!any) return null;

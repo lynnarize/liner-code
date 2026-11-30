@@ -4,16 +4,17 @@
   - .lc-ht, the halftone: laid behind the head of a card that is alive or chosen (the plan in work, the model you
     picked, an ask, a pull request, a session card on Home). Put it as the first child of a positioned card; it fills
     the card, takes its corners and lets the pointer through. From the left by default; .lc-ht-corner from the top
-    right corner along a quarter circle, .lc-ht-down from the top, .lc-ht-left from the right. .lc-ht-soft and
+    right corner along a quarter circle. .lc-ht-soft and
     .lc-ht-faint make it quieter, .lc-ht-big puts it on a 6px grid. Its colour is the action colour (Liner red) unless
-    one of .lc-ht-blue, -ok, -prog, -warn, -bad or -ink says the card's state, or --lc-ht-c is set.
+    one of .lc-ht-blue, -ok, -prog, -warn or -bad says the card's state, or --lc-ht-c is set.
   - .lc-ht-fill: the same, solid where it starts and then dots, as the fill of a track.
   - .lc-dotbar: a measured bar as rows of dots (the session details card's Context, a file's share): one colour, or a row
     of coloured spans, runs under the grid and the grid lets it through. 12px high by default.
   - .lc-dither: the fill of a track that ends at a knob (the Effort track): solid action colour, with light round dots
     that come in one cell at a time (an ordered 4×4 pattern on a 3px grid) until they are a checkerboard just before the
-    knob, and a fill that runs on round the knob as a half circle. Give it eight empty <i> children and its width up to
-    the knob's far side; the dots stop 12px before its end (the knob's centre).
+    knob, and a fill that runs on round the knob as a half circle. Give it eight empty <i> children; it is as wide as its
+    track and is moved, never resized, so the knob sits at its right end, and its dots are bands of fixed widths ending
+    12px before that end (the knob's centre), which travel with it and are never cut again while it moves.
   No blur, and nothing here moves.
 */
 
@@ -45,12 +46,6 @@
   background: radial-gradient(circle, var(--lc-ht-c) calc(var(--lc-ht-s) * 0.41), transparent calc(var(--lc-ht-s) * 0.49)) 0 0 / var(--lc-ht-s) var(--lc-ht-s);
   -webkit-mask-image: linear-gradient(var(--lc-ht-d), #000 0, transparent 38%);
   mask-image: linear-gradient(var(--lc-ht-d), #000 0, transparent 38%);
-}
-.lc-ht-down {
-  --lc-ht-d: to bottom;
-}
-.lc-ht-left {
-  --lc-ht-d: to left;
 }
 /* From a corner: the halftone thins along a quarter circle, so it never ends on a straight edge. */
 .lc-ht-corner {
@@ -89,9 +84,6 @@
 .lc-ht-bad {
   --lc-ht-c: var(--l-danger);
 }
-.lc-ht-ink {
-  --lc-ht-c: var(--l-ink-2);
-}
 /* Solid where it starts, then dots: the fill of a track. */
 .lc-ht.lc-ht-fill {
   background:
@@ -127,7 +119,7 @@
 .lc-dither {
   --lc-dither-ink: var(--lc-act-ink);
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
   display: block;
   overflow: hidden;
   border-radius: 999px;
@@ -138,52 +130,44 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
   right: 12px;
   background-size: 12px 12px;
 }
-/* The eight cells of the 4×4 ordered pattern on one grid from the fill's start, each one let in a little nearer the knob
-   than the one before (cut, not moved, so the cells never fall off the grid). Each comes in a set distance before the knob's
-   centre (this layer's right end), 156 down to 24px as board Menus spaces them, whatever the fill's length, so a long fill
-   (Max) thins over the same few cells as a short one instead of stretching into wide bands; and the cut is rounded down to
-   the 12px tile, so no cell is ever cut in half into a hard seam. The plain line before each is for an engine without round(). */
+/*
+  The eight cells of the 4×4 ordered pattern, each a band of its own fixed width ending at the knob's centre (this layer's
+  right end), 156 down to 24px as board Menus spaces them, so each cell comes in a set distance before the knob whatever
+  the level: sparse at the left, a checkerboard at the knob. The widths are whole 12px tiles, so the bands share one grid
+  from the knob and no cell is cut in half into a hard seam; what runs past the track's start is clipped by the track.
+*/
 .lc-dither > i:nth-child(1) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 156px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 156px), 12px)));
+  width: 156px;
   background-image: radial-gradient(circle at 1.5px 1.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(2) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 132px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 132px), 12px)));
+  width: 132px;
   background-image: radial-gradient(circle at 7.5px 7.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(3) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 108px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 108px), 12px)));
+  width: 108px;
   background-image: radial-gradient(circle at 7.5px 1.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(4) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 84px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 84px), 12px)));
+  width: 84px;
   background-image: radial-gradient(circle at 1.5px 7.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(5) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 60px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 60px), 12px)));
+  width: 60px;
   background-image: radial-gradient(circle at 4.5px 4.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(6) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 48px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 48px), 12px)));
+  width: 48px;
   background-image: radial-gradient(circle at 10.5px 10.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(7) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 36px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 36px), 12px)));
+  width: 36px;
   background-image: radial-gradient(circle at 10.5px 4.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }
 .lc-dither > i:nth-child(8) {
-  clip-path: inset(0 0 0 max(0px, calc(100% - 24px)));
-  clip-path: inset(0 0 0 max(0px, round(down, calc(100% - 24px), 12px)));
+  width: 24px;
   background-image: radial-gradient(circle at 4.5px 10.5px, color-mix(in oklab, var(--lc-dither-ink) 62%, transparent) 1.05px, transparent 1.4px);
 }

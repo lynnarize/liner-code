@@ -4,17 +4,16 @@
   next, so the session, the top-right row and the guide all move it the same way, and the rules
   are tested on their own (engine/test/panels.test.ts).
 
-  The rules are DeepSeek Harness's right sidebar (packages/client/ui-sidebar-right and its
-  ui-dockkit, MIT): at most two panes; a pane is never left empty (one whose last tab goes merges
+  The rules: at most two panes; a pane is never left empty (one whose last tab goes merges
   away); a pane holds at most one New tab guide, and the guide gives way to what you open from
-  it; closing the last tab hides the dock. Ours is a list rather than their split tree.
+  it; closing the last tab hides the dock. It is a list rather than a split tree.
   Since 0.2.2 the panel holds one pane: nothing makes a second (split, and moveTab past the last
   pane, are kept for their tests), and readDock folds a two-pane layout 0.2.1 kept into one.
   Since the one-row header (0.2.5) a panel that opens with nothing in it comes up with Changes, Files
   and the Browser as its tabs (STARTERS), the one asked for in front. Since 2026-11-25 there is no tab
   strip: the panel shows one surface at a time, picked from the session header's icon row
   (Switcher.tsx); the tabs a pane holds are the surfaces kept mounted, so a page stays loaded.
-  Since the start page (2026-11-27, after Kimi's empty right panel) the starters are gone: a panel shown with nothing in it
+  Since the start page (2026-11-27) the starters are gone: a panel shown with nothing in it
   stays open and empty, and draws the start page (PanelStart.tsx), which lists Changes, Files and the Browser itself; a
   surface asked for on an empty panel comes up as its one tab. Closing the last tab still hides the panel.
 */
@@ -92,13 +91,6 @@ export function openTab(d0: DockState, tab: DockTab, pane?: number): DockState {
 /** A surface's button: up if it isn't on screen, and the dock away if it is. */
 export const toggleTab = (d: DockState, tab: DockTab) => (onScreen(d, tab) ? hideDock(d) : openTab(d, tab));
 
-export function pickTab(d0: DockState, i: number, tab: DockTab): DockState {
-  const d = clone(d0);
-  if (!d.panes[i]?.tabs.includes(tab)) return d0;
-  d.panes[i].tab = tab;
-  return { ...d, at: i };
-}
-
 /** Closes a tab wherever it is; the one before it comes up. The last tab hides the dock. */
 export function closeTab(d0: DockState, tab: DockTab): DockState {
   const i = paneOf(d0, tab);
@@ -113,15 +105,6 @@ export function closeTab(d0: DockState, tab: DockTab): DockState {
 
 /** Closes every tab that matches, as when an add-on goes. */
 export const closeWhere = (d: DockState, gone: (t: DockTab) => boolean) => d.panes.flatMap((p) => p.tabs).filter(gone).reduce(closeTab, d);
-
-/** Every tab in the pane but this one. */
-export function closeOthers(d0: DockState, tab: DockTab): DockState {
-  const i = paneOf(d0, tab);
-  if (i < 0) return d0;
-  const d = clone(d0);
-  d.panes[i] = { tabs: [tab], tab };
-  return settle(d);
-}
 
 /**
   Moves a tab to another pane (before `index` there, else at its end), up there and focused. To a

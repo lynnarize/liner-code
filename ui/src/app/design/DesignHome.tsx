@@ -109,7 +109,7 @@ function PlaceChip({ place, onPlace }: { place: string; onPlace: (id: string) =>
           <SubMenu title="Another folder" icon={<I.plus size={16} />} label="Another folder" width={400}>
             {() => <ProjectChooser value={here?.id} onPick={(p) => (close(), onPlace(p.id))} />}
           </SubMenu>
-          <MenuFoot>On its own is never a Scratch session. You can move it into a project later, when you want code.</MenuFoot>
+          <MenuFoot>On its own is never a session in No project. You can move it into a project later, when you want code.</MenuFoot>
         </>
       )}
     </Pop>
@@ -475,7 +475,7 @@ export function DesignFiles() {
               menuAt(project, f, r.right, r.bottom, r, e.currentTarget.closest(".lc-sl-row")?.getBoundingClientRect());
             }}
           >
-            <I.more size={14} />
+            <I.more size={16} />
           </button>
         }
       />

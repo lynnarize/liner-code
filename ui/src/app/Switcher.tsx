@@ -39,7 +39,7 @@ export function runPick({ thread, dock, onDock, onBelow, onMake }: { thread: Thr
   const tab = pick.tab;
   onDock(onScreen(dock, tab) ? closeTab(dock, tab) : openTab(dock, tab));
 }
-/** "Show the panel (⇧⌘D)": a button's tooltip with its key, when it has one. */
+/** "Hide session details (⇧⌘I)": a toggle's tooltip with its key, when it has one. Only the top row's toggles show a key. */
 const tip = (words: string, id?: string) => (id && keys(id) ? `${words} (${keys(id)})` : words);
 
 /**
@@ -146,8 +146,8 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
           const iconOnly = short.has(t) && !on;
           return (
             <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined} data-short={iconOnly || undefined}>
-              <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} aria-label={iconOnly ? (n ? `${name}, ${n}` : name) : undefined} title={surfaceOf(t) ? tip(name, `surface.${t}`) : name} onClick={() => onDock(openTab(dock, t))}>
-                <Icon size={14} />
+              <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} aria-label={iconOnly ? (n ? `${name}, ${n}` : name) : undefined} title={name} onClick={() => onDock(openTab(dock, t))}>
+                <Icon size={iconOnly ? 16 : 14} />
                 {!iconOnly && <span className="lc-ptab-n">{name}</span>}
                 {n && !iconOnly ? <span className="lc-ptab-ct l-num">{n}</span> : null}
               </button>
@@ -172,7 +172,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
 }
 
 /**
-  +, as lean as Capy's "open a tab" menu (the owner, 2026-11-27): the session's title as its grey label; the surfaces that
+  +, a lean "open a tab" menu (the owner, 2026-11-27): the session's title as its grey label; the surfaces that
   hold something now and every one open as a tab (surface-row.ts surfaceRows), each with its key, the open ones ticked; More,
   to the side, with every other surface and Your apps; New side chat; the session's shells, live, and New terminal; then a
   grey line saying what listens. Showing or hiding the terminal is the top row's toggle and its key, not a row here.
@@ -223,7 +223,7 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
   const pick = (tab: Tab) => run(pickOf(tab));
   const surface = (id: string) => {
     const s = surfaceOf(id);
-    return s && <Row key={id} title={s.label} icon={<s.icon size={14} />} on={open.includes(id) || undefined} end={keys(`surface.${id}`)} onPick={() => pick(id)} />;
+    return s && <Row key={id} title={s.label} icon={<s.icon size={14} />} on={open.includes(id) || undefined} onPick={() => pick(id)} />;
   };
   const app = (a: (typeof rows.apps)[number]) => {
     const Icon = appIcon(addons.find((x) => x.id === a.id)?.panel?.icon);
@@ -251,7 +251,7 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
         )}
       </SubMenu>
       <Sep />
-      <Row title="New side chat" icon={<I.plus size={14} />} end={keys("surface.side")} onPick={() => run(pickOf("side"))} />
+      <Row title="New side chat" icon={<I.plus size={14} />} onPick={() => run(pickOf("side"))} />
       <Sep />
       <Shells thread={thread} onTerminal={() => run(pickOf("terminal"))} />
     </>
@@ -275,7 +275,7 @@ function Shells({ thread, onTerminal }: { thread: Thread; onTerminal: () => void
     <>
       <PanelHead end={shells ? <span className="lc-ptab-live">{plural(shells, "shell")}</span> : undefined}>Terminals</PanelHead>
       {/* The Terminal's key opens a shell only while there is none (it shows the terminal, which starts one); with shells it shows or hides them, so it is no New terminal's key then. */}
-      <Row title="New terminal" icon={<I.terminal size={14} />} end={shells === 0 ? keys("surface.terminal") : undefined} onPick={onTerminal} />
+      <Row title="New terminal" icon={<I.terminal size={14} />} onPick={onTerminal} />
       {servers !== null && (
         <>
           <Sep />

@@ -2,7 +2,7 @@
   The session folder's .claude/launch.json servers, as the engine runs them (engine/src/launch.ts).
   The app says once a minute which sessions are on screen: a folder none of whose sessions has
   been for half an hour, and none of which is working, has its servers stopped, and they start
-  again when one of them is opened, as Claude Code's previews do.
+  again when one of them is opened.
 */
 import { useEffect, useRef, useState } from "react";
 import type { LaunchServer } from "@contracts";

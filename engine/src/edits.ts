@@ -1,7 +1,7 @@
 /*
   Your own changes go along: what changed in the session's folder between its last turn and this one, said to the agent ahead
-  of your message, so it doesn't work from a stale read of a file you edited or write over your edit (Devin's "Share user
-  edits"). Liner snapshots the folder before and after every turn (checkpoints.ts), so this costs a git diff of two snapshots
+  of your message, so it doesn't work from a stale read of a file you edited or write over your edit.
+  Liner snapshots the folder before and after every turn (checkpoints.ts), so this costs a git diff of two snapshots
   already taken: the last turn's "after" and this turn's "before". Ignored files are left out, as the snapshots leave them out.
 
   Liner can't know a person made a change, only that it was made outside this session's turns, so that is what's said.
@@ -10,7 +10,7 @@
   and what came with a pull, merge or branch switch (HEAD moved). Only names and line counts, never contents. The Terminal
   isn't told apart: it's a raw pty, and Liner can't know where one command ends, so a file a command there wrote is "outside your turns" like any other.
 
-  T3 Code has no such note to copy; the HEAD test is its listAuthoredPaths (checkpoints.ts authoredPaths).
+  The HEAD test is checkpoints.ts authoredPaths.
 */
 import type { EditedFile, FileChange, Item } from "../../contracts/src/index.ts";
 import { authoredPaths, changes, literal, local, prefixOf } from "./checkpoints.ts";

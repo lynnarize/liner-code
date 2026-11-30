@@ -229,15 +229,6 @@ export function TerminalGrip({ thread, height, onHeight, onDrag }: { thread: Ref
   );
 }
 
-export function prLine(pr: { state: string; checks: { state: string }[]; isDraft?: boolean }) {
-  if (pr.state === "MERGED") return "merged";
-  if (pr.state === "CLOSED") return "closed";
-  if (pr.checks.some((c) => c.state === "fail")) return "a check failed";
-  if (pr.checks.some((c) => c.state === "pending")) return "checks running";
-  if (pr.isDraft) return "a draft";
-  return pr.checks.length ? "checks pass" : "open";
-}
-
 /* ---------- Changes' pieces, used by Review.tsx ---------- */
 
 type Checkpoint = Extract<Item, { kind: "checkpoint" }>;
@@ -279,7 +270,7 @@ export function TurnPicker({ cps, pick, turns, onPick }: { cps: Checkpoint[]; pi
   );
 }
 
-/** The engine sends the first 60 files; the rest are counted (T3 Code: chat/ChangedFilesTree.tsx). */
+/** The engine sends the first 60 files; the rest are counted. */
 export function MoreFiles({ n, turn, pick }: { n: number; turn: boolean; pick: string | null }) {
   return (
     <p className="lc-rv-more lc-quiet">

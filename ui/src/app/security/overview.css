@@ -595,12 +595,17 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.lo-md-clash {
+  margin-right: auto;
+  align-self: center;
+  font-size: 13px;
+}
 .lo-ptile .ls-blkh .lc-pane-tool {
   width: 24px;
   height: 24px;
 }
 
-/* Projects as one bordered table (after Devin's Repositories, in Liner's look): a header row, then a 44px row per
+/* Projects as one bordered table: a header row, then a 44px row per
    folder with hairlines between, its actions at the end shown on hover, keyboard focus and the open row. Every column is
    minmax(0, …) and every value cuts with "…" (its whole text on hover), so no two ever overlap. */
 .ls-card.lo-ptable {

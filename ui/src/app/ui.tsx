@@ -31,6 +31,7 @@ const EDGE = 10;
 const GAP = 6;
 /** `origin`: where it grows from, the trigger's centre on the edge it hangs from (motion.ts originOf). */
 type Place = { side: Side | "left" | "right"; top: number; left: number; max?: number; w?: number; origin?: string; ready: boolean };
+const samePlace = (a: Place, b: Place) => a.ready === b.ready && a.side === b.side && a.top === b.top && a.left === b.left && a.max === b.max && a.w === b.w && a.origin === b.origin;
 
 /**
   A part that closes with a motion (a menu, a side menu, a tip): it stays on screen in its closing state until its exit
@@ -106,6 +107,8 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
   const [at, setAt] = useState<Place>({ side: prefer, top: -9999, left: -9999, ready: false });
   useLayoutEffect(() => {
     if (!open) return setAt((a) => ({ ...a, ready: false }));
+    // A place measured again the same keeps the one it has, so the panel isn't drawn again for nothing.
+    const settle = (next: Place) => setAt((was) => (samePlace(was, next) ? was : next));
     const place = () => {
       const a = anchor.current;
       const p = panel.current;
@@ -147,7 +150,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       if (right) {
         const fit = Math.min(h, vh - EDGE - TOP_ROW);
         const top = Math.max(TOP_ROW, Math.min(r.top - 8, vh - EDGE - fit));
-        setAt({ side: "right", top: Math.round(top), left: from, max: h > fit ? fit : undefined, w: wide, origin: grow("right", from, Math.round(top), wide, fit), ready: true });
+        settle({ side: "right", top: Math.round(top), left: from, max: h > fit ? fit : undefined, w: wide, origin: grow("right", from, Math.round(top), wide, fit), ready: true });
         return;
       }
       // Beside, to the left (the session tray's menus): level with the trigger's top, kept on screen.
@@ -155,19 +158,22 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
         const fit = Math.min(h, vh - EDGE - TOP_ROW);
         const top = Math.max(TOP_ROW, Math.min(r.top, vh - EDGE - fit));
         const left = Math.round(r.left - GAP * 2 - w);
-        setAt({ side: "left", top: Math.round(top), left, max: h > fit ? fit : undefined, w, origin: grow("left", left, Math.round(top), w, fit), ready: true });
+        settle({ side: "left", top: Math.round(top), left, max: h > fit ? fit : undefined, w, origin: grow("left", left, Math.round(top), w, fit), ready: true });
         return;
       }
       const left = panelLeft(align, r, w, lo, hi, out);
       const top = side === "bottom" ? r.bottom + GAP : Math.max(TOP_ROW, r.top - GAP - tall);
-      setAt({ side, top: Math.round(top), left: Math.round(left), max, w, origin: grow(side, Math.round(left), Math.round(top), w, tall), ready: true });
+      settle({ side, top: Math.round(top), left: Math.round(left), max, w, origin: grow(side, Math.round(left), Math.round(top), w, tall), ready: true });
     };
     place();
     window.addEventListener("resize", place);
     // A scroller under the trigger moving it: the panel follows rather than floating off. Its own
-    // lists scrolling move nothing, and measuring would put them back at the top mid-scroll.
+    // lists scrolling move nothing, and measuring would put them back at the top mid-scroll. Nor does
+    // a scroller the trigger isn't in: a reply streaming in the chat scrolls it every frame.
     const moved = (e: Event) => {
-      if (!(e.target instanceof Node && panel.current?.contains(e.target))) place();
+      const t = e.target;
+      if (!(t instanceof Node) || panel.current?.contains(t)) return;
+      if (anchor.current && t.contains(anchor.current)) place();
     };
     window.addEventListener("scroll", moved, true);
     // Content that arrives after it opens (a list still loading) gets room, or the other side.
@@ -773,15 +779,16 @@ export const ModelTag = ({ kind, label, size = 12 }: { kind: MarkKind; label: st
 
 /**
   Show the sidebar, in a page's top row while the sidebar is hidden: one part for every page in every face, the session
-  header's 32px button (lc-sw-b, as the switcher's icons and Design's row) with the sidebar's own 20px icon, the one its
-  Hide draws (Sidebar.tsx), so the icon keeps its size and drawing as the sidebar comes and goes; its key in its tooltip
-  (your binding, keymap.ts).
+  header's 28px button (lc-sw-b, as the switcher's icons and Design's row) with the sidebar's own icon at 16, as its
+  Hide draws it (Sidebar.tsx), so the icon keeps its size and drawing as the sidebar comes and goes; its key in its
+  tooltip (your binding, keymap.ts). Asked for at 16, not drawn at 20 and shrunk by the button's CSS, so its stroke
+  lands at 1.5 (the weight rule, icons.tsx).
 */
 export function ShowSidebar({ onShow }: { onShow: () => void }) {
   const key = os.keys(shortcutOf("sidebar") ?? []);
   return (
     <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={key ? `Show the sidebar (${key})` : "Show the sidebar"} onClick={onShow}>
-      <N.sidebar />
+      <N.sidebar size={16} />
     </button>
   );
 }
@@ -811,7 +818,7 @@ export function Badge({ tone = "neutral", children, mark }: { tone?: "ok" | "war
 }
 
 /**
-  The composer's one round button, as Claude Code and the other harnesses have it: while a turn runs
+  The composer's one round button: while a turn runs
   and there's nothing to send it is Stop, a neutral ink square; the moment you write, it is Send in
   the action colour. Both marks are always drawn and only the one in use shows, so one turns into the
   other in place (app.css, .lc-send[data-stop]). `stop` unset is a plain Send.

@@ -8,19 +8,20 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle } from "electron";
 import { exec, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, release, tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, release } from "node:os";
 import { basename, delimiter, join, normalize } from "node:path";
+import { repoName } from "../../contracts/src/index.ts";
 import { sealedFrame } from "../../contracts/src/panel.ts";
-import { extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
+import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
-import { afterCrash, closeOf, engineStatusDue, hideEvery, senderOf } from "./window-state";
+import { afterCrash, closeOf, hideEvery, senderOf } from "./window-state";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
 import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
 import { Keys } from "./keys";
 import { mac, type Rect } from "./mac";
 import { materialOf, seeThrough, type Material } from "./material";
-import { oldScripts } from "./temp";
+import { oldScripts, writeScript } from "./temp";
 import { StatusItem, type TrayStatus } from "./tray";
 import { bundlePath, install as installUpdate } from "./update";
 
@@ -320,8 +321,7 @@ function createWindow(secondary = false) {
   wc.on("will-attach-webview", (e) => e.preventDefault());
 
   // A page that dies (out of memory, a crash) leaves a blank window while the engine works on, and
-  // there's no reload to reach for: it's loaded again, three times a minute at most (T3 Code:
-  // window/DesktopWindow.ts).
+  // there's no reload to reach for: it's loaded again, three times a minute at most.
   let gone: number[] = [];
   // The question after the third time is up: a page that goes again meanwhile doesn't put another over it.
   let askingAfterCrash = false;
@@ -403,21 +403,6 @@ function dispatchLaunchTarget(target: LaunchTarget) {
 
 /** How many of argv's first arguments are the app itself: under `electron <path>` (npm run app:dev) its folder is one. */
 const ownArgs = () => (process.defaultApp ? 2 : 1);
-
-/** The menu-bar item's sessions read from the engine, once no window's page is alive to send them (window-state.ts, engineStatusDue). */
-async function syncTrayFromEngine() {
-  if (!loaded && !devUrl) return;
-  if (!engineStatusDue([...windows.values()].map((w) => ({ destroyed: w.isDestroyed() })))) return;
-  try {
-    const s = (await engineRpc("state.get", {}, 2500)) as { threads?: { id: string; title: string; status: string; archived?: boolean; sideOf?: string }[] };
-    if (Array.isArray(s?.threads)) {
-      statusItem.syncFromThreads(s.threads);
-      syncKeepAwake();
-    }
-  } catch {
-    // engine not ready or shutting down
-  }
-}
 
 function show() {
   // Coming back to the app (the Dock, a second launch, the menu bar item, a notice) calls off a quit that waits.
@@ -562,8 +547,7 @@ const stuck = (w: BrowserWindow) =>
 
 /**
   A design drawn out of sight, for its agent to look at: the page at its width, as tall as it is
-  (up to 2400 px), with the errors it logged while it loaded (T3 Code's html_preview does the same
-  in a headless Chrome).
+  (up to 2400 px), with the errors it logged while it loaded.
 */
 function look(url: string, width: number, height: number) {
   const errors: string[] = [];
@@ -816,24 +800,24 @@ const started = (cmd: string, args: string[], hide = false, cwd?: string) =>
 /**
   Sign-in commands run in Terminal, where the tool can ask for what it needs. A .command file
   opens there without asking for Automation access. It can't remove itself before Terminal has read
-  it, so the ones a day old go at the next launch (oldScripts).
+  it, so the ones a day old go at the next launch (oldScripts). They are written in the app's own
+  folder, not the temporary one an agent may write in (temp.ts).
 */
+const runDir = () => join(app.getPath("userData"), "run");
 async function runInTerminal(command: string) {
   if (!command) return;
   // On Windows a .cmd file opens in a console window the same way, and waits for a key at the end.
   if (isWin) {
-    const file = join(tmpdir(), `liner-${randomBytes(4).toString("hex")}.cmd`);
     const said = command.replace(/"/g, "").replace(/%/g, "%%").replace(/[\^&|<>()]/g, "^$&");
     // In a cmd of its own: an npm shim (npm.cmd, codex.cmd) run bare from a batch file never hands
     // control back, and the window would close before Done and the pause.
-    writeFileSync(file, `@echo off\r\ntitle Liner Code\r\necho Liner Code runs: ${said}\r\necho.\r\ncmd /d /s /c "${command}"\r\necho.\r\necho Done. You can close this window and go back to Liner Code.\r\npause >nul\r\n`);
+    const file = writeScript(runDir(), `liner-${randomBytes(4).toString("hex")}.cmd`, `@echo off\r\ntitle Liner Code\r\necho Liner Code runs: ${said}\r\necho.\r\ncmd /d /s /c "${command}"\r\necho.\r\necho Done. You can close this window and go back to Liner Code.\r\npause >nul\r\n`);
     const err = await shell.openPath(file);
     if (err) throw new Error(err);
     return;
   }
-  const file = join(tmpdir(), `liner-${randomBytes(4).toString("hex")}.command`);
   const said = command.replace(/'/g, "");
-  writeFileSync(file, `#!/bin/zsh -l\nclear\necho '\\033[1mLiner Code\\033[0m runs: ${said}'\necho\n${command}\necho\necho 'Done. You can close this window and go back to Liner Code.'\n`, { mode: 0o755 });
+  const file = writeScript(runDir(), `liner-${randomBytes(4).toString("hex")}.command`, `#!/bin/zsh -l\nclear\necho '\\033[1mLiner Code\\033[0m runs: ${said}'\necho\n${command}\necho\necho 'Done. You can close this window and go back to Liner Code.'\n`);
   const err = await shell.openPath(file);
   if (err) throw new Error(err);
 }
@@ -915,8 +899,7 @@ function releasesRepo(): string | undefined {
   try {
     const root = app.isPackaged ? app.getAppPath() : join(__dirname, "../..");
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { liner?: { releases?: string }; repository?: string | { url?: string } };
-    const named = pkg.liner?.releases || (typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url) || "";
-    return /^(?:[\w.-]+\/[\w.-]+)$/.exec(named)?.[0] ?? /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(named)?.[1];
+    return repoName(pkg.liner?.releases) ?? repoName(pkg.repository);
   } catch {
     return undefined;
   }
@@ -956,8 +939,11 @@ async function reportProblem() {
   });
   if (response !== 0) return;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-  const dir = join(tmpdir(), `Liner Code report ${stamp}`);
-  mkdirSync(dir, { recursive: true });
+  // A new folder of the app's own, never one by a guessable name in the temporary folder, where an agent could have
+  // made it first (or a link in it) to be handed the log.
+  const parent = mkdtempSync(join(app.getPath("userData"), "report-"));
+  const dir = join(parent, `Liner Code report ${stamp}`);
+  mkdirSync(dir);
   const versions = [`Liner Code ${app.getVersion()}`, `Electron ${process.versions.electron}`, `${isMac ? "macOS" : process.platform} ${process.getSystemVersion()} (${process.arch})`];
   const tools = await toolVersions(shellEnv ?? (await loginEnvironment()));
   writeFileSync(join(dir, "versions.txt"), `${[...versions, "", ...tools].join("\n")}\n`);
@@ -968,20 +954,20 @@ async function reportProblem() {
   const runCmd = (cmd: string, args: string[], cwd?: string) => new Promise<void>((done, fail) => execFile(cmd, args, { cwd, windowsHide: true }, (e) => (e ? fail(e) : done())));
   try {
     if (isWin) {
-      await runCmd(join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-a", "-c", "-f", archive, "-C", tmpdir(), basename(dir)]);
+      await runCmd(join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-a", "-c", "-f", archive, "-C", parent, basename(dir)]);
     } else if (isMac) {
       await runCmd("ditto", ["-c", "-k", "--keepParent", dir, archive]);
     } else {
       try {
-        await runCmd("zip", ["-r", archive, basename(dir)], tmpdir());
+        await runCmd("zip", ["-r", archive, basename(dir)], parent);
       } catch {
         archive = join(app.getPath("downloads"), `${basename(dir)}.tar.gz`);
-        await runCmd("tar", ["-czf", archive, "-C", tmpdir(), basename(dir)]);
+        await runCmd("tar", ["-czf", archive, "-C", parent, basename(dir)]);
       }
     }
   } finally {
     // The logs' unzipped copy goes, zipped or not: it holds folder names and what the agents did.
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
   }
   shell.showItemInFolder(archive);
   const repo = releasesRepo();
@@ -997,7 +983,9 @@ function resources(): Paths | null {
   return existsSync(paths.engine) ? paths : null;
 }
 
-app.setAsDefaultProtocolClient("liner-code");
+// Only the installed copy takes liner-code links from the system: a dev run or a test copy would leave them pointing at
+// itself after it quit (deeplink.ts claimsScheme).
+if (claimsScheme({ packaged: app.isPackaged, home: process.env.LINER_HOME })) app.setAsDefaultProtocolClient("liner-code");
 app.on("open-url", (e, url) => {
   e.preventDefault();
   const target = parseDeepLink(url);
@@ -1011,8 +999,8 @@ app.on("second-instance", (_e, argv, workingDirectory) => {
 });
 app.on("activate", show);
 /**
-  ⌘Q while sessions work asks first, in a native alert, since quitting stops their turns (T3 Code
-  holds to quit instead: web components/QuitHoldOverlay.tsx). The page says how many work, with
+  ⌘Q while sessions work asks first, in a native alert, since quitting stops their turns.
+  The page says how many work, with
   the menu bar item's status. An update going in, a launch that failed, or your yes has decided.
 */
 let asking = false;
@@ -1213,10 +1201,9 @@ void app.whenReady().then(async () => {
   buildMenu();
   startMenu();
   createWindow();
-  setInterval(() => void syncTrayFromEngine(), 15_000).unref();
   const initialTarget = extractLaunchTarget(process.argv, process.cwd(), undefined, ownArgs());
   if (initialTarget) pendingTarget = initialTarget;
-  setTimeout(() => oldScripts(tmpdir()), 5000);
+  setTimeout(() => oldScripts(runDir()), 5000);
   mac?.quietWritingBadge();
   // The page reads your name (liner:boot) as it loads: the dev server's page at once, the engine's
   // only once the engine is up, which waits on it below anyway.

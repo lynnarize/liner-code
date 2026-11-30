@@ -5,8 +5,7 @@
   menu bar item showing. This is the deciding part, kept apart from Electron so it can be tested:
   main.ts reads the engine's sessions every few seconds and asks it what to do.
 
-  T3 Code has no such choice (apps/desktop/src/app/DesktopLifecycle.ts only holds or allows a quit);
-  this follows its rule that the quit goes through the normal before-quit path.
+  The quit goes through the normal before-quit path.
 */
 
 /** What the engine's state.get says of a session, as much as this needs. */

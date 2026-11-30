@@ -12,7 +12,7 @@
   ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−. They're heard first (before the app's ⌘1 to
   ⌘9) and only while nothing that takes typing has the keyboard.
 */
-import { Component, memo, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import type { Project, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
@@ -42,6 +42,7 @@ import { LeanLayer } from "./LeanPage";
 import { isLeanOpen } from "./Skills";
 import { useReadWhileShown } from "../unread";
 import { settingsOver } from "../menu-keys";
+import { projectTint } from "../project-tint";
 
 // The face's big parts each read the store for themselves: the face drawn again (a tab shown, its loading) doesn't draw them again with it.
 const RailPart = memo(Rail);
@@ -216,7 +217,7 @@ function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
   };
   return (
     <>
-      <Pop label="More for this design" menu align="end" width={280} triggerClass="lc-sw-b l-focus" triggerAttrs={{ title: "More" }} trigger={<N.more />}>
+      <Pop label="More for this design" menu align="end" width={280} triggerClass="lc-sw-b l-focus" triggerAttrs={{ title: "More" }} trigger={<N.more size={16} />}>
         {(close) => (
           <>
             {live.rows && (
@@ -269,14 +270,14 @@ function TopRow({ sidebar, onSidebar, cv, tab, project, inspOpen, onToggleInsp }
     <header className="ld-bar" data-drag>
       {!sidebar && (
         <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={`Show the sidebar (${os.mod}\\)`} onClick={onSidebar}>
-          <N.sidebar />
+          <N.sidebar size={16} />
         </button>
       )}
       {/* Where you are, as the Code face's top row says it: the project's tile and its name in grey, then a slash. A design
           on its own has no project round it (its folder is its own), so it has no crumb: the name alone says where you are. */}
       {project.kind !== "design" && (
         <span className="lc-crumb ld-crumb" aria-hidden>
-          <span className="lc-crumb-tile">{tileOf(project.name)}</span>
+          <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileOf(project.name)}</span>
           <span className="lc-crumb-pj">{project.name}</span>
           <span className="lc-crumb-sl">/</span>
         </span>
@@ -304,22 +305,22 @@ function TopRow({ sidebar, onSidebar, cv, tab, project, inspOpen, onToggleInsp }
       <Pop label={`Zoom, ${Math.round(zoom * 100)}%`} width={220} align="end" triggerClass="ld-zoom" trigger={<><span className="ld-num">{Math.round(zoom * 100)}%</span><I.chevD size={12} /></>} menu>
         {(close) => (
           <>
-            <Row title="Zoom in" icon={<I.plus size={16} />} end={<span className="ld-k">{os.mod}+</span>} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
-            <Row title="Zoom out" icon={<I.minus size={16} />} end={<span className="ld-k">{os.mod}−</span>} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
+            <Row title="Zoom in" icon={<I.plus size={16} />} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
+            <Row title="Zoom out" icon={<I.minus size={16} />} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
             <Sep />
-            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={<span className="ld-k">{os.mod}1</span>} onPick={() => (close(), fit(cv.current))} />
-            <Row title="Actual size" icon={<I.actual size={16} />} end={<span className="ld-k">{os.mod}0</span>} onPick={() => (close(), fit(cv.current, "actual"))} />
+            <Row title="Zoom to fit" icon={<I.fit size={16} />} onPick={() => (close(), fit(cv.current))} />
+            <Row title="Actual size" icon={<I.actual size={16} />} onPick={() => (close(), fit(cv.current, "actual"))} />
           </>
         )}
       </Pop>
       <TopBuild onShow={() => !inspOpen && onToggleInsp()} />
-      {/* The session header's buttons (the Code face's switcher): 32 square, 20px icons. */}
+      {/* The session header's buttons (the Code face's switcher): 28 square, 16px icons. */}
       <button type="button" className="lc-sw-b l-focus" aria-label="Play: try the screens as they would run" title={play ? "Stop playing (Esc)" : "Play: try the screens as they would run"} aria-pressed={play} onClick={() => design.setTool(play ? "select" : "play")}>
-        <I.play size={20} />
+        <I.play size={16} />
       </button>
       {!inspOpen && (
         <button type="button" className="lc-sw-b l-focus" aria-label="Show inspector" title={`Show inspector (${os.keys("mod+alt+i")})`} onClick={onToggleInsp}>
-          <I.panel size={20} />
+          <I.panel size={16} />
         </button>
       )}
       <TopMore tab={tab} project={project} />
@@ -435,7 +436,8 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
         return;
       }
       if (e.key === "Delete" || e.key === "Backspace") return s.sel.length ? (done(), void remove()) : undefined;
-      if (e.key === "Enter" && s.node?.kind === "text" && s.sel[0]?.node === s.node.id) {
+      // Enter on a row of Layers picks that row (Layers.tsx treeKeys), never edits the text picked before.
+      if (e.key === "Enter" && s.node?.kind === "text" && s.sel[0]?.node === s.node.id && !(e.target instanceof Element && e.target.matches('[role="treeitem"]'))) {
         done();
         design.edit({ frame: s.sel[0].frame, node: s.node.id });
         return editText(s.sel[0].frame, s.node.id, true);

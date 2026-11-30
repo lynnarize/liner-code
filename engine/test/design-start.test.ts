@@ -76,7 +76,7 @@ test("design.new on its own: a folder and a project of kind design, its design f
   assert.equal(existsSync(join(r.project.path, ".git")), false);
   assert.equal(existsSync(join(r.project.path, "DESIGN.md")), false, "no lean nobody asked for");
   assert.equal(store.threads.length, 0, "no session until the first ask");
-  assert.ok(!store.projects.some((p) => /Scratch/.test(p.name)), "never Scratch");
+  assert.ok(!store.projects.some((p) => /Scratch|No project/.test(p.name)), "never the No project folder");
   // Slugs never collide; both frames for desktop+phone, side by side.
   const two = await api.call("design.new", { size: "desktop+phone" });
   assert.equal(two.file.id, "untitled-design-2");

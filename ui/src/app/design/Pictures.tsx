@@ -1,7 +1,7 @@
 /*
   The picture model: a third role beside the lead and its sidekick. The lead designs; when a frame
   needs a picture it asks the picture model through Liner's design_picture tool, the way it asks
-  its sidekick, and only when one is set up (Settings › Models › AI pictures, an endpoint that speaks
+  its sidekick, and only when one is set up (Settings › Agent tools › AI pictures, an endpoint that speaks
   OpenAI's Images API) and you allow it (the design file's `pictures.ask`: before the first, before
   each, or never). You can also ask it yourself from a picture's Style tab.
 
@@ -87,24 +87,20 @@ const sub = (f: () => void) => (fns.add(f), () => void fns.delete(f));
 const useMaking = () => useSyncExternalStore(sub, () => making);
 const useMore = () => useSyncExternalStore(sub, () => more);
 
-// The engine says how a picture an agent asked for is coming along.
+/*
+  The engine says how an ask of this window's is coming along: makeFor names the call (pictures.make's `call`), and the
+  engine's progress for it carries that name back. An agent's design_picture shows from its running tool item instead
+  (useAgentMaking), and makeFor's finally takes the entry away, so only the count is moved here.
+*/
 let heard = false;
 function hearProgress() {
   if (heard) return;
   heard = true;
   onStream((e) => {
     if (e.type !== "pictures.progress") return;
-    const k = `agent:${e.call}`;
-    if (e.error || e.done >= e.count) {
-      if (making[k]) {
-        const { [k]: _gone, ...rest } = making;
-        making = rest;
-        ping();
-      }
-      return;
-    }
-    const was = making[k];
-    if (was) making = { ...making, [k]: { ...was, done: e.done, count: e.count } };
+    const was = making[e.call];
+    if (!was || e.error) return;
+    making = { ...making, [e.call]: { ...was, done: Math.min(e.done, e.count), count: e.count } };
     ping();
   });
 }
@@ -148,7 +144,7 @@ async function makeFor(frame: string, node: { id: string; tag: string; rect: Rec
   making = { ...making, [key]: { key, frame, node: node.id, rect: node.rect, maker: e.label || e.model, asker: "you", done: 0, count } };
   ping();
   try {
-    const r = await rpc("pictures.make", { threadId, cwd: s.cwd, file: s.file.id, prompt: prompt.trim(), size: { w: Math.max(16, Math.round(node.rect.w)), h: Math.max(16, Math.round(node.rect.h)) }, count, model: e.id, ...(lean ? {} : { lean: false }) });
+    const r = await rpc("pictures.make", { threadId, call: key, cwd: s.cwd, file: s.file.id, prompt: prompt.trim(), size: { w: Math.max(16, Math.round(node.rect.w)), h: Math.max(16, Math.round(node.rect.h)) }, count, model: e.id, ...(lean ? {} : { lean: false }) });
     const each = r.cost !== undefined ? r.cost / r.paths.length : undefined;
     for (const p of r.paths) made[p] = { prompt: prompt.trim(), model: e.label || e.model, ms: r.ms, cost: each, asker: "you", lean };
     if (count === 1) await placeIn(frame, node, r.paths[0], e.label || e.model, prompt.trim(), lean);
@@ -575,7 +571,7 @@ export function PicturesPanel({ threadId, lead, home }: { threadId?: string; lea
   );
 }
 
-// ---------- Settings › Models › Pictures
+// ---------- Settings › Agent tools › AI pictures
 
 type GroupT = ComponentType<{ title: string; note?: ReactNode; end?: ReactNode; children: ReactNode }>;
 type FieldT = ComponentType<{ title: ReactNode; note?: ReactNode; children?: ReactNode; lead?: ReactNode }>;
@@ -607,7 +603,7 @@ export function PicturesSettings({ Group, Field }: { Group: GroupT; Field: Field
       {list.map((e, i) => (
         <Field key={e.id} lead={<span className="lc-st-mark"><D.picture size={16} /></span>} title={<>{e.label || e.model}{i === 0 && list.length > 1 && <span className="ld-q"> · used first</span>}</>} note={`${e.model} · ${host(e.url)}`}>
           <button type="button" className="lc-ib l-focus" aria-label={`Remove ${e.label || e.model}`} title="Remove" onClick={() => remove(e)}>
-            <I.trash size={14} />
+            <I.trash size={16} />
           </button>
         </Field>
       ))}

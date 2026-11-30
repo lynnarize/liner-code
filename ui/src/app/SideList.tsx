@@ -7,7 +7,7 @@
   and the time since it last did something; under it what it does, how it ended or what it wants,
   and its facts at the line's end (SideFacts: its own worktree, who works on it, its pull request's
   number). The Wall's tiles take the same words (rowWords) and facts.
-  Since 2026-11-26 (Capy's layout) every face's folders are `compact`, and since line and dot
+  Since 2026-11-26 every face's folders are `compact`, and since line and dot
   (2026-11-27, board Main) a group's header is the fold arrow, the name and, folded, its count at the
   end. Compact rows: the title with the mark or the time at its end, and under it the words on the
   left, the facts on the right (who runs it, where, its pull request).
@@ -30,11 +30,12 @@ import { askWords, prSaid, reviewHeld, type MarkState, type PrTone, type SideSta
 /**
   ↑ and ↓ in every face's list (.lc-sl-list): from a row or a folder's header to the next one as they
   show, so a folded folder is reached and opened from the keyboard too. A handler of the row's own
-  that took the key first (it prevented it) has the say.
+  that took the key first (it prevented it) has the say. Code's cards, folder rows and their lines
+  (SideCards.tsx) mark theirs .lc-sb-stop.
 */
 export function listArrows(e: KeyboardEvent<HTMLElement>) {
   if (e.defaultPrevented || e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
-  const stops = [...(e.currentTarget.closest(".lc-sl-list")?.querySelectorAll<HTMLElement>(".lc-sl-pick[tabindex]:not([tabindex='-1']), .lc-sl-fold-b") ?? [])];
+  const stops = [...(e.currentTarget.closest(".lc-sl-list")?.querySelectorAll<HTMLElement>(".lc-sl-pick[tabindex]:not([tabindex='-1']), .lc-sl-fold-b, .lc-sb-stop") ?? [])];
   const to = stops[stops.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)];
   e.preventDefault();
   to?.focus();
@@ -99,10 +100,11 @@ export function useWindowFocused() {
   folder's "One of its sessions is working"). A working mark is never tinted by its model (SPEC rule 7):
   `tint` and `brand` are taken for the other states only, so callers need not tell them apart.
 */
-export function SideMark({ state, tint, brand, label, size }: { state: SideState | MarkState; tint?: string; brand?: MarkKind; label?: string; size?: number }) {
+export function SideMark({ state, tint, brand, label, size, still }: { state: SideState | MarkState; tint?: string; brand?: MarkKind; label?: string; size?: number; still?: boolean }) {
   const s: MarkState = state === "limited" ? "limit" : state === "error" ? "problem" : state;
   const working = s === "working";
-  return <StateMark state={s} size={size} tint={working ? undefined : tint} brand={working ? undefined : brand} label={label ?? MARK_WORD[s]} />;
+  // `still`: Working held (icons.tsx StateMark), where another mark of the same session is the one that moves.
+  return <StateMark state={s} size={size} tint={working ? undefined : tint} brand={working ? undefined : brand} label={label ?? MARK_WORD[s]} still={still} />;
 }
 
 /**
@@ -126,11 +128,11 @@ export function SideHead({ title, note, count, menuLabel, onFilter, filtering, c
       {onFilter && (
         // Pressed down, it keeps the focus off the field, so the field's own close on blur doesn't run before this press shuts it.
         <button type="button" className="lc-ib lc-sl-head-b l-focus" data-filter aria-label="Filter the list" title="Filter the list" aria-pressed={Boolean(filtering)} onMouseDown={(e) => e.preventDefault()} onClick={onFilter}>
-          <N.search size={14} />
+          <N.search size={16} />
         </button>
       )}
       {/* The ··· drawn on the navigation grid, so it weighs what the Filter beside it does. */}
-      <Pop label={menuLabel} menu align="end" width={236} triggerClass="lc-ib lc-sl-head-b" trigger={<N.more size={14} />}>
+      <Pop label={menuLabel} menu align="end" width={236} triggerClass="lc-ib lc-sl-head-b" trigger={<N.more size={16} />}>
         {(close) => <div className="lc-sb-menu lc-sl-menu">{children(close)}</div>}
       </Pop>
     </div>
@@ -161,7 +163,7 @@ export function SideLabel({ name, count, icon, end }: { name: ReactNode; count?:
   `actions` take the end's place while you point at it.
   `compact` (every face's sidebar, line and dot): one small grey line, the fold arrow, an icon only
   where one is given (Pinned's pin), the name; folded, a small mark for what waits or works in it
-  and the count at its end.
+  and the count at its end. (Code's folders are its own since lines with live sessions, 2026-11-29: SideCards.tsx FolderLabel.)
 */
 export function SideFolder({ name, count, open, onToggle, needs, working, tint, brand, icon, actions, onContextMenu, what = "sessions", compact, children }: {
   name: string; count: number; open: boolean; onToggle: () => void; needs?: boolean; working?: boolean; tint?: string; brand?: MarkKind; icon?: ReactNode; actions?: ReactNode;
@@ -224,8 +226,8 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** The time since it last did something, at the title's end (with `compact`, after the mark): "now", "2m", "2h", a day, a date (model.ts ago). */
   ago?: string;
   sub?: string;
-  /** The second line's colour: amber, red, the live blue for what a working session does now, or `strong`, a step darker than grey for something left for you (files to review). */
-  tone?: "warn" | "danger" | "strong" | "live";
+  /** The second line's colour: amber, red, the live blue for what a working session does now, or `strong`, a step darker than grey for something left for you (files to review); `ok` and `merged` are a pull request's green and purple (Code's rows). */
+  tone?: "warn" | "danger" | "strong" | "live" | "ok" | "merged";
   /** Where it is, when no folder over the row says it (By status, Pinned, a group): a small folder and the project's name start the second line, before " · " and `sub`. */
   where?: string;
   /** A small mark that starts the second line in the folder's place: the logo of the app that started the session, its pull request's mark. */
@@ -248,6 +250,15 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   compact?: boolean;
   /** With `compact`: it waits on you or has news you haven't seen, so its title is in full ink like the open one's. */
   loud?: boolean;
+  /**
+    With `compact`, Code's rows in its put-away places (three-line shapes, 2026-11-28; since cards and folders, 2026-11-29, a
+    session elsewhere in Code is a card or a line, SideCards.tsx): "flat", three lines, `place` (the project's tile and name)
+    with the time at its end, the title, then the state line. The state line is the mark, then the words in their tone, and
+    the facts at its end only while you point at the row or the keyboard is on it. A finished row differs by colour alone (`quiet`).
+  */
+  shape?: "flat";
+  /** With `shape="flat"`: line one's start, the project's tile and name. */
+  place?: ReactNode;
 };
 
 /**
@@ -256,17 +267,36 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   with its facts at the line's end. The open one (`current`) is a small card (app.css). Its root
   takes a ref and any props (drag, a context menu, a hover card); its words are in `pick`.
 */
-export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow({ mark, title, ago, sub, tone, where, lead, facts, current, quiet, wrap, acts, pick, compact, loud, children, className, ...rest }, ref) {
+export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow({ mark, title, ago, sub, tone, where, lead, facts, current, quiet, wrap, acts, pick, compact, loud, shape, place, children, className, ...rest }, ref) {
   const words = where ? (sub ? `${where} · ${sub}` : where) : sub;
   // The second line is drawn anew when it says something else ("Reading a.ts", then "Running npm test"), so the new words fade in
   // over the old one's place; a line other than the one the row came with is a swap, which fades even where the row came without its fade (data-fresh, app.css).
   const first = useRef(words);
   const second = words && (
     <span key={words} className="lc-sl-sub" data-tone={tone} data-swap={words !== first.current || undefined}>
-      {lead ?? (where && <I.folder size={12} />)}
+      {lead ?? (where && !shape && <I.folder size={12} />)}
       <span className="lc-sl-words">{words}</span>
     </span>
   );
+  // Code's rows (three-line shapes): every row of a view the same height. The mark leads the state line, outside the words so a
+  // new step's words never draw the mark again (it plays its change across the dots), and the facts wait for the pointer or the keyboard (app.css).
+  if (compact && shape)
+    return (
+      <div ref={ref} {...rest} className={cx("lc-sl-row", className)} data-compact data-shape={shape} data-current={current || undefined} data-loud={loud || undefined} data-quiet={quiet || undefined}>
+        <div {...pick} className={cx("lc-sl-pick", pick?.className)} onKeyDown={(e) => (pick?.onKeyDown?.(e), listArrows(e))}>
+          <span className="lc-sl-place">{place}</span>
+          <span className="lc-sl-title">{title}</span>
+          <span className="lc-sl-at">{ago && <span className="lc-sl-ago">{ago}</span>}</span>
+          <span className="lc-sl-l2">
+            {mark && <span className="lc-sl-lead">{mark}</span>}
+            {second}
+            {facts && <span className="lc-sl-facts">{facts}</span>}
+          </span>
+        </div>
+        {acts && <span className="lc-sl-acts">{acts}</span>}
+        {children}
+      </div>
+    );
   // Line and dot (board Main): the title with the state mark, the time or both at its end; under it the words on the left and the facts on the right.
   if (compact)
     return (
@@ -312,11 +342,12 @@ export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow
   who runs it (Code passes the tool's, "Runs through Claude Code"; elsewhere the model's), where it runs (the
   branch mark when it works in a worktree of its own, its name in the tooltip, or with `local` a laptop for
   this Mac), and its pull request's number after the pull request's mark, coloured by how it stands
-  (PrTone), or with none, the lines it left not committed ("+27 −6", green and red). Bare marks, no tiles. A
+  (PrTone). No count of lines: "+1035 −1" on every row was noise beside "N files to review" (the owner, 2026-11-28),
+  and the session's Changes says it. Bare marks, no tiles. A
   session carries one pull request (Thread.pr), so the drawing's "+1" has nothing to count yet.
 */
-export function SideFacts({ branch, local, model, modelName, pr, lines }: { branch?: string; local?: boolean; model?: MarkKind; modelName?: string; pr?: { number: number; tone: PrTone; said: string }; lines?: { added: number; removed: number } }) {
-  if (!branch && !local && !model && !pr && !lines) return null;
+export function SideFacts({ branch, local, model, modelName, pr }: { branch?: string; local?: boolean; model?: MarkKind; modelName?: string; pr?: { number: number; tone: PrTone; said: string } }) {
+  if (!branch && !local && !model && !pr) return null;
   return (
     <>
       {model && (
@@ -340,12 +371,6 @@ export function SideFacts({ branch, local, model, modelName, pr, lines }: { bran
           <I.pr size={12} />#{pr.number}
         </span>
       )}
-      {!pr && lines && (lines.added > 0 || lines.removed > 0) && (
-        <span className="lc-sl-lines" aria-label={`${plural(lines.added, "line")} added and ${plural(lines.removed, "line")} removed, not committed`}>
-          <span data-k="add">+{lines.added}</span>
-          <span data-k="del">−{lines.removed}</span>
-        </span>
-      )}
     </>
   );
 }
@@ -359,7 +384,7 @@ export function SideFacts({ branch, local, model, modelName, pr, lines }: { bran
   the title's end, or the second line's end in Code), so it is never said here. `asks`: the words are its question, which matters
   more than where it is (a row's `where` steps aside for it).
 */
-export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?: boolean; snoozed?: boolean; now?: number }): { text: string; tone?: "warn" | "danger" | "strong"; asks?: boolean } {
+export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?: boolean; snoozed?: boolean; now?: number }): { text: string; tone?: "warn" | "danger" | "strong"; asks?: boolean; pr?: boolean } {
   const agents = o.agents ?? 0;
   if (o.busy) {
     const doing = t.status === "running" ? t.doing?.text || "Working" : "Working";
@@ -378,7 +403,8 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
   if (t.turns === 0) return { text: "Not started" };
   if (t.pr) {
     const pr = prSaid(t.pr);
-    return { text: pr.text, tone: pr.tone };
+    // `pr`: the words are its pull request's, so Code's rows say them with its number and mark (session-state.ts prLine).
+    return { text: pr.text, tone: pr.tone, pr: true };
   }
   if ((t.toReview ?? 0) > 0) return { text: `${plural(t.toReview!, "file")} to review`, tone: "strong" };
   return { text: "Finished" };

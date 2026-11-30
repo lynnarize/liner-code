@@ -1,5 +1,5 @@
 /*
-  DeepSeek Harness plugins, ported (dsh.ts, dsh-hosts.ts, dsh-host.ts): npm names as people paste
+  DeepSeek Harness plugins as add-ons (dsh.ts, dsh-hosts.ts, dsh-host.ts): npm names as people paste
   them, the YAML of a cordis.patch.yml, a tarball read with nothing outside its folder, a package
   read into the add-on it makes (a page with its program, a connection, or a refusal in words), the
   dsh block taken only from Liner Code itself, and a plugin's program in a process of its own,

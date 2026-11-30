@@ -1,8 +1,9 @@
 /*
-  The project's files, for @ mentions and the Files panel. In a git repo it is what git sees
+  The project's files, for @ mentions and the Files panel. In a folder git keeps (checkpoints.isRepo) it is what git sees
   (tracked plus new, minus ignored); elsewhere a shallow walk that skips the usual heavy folders.
 */
-import { readdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { FileChange, TreeEntry } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
@@ -14,33 +15,26 @@ export async function listFiles(root: string, limit = 20000): Promise<string[]> 
   // -z: without it git quotes a name like café.txt as "caf\303\251.txt", which matches no file.
   // The project's own files come first, then the new ones: asked for together git lists the new ones first, and a folder of
   // thousands of them (video frames, an export) took every place up to the limit, so Files showed none of the project.
-  const [own, fresh] = await Promise.all([run("git", ["ls-files", "-c", "-z"], { cwd: root, timeout: 15000 }), run("git", ["ls-files", "-o", "--exclude-standard", "-z"], { cwd: root, timeout: 15000 })]);
+  // A folder its repository ignores (a project in a home folder that is a repository ignoring everything) lists nothing
+  // through git, so it gets the walk, by the same rule as checkpoints.isRepo: check-ignore exits 0 only for an ignored one.
+  const [own, fresh, ignored] = await Promise.all([run("git", ["ls-files", "-c", "-z"], { cwd: root, timeout: 15000 }), run("git", ["ls-files", "-o", "--exclude-standard", "-z"], { cwd: root, timeout: 15000 }), run("git", ["check-ignore", "-q", "."], { cwd: root, timeout: 15000 })]);
   // A conflicted file is listed once per stage, and an untracked nested repo as "dir/".
-  if (own.code === 0) return [...new Set([...own.stdout.split("\0"), ...(fresh.code === 0 ? fresh.stdout.split("\0") : [])])].filter((p) => p && !p.endsWith("/")).slice(0, limit);
+  if (own.code === 0 && ignored.code !== 0) return [...new Set([...own.stdout.split("\0"), ...(fresh.code === 0 ? fresh.stdout.split("\0") : [])])].filter((p) => p && !p.endsWith("/")).slice(0, limit);
+  // Read with the kind of each entry, a folder at a time, so the engine isn't held while it walks, no entry needs a stat,
+  // and a link is left alone: a stat followed one to a folder outside (a link to ~) and filled the list with files fs.read refuses.
   const out: string[] = [];
-  const walk = (dir: string, depth: number) => {
+  const walk = async (dir: string, depth: number) => {
     if (out.length >= limit || depth > 8) return;
-    let names: string[] = [];
-    try {
-      names = readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (SKIP.has(name)) continue;
-      const abs = join(dir, name);
-      let st;
-      try {
-        st = statSync(abs);
-      } catch {
-        continue;
-      }
-      if (st.isDirectory()) walk(abs, depth + 1);
-      else out.push(relative(root, abs).split(sep).join("/"));
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const d of entries) {
+      if (SKIP.has(d.name)) continue;
+      const abs = join(dir, d.name);
+      if (d.isDirectory()) await walk(abs, depth + 1);
+      else if (d.isFile()) out.push(relative(root, abs).split(sep).join("/"));
       if (out.length >= limit) return;
     }
   };
-  walk(root, 0);
+  await walk(root, 0);
   return out;
 }
 

@@ -1,6 +1,6 @@
 /*
-  Workshop (once Creator mode): a session that adds to Liner Code itself, through conversation
-  (DeepSeek Harness's Creator mode, its `cordis` preset). It's Standard plus a guide and deeper reading, never more
+  Workshop (once Creator mode): a session that adds to Liner Code itself, through conversation.
+  It's Standard plus a guide and deeper reading, never more
   trust: what it makes still goes in only on a card you answer, sealed in its frame with the access
   it lists (addons.ts, panels.ts).
 
@@ -33,8 +33,7 @@ export const liner2Skill = () => (liner2 ??= readFileSync(LINER_2, "utf8").repla
 
 /**
   What a Workshop session is told from its first turn: the catalogue, the order to work in, and where
-  the rest is. Kept short, as DeepSeek Harness keeps creator text out of every turn: the procedure
-  is its cordis-plugin-development skill's, the detail is read a part at a time.
+  the rest is. Kept short, so creator text stays out of every turn: the detail is read a part at a time.
 */
 export function creatorNote(n: (tool: string) => string) {
   return [

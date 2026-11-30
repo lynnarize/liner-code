@@ -4,14 +4,14 @@
   sandbox instead: read only, write inside the project, or full access. What's meant to ask first
   only reads here, and says so: nothing can ask, so nothing goes ahead unasked.
 */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Access, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { closesOnExit, jsonLines, killTree, marking, run, spawn, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
-import { codexAsk, codexEffort, codexMcp, codexModel, codexWhy, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle } from "./codex-server.ts";
+import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexWhy, codexWindows, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
 import { effortOf, skillsIn } from "./models.ts";
 import { ResumeFailed, scrub, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "./types.ts";
@@ -78,14 +78,8 @@ function readable(message: string) {
   }
 }
 
-function configuredModel(env: NodeJS.ProcessEnv) {
-  try {
-    const toml = readFileSync(join(env.CODEX_HOME || join(homedir(), ".codex"), "config.toml"), "utf8");
-    return /^model\s*=\s*"([^"]+)"/m.exec(toml)?.[1];
-  } catch {
-    return undefined;
-  }
-}
+/** The model config.toml sets for Codex itself: its top-level `model`, never a profile's or an agent's (codexConfigKey). */
+export const configuredModel = (env: NodeJS.ProcessEnv) => codexConfigKey(env, "model") || undefined;
 
 class CodexSession implements ProviderSession {
   private thread: string | undefined;
@@ -126,6 +120,8 @@ class CodexSession implements ProviderSession {
     // A sidekick sends no agents of its own, as on the app server; a Liner Security scan reads the project and nothing else: no
     // agents of its own, no web search either (OpenOptions.scan).
     if (o.sidekick || o.scan) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
+    // Codex's own goals off, as on the app server: an active goal would keep exec working past the turn's end, where nothing shows it.
+    common.push("-c", "features.goals=false");
     if (o.scan) common.push("-c", `web_search="disabled"`);
     for (const [k, v] of Object.entries(o.config ?? {})) common.push("-c", `${k}=${toml(v)}`);
     const args = this.thread ? ["exec", "resume", ...common, this.thread, "-"] : ["exec", ...common, ...(o.ephemeral ? ["--ephemeral"] : []), "-C", o.cwd, "-"];
@@ -295,7 +291,7 @@ export const codex: Provider = {
     // Once a binary has shown it, a later probe that failed (timed out under load, say) doesn't take it away.
     if (server.code === 0 || !appServers.has(path)) appServers.set(path, server.code === 0);
     const appServer = appServers.get(path) === true;
-    // The models that reason get detailed summaries asked for on each turn.
+    // The models that reason get summaries asked for on each turn.
     for (const m of listed) if (m.supported_reasoning_levels?.length) reasoning.add(m.slug);
     const models: ModelInfo[] = listed.map(codexListed);
     const usable = !configured || models.some((m) => m.id === configured);
@@ -320,16 +316,10 @@ export const codex: Provider = {
     if (!appServerFor(env)) return null;
     mkdirSync(scratch, { recursive: true });
     const r = await codexAsk<{ rateLimits?: Snapshot; rateLimitsByLimitId?: Record<string, Snapshot | undefined> | null }>(env, scratch, "account/rateLimits/read", {});
-    const snaps = Object.values(r.rateLimitsByLimitId ?? {}).filter((x): x is Snapshot => Boolean(x));
+    // Each snapshot by its id, so the main allowance ("codex") is known even where the snapshot leaves its id out (codexWindows).
+    const snaps = Object.entries(r.rateLimitsByLimitId ?? {}).flatMap(([limitId, x]) => (x ? [{ limitId, ...x }] : []));
     const all = snaps.length ? snaps : r.rateLimits ? [r.rateLimits] : [];
-    const kindOf = (mins: number | null | undefined) => (!mins ? {} : { minutes: mins, ...(mins <= 300 ? { kind: "session" as const } : mins >= 40000 ? { kind: "monthly" as const } : mins >= 10000 ? { kind: "weekly" as const } : {}) });
-    const window = (w: Window | null | undefined, name: string) => (w ? [{ label: name, usedPercent: w.usedPercent, resetsAt: w.resetsAt ? w.resetsAt * 1000 : undefined, ...kindOf(w.windowDurationMins) }] : []);
-    const span = (mins: number | null | undefined, fallback: string) => (!mins ? fallback : mins <= 300 ? `${Math.round(mins / 60)}-hour window` : mins >= 40000 ? "Monthly" : mins >= 10000 ? "Weekly" : `${Math.round(mins / 1440)}-day window`);
-    return {
-      plan: all[0]?.planType ?? undefined,
-      windows: all.flatMap((sn) => [...window(sn.primary, `${sn.limitName ? `${sn.limitName}, ` : ""}${span(sn.primary?.windowDurationMins, "Short window")}`), ...window(sn.secondary, `${sn.limitName ? `${sn.limitName}, ` : ""}${span(sn.secondary?.windowDurationMins, "Long window")}`)]),
-    };
+    return { plan: all[0]?.planType ?? undefined, windows: all.flatMap(codexWindows) };
   },
 };
-type Window = { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null };
-type Snapshot = { limitName: string | null; primary: Window | null; secondary: Window | null; planType: string | null };
+type Snapshot = CodexLimits & { planType: string | null };

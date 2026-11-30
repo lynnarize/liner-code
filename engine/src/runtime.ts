@@ -17,13 +17,14 @@
 import type { Access, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Effort, FileChange, Finding, Item, ModelInfo, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, Risk, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { ACCESS_NAMES, agentState, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
 import { claudeTeam, fixPrompt, parseFindings, parseStep, quickOf, reviewPrompt, stepPrompt, TOO_LONG, tooLongToReview } from "./review.ts";
-import { antigravity, cursor, gitInside, grok, hermes, opencode } from "./providers/acp.ts";
+import { antigravity, commandParts, commandWords, cursor, followsLinks, gitInside, grok, hermes, inFolder, keyPlace, linkedWord, listsNames, opencode, outsideWord, readableOutside, runWords, secretPlace, tempPlace } from "./providers/acp.ts";
 import { shutdownOpenCodeDaemons } from "./providers/opencode-server.ts";
 import { effortOf, ULTRACODE, ULTRATHINK } from "./providers/models.ts";
 import { accountProvider, addedProvider } from "./providers/added.ts";
@@ -32,7 +33,7 @@ import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
 import { askEndpoint, PLAIN_SOUL } from "./providers/plain.ts";
-import { LINER_WAIT_SEC, ResumeFailed, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
 import { attachNote } from "./providers/attachments.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import { fingerprint, type Addons, type Connection } from "./addons.ts";
@@ -42,7 +43,7 @@ import { designNote, type DesignMark } from "./lean.ts";
 import { frameRevs, framesChanged, lookFile } from "./canvas.ts";
 import { memoryNote, titleFrom } from "./memory.ts";
 import { loadLayeredPatch, permissionFor } from "./patches.ts";
-import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, skillOffer } from "./risk.ts";
+import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer } from "./risk.ts";
 import { uid, type Store } from "./store.ts";
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
@@ -157,20 +158,27 @@ export function etaOf(own: number[], recent: number[]): number | undefined {
   if (mine.length >= ETA_FEWEST) return median(mine);
   return recent.length >= ETA_FEWEST ? median(recent) : undefined;
 }
-/** How long after a window reopened a session still carries on by itself (T3 Code: UsageLimitRecoveryWorker.ts): one left a week wakes on a stale job. */
+/** How long after a window reopened a session still carries on by itself: one left a week wakes on a stale job. */
 const LIMIT_STALE_MS = 24 * 3_600_000;
 /** How long a queued message that went is remembered as gone (Runtime.drained): an app's copy of the queue is never that old. */
 const DRAINED_MS = 3_600_000;
 /** The tools that only edit files in the project, by the name each provider asks with (Claude Code's, Codex's apply_patch, ACP's "edit" kind). */
 const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit", "apply_patch", "edit"]);
+/** The tools that only read or search, by the name each hands over: Claude Code's, and the ACP and OpenCode kinds. */
+const READ_TOOLS = new Set(["Read", "NotebookRead", "Grep", "Glob", "LS", "read", "search", "grep", "glob", "list"]);
+/** A command naming a key or a folder of them (acp.ts, keyPlace: by the path alone, not by a word like "token" in a search). */
+const namesKeys = (command: string) => shellWords(command).some((w) => keyPlace(w.replace(/["']/g, "")));
 /**
   Whether an ask's files reach into git's own folder or name a file HEAD (risk.ts, gitPlace), from the project and once
   links are followed (acp.ts, gitInside): a hook written there (`.git/hooks/pre-commit`) runs on the next `git commit`,
   and Auto runs that. Such an edit is never Auto's, nor a rule's: it comes to you below Full.
 */
 const editsGit = (fields: { label: string; value: string }[], cwd: string) => fields.some((f) => f.label === "File" && gitInside(cwd, f.value));
-/** Whether an ask's edit names a file outside `cwd`: a swarm worker's worktree keeps its changes apart only while it edits inside it. */
-const editsOutside = (fields: { label: string; value: string }[], cwd: string) => fields.some((f) => (f.label === "File" || f.label === "Path") && f.value && !(resolve(cwd, f.value) === resolve(cwd) || resolve(cwd, f.value).startsWith(resolve(cwd) + sep)));
+/**
+  Whether an ask's edit names a file outside `cwd`, once links are followed (acp.ts, inFolder): a swarm worker's worktree keeps
+  its changes apart only while it edits inside it, and a link in it can lead into the person's checkout.
+*/
+const editsOutside = (fields: { label: string; value: string }[], cwd: string) => fields.some((f) => (f.label === "File" || f.label === "Path") && f.value && !inFolder(cwd, resolve(cwd, f.value)));
 /**
   What Read only forbids of what a tool asks to do, by the ask itself: a command that changes things (one that only reads is
   allowed), a file edit (Claude Code's Edit and Write, Codex's apply_patch, an ACP agent's edit, delete or move), and more access
@@ -188,7 +196,7 @@ type Waiter<T> = { resolve: (v: T) => void; reject: (e: Error) => void };
 const COMPACT = /^\/compact\s*$/;
 /**
   A /goal or /reviewer that waited in the queue: Liner Code's own commands, which go as they would
-  have, not as words to the agent (T3 Code: SteeringCompletion.integration.test.ts promotes a queued goal).
+  have, not as words to the agent.
 */
 function commandOf(q: Pick<QueuedMessage, "text" | "files" | "anchor">) {
   if (q.files?.length || q.anchor) return null;
@@ -229,8 +237,8 @@ const WARM_MAX = 2;
   next turn or warm (idleCheck): an idle Claude Code holds about 130 MB (160 MB with Liner Code's own server beside it), and ten
   sessions used in a day kept ten of them up. A close isn't free, though: each close and resume runs your SessionEnd and
   SessionStart hooks, starts your own MCP servers again (a browser server loses its page while the model still thinks it has
-  it), and puts Claude Code's shell back in the session's folder. So it waits 30 minutes, as T3 Code does
-  (orchestration-v2/ProviderSessionManager.ts, DEFAULT_IDLE_TIMEOUT_MS): a session you come back to within a stretch of work
+  it), and puts Claude Code's shell back in the session's folder. So it waits 30 minutes:
+  a session you come back to within a stretch of work
   keeps its process, and over a working day nearly as much memory comes back as with a shorter wait.
 */
 export const IDLE_MS = 30 * 60_000;
@@ -266,7 +274,7 @@ export class Runtime {
   /**
     Work in flight for a thread (a turn, what follows it, a review), counted so it can nest. While
     it lasts, a message waits in the queue rather than starting a second turn beside it, and the
-    queue goes when it ends (T3 Code queues behind a blocking run the same way).
+    queue goes when it ends.
   */
   private busy = new Map<string, number>();
   /** Threads you stopped while work was in flight: nothing more starts, and the queue waits for you. */
@@ -381,6 +389,7 @@ export class Runtime {
       home: store.home,
       thread: (id) => this.store.thread(id),
       projectPath: (projectId) => this.store.project(projectId).path,
+      projectWorktreePlace: (projectId) => this.store.project(projectId).worktreePlace,
       settings: () => this.store.settings,
       emit: (e) => this.store.emit(e),
       patchThread: (id, patch) => this.store.patchThread(id, patch),
@@ -452,9 +461,9 @@ export class Runtime {
       },
       // A team's rows are agents too: the session counts them as each starts or finishes, as a tool's own agents. The count at a
       // turn's end alone came before the coordinator was marked waiting, and kept "1 agent" at work on a finished session.
-      putItem: (threadId, item) => {
+      putItem: (threadId, item, log) => {
         const was = item.kind === "tool" && item.agent ? this.store.timeline(threadId).find((x) => x.id === item.id) : undefined;
-        this.store.putItem(threadId, item);
+        this.store.putItem(threadId, item, log);
         if (item.kind === "tool" && item.agent && (was?.kind === "tool" ? agentState(was) : undefined) !== agentState(item)) this.countAgents(threadId);
       },
       turnOf: (threadId) => this.turns.get(threadId)?.turn ?? this.store.thread(threadId).turns,
@@ -541,7 +550,7 @@ export class Runtime {
           this.drain(threadId);
         }
         // You pressed Stop: a turn the tool began by itself meanwhile stops too, like the rest of the work.
-        // What you sent after it releases the queue (T3 Code: SteeringCompletion.integration.test.ts, a plain send behind the stopped queue).
+        // What you sent after it releases the queue.
         else {
           this.swarm.onCoordinatorTurn(threadId, "waiting", true);
           this.dropWake(threadId);
@@ -553,8 +562,8 @@ export class Runtime {
   }
 
   /**
-    Work that rewrites a thread or takes it away (a rewind, an undo, a delete), held from start to end
-    (T3 Code: CheckpointRollbackService.ts, under threadCommands.withLock). As after Stop, no turn,
+    Work that rewrites a thread or takes it away (a rewind, an undo, a delete), held from start to end.
+    As after Stop, no turn,
     review or wake starts meanwhile. A message sent meanwhile waits in the queue and goes when this
     ends; a queue that was here already stays held for your next message.
   */
@@ -571,6 +580,16 @@ export class Runtime {
     this.finished.delete(threadId);
     const t = this.store.threads.find((x) => x.id === threadId);
     if (who && t && t.status === "done" && !this.halted.has(threadId)) this.store.emit({ type: "notify", threadId, kind: "done", title: `${who} is done`, body: t.title });
+  }
+
+  /**
+    A card asked with no turn running has settled (askLiner's, askQuestions', the PR card's tests once they ran): what you
+    queued meanwhile waited on it, and nothing else would send it, so it goes now, unless a turn runs, something else still
+    waits on you, or Stop kept the queue.
+  */
+  private afterOutsideAsk(threadId: string) {
+    if (!this.store.threads.some((x) => x.id === threadId) || this.isRunning(threadId) || this.kept.has(threadId)) return;
+    this.drain(threadId);
   }
 
   /** What you wrote while it worked goes next, as one message, unless something waits on you. */
@@ -623,8 +642,7 @@ export class Runtime {
 
   /**
     You edited, reordered or took out queued messages. The list comes from the app's copy, which may be
-    from before the queue went: what already went stays gone, and what's left goes now if nothing runs
-    (T3 Code: useQueuedRunEdit.ts edits one queued message by its id instead of the whole list).
+    from before the queue went: what already went stays gone, and what's left goes now if nothing runs.
   */
   setQueue(threadId: string, queue: QueuedMessage[]) {
     // What the person reads of a queued message is only ever the engine's own, kept with the text it was stored with: the
@@ -656,7 +674,7 @@ export class Runtime {
   }
 
   /**
-    The tool began a turn by itself (T3 Code: ClaudeAdapterV2.ts, its wake turns): it runs as a turn
+    The tool began a turn by itself (a wake turn): it runs as a turn
     of its own, now if the thread is free, else when the work in flight ends. After you pressed Stop
     it stops too, unseen, as your queue waits.
   */
@@ -945,6 +963,9 @@ export class Runtime {
       // A turn it begins by itself (a background task finished) shows as a turn of its own. A sidekick's has no one to go to, and
       // nor has one opened ahead of a thread not made yet (warmNew), which isn't in `live`.
       wake: (w) => (!sidekick && this.live.get(liveKey)?.session === session ? this.wake(t.id, agentId, w) : w.cancel()),
+      // Its context said with no turn open (an ACP agent's usage after its answer): the thread's meter only, never a turn's state,
+      // so a stopped thread doesn't read as working again. Only while it is this thread's live session.
+      onUsage: (u) => void (!sidekick && this.live.get(liveKey)?.session === session && this.store.threads.some((x) => x.id === t.id) && this.addUsage(t.id, u, false, {}, emptyUsage(), { context: true })),
     });
     const live: Live = { session, provider: r.provider, key, links, kit };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
@@ -1181,8 +1202,7 @@ export class Runtime {
     resuming where it was, and waits for this close first. Nothing else about the thread changes: its timeline, its unread mark,
     its saved sessions; the page sees only that nothing is live for it, as after a restart. Only when it's idle now (idleNow) and
     its tool says nothing would end or be lost with it (ProviderSession.settled), looked at again after that answer. One that
-    isn't is looked at again after another idleMs (T3 Code: ProviderSessionManager.ts, releaseIfStillIdle pins the same way,
-    though it lets go after four hours of background work: here what runs keeps it open for as long as it runs).
+    isn't is looked at again after another idleMs: what runs keeps it open for as long as it runs.
   */
   private async idleCheck(l: Live) {
     const keyOf = () => [...this.live].find(([, x]) => x === l)?.[0];
@@ -1352,6 +1372,7 @@ export class Runtime {
         // Asked with no turn running (a tool's late call): nothing else takes the session out of Needs you.
         const now = store.threads.find((x) => x.id === threadId);
         if (now?.status === "waiting" && !this.isRunning(threadId) && !this.asking(threadId)) store.patchThread(threadId, { status: was === "waiting" || was === "running" ? "done" : was });
+        this.afterOutsideAsk(threadId);
       }),
     };
   }
@@ -1397,6 +1418,7 @@ export class Runtime {
         this.settleWaiting(threadId);
         const now = store.threads.find((x) => x.id === threadId);
         if (now?.status === "waiting" && !this.isRunning(threadId) && !this.asking(threadId)) store.patchThread(threadId, { status: was === "waiting" || was === "running" ? "done" : was });
+        this.afterOutsideAsk(threadId);
       }),
       end: (state) => end(state),
     };
@@ -1453,7 +1475,7 @@ export class Runtime {
     if (!design?.file) design = undefined;
     if (running || this.busy.has(threadId)) {
       // A steer the tool couldn't take (its request failed, or the turn ended first) isn't lost: it goes
-      // next, from the queue (T3 Code: SteeringCompletion.integration.test.ts).
+      // next, from the queue.
       // After Stop nothing is left of that turn to read a steer: it goes next, like any message. So does a command, which is no word to the agent.
       if (mode === "steer" && !this.halted.has(threadId) && !commandOf({ text, files, anchor }) && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), anchor ? aboutLines(anchor, text) : text, attachNote(files ?? [])].filter(Boolean).join("\n\n"), files))) {
         store.putItem(threadId, { kind: "user", id: uid("it"), turn: running.turn, at: Date.now(), text, steer: true, ...(anchor ? { anchor } : {}), ...(files?.length ? { files } : {}), ...(shown ? { shown } : {}) });
@@ -1559,6 +1581,10 @@ export class Runtime {
       this.prTests.delete(threadId);
       this.prStops.delete(threadId);
       this.touch(threadId);
+      // Once the tests have run, not as their card is answered: a queued turn doesn't start beside the suite. Stop on the
+      // card keeps the queue until your next message, as it does for a turn (hold).
+      if (!stop.signal.aborted) this.afterOutsideAsk(threadId);
+      else if (this.store.threads.some((x) => x.id === threadId) && this.store.thread(threadId).queue?.length) this.kept.add(threadId);
     });
     this.prTests.set(threadId, p);
     this.prStops.set(threadId, stop);
@@ -1745,8 +1771,7 @@ export class Runtime {
     if (o.files?.length) prompt = `${prompt}\n\n${attachNote(o.files)}`;
 
     // The tool opens while the snapshot is taken, both waited on before the prompt goes: opening doesn't prompt the agent, so
-    // the folder is still as it was (T3 Code: RunExecutionService.ts forkBaseline, joined in ProviderTurnStartService.ts before
-    // the prompt). A turn the tool began by itself runs on the session that began it, and a folder that's gone opens nothing.
+    // the folder is still as it was. A turn the tool began by itself runs on the session that began it, and a folder that's gone opens nothing.
     const there = existsSync(cwd);
     const opening = there && !o.wake ? this.openForTurn(t, agentId, cwd) : null;
     // Waited on below, inside the turn's own try; a snapshot that throws first leaves nothing unhandled behind.
@@ -1819,7 +1844,7 @@ export class Runtime {
       // A session that starts knowing nothing (another tool took over, a fork that can't branch in
       // place, a rewind) gets the conversation so far, so the work carries on where it was.
       const earlier = store.timeline(threadId).filter((x) => x.turn < turn);
-      // A compaction goes to the tool as it is: put after anything, it's only words to the model (T3 Code rejects or defers it).
+      // A compaction goes to the tool as it is: put after anything, it's only words to the model.
       const compact = COMPACT.test(text);
       let blank = false;
       // The files you changed since its last turn, said just before your words. Kept on your message for the grey line under
@@ -1858,7 +1883,7 @@ export class Runtime {
         // instructions and Claude Code ends without a word.
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: "Nothing to compact yet." });
         blank = true;
-      } else if (compact && r.provider !== "demo" && !(session.canCompact ? session.canCompact() : this.providerInfo.find((p) => p.id === r.provider)?.supports.compact ?? familyOf(r.provider) === "claude")) {
+      } else if (compact && r.provider !== "demo" && !(session.canCompact ? await session.canCompact(abort.signal) : this.providerInfo.find((p) => p.id === r.provider)?.supports.compact ?? familyOf(r.provider) === "claude")) {
         // Providers without native /compact would treat literal "/compact" as chat text; reset the live provider session instead so the next turn starts fresh with Liner's handoff summary.
         const tool = this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider;
         this.drop(liveKeyOf(threadId, agentId));
@@ -1899,13 +1924,14 @@ export class Runtime {
         }
       }
       // A tool that hasn't ended its turn stopGraceMs after Stop is given up (untilStopped): its live session closes, and the turn ends as stopped.
-      const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, o.files), abort.signal);
+      // The driver is told which words are yours: a message Stop kept from the tool is carried, never what Liner Code wrote around it.
+      const said: TurnText = { ...(show && !o.wake && !o.prompt && !o.part && !compact ? { own: text } : {}) };
+      const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, o.files, said), abort.signal);
       ran = !blank;
       try {
         if (ran) await go(prompt);
       } catch (e) {
-        // The session it was to resume is gone: the tool opened a new one, which gets the conversation so far
-        // (T3 Code: ProviderTurnStartService.ts, its fallback when a resume fails).
+        // The session it was to resume is gone: the tool opened a new one, which gets the conversation so far.
         if (!(e instanceof ResumeFailed) || abort.signal.aborted) throw e;
         const tool = this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider;
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `${tool} couldn't pick up its own session any more, so it starts a new one with the conversation so far.` });
@@ -1952,7 +1978,7 @@ export class Runtime {
     // Its tool changed while the turn was opening it (the session it opened is the old tool's): that one ends now too.
     if (store.thread(threadId).agent !== t.agent || store.thread(threadId).model !== t.model || store.thread(threadId).sidekick !== t.sidekick) void this.retool(threadId).catch(() => {});
     // When Claude's prompt cache for this thread likely runs out: an hour after its last turn on a plan,
-    // five minutes with an API key. Past it a long thread is read again at full price (T3 Code: IdleCompaction.ts).
+    // five minutes with an API key. Past it a long thread is read again at full price.
     if (ran && familyOf(r.provider) === "claude") store.patchThread(threadId, { cacheUntil: Date.now() + (r.provider === "claude" && store.settings.claudeBilling === "key" && this.keys.get("anthropic") ? 5 : 60) * 60_000 });
 
     const stopped = abort.signal.aborted;
@@ -2188,8 +2214,18 @@ export class Runtime {
     const t = store.thread(threadId);
     const cwdOf = (x: Thread) => x.worktree?.path ?? store.projects.find((p) => p.id === x.projectId)?.path;
     const keeps = t.worktree ? [] : store.threads.filter((x) => x.projectId === t.projectId && x.compare && x.id !== threadId).map((x) => `refs/liner/${x.id}/keep`);
-    const beside: Beside[] = store.threads.filter((x) => x.id !== threadId && !x.sideOf && cwdOf(x) === cwd).map((x) => ({ id: x.id, title: x.title, items: store.timeline(x.id) }));
-    return editsSince(cwd, threadId, turn, store.timeline(threadId).filter((x) => x.turn < turn), now, { keeps, beside, signal });
+    // The other sessions in the folder, read only once something changed (edits.ts reads `beside` past its "nothing changed"
+    // return, hence the getter) and only their checkpoints and turns, with nothing kept in memory (Store.peek): every message
+    // once parsed each one's whole log and held it there. A turn a log still says is running, in a session that isn't, was
+    // left so by an engine that stopped, as the timeline settles it, else it would claim what changed since its old snapshot.
+    const others = () => store.threads.filter((x) => x.id !== threadId && !x.sideOf && cwdOf(x) === cwd).map((x): Beside => ({ id: x.id, title: x.title, items: this.isRunning(x.id) ? store.peek(x.id, ["checkpoint", "turn"]) : store.peek(x.id, ["checkpoint", "turn"]).map((it) => (it.kind === "turn" && it.status === "running" ? { ...it, status: "stopped" as const } : it)) }));
+    return editsSince(cwd, threadId, turn, store.timeline(threadId).filter((x) => x.turn < turn), now, {
+      keeps,
+      signal,
+      get beside() {
+        return others();
+      },
+    });
   }
 
   /**
@@ -2659,8 +2695,7 @@ export class Runtime {
     let wound = () => {};
     const winding = new Promise<void>((r) => (wound = r));
     (lead.winding ??= new Set()).add(winding);
-    // One brief at a time: this one goes when those before it have ended (T3 Code queues a thread's
-    // runs behind the one at work: apps/server/src/orchestration-v2/, its per-thread command queue).
+    // One brief at a time: this one goes when those before it have ended.
     const waits = this.briefLine.has(threadId);
     const before = this.briefLine.get(threadId) ?? Promise.resolve();
     let release = () => {};
@@ -3321,7 +3356,7 @@ export class Runtime {
     if (o.apart) return;
     if (o.context && u.contextTokens !== undefined) cur.contextTokens = u.contextTokens;
     if (o.context && u.contextWindow !== undefined) cur.contextWindow = u.contextWindow;
-    this.store.patchThread(threadId, { usage: cur });
+    this.store.setUsage(threadId, cur);
     this.holdToCap(threadId);
   }
 
@@ -3385,7 +3420,7 @@ export class Runtime {
     else if (!this.isRunning(threadId) && !this.asking(threadId)) {
       if (this.store.thread(threadId).status === "waiting") this.store.patchThread(threadId, { status: "done" });
       // What you queued waited on this question.
-      if (!this.kept.has(threadId)) this.drain(threadId);
+      this.afterOutsideAsk(threadId);
     }
   }
 
@@ -3403,8 +3438,8 @@ export class Runtime {
     // You may have edited the steps before approving: the plan that runs is yours.
     const item = edited?.trim() ? { ...original, plan: edited.trim() } : original;
     this.store.putItem(threadId, { ...item, state: approve ? "approved" : "changed", note, answeredAt: Date.now() });
-    // It carries on in its turn, now on Auto.
-    if (approve) this.store.patchThread(threadId, { access: "auto" });
+    // It carries on in its turn: from Read only, now on Auto; a plan the agent made on its own at another level keeps that level.
+    if (approve && this.store.thread(threadId).access === "read") this.store.patchThread(threadId, { access: "auto" });
     this.settleWaiting(threadId);
     waiter.resolve({ approve, note, plan: approve && edited?.trim() ? edited.trim() : undefined });
   }
@@ -3489,11 +3524,38 @@ export class Runtime {
     leavesMac). An install from the project's own lists is on that list: it reaches
     the package registry and runs the packages' install scripts, the trade-off Auto takes. Never what can't be undone.
   */
-  private autoLets(req: ApprovalRequest, command: string | undefined, cwd: string, skills: string[], unjudged: boolean) {
+  private autoLets(req: ApprovalRequest, command: string | undefined, cwd: string, skills: string[], unjudged: boolean, temp?: (path: string) => boolean) {
+    const auto = Boolean(temp);
     if (req.risk === "high") return false;
-    if (command === undefined) return EDIT_TOOLS.has(req.tool) && !editsGit(req.fields, cwd);
-    if (namesSecret(command)) return false;
-    return readsOnly(command) || (unjudged && routine(command, cwd, process.platform, { inside: skills }) && !leavesMac(command));
+    const files = req.fields.filter((f) => f.label === "File").map((f) => resolve(cwd, f.value));
+    // A tool's own edit goes ahead as it did before Auto asked less (the owner, 2026-11-29: "it's too much asking permission"),
+    // so nothing here asks that did not ask before; the ACP and Codex drivers mark an edit that leaves the project high
+    // themselves (acp.ts, codex-server.ts), which never reaches here. An edit nothing of the tool's own judged (`unjudged`)
+    // goes ahead only in the project, links followed, or a temporary folder: Claude Code on another service runs Auto as
+    // acceptEdits, which hands over exactly the edits outside its folder (~/.zshrc, a LaunchAgent), unread by anything.
+    // A read or a search at Auto may go to any place that holds no secret (readableOutside), as Claude Code's auto mode reads.
+    if (command === undefined) {
+      if (EDIT_TOOLS.has(req.tool)) return !editsGit(req.fields, cwd) && (!unjudged || (files.length > 0 && files.every((f) => inFolder(cwd, f) || Boolean(temp?.(f)))));
+      return auto && READ_TOOLS.has(req.tool) && files.length > 0 && files.every((f) => (inFolder(cwd, f) && !secretPlace(f)) || tempPlace(f, cwd, false) || readableOutside(f, cwd));
+    }
+    // A command that names a .env file, a key or a folder of them: what it prints goes to the model.
+    if (namesSecret(command) || namesKeys(command)) return false;
+    // A command that only reads goes where a read tool may, word by word by the drivers' own rule (acp.ts, outsideWord): each
+    // word from every folder a cd may take it to, so `cd /usr && cat ../../<home>/.config/*/hosts.yml` is the home folder it
+    // names; never home or / as a whole, nor through a pattern outside the project (`cat ~/.config/*/hosts.yml`), which the
+    // shell may fill in with a key folder. leaves follows a pattern to where it can reach, so one in the project
+    // (`ls /path/to/project/src/*.ts`) and a quoted one, which is no pattern (`grep "/api/.*" src`), go as they did. A search
+    // that follows links (`grep -rS`, `rg -L`) is judged by the links in what it walks too (acp.ts, followsLinks), and one that
+    // only lists names a folder under home as the drivers let it (acp.ts, listsNames: `ls ../other`).
+    // What leaves by that rule never runs on the allowlist either, which reads a word by its letters only.
+    // An echo reads no file: it prints its own words (`echo $HOME`), and a variable named like a key is namesSecret's, above.
+    const reader = readsOnly(command);
+    const follows = followsLinks(command);
+    const judged = commandParts(command).filter((part) => !/^echo(?=\s|$)/.test(part)).join("\n");
+    if ((reader || follows) && outsideWord(runWords(cwd, undefined, commandWords(judged), homedir()), cwd, skills, true, undefined, follows, reader && listsNames(command)) !== undefined) return false;
+    // Nor a place the allowlist took as in the project that a link leads out of (`echo … >> keys/authorized_keys`, keys a link
+    // to ~/.ssh), unless it's a temporary folder at Auto (acp.ts, linkedWord).
+    return reader || (unjudged && routine(command, cwd, process.platform, { inside: skills, ...(temp ? { temp } : {}) }) && !leavesMac(command) && linkedWord(command, cwd, temp) === undefined);
   }
 
   /**
@@ -3506,9 +3568,9 @@ export class Runtime {
     // A read too only where Auto's place check passes: Auto lets any read-only command a tool hands over go ahead, which at
     // Manual is just the read outside the project the tool asked about (`cat ~/.ssh/id_rsa`). Never wider than Auto.
     if (command !== undefined) return routine(command, cwd, process.platform, { inside: skills }) && !leavesMac(command);
+    // In the project once links are followed (acp.ts, inFolder): a link in it (`docs -> ../../..`) leads a write out.
     const files = req.fields.filter((f) => f.label === "File").map((f) => resolve(cwd, f.value));
-    const root = resolve(cwd);
-    return files.length > 0 && files.every((f) => f === root || f.startsWith(root + sep));
+    return files.length > 0 && files.every((f) => inFolder(cwd, f));
   }
 
   /** The levels "don't ask again this turn" is for, as the session stands now: below Auto (Manual, Edits on its own). */
@@ -3703,8 +3765,7 @@ export class Runtime {
     they no longer name ends by the one close (ending) at once, rather than staying up beside the next one: a turn at work on it
     (the lead's, or a sidekick's brief) is stopped first, and the timeline says so in one line; the session it opens next waits
     for the close (session). One on the same tool that only goes under another name (a bare model's id changed) moves to that
-    name, as it is, and takes the change in place as its next turn opens. (T3 Code: orchestration-v2/ProviderSwitchService.ts plans
-    which provider sessions a new selection releases; there they go as the next message starts, here as the setting changes.)
+    name, as it is, and takes the change in place as its next turn opens. The sessions a new choice releases go as the setting changes.
   */
   async retool(threadId: string) {
     let t = this.store.threads.find((x) => x.id === threadId);
@@ -3856,7 +3917,7 @@ export class Runtime {
 
   /**
     A session out of usage carries on by itself once its window reopens, when you turned that on
-    in Settings and the tool said when (T3 Code: UsageLimitRecoveryWorker.ts). Each limit goes once,
+    in Settings and the tool said when. Each limit goes once,
     a minute after the reset so the first request doesn't beat the window, and a limit that was said
     after its own reset time can't start a loop.
   */
@@ -3892,7 +3953,7 @@ export class Runtime {
 
   /**
     After Liner Code quit or crashed mid-turn, the sessions it stopped carry on by themselves
-    (T3 Code: RestartContinuation.ts), unless Settings turns that off. A turn you stopped says so on
+    unless Settings turns that off. A turn you stopped says so on
     the timeline, and one that was waiting on you lost its question: neither goes on. At most three
     times in five minutes a session, so a turn that brings the engine down doesn't loop. Run once,
     when the engine has started.
@@ -3918,7 +3979,7 @@ export class Runtime {
         continue;
       }
       note(CARRIED);
-      // What it had running didn't survive the restart, and won't report back (T3 Code: RestartBackgroundNote.ts).
+      // What it had running didn't survive the restart, and won't report back.
       const prompt = `${CONTINUE}\n\n(Liner Code restarted while you worked, so any command or background task you had running was stopped before it finished. It won't report back on its own: run again what you still need, and wait for its result.)`;
       void this.hold(t.id, async () => {
         await cut;
@@ -4204,7 +4265,7 @@ export class Runtime {
       },
       plan: (entries: PlanEntry[]) => {
         heard();
-        // What's said after it is a new paragraph, with no block id to say so (T3 Code: AcpAdapterV2.test.ts, plan boundaries).
+        // What's said after it is a new paragraph, with no block id to say so.
         lastKind = null;
         plan ??= uid("it");
         const prev = store.timeline(threadId).findLast((x) => x.id === plan);
@@ -4237,9 +4298,12 @@ export class Runtime {
           store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `Denied “${req.title}” by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
           return Promise.resolve({ allow: false, reason: `Denied by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
         }
-        // A command that names a .env file: what it prints goes to the model (risk.ts, namesSecret). Neither a rule nor
-        // Auto lets one through as a plain read, and neither does "don't ask again this turn".
-        const secret = command !== undefined && namesSecret(command);
+        // A command that names a .env file, a key or a folder of them, or a tool's read of one: what it prints goes to the model
+        // (risk.ts, namesSecret; namesKeys; acp.ts, secretPlace). Neither a rule nor Auto lets one through as a plain read, and
+        // neither does "don't ask again this turn". An edit isn't a read: an Edit rule still edits `password-reset.tsx`.
+        const envFile = command !== undefined && namesSecret(command);
+        const at = apart ?? now.worktree?.path ?? store.project(now.projectId).path;
+        const secret = envFile || (command !== undefined ? namesKeys(command) : !EDIT_TOOLS.has(req.tool) && req.rule !== "Edit" && req.fields.some((f) => (f.label === "File" || f.label === "Path") && f.value && secretPlace(resolve(at, f.value))));
         if (matrix?.action === "allow" && !held && req.risk !== "high" && !secret && !this.unattended.has(threadId)) return Promise.resolve({ allow: true });
         // Allowed for the rest of the session already. Not what can't be undone (a rule from `rm a.txt` is `rm`, and `rm -rf ~` is `rm` too),
         // nor in a routine's step, whose limits are its own whatever you said in its session. A command only when every
@@ -4255,6 +4319,9 @@ export class Runtime {
           return Promise.resolve(req.risk === "high" || leavesMac(command ?? "") ? { allow: false, reason: "Routines don't run commands that can't be undone or that reach outside this Mac. Leave it for the person." } : { allow: true });
         }
         const cwd = apart ?? now.worktree?.path ?? store.project(now.projectId).path;
+        // At Auto, a temporary folder counts as the project for writes (acp.ts, tempPlace), but never the person's own project
+        // when that lives in one: a worker in its own worktree still asks before it writes into the person's checkout.
+        const scratch = (p: string) => tempPlace(p, cwd, true) && !inFolder(store.project(now.projectId).path, resolve(cwd, p));
         // The skill folders you let Auto reach this session (the skill grants).
         const reach = this.reach(threadId);
         // "Don't ask again this turn": until it ends, an ask goes ahead only when Auto's own rule would run it (autoLets,
@@ -4270,7 +4337,7 @@ export class Runtime {
         // A tool with no such mode hands over every command, so a routine one goes ahead too: rated low, inside its
         // folder (or a skill's you allowed), sending none of your work out (risk.ts, routine, leavesMac); an install from the
         // project's lists still reaches the registry. The rest still comes to you.
-        if (matrix?.action !== "ask" && !held && access === "auto" && !strayed && this.autoLets(req, command, cwd, reach.skills, Boolean(req.unjudged))) return Promise.resolve({ allow: true });
+        if (matrix?.action !== "ask" && !held && access === "auto" && !strayed && this.autoLets(req, command, cwd, reach.skills, Boolean(req.unjudged), scratch)) return Promise.resolve({ allow: true });
         /**
           Why it comes to you, most important first, each from the check that decided it: what can't be undone (risk.ts's
           table), what the tool said of its ask (outside the project, a host Codex asks to reach), then what made this level ask. A check that
@@ -4290,9 +4357,9 @@ export class Runtime {
           } else if (access === "auto" && req.risk !== "high") {
             if (command === undefined) {
               if (!EDIT_TOOLS.has(req.tool)) level(`${ACCESS_NAMES.auto} asks before tools other than reading and editing`);
-            } else if (secret) level(`${ACCESS_NAMES.auto} leaves a command that names a .env file to you`);
+            } else if (secret) level(`${ACCESS_NAMES.auto} leaves a command that names ${envFile ? "a .env file" : "a key or a folder of them"} to you`);
             else if (req.unjudged) {
-              const j = judge(command, cwd, { inside: reach.skills });
+              const j = judge(command, cwd, { inside: reach.skills, temp: scratch });
               if (!j.ok && j.why) why.push(j.why);
               else if (j.ok) {
                 const out = outwardOf(command);
@@ -4335,8 +4402,9 @@ export class Runtime {
         };
         // Reviewer decides: reading goes ahead, what can't be undone comes to you, the Reviewer calls the rest.
         if (!held && access === "review" && req.risk !== "high") {
-          // One that names a .env file is the Reviewer's to read like any other step.
-          if (command !== undefined && readsOnly(command) && !secret) return Promise.resolve({ allow: true });
+          // One that names a .env file or a key, or reads where Auto wouldn't by itself (autoLets: a sign-in through a pattern, a
+          // cd home), is the Reviewer's to read like any other step.
+          if (command !== undefined && readsOnly(command) && !secret && this.autoLets(req, command, cwd, reach.skills, false)) return Promise.resolve({ allow: true });
           // The Reviewer is shown only the start of a long step, and can't judge what it wasn't shown: you decide.
           if (tooLongToReview(req)) return ask(TOO_LONG);
           return this.stepCall(threadId, req, AbortSignal.any([sig, signal]), apart).then((call) => {
@@ -4348,7 +4416,7 @@ export class Runtime {
             return { allow: true };
           });
         }
-        return ask(secret && access === "auto" ? "This names a .env file, which often holds keys, and what the command prints goes to the model. So Auto leaves it to you." : undefined);
+        return ask(envFile && access === "auto" ? "This names a .env file, which often holds keys, and what the command prints goes to the model. So Auto leaves it to you." : undefined);
       },
       ask: (questions: Question[], sig, o) => {
         // Nobody answers after the turn, nor an optional question in a routine's step: the agent carries on with its own best guess.
@@ -4491,7 +4559,7 @@ export class Runtime {
         }
         // A question still means something after its turn: the card stays, its waiter goes, so your
         // answer goes as your next message (answerQuestion) instead of to a tool that stopped listening
-        // (T3 Code: RuntimeRequestService.ts, which answers a request only while its live session holds it).
+        // (a request is answered only while its live session holds it).
         for (const id of pending) {
           const waiter = this.questions.get(id);
           if (!waiter) continue;
@@ -4596,8 +4664,8 @@ export { titleFrom };
 /**
   The conversation so far, for a session that starts fresh: a handoff note. What you asked stays whole and the newest work
   comes first in the budget: older answers shrink, then drop, before your requests do. The first ask, the plan as it stands
-  and the files changed outlive a turn that's left out, as T3 Code keeps the first request whatever else drops
-  (packages/provider-core/src/server/handoffBudget.ts, selectHistory). `label` names a model by its ref ("Opus 5.5"): given
+  and the files changed outlive a turn that's left out: the first request is kept whatever else drops.
+  `label` names a model by its ref ("Opus 5.5"): given
   for a switch, so the tool taking over reads who said what instead of being told it said it itself. `from` is the model it
   takes over from (switchedFrom), else the newest turn's.
 */
@@ -4621,8 +4689,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     } else if (it.kind === "text" && it.text.trim()) add(it.turn, `${answerer(it.turn)} answered: ${it.text.length > 2400 ? `${it.text.slice(0, 2400)}…` : it.text}`);
     else if (it.kind === "proposal" && it.state === "approved") add(it.turn, `The plan that was approved: ${it.title}\n${it.plan}`);
     else if (it.kind === "checkpoint" && it.files.length) add(it.turn, `Files changed${it.reverted ? " (since undone)" : it.committed ? ` (committed ${it.committed})` : ""}: ${it.files.map((f) => f.path).join(", ")}`);
-    // A command that failed says how, in its last lines: what the next model would otherwise run again to find out (T3 Code
-    // hands on a command's exit and output).
+    // A command that failed says how, in its last lines: what the next model would otherwise run again to find out.
     else if (it.kind === "tool" && it.toolKind === "exec" && it.status === "failed" && it.output?.trim()) add(it.turn, `(${it.title}, failed: …${clean(it.output).trim().slice(-400)})`);
     else if (it.kind === "tool" && (it.toolKind === "exec" || it.toolKind === "edit" || it.toolKind === "write")) add(it.turn, `(${it.title}${it.status === "failed" ? ", failed" : it.status === "stopped" ? ", stopped" : ""})`);
     // How a turn ended when it didn't end well: the next model carries on from half-done work, not from a finished answer.

@@ -50,7 +50,7 @@ export function Compare({ id, sidebar, onSidebar, onOpen, onDone }: { id: string
         {/* A view toggle is a pressed icon, as Files' "only changed files" is: the Changes icon, lit while the changes show. */}
         {threads.length > 0 && (
           <button type="button" className="lc-sw-b l-focus" aria-label="Show the changes" title={diffs ? "Show the answers" : "Show the changes"} aria-pressed={diffs} onClick={() => setDiffs((d) => !d)}>
-            <N.changes />
+            <N.changes size={16} />
           </button>
         )}
       </header>

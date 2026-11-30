@@ -1,8 +1,8 @@
 /* ---------- First launch (board Setup of "line and dot", 2026-11-27) ----------
    The window's ground with the sheet inset 8 on every side (no sidebar yet), its faint halftone in the top right
    corner. On it one left-set column: the welcome in the name's face, one grey line, then sections with a grey label
-   in a narrow column at their left and rows split by hairlines, and a ruled foot. The page scrolls inside the sheet
-   when the window is short. The intro is the boot screen's name, kept where it was while a line comes into focus
+   over their rows, in two columns side by side, and a ruled foot. The page never scrolls (2026-11-29): the welcome and
+   the foot are always in view and a list too long for its column scrolls inside itself. The intro is the boot screen's name, kept where it was while a line comes into focus
    under it, then it fades as the page fades in. */
 .lc-wel {
   position: relative;
@@ -27,8 +27,10 @@ html[data-native="mac"] .lc-wel {
 }
 .lc-wel-sheet {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  overflow: hidden auto;
+  overflow: hidden;
   border-radius: var(--lc-r-card);
   background: var(--lc-paper);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
@@ -40,12 +42,70 @@ html[data-native="mac"] .lc-wel {
   border-radius: 0;
 }
 
-/* The column: 120 in from the left, 760 at most. */
+/* The page: the sheet's whole height, the welcome and the foot at their own size and the two columns taking the rest. */
 .lc-wel-main {
   position: relative;
-  max-width: 760px;
-  box-sizing: content-box;
-  padding: clamp(40px, 9vh, 96px) 40px 40px clamp(32px, 8vw, 120px);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  max-width: 1180px;
+  box-sizing: border-box;
+  padding: clamp(28px, 6vh, 72px) clamp(24px, 5vw, 80px) 24px clamp(32px, 8vw, 120px);
+}
+.lc-wel-head,
+.lc-wel-foot {
+  flex: none;
+}
+/* Agents at the left, Projects and Who works at the right. Neither column scrolls: the list inside it does when it must. */
+.lc-wel-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  column-gap: clamp(32px, 5vw, 72px);
+  min-height: 0;
+  margin-top: 24px;
+}
+.lc-wel-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  min-height: 0;
+}
+/* A section in a column takes the room there is and no more; the last of two (Who works) keeps its own height. */
+.lc-wel-col > .lc-wel-part {
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  margin-top: 0;
+}
+.lc-wel-col > .lc-wel-part + .lc-wel-part {
+  flex: none;
+}
+.lc-wel-col .lc-wel-lab {
+  padding: 0 0 4px;
+}
+.lc-wel-col .lc-wel-rows {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+/* In Projects only the repositories scroll: the way to see them all, Add a folder and Clone stay under them. */
+.lc-wel-col .lc-wel-rows:has(> .lc-wel-repos) {
+  overflow: hidden;
+}
+.lc-wel-col .lc-wel-repos {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.lc-wel-col .lc-wel-rows:has(> .lc-wel-repos) > :not(.lc-wel-repos) {
+  flex: none;
 }
 .lc-wel-head h1 {
   margin: 0;
@@ -101,8 +161,8 @@ html[data-native="mac"] .lc-wel {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 6px 0;
+  min-height: 46px;
+  padding: 4px 0;
   box-sizing: border-box;
 }
 .lc-wel-tile {
@@ -424,8 +484,8 @@ html[data-native="mac"] .lc-wel {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-top: 36px;
-  padding-top: 18px;
+  margin-top: 16px;
+  padding-top: 14px;
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 .lc-wel-later {
@@ -486,7 +546,37 @@ html[data-native="mac"] .lc-wel {
   }
 }
 
-/* A narrow window: each section's label sits over its rows, and a repository's path gives way. */
+/* A short window: an agent's row is its name alone, so all of them still fit. */
+@media (max-height: 719px) {
+  .lc-wel-rh {
+    min-height: 38px;
+  }
+  .lc-wel-rt > .lc-wel-line {
+    display: none;
+  }
+  .lc-wel-head p {
+    margin-top: 6px;
+  }
+}
+/* Too narrow for two columns: one under the other, scrolling between the welcome and the foot, which stay in view. */
+@media (max-width: 959px) {
+  .lc-wel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .lc-wel-col,
+  .lc-wel-col > .lc-wel-part {
+    flex: none;
+  }
+  .lc-wel-col .lc-wel-rows,
+  .lc-wel-col .lc-wel-repos {
+    overflow: visible;
+  }
+}
+/* A narrow window: a repository's path gives way. */
 @media (max-width: 759px) {
   .lc-wel-main {
     padding: 56px 20px 24px;

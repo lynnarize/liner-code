@@ -3,6 +3,12 @@
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
 
+- The model picker is one smaller card: the tools, the models and the model you picked, with its sources, its star and
+  its effort, under the list. A click picks a model and leaves the card open on it; Enter or a second click closes it.
+  The card no longer turns to the model you point at, and no price shows anywhere in it. Fusion is a switch at the
+  card's foot, and while it is on the foot holds the lead, its effort, the sidekick and how the pair works.
+- The Effort track glides from level to level: the fill and the knob move as one, and the level's name no longer
+  nudges the track.
 - Keys are no longer hinted all over the app: the session card, menu rows, the ask's buttons and plain tooltips leave
   them out. The panel toggles still name theirs, and holding ⌘ for a moment shows ⌘1 to ⌘9 on the sidebar's rows.
   Settings, Keyboard lists every key.

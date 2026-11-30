@@ -4915,17 +4915,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-size: 12px;
   color: var(--l-ink-3);
 }
-/* The cost's name: what it means shows on a rest (HoverNote), marked by the small info sign. */
-.lc-cost-t {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: 5px;
-  cursor: default;
-}
-.lc-cost-t > svg {
-  color: var(--l-ink-4);
-}
 /* An explanation on a rest, over everything: never cut by a column that scrolls. */
 .lc-hnote-at {
   display: inline-flex;
@@ -5040,14 +5029,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   white-space: nowrap;
   color: var(--l-ink-2);
 }
-.lc-how-cls {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  color: var(--l-ink-3);
-}
 .lc-how-row + .lc-how-row,
 .lc-how-opt + .lc-how-opt {
   margin-top: 2px;
@@ -5152,115 +5133,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   .lc-how-reset:hover,
   .lc-how-opt:not([data-on]):hover {
     background: var(--l-wash-2);
-  }
-}
-/*
-  What the pair is likely to cost: a dot on a bar from green to red, named "Pair" above it, with a
-  mark under the bar where its sidekick alone (Fast) and its lead alone (Best) would sit. A place,
-  never a number. The dot is white in both themes, so it reads on every part of the bar.
-*/
-.lc-cost {
-  padding: 10px 9px 4px;
-}
-.lc-cost-h {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--l-ink-2);
-}
-.lc-cost-h > span:last-child {
-  font-size: 12.5px;
-  color: var(--l-ink-3);
-}
-.lc-cost-bar {
-  position: relative;
-  height: 48px;
-  margin-top: 5px;
-  font-size: 12px;
-  line-height: 14px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-.lc-cost-bar > * {
-  position: absolute;
-}
-.lc-cost-track,
-.lc-cost-mini > i {
-  background: linear-gradient(90deg, var(--l-ok), var(--l-warn) 55%, var(--l-danger));
-}
-.lc-cost-track {
-  top: 19px;
-  right: 0;
-  left: 0;
-  height: 6px;
-  border-radius: 3px;
-}
-.lc-cost-dot {
-  top: 16px;
-  left: var(--pair);
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  border-radius: 50%;
-  background: oklch(1 0 0);
-  box-shadow:
-    0 0 0 1px oklch(0.25 0.02 265 / 0.18),
-    0 1px 3px oklch(0.2 0.02 265 / 0.35);
-  transition: left 320ms var(--l-ease-out);
-}
-.lc-cost-pair {
-  top: 0;
-  left: clamp(18px, var(--pair), calc(100% - 18px));
-  translate: -50%;
-  font-weight: 500;
-  color: var(--l-ink-2);
-  transition: left 320ms var(--l-ease-out);
-}
-.lc-cost-tick {
-  top: 27px;
-  width: 2px;
-  height: 4px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--l-ink-3);
-  transition: left 320ms var(--l-ease-out);
-}
-.lc-cost-lab {
-  top: 33px;
-}
-.lc-cost-lab[data-side="after"] {
-  left: calc(var(--at) + 4px);
-}
-.lc-cost-lab[data-side="before"] {
-  right: calc(100% - var(--at) + 4px);
-}
-/* The same scale, small, at the end of a choice in a list: the bar is cut where the pair would land with it. */
-.lc-cost-mini {
-  flex: none;
-  width: 36px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--lc-plate);
-}
-.lc-cost-mini[data-none] {
-  background: none;
-}
-.lc-cost-mini > i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background-size: 36px 100%;
-  background-repeat: no-repeat;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-cost-dot,
-  .lc-cost-pair,
-  .lc-cost-tick {
-    transition: none;
   }
 }
 .lc-quiet + .lc-quiet {

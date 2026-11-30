@@ -19,8 +19,8 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I, ModelMark } from "../icons";
-import { EffortPick, ModelPicker, ModelPop, usePickerWide } from "../Models";
-import { PICKER_NARROW, PICKER_WIDE, pickerOut } from "../picker";
+import { EffortPick, ModelPicker, ModelPop } from "../Models";
+import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
 import { agentOf, effortsFor, markOf, modelLabel, plural, toolMarkOf } from "../model";
 import { PaneNote } from "../Pane";
 import { LookAgain, Pop, Row, Sep } from "../ui";
@@ -38,7 +38,6 @@ const SCAN_LEAVES = ["ultracode"];
 const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean; onSidebar: () => void; /** The project it starts in (Projects' Scan); the scope's, else the first, when unset. */ projectId?: string }) {
-  const pickerWide = usePickerWide();
   // Never the Demo's Sample project (store.ts useSecurityProjects): not offered, and not scanned.
   const { list: projects, hidden } = useSecurityProjects();
   const providers = useEngine((s) => s.providers);
@@ -239,8 +238,8 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   const ownPick = (
     <Pop
       label={`The tool that reads it: ${ownName}. Change it`}
-      width={pickerWide ? PICKER_WIDE : PICKER_NARROW}
-      out={pickerOut("start", pickerWide)}
+      width={PICKER.width}
+      out={pickerOut("start")}
       bare
       triggerClass="ls-pick lsc-pick-b l-focus"
       trigger={
@@ -254,7 +253,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
         </>
       }
     >
-      {(close) => <ModelPicker value={ownRef} autoFocus side={pickerWide ? "card" : "line"} onPick={(ref) => (setAgent(`@${ref}`), setWho("own"), close())} />}
+      {(close) => <ModelPicker value={ownRef} autoFocus side="foot" onPick={(ref, how) => (pickSends(how) && (setAgent(`@${ref}`), setWho("own")), pickCloses(how) && close())} />}
     </Pop>
   );
 

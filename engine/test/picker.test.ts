@@ -1,44 +1,78 @@
 /*
-  The model picker's rules that hold without a page (ui/src/app/picker.ts): the side card waits for the pointer to rest
-  before it turns, a tool's list is grouped by maker (plainly for a tool of one maker) with the starred first, one model several sources offer
-  is one row, and effort and price read only what the tool reported. Run with `node --test engine/test/picker.test.ts`.
+  The model picker's rules that hold without a page (ui/src/app/picker.ts): it is one card of fixed sizes, its foot
+  follows the pick and never the pointer, a click leaves it open where Enter closes it, a tool's list is grouped by maker
+  with the starred first, one model several sources offer is one row, and effort reads only what the tool reported. Run
+  with `node --test engine/test/picker.test.ts`.
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aimAt, cardKey, DWELL_MS, dwellAt, effortIn, effortParts, effortShown, fillOf, focusAt, keptLevel, levelName, mergeOffers, noLevels, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchAsChip, switchExtra, toggleStars, toolList, pickerWide, PICKER_WIDE, priceSaid, sectionsOf, settle } from "../../ui/src/app/picker.ts";
+import { clickHow, effortIn, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
-test("The side card turns to a row only once the pointer has rested on it, so crossing rows on the way to the card leaves it as it was", () => {
-  let d = dwellAt(null);
-  d = aimAt(d, "a", 0);
-  assert.equal(settle(d, DWELL_MS - 1, false).shown, null, "the card turned before the pointer rested");
-  // On the way to the card the pointer crosses row b for 40ms, then reaches the card.
-  d = aimAt(d, "b", 30);
-  d = settle(d, 70, false);
-  assert.equal(d.shown, null, "a row crossed on the way took the card");
-  assert.equal(settle(d, 30 + DWELL_MS + 50, true).shown, null, "the card turned while the pointer was over it");
-  assert.equal(settle(d, 30 + DWELL_MS, false).shown, "b", "a row rested on doesn't take the card");
+test("The picker is one card 284 wide and 340 high, a 33px rail and the list beside it, the list standing over its chip", () => {
+  // Board B: the rail, the list and the model's details in one card, no gaps and no card at the side.
+  assert.equal(PICKER.width, 284);
+  assert.equal(PICKER.height, 340);
+  assert.equal(PICKER.rail, 33);
+  assert.equal(PICKER.rail + PICKER.list, PICKER.width, "the rail and the list don't make the card's width");
+  assert.equal(pickerOut("start"), 33, "hung by its left, the rail doesn't go before the chip's left edge");
+  assert.equal(pickerOut("end"), 0, "hung by its right, something hangs out past the chip");
 });
 
-test("Coming back to the same row keeps the time it first came, and leaving the list goes back to the session's own after the same rest", () => {
-  let d = aimAt(dwellAt(null), "a", 0);
-  d = aimAt(d, "a", 90);
-  assert.equal(settle(d, DWELL_MS, false).shown, "a", "a row's rest started again when the pointer moved inside it");
-  d = settle(d, DWELL_MS, false);
-  d = aimAt(d, null, 200);
-  assert.equal(settle(d, 250, false).shown, "a");
-  assert.equal(settle(d, 200 + DWELL_MS, false).shown, null, "leaving the list never goes back to the session's own");
+test("A click on a model keeps the one-card picker open, while Enter or a second click on the pick closes it", () => {
+  assert.equal(pickCloses(clickHow(1, false)), false, "a click closed the card before its foot could be reached");
+  assert.equal(pickCloses(clickHow(0, false)), true, "Enter on a row left the card open");
+  assert.equal(pickCloses({ ...clickHow(1, false), again: true }), true, "a click on the row already picked left the card open");
+  assert.equal(pickCloses.length, 1, "pickCloses still takes a form it is never called with");
 });
 
-test("The keyboard on a row turns the card at once", () => {
-  assert.deepEqual(focusAt("k"), { shown: "k", aim: "k", at: 0 });
+test("A double click closes the card even before its first pick has come back, and sends the pick only once", () => {
+  // In a session the pick is a round trip: the second press can land while the row isn't ticked yet (again is false).
+  const second = clickHow(2, false);
+  assert.equal(pickCloses({ ...second, again: false }), true, "a quick double click left the card open");
+  assert.equal(pickSends(second), false, "a double click sent the pick twice");
+  assert.equal(pickSends(clickHow(1, false)), true);
+  assert.equal(pickSends(clickHow(0, false)), true, "Enter sent nothing");
+  assert.equal(clickHow(3, true).twice, true);
+  assert.equal(clickHow(0, true).key, true);
 });
 
-test("The picker draws its card at the side only where the window has room for all three parts and a menu's edges", () => {
-  // Board Menus: a 37 rail, a 320 list and a 288 card, 11 apart.
-  assert.equal(PICKER_WIDE, 667);
-  assert.equal(pickerWide(687), true);
-  assert.equal(pickerWide(686), false);
+test("The foot shows the model the session runs, then the one picked, the pair while Fusion runs, and nothing with neither", () => {
+  // Nothing about the pointer goes in: there is no way for a row pointed at to take the foot.
+  assert.equal(footOf.length, 3);
+  assert.equal(footOf("opencode:opencode-go/kimi-k3", undefined, false), "opencode:opencode-go/kimi-k3");
+  // A session run by one of your agents picks no model in the list, yet its model runs and holds the effort.
+  assert.equal(footOf(undefined, "claude:opus", false), "claude:opus", "a session run by your own agent had no foot, so no Effort");
+  // A usage limit moved the session to another model than its pick: the foot is the one that runs, not the pick.
+  assert.equal(footOf("claude:opus", "claude:sonnet", false), "claude:sonnet", "the foot showed the pick while another model runs");
+  assert.equal(footOf("opencode:opencode-go/kimi-k3", "claude:sonnet", true), "pair", "the foot showed the lead alone while a pair runs");
+  assert.equal(footOf(undefined, undefined, true), "pair", "an agent leading a pair left the foot empty");
+  assert.equal(footOf(undefined, undefined, false), null, "the foot showed something with nothing picked");
+});
+
+test("A model's sources in the foot are chips for two and one chip that opens a list for three or more", () => {
+  assert.equal(sourcesAsChip(2), false);
+  assert.equal(sourcesAsChip(3), true, "three sources overflow the foot's first line as chips");
+  assert.equal(sourcesAsChip(4), true);
+});
+
+test("The foot's level column has room for every level's name and Default, so Extra high is never cut", () => {
+  const opusLike = [{ label: "Low" }, { label: "Extra high" }, { label: "max" }];
+  assert.deepEqual(levelNames(opusLike), ["Low", "Extra high", "Max", "Default"]);
+  assert.deepEqual(levelNames([{ label: "default" }]), ["Default"], "a name is measured twice");
+});
+
+test("Fusion's How it works says the class by its first word when a count follows, so the count is never what is cut", () => {
+  assert.equal(howNote("Small sidekick", 0), "Small sidekick");
+  assert.equal(howNote("Small sidekick", 1), "Small · 1 changed");
+  assert.equal(howNote("Mid sidekick", 2), "Mid · 2 changed");
+  assert.equal(howNote("Frontier-class sidekick", 1), "Frontier-class · 1 changed");
+});
+
+test("With Fusion on the sidekick's row does not pick under the mouse, and a key on it goes on so the place can say why", () => {
+  assert.equal(pressPicks(true, false), false, "a click on the sidekick's row picked it");
+  assert.equal(pressPicks(true, true), true, "Enter on the sidekick's row was dropped without a word");
+  assert.equal(pressPicks(false, false), true);
 });
 
 type M = { name: string; maker: string; desc?: string; legacy?: boolean };
@@ -63,7 +97,7 @@ test("A tool whose models come from several makers groups them by maker, in the 
   assert.deepEqual(older.map((m) => m.name), ["Kimi K2"], "an older version isn't kept behind its own row");
 });
 
-test("A tool of one maker lists its models plainly in the tool's order, with no maker heading and no line over a model saying what it is for", () => {
+test("A tool of one maker lists its models as one part in the tool's order, with no line over a model saying what it is for", () => {
   const ms: M[] = [
     { name: "Opus 5.5", maker: "Claude", desc: "Best for everyday, complex tasks · $4/$20 per Mtok" },
     { name: "Sonnet 5.5", maker: "Claude", desc: "Efficient for routine tasks" },
@@ -73,7 +107,7 @@ test("A tool of one maker lists its models plainly in the tool's order, with no 
   ];
   const { sections, older } = sectionsOf(lineup(ms), { starred: () => false });
   // Claude Code's and Codex's lists carried "Best for everyday, complex tasks" over Opus and a line like it over each model.
-  assert.deepEqual(shape(sections), [["plain", "", ["Opus 5.5", "Sonnet 5.5", "Sonnet 5.5 Long", "Haiku 5.5"]]]);
+  assert.deepEqual(shape(sections), [["maker", "Claude", ["Opus 5.5", "Sonnet 5.5", "Sonnet 5.5 Long", "Haiku 5.5"]]]);
   assert.deepEqual(older.map((m) => m.name), ["Opus 5"]);
 });
 
@@ -112,13 +146,6 @@ test("The source chosen for a model runs it; with none chosen for it, the source
 test("Narrowed to one source, each row is that source's alone", () => {
   const rows = merge(oc.filter((o) => o.src === "OpenCode Go"), { "opencode/GLM-5.3": "opencode:opencode/glm-5.3" });
   assert.deepEqual(rows.map((r) => [r.pick.ref, r.offers.length]), [["opencode:opencode-go/glm-5.3", 1], ["opencode:opencode-go/kimi-k3", 1]]);
-});
-
-test("A row says what the tool reports a model costs, Free for nothing, and nothing when it reports none", () => {
-  assert.equal(priceSaid({ input: "$4", output: "$20" }), "$4 / $20");
-  assert.equal(priceSaid({ input: "$0", output: "$0" }), "Free");
-  assert.equal(priceSaid({ input: "$0", output: "$1.40" }), "$0 / $1.40");
-  assert.equal(priceSaid(undefined), "");
 });
 
 test("A model's effort levels are its own in its tool's order, Claude Code's extras apart after them, and a level it doesn't take shows as the nearest it does", () => {
@@ -184,18 +211,6 @@ test("A row offered by two sources is starred when either id is, whatever the sw
   const both = ["opencode:opencode/glm-5.3", "opencode:opencode-go/glm-5.3"];
   assert.deepEqual(toggleStars([], both), both, "starring a row stars one of its ids");
   assert.deepEqual(toggleStars(["x", "opencode:opencode/glm-5.3"], both), ["x"], "unstarring a row leaves one of its ids starred");
-});
-
-test("With the rail on another tool and nothing pointed at, the side card shows nothing of the session's, never another tool's would-be pair", () => {
-  assert.equal(cardKey(null, "fusion", "codex", "claude"), null, "the card stood in another tool's pair for the session's");
-  assert.equal(cardKey(null, "fusion", "claude", "claude"), "fusion");
-  assert.equal(cardKey("fusion", "fusion", "codex", "claude"), "fusion", "a tool's Fusion row pointed at doesn't show its pair");
-  assert.equal(cardKey(null, "claude:opus", "claude", undefined), "claude:opus", "a place with no tool of its own shows its pick");
-});
-
-test("A tool's source switch is buttons up to All and two sources, and one chip past that", () => {
-  assert.equal(switchAsChip(2), false);
-  assert.equal(switchAsChip(3), true, "three sources overflow the middle card as buttons");
 });
 
 test("Two quick source choices both stay, though the engine's copy hasn't caught up with the first when the second is written", async () => {
@@ -292,10 +307,12 @@ test("The Effort pill is empty at a model's lowest level and full only at its hi
   for (const n of [2, 3, 5]) for (let i = 0; i < n; i++) assert.equal(stopAt(fillOf(i, n) * 240, 240, n), i);
 });
 
-test("On the Effort slider Left and Right step a level, Home and End go to the ends, Delete goes back to the tool's default, and Up and Down are left to the card", () => {
+test("On the Effort slider Left and Right step a level, Home and End go to the ends, Delete goes back to the tool's default, and Left past the lowest and Up and Down are left to the picker", () => {
   assert.equal(stopKey("ArrowRight", 1, 5), 2);
   assert.equal(stopKey("ArrowLeft", 1, 5), 0);
-  assert.equal(stopKey("ArrowLeft", 0, 5), 0);
+  // Left at the lowest level, or with none held, is the picker's: back to the row the foot was entered from.
+  assert.equal(stopKey("ArrowLeft", 0, 5), undefined, "Left at the lowest stop never leaves the track");
+  assert.equal(stopKey("ArrowLeft", -1, 5), undefined, "Left on an empty track never leaves it");
   assert.equal(stopKey("ArrowRight", 4, 5), 4);
   assert.equal(stopKey("ArrowRight", -1, 5), 0, "Right on an empty track didn't start at the lowest");
   assert.equal(stopKey("Home", 3, 5), 0);

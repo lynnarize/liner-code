@@ -1,80 +1,83 @@
 /*
   The model picker's rules that hold without a page, so plain Node can test them (engine/test/picker.test.ts): its sizes,
-  how its side card keeps still while the pointer travels to it, how a tool's models are grouped in its list, and what a
-  row says it costs. No React and no alias imports here.
+  what its foot shows and when a pick closes it, how a tool's models are grouped in its list, and how one model several
+  sources offer is one row. No React and no alias imports here.
 */
 import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
 
-/** The picker's parts, in px, as board Menus draws them: the rail of tools, the fixed middle card with the models, the side card, and the room between them. */
-export const PICKER = { rail: 37, gap: 11, list: 320, height: 476, side: 288 } as const;
-/** The whole picker side by side: rail, list and card. */
-export const PICKER_WIDE = PICKER.rail + PICKER.gap + PICKER.list + PICKER.gap + PICKER.side;
-/** The picker without its side card, whose words then sit in one line at the list's foot. */
-export const PICKER_NARROW = PICKER.rail + PICKER.gap + PICKER.list;
-/** Whether a window this wide has room for the side card beside the list, a menu's 10px kept from each edge (menu-place.ts EDGE). */
-export const pickerWide = (windowWidth: number) => windowWidth >= PICKER_WIDE + 20;
+/**
+  The picker as one card, in px: the rail of tools (its hairline at its right inside it), then the list, the model picked
+  in the foot under it, 340 high. In a menu or a dialog it is drawn flat at the place's own size instead.
+*/
+export const PICKER = { rail: 33, list: 251, width: 284, height: 340 } as const;
 /**
   How far the picker hangs out past the edge of its chip it is aligned on (Pop's `out`), so that the list is the part that
-  stands over the chip: hung by its right, the side card goes past the chip's right edge (nothing does without the card);
-  hung by its left, the rail goes before the chip's left edge. The owner asked for the list over its button, the card beside.
+  stands over the chip: hung by its left, the rail goes before the chip's left edge; hung by its right, nothing hangs out.
 */
-export const pickerOut = (align: "start" | "end", wide: boolean) => (align === "end" ? (wide ? PICKER.gap + PICKER.side : 0) : PICKER.rail + PICKER.gap);
-
-/** How long the pointer rests on a row before the side card turns to it. */
-export const DWELL_MS = 100;
-/**
-  What the side card shows (`shown`: a row's key, or null for the session's own), and the row the pointer last came to
-  (`aim`) with when it came. The card turns to a row only once the pointer has rested on it, so travelling to the card
-  across other rows leaves it as it was.
-*/
-export type Dwell = { shown: string | null; aim: string | null; at: number };
-export const dwellAt = (shown: string | null): Dwell => ({ shown, aim: shown, at: 0 });
-/** The pointer came to a row (null: it left the list). The same row again keeps the time it first came. */
-export const aimAt = (d: Dwell, key: string | null, now: number): Dwell => (key === d.aim ? d : { ...d, aim: key, at: now });
-/** The card turns to the row aimed at once it has rested DWELL_MS, and never while the pointer is over the card itself. */
-export function settle(d: Dwell, now: number, overCard: boolean): Dwell {
-  if (overCard || d.aim === d.shown || now - d.at < DWELL_MS) return d;
-  return { ...d, shown: d.aim };
-}
-/** The keyboard on a row turns the card at once: there's no pointer travelling across rows to wait out. */
-export const focusAt = (key: string | null): Dwell => ({ shown: key, aim: key, at: 0 });
+export const pickerOut = (align: "start" | "end") => (align === "end" ? 0 : PICKER.rail);
 
 /**
-  A part of a tool's list: the models you starred, a maker's (its name over them), or a tool of one maker's own models
-  ("plain": no label over them), each in the tool's order.
+  How a model was picked: shift held (to compare), by a key (Enter, or Space on a row) rather than a click, whether it was
+  the row already picked, and whether it was the second click of a double click (`twice`).
 */
-export type Section<T> = { kind: "starred" | "maker" | "plain"; label: string; items: T[] };
+export type PickHow = { shiftKey: boolean; key?: boolean; again?: boolean; twice?: boolean };
+/**
+  How a press on a row came, from its click's `detail`: 0 is a key (Enter or Space on the row), 2 or more a double click's
+  second press, which comes before the first pick's round trip has changed what is picked.
+*/
+export const clickHow = (detail: number, shiftKey: boolean): PickHow => ({ shiftKey, key: detail === 0, twice: detail >= 2 });
+/**
+  Whether a pick closes the one card. A click picks and leaves it open, so its foot (the levels, the sources, the star) can
+  be reached for the model just picked; a click on the row already picked closes it, so does a double click whatever the
+  first click's pick has done yet, and so does Enter. (Flat in a menu or a dialog the caller closes on every pick.)
+*/
+export const pickCloses = (how: PickHow) => how.key === true || how.again === true || how.twice === true;
+/** Whether a pick is sent: a double click's second press only closes, the first having sent the pick already. */
+export const pickSends = (how: PickHow) => how.twice !== true;
+/**
+  Whether a press on a row picks: a row refused (the sidekick's while Fusion is on) does nothing under the mouse, which
+  sees it grey; a key on it goes on, so the place can say why it is refused.
+*/
+export const pressPicks = (refused: boolean, key: boolean) => !refused || key;
+/**
+  What the picker's foot shows: the pair while one runs (`pair`), else the model the place says runs (`runs`: a session run
+  by one of your agents, or moved to another model by a usage limit, runs a model the list ticks nothing for), else the
+  model the place has picked; with neither, nothing. Whatever the rail shows and wherever the pointer or the keyboard is:
+  it never follows a row pointed at. The foot's model holds the effort, so a level pressed there only sets the effort.
+*/
+export const footOf = (value: string | undefined, runs: string | undefined, pair: boolean): "pair" | string | null => (pair ? "pair" : (runs ?? value ?? null));
+/** A model's sources in the foot: one or two as chips side by side; three or more as one chip naming the one that runs it, which opens them as a list in place. */
+export const sourcesAsChip = (offers: number) => offers >= 3;
+/**
+  The names the foot's level column must have room for: every one of the model's levels and "Default" (the tool's own),
+  each once, so the column is as wide as the widest and never changes while the level does.
+*/
+export const levelNames = (levels: { label: string }[]) => [...new Set([...levels.map((e) => levelName(e.label)), "Default"])];
+/**
+  The grey note on Fusion's How it works: the sidekick's class ("Small sidekick"), and with lines changed for this session
+  the class's first word and the count ("Small · 1 changed"), so the count is never what gets cut.
+*/
+export const howNote = (tag: string, changed: number) => (changed > 0 ? `${tag.split(" ")[0]} · ${changed} changed` : tag);
+
+/** A part of a tool's list: the models you starred (named Starred over them), or a maker's, each in the tool's order. */
+export type Section<T> = { kind: "starred" | "maker"; label: string; items: T[] };
 
 /**
-  A tool's list as the picker shows it. The starred first, under Starred. Then, when the tool's models come from several
-  makers, one part a maker, in the order the tool first names each (`newest` comes so, contracts' lineupOf); a tool of one
-  maker (Claude Code, Codex) lists its models plainly in the tool's order, with no line over each saying what it is for:
-  the names say it, and a line a model made the list twice as long. `older` are the older versions, behind their own row;
-  one starred is with the starred, not there.
+  A tool's list as the picker shows it. The starred first, under Starred. Then one part a maker, in the order the tool
+  first names each (`newest` comes so, contracts' lineupOf), with no name over it: the marks on the rows say the maker,
+  and a hairline parts one maker's from the next. A tool of one maker (Claude Code, Codex) is one part. `older` are the
+  older versions, behind their own row; one starred is with the starred, not there.
 */
 export function sectionsOf<T>(groups: { maker: string; newest: T[]; older: T[] }[], o: { starred: (t: T) => boolean }): { sections: Section<T>[]; older: T[]; makers: number } {
   const all = groups.flatMap((g) => [...g.newest, ...g.older]);
   const starred = all.filter(o.starred);
   const makers = groups.filter((g) => g.newest.some((t) => !o.starred(t)) || g.older.some((t) => !o.starred(t))).length;
   const sections: Section<T>[] = starred.length ? [{ kind: "starred", label: "Starred", items: starred }] : [];
-  if (makers > 1) {
-    for (const g of groups) {
-      const items = g.newest.filter((t) => !o.starred(t));
-      if (items.length) sections.push({ kind: "maker", label: g.maker, items });
-    }
-  } else {
-    const items = groups.flatMap((g) => g.newest).filter((t) => !o.starred(t));
-    if (items.length) sections.push({ kind: "plain", label: "", items });
+  for (const g of groups) {
+    const items = g.newest.filter((t) => !o.starred(t));
+    if (items.length) sections.push({ kind: "maker", label: g.maker, items });
   }
   return { sections, older: groups.flatMap((g) => g.older).filter((t) => !o.starred(t)), makers };
-}
-
-/** A price of nothing in and nothing out: a free model. */
-export const isFree = (price: { input: string; output: string } | undefined) => Boolean(price && /^\D*0(\.0+)?$/.test(price.input) && /^\D*0(\.0+)?$/.test(price.output));
-/** What a row says a model costs: a million tokens in and out as its tool reports them for that source ("$4 / $20"), "Free" for nothing; nothing when it reports none. */
-export function priceSaid(price: { input: string; output: string } | undefined): string {
-  if (!price?.input || !price.output) return "";
-  return isFree(price) ? "Free" : `${price.input} / ${price.output}`;
 }
 
 /**
@@ -82,7 +85,7 @@ export function priceSaid(price: { input: string; output: string } | undefined):
   `keyOf` says which are one model (the tool and the name); each row keeps every offer in the tool's order and the one that
   runs it: the one you chose for that model (`remembered`, a ref), else the one from the source you chose last for any
   model (`lastSource`, asked of the row's first offer since it is the tool's, by `sourceOf`), else the first the tool lists. Rows keep the order each model is first named in. Each
-  offer stays its own id: its effort levels and price are never merged with another's (Kimi K3 takes low, high and max
+  offer stays its own id: its effort levels are never merged with another's (Kimi K3 takes low, high and max
   from Zen, only max from Go).
 */
 export type Offered<T> = { key: string; pick: T; offers: T[] };
@@ -110,8 +113,8 @@ export function mergeOffers<T>(items: T[], o: { keyOf: (t: T) => string; refOf: 
 /**
   A tool's list under its source switch (`source`, null for All): the rows, its parts, the older versions behind their own
   row and the count by its name all follow the switch, so narrowed to Go nothing of Zen's is offered or counted. A row is
-  starred when any source's id of its model is, whatever the switch, so the side card (which reads every source) says
-  "Starred" exactly when the row is under Starred.
+  starred when any source's id of its model is, whatever the switch, so the foot's star (which reads every source) is
+  pressed exactly when the row is under Starred.
 */
 export function toolList<T>(items: T[], o: { source: string | null; sourceOf: (t: T) => string; merge: (items: T[]) => Offered<T>[]; nameOf: (t: T) => string; makerOf: (t: T) => string; legacy: (t: T) => boolean; starred: (t: T) => boolean }) {
   const all = o.merge(items);
@@ -127,19 +130,6 @@ export function toolList<T>(items: T[], o: { source: string | null; sourceOf: (t
 export function toggleStars(favs: string[], refs: string[]): string[] {
   return refs.some((r) => favs.includes(r)) ? favs.filter((f) => !refs.includes(f)) : [...favs, ...refs.filter((r) => !favs.includes(r))];
 }
-
-/**
-  Which key the side card shows: the row pointed at or focused, else the place's own (`fallback`: the session's model, or
-  "fusion" for its pair) only while the rail shows the place's own tool (`home`). With the rail on another tool and nothing
-  pointed at, none: the card asks to point at a model rather than show another tool's would-be pair as the session's.
-*/
-export function cardKey(pointed: string | null, fallback: string | null, rail: string, home: string | undefined): string | null {
-  return pointed ?? (home === undefined || rail === home ? fallback : null);
-}
-
-/** A source switch shows its buttons beside the tool's name up to All and two sources; past that it is one chip that opens them as a list. */
-export const SWITCH_BUTTONS = 2;
-export const switchAsChip = (sources: number) => sources > SWITCH_BUTTONS;
 
 /**
   Writes the sources kept (Settings.modelSources) from the latest value: the one last written while the engine's copy hasn't
@@ -167,11 +157,6 @@ export function sourceWriter(read: () => Record<string, string> | undefined, sav
     );
   };
 }
-/** Where a merged model comes from, the source that runs it first and the others after it, each once ("Go · Zen" when Go runs it). */
-export function sourcesInOrder(chosen: string, names: string[]): { runs: string; others: string[] } {
-  return { runs: chosen, others: [...new Set(names)].filter((n) => n !== chosen) };
-}
-
 /** Claude Code's two extras, which the app adds after a model's own levels: a level its tool marks so, or one of these ids. */
 const EXTRA_IDS = new Set(["ultracode", "ultrathink"]);
 export const isExtraEffort = (e: { id: string; extra?: boolean }) => e.extra === true || EXTRA_IDS.has(e.id);
@@ -273,15 +258,17 @@ export function stopAt(x: number, width: number, stops: number): number {
 */
 export const fillOf = (at: number, stops: number) => (at < 0 || stops < 1 ? 0 : stops === 1 ? 1 : at / (stops - 1));
 /**
-  A key on the slider: Left one level lower, Right one higher (from an empty track either starts at the lowest), Home and
-  End the ends, Delete or Backspace the tool's own default ("own"). Up and Down are not its: they walk the card's parts.
+  A key on the slider: Left one level lower, Right one higher (from an empty track Right starts at the lowest), Home and
+  End the ends, Delete or Backspace the tool's own default ("own"). Left at the lowest level, or with none held, is not
+  the slider's: it goes on to the picker, which takes it back to the row its foot was entered from. Up and Down are not
+  its either: they walk the foot's parts.
 */
 export function stopKey(key: string, at: number, stops: number): number | "own" | undefined {
   if (stops < 1) return undefined;
   if (key === "Delete" || key === "Backspace") return "own";
   if (key === "Home") return 0;
   if (key === "End") return stops - 1;
-  if (key === "ArrowLeft") return Math.max(0, at - 1);
+  if (key === "ArrowLeft") return at > 0 ? at - 1 : undefined;
   if (key === "ArrowRight") return Math.min(stops - 1, at + 1);
   return undefined;
 }

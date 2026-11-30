@@ -508,76 +508,90 @@ test("Every action in an actions menu carries an icon, so no menu has some rows 
   }
 });
 
-test("The model picker is a rail, a middle card that never changes size, and a card at its side that folds into a line when narrow", () => {
+test("The model picker is one card, the rail and the list side by side with the model picked in its foot, of one size whatever the tool", () => {
   const css = sheet("models.css");
   const one = (selector: string) => {
     const bs = blocks(css, selector);
     assert.equal(bs.length, 1, `models.css should hold one ${selector} block`);
     return bs[0];
   };
-  // Side by side (board Menus): 37 of rail, 320 of list, 288 of card, 11 apart; narrow, the card goes and the list keeps its width.
-  assert.equal(value(one('.lc-pk[data-side="card"]'), "grid-template-columns"), "37px 320px 288px", "the picker's three parts are not 37, 320 and 288 wide");
-  assert.equal(value(one('.lc-pk[data-side="line"]'), "grid-template-columns"), "37px 320px", "narrow, the list doesn't keep its width without the card");
-  assert.equal(value(one(".lc-pk"), "gap"), "11px", "the picker's parts are not 11 apart");
-  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 476px\)/, "the middle card isn't 476 high");
-  assert.equal(value(one(".lc-pk"), "align-items"), "start", "the side card's top isn't on the middle card's top");
+  // Board B: one card 284 wide, a 33px rail with a hairline at its right, then the list; one fill and shadow, no gaps.
+  assert.equal(value(one(".lc-pk"), "grid-template-columns"), "33px minmax(0, 1fr)", "the rail isn't 33 wide beside the list");
+  assert.equal(value(one(".lc-pk"), "gap"), undefined, "the picker's parts stand apart");
+  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 340px\)/, "the card isn't 340 high");
+  assert.equal(value(one(".lc-pk"), "align-items"), "start");
+  const card = one(".lc-pk[data-side]");
+  assert.equal(value(card, "width"), "284px", "the card isn't 284 wide");
+  assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
+  assert.equal(value(card, "background"), "var(--lc-float)");
+  assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
+  assert.equal(value(one(".lc-pk[data-side] .lc-pk-rail"), "border-right"), "0.5px solid var(--lc-line2)", "no hairline parts the rail from the list");
+  assert.doesNotMatch(css, /\.lc-pk-(side|col|line|head|fz|card)\b/, "a part of the old three-card picker is left in the sheet");
   // One height whatever the tool: a set height, never a max, with nothing spilling out of it.
   const mid = one(".lc-pk-mid");
-  assert.equal(value(mid, "height"), "var(--lc-pk-tall)", "the middle card grows or shrinks with its rows");
+  assert.equal(value(mid, "height"), "var(--lc-pk-tall)", "the list grows or shrinks with its rows");
   assert.equal(value(mid, "max-height"), undefined);
   assert.equal(value(mid, "overflow"), "hidden");
   // Only the middle scrolls: every other part keeps its height, and the scroller takes what is left.
-  assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, Fusion, the tool's row or the foot rows give up height to the list");
+  assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows, the foot or the foot row give up height to the list");
   const scroll = one(".lc-pk-scroll");
-  assert.equal(value(scroll, "flex"), "1 1 0", "the models don't take the middle card's room left over");
+  assert.equal(value(scroll, "flex"), "1 1 0", "the models don't take the list's room left over");
   assert.equal(value(scroll, "overflow"), "hidden auto", "the models don't scroll inside the card");
-  // A dense picker: 28px rows touching, 22px labels, the side card's facts 12px lines 20 apart.
-  assert.equal(value(one(".lc-pk-top"), "height"), "32px", "Find is not a 32px row");
-  assert.equal(value(one(".lc-pk-head"), "height"), "28px", "the tool's row with its source switch is not 28px");
-  assert.equal(value(one(".lc-who-row.lc-pk-row"), "height"), "28px", "a model's row is not 28 high");
-  assert.equal(value(one(".lc-pk .lc-who-row"), "min-height"), "28px", "Fusion, Your agents and Older versions are taller than a model's row");
+  // A dense picker: 24px rows touching, 8 in, 7 between parts, a 5 corner, 12.5px; 20px labels at 11.5px; rail buttons 26 by 24.
+  assert.equal(value(one(".lc-pk .lc-pk-top"), "height"), "30px", "Find is not a 30px row");
+  assert.equal(value(one(".lc-who-row.lc-pk-row"), "height"), "24px", "a model's row is not 24 high");
+  const row = one(".lc-pk .lc-who-row");
+  assert.equal(value(row, "min-height"), "24px", "Your agents and Older versions are taller than a model's row");
+  assert.equal(value(row, "padding"), "0 8px");
+  assert.equal(value(row, "gap"), "7px");
+  assert.equal(value(row, "font-size"), "12.5px");
+  assert.equal(value(one(".lc-pk"), "--lc-pk-r"), "5px", "a row's corner isn't 5");
+  assert.equal(value(one(".lc-pk .lc-mp-pick"), "min-height"), "24px", "Find's results are taller than a model's row");
   assert.equal(value(one(".lc-pk-scroll"), "gap"), undefined, "the models' rows have room between them");
   assert.equal(value(one(".lc-pk-models"), "gap"), undefined, "the models' rows have room between them");
-  assert.equal(value(one(".lc-pk-lab"), "height"), "22px", "a maker's label is not 22 high");
-  assert.equal(value(one(".lc-pk-f"), "height"), "20px", "the side card's facts are not 20px lines");
-  assert.equal(value(one(".lc-pk-f"), "font-size"), "12px", "the side card's facts are not 12px");
-  assert.equal(value(one(".lc-pk-lvr"), "height"), "24px", "a source's row in the card is not 24 high");
-  assert.equal(value(one(".lc-pk-rail"), "width"), "37px", "the rail is not 37 wide");
-  assert.equal(value(one(".lc-pk-tool"), "width"), "29px", "a tool's button is not 29 wide");
+  assert.equal(value(one(".lc-pk-lab"), "height"), "20px", "a label is not 20 high");
+  assert.equal(value(one(".lc-pk-lab"), "font-size"), "11.5px");
+  assert.equal(value(one(".lc-pk-rule"), "margin"), "3px -3px", "the hairline between makers isn't edge to edge with 3 above and below");
+  assert.equal(value(one(".lc-pk-rail"), "width"), "33px", "the rail is not 33 wide");
+  assert.equal(value(one(".lc-pk-tool"), "width"), "26px", "a tool's button is not 26 wide");
+  assert.equal(value(one(".lc-pk-tool"), "height"), "24px", "a tool's button is not 24 high");
   assert.equal(value(one('.lc-pk-tool[aria-pressed="true"]'), "background"), "var(--lc-plate)", "the tool shown isn't in the app's one pressed look");
+  // The foot: a hairline over it, padded 3 3 4, its first line 26 high and its Effort line 22.
+  assert.equal(value(one(".lc-pk-det"), "border-top"), "0.5px solid var(--lc-line2)");
+  assert.equal(value(one(".lc-pk-det"), "padding"), "3px 3px 4px");
+  assert.equal(value(one(".lc-pk-sh"), "height"), "26px");
+  assert.equal(value(one(".lc-pk-fl"), "height"), "22px");
 
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
   const picker = models.slice(models.indexOf("export function ModelPicker("), models.indexOf("export type PickChoice"));
   assert.ok(picker.length > 500, "ModelPicker is gone");
-  // In the middle card, in this order: Find, the pinned rows, the tool's row, the models, a note, the foot rows, the narrow line.
-  const order = ['className="lc-pk-top"', 'className="lc-pk-pin"', "{head}", 'className="lc-pk-scroll"', 'className="lc-pk-note"', 'className="lc-pk-foot"', 'className="lc-pk-line"'];
-  let at = picker.indexOf('className="lc-pk-card lc-pk-mid"');
-  assert.ok(at > 0, "the middle card is gone");
+  // In the list, in this order: Find, the pinned rows, the models, a note, the foot about the pick, the foot row.
+  const order = ["{top}", 'className="lc-pk-pin"', 'className="lc-pk-scroll"', 'className="lc-pk-note"', 'className="lc-pk-det"', 'className="lc-pk-foot"'];
+  let at = picker.indexOf('className="lc-pk-mid"');
+  assert.ok(at > 0, "the list is gone");
   for (const o of order) {
     const i = picker.indexOf(o, at);
-    assert.ok(i > at, `${o} is not where the middle card's order puts it`);
+    assert.ok(i > at, `${o} is not where the list's order puts it`);
     at = i;
   }
-  // The source switch sits in the tool's pinned row, never in what scrolls.
-  const head = picker.slice(picker.indexOf("const head ="), picker.indexOf("const pinned ="));
-  assert.match(head, /className="lc-pk-src" role="group"/, "the source switch isn't in the tool's pinned row");
-  assert.match(models, /className="lc-pk-card lc-pk-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools"/, "the rail isn't a vertical toolbar");
+  // The sources' chip sits in the Find row, never in what scrolls.
+  const top = picker.slice(picker.indexOf("const top ="), picker.indexOf("const pinned ="));
+  assert.match(top, /className="lc-pk-chip lc-pk-srcchip l-focus"/, "the sources' chip isn't in the Find row");
+  assert.match(top, /label=\{tool \? `Find in \$\{tool\.label\}` : "Find a model"\}/, "Find doesn't name the rail's tool");
+  assert.match(models, /className="lc-pk-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools"/, "the rail isn't a vertical toolbar");
   assert.match(models, /className="lc-pk-slide l-focus"\s+role="slider"/, "the effort levels aren't one slider");
-  assert.match(picker, /\{wide && \(\s*<div className="lc-pk-col" data-low=\{low \|\| undefined\}>\s*<section ref=\{card_\} className="lc-pk-card lc-pk-side"/, "the side card isn't drawn only where there is room");
-  assert.match(picker, /\{side === "line" && shown && <div className="lc-pk-line">\{shown\.line\}<\/div>\}/, "narrow, the card's words aren't a line at the list's foot");
-  // The card turns to a row only after the pointer rests on it, and never while the pointer is over the card.
-  assert.match(picker, /settle\(d, performance\.now\(\), overCard\.current\)/, "the side card follows the pointer without the dwell");
-  assert.match(picker, /onPointerEnter=\{\(\) => \(\(overCard\.current = true\), window\.clearTimeout\(timer\.current\)\)\}/, "the pointer over the card doesn't hold it");
+  assert.doesNotMatch(picker, /onPointerOver|onPointerEnter|settle\(|overCard|data-low/, "the foot still follows the pointer");
 
-  // The message box's who chip opens the picker, its card at the side where the window has room.
+  // The message box's who chip opens the one card, its list over the chip.
   const composer = readFileSync(new URL("../../ui/src/app/Composer.tsx", import.meta.url), "utf8");
   const pop = composer.split("\n").find((l) => l.includes("<Pop label={`Who works on this, and how hard"));
   assert.ok(pop, "the who panel's Pop is gone");
   // The chip stands straight after the + (board Main), so the picker hangs from its left edge, the rail before the chip.
-  assert.match(pop, /align="start" width=\{pickerWide \? PICKER_WIDE : PICKER_NARROW\} out=\{pickerOut\("start", pickerWide\)\} bare/, "the who chip doesn't open the picker at its own widths, its list over the chip, drawing its own cards");
-  assert.match(composer, /<WhoPanel [^>]*side=\{pickerWide \? "card" : "line"\}/, "the who panel doesn't fold its card into a line when narrow");
+  assert.match(pop, /align="start" width=\{PICKER\.width\} out=\{pickerOut\("start"\)\} bare/, "the who chip doesn't open the picker at its width, its list over the chip, drawing its own card");
+  assert.match(composer, /side="foot"/, "the who panel isn't the one card");
   const picker_ = readFileSync(new URL("../../ui/src/app/picker.ts", import.meta.url), "utf8");
-  assert.match(picker_, /export const PICKER = \{ rail: 37, gap: 11, list: 320, height: 476, side: 288 \} as const;/, "the picker's sizes moved");
+  assert.match(picker_, /export const PICKER = \{ rail: 33, list: 251, width: 284, height: 340 \} as const;/, "the picker's sizes moved");
+  assert.doesNotMatch(picker_, /PICKER_WIDE|PICKER_NARROW|pickerWide/, "the wide and narrow forms are left behind");
 });
 
 test("No effort level is invented in the app: a model's levels are what its tool reported for it, and nothing stands in when it reported none", () => {

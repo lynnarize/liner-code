@@ -81,13 +81,13 @@ test("In a thread too narrow to make room, the details card's end scrolls clear 
   assert.equal(value(card, "overscroll-behavior"), "contain");
 });
 
-test("The model picker's star and All sources mark are the picker's 14px, and its icon button the 6px corner of its chips", () => {
+test("The model picker's star and All sources mark are the picker's 14px, and its icon button the 5px corner of its chips and rows", () => {
   const models = app("Models.tsx");
   assert.doesNotMatch(models, /<I\.star size=\{16\}/, "a model's star is still 16px in a 24px button");
   assert.doesNotMatch(models, /<I\.layers size=\{16\}/, "All sources is still a 16px mark beside 14px ones");
   const css = app("models.css");
-  assert.equal(value(rules(css, ".lc-pk-chip")[0] ?? "", "border-radius"), "6px");
-  assert.equal(value(rules(css, ".lc-pk-ib")[0] ?? "", "border-radius"), "6px", "the star's button keeps the old 8px corner");
+  assert.equal(value(rules(css, ".lc-pk-chip")[0] ?? "", "border-radius"), "5px");
+  assert.equal(value(rules(css, ".lc-pk-ib")[0] ?? "", "border-radius"), "5px", "the star's button keeps another corner than the picker's rows");
 });
 
 test("The Session key and ⌘K say they show the session's details, and nothing in the app calls it a popup", () => {

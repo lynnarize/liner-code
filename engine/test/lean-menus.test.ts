@@ -50,10 +50,11 @@ test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the
   assert.equal(value(cmd, "width"), "min(600px, 100%)");
   assert.equal(value(cmd, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(one(models, ".l-root .l-cmd__item"), "min-height"), "38px");
-  const card = one(models, ".lc-pk[data-side] .lc-pk-card");
+  // The model picker is one card in the same shape (board B).
+  const card = one(models, ".lc-pk[data-side]");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(one(models, '.lc-pk[data-side="card"]'), "grid-template-columns"), "37px 320px 288px", "the picker lost its three parts");
+  assert.equal(value(card, "width"), "284px", "the picker isn't its one card");
 });
 
 test("A menu's label is 12px grey on one line cut with an ellipsis, and its rows' ends are 13px grey with keys at 12", () => {

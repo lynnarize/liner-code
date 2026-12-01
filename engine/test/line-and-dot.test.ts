@@ -30,7 +30,7 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   assert.equal(value(dark, "--l-surface"), "#101012", "the dark sheet is not one step up from the ground");
   assert.equal(value(dark, "--l-line"), "rgba(255, 255, 255, 0.07)");
   assert.equal(value(dark, "--l-line-2"), "rgba(255, 255, 255, 0.115)");
-  // The light look is T3 Code Nightly's since 2026-11-27 (the owner: "t3 nightly text and background are cleaner").
+  // The light look is a cleaner text and background since 2026-11-27 (the owner's ask).
   assert.equal(value(light, "--l-bg"), "#fafafa");
   assert.equal(value(light, "--l-surface"), "#fcfcfc");
   assert.equal(value(light, "--l-line"), "rgba(24, 24, 27, 0.09)");
@@ -154,7 +154,7 @@ test("The shell has no backdrop blur: the window, the sidebar, the sheet and eve
 
 test("The dots are in one sheet of their own: the halftone, its corner and state colours, the bar of dots and the dither fill of a track", () => {
   const css = sheet("halftone.css");
-  for (const sel of [".lc-ht", ".lc-ht-corner", ".lc-ht-down", ".lc-ht-left", ".lc-ht-soft", ".lc-ht-faint", ".lc-ht-blue", ".lc-ht-ok", ".lc-ht-prog", ".lc-ht-warn", ".lc-ht-bad", ".lc-dotbar", ".lc-dither"]) assert.ok(blocks(css, sel).length, `${sel} is missing`);
+  for (const sel of [".lc-ht", ".lc-ht-corner", ".lc-ht-soft", ".lc-ht-faint", ".lc-ht-blue", ".lc-ht-ok", ".lc-ht-prog", ".lc-ht-warn", ".lc-ht-bad", ".lc-dotbar", ".lc-dither"]) assert.ok(blocks(css, sel).length, `${sel} is missing`);
   // Round dots on a 4px grid in three sizes, in the action colour unless a state says otherwise.
   assert.ok(has(css, ".lc-ht", "--lc-ht-c", "var(--lc-act)"));
   assert.ok(has(css, ".lc-ht", "--lc-ht-s", "4px"));
@@ -170,7 +170,7 @@ test("The dots are in one sheet of their own: the halftone, its corner and state
   assert.ok(blocks(css, ".lc-dither > i:nth-child(1)").some((b) => /radial-gradient\(circle at/.test(b) && /--lc-dither-ink/.test(b)));
 });
 
-/* ---------- The owner, 2026-11-27: "t3 nightly text and background are cleaner. can you adapt to our liner code?" ---------- */
+/* ---------- The owner, 2026-11-27: a cleaner text and background ---------- */
 
 const lightness = (hex: string) => {
   const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -185,7 +185,7 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-test("The interface is set in the system's face as T3's is, with the shipped Inter after it, smoothed alike in both looks; code is the system's mono with the shipped Geist Mono after it", () => {
+test("The interface is set in the system's face, with the shipped Inter after it, smoothed alike in both looks; code is the system's mono with the shipped Geist Mono after it", () => {
   const css = sheet("app.css");
   const root = blocks(css, ":root").find((b) => value(b, "--l-font-body")) ?? "";
   for (const t of ["--l-font-body", "--l-font-display"]) {

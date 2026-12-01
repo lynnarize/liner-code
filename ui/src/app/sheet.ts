@@ -1,5 +1,5 @@
 /*
-  A dialog's way out (the motion study after Kimi, 2026-11-27): the sheet and its scrim fade together over MOTION.sheetOut
+  A dialog's way out (the motion study, 2026-11-27): the sheet and its scrim fade together over MOTION.sheetOut
   through a closing state (data-closing on the <dialog>, app.css), and only then is the dialog closed, which gives the focus
   back to what had it. Escape, a press on the scrim and the sheet's own buttons all leave through here. Opened again while it
   leaves, it stays open as it is.

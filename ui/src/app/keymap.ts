@@ -9,6 +9,7 @@
   the Mac app's menu takes the same keys, so a menu item and its shortcut never disagree.
 */
 import { ROUTINES_ON, type KeyBinding } from "@contracts";
+import { anyModal, MODAL, settingsOver } from "./menu-keys";
 
 export type Command = { id: string; label: string; group: string; keys: string[]; when?: string };
 
@@ -41,7 +42,7 @@ export const COMMANDS: Command[] = [
   { id: "next-needs", label: "Next session that needs you", group: "Anywhere", keys: ["mod+alt+down"] },
   // ⌥⌘E: ⌥⌘D is macOS's own (Dock hiding), ⌘⇧D is Changes; E is the Design surface's letter too.
   { id: "face", label: "Switch between Liner Code, Design and Security", group: "Anywhere", keys: ["mod+alt+e"] },
-  // T3 Code's workspace areas (docs/user/keyboard-focus.md): the sidebar, the thread, the composer, the panel.
+  // The window's areas: the sidebar, the thread, the composer, the panel.
   { id: "focus.next", label: "Move to the next area: sidebar, thread, composer, panel", group: "Anywhere", keys: ["f6"] },
   { id: "focus.prev", label: "Move to the area before", group: "Anywhere", keys: ["shift+f6"] },
   { id: "find", label: "Find in the session, or in Changes", group: "In a session", keys: ["mod+f"], when: "session || review" },
@@ -139,9 +140,14 @@ function same(e: KeyboardEvent, c: Chord) {
 function context(e: KeyboardEvent) {
   const t = e.target instanceof Element ? e.target : null;
   const rv = document.querySelector(".lc-panel:not([data-leaving]) .lc-surface:not([hidden]) .lc-rv");
+  // Settings opens over the session as a pop-up, and the session stays under it: its keys wait, as when Settings was a page.
+  const over = settingsOver(t, document);
+  // A dialog (⌘K, a sheet, a pop-up) holds the keys, as it does for the app's own (App.tsx hasOpenModal): ⌘⇧D under ⌘K
+  // would open Changes behind it.
+  const modal = anyModal(document.querySelectorAll(MODAL));
   return {
-    session: Boolean(document.querySelector(".lc-session")),
-    review: Boolean(rv && !rv.closest("[hidden]")),
+    session: !over && !modal && Boolean(document.querySelector(".lc-session")),
+    review: !over && !modal && Boolean(rv && !rv.closest("[hidden]")),
     settings: Boolean(document.querySelector(".lc-st-side")),
     composer: Boolean(t?.closest(".lc-composer")),
     textInput: Boolean(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || (t as HTMLElement).isContentEditable)),

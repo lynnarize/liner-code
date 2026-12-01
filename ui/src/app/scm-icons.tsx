@@ -1,7 +1,7 @@
 /*
   The marks of the places code lives and the trackers issues live in: Git, GitHub, GitLab, Bitbucket, Azure DevOps,
-  Forgejo, Cursor Origin and Linear. The paths are T3 Code's (MIT): packages/source-control-<host>/src/shared/icon.ts
-  and apps/web/src/components/Icons.tsx (GitIcon, LinearIcon); Azure's is selfhst/icons (CC BY 4.0), as T3 Code notes.
+  Forgejo, Cursor Origin and Linear. The paths are under the MIT licence
+  (THIRD_PARTY_NOTICES.md); Azure's is selfhst/icons (CC BY 4.0).
   GitHub's, Origin's and Linear's are drawn in the text colour, the rest in their own.
 */
 import { useId } from "react";

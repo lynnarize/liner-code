@@ -2,8 +2,7 @@
   The Terminal surface: a real shell in the session's folder (its worktree, when it has one).
   The shells live in the engine, not here: switching sessions or shutting the panel only lets go
   of the view, and coming back attaches to the same shells and replays what they printed, so a
-  dev server started from a script keeps running (T3 Code: web components/PersistentThreadTerminals.tsx,
-  ThreadTerminalDrawer.tsx). A shell ends when you close its tab. It follows the panel's size and
+  dev server started from a script keeps running. A shell ends when you close its tab. It follows the panel's size and
   takes the app's colours. A project script runs in a shell of its own, as a tab beside the first.
   ⌘-click a local address to open it in the session's Browser, a file's path to open it in Files,
   and any other link in your browser.
@@ -35,7 +34,7 @@ function themeNow() {
   };
 }
 
-/** Fits the shell to its box; one that was following its output still is (T3 Code: ThreadTerminalDrawer.tsx). */
+/** Fits the shell to its box; one that was following its output still is. */
 function fitKeepingEnd(t: XTerm, f: FitAddon) {
   const buf = t.buffer.active;
   const atEnd = buf.viewportY >= buf.baseY;
@@ -124,7 +123,7 @@ const PATHS = /(?<![\w.@/~+-])(?:\.\/|\/)?[\w@+-][\w@.+-]*(?:\/[\w@.+-]+)+(?::\d
 
 type Found = { text: string; start: number; end: number };
 
-/** The links in a line of output, like T3 Code's terminal-links.ts: URLs first, then paths that aren't part of one. */
+/** The links in a line of output: URLs first, then paths that aren't part of one. */
 function findLinks(line: string): Found[] {
   const urls: Found[] = [];
   for (const m of line.matchAll(URLS)) {
@@ -407,7 +406,7 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
         <Pop label="More for this shell" menu align="end" width={220} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
-              <Row title="Find" icon={<I.search size={14} />} end={mac ? "⌘F" : "Ctrl F"} onPick={() => (close(), setFinding((n) => n + 1))} />
+              <Row title="Find" icon={<I.search size={14} />} onPick={() => (close(), setFinding((n) => n + 1))} />
               <Row
                 title="Clear"
                 icon={<I.trash size={14} />}

@@ -1,5 +1,5 @@
 /*
-  Settings as a pop-up over the app (Settings.tsx), in T3 Code's shape: the window dims, and a large rounded sheet
+  Settings as a pop-up over the app (Settings.tsx): the window dims, and a large rounded sheet
   sits over it, 96px in from the sides and 36px from the top and bottom on a 1440 by 900 window, less on a smaller
   one. The sheet is solid paper whatever is behind the window, as every overlay is. Down its left, on a tint of the
   ground: Find a setting, then the places in five groups, the first unlabelled and the last (Archive, About and
@@ -78,11 +78,6 @@
   background: color-mix(in oklab, var(--lc-ground) 60%, var(--lc-paper));
   box-shadow: inset -0.5px 0 0 var(--l-line);
 }
-.lc-st-side .lc-sb-key {
-  font-family: var(--l-font-mono);
-  font-size: 11px;
-  letter-spacing: 0;
-}
 
 /* Find a setting: a field on a wash, lit in the accent while you type. */
 .lc-sb-find.lc-st-find {
@@ -103,9 +98,6 @@
 }
 .lc-st-find input {
   font-size: 13.5px;
-}
-.lc-st-find .lc-sb-key {
-  padding-right: 6px;
 }
 
 /* The places. The list scrolls with a ring's room on each side, and fades where it runs on. */
@@ -606,7 +598,7 @@ b > .lc-st-code {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  animation: l-unblur 220ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 220ms var(--l-ease-out) backwards;
 }
 .lc-ck-tier li > .lc-stepmark {
   margin-top: 2px;

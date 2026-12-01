@@ -4,7 +4,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const block = (css: string, selector: string) => {
@@ -60,7 +60,7 @@ test("Every list heading finds the same way: a Filter beside the ··· at the h
   assert.doesNotMatch(read("design/design-face.css"), /\.ld-side \.lc-pop \{/, "every Pop in Design's sidebar is still as wide as the list");
 });
 
-/* ---------- "audit all of the UI, make it calmer" (2026-11-26, after Capy: two moving marks per working thread, none in the chat) ---------- */
+/* ---------- "audit all of the UI, make it calmer" (2026-11-26: two moving marks per working thread, none in the chat) ---------- */
 
 test("Working in a row of a list stands still, the ring lit and not moving; only a row that is the lone sign of work keeps moving", () => {
   const icons = read("icons.tsx");
@@ -128,10 +128,31 @@ test("Bars and tags that aren't alerts are grey, not the accent", () => {
   assert.match(block(read("app.css"), ".lc-queued-tag"), /color: var\(--l-ink-2\);/);
 });
 
-test("A sidebar row that is finished and read, or not started, shows no mark, as Capy's; anything that wants you keeps it", () => {
+test("A sidebar row that is finished and read, or not started, shows no mark; anything that wants you keeps it", () => {
   const css = read("app.css");
   const rule = block(css, '.lc-sl-row[data-compact] .lc-sl-mark:has(> .lc-mk:is([data-s="done"], [data-s="new"]))');
   assert.match(rule, /display: none;/, "a finished row still draws its grey diamond");
   // Only those two: Working, Needs you, finished and not opened, a problem and a pull request's states still show.
   for (const kept of ["working", "needs", "fresh", "problem", "pr", "merged"]) assert.doesNotMatch(rule, new RegExp(`data-s="${kept}"`));
+});
+
+test("Nothing in the app comes in from a blur: answered asks, plan steps and the commit and pull request cards fade in like every other block", () => {
+  // Every sheet of the app's own (Liner UI's copy in ui/src/liner keeps its blurred keyframes; the app no longer runs them).
+  const dir = new URL("../../ui/src/app/", import.meta.url);
+  const sheets = (readdirSync(dir, { recursive: true }) as string[]).filter((p) => p.endsWith(".css"));
+  assert.ok(sheets.length > 20, "the app's sheets were not found");
+  // The boot screen's name is the one thing that still comes into focus, while the engine starts (app.css .lc-boot-wm).
+  const kept = new Set(["lc-wm"]);
+  for (const path of sheets) {
+    const css = read(path);
+    css.split("\n").forEach((line, i) => assert.doesNotMatch(line, /animation:[^;]*\b(l-unblur|l-blur-in)\b/, `${path}:${i + 1} still comes in from a blur`));
+    for (const m of css.matchAll(/@keyframes ([\w-]+) \{/g)) {
+      if (kept.has(m[1])) continue;
+      const body = css.slice(m.index, css.indexOf("}\n}", m.index));
+      assert.doesNotMatch(body, /blur\(/, `@keyframes ${m[1]} in ${path} still blurs`);
+    }
+  }
+  const app = read("app.css");
+  assert.match(block(app, ".lc-answered"), /animation: lc-focus-in 200ms/, "an answered ask doesn't fade in as a new block does");
+  assert.match(block(app, ".lc-prc"), /animation: lc-focus-in 200ms/, "the pull request card doesn't fade in as a new block does");
 });

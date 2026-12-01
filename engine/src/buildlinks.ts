@@ -8,9 +8,10 @@
 */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import type { DesignFile, FrameBuild } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
+import { attr, decode, elements, isEl, parse } from "./canvas-html.ts";
 import { canvasHooks, designFor, frameOf, readFile, readFrame, setBuilt, type DesignCall, type DesignCtx, type DesignRpc } from "./canvas.ts";
 import { atomic, inside, safeSlug } from "./lean.ts";
 
@@ -23,7 +24,7 @@ const LINES = 10;
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex").slice(0, 32);
 /** A frame's hash: its HTML without the ids the engine stamps, so stamping alone never reads as a change. */
-export const frameHash = (html: string) => sha(html.replace(/\sdata-l="[^"]*"/g, "").replace(/\s+/g, " ").trim());
+export const frameHash = (html: string) => sha(html.replace(/\sdata-l=(?:"[^"]*"|'[^']*')/g, "").replace(/\s+/g, " ").trim());
 const fileHash = (abs: string) => {
   try {
     return sha(readFileSync(abs));
@@ -34,7 +35,7 @@ const fileHash = (abs: string) => {
 
 /** Where the frame's HTML at build time is kept: beside the versions, by folder, design file and frame. */
 export function builtCopy(home: string, cwd: string, slug: string, frame: string) {
-  return join(home, "designs", "built", sha(cwd).slice(0, 16), safeSlug(slug), `${safeSlug(frame) || "frame"}.html`);
+  return join(home, "designs", "built", sha(resolve(cwd)).slice(0, 16), safeSlug(slug), `${safeSlug(frame) || "frame"}.html`);
 }
 
 /** A drawn frame's HTML through the canvas (stamped), or "" when its file is gone. */
@@ -98,14 +99,6 @@ export function buildState(ctx: DesignCtx, cwd: string, slug: string): FrameBuil
 
 type El = { id: string; tag: string; name: string; style: Record<string, string>; attrs: Record<string, string>; text: string; parent?: string };
 
-const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
-
-function attrsOf(s: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const m of s.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
-  return out;
-}
-
 export function styleOf(s: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of String(s ?? "").split(";")) {
@@ -116,36 +109,24 @@ export function styleOf(s: string | undefined): Record<string, string> {
 }
 
 /**
-  The elements of a page that carry data-l, each with its own text (not its children's), its
-  inline style and attributes. A tolerant walk over the tags, enough for pages people and agents
-  write; scripts, styles and comments are skipped whole.
+  The elements of a page that carry data-l, each with its own text (not its children's), its inline style and attributes, its
+  parent the nearest one around it with an id. Read with canvas-html's parser, as the canvas reads the same ids: implied ends
+  (an <li> with no end tag), raw text (a title's or a script's insides are never elements), entities decoded.
 */
 export function elementsOf(html: string): Map<string, El> {
   const out = new Map<string, El>();
-  const stack: { tag: string; id?: string }[] = [];
-  const re = /<!--[\s\S]*?-->|<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)/g;
-  for (const m of html.matchAll(re)) {
-    if (m[2]) {
-      const tag = m[2].toLowerCase();
-      const at = stack.map((s) => s.tag).lastIndexOf(tag);
-      if (at >= 0) stack.length = at;
-    } else if (m[3]) {
-      const tag = m[3].toLowerCase();
-      const a = attrsOf(m[4] ?? "");
-      const id = a["data-l"];
-      const parent = [...stack].reverse().find((s) => s.id)?.id;
-      if (id && !out.has(id)) {
-        const cls = (a.class ?? "").split(/\s+/).filter(Boolean)[0];
-        out.set(id, { id, tag, name: a["data-name"] || a["aria-label"] || (cls ? `.${cls}` : "") || tag, style: styleOf(a.style), attrs: a, text: "", ...(parent ? { parent } : {}) });
-      }
-      if (!VOID.has(tag) && !/\/\s*$/.test(m[4] ?? "")) stack.push({ tag, id });
-    } else if (m[5] && m[5].trim()) {
-      const owner = [...stack].reverse().find((s) => s.id)?.id;
-      const el = owner ? out.get(owner) : undefined;
-      if (el && stack[stack.length - 1]?.id === owner) el.text = `${el.text} ${m[5]}`.replace(/\s+/g, " ").trim();
-    } else if (m[1]) {
-      // A script or style: kept out of anyone's text.
-    }
+  for (const e of elements(parse(html))) {
+    const a: Record<string, string> = {};
+    for (const at of e.attrs) if (!(at.name in a)) a[at.name] = decode(at.value);
+    const id = a["data-l"];
+    if (!id || out.has(id)) continue;
+    let up = e.parent;
+    while (up && !attr(up, "data-l")) up = up.parent;
+    const parent = up ? decode(attr(up, "data-l")!.value) : undefined;
+    const cls = (a.class ?? "").split(/\s+/).filter(Boolean)[0];
+    // A script's or a style's insides are kept out of anyone's text.
+    const text = e.tag === "script" || e.tag === "style" ? "" : e.children.flatMap((c) => (isEl(c) ? [] : [decode(c.text)])).join(" ").replace(/\s+/g, " ").trim();
+    out.set(id, { id, tag: e.tag, name: a["data-name"] || a["aria-label"] || (cls ? `.${cls}` : "") || e.tag, style: styleOf(a.style), attrs: a, text, ...(parent ? { parent } : {}) });
   }
   return out;
 }

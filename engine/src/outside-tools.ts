@@ -1,5 +1,5 @@
 /*
-  Liner MCP's tools at work (T3 Code's orchestrator MCP server), for both doors: Claude Code or Codex in a terminal,
+  Liner MCP's tools at work, for both doors: Claude Code or Codex in a terminal,
   through a small MCP server on stdio (outside.ts), and apps on the internet through the app listener (mcp-http.ts). They
   list your projects and sessions, read one, start one, message it and wait for it, and read pull requests, issues and
   findings. It's off until you turn it on in Settings › Liner MCP; then a key in ~/.liner-code/outside.json, readable only
@@ -50,18 +50,29 @@ export function readout(t: Thread, items: Item[], turns = 3, title = t.title) {
 */
 export type CallCtx = { access?: Access; startedBy?: Thread["startedBy"]; waitMax?: number; gone?: AbortSignal; appId?: string; allowStart?: (t: Thread, message: string) => Promise<boolean> };
 
-/** How many lines a list sends at once: a cloud bot reads a page, then asks for the next with its cursor. */
+/**
+  How many lines a list sends at once: a cloud bot reads a page, then asks for the next with its cursor. Only the page's
+  items are written out (`line`), so a list whose lines cost something (a session's name reads its log) pays for one page.
+*/
 const PAGE = 20;
-function paged(lines: string[], cursor: unknown, empty: string, size = PAGE) {
+function paged<T>(items: T[], cursor: unknown, empty: string, size = PAGE, line: (x: T) => string = String) {
   const from = Math.max(0, Math.floor(Number(cursor) || 0));
-  const page = lines.slice(from, from + size);
+  const page = items.slice(from, from + size).map(line);
   if (!page.length) return text(from ? "No more." : empty);
-  const more = from + size < lines.length ? `\nNext cursor: ${from + size} (${lines.length - from - size} more)` : "";
+  const more = from + size < items.length ? `\nNext cursor: ${from + size} (${items.length - from - size} more)` : "";
   return text(`${page.join("\n")}${more}`);
 }
 /** An app's mark on a session once its start was answered: no longer waiting for your Allow. */
 const settled = (s: NonNullable<Thread["startedBy"]>) => ({ appId: s.appId, name: s.name, kind: s.kind });
 const unread = (r: WorklistResult<unknown>) => (r.unavailable.length ? `\nCouldn't read: ${r.unavailable.map((u) => `${u.project} (${u.why})`).join("; ")}` : "");
+
+/**
+  A choice an MCP server asks through a session (its elicitation: a yes or no, or one of a list) is in effect a permission
+  (may it delete this, may it send that), so only the person answers it. A box to fill in from a server, and every question
+  the agent asks itself, an app may answer.
+*/
+const serversChoice = (q: Extract<Item, { kind: "question" }>) => q.elicited === true && q.questions.some((x) => x.options.length > 0);
+const SERVERS_CHOICE = "That is a choice an MCP server asks through the session, which is in effect a permission: the person answers it in Liner Code.";
 
 export class Outside {
   private key: string | null = null;
@@ -128,10 +139,16 @@ export class Outside {
     return p;
   }
 
-  /** The question a session asks the person now, in its own words, if it asks one (for liner_answer's card). */
+  /** The question a session asks the person now, in its own words, if it asks one an app may answer (for liner_answer's card). */
   question(threadId: string) {
     const q = this.store.timeline(threadId).findLast((x) => x.kind === "question" && x.state === "asking");
-    return q?.kind === "question" ? clip(q.questions[0]?.question ?? "", 200) : undefined;
+    return q?.kind === "question" && !serversChoice(q) ? clip(q.questions[0]?.question ?? "", 200) : undefined;
+  }
+
+  /** Why an app can't answer what a session asks now, when it's a choice an MCP server asks (serversChoice). */
+  unanswerable(threadId: string) {
+    const q = this.store.timeline(threadId).findLast((x) => x.kind === "question" && x.state === "asking");
+    return q?.kind === "question" && serversChoice(q) ? SERVERS_CHOICE : undefined;
   }
 
   thread(id: unknown) {
@@ -144,12 +161,11 @@ export class Outside {
     try {
       switch (tool) {
         case "liner_projects":
-          return text(this.store.projects.map((p) => `${p.id} · ${p.name} · ${p.path}`).join("\n") || "No projects yet.");
+          return text(this.store.projects.map((p) => `${p.id} · ${p.name}${p.kind === "design" ? " (design)" : ""} · ${p.path}`).join("\n") || "No projects yet.");
         case "liner_sessions": {
           const p = args.project ? this.project(args.project) : null;
           const list = this.store.threads.filter((t) => !t.archived && !t.sideOf && (!p || t.projectId === p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
-          const lines = list.map((t) => `${t.id} · ${titleForAgents(this.store, t)} · ${this.store.projects.find((x) => x.id === t.projectId)?.name ?? "?"} · ${t.status}`);
-          return paged(lines, args.cursor, "No sessions.", Math.min(50, Math.max(1, Number(args.limit) || PAGE)));
+          return paged(list, args.cursor, "No sessions.", Math.min(50, Math.max(1, Number(args.limit) || PAGE)), (t) => `${t.id} · ${titleForAgents(this.store, t)} · ${this.store.projects.find((x) => x.id === t.projectId)?.name ?? "?"} · ${t.status}`);
         }
         case "liner_read": {
           const t = this.thread(args.session);
@@ -260,6 +276,7 @@ export class Outside {
           // A question only: an approval (may it run this, edit that) is never an app's to answer.
           const q = this.store.timeline(t.id).findLast((x) => x.kind === "question" && x.state === "asking");
           if (!q || q.kind !== "question") return fail("That session isn't asking a question. What it asks for permission stays the person's to answer in Liner Code.");
+          if (serversChoice(q)) return fail(SERVERS_CHOICE);
           if (q.questions.length !== 1) return fail("It asks several questions at once; the person answers those in Liner Code.");
           await this.api.call("question.answer", { threadId: t.id, itemId: q.id, answers: { [q.questions[0].question]: clip(answer, 4000) } });
           return text("Answered.");

@@ -21,7 +21,7 @@ import { agentsWorked } from "./session-pop";
 import { runScript } from "./Surfaces";
 import { prEnd } from "./surface-row";
 import { CardContext, CardSetup } from "./DetailsParts";
-import { BackRow, Lines, MenuFoot, PanelHead, Pop, Row, Sep } from "./ui";
+import { BackRow, Lines, MenuFoot, PanelHead, Pop, Row, Sep, useConfirm } from "./ui";
 import * as os from "./os";
 
 type More = "mac" | "editor" | "script" | "branch" | "commit" | null;
@@ -52,12 +52,12 @@ const THEN: { id: Then; title: string; note: string }[] = [
 const THEN_WORD: Record<Then, string> = { push: "Push", pr: "Open a pull request", commit: "Nothing" };
 
 /**
-  The session's menu, opened from its title (Claude Code's title menu, TasteCode's chat menu): the
+  The session's menu, opened from its title: the
   session's own actions first (its details in the Session surface, rename, pin, open beside), then where it works: the machine and folder, your editor, project scripts, the branch,
   and committing what changed.
 */
 export function EnvMenu({ thread, project, files, lines, onChanges, onRename, actions }: { thread: Thread; project: Project; files: number; lines: { added: number; removed: number }; onChanges: () => void; onRename: () => void; actions?: (close: () => void) => ReactNode }) {
-  // The session's title is the button, with a small chevron, as in Claude Code. A double-click still renames it.
+  // The session's title is the button, with a small chevron. A double-click still renames it.
   return (
     <Pop
       label={`${thread.title}: the session's menu, its details, to rename it, pin it, or change where it works`}
@@ -342,13 +342,17 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
   };
   const then = (saved("lc:commit-then") as Then | null) ?? "push";
   // Commit as the title's menu commits: with files, Changes opens with its commit form; with none, the step after it.
+  // The card stays up beside the chat, so a stray click is easy: a push or a turn sent to the agent waits for a second press.
+  const outward = useConfirm();
   const commit = () => {
     if (files > 0) return (askCommit(thread.id, then), onChanges());
-    if (then === "pr") return void rpc("thread.send", { id: thread.id, text: "create pr" }).catch(fail);
+    if (then === "pr") return outward.press(() => void rpc("thread.send", { id: thread.id, text: "create pr" }).catch(fail));
     if (then === "push")
-      void rpc("git.push", { threadId: thread.id })
-        .then((p) => toast.success(`Pushed ${p.branch} to ${p.remote}`))
-        .catch(fail);
+      outward.press(() =>
+        void rpc("git.push", { threadId: thread.id })
+          .then((p) => toast.success(`Pushed ${p.branch} to ${p.remote}`))
+          .catch(fail),
+      );
   };
   const panel = (more: Exclude<More, null>, label: string) => (
     <Pop label={label} menu align="end" width={300} triggerClass="lc-dr-end l-focus" triggerAttrs={{ title: label }} trigger={<I.chevD size={14} />}>
@@ -412,9 +416,9 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
             {panel("branch", "Branch")}
           </div>
           <div className="lc-dr">
-            <button type="button" className="lc-dr-main l-focus" disabled={running || (files === 0 && then === "commit")} title={running ? "Once the turn ends" : undefined} onClick={commit}>
+            <button type="button" className="lc-dr-main l-focus" disabled={running || (files === 0 && then === "commit")} title={running ? "Once the turn ends" : undefined} data-danger={(outward.asked && files === 0) || undefined} onBlur={outward.reset} onClick={commit}>
               <I.commit size={14} />
-              <span className="lc-dr-t">{files > 0 ? "Commit" : then === "pr" ? "Open a pull request" : then === "push" ? "Push" : "Commit"}</span>
+              <span className="lc-dr-t">{files > 0 ? "Commit" : outward.asked ? (then === "pr" ? "Press again to ask for a pull request" : "Press again to push") : then === "pr" ? "Open a pull request" : then === "push" ? "Push" : "Commit"}</span>
               {files > 0 && <em>{plural(files, "file")}</em>}
             </button>
             {panel("commit", "After committing")}
@@ -465,7 +469,7 @@ const ROW_MARK: Record<RowState, ReactNode> = {
 };
 
 /**
-  The card's agents (the owner's ask after Antigravity's overview card, in line and dot): only while the session has agents
+  The card's agents (the owner's ask, in line and dot): only while the session has agents
   at all (agent-rows.ts hasAgents, as the Session surface's row asks); a rule, a grey label with the mode and how many, which
   opens the Agents surface; then the tree as the Agents surface and the agents popup build it (Crew.tsx crewRows, teamTree),
   in compact 28px rows on a guide line, folding, eight at most. It reads what the app already holds: no ask of its own.

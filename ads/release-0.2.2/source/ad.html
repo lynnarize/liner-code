@@ -1,0 +1,1436 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Liner Code 0.2.2</title>
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-500.woff2") format("woff2"); font-weight: 500; }
+/* ---- From docs/research/harness-layout.html, as the 0.2.2 shell was built from it ---- */
+:root{
+  /* Liner 2.0, measured from ui/src/liner/foundation.css and app/app.css.
+     Layout: a reading column, with the full-window mock breaking out to the page's width. */
+  --bg: oklch(0.984 0.002 265);
+  --surface: oklch(1 0 0);
+  --ink: oklch(0.21 0.008 265);
+  --ink-2: oklch(0.37 0.008 265);
+  --ink-3: oklch(0.5 0.008 265);
+  --ink-4: oklch(0.62 0.006 265);
+  --hair: oklch(0.25 0.02 265 / 0.08);
+  --line: oklch(0.25 0.02 265 / 0.14);
+  --accent: oklch(0.6 0.19 258);
+  --act: oklch(0.6 0.215 27);
+  --act-ink: #fff;
+  --ok: oklch(0.56 0.15 152);
+  --warn: oklch(0.7 0.15 65);
+  --danger: oklch(0.58 0.21 25);
+  --well-p: 4.5%;
+  --plate-p: 7.5%;
+  --well: color-mix(in oklch, var(--ink) var(--well-p), var(--surface));
+  --plate: color-mix(in oklch, var(--ink) var(--plate-p), var(--surface));
+  --font: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg: oklch(0.155 0.004 265); --surface: oklch(0.205 0.004 265);
+    --ink: oklch(0.97 0.002 265); --ink-2: oklch(0.83 0.004 265); --ink-3: oklch(0.69 0.005 265); --ink-4: oklch(0.56 0.005 265);
+    --hair: oklch(1 0 0 / 0.08); --line: oklch(1 0 0 / 0.14);
+    --ok: oklch(0.78 0.16 152); --warn: oklch(0.84 0.15 75); --danger: oklch(0.7 0.19 24);
+    --well-p: 5%; --plate-p: 9.5%;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg: oklch(0.155 0.004 265); --surface: oklch(0.205 0.004 265);
+  --ink: oklch(0.97 0.002 265); --ink-2: oklch(0.83 0.004 265); --ink-3: oklch(0.69 0.005 265); --ink-4: oklch(0.56 0.005 265);
+  --hair: oklch(1 0 0 / 0.08); --line: oklch(1 0 0 / 0.14);
+  --ok: oklch(0.78 0.16 152); --warn: oklch(0.84 0.15 75); --danger: oklch(0.7 0.19 24);
+  --well-p: 5%; --plate-p: 9.5%;
+  color-scheme: dark;
+}
+
+
+*{box-sizing:border-box}
+.mono{font-family:var(--font-mono);font-size:12px}
+.grow{flex:1 1 auto}
+svg.i{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+
+/* =========================================================
+   The mock window: Liner Code drawn in its own tokens
+   ========================================================= */
+.win{
+  --well: color-mix(in oklch, var(--ink) var(--well-p), var(--surface));
+  --plate: color-mix(in oklch, var(--ink) var(--plate-p), var(--surface));
+  width:1360px;height:800px;display:flex;background:var(--bg);color:var(--ink);
+  border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line);
+  font:400 13px/1.45 var(--font);text-align:left;
+}
+.win.t-light{
+  --bg: oklch(0.984 0.002 265); --surface: oklch(1 0 0);
+  --ink: oklch(0.21 0.008 265); --ink-2: oklch(0.37 0.008 265); --ink-3: oklch(0.5 0.008 265); --ink-4: oklch(0.62 0.006 265);
+  --hair: oklch(0.25 0.02 265 / 0.08); --line: oklch(0.25 0.02 265 / 0.14);
+  --ok: oklch(0.56 0.15 152); --warn: oklch(0.7 0.15 65); --danger: oklch(0.58 0.21 25);
+  --well-p: 4.5%; --plate-p: 7.5%; color-scheme: light;
+}
+.win.t-dark{
+  --bg: oklch(0.155 0.004 265); --surface: oklch(0.205 0.004 265);
+  --ink: oklch(0.97 0.002 265); --ink-2: oklch(0.83 0.004 265); --ink-3: oklch(0.69 0.005 265); --ink-4: oklch(0.56 0.005 265);
+  --hair: oklch(1 0 0 / 0.08); --line: oklch(1 0 0 / 0.14);
+  --ok: oklch(0.78 0.16 152); --warn: oklch(0.84 0.15 75); --danger: oklch(0.7 0.19 24);
+  --well-p: 5%; --plate-p: 9.5%; color-scheme: dark;
+}
+.win button{cursor:pointer}
+
+/* parts shared by the mock and the bars above */
+.m-ib{width:28px;height:28px;display:inline-grid;place-items:center;border:0;background:none;border-radius:9px;color:var(--ink-2);flex:none;transition:background 140ms var(--ease)}
+.m-ib:hover{background:var(--well)}
+.m-ib[aria-pressed="true"]{background:var(--plate);color:var(--ink)}
+.m-ib.sm{width:24px;height:24px;border-radius:8px}
+.m-ib.sm svg{width:14px;height:14px}
+.m-qb{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border:0;background:none;border-radius:9px;color:var(--ink-2);font-size:13px;flex:none;white-space:nowrap;transition:background 140ms var(--ease)}
+.m-qb:hover{background:var(--well)}
+.m-chipb{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:0;border-radius:999px;background:var(--well);color:var(--ink-2);font-size:12.5px;white-space:nowrap;flex:none}
+.m-chipb svg.i{width:13px;height:13px}
+.m-chipb .mono{font-size:11.5px}
+.m-b1,.m-b2{height:32px;padding:0 14px;border:0;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
+.m-b1{background:var(--act);color:var(--act-ink)}
+.m-b2{background:var(--well);color:var(--ink)}
+.m-n{font:500 12px/1 var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:var(--ok)} .bad{color:var(--danger)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--warn);flex:none;display:inline-block}
+.dot.ok{background:var(--ok)}
+.m-div{width:1px;height:14px;background:var(--hair);margin:0 4px;flex:none}
+.m-note{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.spin{width:13px;height:13px;flex:none;fill:none;stroke:var(--ink-3);stroke-width:1.75;stroke-linecap:round;stroke-dasharray:20 15;animation:spin 900ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.g{color:var(--ink-3)}
+
+/* header (one per column) */
+.m-head{height:52px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px 0 20px;border-bottom:1px solid transparent;white-space:nowrap;min-width:0}
+.m-head.under{border-bottom-color:var(--hair)}
+.m-title{font:600 14px/1.2 var(--font-display);letter-spacing:-0.01em;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-right:2px}
+.m-badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;font-size:12.5px;color:var(--ink-2);border-radius:9px;border:0;background:none;white-space:nowrap}
+.m-seg{display:inline-flex;gap:2px;padding:2px;background:var(--well);border-radius:9px;flex:none}
+.m-seg span{height:22px;padding:0 9px;display:inline-flex;align-items:center;border-radius:7px;font-size:12.5px;color:var(--ink-3)}
+.m-seg span.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--hair)}
+.m-chain{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:999px;background:var(--well);font-size:12.5px;color:var(--ink-2);flex:none}
+.m-chain svg.i{width:13px;height:13px}
+
+/* sidebar */
+.m-side{width:244px;flex:none;display:flex;flex-direction:column;padding:0 8px 8px 8px;min-height:0}
+.m-side-head{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 0 0 10px}
+.m-lights{display:inline-flex;gap:8px}
+.m-lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 0.5px oklch(0 0 0 / 0.12)}
+.m-lights i:nth-child(2){background:#febc2e}
+.m-lights i:nth-child(3){background:#28c840}
+.m-brand{font:600 13.5px/1 var(--font-display);letter-spacing:-0.01em;margin-left:6px}
+.m-scroll{flex:1;min-height:0;overflow:hidden;padding:0 4px;margin:0 -4px}
+.m-rowwrap{display:flex;align-items:center;gap:2px;position:relative}
+.m-rowwrap .m-row{flex:1}
+.m-row{width:100%;display:flex;align-items:center;gap:9px;height:32px;padding:0 9px;border:0;background:none;border-radius:11px;color:var(--ink-2);font-size:13px;text-align:left;min-width:0;transition:background 140ms var(--ease)}
+.m-row:hover{background:var(--well)}
+.m-row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-row .e{font-size:12px;color:var(--ink-3);white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.m-row.s{color:var(--ink)}
+.m-row.s .g{width:14px;height:14px}
+.m-row.sub{padding-left:24px}
+.m-row.pick{background:var(--plate)}
+.m-row.quiet{color:var(--ink-3);font-size:12.5px;height:28px}
+.m-row kbd{font:400 12px var(--font);color:var(--ink-3)}
+.m-sec{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:500;color:var(--ink-3);padding:14px 9px 4px;height:auto}
+.m-pb{width:18px;height:18px;border-radius:6px;background:var(--plate);display:inline-grid;place-items:center;font:600 10px/1 var(--font-mono);color:var(--ink-2);flex:none;text-transform:lowercase}
+.m-cnt{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}
+.m-update{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--well);margin:6px 0 4px}
+.m-update .tx{flex:1;min-width:0;line-height:1.35}
+.m-update .tx b{display:block;font-weight:500;font-size:12.5px;color:var(--ink)}
+.m-update .tx span{font-size:12px;color:var(--ink-3)}
+.m-foot{display:flex;align-items:center;gap:6px;height:40px;padding:0 2px 0 6px;flex:none}
+.m-av{width:24px;height:24px;border-radius:50%;background:var(--plate);display:inline-grid;place-items:center;font-size:11px;font-weight:600;color:var(--ink-2);flex:none}
+.m-ring svg{width:15px;height:15px}
+
+/* paper and views */
+.m-paper{flex:1;min-width:0;margin:6px 6px 6px 0;background:var(--surface);border-radius:14px;box-shadow:0 0 0 1px var(--hair);display:flex;overflow:hidden;position:relative}
+.m-view{flex:1;min-width:0;display:none}
+.win[data-view="session"] .m-view[data-v="session"],
+.win[data-view="home"] .m-view[data-v="home"],
+.win[data-view="beside"] .m-view[data-v="beside"],
+.win[data-view="apps"] .m-view[data-v="apps"]{display:flex}
+.m-col{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.m-col + .m-col{border-left:1px solid var(--hair)}
+
+/* thread */
+.m-thread{flex:1;min-height:0;overflow:hidden;position:relative;display:flex;flex-direction:column;justify-content:flex-end;padding:0 20px 10px}
+.m-measure{max-width:600px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.m-pmap{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:7px}
+.m-pmap i{display:block;width:10px;height:2px;border-radius:2px;background:var(--line)}
+.m-pmap i.on{width:14px;background:var(--ink-3)}
+.m-user{align-self:flex-end;max-width:82%;background:var(--well);border-radius:16px;padding:8px 14px;font-size:13.5px;line-height:1.5;margin:8px 0 4px}
+.m-turnhead{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-3);margin-top:4px}
+.m-turnhead b{color:var(--ink);font-weight:500;font-size:13px}
+.m-fold{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;height:24px;padding:0;border:0;background:none;color:var(--ink-3);font-size:13px}
+.m-fold svg.i{width:13px;height:13px}
+.m-fold:hover{color:var(--ink-2)}
+.m-p{margin:0;font-size:13.5px;line-height:1.6;color:var(--ink)}
+/* Claude Code's chat: the thread's text starts where the composer's text starts */
+.m-measure{padding:0 16px}
+.m-fold .m-n{margin-left:2px}
+.m-fold .lnk{color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.tri{display:inline-block;width:0;height:0;border-left:5px solid currentColor;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;margin-left:1px}
+.tri.dn{transform:rotate(90deg)}
+.m-file{background:var(--well);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.m-file .r{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2)}
+.m-file .r .mono{color:var(--ink-2)}
+.m-review{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px;border-radius:999px;background:var(--well);font-size:12px;color:var(--ink-2)}
+.m-agents{display:grid;gap:2px;padding:2px 0 0}
+.m-agent{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);padding:3px 0 3px 20px;white-space:nowrap;min-width:0}
+.m-agent b{font-weight:500;color:var(--ink)}
+.m-agent .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.m-agent em{font-style:normal;color:var(--ink-3);display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.m-plan{background:var(--surface);box-shadow:0 0 0 1px var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.m-plan .h{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink-3)}
+.m-plan .h b{color:var(--ink);font-weight:500}
+.m-plan .s{display:flex;gap:9px;align-items:center;font-size:13px;color:var(--ink)}
+.m-plan .s i{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--line);flex:none}
+.m-plan .f{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px}
+
+/* composer */
+.m-compose{flex:none;padding:0 20px 14px}
+/* the composer as it is in the app today (Composer.tsx:1196-1227): a tray inside the box, a lit pill of
+   controls on the left, attach and a round red Send on the right */
+.m-box{max-width:600px;margin:0 auto;background:color-mix(in oklch, var(--ink) 2.5%, var(--surface));border-radius:22px;box-shadow:0 0 0 1px var(--line);padding:14px 10px 10px 16px}
+.m-ph{font-size:13.5px;color:var(--ink-4);height:22px;padding-left:2px}
+.m-box.tall .m-ph{height:74px;font-size:14.5px}
+.m-tray{display:flex;align-items:center;gap:8px;margin-top:10px;margin-left:-6px}
+.m-segbar{display:inline-flex;align-items:center;height:34px;padding:0 4px;border-radius:999px;background:var(--well);min-width:0}
+.m-segbar .sb{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border:0;background:none;border-radius:999px;font-size:13px;color:var(--ink);white-space:nowrap}
+.m-segbar .sb:hover{background:var(--plate)}
+.m-segbar .sb svg.i{width:14px;height:14px;color:var(--ink-2)}
+.m-segbar .sb .chev{width:12px;height:12px;color:var(--ink-3)}
+.m-segbar .sb.who{padding-left:3px}
+.m-segbar .av{width:24px;height:24px;border-radius:50%;background:var(--plate);display:inline-grid;place-items:center}
+.m-segbar .av svg.i{width:13px;height:13px}
+.m-segbar .sep{width:1px;height:16px;background:var(--line);margin:0 2px;flex:none}
+.m-segbar .ctx{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.m-round{width:34px;height:34px;border-radius:50%;border:0;background:var(--well);color:var(--ink-2);display:inline-grid;place-items:center;flex:none}
+.m-round svg.i{width:15px;height:15px}
+.m-tray .m-send{width:36px;height:36px}
+.m-dots{display:inline-flex;gap:3px;margin-left:2px}
+.m-dots i{width:4px;height:4px;border-radius:50%;background:var(--ink-2)}
+.m-dots i.off{background:var(--line)}
+.m-send{width:30px;height:30px;border-radius:999px;border:0;background:var(--act);color:var(--act-ink);display:inline-grid;place-items:center;flex:none}
+.m-send svg.i{width:15px;height:15px;stroke-width:2}
+.m-send .sq{width:9px;height:9px;border-radius:2px;background:currentColor}
+
+/* bottom panel */
+.m-bottom{display:none;flex:none;height:214px;border-top:1px solid var(--hair);flex-direction:column}
+.win.has-bottom .m-bottom{display:flex}
+.m-bstrip{height:40px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 12px}
+.m-term{flex:1;margin:0;padding:4px 18px 12px;font:400 12px/1.65 var(--font-mono);color:var(--ink-2);overflow:hidden;white-space:pre}
+.m-term .p{color:var(--ink-3)} .m-term .ok{color:var(--ok)}
+
+/* right panel */
+.m-panel{width:420px;flex:none;border-left:1px solid var(--hair);display:flex;flex-direction:column;position:relative;min-width:0}
+.win.no-right .m-panel{display:none}
+.win.full [data-v="session"] > .m-col{display:none}
+.win.full .m-panel{flex:1;width:auto;border-left:0}
+.m-pstrip{height:52px;flex:none;display:flex;align-items:center;gap:2px;padding:0 10px}
+.m-tabs{display:flex;align-items:center;gap:2px;min-width:0}
+.m-tab{display:inline-flex;align-items:center;height:28px;border-radius:9px;color:var(--ink-3);transition:background 140ms var(--ease)}
+.m-tab:hover{background:var(--well)}
+.m-tab.on{background:var(--plate);color:var(--ink)}
+.m-tab-b{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 8px;border:0;background:none;color:inherit;font-size:12.5px;font-weight:500;white-space:nowrap}
+.m-tab-b svg.i{width:14px;height:14px}
+.m-tab-b .m-n{font-size:11.5px;margin-left:2px}
+.m-tab-x{width:20px;height:20px;margin-right:4px;border:0;background:none;border-radius:6px;display:inline-grid;place-items:center;color:var(--ink-3);opacity:0}
+.m-tab.on .m-tab-x,.m-tab:hover .m-tab-x{opacity:1}
+.m-tab-x:hover{background:var(--well);color:var(--ink)}
+.m-tab-x svg.i{width:12px;height:12px}
+.m-pbody{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.m-tool{height:40px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px 0 12px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.m-field{height:28px;flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:var(--well);border-radius:9px;padding:0 9px;font-size:12.5px;color:var(--ink-4)}
+.m-field.u{color:var(--ink-2)}
+.m-field svg.i{width:13px;height:13px;color:var(--ink-3)}
+.m-diff{flex:1;min-height:0;overflow:hidden;padding:10px 0}
+.m-fhead{display:flex;align-items:center;gap:8px;padding:0 14px 8px;font-size:12.5px;color:var(--ink-2)}
+.m-unch{margin:2px 14px;height:24px;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:12px;color:var(--ink-3);background:var(--well);border-radius:8px}
+.ln{display:grid;grid-template-columns:40px 16px 1fr;font:400 12px/20px var(--font-mono);color:var(--ink)}
+.ln i{font-style:normal;color:var(--ink-4);text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+.ln s{text-decoration:none;color:var(--ink-3)}
+.ln code{font:inherit;white-space:pre-wrap;padding-right:12px}
+.ln.add{background:color-mix(in oklch, var(--ok) 11%, transparent)} .ln.add s{color:var(--ok)}
+.ln.del{background:color-mix(in oklch, var(--danger) 11%, transparent)} .ln.del s{color:var(--danger)}
+.ln .cm{color:var(--ink-3)}
+.m-pfoot{flex:none;display:flex;align-items:center;gap:8px;padding:12px 14px;border-top:1px solid var(--hair)}
+.m-tree{padding:8px 6px;display:grid;gap:1px}
+.m-tree .m-row{height:28px;font-size:12.5px;gap:7px;color:var(--ink-2)}
+.m-tree .m-row .e{font:500 11.5px var(--font-mono)}
+.m-tree .ind{padding-left:26px}
+.m-site{flex:1;margin:14px;border-radius:12px;box-shadow:0 0 0 1px var(--hair);background:var(--bg);padding:18px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.m-site .top{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--ink-3)}
+.m-site .top b{font:600 14px var(--font-display);color:var(--ink)}
+.m-site .card{background:var(--surface);border-radius:14px;box-shadow:0 0 0 1px var(--hair);padding:16px 18px}
+.m-site .k{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px}
+.m-site .big{font:600 40px/1.05 var(--font-display);letter-spacing:-0.04em;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+.m-site .row{display:flex;gap:16px;font-size:12.5px;color:var(--ink-2)}
+.m-site svg.curve{width:100%;height:64px;fill:none;stroke:var(--accent);stroke-width:1.75;margin-top:10px}
+.m-site svg.curve .base{stroke:var(--hair);stroke-width:1}
+.m-tag{height:20px;padding:0 8px;border-radius:999px;background:var(--well);font-size:11.5px;color:var(--ink-2);display:inline-flex;align-items:center}
+.m-canvas{flex:1;position:relative;background:var(--well);overflow:hidden}
+.m-board{position:absolute;width:230px;background:var(--surface);border-radius:12px;box-shadow:0 0 0 1px var(--hair);padding:14px}
+.m-board .bt{position:absolute;top:-20px;left:2px;font-size:11.5px;color:var(--ink-3)}
+.m-pin{position:absolute;width:22px;height:22px;border-radius:50% 50% 50% 4px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:600}
+.m-bubble{position:absolute;width:200px;background:var(--surface);border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--ink);box-shadow:0 0 0 1px var(--hair),0 16px 40px -16px color-mix(in oklch, black 45%, transparent)}
+.m-bubble span{display:block;font-size:11.5px;color:var(--ink-3);margin-bottom:3px}
+.m-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 40px;gap:6px}
+.m-empty svg.i{width:20px;height:20px;color:var(--ink-4);margin-bottom:6px}
+.m-empty b{font-size:13px;font-weight:500;color:var(--ink-2)}
+.m-empty p{margin:0 0 10px;font-size:12.5px;color:var(--ink-3);max-width:300px;line-height:1.5}
+
+/* the menu, the one thing that floats */
+.m-menu{position:absolute;z-index:20;width:268px;background:var(--surface);border-radius:12px;padding:4px;box-shadow:0 0 0 1px var(--hair),0 16px 40px -16px color-mix(in oklch, black 45%, transparent)}
+.m-menu[hidden]{display:none}
+.m-menu .m-sec{padding:8px 9px 4px}
+.m-mi{width:100%;display:flex;align-items:center;gap:9px;height:30px;padding:0 9px;border:0;background:none;border-radius:9px;color:var(--ink-2);font-size:13px;text-align:left}
+.m-mi:hover{background:var(--well);color:var(--ink)}
+.m-mi .t{flex:1}
+.m-mi em{font-style:normal;font-size:12px;color:var(--ink-3)}
+.m-mi kbd{font:400 12px var(--font);color:var(--ink-3)}
+.m-mi .tick{width:14px;height:14px;color:var(--ink-3)}
+.m-mi.on{background:var(--plate);color:var(--ink)}
+.m-mi.danger{color:var(--danger)}
+.m-hr{height:1px;background:var(--hair);margin:4px 6px}
+#pmenu{top:46px;left:10px}
+.m-ctx{top:300px;left:150px}
+.win:not([data-view="beside"]) .m-ctx{display:none}
+
+/* home */
+.m-home{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:110px 24px 0}
+.m-home-in{width:min(700px,100%)}
+.m-home h2{font:600 30px/1.2 var(--font-display);letter-spacing:-0.04em;margin:0 0 22px;text-align:center;color:var(--ink)}
+.m-pick{border:0;background:none;padding:0;font:inherit;letter-spacing:inherit;color:inherit;border-radius:6px;text-decoration:underline dotted color-mix(in oklch, var(--ink) 45%, transparent);text-decoration-thickness:2px;text-underline-offset:6px}
+.m-home{padding:46px 24px 16px}
+.m-deskcue{align-self:center;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px 0 10px;border:0;border-radius:999px;background:var(--well);font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.m-deskcue span{font-weight:400;color:var(--ink-3)}
+.m-deskcue svg.i{width:13px;height:13px}
+.m-home .m-box{max-width:none}
+.m-strip{display:flex;align-items:center;gap:4px;margin:8px 4px 0}
+.m-strip .m-qb{height:26px;font-size:12.5px;color:var(--ink-2)}
+.m-strip .m-qb svg.i{width:13px;height:13px}
+.m-or{margin:10px 0 0;font-size:12px;color:var(--ink-3);text-align:center}
+.m-back{margin-top:44px}
+.m-back .m-sec{padding:0 4px 6px}
+.m-desk{background:var(--surface);box-shadow:0 0 0 1px var(--hair);border-radius:14px;padding:4px}
+.m-dr{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:11px}
+.m-dr + .m-dr{box-shadow:0 -1px 0 0 var(--hair)}
+.m-dr .tx{flex:1;min-width:0}
+.m-dr .tx b{display:block;font-weight:500;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-dr .tx span{font-size:12px;color:var(--ink-3)}
+.m-dr .m-b2{height:28px;font-size:12.5px;padding:0 12px}
+.m-ring2{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.75px var(--warn);display:grid;place-items:center;flex:none}
+.m-ring2::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.m-crumb{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-3)}
+.m-crumb b{color:var(--ink);font-weight:600;font-family:var(--font-display)}
+.m-stack{display:inline-flex}
+.m-stack i{width:22px;height:22px;border-radius:50%;background:var(--well);box-shadow:0 0 0 2px var(--surface);display:inline-grid;place-items:center;color:var(--ink-2)}
+.m-stack i + i{margin-left:-6px}
+.m-stack svg.i{width:12px;height:12px}
+
+/* session-tab switch, as a real control */
+.m-seg button{height:22px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;border:0;background:none;border-radius:7px;font-size:12.5px;color:var(--ink-3)}
+.m-seg button svg.i{width:13px;height:13px}
+.m-seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--hair)}
+
+/* agent-made apps */
+.m-appname{display:inline-flex;align-items:center;gap:7px;min-width:0}
+.m-appname b{font:600 14px/1.2 var(--font-display);letter-spacing:-0.01em}
+.m-trust{gap:8px;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.m-trust svg.i{width:13px;height:13px}
+.m-trust .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.m-app{flex:1;min-height:0;overflow:hidden;padding:22px 28px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:24px}
+.m-app h4{margin:0 0 12px;font:600 20px/1.2 var(--font-display);letter-spacing:-0.03em;display:flex;align-items:baseline;gap:10px}
+.m-app h4 span{font:400 12.5px var(--font);color:var(--ink-3);letter-spacing:0}
+.m-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.m-cal .wd{font-size:11.5px;color:var(--ink-3);padding:0 4px 2px}
+.m-cal .d{height:104px;background:var(--well);border-radius:10px;padding:7px 8px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;min-width:0}
+.m-cal .d.today{background:var(--surface);box-shadow:0 0 0 1.5px var(--accent);color:var(--ink)}
+.m-cal .d.off{background:transparent;box-shadow:inset 0 0 0 1px var(--hair)}
+.m-ev{display:block;height:20px;line-height:20px;padding:0 6px;border-radius:6px;background:var(--surface);box-shadow:0 0 0 1px var(--hair);font-size:11.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-ev.due{box-shadow:inset 2px 0 0 var(--warn),0 0 0 1px var(--hair)}
+.m-app aside .m-sec{padding:0 0 6px}
+.m-app aside .m-row{height:auto;padding:8px 9px;align-items:flex-start}
+.m-app aside .m-row .t b{display:block;font-weight:500;color:var(--ink);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.m-app aside .m-row .t span{font-size:12px;color:var(--ink-3)}
+.m-notes{flex:1;min-height:0;overflow:hidden;padding:8px 6px;display:grid;align-content:start;gap:2px}
+.m-notes .m-row{height:auto;padding:8px 9px;align-items:flex-start}
+.m-notes .m-row .t{white-space:normal}
+.m-notes .m-row .t b{display:block;font-weight:500;color:var(--ink);font-size:13px}
+.m-notes .m-row .t span{display:block;font-size:12.5px;color:var(--ink-2);line-height:1.5;margin-top:2px}
+.m-notes .m-row .e{margin-top:2px}
+
+/* the page's add-on section */
+.places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.place{background:var(--surface);box-shadow:0 0 0 1px var(--hair);border-radius:14px;padding:16px 18px}
+.place .k{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-3);font-weight:500;margin-bottom:6px}
+.place .k svg.i{width:14px;height:14px}
+.place p{margin:6px 0 0;font-size:13.5px;line-height:1.55;color:var(--ink-2)}
+.place p.was{font-size:12.5px;color:var(--ink-3)}
+@media (max-width:900px){.places{grid-template-columns:1fr}}
+.colmock{margin-top:14px;background:var(--surface);box-shadow:0 0 0 1px var(--hair);border-radius:14px;overflow-x:auto}
+.colmock-in{width:760px}
+.board{padding:16px 20px 18px;display:grid;gap:8px}
+.board .r{display:grid;grid-template-columns:150px repeat(6,minmax(0,1fr));gap:6px;align-items:center;font-size:12.5px;color:var(--ink-2)}
+.board .r.h{font-size:11.5px;color:var(--ink-3)}
+.board .c{height:22px;border-radius:6px;background:color-mix(in oklch, var(--ok) 16%, var(--well))}
+.board .c.f{background:color-mix(in oklch, var(--danger) 20%, var(--well))}
+.board .c.n{background:var(--well)}
+.ask{margin-top:28px;background:var(--surface);box-shadow:0 0 0 1px var(--line);border-radius:14px;padding:18px 20px}
+.ask h3{display:flex;align-items:center;gap:8px}
+.ask p{margin:6px 0 0;color:var(--ink-2);font-size:14px;max-width:72ch}
+.ask .cap{margin-top:14px}
+
+
+/* ---- The video ---- */
+html, body { width: 1920px; height: 1080px; margin: 0; overflow: hidden; background: #000; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: #000; color: #fff; font-family: "Instrument Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+#stage > * { position: absolute; }
+.w { display: inline-block; }
+
+/* The window holds still between frames: no transitions, no spinning of its own. */
+.win, .win * { transition: none !important; animation: none !important; }
+.win .m-ctx { display: none; }
+.win.ctx-on .m-ctx { display: block; }
+.win .m-bottom { display: flex; height: 0; overflow: hidden; border-top-color: transparent; }
+.win.has-bottom .m-bottom { border-top-color: var(--hair); }
+#win { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 0 0 1px var(--line), 0 40px 120px oklch(0 0 0 / 0.6); }
+#cam { inset: 0; }
+
+#backdrop { inset: 0; width: 1920px; height: 1080px; opacity: 0; }
+#shade { inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(to top, oklch(0 0 0 / 0.88) 0%, oklch(0 0 0 / 0.55) 26%, transparent 52%); }
+
+/* Captions */
+#capMid { left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 78px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; }
+#capLow { left: 120px; bottom: 104px; font-size: 66px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; max-width: 1200px; }
+#capMid em, #capLow em { font-style: normal; }
+.warnc { color: oklch(0.84 0.15 75); }
+.bluec { color: #60A0FA; }
+
+/* The mark and the agents round it */
+#mark { left: 0; top: 0; width: 500px; height: 518px; transform-origin: 50% 50%; overflow: visible; }
+#orbit { inset: 0; width: 1920px; height: 1080px; overflow: visible; }
+#agents { inset: 0; }
+.ag { position: absolute; display: inline-flex; align-items: center; height: 54px; padding: 0 22px; border-radius: 27px; background: oklch(1 0 0 / 0.09); box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12); font-size: 25px; font-weight: 500; white-space: nowrap; transform: translate(-50%, -50%); }
+
+/* Title */
+#title { left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 40px; }
+#title .tmark { width: 200px; height: 207px; flex: none; }
+#title .tw { font-size: 200px; font-weight: 600; letter-spacing: -0.05em; }
+#title .tv { font-size: 200px; font-weight: 600; letter-spacing: -0.05em; color: #60A0FA; }
+
+/* The icon, light and dark */
+#icons { left: 760px; top: 250px; width: 400px; height: 400px; }
+#icons img { position: absolute; inset: 0; width: 400px; height: 400px; }
+
+/* Recap collage */
+#collage { inset: 0; }
+#collage img { position: absolute; left: 0; top: 0; width: 760px; height: 428px; border-radius: 18px; box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12), 0 30px 80px oklch(0 0 0 / 0.6); transform-origin: 50% 50%; object-fit: cover; }
+
+/* The plan-limits pop, which the 0.2.2 sidebar opens from its ring */
+.lim { position: absolute; left: 120px; bottom: 50px; width: 290px; padding: 6px 4px 4px; display: none; }
+.win.lim-on .lim { display: block; }
+.lim .lh { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 10px 4px; font-size: 12.5px; color: var(--ink-3); }
+.lim .lh b { color: var(--ink); font-weight: 500; }
+.lim .lw { padding: 4px 10px 8px; }
+.lim .ll { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); }
+.lim .ll .mono { color: var(--ink); }
+.lim .bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--plate); margin: 6px 0 5px; overflow: visible; }
+.lim .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--ink-2); }
+.lim .bar i.hi { background: var(--warn); }
+.lim .bar b { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--ink-3); }
+.lim small { font-size: 11.5px; color: var(--ink-3); }
+
+/* End */
+#end { left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#end .eline { display: flex; align-items: center; gap: 34px; }
+#end .emark { width: 150px; height: 155px; flex: none; overflow: visible; }
+#end .ew { font-size: 150px; font-weight: 600; letter-spacing: -0.05em; }
+#end .esub { font-size: 40px; font-weight: 500; color: oklch(0.82 0.005 265); margin-top: 34px; letter-spacing: -0.02em; }
+#end .elink { font-family: "Geist Mono", monospace; font-size: 26px; color: oklch(0.65 0.005 265); margin-top: 18px; }
+
+#ripple { left: 0; top: 0; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; opacity: 0; pointer-events: none; }
+#cursor { left: 0; top: 0; width: 34px; height: 34px; opacity: 0; z-index: 20; transform-origin: 4px 3px; filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.5)); }
+#flash { inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-compose" viewBox="0 0 24 24"><path d="M12 20h8"/><path d="M16.5 3.6a2.1 2.1 0 0 1 3 3L7.5 18.6 4 19.5l.9-3.5Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></symbol>
+  <symbol id="i-desk" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></symbol>
+  <symbol id="i-routines" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/><path d="M12 8v4l2.5 1.5"/></symbol>
+  <symbol id="i-addons" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><path d="M16.5 13.5v6M13.5 16.5h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="8" r="2.2"/><path d="M6.5 8.2v7.6M17.5 10.2c0 3.6-4.5 3.4-9.6 5.9"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5Z"/></symbol>
+  <symbol id="i-pbottom" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14.5h18"/></symbol>
+  <symbol id="i-pright" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.5 4v16"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6.5 14.5 5.5-5.5 5.5 5.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6.5-5.5 5.5 5.5 5.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5Z"/></symbol>
+  <symbol id="i-design" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.5-.7 1.5-1.5 0-1.2-1-1.5-1-2.7 0-.9.7-1.4 1.5-1.4H16a4.5 4.5 0 0 0 4.5-4.5c0-3.8-3.8-6.9-8.5-6.9Z"/><path d="M7.8 11h.01M10.5 7.6h.01M14.8 8h.01" stroke-width="2.4"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7.5 9.5 2.8 2.5-2.8 2.5M12.5 15h4"/></symbol>
+  <symbol id="i-pr" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="18" r="2.2"/><path d="M6.5 8.2v7.6M17.5 15.8V10a3 3 0 0 0-3-3h-3.5M13 4.5 10.5 7 13 9.5"/></symbol>
+  <symbol id="i-changes" viewBox="0 0 24 24"><path d="M12 4.5v8M8 8.5h8M8 18.5h8"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.6 7.8l1.9 1.1M17.5 15.1l1.9 1.1M4.6 16.2l1.9-1.1M17.5 8.9l1.9-1.1"/><circle cx="12" cy="12" r="6.3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.6a3.1 3.1 0 0 1 0 5.8M17.5 14.2a5.4 5.4 0 0 1 3 5.3"/></symbol>
+  <symbol id="i-arrowup" viewBox="0 0 24 24"><path d="M12 19V5.5M6.5 11 12 5.5 17.5 11"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/></symbol>
+  <symbol id="i-device" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-agents" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="10" rx="1.6"/><path d="M3 19h18"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6.5v5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5v-5Z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-knot" viewBox="0 0 24 24"><path d="M12 3.2 19.6 7.6v8.8L12 20.8l-7.6-4.4V7.6Z"/><path d="M12 8.3l3.2 1.85v3.7L12 15.7l-3.2-1.85v-3.7Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3H7l3-3ZM12 12v8"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+  <symbol id="i-beside" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16M15 10l2 2-2 2"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.2-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4L15 6.9"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 17a8 8 0 1 1 15 0"/><path d="m12 14 3.5-4"/></symbol>
+  <symbol id="i-fork" viewBox="0 0 24 24"><path d="M12 4v7M12 11l-6 8M12 11l6 8"/></symbol>
+  <symbol id="i-star4" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.6 3.9 7.9 8.5 8.5-4.6.6-7.9 3.9-8.5 8.5-.6-4.6-3.9-7.9-8.5-8.5 4.6-.6 7.9-3.9 8.5-8.5Z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M6 4h9l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 11h8M8 15h5"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M9 9.5V20"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.5 4v16M8 10l2 2-2 2"/></symbol>
+</svg>
+<div id="stage">
+  <!-- Backdrop for the window: the new icon's two turns, drawn huge and faint -->
+  <svg id="backdrop" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+    <defs><radialGradient id="glow" cx="50%" cy="92%" r="70%"><stop offset="0" stop-color="oklch(0.42 0.12 258)" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+    <rect width="1920" height="1080" fill="#050607"/>
+    <rect width="1920" height="1080" fill="url(#glow)"/>
+    <g id="bdTurns" fill="none" stroke-linecap="round">
+      <path d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="oklch(1 0 0 / 0.07)" stroke-width="2.2"/>
+      <path d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="oklch(0.7 0.16 258 / 0.18)" stroke-width="2.2"/>
+    </g>
+  </svg>
+
+  <!-- The window and what floats over it, moved together by the camera -->
+  <div id="cam"><div class="win t-dark" id="win" data-view="session">
+
+        <!-- ============ sidebar ============ -->
+        <aside class="m-side" aria-label="Sidebar">
+          <div class="m-side-head">
+            <span class="m-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="m-brand">Liner Code</span>
+            <span class="grow"></span>
+            <button type="button" class="m-ib" aria-label="Hide the sidebar"><svg class="i"><use href="#i-side"/></svg></button>
+          </div>
+
+          <div class="m-scroll">
+            <div class="m-rowwrap" data-new="13">
+              <button type="button" class="m-row" data-go="home" data-pick="new"><svg class="i"><use href="#i-compose"/></svg><span class="t">New session</span><kbd>⌘N</kbd></button>
+              <button type="button" class="m-ib" aria-label="Search sessions, projects and commands (⌘K)"><svg class="i"><use href="#i-search"/></svg></button>
+            </div>
+            <button type="button" class="m-row" data-new="17"><svg class="i"><use href="#i-routines"/></svg><span class="t">Routines</span><span class="dot ok" title="A routine handed something back"></span></button>
+            <button type="button" class="m-row" data-new="22"><svg class="i"><use href="#i-addons"/></svg><span class="t">Add-ons</span><span class="e">5</span></button>
+
+            <div class="m-sec" data-new="17">Apps</div>
+            <button type="button" class="m-row s" data-go="apps" data-pick="cal"><svg class="i g"><use href="#i-cal"/></svg><span class="t">Release calendar</span></button>
+
+            <div class="m-sec" data-new="15">Needs you</div>
+            <button type="button" class="m-row s" data-pick="offline"><span class="dot"></span><span class="t">Support offline tide tables</span><span class="e">tidewater</span></button>
+            <button type="button" class="m-row s"><span class="dot"></span><span class="t">Nightly invoice export</span><span class="e">ledger-api</span></button>
+
+            <div class="m-sec">Pinned</div>
+            <button type="button" class="m-row s"><svg class="i g"><use href="#i-spark"/></svg><span class="t">Polish the forecast before 0.5</span><span class="e">1d</span></button>
+
+            <div class="m-sec">Projects <button type="button" class="m-ib sm" aria-label="Add a project"><svg class="i"><use href="#i-plus"/></svg></button></div>
+            <button type="button" class="m-row s"><span class="m-pb">td</span><span class="t" style="font-weight:500">tidewater</span><span class="m-cnt"><span class="dot"></span>1</span></button>
+            <button type="button" class="m-row s sub" data-go="session" data-pick="tide" data-new="14"><svg class="i g"><use href="#i-spark"/></svg><span class="t">Fix the tide time after midnight</span><svg class="spin" viewBox="0 0 16 16" aria-label="Working"><circle cx="8" cy="8" r="5.5"/></svg></button>
+            <button type="button" class="m-row s sub"><svg class="i g"><use href="#i-spark"/></svg><span class="t">Add a weekly tide chart</span><svg class="spin" viewBox="0 0 16 16" aria-label="Working"><circle cx="8" cy="8" r="5.5"/></svg></button>
+            <button type="button" class="m-row s sub" data-go="beside" data-pick="offline"><svg class="i g"><use href="#i-knot"/></svg><span class="t">Support offline tide tables</span><span class="dot" title="Waits for you"></span></button>
+            <button type="button" class="m-row s sub"><svg class="i g"><use href="#i-spark"/></svg><span class="t">Show the moon phase next to each tide</span><span class="e">4m</span></button>
+            <button type="button" class="m-row quiet sub"><span class="t">Show 3 more</span></button>
+            <button type="button" class="m-row s"><span class="m-pb">la</span><span class="t" style="font-weight:500">ledger-api</span><span class="m-cnt"><span class="dot"></span>1</span></button>
+            <button type="button" class="m-row quiet" data-new="18"><svg class="i"><use href="#i-clock"/></svg><span class="t">Snoozed 2 · Settled 14</span><svg class="i"><use href="#i-right"/></svg></button>
+          </div>
+
+          <div class="m-update" data-new="19">
+            <svg class="i g"><use href="#i-download"/></svg>
+            <div class="tx"><b>Update ready</b><span>Installs when 2 sessions finish</span></div>
+            <button type="button" class="m-ib sm" aria-label="Update options"><svg class="i"><use href="#i-dots"/></svg></button>
+          </div>
+          <div class="m-foot" data-new="17">
+            <span class="m-av">LN</span><span style="font-size:13px;color:var(--ink-2)">Lin</span>
+            <span class="grow"></span>
+            <button type="button" class="m-ib" aria-label="Team"><svg class="i"><use href="#i-users"/></svg></button>
+            <button type="button" class="m-ib m-ring" aria-label="Usage and plan limits"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--plate)" stroke-width="2"/><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink-2)" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 38" transform="rotate(-90 8 8)"/></svg></button>
+            <button type="button" class="m-ib" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
+          </div>
+
+          <!-- right-click menu, shown on the Two sessions screen -->
+          <div class="m-menu m-ctx" role="menu" aria-label="Session">
+            <button type="button" class="m-mi on" data-new="20" role="menuitem"><svg class="i"><use href="#i-beside"/></svg><span class="t">Open beside</span></button>
+            <button type="button" class="m-mi" role="menuitem"><svg class="i"><use href="#i-pin"/></svg><span class="t">Pin</span></button>
+            <button type="button" class="m-mi" role="menuitem"><svg class="i"><use href="#i-clock"/></svg><span class="t">Snooze</span></button>
+            <button type="button" class="m-mi" role="menuitem"><svg class="i"><use href="#i-check"/></svg><span class="t">Settle</span></button>
+            <button type="button" class="m-mi" role="menuitem"><svg class="i"><use href="#i-compose"/></svg><span class="t">Rename</span></button>
+            <div class="m-hr"></div>
+            <button type="button" class="m-mi danger" role="menuitem"><svg class="i"><use href="#i-trash"/></svg><span class="t">Delete</span></button>
+          </div>
+        </aside>
+
+        <!-- ============ paper ============ -->
+        <div class="m-paper">
+
+          <!-- ===== Session ===== -->
+          <div class="m-view" data-v="session">
+            <section class="m-col" aria-label="Session">
+              <header class="m-head under">
+                <h3 class="m-title" style="margin:0">Fix the tide time after midnight</h3>
+                <button type="button" class="m-ib" aria-label="Session menu: where it works, open in editor, rename, pin, snooze, open beside" data-new="9"><svg class="i"><use href="#i-dots"/></svg></button>
+                <button type="button" class="m-chipb" data-new="10"><svg class="i"><use href="#i-branch"/></svg><span class="mono">main</span></button>
+                <span class="grow"></span>
+                <span class="m-badge"><span class="dot ok"></span>Verified</span>
+                <button type="button" class="m-qb" id="b-changes" data-new="8"><svg class="i"><use href="#i-changes"/></svg>Changes <span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span></button>
+                <button type="button" class="m-ib" aria-label="Run a script"><svg class="i"><use href="#i-play"/></svg></button>
+                <span class="m-div"></span>
+                <span style="display:inline-flex;gap:2px" data-new="7">
+                  <button type="button" class="m-ib" id="b-bottom" aria-pressed="false" aria-label="Show the bottom panel"><svg class="i"><use href="#i-pbottom"/></svg></button>
+                  <button type="button" class="m-ib" id="b-right" aria-pressed="true" aria-label="Hide the right panel"><svg class="i"><use href="#i-pright"/></svg></button>
+                </span>
+              </header>
+
+              <div class="m-thread">
+                <nav class="m-pmap" aria-label="Your prompts"><i></i><i class="on"></i></nav>
+                <div class="m-measure">
+                  <div class="m-user">After the day's last high tide the card goes blank. Fix the tide time after midnight.</div>
+                  <div class="m-turnhead"><svg class="i g"><use href="#i-spark"/></svg><b>Opus 5.5</b>· planned in 41s</div>
+                  <button type="button" class="m-fold">Read 2 files and searched once <i class="tri"></i></button>
+                  <p class="m-p">Times are compared as strings, which works until the day's last high tide has passed. After 21:52 it finds nothing, where it should find tomorrow's first high tide.</p>
+                  <div class="m-turnhead"><svg class="i g"><use href="#i-spark"/></svg><b>Sonnet 5.5</b>· built it in 2m</div>
+                  <button type="button" class="m-fold" data-open="changes">Edited 1 file and ran 2 commands <span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span> · <span class="lnk">View changes</span> <i class="tri"></i></button>
+                  <p class="m-p">Now it wraps round to tomorrow's first high tide and marks it, so the label can say so. The test passes.</p>
+                  <div class="m-review"><span class="dot ok"></span>Reviewer · GPT-6 Luna · Verified · no findings</div>
+                  <div class="m-user">Mark it on the card as well, so people can tell it's tomorrow's.</div>
+                  <div class="m-turnhead"><svg class="spin" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><b>Sonnet 5.5</b>· working · 0:42</div>
+                  <button type="button" class="m-fold">Reading src/card.js <i class="tri"></i></button>
+                  <div class="m-agents" data-new="21">
+                    <button type="button" class="m-fold">2 agents working <i class="tri dn"></i></button>
+                    <div class="m-agent"><b>Explore</b><span class="t">Find where the card draws its label</span><em><span class="dot" style="background:var(--ink-3)"></span>Running · 1 tool · 0:38</em></div>
+                    <div class="m-agent"><b>Explore</b><span class="t">Check how the card's tests are set up</span><em><span class="dot" style="background:var(--ink-3)"></span>Running · 0:31</em></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="m-compose">
+                <div class="m-box">
+                  <div class="m-ph">Ask for a change, paste an error, or drop in a screenshot</div>
+                  <div class="m-tray">
+                    <button type="button" class="m-ib" aria-label="Attach"><svg class="i"><use href="#i-plus"/></svg></button>
+                    <button type="button" class="m-chipb" data-new="12">Plan, then build <span class="m-dots" aria-label="Effort: high"><i></i><i></i><i></i><i class="off"></i></span> High <svg class="i"><use href="#i-down"/></svg></button>
+                    <button type="button" class="m-chipb"><svg class="i"><use href="#i-shield"/></svg>Auto <svg class="i"><use href="#i-down"/></svg></button>
+                    <span class="grow"></span>
+                    <button type="button" class="m-qb" style="height:26px;font-size:12px;color:var(--ink-3)" aria-label="Context and plan limits" data-new="12"><svg viewBox="0 0 16 16" width="15" height="15"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--plate)" stroke-width="2"/><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink-3)" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 38" transform="rotate(-90 8 8)"/></svg>4%</button>
+                    <button type="button" class="m-send" aria-label="Stop"><span class="sq"></span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="m-bottom" aria-label="Bottom panel" data-new="5">
+                <div class="m-bstrip">
+                  <div class="m-tab on"><button type="button" class="m-tab-b"><svg class="i"><use href="#i-term"/></svg>zsh</button><button type="button" class="m-tab-x" aria-label="Close zsh"><svg class="i"><use href="#i-x"/></svg></button></div>
+                  <div class="m-tab"><button type="button" class="m-tab-b"><svg class="i"><use href="#i-play"/></svg>npm test</button><button type="button" class="m-tab-x" aria-label="Close npm test"><svg class="i"><use href="#i-x"/></svg></button></div>
+                  <button type="button" class="m-ib sm" aria-label="New shell"><svg class="i"><use href="#i-plus"/></svg></button>
+                  <span class="grow"></span>
+                  <span class="mono" style="color:var(--ink-3);margin-right:6px">tidewater/src</span>
+                  <button type="button" class="m-ib" id="b-bhide" aria-label="Hide the bottom panel"><svg class="i"><use href="#i-down"/></svg></button>
+                </div>
+<pre class="m-term"><span class="p">~/tidewater $</span> npm test
+
+&gt; tidewater@0.4.2 test
+&gt; vitest run
+
+ <span class="ok">✓</span> test/tides.test.js  (12 tests) 41ms
+ <span class="ok">✓</span> test/label.test.js  (4 tests) 9ms
+
+ Test Files  <span class="ok">2 passed</span> (2)
+      Tests  <span class="ok">16 passed</span> (16)
+<span class="p">~/tidewater $</span> </pre>
+              </div>
+            </section>
+
+            <aside class="m-panel" aria-label="Right panel">
+              <div class="m-pstrip">
+                <div class="m-tabs" id="ptabs" data-new="4"></div>
+                <button type="button" class="m-ib" id="b-add" aria-label="Open in this panel" aria-expanded="false" data-new="1"><svg class="i"><use href="#i-plus"/></svg></button>
+                <span class="grow"></span>
+                <button type="button" class="m-ib" id="b-full" aria-label="Open in the full canvas"><svg class="i"><use href="#i-expand"/></svg></button>
+              </div>
+              <div class="m-pbody" id="pbody"></div>
+
+              <div class="m-menu" id="pmenu" role="menu" aria-label="Open in this panel" hidden>
+                <div class="m-sec">Built in</div>
+                <button type="button" class="m-mi" data-open="terminal" role="menuitem"><svg class="i"><use href="#i-term"/></svg><span class="t">Terminal</span><em>below</em><kbd>⌘⇧T</kbd></button>
+                <button type="button" class="m-mi" data-open="changes" role="menuitem"><svg class="i"><use href="#i-changes"/></svg><span class="t">Changes</span><kbd>⌘⇧D</kbd></button>
+                <button type="button" class="m-mi" data-open="files" role="menuitem"><svg class="i"><use href="#i-file"/></svg><span class="t">Files</span><kbd>⌘⇧F</kbd></button>
+                <button type="button" class="m-mi" data-open="browser" role="menuitem"><svg class="i"><use href="#i-globe"/></svg><span class="t">Browser</span><kbd>⌘⇧B</kbd></button>
+                <button type="button" class="m-mi" data-open="design" role="menuitem"><svg class="i"><use href="#i-design"/></svg><span class="t">Design</span><kbd>⌘⇧E</kbd></button>
+                <button type="button" class="m-mi" data-open="pr" role="menuitem"><svg class="i"><use href="#i-pr"/></svg><span class="t">Pull request</span><kbd>⌘⇧P</kbd></button>
+                <button type="button" class="m-mi" data-open="side" role="menuitem"><svg class="i"><use href="#i-chat"/></svg><span class="t">Side chat</span><kbd>⌘⇧C</kbd></button>
+                <button type="button" class="m-mi" data-open="device" role="menuitem"><svg class="i"><use href="#i-device"/></svg><span class="t">Device</span><kbd>⌘⇧M</kbd></button>
+                <button type="button" class="m-mi" data-open="routines" role="menuitem"><svg class="i"><use href="#i-routines"/></svg><span class="t">Routines</span><kbd>⌘⇧R</kbd></button>
+                <button type="button" class="m-mi" data-open="agents" role="menuitem"><svg class="i"><use href="#i-agents"/></svg><span class="t">Agents</span><kbd>⌘⇧A</kbd></button>
+                <div class="m-sec">Your apps</div>
+                <button type="button" class="m-mi" data-open="notes" role="menuitem"><svg class="i"><use href="#i-note"/></svg><span class="t">Tide notes</span></button>
+                <button type="button" class="m-mi" data-open="board" role="menuitem"><svg class="i"><use href="#i-board"/></svg><span class="t">Test board</span><em>made for beside Chat</em></button>
+                <button type="button" class="m-mi" data-go="apps" role="menuitem"><svg class="i"><use href="#i-cal"/></svg><span class="t">Release calendar</span><em>a page</em></button>
+                <button type="button" class="m-mi" role="menuitem"><svg class="i"><use href="#i-plus"/></svg><span class="t">Make one…</span><em>Workshop</em></button>
+              </div>
+            </aside>
+          </div>
+
+          <!-- ===== Home ===== -->
+          <div class="m-view" data-v="home">
+            <section class="m-col" aria-label="Home">
+              <header class="m-head">
+                <span class="m-crumb"><svg class="i"><use href="#i-folder"/></svg>tidewater<span>/</span><b>New session</b></span>
+                <span class="grow"></span>
+                <span class="m-stack"><i><svg class="i"><use href="#i-spark"/></svg></i><i><svg class="i"><use href="#i-spark"/></svg></i></span>
+                <span class="m-note" style="margin:0 6px 0 4px">2 working</span>
+              </header>
+              <div class="m-home">
+                <span class="grow"></span>
+                <div class="m-home-in">
+                  <h2>What should we build in <button type="button" class="m-pick">tidewater</button>?</h2>
+                  <div class="m-box tall">
+                    <div class="m-ph">Ask for a change, paste an error, or drop in a screenshot</div>
+                    <div class="m-tray">
+                      <button type="button" class="m-ib" aria-label="Attach"><svg class="i"><use href="#i-plus"/></svg></button>
+                      <button type="button" class="m-chipb">Auto <span class="m-dots" aria-label="Effort: high"><i></i><i></i><i></i><i class="off"></i></span> High <svg class="i"><use href="#i-down"/></svg></button>
+                      <button type="button" class="m-chipb"><svg class="i"><use href="#i-shield"/></svg>Auto <svg class="i"><use href="#i-down"/></svg></button>
+                      <span class="grow"></span>
+                      <button type="button" class="m-send" aria-label="Start the session"><svg class="i"><use href="#i-arrowup"/></svg></button>
+                    </div>
+                  </div>
+                  <div class="m-strip">
+                    <button type="button" class="m-qb"><svg class="i"><use href="#i-laptop"/></svg>This checkout<svg class="i"><use href="#i-down"/></svg></button>
+                    <button type="button" class="m-qb"><svg class="i"><use href="#i-branch"/></svg>from <span class="mono">main</span><svg class="i"><use href="#i-down"/></svg></button>
+                    <span class="grow"></span>
+                    <button type="button" class="m-qb">Standard<svg class="i"><use href="#i-down"/></svg></button>
+                  </div>
+                  <p class="m-or">Or start in a scratch folder · carry on a session from Claude Code or Codex · keys</p>
+
+                </div>
+                <span class="grow"></span>
+                <button type="button" class="m-deskcue" aria-label="The Desk: 2 back with you, 2 out with agents. Scroll twice to open it."><svg class="i"><use href="#i-up"/></svg>Desk<span>2 back · 2 out</span></button>
+              </div>
+            </section>
+          </div>
+
+          <!-- ===== Two sessions ===== -->
+          <div class="m-view" data-v="beside">
+            <section class="m-col" aria-label="Fix the tide time after midnight">
+              <header class="m-head under">
+                <h3 class="m-title" style="margin:0">Fix the tide time after midnight</h3>
+                <button type="button" class="m-ib" aria-label="Session menu"><svg class="i"><use href="#i-dots"/></svg></button>
+                <span class="grow"></span>
+                <button type="button" class="m-qb"><svg class="i"><use href="#i-changes"/></svg><span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span></button>
+                <button type="button" class="m-ib" aria-label="Close this side"><svg class="i"><use href="#i-x"/></svg></button>
+              </header>
+              <div class="m-thread">
+                <div class="m-measure">
+                  <button type="button" class="m-fold" data-open="changes">Edited 1 file and ran 2 commands <span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span> · <span class="lnk">View changes</span> <i class="tri"></i></button>
+                  <div class="m-review"><span class="dot ok"></span>Reviewer · GPT-6 Luna · Verified</div>
+                  <div class="m-user">Mark it on the card as well, so people can tell it's tomorrow's.</div>
+                  <div class="m-turnhead"><svg class="spin" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><b>Sonnet 5.5</b>· working · 0:42</div>
+                  <button type="button" class="m-fold">Reading src/card.js <i class="tri"></i></button>
+                </div>
+              </div>
+              <div class="m-compose">
+                <div class="m-box">
+                  <div class="m-ph">Ask for a change</div>
+                  <div class="m-tray">
+                    <button type="button" class="m-ib" aria-label="Attach"><svg class="i"><use href="#i-plus"/></svg></button>
+                    <button type="button" class="m-chipb">Plan, then build <span class="m-dots"><i></i><i></i><i></i><i class="off"></i></span><svg class="i"><use href="#i-down"/></svg></button>
+                    <span class="grow"></span>
+                    <button type="button" class="m-send" aria-label="Stop"><span class="sq"></span></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="m-col" aria-label="Support offline tide tables">
+              <header class="m-head under">
+                <h3 class="m-title" style="margin:0">Support offline tide tables</h3>
+                <button type="button" class="m-ib" aria-label="Session menu"><svg class="i"><use href="#i-dots"/></svg></button>
+                <span class="grow"></span>
+                <button type="button" class="m-ib" aria-label="Close this side"><svg class="i"><use href="#i-x"/></svg></button>
+                <span class="m-div"></span>
+                <button type="button" class="m-ib" aria-label="Show the bottom panel"><svg class="i"><use href="#i-pbottom"/></svg></button>
+                <button type="button" class="m-ib" aria-label="Show the right panel"><svg class="i"><use href="#i-pright"/></svg></button>
+              </header>
+              <div class="m-thread">
+                <div class="m-measure">
+                  <div class="m-user">Keep the last tide tables, so the app still works offline.</div>
+                  <div class="m-turnhead"><svg class="i g"><use href="#i-knot"/></svg><b>GPT-6 Luna</b>· planned in 1m 5s</div>
+                  <button type="button" class="m-fold">Read 4 files <i class="tri"></i></button>
+                  <div class="m-plan">
+                    <div class="h"><b>Plan</b><span>3 steps</span></div>
+                    <div class="s"><i></i>Save each tide table in IndexedDB when it loads</div>
+                    <div class="s"><i></i>Read from the saved table when the network fails</div>
+                    <div class="s"><i></i>Say on the card when the table was saved</div>
+                    <div class="f"><button type="button" class="m-qb">Change it</button><button type="button" class="m-b1">Approve and start</button></div>
+                  </div>
+                </div>
+              </div>
+              <div class="m-compose">
+                <div class="m-box">
+                  <div class="m-ph">Ask for a change</div>
+                  <div class="m-tray">
+                    <button type="button" class="m-ib" aria-label="Attach"><svg class="i"><use href="#i-plus"/></svg></button>
+                    <button type="button" class="m-chipb"><svg class="i"><use href="#i-knot"/></svg>GPT-6 Luna <span class="m-dots"><i></i><i></i><i class="off"></i><i class="off"></i></span><svg class="i"><use href="#i-down"/></svg></button>
+                    <span class="grow"></span>
+                    <button type="button" class="m-send" aria-label="Send" style="background:var(--plate);color:var(--ink-3)"><svg class="i"><use href="#i-arrowup"/></svg></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- ===== An app's page ===== -->
+          <div class="m-view" data-v="apps">
+            <section class="m-col" aria-label="Release calendar">
+              <header class="m-head">
+                <button type="button" class="m-qb" data-go="session" style="margin-left:-8px"><svg class="i"><use href="#i-left"/></svg>Fix the tide time after midnight</button>
+                <span class="m-note">/</span>
+                <span class="m-appname"><svg class="i g"><use href="#i-cal"/></svg><b>Release calendar</b></span>
+                <button type="button" class="m-ib" aria-label="More for Release calendar: versions, change it, show its files, open it in the panel, turn it off, remove"><svg class="i"><use href="#i-dots"/></svg></button>
+                <span class="grow"></span>
+              </header>
+              <div class="m-tool m-trust" data-new="23">
+                <svg class="i"><use href="#i-shield"/></svg><span class="t">App by Opus 5.5 · v3 · reads your projects' branches and tags · no network</span>
+                <span class="grow"></span>
+                <button type="button" class="m-qb" style="height:26px;font-size:12.5px">Change it</button>
+              </div>
+              <div class="m-app">
+                <div>
+                  <h4>November <span>3 releases, 1 due this week</span></h4>
+                  <div class="m-cal">
+                    <div class="wd">Mon</div><div class="wd">Tue</div><div class="wd">Wed</div><div class="wd">Thu</div><div class="wd">Fri</div><div class="wd">Sat</div><div class="wd">Sun</div>
+                    <div class="d">2</div>
+                    <div class="d">3<span class="m-ev">ledger-api 1.4</span></div>
+                    <div class="d">4</div>
+                    <div class="d today">5<span class="m-ev">liner-site copy</span></div>
+                    <div class="d">6<span class="m-ev due">tidewater 0.5</span></div>
+                    <div class="d off">7</div>
+                    <div class="d off">8</div>
+                    <div class="d">9</div>
+                    <div class="d">10<span class="m-ev">ledger-api 1.5</span></div>
+                    <div class="d">11</div>
+                    <div class="d">12</div>
+                    <div class="d">13<span class="m-ev">liner-site launch</span></div>
+                    <div class="d off">14</div>
+                    <div class="d off">15</div>
+                  </div>
+                </div>
+                <aside aria-label="Coming up">
+                  <div class="m-sec">Coming up</div>
+                  <button type="button" class="m-row"><span class="dot" style="margin-top:6px"></span><span class="t"><b>tidewater 0.5</b><span>Tomorrow · 2 sessions still open</span></span></button>
+                  <button type="button" class="m-row"><span class="dot ok" style="margin-top:6px"></span><span class="t"><b>ledger-api 1.5</b><span>Tue 10 · tag v1.5.0 ready</span></span></button>
+                  <button type="button" class="m-row"><span class="dot ok" style="margin-top:6px;background:var(--ink-4)"></span><span class="t"><b>liner-site launch</b><span>Fri 13 · nothing started</span></span></button>
+                </aside>
+              </div>
+            </section>
+          </div>
+
+        </div>
+      </div></div>
+  <div id="shade"></div>
+
+  <!-- The mark: two turns that share one centre -->
+  <svg id="mark" viewBox="262 253 500 518">
+    <g fill="none" stroke-width="78" stroke-linecap="round">
+      <path id="mkOut" d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="#F3F4F6"/>
+      <path id="mkIn" d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="#60A0FA"/>
+    </g>
+  </svg>
+
+  <!-- The agents around it -->
+  <svg id="orbit" viewBox="0 0 1920 1080"><ellipse id="orbitE" cx="960" cy="470" rx="640" ry="250" fill="none" stroke="oklch(1 0 0 / 0.5)" stroke-width="1.6"/></svg>
+  <div id="agents">
+    <span class="ag">Claude Code</span><span class="ag">Codex</span><span class="ag">OpenCode</span><span class="ag">Hermes</span>
+    <span class="ag">DeepSeek</span><span class="ag">Kimi</span><span class="ag">GLM</span><span class="ag">Qwen</span>
+  </div>
+
+  <!-- Title -->
+  <div id="title"><svg class="tmark" viewBox="262 253 500 518"><g fill="none" stroke-width="78" stroke-linecap="round"><path d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="#F3F4F6"/><path d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="#60A0FA"/></g></svg><span class="tw">Liner Code</span><span class="tv">0.2.2</span></div>
+
+  <!-- The new icon, light then dark -->
+  <div id="icons"><img id="icLight" src="liner-code-icon-light.png" alt=""><img id="icDark" src="liner-code-icon-dark.png" alt=""></div>
+
+  <!-- Recap: what came in 0.2 -->
+  <div id="collage">
+    <img src="recap/design-v2.png" alt=""><img src="recap/beats.png" alt=""><img src="recap/cost.png" alt=""><img src="recap/galaxy.png" alt="">
+    <img src="recap/design-comment.png" alt=""><img src="recap/auto.png" alt=""><img src="recap/four-up.png" alt=""><img src="recap/card.png" alt="">
+    <img src="recap/cost-test.png" alt=""><img src="recap/small-cost.png" alt="">
+  </div>
+
+  <!-- Captions: one in the middle of black, one low over the app -->
+  <div id="capMid"></div>
+  <div id="capLow"></div>
+
+  <!-- End -->
+  <div id="end">
+    <div class="eline"><svg class="emark" viewBox="262 253 500 518"><g fill="none" stroke-width="78" stroke-linecap="round"><path id="emOut" d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="#F3F4F6"/><path id="emIn" d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="#60A0FA"/></g></svg><span class="ew">Liner Code</span></div>
+    <div class="esub">0.2.2 is out now for macOS and Windows.</div>
+    <div class="elink">github.com/lynnarize/liner-code</div>
+  </div>
+
+  <div id="ripple"></div>
+  <svg id="cursor" viewBox="0 0 30 30"><path d="M5 3 L5 24 L10.5 18.8 L14.2 27 L17.6 25.5 L14 17.6 L21.5 17.4 Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div id="flash"></div>
+</div>
+<template id="tpl-changes">
+    <div class="m-tool" data-new="6">
+      <button type="button" class="m-qb">Turn 2 of 2<svg class="i"><use href="#i-down"/></svg></button>
+      <span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span>
+      <span class="grow"></span>
+      <button type="button" class="m-ib" aria-label="Previous change"><svg class="i"><use href="#i-up"/></svg></button>
+      <button type="button" class="m-ib" aria-label="Next change"><svg class="i"><use href="#i-down"/></svg></button>
+    </div>
+    <div class="m-diff">
+      <div class="m-fhead"><svg class="i g"><use href="#i-down"/></svg><span class="mono">src/tides.js</span><span class="grow"></span><span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span></div>
+      <div class="m-unch"><svg class="i"><use href="#i-up"/></svg>2 unchanged lines</div>
+      <div class="ln"><i>3</i><s></s><code>  for (const t of times) {</code></div>
+      <div class="ln"><i>4</i><s></s><code>    if (t.kind === "high" &amp;&amp; t.at &gt; from) return t;</code></div>
+      <div class="ln"><i>5</i><s></s><code>  }</code></div>
+      <div class="ln del"><i>6</i><s>−</s><code>  return null;</code></div>
+      <div class="ln add"><i>6</i><s>+</s><code class="cm">  // Past the last high tide: wrap round to tomorrow's first one.</code></div>
+      <div class="ln add"><i>7</i><s>+</s><code>  const first = times.find((t) =&gt; t.kind === "high");</code></div>
+      <div class="ln add"><i>8</i><s>+</s><code>  return first ? { ...first, tomorrow: true } : null;</code></div>
+      <div class="ln"><i>9</i><s></s><code>}</code></div>
+      <div class="ln"><i>10</i><s></s><code> </code></div>
+      <div class="ln"><i>11</i><s></s><code>export function label(t) {</code></div>
+      <div class="m-unch"><svg class="i"><use href="#i-down"/></svg>14 unchanged lines</div>
+    </div>
+    <div class="m-pfoot"><span class="m-note">1 of 1 viewed</span><span class="grow"></span><button type="button" class="m-b2">Undo turn 2</button><button type="button" class="m-b1">Commit 1 file</button></div>
+  </template>
+
+  <template id="tpl-notes">
+    <div class="m-tool m-trust" data-new="23">
+      <svg class="i"><use href="#i-shield"/></svg><span class="t">Add-on by Opus 5.5 · v2 · reads the session it's beside</span>
+      <span class="grow"></span>
+      <button type="button" class="m-ib" aria-label="More for Tide notes"><svg class="i"><use href="#i-dots"/></svg></button>
+    </div>
+    <div class="m-notes">
+      <div class="m-sec" style="padding:6px 9px 4px">Hoek van Holland · 3 notes</div>
+      <div class="m-row pick"><span class="t"><b>Tables end at 23:59</b><span>The next day's table only loads at 00:10, so anything after the last high tide has nothing to compare with.</span></span><span class="e">today</span></div>
+      <div class="m-row"><span class="t"><b>Times are local, not UTC</b><span>Rijkswaterstaat sends CET; summer time is already applied.</span></span><span class="e">2d</span></div>
+      <div class="m-row"><span class="t"><b>Spring tides run 0.3 m higher</b><span>Check the card's scale on the 14th and 28th.</span></span><span class="e">1w</span></div>
+    </div>
+    <div class="m-pfoot"><div class="m-field">Add a note for this station</div></div>
+  </template>
+
+  <template id="tpl-files">
+    <div class="m-tool"><div class="m-field"><svg class="i"><use href="#i-search"/></svg>Filter files</div></div>
+    <div class="m-tree">
+      <div class="m-row"><svg class="i g"><use href="#i-down"/></svg><svg class="i g"><use href="#i-folder"/></svg><span class="t">src</span></div>
+      <div class="m-row ind pick"><svg class="i g"><use href="#i-file"/></svg><span class="t">tides.js</span><span class="e" style="color:var(--warn)">M</span></div>
+      <div class="m-row ind"><svg class="i g"><use href="#i-file"/></svg><span class="t">card.js</span></div>
+      <div class="m-row ind"><svg class="i g"><use href="#i-file"/></svg><span class="t">label.js</span></div>
+      <div class="m-row ind"><svg class="i g"><use href="#i-file"/></svg><span class="t">moon.js</span></div>
+      <div class="m-row"><svg class="i g"><use href="#i-down"/></svg><svg class="i g"><use href="#i-folder"/></svg><span class="t">test</span></div>
+      <div class="m-row ind"><svg class="i g"><use href="#i-file"/></svg><span class="t">tides.test.js</span><span class="e" style="color:var(--warn)">M</span></div>
+      <div class="m-row ind"><svg class="i g"><use href="#i-file"/></svg><span class="t">label.test.js</span></div>
+      <div class="m-row"><svg class="i g"><use href="#i-right"/></svg><svg class="i g"><use href="#i-folder"/></svg><span class="t">public</span></div>
+      <div class="m-row"><svg class="i g"><use href="#i-file"/></svg><span class="t">package.json</span></div>
+      <div class="m-row"><svg class="i g"><use href="#i-file"/></svg><span class="t">README.md</span></div>
+    </div>
+  </template>
+
+  <template id="tpl-browser">
+    <div class="m-tool">
+      <button type="button" class="m-ib" aria-label="Back"><svg class="i"><use href="#i-left"/></svg></button>
+      <button type="button" class="m-ib" aria-label="Forward"><svg class="i"><use href="#i-right"/></svg></button>
+      <button type="button" class="m-ib" aria-label="Reload"><svg class="i"><use href="#i-refresh"/></svg></button>
+      <div class="m-field u"><span class="mono">localhost:5173/forecast</span></div>
+    </div>
+    <div class="m-site">
+      <div class="top"><b>Tidewater</b><span>Hoek van Holland</span></div>
+      <div class="card">
+        <div class="k">Next high tide <span class="m-tag">Tomorrow</span></div>
+        <div class="big">04:12</div>
+        <div class="row"><span>1.8 m</span><span>Low at 10:31</span></div>
+        <svg class="curve" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 32H300"/><path d="M0 40C25 40 38 10 62 10S100 54 125 54 163 12 188 12 226 50 250 50 280 24 300 22"/></svg>
+      </div>
+      <div class="row" style="font-size:12px;color:var(--ink-3)"><span>Tables saved 21:58</span><span>Source: Rijkswaterstaat</span></div>
+    </div>
+  </template>
+
+  <template id="tpl-design">
+    <div class="m-tool"><span style="font-size:13px;font-weight:500;padding-left:2px">Forecast card</span><span class="m-note" style="margin-left:6px">2 boards</span><span class="grow"></span><button type="button" class="m-b2" style="height:28px;font-size:12.5px">Build it</button></div>
+    <div class="m-canvas">
+      <div class="m-board" style="left:24px;top:46px"><span class="bt">Now</span>
+        <div style="font-size:11.5px;color:var(--ink-3)">Next high tide</div>
+        <div style="font:600 30px/1.1 var(--font-display);letter-spacing:-0.04em;margin:6px 0 2px">16:48</div>
+        <div style="font-size:11.5px;color:var(--ink-2)">1.6 m</div>
+      </div>
+      <div class="m-board" style="left:110px;top:220px"><span class="bt">After midnight</span>
+        <div style="font-size:11.5px;color:var(--ink-3);display:flex;gap:6px;align-items:center">Next high tide <span class="m-tag" style="height:18px">Tomorrow</span></div>
+        <div style="font:600 30px/1.1 var(--font-display);letter-spacing:-0.04em;margin:6px 0 2px">04:12</div>
+        <div style="font-size:11.5px;color:var(--ink-2)">1.8 m</div>
+      </div>
+      <span class="m-pin" style="left:228px;top:222px">1</span>
+      <div class="m-bubble" style="left:190px;top:380px"><span>You · on "Tomorrow"</span>Quieter than the time, and spelled out.</div>
+    </div>
+  </template>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const BPM = 128;
+const B = 60 / BPM;           // a beat, in seconds; everything below is timed in beats
+const END = 124;
+const DURATION = END * B;
+const cl = (x) => Math.max(0, Math.min(1, x));
+const P = (b, a, z) => cl((b - a) / (z - a));
+const eo = (x) => 1 - Math.pow(1 - x, 4);
+const eio = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
+const lerp = (a, z, x) => a + (z - a) * x;
+const on = (b, a, z) => b >= a && b < z;
+function focus(el, x, dy = 14, blur = 12) {
+  el.style.opacity = x;
+  el.style.filter = x >= 0.999 ? "none" : `blur(${((1 - x) * blur).toFixed(2)}px)`;
+  el.style.transform = `translateY(${((1 - x) * dy).toFixed(2)}px)`;
+}
+function slam(el, b, at, from = 1.2) {
+  if (b < at) { el.style.opacity = 0; return; }
+  const x = eo(P(b, at, at + 0.25));
+  el.style.opacity = Math.min(1, P(b, at, at + 0.06) + 0.001);
+  el.style.transform = `scale(${lerp(from, 1, x).toFixed(4)})`;
+  el.style.filter = x > 0.98 ? "none" : `blur(${((1 - x) * 14).toFixed(2)}px)`;
+}
+
+// ---------- The 0.2.2 window, from the layout study, driven frame by frame ----------
+const win = $("#win");
+const ptabs = $("#ptabs"), pbody = $("#pbody"), pmenu = $("#pmenu");
+const TABS = { changes: ["Changes", "changes", "D"], files: ["Files", "file", "F"], notes: ["Tide notes", "note"] };
+const ic = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
+let shown = "";
+function mock(s) {
+  const key = JSON.stringify([s.view, s.right, s.tabs, s.on, s.menu]);
+  if (key !== shown) {
+    shown = key;
+    win.dataset.view = s.view;
+    $$(".m-side [data-pick]", win).forEach((r) => {
+      const p = r.dataset.pick;
+      r.classList.toggle("pick", (s.view === "session" && p === "tide") || (s.view === "beside" && (p === "tide" || p === "offline") && r.classList.contains("sub")));
+    });
+    ptabs.innerHTML = s.tabs.map((id) => {
+      const [label, icon, key] = TABS[id];
+      const n = id === "changes" ? '<span class="m-n"><span class="ok">+3</span> <span class="bad">−1</span></span>' : "";
+      return `<div class="m-tab${id === s.on ? " on" : ""}"><button type="button" class="m-tab-b" title="${label}${key ? ` (⌘⇧${key})` : ""}">${ic(icon)}<span>${label}</span>${n}</button><button type="button" class="m-tab-x" aria-label="Close ${label}">${ic("x")}</button></div>`;
+    }).join("");
+    const tpl = $("#tpl-" + s.on);
+    pbody.innerHTML = tpl ? tpl.innerHTML : "";
+    win.classList.toggle("no-right", !s.right);
+    pmenu.hidden = !s.menu;
+  }
+  win.classList.toggle("has-bottom", s.bottom > 0);
+  $('.m-view[data-v="session"] .m-bottom').style.height = (214 * s.bottom).toFixed(1) + "px";
+  win.classList.toggle("ctx-on", s.ctx);
+  win.classList.toggle("lim-on", s.lim);
+}
+
+// The plan-limits pop, as Sidebar.tsx's PlanLimits draws it, and the ring at its busiest window.
+$(".m-side", win).insertAdjacentHTML("beforeend", `<div class="m-menu lim" id="lim">
+  <div class="lh"><b>Claude Code</b><span>Max</span></div>
+  <div class="lw"><span class="ll"><span>5-hour</span><span class="mono">62%</span></span><span class="bar"><i data-to="62"></i><b style="left:48%"></b></span><small>Resets in 1h 48m, 16:40</small></div>
+  <div class="lw"><span class="ll"><span>Weekly</span><span class="mono">38%</span></span><span class="bar"><i data-to="38"></i><b style="left:52%"></b></span><small>Resets in 3d 4h, Mon 09:00</small></div>
+  <div class="lh"><b>Codex</b><span>Pro</span></div>
+  <div class="lw"><span class="ll"><span>5-hour</span><span class="mono">21%</span></span><span class="bar"><i data-to="21"></i><b style="left:30%"></b></span><small>Resets in 3h 12m, 18:04</small></div>
+  <div class="lw"><span class="ll"><span>Weekly</span><span class="mono">46%</span></span><span class="bar"><i data-to="46"></i><b style="left:41%"></b></span><small>Resets in 4d 1h, Tue 08:00</small></div>
+  <div class="m-hr"></div>
+  <div class="m-mi">${ic("gauge")}<span class="t">Usage and cost</span></div>
+</div>`);
+$(".m-foot .m-ring circle:last-child", win).setAttribute("stroke-dasharray", `${(0.62 * 37.7).toFixed(1)} 38`);
+// The update card's Restart, for when nothing is working any more.
+$(".m-update .m-ib", win).insertAdjacentHTML("beforebegin", '<button type="button" class="m-qb" id="upRestart" style="height:24px;padding:0 9px;background:var(--plate);color:var(--ink);font-size:12px;display:none">Restart</button>');
+const upText = $(".m-update .tx span", win);
+const chartRow = $$(".m-row.sub", win).find((r) => r.textContent.includes("Add a weekly tide chart"));
+
+// ---------- Captions ----------
+const CAPS = [
+  [4.5, 9.4, "under", "The agents you already use,"],
+  [9.6, 14.2, "under", "in one quiet window."],
+  [20.6, 24, "under", "A new icon. Light or dark, with your Mac."],
+  [24.4, 29, "top", "A cleaner window."],
+  [37.4, 44, "low", 'See what <em class="warnc">needs you</em>.'],
+  [44.6, 48.6, "low", "One quiet header."],
+  [49.3, 52.4, "high", "A bottom panel for your shells."],
+  [53.1, 59.7, "low", "Watch every helper work."],
+  [60.1, 63, "mid", "Open two sessions side by side."],
+  [73.2, 80, "high", "Every plan limit, at a glance."],
+  [80.8, 85.3, "low", "Changes, one click away."],
+  [85.7, 88.2, "low", "The rest, from one <em class=\"bluec\">+</em>."],
+  [88.8, 95.6, "low", "Updates wait for your sessions."],
+  [96.2, 99.4, "mid", "And everything from 0.2."],
+  [102.5, 108.5, "mid", "Agents at a small cost.<br>Designs. Workshop. Add-ons."],
+];
+const capMid = $("#capMid"), capLow = $("#capLow");
+let capShown = { mid: -1, low: -1 }, capHigh = false;
+function caption(b) {
+  const slots = { mid: null, low: null };
+  CAPS.forEach((c, i) => { if (on(b, c[0], c[1])) slots[c[2] === "low" || c[2] === "high" ? "low" : "mid"] = i; });
+  for (const [slot, el] of [["mid", capMid], ["low", capLow]]) {
+    const i = slots[slot];
+    if (i === null) { el.style.opacity = 0; continue; }
+    const [a, z, pos, html] = CAPS[i];
+    if (capShown[slot] !== i) {
+      capShown[slot] = i;
+      // Words come into focus one after another; tags stay whole.
+      el.innerHTML = "<div>" + html.split(/(<br>)/).map((part) => part === "<br>" ? part : part.replace(/(<[^>]+>)|([^\s<]+)/g, (m, tag, word) => tag ? tag : `<span class="w">${word}</span>`)).join("") + "</div>";
+      el.style.alignItems = pos === "top" ? "flex-start" : pos === "under" ? "flex-end" : "center";
+      if (slot === "low") { el.style.top = pos === "high" ? "96px" : "auto"; el.style.bottom = pos === "high" ? "auto" : "104px"; capHigh = pos === "high"; }
+      el.style.paddingTop = pos === "top" ? "120px" : "0";
+      el.style.paddingBottom = pos === "under" ? "190px" : "0";
+    }
+    el.style.opacity = 1 - eio(P(b, z - 0.45, z));
+    el.style.filter = b > z - 0.45 ? `blur(${(P(b, z - 0.45, z) * 14).toFixed(1)}px)` : "none";
+    $$(".w", el).forEach((w, k) => focus(w, eo(P(b, a + k * 0.11, a + k * 0.11 + 0.6)), 16, 14));
+  }
+  return slots.low !== null;
+}
+
+// ---------- The mark, the orbit and the agents ----------
+const mark = $("#mark"), mkOut = $("#mkOut"), mkIn = $("#mkIn");
+const LO = mkOut.getTotalLength(), LI = mkIn.getTotalLength();
+const ags = $$("#agents .ag");
+function draw(path, len, x) { path.style.strokeDasharray = `${len} ${len}`; path.style.strokeDashoffset = (len * (1 - x)).toFixed(1); }
+function intro(b) {
+  const vis = b < 16;
+  mark.style.display = vis ? "" : "none";
+  $("#orbit").style.display = $("#agents").style.display = vis ? "" : "none";
+  if (!vis) return;
+  draw(mkOut, LO, eio(P(b, 0.3, 2.6)));
+  draw(mkIn, LI, eio(P(b, 1.3, 3.2)));
+  // Big in the middle, then small at the orbit's centre, then big again for the title.
+  const shrink = eio(P(b, 3.6, 5.0)), grow = eio(P(b, 14, 15.6));
+  const s = lerp(lerp(0.72, 0.15, shrink), 0.42, grow);
+  const cy = lerp(lerp(540, 380, shrink), 540, grow);
+  mark.style.transform = `translate(${(960 - 250).toFixed(1)}px, ${(cy - 259).toFixed(1)}px) scale(${s.toFixed(4)})`;
+  mark.style.opacity = 1 - P(b, 15.6, 16);
+  // The orbit draws, turns slowly, and folds into the centre at the end.
+  const oe = $("#orbitE"), L = 2 * Math.PI * Math.sqrt((640 ** 2 + 250 ** 2) / 2);
+  const fold = eio(P(b, 13.6, 15.2));
+  draw(oe, L, eio(P(b, 4.0, 5.8)));
+  oe.setAttribute("rx", (640 * (1 - fold)).toFixed(1));
+  oe.setAttribute("ry", (250 * (1 - fold)).toFixed(1));
+  oe.setAttribute("cy", 380 + 90 * 0);
+  oe.style.opacity = 1 - fold;
+  const tilt = (-9 * Math.PI) / 180, turn = (b - 4) * 0.075;
+  ags.forEach((g, i) => {
+    const th = (i / ags.length) * Math.PI * 2 + turn;
+    let x = 640 * Math.cos(th) * (1 - fold), y = 250 * Math.sin(th) * (1 - fold);
+    const X = 960 + x * Math.cos(tilt) - y * Math.sin(tilt), Y = 380 + x * Math.sin(tilt) + y * Math.cos(tilt);
+    const depth = (Math.sin(th) + 1) / 2;              // 0 behind, 1 in front
+    const a = eo(P(b, 5 + i * 0.22, 5.6 + i * 0.22)) * (1 - fold);
+    g.style.left = X.toFixed(1) + "px"; g.style.top = Y.toFixed(1) + "px";
+    g.style.opacity = (a * (0.55 + 0.45 * depth)).toFixed(3);
+    g.style.transform = `translate(-50%, -50%) scale(${(0.82 + 0.28 * depth).toFixed(3)})`;
+    g.style.zIndex = depth > 0.5 ? 3 : 1;
+  });
+}
+
+// ---------- Title and icon ----------
+let tvShift = 0;
+function title(b) {
+  const t = $("#title");
+  t.style.display = on(b, 16, 20) ? "flex" : "none";
+  if (on(b, 16, 20)) {
+    slam($(".tmark", t), b, 16, 1.4);
+    slam($(".tw", t), b, 16.1, 1.25);
+    slam($(".tv", t), b, 18, 1.35);
+    t.style.transform = `translateX(${(tvShift * (1 - eo(P(b, 18, 18.4)))).toFixed(1)}px)`;
+  }
+  const ic = $("#icons");
+  ic.style.display = on(b, 20, 24) ? "" : "none";
+  if (on(b, 20, 24)) {
+    slam(ic, b, 20, 1.25);
+    const d = eio(P(b, 22, 22.5));
+    $("#icDark").style.opacity = d;
+    $("#icLight").style.opacity = 1 - d;
+    ic.style.transform += ` translateY(${(Math.sin((b - 20) * 0.8) * 4).toFixed(1)}px)`;
+  }
+}
+
+// ---------- Recap ----------
+const cards = $$("#collage img");
+const SLOTS = [];
+for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) SLOTS.push([c * 800 - 420 + (r % 2) * 400, r * 468 - 200]);
+function collage(b) {
+  const el = $("#collage");
+  el.style.display = on(b, 99, 111) ? "" : "none";
+  if (!on(b, 99, 111)) return;
+  const drift = (b - 99) * 16, out = eio(P(b, 109.8, 111)), zoom = lerp(1, 0.86, P(b, 99, 111));
+  el.style.opacity = 1 - out;
+  el.style.transform = `translate(960px, 540px) rotate(-9deg) scale(${zoom.toFixed(4)}) translate(-960px, -540px)`;
+  cards.forEach((img, i) => {
+    const [x, y] = SLOTS[i + 1];
+    const at = 99 + i * 0.25, x0 = eo(P(b, at, at + 0.4));
+    img.style.opacity = P(b, at, at + 0.1);
+    img.style.transform = `translate(${(x - drift).toFixed(1)}px, ${(y + (1 - x0) * 80).toFixed(1)}px) scale(${lerp(0.82, 1, x0).toFixed(4)})`;
+    img.style.filter = x0 > 0.98 ? (on(b, 102.3, 108.7) ? "brightness(0.42)" : "none") : `blur(${((1 - x0) * 12).toFixed(1)}px)`;
+  });
+}
+
+// ---------- End ----------
+const emOut = $("#emOut"), emIn = $("#emIn");
+let ewShift = 0;
+function endCard(b) {
+  const e = $("#end");
+  e.style.display = b >= 112 ? "flex" : "none";
+  if (b < 112) return;
+  draw(emOut, LO, eio(P(b, 112, 113.4)));
+  draw(emIn, LI, eio(P(b, 112.6, 113.8)));
+  const line = $(".eline", e);
+  line.style.transform = `translateX(${(ewShift * (1 - eio(P(b, 114, 114.6)))).toFixed(1)}px)`;
+  slam($(".ew", e), b, 114, 1.25);
+  focus($(".esub", e), eo(P(b, 115.4, 116.1)));
+  focus($(".elink", e), eo(P(b, 116.4, 117.1)));
+}
+
+// ---------- Camera, cursor and clicks ----------
+let T = {};       // targets in the window's own pixels
+let keys = [];    // camera keyframes
+let cursorSegs = [];
+const CLICKS = [];
+function rectOf(...els) {
+  const rs = els.filter(Boolean).map((e) => e.getBoundingClientRect());
+  const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top));
+  const r = Math.max(...rs.map((r) => r.right)), bt = Math.max(...rs.map((r) => r.bottom));
+  return { x: (l + r) / 2, y: (t + bt) / 2, w: r - l, h: bt - t, l, t };
+}
+function camAt(b) {
+  if (!keys.length) return { cx: 680, cy: 400, s: 1.2 };
+  if (b <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (b <= keys[i][0]) {
+      const [a, A] = keys[i - 1], [z, Z] = keys[i];
+      const m = eio(P(b, a, z));
+      return { cx: lerp(A.cx, Z.cx, m), cy: lerp(A.cy, Z.cy, m), s: lerp(A.s, Z.s, m) };
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+// Keeps the frame on the window: no empty band past its edges at the scale chosen.
+function aim(x, y, s) {
+  const hx = 960 / s, hy = 540 / s, m = 30;
+  return { cx: Math.max(hx - m, Math.min(1360 - hx + m, x)), cy: Math.max(hy - m, Math.min(800 - hy + m, y)), s };
+}
+const toFrame = (p, c) => [960 + (p[0] - c.cx) * c.s, 540 + (p[1] - c.cy) * c.s];
+function cursor(b, c) {
+  const el = $("#cursor");
+  const seg = cursorSegs.find((s) => b >= s[0].b - 0.4 && b <= s[s.length - 1].b + 0.4);
+  if (!seg) { el.style.opacity = 0; return; }
+  el.style.opacity = Math.min(P(b, seg[0].b - 0.4, seg[0].b), 1 - P(b, seg[seg.length - 1].b, seg[seg.length - 1].b + 0.4));
+  let p = seg[0].p;
+  for (let i = 1; i < seg.length; i++) {
+    if (b >= seg[i - 1].b && b <= seg[i].b) { const m = eio(P(b, seg[i - 1].b, seg[i].b)); p = [lerp(seg[i - 1].p[0], seg[i].p[0], m), lerp(seg[i - 1].p[1], seg[i].p[1], m)]; break; }
+    if (b > seg[i].b) p = seg[i].p;
+  }
+  const [x, y] = toFrame(p, c);
+  let s = 1;
+  for (const k of seg) if (k.click && b > k.b && b < k.b + 0.35) s = 1 - 0.15 * Math.sin(Math.PI * P(b, k.b, k.b + 0.35));
+  el.style.transform = `translate(${(x - 5).toFixed(1)}px, ${(y - 3).toFixed(1)}px) scale(${s.toFixed(3)})`;
+  // A ripple where it pressed
+  const rp = $("#ripple");
+  const hit = CLICKS.find((k) => b >= k.b && b < k.b + 0.9);
+  if (hit) {
+    const x2 = P(b, hit.b, hit.b + 0.9), [rx, ry] = toFrame(hit.p, c);
+    rp.style.opacity = (0.55 * (1 - x2)).toFixed(3);
+    rp.style.background = hit.color;
+    rp.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px) scale(${(1 + eo(x2) * 5).toFixed(3)})`;
+  } else rp.style.opacity = 0;
+}
+
+// ---------- The app's state, beat by beat ----------
+function appState(b) {
+  const s = { view: "session", right: true, tabs: ["changes", "files", "notes"], on: "changes", menu: false, bottom: 0, ctx: false, lim: false };
+  s.bottom = b < 52 ? eio(P(b, 48.6, 49.3)) : 1 - eio(P(b, 52.2, 52.8));
+  if (on(b, 64.3, 65.7)) s.ctx = true;
+  if (on(b, 65.7, 80)) s.view = "beside";
+  if (on(b, 73.7, 80)) s.lim = true;
+  if (on(b, 80, 82)) s.right = false;
+  if (on(b, 85.65, 88.2)) s.menu = true;
+  return s;
+}
+function app(b) {
+  const vis = on(b, 24, 60) || on(b, 63, 96);
+  win.style.display = vis ? "" : "none";
+  $("#backdrop").style.opacity = on(b, 24, 96) ? (on(b, 60, 63) ? 0 : 1) * Math.min(P(b, 24, 25), 1 - P(b, 95.4, 96)) : 0;
+  if (!vis) return null;
+  const s = appState(b);
+  mock(s);
+  // The right panel slides in when View changes opens it.
+  const panel = $('.m-view[data-v="session"] .m-panel');
+  const pin = eo(P(b, 82, 82.45));
+  panel.style.transform = on(b, 82, 82.45) ? `translateX(${((1 - pin) * 60).toFixed(1)}px)` : "";
+  panel.style.opacity = on(b, 82, 82.45) ? pin : "";
+  // The ring's limits fill in
+  $$("#lim .bar i").forEach((i, k) => { const v = +i.dataset.to; i.style.width = (v * eo(P(b, 73.9 + k * 0.15, 74.9 + k * 0.15))).toFixed(1) + "%"; i.classList.toggle("hi", v >= 60); });
+  // Working times tick, spinners turn
+  const secs = Math.max(0, (b - 24) * B);
+  const clock = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+  $$(".m-turnhead", win).forEach((h) => { if (!h.dataset.base && /working · (\d+):(\d+)/.test(h.innerHTML)) h.dataset.base = h.innerHTML; if (h.dataset.base) h.innerHTML = h.dataset.base.replace(/working · (\d+):(\d+)/, (m, mm, ss) => "working · " + clock(+mm * 60 + +ss + secs)); });
+  $$(".m-agent em", win).forEach((e) => { if (!e.dataset.base) e.dataset.base = e.innerHTML; e.innerHTML = e.dataset.base.replace(/(\d+):(\d+)/, (m, mm, ss) => clock(+mm * 60 + +ss + secs)); });
+  $$(".spin", win).forEach((sp) => { sp.style.transformOrigin = "50% 50%"; sp.style.transform = `rotate(${((b * B * 400) % 360).toFixed(1)}deg)`; });
+  // The update waits for the sessions that work
+  const left = b < 91.5 ? 2 : b < 93.5 ? 1 : 0;
+  upText.textContent = left === 2 ? "Installs when 2 sessions finish" : left === 1 ? "Installs when 1 session finishes" : "Nothing is working now";
+  $("#upRestart").style.display = left === 0 ? "" : "none";
+  if (chartRow) {
+    const sp = $(".spin", chartRow);
+    if (sp) sp.style.display = left < 2 ? "none" : "";
+    let e = $(".done-e", chartRow);
+    if (!e) { chartRow.insertAdjacentHTML("beforeend", '<span class="e done-e">now</span>'); e = $(".done-e", chartRow); }
+    e.style.display = left < 2 ? "" : "none";
+  }
+  // The rows the cursor picks
+  T.needRow && (T.needRow.style.background = on(b, 40, 44) ? "var(--plate)" : "");
+  // Camera
+  let c = camAt(b);
+  const rise = 1 - eo(P(b, 24.4, 26.6));
+  win.style.transform = `translate(${(960 - c.cx * c.s).toFixed(1)}px, ${(540 - c.cy * c.s + rise * 900).toFixed(1)}px) scale(${c.s.toFixed(4)})`;
+  win.style.opacity = Math.min(1, Math.min(P(b, 24.4, 25.2) * 1.5 + (b > 26 ? 1 : 0), 1) * (1 - P(b, 95.4, 96)) * (on(b, 59.6, 60) ? 1 - P(b, 59.6, 60) : 1) * (on(b, 63, 63.4) ? P(b, 63, 63.4) : 1));
+  return c;
+}
+
+function measure() {
+  // Measure with the window at its own size, at the frame's top left.
+  win.style.display = ""; win.style.transform = "none"; win.style.opacity = 1;
+  mock(appState(30));
+  const sec = $$(".m-side .m-sec", win).find((e) => e.textContent.trim() === "Needs you");
+  T.needRow = sec.nextElementSibling;
+  T.needs = rectOf(sec, sec.nextElementSibling, sec.nextElementSibling.nextElementSibling);
+  T.head = rectOf($('.m-view[data-v="session"] .m-head', win));
+  T.bBottom = rectOf($("#b-bottom", win));
+  T.col = rectOf($('.m-view[data-v="session"] .m-col', win));
+  const ag = $('.m-view[data-v="session"] .m-agents', win);
+  T.agents = rectOf(ag, ag.previousElementSibling, ag.previousElementSibling.previousElementSibling);
+  T.offline = $('.m-row.sub[data-go="beside"]', win);
+  const or = rectOf(T.offline);
+  const ctx = $(".m-ctx", win);
+  ctx.style.top = (or.t - 6).toFixed(0) + "px"; ctx.style.left = (or.l + 150).toFixed(0) + "px";
+  mock(appState(64.5));
+  T.open = rectOf($(".m-ctx .m-mi.on", win));
+  T.proj = rectOf(T.offline, ctx);
+  mock(appState(74));
+  T.ring = rectOf($(".m-foot .m-ring", win));
+  T.foot = rectOf($(".m-foot", win), $("#lim", win));
+  mock(appState(81));
+  T.view = rectOf($('.m-view[data-v="session"] .m-fold[data-open="changes"] .lnk', win));
+  mock(appState(84));
+  T.right = rectOf($('.m-view[data-v="session"] .m-col', win), $('.m-view[data-v="session"] .m-panel', win));
+  T.add = rectOf($("#b-add", win));
+  T.update = rectOf($(".m-update", win));
+  T.offlineR = or;
+  shown = "";
+
+  const full = { cx: 680, cy: 400, s: 1.2 };
+  const fit = (r, w = 1700, h = 900, max = 3.2) => Math.min(max, w / r.w, h / r.h);
+  keys = [
+    [24, { cx: 680, cy: 250, s: 1.0 }], [28.4, { cx: 680, cy: 262, s: 1.02 }], [30, full], [35.4, { cx: 650, cy: 400, s: 1.3 }],
+    [36.6, aim(T.needs.x, T.needs.y, 3.0)], [43.6, aim(T.needs.x, T.needs.y, 3.15)],
+    [44.6, aim(T.head.x, T.head.y + 60, fit(T.head, 1760, 900, 2.1))], [48.3, aim(T.head.x, T.head.y + 60, fit(T.head, 1760, 900, 2.1) * 1.03)],
+    [49.4, aim(T.col.x, 420, 1.32)], [52.2, aim(T.col.x, 420, 1.36)],
+    [53.1, aim(T.agents.x, T.agents.y, 2.5)], [59.7, aim(T.agents.x, T.agents.y, 2.7)],
+    [63, full], [63.7, full], [64.1, aim(T.proj.x, T.proj.y, 2.0)], [65.6, aim(T.proj.x, T.proj.y, 2.05)], [66.4, full], [72, { cx: 680, cy: 400, s: 1.27 }],
+    [72.9, aim(T.foot.x + 120, T.foot.y - 80, 2.3)], [79.6, aim(T.foot.x + 120, T.foot.y - 80, 2.42)],
+    [80.5, aim(T.right.x, 330, 1.45)], [87.6, aim(T.right.x, 330, 1.5)],
+    [88.5, aim(T.update.x + 200, T.update.y - 60, 2.8)], [95.6, aim(T.update.x + 200, T.update.y - 60, 2.95)],
+  ];
+  const pt = (r, dx = 0, dy = 0) => [r.x + dx, r.y + dy];
+  const nr = rectOf(T.needRow);
+  cursorSegs = [
+    [{ b: 37.6, p: pt(nr, 140, 120) }, { b: 39.8, p: [nr.l + 40, nr.y] }, { b: 40, p: [nr.l + 40, nr.y], click: true }, { b: 42.5, p: [nr.l + 60, nr.y + 40] }],
+    [{ b: 47.2, p: pt(T.bBottom, -120, 90) }, { b: 48.4, p: pt(T.bBottom), click: true }, { b: 49.2, p: pt(T.bBottom, -40, 120) }],
+    [{ b: 63.4, p: pt(T.offlineR, 120, 120) }, { b: 64.2, p: pt(T.offlineR, 10), click: true }, { b: 65.3, p: pt(T.open, -40), click: true }, { b: 66.2, p: pt(T.open, 40, 80) }],
+    [{ b: 72.9, p: pt(T.ring, -90, -60) }, { b: 73.6, p: pt(T.ring), click: true }, { b: 74.6, p: pt(T.ring, 40, 30) }],
+    [{ b: 81, p: pt(T.view, -120, 80) }, { b: 81.9, p: pt(T.view), click: true }, { b: 85.5, p: pt(T.add), click: true }, { b: 86.6, p: pt(T.add, -30, 60) }],
+  ];
+  CLICKS.length = 0;
+  cursorSegs.forEach((s) => s.forEach((k) => k.click && CLICKS.push({ b: k.b, p: k.p, color: k.b === 40 ? "oklch(0.84 0.15 75)" : "#fff" })));
+  // The title and the end card start centred without what comes in after.
+  const tt = $("#title"); tt.style.display = "flex"; tvShift = ($(".tv", tt).offsetWidth + 40) / 2; tt.style.display = "none";
+  const en = $("#end"); en.style.display = "flex"; ewShift = ($(".ew", en).offsetWidth + 34) / 2; en.style.display = "none";
+}
+
+const IMPACTS = [[16, 1], [24.4, 0.35], [60, 0.7], [96.2, 0.5], [112, 0.8]];
+const FLASH = [16, 112];
+function render(t) {
+  const b = t / B;
+  const stage = $("#stage");
+  stage.style.background = on(b, 20, 22) ? "#fff" : "#000";
+  // The dark ground opens from the icon when it turns dark
+  if (on(b, 22, 22.6)) {
+    const r = eo(P(b, 22, 22.6)) * 1400;
+    stage.style.background = `radial-gradient(circle at 960px 450px, #000 ${r.toFixed(0)}px, #fff ${(r + 2).toFixed(0)}px)`;
+  }
+  capMid.style.color = on(b, 20, 22.3) ? "oklch(0.21 0.008 265)" : "#fff";
+  intro(b);
+  title(b);
+  const c = app(b);
+  collage(b);
+  endCard(b);
+  const low = caption(b);
+  $("#shade").style.opacity = low && c ? 1 : 0;
+  $("#shade").style.transform = capHigh ? "scaleY(-1)" : "none";
+  if (c) cursor(b, c); else { $("#cursor").style.opacity = 0; $("#ripple").style.opacity = 0; }
+  // Backdrop turns, huge and slow
+  $("#bdTurns").setAttribute("transform", `translate(${(-260 - (b - 24) * 3).toFixed(1)} ${(-560).toFixed(1)}) scale(3.4)`);
+  let sx = 0, sy = 0;
+  for (const [at, amp] of IMPACTS) if (b >= at && b < at + 0.8) { const d = (b - at) / 0.8, k = amp * 12 * Math.pow(1 - d, 2); sx += Math.sin(b * 61) * k; sy += Math.cos(b * 47) * k; }
+  stage.style.transform = sx || sy ? `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)` : "none";
+  let fl = 0;
+  for (const at of FLASH) if (b >= at && b < at + 0.5) fl = Math.max(fl, 0.7 * (1 - P(b, at, at + 0.5)));
+  $("#flash").style.opacity = fl;
+}
+
+window.DURATION = DURATION;
+window.seek = (t) => render(t);
+window.ready = Promise.all([document.fonts.ready, ...$$("img").map((i) => i.decode().catch(() => {}))]).then(() => { measure(); render(0); return true; });
+const q = new URLSearchParams(location.search);
+if (!q.has("capture")) {
+  window.ready.then(() => {
+    if (q.has("b")) return render(+q.get("b") * B);
+    const t0 = performance.now();
+    const tick = () => { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+
+</script>
+</body>
+</html>

@@ -13,14 +13,14 @@
   writes none.
 */
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CodedError, FRAME_CHANGED } from "../../contracts/src/index.ts";
 import type { DesignFile, DesignSelection, DesignSkill, Lean, LeanTokens } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { writeAtomic } from "./atomic.ts";
-import { canvasHooks, linkFree, peekFile, perCall, readFile, type DesignCall, type DesignCtx, type DesignRpc } from "./canvas.ts";
+import { canvasHooks, leanSpelled, linkFree, peekFile, perCall, readFile, type DesignCall, type DesignCtx, type DesignRpc } from "./canvas.ts";
 import { LINER_2 } from "./creator.ts";
 import { enginePath } from "./paths.ts";
 import { skillsIn } from "./providers/models.ts";
@@ -274,10 +274,27 @@ export function readLean(cwd: string, file?: Pick<DesignFile, "lean"> | null): L
 export function leanTarget(cwd: string, file?: Pick<DesignFile, "lean"> | null): string {
   const own = file?.lean;
   if (own?.path && !own.builtin) {
-    const abs = inside(cwd, own.path);
-    if (abs && existsSync(abs)) return relative(cwd, safePath(cwd, abs));
+    const abs = ownLean(cwd, own.path);
+    if (abs) return relative(cwd, safePath(cwd, abs));
   }
   return leanFile(cwd)?.path ?? "DESIGN.md";
+}
+
+/**
+  A design file's own lean.path, when it's a Markdown file of the folder that's there, outside .git both as spelled and
+  where it really is (a docs/brand.md that links to .git/config isn't one): else null, and the folder's DESIGN.md is it.
+  One whose real place is out of the folder is still returned: safePath refuses it, saying so.
+*/
+function ownLean(cwd: string, path: string): string | null {
+  const abs = inside(cwd, path);
+  if (!abs || !leanSpelled(path) || !existsSync(abs)) return null;
+  let real: string;
+  try {
+    real = relative(realpathSync(cwd), realpathSync(abs));
+  } catch {
+    return abs;
+  }
+  return !real || outside(real) || leanSpelled(real) ? abs : null;
 }
 
 const revOf = (cwd: string, rel: string) => {
@@ -293,8 +310,8 @@ function leanOf(cwd: string, file?: Pick<DesignFile, "lean"> | null): Lean {
   if (own?.builtin) return builtinLean(own.builtin);
   if (own?.path) {
     // design.json's lean.path is the agent's to write: it goes through the same folder and link checks as one the app gives.
-    const abs = inside(cwd, own.path);
-    if (abs && existsSync(abs)) {
+    const abs = ownLean(cwd, own.path);
+    if (abs) {
       safePath(cwd, abs);
       const text = readText(abs);
       return { path: relative(cwd, abs), text, tokens: parseLean(text), off: relative(cwd, abs).startsWith(".liner") ? "liner" : "root" };
@@ -465,20 +482,33 @@ export function noLinks(cwd: string, abs: string) {
 export function safePath(cwd: string, abs: string) {
   const rel = relative(cwd, abs);
   if (/^\.liner(?:[\\/]|$)/.test(rel)) return noLinks(cwd, abs);
-  let real = abs;
-  try {
-    real = realpathSync(abs);
-  } catch {
-    // not there yet: its folder must be inside
-    try {
-      real = join(realpathSync(dirname(abs)), basename(abs));
-    } catch {
-      return abs;
-    }
-  }
+  if (!rel || outside(rel)) throw new Error(`${rel || abs} leads out of this folder (it's a link), so Liner Design doesn't read or write it.`);
+  const real = realOrParent(abs);
   const inner = relative(realpathSync(cwd), real);
   if (!inner || outside(inner)) throw new Error(`${rel} leads out of this folder (it's a link), so Liner Design doesn't read or write it.`);
   return abs;
+}
+
+function realOrParent(p: string): string {
+  let cur = resolve(p);
+  const trail: string[] = [];
+  for (let depth = 0; depth < 64; depth++) {
+    try {
+      return join(realpathSync(cur), ...trail);
+    } catch {
+      const st = lstatSync(cur, { throwIfNoEntry: false });
+      if (st?.isSymbolicLink()) {
+        // A dangling link is followed from its real parent so relative targets resolve accurately.
+        cur = resolve(realpathSync(dirname(cur)), readlinkSync(cur));
+        continue;
+      }
+      const parent = dirname(cur);
+      if (parent === cur) throw new Error(`Cannot resolve ${p}.`);
+      trail.unshift(basename(cur));
+      cur = parent;
+    }
+  }
+  throw new Error(`Too many links for ${p}.`);
 }
 
 /** A path from the folder, or absolute inside it; null when it climbs out. */

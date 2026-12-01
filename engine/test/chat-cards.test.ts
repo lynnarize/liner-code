@@ -1,14 +1,14 @@
 /*
   The cards at the end of the chat and the Session popup's words, without a page (ui/src/app/chat-cards.ts and
   session-pop.ts): which plan is the Plan card and when its finished steps fold, each card's folded line, a team's
-  counts and tree, a hand-over said in one row, the agents that worked and the Spend limit's value.
+  counts and tree, a hand-over said in one row and the agents that worked.
   Run with `node --test engine/test/chat-cards.test.ts`.
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Item, PlanEntry, SwarmMember } from "../../contracts/src/index.ts";
 import { crewCounts, firstSentence, lineCount, planCard, planCount, planLine, reportHead, teamCounts, teamLine, teamTree, turnDesigns } from "../../ui/src/app/chat-cards.ts";
-import { agentsWorked, spendWords } from "../../ui/src/app/session-pop.ts";
+import { agentsWorked } from "../../ui/src/app/session-pop.ts";
 
 const turn = (n: number, status = "done"): Item => ({ kind: "turn", id: `t${n}`, turn: n, at: n, agent: "demo", model: "demo:demo", status }) as unknown as Item;
 const user = (n: number): Item => ({ kind: "user", id: `u${n}`, turn: n, at: n, text: "next" }) as unknown as Item;
@@ -81,15 +81,11 @@ test("A report reads as one row: who to whom, its first sentence and how long it
   assert.equal(lineCount(r), 28);
 });
 
-test("The Session popup counts the agents that worked and says the Spend limit as a value", () => {
+test("The Session popup counts the agents that worked", () => {
   const task = (id: string, status: string, seconds: number, at = 0) => ({ kind: "tool", id, turn: 1, at, tool: "Agent", title: "Explore", toolKind: "task", status, seconds }) as unknown as Item;
   const worked = agentsWorked([turn(1), task("a", "done", 4), task("b", "done", 5), { kind: "tool", id: "c", turn: 1, at: 0, tool: "Read", title: "Read", toolKind: "read", status: "done" } as unknown as Item, task("d", "running", 0, 1000)], 3000);
   assert.deepEqual(worked, { count: 3, seconds: 11 });
   assert.deepEqual(agentsWorked([turn(1)]), { count: 0, seconds: 0 });
-  assert.equal(spendWords(undefined, 0), "None");
-  assert.equal(spendWords(5, 0), "$5.00");
-  assert.equal(spendWords(5, 2), "$5.00, 40% used");
-  assert.equal(spendWords(150, 15), "$150, 10% used");
 });
 
 test("A plain crew folded to one line counts who works and who finished, and says nothing while none works", () => {

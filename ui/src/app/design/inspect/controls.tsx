@@ -71,7 +71,7 @@ export function Section({ id, title, action = "open", onAction, actionLabel, chi
       note={
         !(plain && action === "open") && (more || action !== "open") ? (
           <button type="button" className="ld-ib l-focus" aria-label={label} title={label} aria-pressed={action === "open" ? isOpen : undefined} aria-expanded={action === "open" && more ? isOpen : undefined} onClick={action === "open" ? toggle : onAction}>
-            {action === "open" ? <I.sliders size={14} /> : action === "add" ? <I.plus size={14} /> : <I.minus size={14} />}
+            {action === "open" ? <I.sliders size={16} /> : action === "add" ? <I.plus size={16} /> : <I.minus size={16} />}
           </button>
         ) : undefined
       }

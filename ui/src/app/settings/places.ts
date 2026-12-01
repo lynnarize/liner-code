@@ -1,6 +1,6 @@
 /*
   Settings' places: their ids, names and groups, the words a search finds each by, and where every old place went.
-  Kept apart from Settings.tsx (no React here) so a test can read it. The groups are T3 Code's shape: a first and a
+  Kept apart from Settings.tsx (no React here) so a test can read it. The groups: a first and a
   last with no heading (the last at the foot of the column), and three named ones between.
 */
 

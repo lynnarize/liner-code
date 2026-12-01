@@ -39,7 +39,7 @@ test("Words seeded for a design's session reach its box when the dock's draft ke
 test("A scan's questions offer Skip the rest beside Skip while two or more are left, and it skips them all at once", () => {
   const q = app("security/Questions.tsx");
   const acts = span(q, '<div className="lc-dask-acts">', "</section>");
-  assert.match(acts, /Skip <kbd>esc<\/kbd>/, "Skip is gone from the card's foot");
+  assert.match(acts, />\s*Skip\s*<\/button>/, "Skip is gone from the card's foot");
   const rest = acts.match(/\{total - at >= 2 && \(\s*<button type="button" className="lc-dask-ghost l-focus"[^>]*onClick=\{\(\) => onDone\(state\.answers\)\}>\s*Skip the rest\s*<\/button>/);
   assert.ok(rest, "no quiet Skip the rest, shown while two or more questions are left, that sends the answers given so far");
 });
@@ -70,7 +70,7 @@ test("A paid picture is made by Cmd-Enter, not a plain Enter, and its words stay
   const box = span(composer, "export function SendBox(", "type PlusRow");
   assert.match(box, /enter = "send"/, "SendBox's Enter no longer sends by default");
   assert.match(box, /enter === "line" && e\.key === "Enter"\) \{\s*if \(!\(os\.macKeys \? e\.metaKey : e\.ctrlKey\)\) return;/, "under enter=\"line\" a plain Enter still sends");
-  assert.match(box, /title=\{enter === "line" \? `Send \(\$\{os\.mod\}Enter\)` : "Send \(Enter\)"\}/, "Send's title does not name the key that sends");
+  assert.match(box, /title=\{enter === "line" \? `Send \(\$\{os\.mod\}Enter\)` : "Send"\}/, "Send's title does not name the key that sends");
   assert.match(box, /const ready = Boolean\(value\.trim\(\)\) && !disabled && !sendOff;/, "Send cannot wait while the field stays writable");
   const pic = span(app("design/Pictures.tsx"), '<SendBox field={field} className="ld-pic-ask"', "/>");
   assert.match(pic, /enter="line"/, "the picture prompt sends on a plain Enter, which costs money");

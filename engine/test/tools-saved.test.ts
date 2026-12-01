@@ -161,6 +161,26 @@ test("tools.json: a session brought in waits for the look too, though it's made 
   }
 });
 
+test("bringing in the same session twice at once makes one session of it, not two", async () => {
+  const h = held();
+  try {
+    const claudeHome = realpathSync(mkdtempSync(join(tmpdir(), "lc-tools-claude-")));
+    const s = setup(JSON.stringify([info("claude", "Claude Code (saved)")]), undefined, { CLAUDE_CONFIG_DIR: claudeHome });
+    s.store.putProject({ id: "p", name: "p", path: s.home, git: false, createdAt: 1 });
+    const where = join(claudeHome, "projects", s.home.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(where, { recursive: true });
+    writeFileSync(join(where, "abc-123.jsonl"), "");
+    // A double click on Carry on's row: the second ask comes while the first is still reading the transcript.
+    const both = Promise.all([s.call<{ id: string }>("sessions.import", { projectId: "p", tool: "claude", id: "abc-123" }), s.call<{ id: string }>("sessions.import", { projectId: "p", tool: "claude", id: "abc-123" })]);
+    h.release(info("claude", "Claude Code"));
+    const [a, b] = await both;
+    assert.equal(a.id, b.id);
+    assert.equal(s.store.threads.filter((t) => t.providerSession === "claude:abc-123").length, 1);
+  } finally {
+    h.restore();
+  }
+});
+
 test("tools.json: an added agent's command line isn't kept in the file, and the file is yours alone to read", async () => {
   const agent = { id: "mine", label: "Mine", command: ["lc-no-such-agent", "--key", "sk-LC-SECRET-123"], from: "local" as const };
   const h = held();

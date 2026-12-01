@@ -34,6 +34,11 @@ const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /** Open MCP sessions an app may hold at once: the oldest goes past it. */
 const SESSIONS_PER_APP = 20;
 const MAX_BODY = 1024 * 1024;
+/**
+  How long a request may take to come in whole, headers and body: a sender that stops halfway is answered 408 and let go.
+  Only the coming in is timed, so an answer that takes minutes (liner_wait, a call waiting on your Allow) is untouched.
+*/
+const REQUEST_MS = 30_000;
 
 /** `close` resolves once the port is let go, so turning it off and on again gets the same port back. */
 type Listener = { port: number; close: () => Promise<void>; endApp: (appId: string) => void };
@@ -45,6 +50,8 @@ export type HttpOptions = {
   /** The tunnel's (or your own address's) public host while it's up: the one name besides this listener's own it answers to. */
   publicHost: () => string | null;
   log?: (line: string) => void;
+  /** How long a request may take to come in (REQUEST_MS); a test shortens it. */
+  requestMs?: number;
 };
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => void res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers }).end(JSON.stringify(body));
@@ -71,6 +78,12 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
   /** Open MCP sessions, each one app's, with the calls at work in it (ended when the app is revoked). */
   const sessions = new Map<string, { appId: string; at: number; work: Set<{ abort: () => void }> }>();
   let port = o.port;
+  const dropSession = (id: string) => {
+    const s = sessions.get(id);
+    if (!s) return;
+    for (const w of [...s.work]) w.abort();
+    sessions.delete(id);
+  };
 
   /** Only this listener's own address, or the public host while a tunnel is up. Never anything else. */
   const hostOk = (host: string | undefined) => {
@@ -138,7 +151,7 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
     const sid = String(req.headers["mcp-session-id"] ?? "");
     if (req.method === "DELETE") {
       const s = sessions.get(sid);
-      if (s && s.appId === app.id) sessions.delete(sid);
+      if (s && s.appId === app.id) dropSession(sid);
       return void res.writeHead(204).end();
     }
     // No stream of the server's own to offer: what an app is told comes in the answer to its call.
@@ -155,7 +168,7 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
     if (msg.method === "initialize") {
       const id = randomUUID();
       const mine = [...sessions].filter(([, s]) => s.appId === app.id).sort((a, b) => a[1].at - b[1].at);
-      while (mine.length >= SESSIONS_PER_APP) sessions.delete(mine.shift()![0]);
+      while (mine.length >= SESSIONS_PER_APP) dropSession(mine.shift()![0]);
       sessions.set(id, { appId: app.id, at: Date.now(), work: new Set() });
       const asked = String(msg.params?.protocolVersion ?? "");
       return json(res, 200, { jsonrpc: "2.0", id: msg.id ?? null, result: { protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0], capabilities: { tools: {} }, serverInfo: { name: "liner-code", title: "Liner Code", version: VERSION }, instructions: SERVER_INSTRUCTIONS } }, { "mcp-session-id": id });
@@ -197,16 +210,20 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
     json(res, 200, body, { "mcp-session-id": sid });
   };
 
-  const server = createServer((req, res) => {
+  const requestMs = o.requestMs ?? REQUEST_MS;
+  // Node looks for requests past their time at this interval, so it is well under the time itself.
+  const server = createServer({ connectionsCheckingInterval: Math.max(50, Math.min(30_000, Math.floor(requestMs / 3))) }, (req, res) => {
     void handle(req, res).catch((e) => {
       (o.log ?? ((l: string) => console.error(l)))(`[mcp] listener: ${e instanceof Error ? e.message : String(e)}`);
       if (!res.headersSent) res.writeHead(e instanceof Error && e.message === "too large" ? 413 : 500);
       res.end();
     });
   });
-  // Slow clients don't hold the door open: headers within 20 seconds, and an idle connection goes after a minute.
-  server.headersTimeout = 20_000;
-  server.requestTimeout = 0;
+  // Slow clients don't hold the door open: headers within 20 seconds, the whole request within REQUEST_MS, and an idle
+  // connection goes after a minute. With no time on the request, a POST to /token that never finished its body (no key is
+  // needed there) held its connection for good, so anyone who reached the tunnel could pile them up.
+  server.headersTimeout = Math.min(20_000, requestMs);
+  server.requestTimeout = requestMs;
   server.keepAliveTimeout = 60_000;
 
   return new Promise((resolve, reject) => {
@@ -217,17 +234,13 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
         port,
         close: () =>
           new Promise<void>((done) => {
-            for (const s of sessions.values()) for (const w of s.work) w.abort();
+            for (const s of sessions.values()) for (const w of [...s.work]) w.abort();
             sessions.clear();
             server.close(() => done());
             server.closeAllConnections?.();
           }),
         endApp: (appId) => {
-          for (const [id, s] of sessions)
-            if (s.appId === appId) {
-              for (const w of s.work) w.abort();
-              sessions.delete(id);
-            }
+          for (const [id, s] of [...sessions]) if (s.appId === appId) dropSession(id);
         },
       });
     });

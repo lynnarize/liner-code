@@ -329,10 +329,10 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
                   the Found panel shows. Scan again, once a scan finished, stopped or ran into a problem, is the ··· beside it. */}
               <div className="lc-sw" role="toolbar" aria-label="Panels">
                 <button type="button" className="lc-sw-b l-focus" aria-pressed={panel} aria-label={panel ? "Found: showing. Press to hide the panel" : "Show what the scan has found"} title={panel ? "Hide what the scan has found" : "Show what the scan has found"} onClick={() => setPanel(!panel)}>
-                  <N.findings />
+                  <N.findings size={16} />
                 </button>
                 {isScan && finished && (
-                  <Pop label="More for this scan" menu align="end" width={220} triggerClass="lc-sw-b" triggerAttrs={{ title: "More for this scan" }} trigger={<N.more />}>
+                  <Pop label="More for this scan" menu align="end" width={220} triggerClass="lc-sw-b" triggerAttrs={{ title: "More for this scan" }} trigger={<N.more size={16} />}>
                     {(close) => <Row title="Scan again" icon={<I.refresh size={14} />} onPick={() => (close(), goSecurity({ kind: "start", projectId: thread.projectId }))} />}
                   </Pop>
                 )}

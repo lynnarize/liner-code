@@ -233,6 +233,9 @@ const REACHED: { family: string; label: string; now: boolean }[] = [
   { family: "hermes", label: "Hermes", now: false },
   { family: "antigravity", label: "Antigravity CLI", now: false },
 ];
+/** The agent tools installed here that a connection reaches, by name: what the card for one from a folder names (sources.ts reaches). */
+export const reachedLabels = (info: { id: string; available: boolean }[]) => reachedOf(info).map((r) => r.label);
+const reachedOf = (info: { id: string; available: boolean }[]) => REACHED.filter((r) => info.some((p) => p.id === r.family && p.available));
 /**
   A model, as a check sees it: nobody has picked one, and nothing is billed, so its answer is a
   stand-in that says so, shaped like a real one, for the picture to show where an answer goes.
@@ -250,7 +253,7 @@ export const SERVER_TOOL = "liner.server";
 
 /** A launch.json entry's command, as a line to read (launch.ts has it). */
 export { commandLine };
-/** Lines that read like an error, as Claude Code's preview_logs picks them. */
+/** Lines that read like an error. */
 const ERRORISH = /error|exception|failed|fatal|cannot|unable|ERR!/i;
 
 /** The size a panel is drawn at to check it, by where it opens: the dock's width, a tab's, a page's. */
@@ -696,8 +699,7 @@ export class AgentTools {
 
   /** The agent tools on this Mac a connection reaches, by name. */
   private reached() {
-    const info = this.host?.providerInfo ?? [];
-    return REACHED.filter((r) => info.some((p) => p.id === r.family && p.available));
+    return reachedOf(this.host?.providerInfo ?? []);
   }
 
   /** Why this session's agent can't add an add-on now, if it can't. */
@@ -889,6 +891,11 @@ export class AgentTools {
     } finally {
       setTimeout(() => this.checks.delete(token), 5000);
     }
+  }
+
+  /** Whether a check by this token is open: asked before its report or a call is read (server.ts), without drawing its page. */
+  checkOpen(token: string) {
+    return this.checks.has(token);
   }
 
   /** The page a check draws: the sealed frame, and a host that answers it the way the window would. */

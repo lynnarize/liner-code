@@ -27,6 +27,7 @@ import { heldMessage } from "./commit-held";
 import { I, ModelMark } from "./icons";
 import { agentOf, checkpointsOf, markOf, modelLabel, plural, sumLines, threadModel } from "./model";
 import { tileLetters } from "./letters";
+import { projectTint } from "./project-tint";
 import { ModelPicker } from "./Models";
 import { myPicks, reviewerFor, savePick } from "./Agentic";
 import { Panel } from "./Panel";
@@ -36,21 +37,22 @@ import { Boundary } from "./Boundary";
 import { FindBar, onComposerInsert, toComposer } from "./Find";
 import { revealFile } from "./reveal";
 import { onBrowserWanted } from "./agentBrowser";
-import { glyphs, is, matches } from "./keymap";
+import { is, matches } from "./keymap";
 import { entering, readLook } from "./look";
 import { keepDock, keptDock, PANE_MIN, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
 import { useSeen } from "./launch";
 import { useReadWhileShown } from "./unread";
-import { closeTab, closeWhere, openTab, paneOf, replaceTab, showDock, toggleFull, toggleTab, type DockState } from "./dock";
+import { closeTab, closeWhere, openTab, paneOf, replaceTab, showDock, toggleTab, type DockState } from "./dock";
 import { AddonView, appIcon, appsFor, isPanelAsk } from "./Addon";
 import { toComposer as putInComposer } from "./Find";
-import { onFullCanvas, onOpenSurface, SideKeys } from "./TopBar";
+import { onOpenSurface, SideKeys } from "./TopBar";
 import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
+import { settingsOver } from "./menu-keys";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, Kbd, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { Disc, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
 type Props = {
   thread: Thread;
@@ -59,7 +61,7 @@ type Props = {
   onNewAgent: () => void;
   onOpenSession: (id: string, tab?: Tab) => void;
   onRoutine: (id?: string) => void;
-  /** Opens another session beside this one (TasteCode's Open beside). */
+  /** Opens another session beside this one (Open beside). */
   onBeside?: () => void;
   /** Beside another session: its header closes this side, and it keys only while it has focus. */
   onCloseSide?: () => void;
@@ -88,8 +90,7 @@ const PANEL_EXIT_MS = 400;
 
 /*
   Where you were in each session, while the app runs: opening one again puts you back there,
-  and at the end only if you were at the end or its agent is working (T3 Code:
-  useTimelinePositionRestore.ts, timelineScrollAnchoring.ts).
+  and at the end only if you were at the end or its agent is working.
 */
 const places = new Map<string, { top: number; atEnd: boolean; at?: { id: string; off: number } }>();
 /** Which view of each session was up: Chat, or an app's tab beside it. */
@@ -132,9 +133,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // A kept layout that names Linked pull requests, gone into Pull request's picker on 2026-11-25, has Pull request in its place.
   // One that names Session, gone into the details card on 2026-11-27, loses it as it is read (dock.ts readDock).
   const [dock, setDockState] = useState<DockState>(() => replaceTab(keptDock(thread.id), "linked", "pr"));
-  // The dock as it is now, for keys and toggles that read it outside a render.
-  const dockNow = useRef(dock);
-  dockNow.current = dock;
   // The session details card, from the first toggle at the top row's right end, its key, ⌘K and the title's menu: one
   // choice for every session, kept across launches (pinned.ts).
   const sessionOpen = useSessionPinned();
@@ -168,8 +166,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     });
   /*
     A surface asked for (⌘K, an agent, a key): up in the right panel, but the Terminal comes up in
-    the bottom panel and leaves the right panel be. T3 Code keeps its terminal drawer apart from the
-    right panel the same way (chat/useChatTerminalActions.ts).
+    the bottom panel and leaves the right panel be: the terminal is a drawer of its own, apart from the
+    right panel.
   */
   // Linked pull requests is Pull request with its picker open (pr-pick.ts). Session, asked for as a surface still, is the details card, wherever the panel stands.
   const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? showDetails() : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
@@ -179,8 +177,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
-  // In the composer's field: the way back from the Wall reads what Esc does there.
-  const [writing, setWriting] = useState(false);
   // The panel's width, while you drag its edge and after.
   const body = useRef<HTMLDivElement>(null);
   const [panelW, setPanelW] = usePanelWidth();
@@ -239,7 +235,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     if (!el || !was || was.atEnd || thread.status === "running") return stick();
     // From the block you were at: turns far from the view keep a guessed height until they're near
     // it (surfaces.css, content-visibility), so the same number of pixels lands somewhere else
-    // (T3 Code: useTimelinePositionRestore.ts keeps a row and the offset within it too).
     // Deep in a long turn the place can lie past that turn's guess, where it stays undrawn: so the
     // block's own top comes first, which draws the turn, and the frames that follow go the rest of the way.
     const where = (block?: boolean) => {
@@ -363,8 +358,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 
   // ⌘K's "Open Browser" and the like reach this session's dock (its Terminal, the bottom panel).
   useEffect(() => onOpenSurface(thread.id, bring), [thread.id]);
-  // The full canvas, for a surface's own menu (Changes') to give it the paper and take it back.
-  useEffect(() => onFullCanvas(thread.id, { toggle: () => setDock(toggleFull), full: () => dockNow.current.open && dockNow.current.full }), [thread.id]);
   // Something put in the composer from an app's tab ("Ask … to fix it", composer.put): back to Chat, where it is.
   useEffect(() => onComposerInsert(thread.id, () => setView("chat")), [thread.id]);
 
@@ -373,7 +366,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // the preview away.
   const panelAsks = useItemsWhere(thread.id, isPanelAsk) as Extract<Item, { kind: "approval" }>[];
   const addons = useEngine((s) => s.addons);
-  // Apps placed as a tab beside Chat (DeepSeek Harness's session tab): each mounts the first time
+  // Apps placed as a tab beside Chat: each mounts the first time
   // you pick it and keeps running while you're back on Chat.
   const tabApps = appsFor(addons, thread.projectId).filter((a) => a.panel?.place === "tab");
   const [view, setViewState] = useState(() => views.get(thread.id) ?? "chat");
@@ -451,8 +444,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }, [dock, view]);
 
   // Select part of an answer and Cite puts it in the composer as a quote. Only an answer of this
-  // session's: beside another, a selection over there is that one's to cite (T3 Code reads only its
-  // own viewport's: chat/AssistantSelectionToolbar.tsx).
+  // session's: beside another, a selection over there is that one's to cite.
   const [cite, setCite] = useState<{ text: string; x: number; y: number } | null>(null);
   useEffect(() => {
     const onUp = () =>
@@ -462,7 +454,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
         const node = sel?.anchorNode?.parentElement;
         if (!text || !sel?.rangeCount || !node?.closest(".lc-tl .lc-md") || !scroller.current?.contains(node)) return setCite(null);
         const r = sel.getRangeAt(0).getBoundingClientRect();
-        // Kept in the window, for a selection that runs past its edge (T3 Code: chat/AssistantSelectionToolbar.tsx).
+        // Kept in the window, for a selection that runs past its edge.
         setCite({ text, x: Math.min(Math.max(r.left + r.width / 2, 90), window.innerWidth - 90), y: Math.max(r.top, 48) });
       });
     // The button sits where the selection was; once the timeline moves or the selection goes, it's in the wrong place.
@@ -488,8 +480,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // A project script with keys of its own runs from them, in a Terminal tab of its own.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // A dialog (⌘K, a confirm) has the keyboard: a script's keys wait, as ⌘1 to ⌘9 do (App.tsx).
-      if (!keysOn.current || document.querySelector("dialog[open]")) return;
+      // A dialog (⌘K, a confirm) has the keyboard: a script's keys wait, as ⌘1 to ⌘9 do (App.tsx). So does Settings over the session.
+      if (!keysOn.current || document.querySelector("dialog[open]") || settingsOver(e.target, document)) return;
       const x = (project?.scripts ?? []).find((s) => s.key && matches(e, s.key));
       if (!x) return;
       // Ahead of everything else, so a script's keys beat a command on the same ones.
@@ -522,8 +514,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }, [thread.id]);
 
   // A surface's key (⌘⇧ and its letter, unless you changed it) is its button in the bar, while the
-  // session is open: up if it isn't showing, the panel away if it is (dock.ts, toggleTab, as T3 Code's
-  // rightPanelStore.ts toggles). Beside another session it's the side you're in that takes it.
+  // session is open: up if it isn't showing, the panel away if it is (dock.ts, toggleTab).
+  // Beside another session it's the side you're in that takes it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keysOn.current) return;
@@ -672,11 +664,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
             {wall && (
               <div className="lc-wallback" role="group" aria-label="The Wall">
-                <button type="button" className="lc-wallback-b l-focus" title={busy ? "Back to the Wall (Esc). In the composer, Esc stops the turn first" : "Back to the Wall (Esc)"} onClick={wall.onBack}>
+                <button type="button" className="lc-wallback-b l-focus" title="Back to the Wall" onClick={wall.onBack}>
                   <I.chevL size={14} />
                   The Wall
-                  {/* Not while you write in the composer and a turn runs: there Esc stops it. */}
-                  {!(writing && busy) && <Kbd>Esc</Kbd>}
                 </button>
                 {wall.at > 0 && (
                   <>
@@ -684,10 +674,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                       {wall.at} of {wall.of}
                     </span>
                     <button type="button" className="lc-tb l-focus" aria-label="The tile before it on the Wall" title="The tile before it" disabled={!wall.onPrev} onClick={wall.onPrev}>
-                      <I.chevU size={14} />
+                      <I.chevU size={16} />
                     </button>
                     <button type="button" className="lc-tb l-focus" aria-label="The tile after it on the Wall" title="The tile after it" disabled={!wall.onNext} onClick={wall.onNext}>
-                      <I.chevD size={14} />
+                      <I.chevD size={16} />
                     </button>
                   </>
                 )}
@@ -712,11 +702,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 }}
               />
             ) : project ? (
-              // The title is the menu's button, as Claude Code's is: where it works, its branch, rename, pin. The project's
+              // The title is the menu's button: where it works, its branch, rename, pin. The project's
               // tile and name come before it, in grey, as where you are.
               <>
                 <span className="lc-crumb" aria-hidden>
-                  <span className="lc-crumb-tile">{tileLetters(project.name)}</span>
+                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
@@ -766,7 +756,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             <TopToggles details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }} />
             {onCloseSide && (
               <button type="button" className="lc-tb l-focus" aria-label="Close this side" title="Close this side" onClick={onCloseSide}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
             )}
           </header>
@@ -869,7 +859,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </div>
             )}
             {project && (
-              <div className="lc-compose" onFocus={(e) => setWriting(e.target instanceof HTMLTextAreaElement)} onBlur={() => setWriting(false)}>
+              <div className="lc-compose">
                 <Composer
                   variant="session"
                   project={project}
@@ -886,10 +876,12 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // The tray's head: an ask waiting on you, over what's waiting to commit. Who the work waits on is the
                   // card at the chat's end now (Crew.tsx CrewCard), not a strip here (SPEC rule 6).
                   // While Changes is the surface showing, its own foot has Commit, so the row steps aside.
+                  // Only this session's own turns put the row here: files left uncommitted on purpose, or changed by you
+                  // or another session, would keep it over every message box of the project. Changes' badge counts those.
                   top={
                     <>
                       {asking && <AskDock dock={asking} />}
-                      {(openFiles > 0 || wtChanges > 0) && !(dock.open && dock.panes[dock.at]?.tab === "changes") && <ToCommit files={openFiles || wtChanges} lines={openFiles > 0 ? lines : { added: 0, removed: 0 }} held={heldMessage(thread.id, cps, openFiles || wtChanges)} onView={() => setDock((d) => openTab(d, "changes"))} />}
+                      {openFiles > 0 && !(dock.open && dock.panes[dock.at]?.tab === "changes") && <ToCommit files={openFiles} lines={lines} held={heldMessage(thread.id, cps, openFiles)} onView={() => setDock((d) => openTab(d, "changes"))} />}
                     </>
                   }
                 />
@@ -934,8 +926,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 });
 
 /**
-  What's waiting to commit, as a row of the composer tray's head, so it stays in sight with the
-  panel closed (the rail's dot said it before). Its words open the Changes surface, and its small
+  What this session's turns changed and nobody committed or undid yet, as a row of the composer
+  tray's head, so it stays in sight with the panel closed (the rail's dot said it before). Its words open the Changes surface, and its small
   Commit does too. The session leaves it out while Changes shows: Changes' foot commits.
 */
 function ToCommit({ files, lines, held, onView }: { files: number; lines: { added: number; removed: number }; held?: string; onView: () => void }) {
@@ -1022,8 +1014,8 @@ function toPrompt(el: HTMLElement, id: string) {
 
 /*
   Your prompts as a column of ticks at the thread's left edge, one each, the one you're reading
-  under drawn darker: point at one to read it, press it to go there (T3 Code: TimelineMinimap.tsx,
-  timelineMinimapItems.ts). Fewer than three prompts need no map.
+  under drawn darker: point at one to read it, press it to go there.
+  Fewer than three prompts need no map.
 */
 function PromptMap({ prompts, scroller }: { prompts: Item[]; scroller: RefObject<HTMLDivElement | null> }) {
   const [at, setAt] = useState(-1);
@@ -1077,7 +1069,7 @@ function PromptMap({ prompts, scroller }: { prompts: Item[]; scroller: RefObject
 
 /*
   Says out loud, once, when the agent finishes, needs you or runs into a problem: a polite live
-  region VoiceOver reads without moving you (T3 Code: ThreadActivityAnnouncer.tsx, useLiveRegion.ts).
+  region VoiceOver reads without moving you.
   It's written straight to the page, so speaking redraws nothing, and cleared after a while so it
   isn't read again when focus comes back.
 */
@@ -1237,7 +1229,7 @@ function ScriptsPick({ project, onRun }: { project: Project; onRun: (s: { name: 
           npm={npm}
           onOpen={() => {
             // A statement, not `npm === null && …`: an effect's return is its clean-up, and `false` isn't one.
-            if (npm === null) void rpc("git.branches", { projectId: project.id }).then((r) => setNpm(r.npmScripts)).catch(() => setNpm([]));
+            if (npm === null) void rpc("project.npmScripts", { projectId: project.id }).then(setNpm).catch(() => setNpm([]));
           }}
           onRun={(x) => (close(), onRun(x))}
           onAdd={add}
@@ -1253,7 +1245,7 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
     <>
       <PanelHead>Run in the Terminal</PanelHead>
       {scripts.map((x) => (
-        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} end={x.key ? <span className="lc-st-keys">{glyphs(x.key).map((k, i) => <Kbd key={i}>{k}</Kbd>)}</span> : undefined} onPick={() => onRun(x)} />
+        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
       ))}
       {scripts.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
       {fresh.length > 0 && (

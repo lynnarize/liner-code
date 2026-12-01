@@ -88,7 +88,7 @@ test("The box's row runs as drawn: the +, the who chip, the access chip, then th
     assert.ok(i > at, `${o} is not where board Main puts it in the row`);
     at = i;
   }
-  assert.match(row, /align="start"[^\n]*out=\{pickerOut\("start", pickerWide\)\}/, "the picker still hangs from the chip's right edge");
+  assert.match(row, /align="start"[^\n]*out=\{pickerOut\("start"\)\}/, "the picker still hangs from the chip's right edge");
   // One Fusion mark everywhere: the icon set's is the chip's two strokes, the second in the accent.
   assert.match(read("icons.tsx"), /fusion: \(p: P\) => <S \{\.\.\.p\} w=\{2\}><path d="M3\.45 13\.05 7\.05 2\.95" \/><path d="M8\.95 13\.05 12\.55 2\.95" stroke="var\(--lc-act\)" \/><\/S>,/, "I.fusion is not the two-stroke mark");
 });
@@ -197,27 +197,31 @@ test("The side chat's box keeps a session's 752 at most, centred, however wide i
   assert.match(code("SideChat.tsx"), /<div className="lc-sc">/, "the side chat's root class moved");
 });
 
-test("The picker's tool head is a grey label row with its plan at the end, read only from what the engine already holds", () => {
-  // Review R2 B6, board Menus' .ml.
+test("The picker's tool row is gone into the Find row, whose end carries the tool's plan, read only from what the engine already holds", () => {
+  // Review R2 B6; board B moved the tool's plan to the Find row's end and dropped its count.
   const css = sheet("models.css");
-  const head = one(css, ".lc-pk-head");
-  assert.equal(value(head, "font-size"), "12px");
-  assert.equal(value(head, "font-weight"), "400");
-  assert.equal(value(head, "color"), "var(--l-ink-3)", "the tool's head is in ink, not grey");
+  assert.equal(blocks(css, ".lc-pk-head").length, 0, "the separate tool row is left in the sheet");
+  const plan = one(css, ".lc-pk-plan");
+  assert.equal(value(plan, "font-size"), "12px");
+  assert.equal(value(one(css, ".lc-pk .lc-pk-top"), "color"), "var(--l-ink-3)", "the plan's name is in ink, not grey");
   assert.equal(value(one(css, ".lc-pk-on"), "background"), "var(--l-ok)", "no green dot while signed in");
   const picker = code("Models.tsx");
+  assert.doesNotMatch(picker, /lc-pk-head|lc-pk-count/, "the tool's row or its count is still drawn");
+  assert.match(picker, /\{ends && \(plan \|\| signed\) && \(\s*<span className="lc-pk-plan" title=\{signed \? `\$\{tool\.label\} is signed in` : undefined\}>/, "the plan isn't at the Find row's end with what it said on its tooltip");
   assert.match(picker, /const plan = tool \? limits\.find\(\(l\) => l\.provider === tool\.id && l\.plan\)\?\.plan : undefined;/, "the plan isn't the one the engine already holds");
   const p = picker.slice(picker.indexOf("export function ModelPicker("), picker.indexOf("export type PickChoice"));
   assert.doesNotMatch(p, /rpc\(/, "the picker reads something new for the plan");
 });
 
-test("The Effort dither's layers come in a set distance before the knob and are cut on the 12px tile, so no cell is cut into a seam", () => {
-  // Review R2 B7: shares of the fill's length let the layers in at wide bands and cut cells in half at Max.
+test("The Effort dither's layers come in a set distance before the knob as bands of whole 12px tiles, so no cell is cut into a seam", () => {
+  // Review R2 B7: shares of the fill's length let the layers in at wide bands and cut cells in half at Max. Each layer is
+  // now a band of a fixed width that moves with the knob, so nothing is cut while it moves.
   const css = sheet("halftone.css");
   const d = [156, 132, 108, 84, 60, 48, 36, 24];
   d.forEach((px, k) => {
     const b = blocks(css, `.lc-dither > i:nth-child(${k + 1})`)[0] ?? "";
-    assert.ok(b.includes(`clip-path: inset(0 0 0 max(0px, round(down, calc(100% - ${px}px), 12px)));`), `layer ${k + 1} isn't cut on the tile ${px}px before the knob`);
+    assert.equal(value(b, "width"), `${px}px`, `layer ${k + 1} doesn't come in ${px}px before the knob`);
+    assert.equal(px % 12, 0);
   });
   assert.doesNotMatch(css, /clip-path: inset\(0 0 0 \d+%\)/, "a layer still comes in at a share of the fill's length");
   assert.equal(value(blocks(css, ".lc-dither > i")[0], "background-size"), "12px 12px");

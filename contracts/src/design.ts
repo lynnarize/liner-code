@@ -73,10 +73,10 @@ export type NewFrame = { name: string; w: number; h: number; kind?: "drawn" | "l
   (or, the first time, before it). kind "before": what was there just before turn `back` was
   brought back (canvas.restore), taken on the session's turn `turn`. `key` names it for
   canvas.version.read and canvas.restore ("t5", "b1731400000000"); `at` is when it was taken.
-  `backKind`: on a "before" copy, the kind of copy that was being brought back. `frames`: what
-  scrubbing to it shows (live frames, and drawn ones whose file it holds).
+  `backKind`: on a "before" copy, the kind of copy that was being brought back, or "yours": the person's edits between turns,
+  taken as turn `back` began. `frames`: what scrubbing to it shows (live frames, and drawn ones whose file it holds).
 */
-export type CanvasVersion = { turn: number; at: number; frames: number; key: string; kind: "turn" | "before"; back?: number; backKind?: "turn" | "before"; /** Its design.json can't be read (a "before" copy of a broken file): never offered to put back over a broken one. */ unreadable?: true };
+export type CanvasVersion = { turn: number; at: number; frames: number; key: string; kind: "turn" | "before"; back?: number; backKind?: "turn" | "before" | "yours"; /** Its design.json can't be read (a "before" copy of a broken file): never offered to put back over a broken one. */ unreadable?: true };
 
 /** Where canvas.frame.add put the frame: its place, and `moved` when the place asked overlapped another frame, so it went to the nearest free one to the right. */
 export type FramePlaced = { frame: string; x: number; y: number; moved: boolean };
@@ -113,7 +113,7 @@ export type DesignSkill = { name: string; description: string; path: string; loa
 */
 export type FrameBuild = { frame: string; state: "none" | "step" | "design-ahead" | "code-ahead"; file?: string; changed?: string; /** design-ahead, and the file moved on too: both sides changed since the build. */ both?: boolean; /** false: the frame isn't a screen (DesignFrame.screen), so it's never built: listed under "Not for code", state "none". */ screen?: false; /** Its file is gone for now (DesignFrame.missing): state "step" when it was built, else "none", never ahead and with no `changed`; keep it out of Build's asks. */ missing?: true };
 
-/** A picture model from Settings › Models: an OpenAI-Images-compatible endpoint and its model. */
+/** A picture model from Settings › Agent tools: an OpenAI-Images-compatible endpoint and its model. */
 export type PictureModel = { id: string; name: string; kind: "openai-images"; model?: string };
 
 /** What the person has selected on the canvas now, for design_selection: frames, nodes (outer HTML), and inspector changes not written yet. */
@@ -221,7 +221,7 @@ export const UNTITLED_DESIGN = "Untitled design";
 export const FRAME_SIZES: Record<DesignSize, { w: number; h: number }> = { desktop: { w: 1280, h: 800 }, tablet: { w: 834, h: 1112 }, phone: { w: 390, h: 844 } };
 
 /**
-  A picture model as Settings › Models › Pictures keeps it (settings.pictures): an endpoint that
+  A picture model as Settings › Agent tools › AI pictures keeps it (settings.pictures): an endpoint that
   speaks OpenAI's Images API (POST <url>/images/generations, b64_json back), the model to ask, and a
   name to show. Its key is in the keychain as pictureKey(id) (keys.set), never in settings.
 */

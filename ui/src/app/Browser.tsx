@@ -40,7 +40,7 @@ const WIDTH: Record<Width, number | null> = { desktop: null, tablet: 820, phone:
 /** What the Browser shows: a page of a local port, or (port null) a page of the session's own folder; `server`, the launch.json server it's of, followed to another port if it moves. */
 type Target = { port: number | null; path: string; server?: string };
 
-/** A browser's zoom steps, as Chrome's (T3 Code: preview/PreviewMoreMenu.tsx). */
+/** A browser's zoom steps, as Chrome's. */
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 type Scheme = "system" | "light" | "dark";
 /** How long the agent's pointer takes to glide to a point, before the click lands there. */
@@ -356,8 +356,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
       }
       if (op === "read") return read();
       if (op === "click" || op === "type" || op === "press") {
-        // The agent's pointer glides to where it acts and pulses on a click (T3 Code:
-        // preview/AgentBrowserCursor.tsx). A point on the page is known before the click; for a
+        // The agent's pointer glides to where it acts and pulses on a click.
+        // A point on the page is known before the click; for a
         // control, the probe says where it was, when it does (an `at` in its answer).
         const aimed = op === "click" && args.target === undefined && typeof args.x === "number" && typeof args.y === "number" ? { x: args.x, y: args.y } : null;
         const glide = async (at: { x: number; y: number }) => {
@@ -402,7 +402,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
     if (!driving) setPointer(null);
   }, [driving]);
   useEffect(() => setPointer(null), [where, nonce, width, zoom]);
-  // Faint between acts: bright for a moment after each, as T3 Code's fades (agentBrowserCursorLogic.ts).
+  // Faint between acts: bright for a moment after each.
   const [pointerLit, setPointerLit] = useState(false);
   useEffect(() => {
     if (!pointer) return;
@@ -606,17 +606,17 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
           {/* Back and Forward only with somewhere to go, Reload only with a page open: in a narrow panel the address keeps the room. */}
           {target && canBack(trail) && (
             <button type="button" className="lc-br-nav l-focus" aria-label="Back" title="Back" onClick={() => ((stepped.current = { at: Date.now(), step: -1 }), cmd("back"))}>
-              <I.chevL size={14} />
+              <I.chevL size={16} />
             </button>
           )}
           {target && canForward(trail) && (
             <button type="button" className="lc-br-nav l-focus" aria-label="Forward" title="Forward" onClick={() => ((stepped.current = { at: Date.now(), step: 1 }), cmd("forward"))}>
-              <I.chevR size={14} />
+              <I.chevR size={16} />
             </button>
           )}
           {target && (
             <button type="button" className="lc-br-nav l-focus" aria-label="Reload" title="Reload" onClick={reload}>
-              <I.refresh size={14} />
+              <I.refresh size={16} />
             </button>
           )}
           {up && <span className="lc-br-dot" aria-label="Its server is running" />}
@@ -667,7 +667,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
               frame.current?.focus();
             }}
           />
-          {/* The rest under one ···, in the menu shape: open it in your browser, the page's width, theme and zoom as "Label  Value ›", offline, and stop its server (T3 Code: preview/PreviewMoreMenu.tsx). */}
+          {/* The rest under one ···, in the menu shape: open it in your browser, the page's width, theme and zoom as "Label  Value ›", offline, and stop its server. */}
           <Pop label="More for the page" menu align="end" width={260} triggerClass={PANE_TOOL} disabled={!target} trigger={<I.more size={16} />}>
             {(close) => (
               <>
@@ -786,7 +786,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
               <span className="lc-code">{picked.selector}</span>
               <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
               <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                <I.close size={14} />
+                <I.close size={16} />
               </button>
             </div>
             {/* The message box's field and Send, as the canvas's comment card has them: the element goes with your words. */}

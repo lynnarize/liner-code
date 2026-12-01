@@ -1,5 +1,5 @@
 /*
-  A ported DeepSeek Harness plugin's page in real Electron: in a panel's sealed frame, its bundle
+  A DeepSeek Harness plugin's page, as an add-on, in real Electron: in a panel's sealed frame, its bundle
   loads under the DSH-shaped loader, draws with the shared React, and reaches its own program's
   route and picture at its base, and nothing else on this Mac. Without the frame's dsh=1 (the
   Connection-Allowlist entry for /dsh/), not even those: the allowlist is what lets it through.

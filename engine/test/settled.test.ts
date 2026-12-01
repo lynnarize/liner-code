@@ -127,7 +127,7 @@ test("claude: not settled while a stopped turn still runs in Claude Code (draini
   }
 });
 
-test("claude: not settled once a plan you approved put it at Auto, which the thread doesn't hold", async () => {
+test("claude: settled once a plan you approved from Read only put it and its thread at Auto", async () => {
   const { made, restore } = standIn();
   try {
     const s = claude.open(opts({ access: "read" }));
@@ -139,7 +139,7 @@ test("claude: not settled once a plan you approved put it at Auto, which the thr
     assert.equal((await ask("ExitPlanMode", { plan: "1. Do it" }, { signal: new AbortController().signal, toolUseID: "p" })).behavior, "allow");
     made[0].emit(result(made[0].sent[0].uuid));
     await going;
-    assert.equal(await s.settled!(), false, "reopened, it would plan again");
+    assert.equal(await s.settled!(), true, "reopened at the thread's Auto, it wouldn't plan again");
     s.close();
   } finally {
     restore();

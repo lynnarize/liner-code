@@ -22,7 +22,7 @@ import { defaultSettings, fourLevels, fromWorkStyle, Store } from "../src/store.
 import { run, secretsFrom, takeSecrets } from "../src/exec.ts";
 import { sessionMarkdown } from "../src/export.ts";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -624,6 +624,15 @@ test("pr tests: the project's own test command, by its package manager or toolch
   assert.equal(testCommand(dir({ Makefile: "build:\n\ttrue\ntest:\n\ttrue\n" })), "make test");
   assert.equal(testCommand(dir({ "package.json": '{"scripts":{"test":"jest"}}' }), [{ name: "Test", command: "npm run test:ci" }]), "npm run test:ci");
   assert.equal(testCommand(dir({ "README.md": "" })), undefined);
+
+  const dirWithSubdir = dir({ Makefile: "test:\n\ttrue\n" });
+  mkdirSync(join(dirWithSubdir, "pyproject.toml"));
+  assert.equal(testCommand(dirWithSubdir), "make test");
+
+  const bothDirs = mkdtempSync(join(tmpdir(), "lc-test-dirs-"));
+  mkdirSync(join(bothDirs, "pyproject.toml"));
+  mkdirSync(join(bothDirs, "Makefile"));
+  assert.equal(testCommand(bothDirs), undefined);
 });
 
 test("pr tests: what a run's output says, in each runner's words", () => {
@@ -745,7 +754,7 @@ test("rules: one text in AGENTS.md, with CLAUDE.md importing it, reads as linked
 });
 
 test("imports: Claude Code and Codex sessions in a folder come in as timelines that resume them", async () => {
-  const { importable, transcript } = await import("../src/imports.ts");
+  const { importable, streamTranscript } = await import("../src/imports.ts");
   const cwd = mkdtempSync(join(tmpdir(), "lc-proj-"));
   const claude = mkdtempSync(join(tmpdir(), "lc-claude-"));
   const codex = mkdtempSync(join(tmpdir(), "lc-codex-"));
@@ -789,11 +798,11 @@ test("imports: Claude Code and Codex sessions in a folder come in as timelines t
   assert.deepEqual(found.map((s) => [s.tool, s.id, s.title]).sort(), [["claude", "s1", "Tide offset"], ["codex", "c1", "Add a test for leap years"]]);
   assert.deepEqual(importable(cwd, env, new Set(["claude:s1"])).map((s) => s.id), ["c1"], "one already here isn't offered again");
 
-  const c = transcript("claude", "s1", cwd, env);
+  const c = await streamTranscript("claude", "s1", cwd, env);
   assert.equal(c.turns, 1);
   assert.equal(c.model, "claude-opus-5-5");
   assert.deepEqual(c.items.map((i) => (i.kind === "text" || i.kind === "user" ? `${i.kind}:${i.text}` : i.kind === "tool" ? `tool:${i.title}` : i.kind)), ["user:Fix the tide offset", "turn", "tool:Edit src/tide.ts", "text:Fixed: DST now applies."]);
-  const x = transcript("codex", "c1", cwd, env);
+  const x = await streamTranscript("codex", "c1", cwd, env);
   assert.equal(x.model, "gpt-5.6-sol");
   assert.deepEqual(x.items.map((i) => (i.kind === "text" || i.kind === "user" ? `${i.kind}:${i.text}` : i.kind === "tool" ? `tool:${i.title}` : i.kind)), ["user:Add a test for leap years", "turn", "tool:Run npm test", "text:Added and passing."]);
 });

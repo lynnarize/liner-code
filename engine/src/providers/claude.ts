@@ -16,9 +16,9 @@
   A side chat doesn't run in plan mode, which makes every turn end in a plan or a question, even
   "hello": it runs in the default mode with the editing tools taken away, and answers directly.
 */
-import { getSessionMessages, query, type ElicitationRequest, type ModelInfo as SdkModel, type ElicitationResult, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKControlGetContextUsageResponse, type SDKMessage, type SDKPermissionRuleEntry, type SDKResultMessage, type SDKUserMessage, type SessionStore } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionMessages, query, resolveSettings, type Settings, type ElicitationRequest, type ModelInfo as SdkModel, type ElicitationResult, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKControlGetContextUsageResponse, type SDKMessage, type SDKPermissionRuleEntry, type SDKResultMessage, type SDKUserMessage, type SessionStore, type SpawnedProcess, type SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -26,7 +26,7 @@ import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
 import type { Access, ContextPart, ContextSource, ContextUse, ErrorWhy, LimitWindow, ModelInfo, PlanEntry, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { base64Size, imagePart, imageType, isPdf, pdfPages, readUpTo } from "./attachments.ts";
-import { below, endAll, markedPids, outside, processes, run, RUN_ENV, sdkPath, versionOf, which, type Mark, type Proc } from "../exec.ts";
+import { below, endAll, holders, markedPids, markFile, marking, outside, processes, run, RUN_ENV, sdkPath, spawn, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { commandRisk, isDestructive, ruleFor } from "../risk.ts";
@@ -177,7 +177,7 @@ type RateInfo = { status?: string; rateLimitType?: unknown; resetsAt?: unknown; 
 /** The plan's windows by Claude Code's names for them. */
 const WINDOWS: Record<string, string> = { five_hour: "5-hour window", seven_day: "Weekly", seven_day_opus: "Weekly, Opus", seven_day_sonnet: "Weekly, Sonnet", seven_day_oauth_apps: "Weekly, apps" };
 const windowKind = (k: string) => (k === "five_hour" ? { kind: "session" as const, minutes: 300 } : { kind: "weekly" as const, minutes: 10080 });
-/** A window a turn's rate limit event reports (its utilization from 0 to 1), for the composer's limit bars (T3 Code reads them the same way). */
+/** A window a turn's rate limit event reports (its utilization from 0 to 1), for the composer's limit bars. */
 function windowOf(info: RateInfo | undefined): LimitWindow | null {
   const k = info?.rateLimitType;
   if (typeof info?.utilization !== "number" || typeof k !== "string" || !WINDOWS[k] || k === "seven_day_oauth_apps") return null;
@@ -186,7 +186,7 @@ function windowOf(info: RateInfo | undefined): LimitWindow | null {
 }
 /**
   A rejected rate limit that ends the work: its words and when the window reopens. With extra usage
-  on, a rejected window carries on through it, so that isn't the end (as T3 Code reads it).
+  on, a rejected window carries on through it, so that isn't the end.
 */
 function blocked(info: RateInfo | undefined): { message: string; until?: number } | null {
   if (info?.status !== "rejected") return null;
@@ -197,7 +197,7 @@ function blocked(info: RateInfo | undefined): { message: string; until?: number 
 
 const CONTEXT_FULL = "Claude stopped: the conversation no longer fits the model's context window. Run /compact, or start a new session.";
 
-/** What a result's terminal reason says went wrong; nothing for one that ended as it should (T3 Code: ClaudeAdapterV2.ts, terminalResultError). */
+/** What a result's terminal reason says went wrong; nothing for one that ended as it should. */
 export function terminalError(reason: string | undefined, hint?: string): string | undefined {
   switch (reason) {
     case "api_error":
@@ -229,8 +229,8 @@ export function terminalError(reason: string | undefined, hint?: string): string
 }
 
 /**
-  The words a result ends its turn with when it failed, or nothing when it went well (T3 Code:
-  ClaudeAdapterV2.ts, providerFailureFromResult). Claude Code can report an API failure as a
+  The words a result ends its turn with when it failed, or nothing when it went well.
+  Claude Code can report an API failure as a
   "success" with is_error, an HTTP status or a terminal reason, so a failure never ends as a blank done.
 */
 export function resultError(m: SDKResultMessage, hint?: string): string | undefined {
@@ -250,8 +250,7 @@ export function resultError(m: SDKResultMessage, hint?: string): string | undefi
   Whether a turn that ended failed because the provider refused the request under its usage policy, or because it is
   overloaded or down, from fields Claude Code gives: the result's stop_reason "refusal" (the API's own), the
   model_refusal_no_fallback notice before it, an assistant error "overloaded", or an HTTP 529 (overloaded) or 503 (down)
-  on the result. A 503 that is a gateway's rate limit (gatewayCooldown) is a limit, not this. T3 Code reads the 529 the
-  same way (ClaudeAdapterV2.ts, isOverloadedResult); it has no refusal class of its own.
+  on the result. A 503 that is a gateway's rate limit (gatewayCooldown) is a limit, not this.
 */
 export function whyOf(m: SDKResultMessage, told: { refused?: string; overloaded?: boolean } = {}): ErrorWhy | undefined {
   if (m.terminal_reason === "aborted_streaming" || m.terminal_reason === "aborted_tools") return undefined;
@@ -264,7 +263,7 @@ export function whyOf(m: SDKResultMessage, told: { refused?: string; overloaded?
   return undefined;
 }
 
-/** When a gateway's 503 around a rate limit says it lifts, if this result is one (T3 Code: ClaudeAdapterV2.ts, gatewayCooldownResetAt). */
+/** When a gateway's 503 around a rate limit says it lifts, if this result is one. */
 function gatewayCooldown(m: SDKResultMessage): number | undefined {
   if (m.subtype !== "success" || !m.is_error || m.terminal_reason !== "api_error" || m.api_error_status !== 503) return undefined;
   const c = /^API Error: 503 \[[^\]\r\n]+\] \[429\]: \{"type":"error","error":\{"type":"rate_limit_error",[^\r\n]*\} \(reset after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)/.exec(m.result);
@@ -272,7 +271,7 @@ function gatewayCooldown(m: SDKResultMessage): number | undefined {
   return seconds > 0 ? Date.now() + seconds * 1000 : undefined;
 }
 
-/** Said when Claude Code's sign-in stopped working, naming an account's own config folder (T3 Code: ClaudeHome.ts, claudeSignedOutMessage). */
+/** Said when Claude Code's sign-in stopped working, naming an account's own config folder. */
 export function signedOut(configDir?: string) {
   const dir = configDir?.trim();
   const tilde = dir && dir.startsWith(homedir()) ? `~${dir.slice(homedir().length)}` : dir;
@@ -298,8 +297,8 @@ const taskStatus = (v: unknown): PlanEntry["status"] | undefined => (v === "pend
 
 /**
   The task list after one of its tools ran, or undefined when it didn't change. Claude 5's tools
-  edit one list per session, across turns, as TodoWrite rewrote it whole (T3 Code: ClaudeAdapterV2.ts,
-  applyClaudeTaskTool). `result` is the tool's structured result, or its words from a subagent.
+  edit one list per session, across turns, as TodoWrite rewrote it whole.
+  `result` is the tool's structured result, or its words from a subagent.
 */
 export function applyTaskTool(tasks: TaskList, tool: string, input: unknown, result: unknown): TaskList | undefined {
   if (tool === "TaskList") {
@@ -348,8 +347,7 @@ function configDir(env: NodeJS.ProcessEnv, cwd: string) {
   Where the SDK reads a session's transcript from. By itself it goes by the engine's own
   CLAUDE_CONFIG_DIR, which isn't an extra account's, and would find nothing: handed this it still
   makes the conversation out of the lines, and only where they come from is ours. Changing
-  process.env for it would reach every session running (T3 Code starts a worker process with the
-  session's env for this: claudeHistoryWorker.ts).
+  process.env for it would reach every session running.
 */
 function transcripts(env: NodeJS.ProcessEnv, cwd: string): SessionStore {
   return {
@@ -369,8 +367,8 @@ function transcripts(env: NodeJS.ProcessEnv, cwd: string): SessionStore {
 }
 
 /**
-  The task list Claude Code keeps on disk for a session, or undefined when there's none to read
-  (T3 Code: ClaudeAdapterV2.ts, readClaudeTaskList). It outlives a restart, which ours doesn't.
+  The task list Claude Code keeps on disk for a session, or undefined when there's none to read.
+  It outlives a restart, which ours doesn't.
 */
 export function storedTasks(env: NodeJS.ProcessEnv, cwd: string, session: string): TaskList | undefined {
   const dir = join(configDir(env, cwd), "tasks", (env.CLAUDE_CODE_TASK_LIST_ID?.trim() || session).replace(/[^a-zA-Z0-9_-]/g, "-"));
@@ -394,14 +392,14 @@ export function storedTasks(env: NodeJS.ProcessEnv, cwd: string, session: string
   }
 }
 
-/** Claude reads at most this much of images and documents in a conversation (T3 Code: ClaudeAdapterV2.ts, its attachment budget). */
+/** Claude reads at most this much of images and documents in a conversation. */
 const MAX_BYTES = 28 * 1024 * 1024;
 const MAX_PAGES = 100;
 type Content = Exclude<Extract<SDKUserMessage["message"], { role: "user" }>["content"], string>;
 
 /**
-  Your message with its images and PDFs as content blocks, so Claude sees them as they are
-  (T3 Code: ClaudeAdapterV2.ts, makeClaudeUserMessageWithAttachments). They count against what a
+  Your message with its images and PDFs as content blocks, so Claude sees them as they are.
+  They count against what a
   conversation may hold: a file past it, an image over 5 MB, or a PDF whose pages can't be counted
   goes by its path alone, which the text names either way. An image goes by what its bytes are: the
   API refuses one that isn't what it's labelled, on this turn and on every turn after.
@@ -589,6 +587,56 @@ const MODE: Record<Access, PermissionMode> ={ read: "plan", ask: "default", edit
 export const modeOf = (access: Access, noAuto?: boolean): PermissionMode => (access === "auto" && noAuto ? "acceptEdits" : MODE[access]);
 /** What Claude Code says when its Auto can't run here: in a notice, or as each refused call's result. */
 const NO_AUTO = /Auto mode (?:can't|cannot|is unavailable|isn't available)/i;
+
+/** The session goes to another service than Anthropic's: someone's own ANTHROPIC_BASE_URL. */
+const elsewhere = (env: NodeJS.ProcessEnv) => {
+  const base = env.ANTHROPIC_BASE_URL?.trim();
+  return Boolean(base) && !/^https:\/\/([^/]+\.)?anthropic\.com(\/|$)/i.test(base!);
+};
+/** Said when Claude Code's Auto can't run because the session goes to another service than Anthropic's. */
+const OTHER_SERVICE = "Auto can't run in this session: the safety check it relies on only runs with Anthropic's own models, and this one goes through another service. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest.";
+
+/** Whose Claude settings turn its auto mode off (disableAutoMode): an organization's, yours, the project's, or a source unnamed. */
+export type AutoOffBy = "managed" | "user" | "project" | "settings";
+const autoOffIn = (s: unknown) => field(s, "disableAutoMode") === "disable" || field(field(s, "permissions"), "disableAutoMode") === "disable";
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return {};
+  }
+};
+/**
+  Whose settings turn Claude Code's auto mode off in `cwd`, the broadest when several do; undefined when none does. Read from
+  the files, with the SDK's own merge (managed, user, project and local, as Claude Code reads them), and no Claude Code started.
+  Settings can't say what Claude Code decides as it starts, so
+  Auto can still be refused where this says nothing.
+*/
+export async function autoOffBy(env: NodeJS.ProcessEnv, cwd: string): Promise<AutoOffBy | undefined> {
+  const home = env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  // The SDK reads your settings from this process's own Claude home, so another one the session runs with is read here.
+  const custom = (env.CLAUDE_CONFIG_DIR || "") !== (process.env.CLAUDE_CONFIG_DIR || "");
+  // Claude Code's copy of the settings an organization serves.
+  const remote = readJson(join(home, "remote-settings.json"));
+  const user = custom ? readJson(join(home, "settings.json")) : {};
+  const by = new Set<AutoOffBy>();
+  if (autoOffIn(remote)) by.add("managed");
+  if (autoOffIn(user)) by.add("user");
+  try {
+    const resolved = await resolveSettings({ cwd, settingSources: custom ? ["project", "local"] : ["user", "project", "local"], serverManagedSettings: remote as Settings });
+    for (const { source, settings } of resolved.sources) if (autoOffIn(settings)) by.add(source === "managed" ? "managed" : source === "user" ? "user" : source === "project" || source === "local" ? "project" : "settings");
+    if (!by.size && autoOffIn(resolved.effective)) by.add("settings");
+  } catch {}
+  return (["managed", "user", "project", "settings"] as const).find((x) => by.has(x));
+}
+const AUTO_OFF_BY: Record<AutoOffBy, string> = {
+  managed: "your organization's Claude settings turn auto mode off",
+  user: "your Claude settings turn auto mode off (disableAutoMode)",
+  project: "this project's Claude settings turn auto mode off (disableAutoMode in .claude/settings.json)",
+  settings: "Claude's settings turn auto mode off (disableAutoMode)",
+};
+/** Why Auto is off, for the permission picker's Auto row (Provider.autoOff). */
+export const autoOffNote = (by: AutoOffBy) => (by === "managed" ? `Unavailable: ${AUTO_OFF_BY.managed}, so a session at Auto asks before Claude Code acts.` : `Off here: ${AUTO_OFF_BY[by]}.`);
 /** A side chat reads and answers: editing, and plan mode's way in and out, stay with the session. */
 const SIDE_DENIED = ["Edit", "MultiEdit", "Write", "NotebookEdit", "EnterPlanMode", "ExitPlanMode"];
 /** What a Liner Security scan doesn't get of Claude Code's own (OpenOptions.scan): what reaches past the project, or spawns. */
@@ -721,6 +769,24 @@ export function contextSources(u: SDKControlGetContextUsageResponse): ContextSou
 
 /** What one request sent: its prompt, the cached part included. */
 const promptTokens = (u: { input_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+type Pass = { input_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; output_tokens?: number | null };
+/**
+  The usage of a response's last main-model pass. After an advisor call one response holds several passes, and its totals
+  add them up, so they can say more than the window holds.
+  Without the breakdown, the totals are the one pass.
+*/
+const lastPass = (u: Pass & { iterations?: unknown }): Pass => (Array.isArray(u.iterations) ? (u.iterations as (Pass & { type?: string })[]).findLast((x) => x?.type === "message") : undefined) ?? u;
+
+/**
+  Claude 5.1 and later write what they say just before a tool call (a reply to a steer, a progress line) as thinking: a second
+  thinking block in a row, the first often empty. That one is shown as text.
+*/
+export function writesUpdatesAsThinking(model: string) {
+  const match = /claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?!\d)/u.exec(model);
+  if (match === null) return false;
+  const major = Number(match[1]);
+  return major > 5 || (major === 5 && Number(match[2] ?? 0) >= 1);
+}
 
 const short = (s: unknown, n = 80) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -736,16 +802,22 @@ function titleOf(name: string, input: Record<string, unknown>, cwd: string): { t
     const r = relative(cwd, p);
     return r && !outside(r) ? r.split(sep).join("/") : p;
   };
+  // A title says one outside it from home (~/.zshrc), as the app says such a path; the File field keeps it whole, for Auto to judge.
+  const home = homedir();
+  const said = (p: unknown) => {
+    const r = rel(p);
+    return isAbsolute(r) && (r === home || r.startsWith(home + sep)) ? `~${r.slice(home.length).split(sep).join("/")}` : r;
+  };
   switch (name) {
     case "Bash":
       return { title: short(input.description || input.command) };
     case "Read":
-      return { title: `Read ${rel(input.file_path)}`, path: rel(input.file_path) };
+      return { title: `Read ${said(input.file_path)}`, path: rel(input.file_path) };
     case "Edit":
     case "MultiEdit":
-      return { title: `Edit ${rel(input.file_path)}`, path: rel(input.file_path) };
+      return { title: `Edit ${said(input.file_path)}`, path: rel(input.file_path) };
     case "Write":
-      return { title: `Write ${rel(input.file_path)}`, path: rel(input.file_path) };
+      return { title: `Write ${said(input.file_path)}`, path: rel(input.file_path) };
     case "Glob":
       return { title: `Find ${short(input.pattern, 50)}` };
     case "Grep":
@@ -773,8 +845,8 @@ function titleOf(name: string, input: Record<string, unknown>, cwd: string): { t
 }
 
 /**
-  Claude Code's tools whose work lives in its process and shows as no task: a wakeup it set (ScheduleWakeup reports none; T3 Code:
-  ClaudeAdapterV2.ts, scheduledWakeupsByNativeThread), a schedule (CronCreate), a monitor. Once a session has called one, Liner
+  Claude Code's tools whose work lives in its process and shows as no task: a wakeup it set (ScheduleWakeup reports none),
+  a schedule (CronCreate), a monitor. Once a session has called one, Liner
   Code can't tell when it's over, so the session is never closed for idleness (settled).
 */
 const OUTLIVES = /^(?:ScheduleWakeup|CronCreate|Monitor)$/;
@@ -788,6 +860,42 @@ async function treeOf(pid: number | undefined, mark: Mark): Promise<Proc[]> {
   const ids = new Set(self ? [self, ...below(all, self.pid)].map((p) => p.pid) : []);
   const tree = all.filter((p) => ids.has(p.pid) || carried.has(p.pid));
   return tree.length || !pid || all.length ? tree : [{ pid, ppid: process.pid, command: "claude" }];
+}
+
+/** A Claude Code process the SDK started: its marker, its pid as it spawned, and the end of what it said on stderr. */
+type Own = { mark: Mark; pid?: number; said?: string };
+
+/**
+  Claude Code started for the SDK (its spawnClaudeCodeProcess) as the SDK's own spawn starts it, and holding its marker file
+  besides, at the descriptor after its stdio (exec.ts marking), as every other agent's process does: its environment's marker
+  alone is no help once the engine has died hard, since the next engine can't know its value, and the sweep finds a dead engine's
+  processes by the files in its folder (exec.ts sweepMarks). Claude Code 2.1.332 outlives an engine killed hard until the command
+  it runs ends, which for a dev server is never. Not on Windows, which has no marker files: the SDK's own spawn there.
+*/
+function spawnMarked(s: SpawnOptions, own: Own): SpawnedProcess {
+  const { stdio, done } = marking(["pipe", "pipe", "pipe"], [own.mark]);
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(s.command, s.args, { cwd: s.cwd, env: s.env, signal: s.signal, stdio: stdio as ["pipe", "pipe", "pipe"], windowsHide: true });
+  } finally {
+    done();
+  }
+  own.pid = child.pid;
+  // Read, or a Claude Code that says a lot there would stall on a full pipe; its end is said with a failure, as the SDK's own spawn does.
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (d: string) => void (own.said = ((own.said ?? "") + d).slice(-4000)));
+  child.once("exit", () => void letGo(own.mark.file));
+  return child as unknown as SpawnedProcess;
+}
+
+/** A process's marker file, removed once nothing holds it (what it started may take a moment to go); one still held after is the next engine's to sweep. */
+async function letGo(file: string | undefined) {
+  if (!file) return;
+  for (let i = 0; i < 5; i++) {
+    const held = await holders(file);
+    if (held && !held.size) return rmSync(file, { force: true });
+    await new Promise((r) => setTimeout(r, 1000).unref());
+  }
 }
 
 /** How long a close waits for Claude Code's process to be gone: the SDK's grace before its kill, and a little more. */
@@ -848,6 +956,15 @@ class ClaudeSession implements ProviderSession {
   private finish: (() => void) | null = null;
   private fail: ((e: Error) => void) | null = null;
   private blocks = new Map<number, { kind: "text" | "thinking" | "tool"; key: string }>();
+  /**
+    Thinking in a row (writesUpdatesAsThinking): the message whose last block was thinking, and a second such block held back,
+    its words kept, until the block after it says what it was: words before a tool call show as text, the rest as thinking.
+    Only that block waits; the thinking before it streams as it comes.
+  */
+  private thought: string | null = null;
+  private held: { key: string; text: string } | null = null;
+  /** The model the streaming message comes from, as its start says. */
+  private streamModel: string | undefined;
   private tools = new Map<string, { name: string; input: Record<string, unknown> }>();
   /**
     The agents this session sent off (its Agent and Task calls) that haven't ended, by call: their
@@ -865,13 +982,19 @@ class ClaudeSession implements ProviderSession {
   private access: Access;
   /** Auto runs as Edits on its own here: an API endpoint's said so when it opened, or Claude Code said its check can't run. */
   private noAuto: boolean;
+  /** Claude Code refused a call because its Auto can't run here (autoGone): reopened at Auto, it would refuse calls again. */
+  private gone = false;
+  /** The permission mode the process was started in, which its init can answer with another. */
+  private asked: PermissionMode | undefined;
+  /** Its init answered Auto with another mode, and that was dealt with (autoRefused): once a session. */
+  private refused = false;
   private o: OpenOptions;
   private path: string | null;
   private limited = false;
   /**
     The context the last request of the main thread used: its prompt (cache included) and what it
     wrote. The result's usage adds up every request of the turn, so it can't say how full the
-    context is (T3 Code reads the last message's usage the same way).
+    context is: the last message's usage does.
   */
   private ctx: { id: string; input: number; output: number } | null = null;
   /** This turn's messages (what you sent, and any steer) that no result has answered yet. */
@@ -892,7 +1015,7 @@ class ClaudeSession implements ProviderSession {
   /** Queries left behind (one whose resume failed): what they still say goes nowhere. */
   private retired = new WeakSet<Query>();
   /** Each process's pid, as the SDK says it spawned it, and its own marker (RUN_ENV in its environment), which all it starts inherits: what a cut ends. */
-  private marks = new WeakMap<Query, { mark: Mark; pid?: number }>();
+  private marks = new WeakMap<Query, Own>();
   /** A process Stop gave up on, being ended (cut): the next process waits for it to be gone. */
   private cutting: Promise<void> | null = null;
   /** Tasks Stop ended: their notifications are expected, and wake nothing. */
@@ -967,10 +1090,11 @@ class ClaudeSession implements ProviderSession {
     const denied = [...new Set([...(o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : [])])];
     const sealed: Partial<Options> = o.sealed && !o.plain ? { settingSources: [], skills: [], plugins: [], strictMcpConfig: true, agents: undefined, disallowedTools: [...new Set([...denied, "Skill"])] } : {};
     const plain: Partial<Options> = o.plain ? { tools: [], settingSources: [], settings: { permissions: { deny: PLAIN_DENIED } }, mcpServers: undefined, agents: undefined, permissionMode: "default", disallowedTools: ["mcp__*"], systemPrompt: o.soul, thinking: { type: "disabled" } } : {};
-    const own: { mark: Mark; pid?: number } = { mark: { name: RUN_ENV, value: randomUUID() } };
+    const value = randomUUID();
+    // Its file too, named for the same value (exec.ts sweepMarks), which a dead engine's next one finds it by.
+    const own: Own = { mark: { name: RUN_ENV, value, file: process.platform === "win32" ? undefined : markFile("run", value) } };
     const options: Options = {
       cwd: o.cwd,
-      // T3 Code: ClaudeAdapterV2.ts hands its attachments folder over the same way.
       additionalDirectories: o.dirs?.length ? o.dirs : undefined,
       model: o.model || undefined,
       effort: sdkEffort(o.effort),
@@ -1001,7 +1125,7 @@ class ClaudeSession implements ProviderSession {
         // Just a model has no tools; should one turn up all the same, it's never used.
         if (o.plain) return { behavior: "deny", message: "You have no tools here: answer from what you were given." };
         // Your own ask rule wants a person's answer, whatever would answer for you here (the SDK says so of
-        // hosts that approve by themselves; T3 Code: ClaudeAdapterV2.ts, claudeApprovalPresentation).
+        // hosts that approve by themselves).
         const forced = await this.ruleCaught(name, input, ask);
         // Liner Code's own tools are allowed here without a card. Most only reach this session's Browser, the Simulator, its timeline, or read Liner Design's canvas. Those that write (design_frame, design_node with html, design_built) only write inside .liner/designs/ of this folder, on a canvas the person is watching, with a copy kept each turn to go back to; the engine refuses them in a session that only reads (Read only, a side chat: plan mode and Codex's read-only sandbox are how those run), whatever the tool. design_picture, which spends money, asks on its own card.
         if (name.startsWith("mcp__liner__") && !forced && handedOver(mcpServer?.source)) return { behavior: "allow", updatedInput: input };
@@ -1023,12 +1147,14 @@ class ClaudeSession implements ProviderSession {
           const title = planTitle(plan);
           const answer = await sink.propose(title, plan, signal).catch((): { approve: boolean; note?: string; plan?: string } => ({ approve: false }));
           if (!answer.approve) return { behavior: "deny", message: answer.note ? `Change the plan: ${answer.note}` : "The user didn't approve the plan. Ask what to change." };
-          this.access = "auto";
-          void this.q?.setPermissionMode(modeOf("auto", this.noAuto)).catch(() => {});
+          // A plan from Read only goes on at Auto, as its thread does (Runtime.answerProposal). One Claude Code planned on its own
+          // (EnterPlanMode) at another level goes back to that level, never raised or lowered by the plan.
+          if (this.access === "read") this.access = this.o.access = "auto";
+          void this.q?.setPermissionMode(modeOf(this.access, this.noAuto)).catch(() => {});
           // The plan as you left it: you may have edited its steps before approving.
           return { behavior: "allow", updatedInput: { ...input, plan: answer.plan ?? input.plan } };
         }
-        // What you attached is yours to read, though it's saved outside the project (T3 Code hands its folder over as an extra directory).
+        // What you attached is yours to read, though it's saved outside the project.
         if (name === "Read" && !forced && this.isAttached(input.file_path)) return { behavior: "allow", updatedInput: input };
         const command = typeof input.command === "string" ? input.command : "";
         // Full access acts, except where the guard says the step can't be undone.
@@ -1038,10 +1164,12 @@ class ClaudeSession implements ProviderSession {
         const fields: { label: string; value: string }[] = [];
         if (command) fields.push({ label: "Command", value: command });
         if (path) fields.push({ label: "File", value: path });
+        // A search names its folder as a file field too, so Auto can tell where it reads (runtime.ts, autoLets).
+        else if ((name === "Grep" || name === "Glob" || name === "LS") && typeof input.path === "string" && input.path) fields.push({ label: "File", value: input.path });
         if (typeof input.url === "string") fields.push({ label: "URL", value: input.url });
         if (!fields.length) fields.push({ label: "Input", value: short(JSON.stringify(input), 240) });
         fields.push({ label: "Runs in", value: o.cwd });
-        // Why Claude Code asks, which can carry its terminal's colours (T3 Code: ClaudeAdapterV2.ts, claudeApprovalPresentation).
+        // Why Claude Code asks, which can carry its terminal's colours.
         const reason = stripVTControlCharacters(decisionReason ?? "").trim();
         const answer = await sink.approve(
           {
@@ -1067,16 +1195,19 @@ class ClaudeSession implements ProviderSession {
       onElicitation: (request, { signal }) => this.elicit(request, signal),
       // Its pid, for a cut: the SDK says it as it spawns (claude-agent-sdk 0.3.310, not in its types). Without it the marker alone finds it.
       ...({ onProcessSpawned: (pid: number) => void (own.pid = pid) } as unknown as Partial<Options>),
+      // Started holding its marker file, which the SDK's own spawn can't hand it (spawnMarked).
+      ...(own.mark.file ? { spawnClaudeCodeProcess: (s: SpawnOptions) => spawnMarked(s, own) } : {}),
       ...sealed,
       ...plain,
     };
     this.seen = o.resume ? null : { input: 0, output: 0, cache: 0, cost: 0 };
+    this.asked = options.permissionMode;
     this.q = sdk.query({ prompt: this.inbox, options });
     this.marks.set(this.q, own);
     void this.pump(this.q);
     // The connections go over stdin rather than on the command line with `liner`, where any program
-    // on this Mac could read their keys: the SDK writes `mcpServers` as --mcp-config (T3 Code:
-    // ClaudeAdapterV2.ts hands its servers over with setMcpServers once query() returns, for the same reason).
+    // on this Mac could read their keys: the SDK writes `mcpServers` as --mcp-config,
+    // so they're handed over with setMcpServers once query() returns.
     if (o.connections?.length && !o.plain && !o.sealed) {
       this.linking = this.link(this.q);
       // A resume that fails first never reaches the turn that waits on this.
@@ -1122,8 +1253,8 @@ class ClaudeSession implements ProviderSession {
 
   /**
     A turn Claude Code began by itself can ask for a tool while the runtime is still setting that
-    turn up, which takes a git snapshot: the ask waits for it, and shows on it (T3 Code:
-    ClaudeAdapterV2.ts, its wake turns). No sink comes when nothing is about to run: a background
+    turn up, which takes a git snapshot: the ask waits for it, and shows on it.
+    No sink comes when nothing is about to run: a background
     subagent asking with no turn of yours open. The SDK hands an ask over ahead of the messages
     before it, so the words that begin the turn get a moment to arrive.
   */
@@ -1147,8 +1278,8 @@ class ClaudeSession implements ProviderSession {
 
   /**
     An MCP server asks you something in the middle of a tool: choices come as a question card, a
-    plain yes as an approval card that only you can answer (T3 Code: ClaudeAdapterV2.ts,
-    onElicitationEffect). Anything else (a link to open, a box to fill in) is declined, as no
+    plain yes as an approval card that only you can answer.
+    Anything else (a link to open, a box to fill in) is declined, as no
     handler would. Never null: the SDK reads that as answered elsewhere and leaves the server waiting.
   */
   private async elicit(request: ElicitationRequest, signal: AbortSignal): Promise<ElicitationResult> {
@@ -1157,7 +1288,7 @@ class ClaudeSession implements ProviderSession {
     if (!form || !sink) return { action: "decline" };
     let content: Record<string, unknown> | null = null;
     if (form.length) {
-      const answers = await sink.ask(form.map((f) => f.question), signal, { optional: true }).catch(() => null);
+      const answers = await sink.ask(form.map((f) => f.question), signal, { optional: true, elicited: true }).catch(() => null);
       if (answers) content = Object.fromEntries(form.map((f) => [f.key, f.value(answers[f.question.question] ?? "")]));
     } else {
       const answer = await sink.approve({ tool: `mcp__${request.serverName}`, title: request.message, description: request.description, risk: "high", fields: [{ label: "Asked by", value: request.displayName ?? request.serverName }] }, signal).catch(() => ({ allow: false }));
@@ -1213,7 +1344,7 @@ class ClaudeSession implements ProviderSession {
     const linking = this.link(q);
     this.linking = linking;
     try {
-      // Not for good: Claude Code can stall on this (T3 Code: ClaudeAgentSdkQueryRunner.test.ts). It may yet land, so the session stays.
+      // Not for good: Claude Code can stall on this. It may yet land, so the session stays.
       const errors = await this.handed(linking);
       if (!errors) this.sink?.notice(this.stillLinking());
       else if (errors.length) this.sink?.notice(`Didn't connect ${errors.join("; ")}`);
@@ -1230,7 +1361,10 @@ class ClaudeSession implements ProviderSession {
       for await (const m of q) if (!this.retired.has(q)) this.onMessage(m);
       if (!this.retired.has(q)) this.fail?.(new Error("Claude Code stopped."));
     } catch (e) {
-      if (!this.retired.has(q)) this.fail?.(e instanceof Error ? e : new Error(String(e)));
+      // What it said on stderr, which the SDK adds to its words only for a process it started itself (spawnMarked).
+      const said = this.marks.get(q)?.said?.trim();
+      const err = e instanceof Error && said && /^Claude Code process (?:exited|terminated)/.test(e.message) && !e.message.includes(". stderr: ") ? Object.assign(e, { message: `${e.message}. stderr: ${said.slice(-1000)}` }) : e;
+      if (!this.retired.has(q)) this.fail?.(err instanceof Error ? err : new Error(String(err)));
     } finally {
       if (this.q === q) this.lost();
       // One left behind ends after the next process has started: the tails are that one's now.
@@ -1309,8 +1443,8 @@ class ClaudeSession implements ProviderSession {
   /**
     A message with no turn running. Claude Code starts a turn of its own when work it left in the
     background finishes; that turn's messages are held, and offered to the runtime as a turn once
-    one shows it began: its first words, a step, or its result (T3 Code: ClaudeAdapterV2.ts,
-    bufferWakeMessage). A background task's word alone waits for whichever turn comes next.
+    one shows it began: its first words, a step, or its result.
+    A background task's word alone waits for whichever turn comes next.
   */
   private whileIdle(m: SDKMessage) {
     // Its commands come from Liner Code's own ask (claude.commands), not a session's list.
@@ -1329,7 +1463,7 @@ class ClaudeSession implements ProviderSession {
     if (!start || this.waking) return;
     const notes = this.idle.flatMap((x) => (x.type === "system" && x.subtype === "task_notification" ? [x] : []));
     // Claude Code answering about work you stopped (its notifications came in or after the stopped turn)
-    // isn't wanted: that turn stops too, unseen (T3 Code: BackgroundWorkStop.integration.test.ts). Not by an
+    // isn't wanted: that turn stops too, unseen. Not by an
     // interrupt while work you didn't stop still runs: with no turn running, that ends every agent in the
     // background too (claude 2.1.319). The turn is let run and dropped instead.
     if (notes.every((x) => this.hushed.has(x.task_id)) && (notes.length || this.hushedNotes > 0)) {
@@ -1370,12 +1504,24 @@ class ClaudeSession implements ProviderSession {
     // An agent's own word goes on its row whether or not a turn runs.
     if (this.forAgent(m)) return;
     const sink = this.sink;
+    // /clear (or a plan's clear-context, a fresh session) discards the conversation, whatever its trigger says: the context
+    // is empty until the next request says how big it is, and what it held no longer counts against the images and PDFs a
+    // conversation may hold. Its result reports no usage, so the meter would keep the size from before.
+    if (m.type === "conversation_reset") {
+      this.ctx = null;
+      this.budget = { bytes: 0, pages: 0 };
+      sink?.usage({ contextTokens: 0 });
+      return;
+    }
     if (!sink) return this.whileIdle(m);
     if (m.type === "system" && m.subtype === "init") {
       sink.session(m.session_id);
       // A query started again (Claude Code stopped between turns) goes on from this session, not the one it opened with.
       this.o.resume = m.session_id;
       this.o.fork = false;
+      // Asked for its Auto, it says at init when it runs in another mode: its settings turned auto mode off, or it decided
+      // so itself.
+      if (this.asked === "auto" && m.permissionMode !== "auto") void this.autoRefused(sink);
       return;
     }
     // What a local slash command (/usage, /context) prints: no model writes it, so it never streams.
@@ -1402,15 +1548,18 @@ class ClaudeSession implements ProviderSession {
       if (ev.type === "message_start") {
         this.retryKey = null;
         this.blocks.clear();
+        this.unhold(sink, false);
+        this.thought = null;
         this.streamId = ev.message.id;
-        const u = ev.message.usage;
+        this.streamModel = ev.message.model;
+        const u = ev.message.usage && lastPass(ev.message.usage);
         if (u) {
           this.ctx = { id: ev.message.id, input: promptTokens(u), output: u.output_tokens ?? 0 };
           if (this.ctx.input > 0) sink.usage({ contextTokens: this.ctx.input + this.ctx.output });
         }
       } else if (ev.type === "message_delta" && this.ctx && this.ctx.id !== this.stale) {
         // Each delta carries the message's running count; fields it leaves out keep their start values.
-        const u = ev.usage;
+        const u = lastPass(ev.usage);
         if (u.input_tokens != null || u.cache_read_input_tokens != null || u.cache_creation_input_tokens != null) {
           const input = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
           if (input > 0) this.ctx.input = input;
@@ -1420,6 +1569,11 @@ class ClaudeSession implements ProviderSession {
       if (ev.type === "content_block_start") {
         const b = ev.content_block;
         const key = `${m.uuid}:${ev.index}`;
+        if (b.type === "thinking") this.thinks(this.streamId ?? m.uuid, this.streamModel, key, sink);
+        else {
+          this.unhold(sink, b.type === "tool_use");
+          this.thought = null;
+        }
         if (b.type === "text") this.blocks.set(ev.index, { kind: "text", key });
         else if (b.type === "thinking") this.blocks.set(ev.index, { kind: "thinking", key });
         // A plan is written into the call's input, which can take a while: the timeline says it's being written meanwhile.
@@ -1431,14 +1585,20 @@ class ClaudeSession implements ProviderSession {
         if (ev.delta.type === "text_delta") {
           this.said = true;
           sink.text(ev.delta.text, blk.key);
-        } else if (ev.delta.type === "thinking_delta") sink.reasoning(ev.delta.thinking, blk.key);
-      }
+        } else if (ev.delta.type === "thinking_delta") {
+          // Held: nothing shows of it yet, but the tool is at work.
+          if (this.held?.key === blk.key) {
+            this.held.text += ev.delta.thinking;
+            sink.heard?.();
+          } else sink.reasoning(ev.delta.thinking, blk.key);
+        }
+      } else if (ev.type === "message_stop") this.unhold(sink, false);
       return;
     }
     if (m.type === "assistant") {
       this.retryKey = null;
       // A blocked answer repeats the rate limit's details, its reset time among them, which a rate_limit_event
-      // only says once (T3 Code: ClaudeAdapterV2.ts, isClaudeBlockedAssistantRateLimit).
+      // only says once.
       if (m.error === "rate_limit") {
         const out = blocked(field(field(m, "api_error_params"), "rate_limit_info") as RateInfo | undefined);
         if (out) {
@@ -1451,17 +1611,26 @@ class ClaudeSession implements ProviderSession {
       if (m.error === "overloaded") this.failedHow.overloaded = true;
       else if (!m.error && m.message.model !== "<synthetic>") this.failedHow.overloaded = undefined;
       if (m.message.model && m.message.model !== "<synthetic>") this.mainModel = m.message.model;
-      // Claude Code's non-streaming fallback sends the answer whole, with no deltas (T3 Code: ClaudeAdapterV2.ts, emitAssistantTextArtifacts).
+      // Claude Code's non-streaming fallback sends the answer whole, with no deltas.
       if (m.message.model !== "<synthetic>" && !this.streamed.has(m.message.id))
         m.message.content.forEach((b, i) => {
+          // Each block comes in a message of its own, the same message id on each: thinking in a row is told across them.
+          if (b.type === "thinking") {
+            const key = `${m.uuid}:t${i}`;
+            if (this.thinks(m.message.id, m.message.model, key, sink)) this.held!.text = b.thinking ?? "";
+            else if (b.thinking) sink.reasoning(b.thinking, key);
+            return;
+          }
+          this.unhold(sink, b.type === "tool_use");
+          this.thought = null;
           if (b.type === "text" && b.text) {
             this.said = true;
             sink.text(b.text, `${m.uuid}:${i}`);
-          } else if (b.type === "thinking" && b.thinking) sink.reasoning(b.thinking, `${m.uuid}:t${i}`);
+          }
         });
       // Without a stream (or a stream that started with no counts), the message's own usage says it. Claude Code's
       // "<synthetic>" notices report none.
-      const u = m.message.usage;
+      const u = m.message.usage && lastPass(m.message.usage);
       if (u && m.message.model !== "<synthetic>" && m.message.id !== this.stale && (this.ctx?.id !== m.message.id || this.ctx.input <= 0) && promptTokens(u) > 0)
         this.ctx = { id: m.message.id, input: promptTokens(u), output: Math.max(u.output_tokens ?? 0, this.ctx?.id === m.message.id ? this.ctx.output : 0) };
       for (const b of m.message.content) {
@@ -1493,7 +1662,7 @@ class ClaudeSession implements ProviderSession {
         // Its output is all here now: the file it was read from as it ran is done with.
         this.untail(b.tool_use_id);
         const out = typeof b.content === "string" ? b.content : Array.isArray(b.content) ? b.content.map((c) => (c.type === "text" ? c.text : `[${c.type}]`)).join("\n") : "";
-        if (b.is_error && NO_AUTO.test(out)) this.autoGone(sink);
+        if (b.is_error && NO_AUTO.test(out)) this.autoGone(sink, out);
         const { title, path } = titleOf(call.name, call.input, this.o.cwd);
         // An agent's call says what the agent sent back, or that it went on in the background.
         if (!this.returned(b.tool_use_id, results.length === 1 ? m.tool_use_result : undefined, out, Boolean(b.is_error)))
@@ -1516,6 +1685,8 @@ class ClaudeSession implements ProviderSession {
       return;
     }
     if (m.type === "result") {
+      // Thinking still held when the turn ends came before no tool call.
+      this.unhold(sink, false);
       const models = Object.values(m.modelUsage ?? {});
       // The main thread's model says how big the conversation's window is; a subagent on a bigger one doesn't
       // (Synara: claudeTokenUsage.ts takes the largest of all, which a subagent can be).
@@ -1553,8 +1724,8 @@ class ClaudeSession implements ProviderSession {
       });
       // Which messages this result answers. One that answers none of this turn's is a late one (from a turn that
       // was stopped and let go of before Claude Code said it had ended), or the end of a turn Claude Code began by
-      // itself about background work, which echoes none and says where it came from (T3 Code: ClaudeAdapterV2.ts,
-      // isClaudeResultForOtherTurn). Neither ends your turn. In a turn Claude Code began itself, any result does.
+      // itself about background work, which echoes none and says where it came from.
+      // Neither ends your turn. In a turn Claude Code began itself, any result does.
       const echoed = m.user_message_uuids ?? (m.user_message_uuid ? [m.user_message_uuid] : []);
       const ours = echoed.some((id) => this.sent.has(id));
       if (ours) this.echoes = true;
@@ -1562,7 +1733,7 @@ class ClaudeSession implements ProviderSession {
       if (other && !this.woke) return;
       for (const id of echoed) this.sent.delete(id);
       // A failure after the sign-in stopped working says what to do about it.
-      // Claude Code calls a 403 a failed sign-in too, and signing in can't grant that (T3 Code: ClaudeAdapterV2.ts, permissionDenied).
+      // Claude Code calls a 403 a failed sign-in too, and signing in can't grant that.
       const denied = m.subtype === "success" && m.api_error_status === 403;
       const failed = this.signal?.aborted ? undefined : resultError(m, denied ? m.result : undefined);
       const said = failed && this.authFailure && !denied ? this.authFailure : failed;
@@ -1583,7 +1754,7 @@ class ClaudeSession implements ProviderSession {
         this.said = true;
         sink.error(how.refused || result || "Claude declined this request.", { why });
       }
-      // An answer no message carried (T3 Code: ClaudeAdapterV2.ts, its result fallbackText).
+      // An answer no message carried: the result's own words.
       if (!said && !this.said && m.subtype === "success" && m.result.trim()) {
         this.said = true;
         sink.text(m.result, m.uuid);
@@ -1642,8 +1813,7 @@ class ClaudeSession implements ProviderSession {
         const { pre_tokens: pre, post_tokens: post } = m.compact_metadata;
         sink.notice(`Compacted the conversation${pre && post ? `, from ${k(pre)} to ${k(post)} tokens` : pre ? ` (${k(pre)} tokens before)` : ""}.`, this.compactKey ?? undefined);
         this.compactKey = null;
-        // The request before it says nothing of the size now, and what's still reported of it is from before
-        // (T3 Code: ClaudeAdapterV2.test.ts, "ignores stale snapshots after compaction").
+        // The request before it says nothing of the size now, and what's still reported of it is from before.
         this.stale = this.ctx?.id ?? this.streamId ?? "";
         this.ctx = post && post > 0 ? { id: this.stale, input: post, output: 0 } : null;
         if (post && post > 0) sink.usage({ contextTokens: post });
@@ -1652,7 +1822,7 @@ class ClaudeSession implements ProviderSession {
         return;
       }
       case "informational":
-        if (NO_AUTO.test(m.content) && this.autoGone(sink)) return;
+        if (NO_AUTO.test(m.content) && this.autoGone(sink, m.content)) return;
         if (m.level !== "info") sink.notice(m.content);
         return;
       // Claude Code retried on a fallback model of its own: the turn goes on, and only says so.
@@ -1668,7 +1838,7 @@ class ClaudeSession implements ProviderSession {
 
   /**
     Reads a running command's output from the file Claude Code writes it to, a few times a second:
-    the SDK holds a command's output until its result (T3 Code: ClaudeTaskOutputTail.ts). The file's
+    the SDK holds a command's output until its result. The file's
     place is Claude Code's own and may move; then the row just waits for the result.
   */
   private tail(taskId: string, toolUseId: string, sessionId: string) {
@@ -1691,7 +1861,7 @@ class ClaudeSession implements ProviderSession {
           if (!t.file && ++t.tries >= 40) return this.untail(toolUseId);
         }
         const size = t.file ? statSync(t.file).size : 0;
-        // Written over: read it again from the top (T3 Code: ClaudeTaskOutputTail.ts).
+        // Written over: read it again from the top.
         if (size < t.offset) {
           t.offset = 0;
           t.decoder = new StringDecoder("utf8");
@@ -1783,7 +1953,7 @@ class ClaudeSession implements ProviderSession {
       else if (errors?.length) sink.notice(`Didn't connect ${errors.join("; ")}`);
     }
     for (const f of files) this.attached.add(dirname(f));
-    // A session opened on a transcript: what it holds counts against what Claude reads (T3 Code keeps this count with the session).
+    // A session opened on a transcript: what it holds counts against what Claude reads.
     if (this.uncounted && files.some((f) => imageType(f) || isPdf(f))) {
       const id = this.uncounted;
       this.uncounted = undefined;
@@ -1798,8 +1968,7 @@ class ClaudeSession implements ProviderSession {
   /**
     Opens Claude Code on the session it was to resume, before your message goes. One it can't find
     (its transcript is gone) ends the process at once, and every later message would fail the same
-    way: this opens a new session instead and says so, so the runtime sends the conversation so far
-    (T3 Code: ProviderTurnStartService.ts, its resume fallback).
+    way: this opens a new session instead and says so, so the runtime sends the conversation so far.
   */
   private async resume(signal: AbortSignal) {
     // Not beside a process Stop gave up on, still being ended (cut).
@@ -1860,7 +2029,7 @@ class ClaudeSession implements ProviderSession {
       const q = this.q;
       let heard = false;
       void q?.interrupt().then(() => void (heard = true), () => {});
-      // Stop reaches work it left running in the background too (T3 Code: BackgroundWorkStop.integration.test.ts).
+      // Stop reaches work it left running in the background too.
       this.stopTasks();
       // An interrupt ends with a result message; if it never comes, let go after a moment, and drop what's left of it.
       late = setTimeout(() => {
@@ -1916,6 +2085,7 @@ class ClaudeSession implements ProviderSession {
       if (this.tools.size > 500) for (const id of [...this.tools.keys()].slice(0, this.tools.size - 500)) if (!named.has(id)) this.tools.delete(id);
       this.streamed.clear();
       this.streamId = null;
+      this.held = this.thought = null;
       this.sink = null;
       this.signal = null;
       this.woke = false;
@@ -1926,7 +2096,7 @@ class ClaudeSession implements ProviderSession {
   /**
     Stops one agent, by its run's id, in the background or not; the rest goes on, and the model that
     sent it reads that it was stopped (one in the background, in a turn Claude Code begins to say so).
-    Claude Code's own stop for one task does it (T3 Code: ClaudeAdapterV2.ts, stopSubagent), and
+    Claude Code's own stop for one task does it, and
     nothing else may: an interrupt with no turn running ends every agent in the background with it.
   */
   stopAgent(taskId: string) {
@@ -1964,8 +2134,8 @@ class ClaudeSession implements ProviderSession {
     An agent's own word, whether or not a turn runs: its messages (parent_tool_use_id) and its task's
     start, progress and end, each on the row its call made. Claude Code 2.1.319 sends an agent to the
     background unless told not to, and its work goes on after the turn that sent it: it shows on that
-    turn's row as it comes, and ends there (T3 Code: ClaudeAdapterV2.test.ts, "streams a background
-    subagent's work while the root turn is idle"). True when there's nothing more to do with it: a
+    turn's row as it comes, and ends there.
+    True when there's nothing more to do with it: a
     task's end still goes on, as it may wake a turn.
   */
   private forAgent(m: SDKMessage): boolean {
@@ -2145,7 +2315,7 @@ class ClaudeSession implements ProviderSession {
   }
 
   /**
-    A steer goes in now, not after the step that's running (T3 Code: ClaudeAdapterV2.ts, steerTurn).
+    A steer goes in now, not after the step that's running.
     Priority "now" cuts the model's current step short: a command still running in the foreground
     (a build, the tests) is stopped and Claude reads your message at once, where "next" waited for it,
     which could be many minutes. Running subagents are moved to the background first, waiting up to
@@ -2174,16 +2344,67 @@ class ClaudeSession implements ProviderSession {
   }
 
   /**
-    Claude Code said its Auto can't run in this session (its safety check runs only with Anthropic, and this one goes
-    elsewhere: someone's own ANTHROPIC_BASE_URL, say), so it refuses every call. The session goes on as Edits on its own,
-    said once. False when it isn't at Auto, or already went.
+    A thinking block begins in message `msg`. The second in a row, on a model that writes its updates as thinking, is held
+    (writesUpdatesAsThinking): true then. An empty one still counts, as the first comes empty when thinking isn't shown.
   */
-  private autoGone(sink: TurnSink) {
-    if (this.access !== "auto" || this.noAuto) return false;
+  private thinks(msg: string, model: string | undefined, key: string, sink: TurnSink) {
+    this.unhold(sink, false);
+    const second = this.thought === msg && writesUpdatesAsThinking(model || this.mainModel || this.o.model || "");
+    this.thought = msg;
+    if (second) this.held = { key, text: "" };
+    return second;
+  }
+
+  /** The block after a held one began (`tool`: a tool call), or its message ended: it shows, as text only before a tool call and only when it says something. */
+  private unhold(sink: TurnSink, tool: boolean) {
+    const h = this.held;
+    this.held = null;
+    if (!h?.text) return;
+    if (tool && h.text.trim()) {
+      this.said = true;
+      sink.text(h.text, h.key);
+    } else sink.reasoning(h.text, h.key);
+  }
+
+  /**
+    Claude Code said its Auto can't run in this session (`said`: its safety check doesn't run here, often because the
+    session goes elsewhere, someone's own ANTHROPIC_BASE_URL say), so it refuses every call. The session goes on as Edits on
+    its own, said once, and another service is named only when the session goes through one. A run of missing safety
+    verdicts, or of calls the check keeps giving no result for, is the check failing for now, not for the session: Claude
+    Code stops the turn and says starting again "may" stop the same way (its auto_mode_stop_no_verdict and
+    auto_mode_stop_no_result_for_calls), so Auto stays. False when it isn't at Auto, already went, or only failed for now.
+  */
+  private autoGone(sink: TurnSink, said: string) {
+    if (this.access !== "auto" || this.noAuto || /no safety verdict|keeps giving no result/i.test(said)) return false;
+    this.noAuto = true;
+    this.gone = true;
+    void this.q?.setPermissionMode(modeOf("auto", true)).catch(() => {});
+    const text = elsewhere(this.o.env) || /\bgo(?:es)? through\b/i.test(said) ? OTHER_SERVICE : "Auto can't run in this session: Claude Code's safety check doesn't run for it. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest.";
+    sink.notice(`${text} Send again what was refused.`);
+    return true;
+  }
+
+  /**
+    Claude Code started in another mode than the Auto it was asked for, and says why once a session: the settings that turn
+    auto mode off when the files say so (autoOffBy), rather than another service when it's Claude's own settings. Your own or
+    the project's settings, or no reason given: the session goes on as Edits on its own, as where Auto's check can't run
+    (autoGone). An organization's: it stays in the mode Claude Code started in, which asks, and nothing of Liner Code's own
+    Auto (its routine commands) stands in, since that would go round the organization's policy.
+  */
+  private async autoRefused(sink: TurnSink) {
+    if (this.access !== "auto" || this.noAuto || this.refused) return;
+    this.refused = true;
+    const by = await autoOffBy(this.o.env, this.o.cwd).catch(() => undefined);
+    if (this.access !== "auto" || this.noAuto) return;
+    if (by === "managed") return sink.notice(`Auto can't run in this session: ${AUTO_OFF_BY.managed}, so Claude Code asks before it acts. Liner Code doesn't stand in for it: at Auto, edits and read-only commands still go ahead, and the rest come to you.`, undefined, { once: true });
     this.noAuto = true;
     void this.q?.setPermissionMode(modeOf("auto", true)).catch(() => {});
-    sink.notice("Auto can't run in this session: the safety check it relies on only runs with Anthropic's own models, and this one goes through another service. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest. Send again what was refused.");
-    return true;
+    const text = by
+      ? `Auto can't run in this session: ${AUTO_OFF_BY[by]}. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest. Turn the setting off to get Claude Code's own Auto back.`
+      : elsewhere(this.o.env)
+      ? OTHER_SERVICE
+      : "Auto can't run in this session: Claude Code started without its auto mode and didn't say why (some models have none). So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest.";
+    sink.notice(text, undefined, { once: true });
   }
 
   /** Mid-turn: Claude Code takes a new permission mode in place, its turn under way too (setPermissionMode); its refusal stops the turn. */
@@ -2211,11 +2432,11 @@ class ClaudeSession implements ProviderSession {
     }
     try {
       if (o.effort !== this.o.effort) {
-        // Both keys, or a new level on its own turns ultracode off (T3 Code: ClaudeAdapterV2.ts, claudeLiveSelectionFlagSettings).
+        // Both keys, or a new level on its own turns ultracode off.
         const level = sdkEffort(o.effort);
         const set = level ? await q.applyFlagSettings({ effortLevel: level, ultracode: o.effort === "ultracode" ? true : null }).then(() => true, () => false) : false;
         // It can't be changed in place (and a level can't be cleared in place): reopen with resume for that, unless
-        // that would end what runs in the background, a dev server say (T3 Code: its ClaudeBackgroundWorkBlocksQueryReplacementError).
+        // that would end what runs in the background, a dev server say.
         if (!set && !this.tasks.size) return false;
         if (!set) {
           // Left as it was, so the next turn tries again, and you aren't shown a level it isn't on.
@@ -2248,16 +2469,17 @@ class ClaudeSession implements ProviderSession {
     Nothing would end or be lost with its process now (ProviderSession.settled): no turn of yours or of its own under way or
     offered, no task (a command or an agent in the background, a monitor), no agent still at work, nothing it set to wake it
     later, and a conversation it resumes (`o.resume`, set as its first turn began). Nothing it holds for the next turn either:
-    what came while no turn ran (a background task's word, which the next turn shows) beyond its own start's init, which T3
-    Code lets go (ClaudeAdapterV2.ts, hasPendingBackgroundWork) and here would lose "a background task failed". Not while a
+    what came while no turn ran (a background task's word, which the next turn shows) beyond its own start's init:
+    letting it go would lose "a background task failed". Not while a
     turn we let go of still runs in it (draining: after a Stop, or a turn about stopped work, until its result). And not when
-    it runs otherwise than it would be opened again: a plan you approved put it at Auto for the rest of the session, and its
-    Auto found not to run here made it Edits on its own, neither of which is the thread's; reopened, it would plan again or
-    be refused again.
+    Claude Code refused a call because its Auto can't run here (autoGone): reopened at Auto, it would have a call refused
+    again before it found out. A plan approved from Read only puts the thread at Auto too, and Auto answered with another
+    mode at the start (autoRefused) comes the same way from a reopen's init, its notice said once a thread, so neither keeps
+    the process.
   */
   settled() {
     if (this.closed || !this.o.resume || this.o.fork || this.sink || this.waking || this.opened || this.linking || this.lasting || this.draining || this.cutting) return false;
-    if (this.access !== this.o.access || this.noAuto !== Boolean(this.o.noAuto)) return false;
+    if (this.gone || this.access !== this.o.access) return false;
     // An agent whose row would say it stopped as the process goes (endRuns) is one still at work.
     if (this.tasks.size || [...this.runs.values()].some((r) => r.status === "running" || (r.agent.state ?? "running") === "running")) return false;
     return this.idle.every((m) => m.type === "system" && m.subtype === "init");
@@ -2323,6 +2545,11 @@ export const claude: Provider = {
     // Plugin skills show as commands named "plugin:skill"; they're skills too.
     for (const c of list) if (c.name.includes(":") && !names.has(c.name) && /skill/i.test(c.description)) skills.push({ name: c.name, description: c.description });
     return { commands, skills };
+  },
+  // Unreadable settings say nothing: a refused Auto still says why in the session (autoRefused).
+  autoOff: async (env, cwd) => {
+    const by = await autoOffBy(env, cwd).catch(() => undefined);
+    return by && autoOffNote(by);
   },
   async limits(env, scratch) {
     type Win = { utilization: number | null; resets_at: string | null } | null | undefined;

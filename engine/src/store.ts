@@ -4,13 +4,17 @@
   line for an id winning. Writes are small and atomic, and on disk before they count; a crash
   loses at most the text that was still streaming.
 */
-import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
+import { NO_PROJECT } from "../../contracts/src/index.ts";
 import type { Access, AgentProfile, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
+import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
+import { startedAt } from "./exec.ts";
 
 type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[] };
 
@@ -62,6 +66,97 @@ export function writeAtomic(file: string, text: string, o: { backup?: boolean } 
   } catch {
     // a folder that can't be flushed: the rename is as safe as the system makes it
   }
+}
+
+/**
+  Holds `home` for this engine for as long as it runs; returns the letting go. A Store reads state.json once and writes it
+  whole on every save, so two engines on one home (npm run dev beside the app) wrote each other's sessions and projects away,
+  the last to save winning. A second engine is refused instead.
+  Kept out of the Store itself: tests open several Stores on one home to stand for a restart. A hold whose engine has gone (a
+  crash, a SIGKILL) is taken over, told by its pid and start time together, since the system gives pids out again; where the
+  start can't be read (ps or PowerShell refused), by whether its engine touched it in the last minute and a half. `wait` is how long an engine
+  still quitting gets to let go first: the app quit and opened again at once, or an update's restart, find the last one saving.
+*/
+export function holdHome(home = process.env.LINER_HOME || join(homedir(), ".liner-code"), wait = 0) {
+  mkdirSync(home, { recursive: true });
+  const file = join(home, "engine.lock");
+  const mine = JSON.stringify({ pid: process.pid, at: Math.round(performance.timeOrigin) });
+  const until = Date.now() + wait;
+  for (let stale = 0; ; ) {
+    try {
+      writeFileSync(file, mine, { flag: "wx" });
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+    const held = heldBy(file);
+    if (held && holderAlive(held)) {
+      if (Date.now() >= until) throw new Error(`Another Liner Code engine (pid ${held.pid}) is using ${home}. Quit it, or set LINER_HOME to run a second one on a folder of its own.`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+      continue;
+    }
+    if (++stale > 3) throw new Error(`Liner Code's engine couldn't hold ${home}: engine.lock there keeps coming back.`);
+    rmSync(file, { force: true });
+  }
+  const beat = setInterval(() => {
+    try {
+      const now = new Date();
+      utimesSync(file, now, now);
+    } catch {
+      // gone: nothing to keep fresh
+    }
+  }, 30_000);
+  beat.unref();
+  return () => {
+    clearInterval(beat);
+    try {
+      if (readFileSync(file, "utf8") === mine) rmSync(file, { force: true });
+    } catch {
+      // gone already
+    }
+  };
+}
+
+/** The engine a home's hold names, with when the hold was last touched; null for one that doesn't read (cut short). */
+function heldBy(file: string): { pid: number; at: number; touched: number } | null {
+  try {
+    const h = JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown; at?: unknown };
+    return typeof h.pid === "number" && typeof h.at === "number" ? { pid: h.pid, at: h.at, touched: statSync(file).mtimeMs } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+  When a process started on Windows, where exec.ts startedAt has no answer: PowerShell's StartTime in UTC, as launch.ts
+  sameProcess reads it. Undefined when it can't say. Only asked when a hold names a live pid, which is rare.
+*/
+function startedOnWindows(pid: number): number | undefined {
+  try {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`], { encoding: "utf8", timeout: 8000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const t = Date.parse(out);
+    return Number.isFinite(t) ? t : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the engine a hold names still runs. `look` stands in for reading a process's start, for tests. */
+export function holderAlive(h: { pid: number; at: number; touched: number }, look: { startedAt?: (pid: number) => number | undefined } = {}) {
+  if (!Number.isInteger(h.pid) || h.pid <= 0) return false;
+  // A hold with this engine's pid and another start was left by an earlier process the system gave this pid to: no other
+  // live process can have it, and on Windows, where a start may not read, it would otherwise pass for live for 90 s.
+  if (h.pid === process.pid) return h.at === Math.round(performance.timeOrigin);
+  try {
+    process.kill(h.pid, 0);
+  } catch (e) {
+    // EPERM: alive, someone else's.
+    if ((e as NodeJS.ErrnoException).code !== "EPERM") return false;
+  }
+  const start = (look.startedAt ?? (process.platform === "win32" ? startedOnWindows : startedAt))(h.pid);
+  // ps reads to the second; an engine's own start (performance.timeOrigin) is a moment after its exec (exec.ts engineAlive).
+  if (start !== undefined) return Math.abs(start - h.at) < 3000;
+  return Date.now() - h.touched < 90_000;
 }
 
 /**
@@ -251,6 +346,11 @@ export class Store {
       groups: saved.groups ?? [],
     };
     if (beforeModes) this.flush();
+    // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
+    // name as the store loads, not only once a session with no project starts. Told by its folder, so a project of yours that
+    // happens to be named Scratch keeps its name.
+    const scratch = join(home, "Scratch");
+    for (const p of this.state.projects) if (p.path === scratch && p.name === "Scratch") p.name = NO_PROJECT;
     // Settling became yours to do: the rules that used to be on by default are switched off once.
     if (saved.settings && (saved.settings.settleVersion ?? 1) < 2) {
       this.state.settings = { ...this.state.settings, settleDays: 0, settleOnMerge: false, settleOnRoutine: false, settleVersion: 2 };
@@ -292,6 +392,8 @@ export class Store {
     for (const t of this.state.threads) if (t.agentsAtWork) t.agentsAtWork = undefined;
     // What it was doing went with its turn: a line saved by chance alongside a later save is never read back.
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
+    // So did its plan's count, which is the timeline's: worked out again as the next turn's mark is put (putSteps).
+    for (const t of this.state.threads) if (t.steps) delete t.steps;
     // What it asked goes with the ask: only a question still open keeps its session waiting, and its words. The saved words
     // may be an approval's that just expired over an older question, so a session still waiting has them worked out again.
     for (const t of this.state.threads) {
@@ -469,6 +571,12 @@ export class Store {
       if (!asking) delete t.asking;
     }
     const i = this.state.threads.findIndex((x) => x.id === t.id);
+    // How far its plan has got is the store's own count (putSteps): a copy of the thread from before it moved can't put an older one back.
+    const steps = i < 0 ? undefined : this.state.threads[i].steps;
+    if (steps !== t.steps) {
+      t = { ...t, steps };
+      if (!steps) delete t.steps;
+    }
     if (i < 0) this.state.threads.push(t);
     else this.state.threads[i] = t;
     this.save();
@@ -502,6 +610,34 @@ export class Store {
     if (t.doing?.text === doing?.text) return;
     const next: Thread = { ...t, doing };
     if (!doing) delete next.doing;
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+  }
+  /**
+    A session's usage (Thread.usage), as each report of a turn comes in. It changes often, so like setDoing it is only sent to
+    the app: the next save (the turn's end patches its status) or the engine's quit writes it to state.json, rather than every
+    token count rewriting the whole file.
+  */
+  setUsage(id: string, usage: Thread["usage"]) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const next: Thread = { ...this.state.threads[i], usage };
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+  }
+  /**
+    How far a session's plan has got (Thread.steps), counted again from its timeline as a plan or a turn's mark is put, so a
+    working session's card in the sidebar never loads the timeline for it. Cheap, as doing is: sent to the app only when the
+    count changes, and it neither moves the session in the sidebar (updatedAt) nor saves by itself.
+  */
+  private putSteps(id: string) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const t = this.state.threads[i];
+    const steps = planStepsOf(this.timeline(id)) ?? undefined;
+    if (t.steps?.done === steps?.done && t.steps?.current === steps?.current && t.steps?.total === steps?.total) return;
+    const next: Thread = { ...t, steps };
+    if (!steps) delete next.steps;
     this.state.threads[i] = next;
     this.emit({ type: "thread", thread: next });
   }
@@ -631,6 +767,7 @@ export class Store {
       const said = t?.status === "waiting" && this.askingNow(threadId)?.text !== t.asking?.text;
       if (t && (news || said)) this.patchThread(threadId, news ? { unread: true } : {});
     }
+    if (item.kind === "plan" || item.kind === "turn") this.putSteps(threadId);
     if (log) appendFileSync(this.logFile(threadId), `${JSON.stringify(item)}\n`);
     return item;
   }

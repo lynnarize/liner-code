@@ -1,14 +1,16 @@
 /*
-  First launch (board Setup of "line and dot", 2026-11-27): one page on the sheet, with no sidebar, in one left-set
-  column. "Welcome to Liner Code." in ink and "Setting up this Mac." in grey, one grey line of what it found, then
+  First launch (board Setup of "line and dot", 2026-11-27): one page on the sheet, with no sidebar, that never scrolls
+  (the owner, 2026-11-29: "make it one page not scrollable"): the welcome, then two columns side by side (Agents at the
+  left, Projects and Who works at the right), then the foot, always in view. A list too long for its column scrolls
+  inside itself, and a narrow window stacks the two columns between the welcome and the foot. "Welcome to Liner Code." in ink and "Setting up this Mac." in grey, one grey line of what it found, then
   sections with a grey label in a narrow column at their left: Agents (a row per tool with Ready, Sign in or Install
   at its end, and under them a way to add more: installs, an API key, Look again), Projects (the repositories to bring
-  in as ticked rows, the newest three first, the rest a press away, a folder or a clone after them) and Who works.
+  in as rows you tick yourself, the newest three first, the rest a press away, a folder or a clone after them) and Who works.
   A ruled foot holds "Start without an agent" while no agent is ready, else the one white button that brings the
   picked projects in and starts. The faint halftone sits in the sheet's top right corner. The name the boot screen
   showed stays in place while the line under it says what this is, then gives way to the page.
 */
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { FoundRepo, ProviderInfo, Settings, SystemCheck } from "@contracts";
 import { castOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -42,7 +44,7 @@ const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: bool
 const KEY_OF: Partial<Record<string, string>> = { claude: "anthropic", codex: "openai" };
 /** A tool's state, the way its line says it: a tool still asking you to sign in (with no key standing in) isn't ready. */
 const toolState = (p: ProviderInfo | undefined, id: string, keys: string[]) => (!p ? "looking" : p.available && p.adapter ? (p.signedIn === false && !keys.includes(KEY_OF[id] ?? "") ? "signin" : "ready") : p.available ? "soon" : "install");
-/** The keys that work today. The ones still to come are in Settings › Models. */
+/** The keys that work today. The ones still to come are in Settings › Agent tools. */
 const KEYS: { id: "anthropic" | "openai"; name: string }[] = [
   { id: "anthropic", name: "Anthropic" },
   { id: "openai", name: "OpenAI" },
@@ -93,11 +95,11 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const found = !looked
     ? "Liner Code is looking around for your agents and projects."
     : tool && project
-      ? "Liner Code looked around and guessed all three. Change what's wrong, then start."
+      ? "Liner Code found your agents. Change what's wrong, then start."
       : tool
-        ? "Liner Code found your agents, and no project yet. Add one, or start without."
+        ? "Liner Code found your agents. Tick a project to bring in, add a folder, or start without one."
         : project
-          ? "Liner Code found your projects, and no agent yet. Install one or add a key, then start."
+          ? "No agent is ready yet. Install one or add a key, then start."
           : "Pick an agent and a project to start.";
 
   const starting = busy ? (adds.count ? "Adding…" : "Starting…") : undefined;
@@ -115,16 +117,23 @@ export function Setup({ onDone }: { onDone: () => void }) {
               {found} {note}
             </p>
           </header>
-          <Part label="Agents" i={2}>
-            <SystemRows />
-            <Tools opened={opened} toggle={toggle} setOpened={setOpened} />
-          </Part>
-          <Part label="Projects" i={3}>
-            <Projects onAdds={setAdds} opened={opened} toggle={toggle} />
-          </Part>
-          <Part label="Who works" i={4}>
-            <Work onStart={setStart} />
-          </Part>
+          {/* Two columns in the window's height: the page itself never scrolls, a long list does inside its own column (setup.css). */}
+          <div className="lc-wel-body">
+            <div className="lc-wel-col">
+              <Part label="Agents" i={2}>
+                <SystemRows />
+                <Tools opened={opened} toggle={toggle} setOpened={setOpened} />
+              </Part>
+            </div>
+            <div className="lc-wel-col">
+              <Part label="Projects" i={3}>
+                <Projects onAdds={setAdds} opened={opened} toggle={toggle} />
+              </Part>
+              <Part label="Who works" i={4}>
+                <Work onStart={setStart} />
+              </Part>
+            </div>
+          </div>
           <div className="lc-wel-foot" style={{ "--i": 5 } as CSSProperties}>
             {/* With no agent ready the way on is the outlined one; with one, the white button brings the projects in and starts. */}
             {!tool && (
@@ -273,8 +282,9 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
     const key = value.trim();
     if (!key || !keyFor) return;
     try {
-      await bridge.keychainSet(`key:${keyFor}`, key);
+      // The engine takes it first, then the keychain keeps it for the next launch: a key it turns away isn't kept.
       await rpc("keys.set", { provider: keyFor, key });
+      await bridge.keychainSet(`key:${keyFor}`, key);
       if (keyFor === "anthropic") await rpc("settings.save", { claudeBilling: "key" });
       toast.success(`${KEYS.find((k) => k.id === keyFor)?.name} key saved`, { description: `Kept in ${os.keyStore("this Mac's keychain")}.` });
       setKeyFor(null);
@@ -371,19 +381,22 @@ function Projects({ onAdds, opened, toggle }: { onAdds: (a: Adds) => void } & Op
   // Not when it's in your projects already (Home knows it the same way: the project the Demo works in).
   const hasSample = useEngine((s) => s.projects.some((p) => p.agent === "demo"));
   const offer = showDemo && !hasSample;
-  const [sample, setSample] = useState(offer);
+  // Offered, never ticked for you: nothing is added to your projects that you did not pick (the owner, 2026-11-29:
+  // "don't auto import folder").
+  const [sample, setSample] = useState(false);
   const open = opened === "projects";
   const [clone, setClone] = useState("");
   const [cloning, setCloning] = useState(false);
+  const cloningNow = useRef(false);
 
   useEffect(() => {
     // A scan that fails says nothing turned up, rather than looking for ever.
     void rpc("projects.scan", {})
       .then((r) => {
         setFound(r);
+        // The newest three are shown as an offer and none is ticked: a repository found on this Mac becomes a project only when you tick it.
         const newest = r.filter((x) => !x.added).slice(0, 3).map((x) => x.path);
         setFirst(newest);
-        setPicked(new Set(newest));
       })
       .catch(() => setFound([]));
   }, []);
@@ -421,7 +434,9 @@ function Projects({ onAdds, opened, toggle }: { onAdds: (a: Adds) => void } & Op
     }
   };
   const doClone = async () => {
-    if (!clone.trim()) return;
+    // Enter in the field isn't held back by the button's disabled look: a second one would clone it twice.
+    if (!clone.trim() || cloningNow.current) return;
+    cloningNow.current = true;
     setCloning(true);
     try {
       const p = await rpc("project.clone", { url: clone.trim() });
@@ -431,6 +446,7 @@ function Projects({ onAdds, opened, toggle }: { onAdds: (a: Adds) => void } & Op
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
+      cloningNow.current = false;
       setCloning(false);
     }
   };
@@ -442,7 +458,7 @@ function Projects({ onAdds, opened, toggle }: { onAdds: (a: Adds) => void } & Op
       return n;
     });
 
-  // The newest three first (the ones ticked for you), and every other one a press away; one you added or ticked stays in view.
+  // The newest three first (offered, not ticked), and every other one a press away; one you added or ticked stays in view.
   const shown = open ? (found ?? []) : (found ?? []).filter((f) => first.includes(f.path) || picked.has(f.path) || f.added);
   const more = (found?.length ?? 0) - shown.length;
   const where = roots.length ? ` in ${roots.join(", ")}` : "";

@@ -5,7 +5,7 @@
 */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import type { Item } from "../../contracts/src/index.ts";
 import type { Store } from "./store.ts";
 
@@ -125,15 +125,9 @@ export async function sessionJson(store: Store, threadId: string, diff: (from: s
   return `${JSON.stringify({ exportedAt: Date.now(), project: { id: project.id, name: project.name, path: project.path }, thread, items, diffs }, null, 2)}\n`;
 }
 
-/** Writes it to Downloads (or a caller-chosen path) under the session's title; returns the written path. */
-export function saveExport(title: string, content: string, o: { path?: string; format?: "md" | "json" } = {}) {
+/** Writes it to Downloads under the session's title, with a number when that name is taken (never over a file); returns the written path. */
+export function saveExport(title: string, content: string, o: { format?: "md" | "json" } = {}) {
   const ext = o.format === "json" ? "json" : "md";
-  if (o.path?.trim()) {
-    const target = resolve(o.path.trim().replace(/^~(?=\/|$)/, homedir()));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content);
-    return target;
-  }
   const base = title.replace(/[\\/:*?"<>|\n]+/g, "-").trim().slice(0, 80) || "Liner Code session";
   const dir = join(homedir(), "Downloads");
   // A Mac set up without one, or a home that isn't a person's (a server, a test): the folder is made rather than the save failing.
@@ -142,9 +136,4 @@ export function saveExport(title: string, content: string, o: { path?: string; f
   for (let n = 2; existsSync(path); n++) path = join(dir, `${base} ${n}.${ext}`);
   writeFileSync(path, content);
   return path;
-}
-
-/** Writes it to Downloads under the session's title (with a number when that's taken); the path. */
-export function saveToDownloads(title: string, markdown: string) {
-  return saveExport(title, markdown, { format: "md" });
 }

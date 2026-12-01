@@ -159,7 +159,7 @@ export function applyLook(l: Look) {
   const dark = l.theme === "dark" || (l.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   // A new theme or accent changes every colour at once. With each control's own fade it crossed
   // the window in a hundred fades out of step, a flicker; it lands in one frame instead, with
-  // transitions held while the new colours are worked out (T3 Code: .no-transitions, index.css).
+  // transitions held while the new colours are worked out.
   const colours = [dark, l.custom, l.accent, l.accentColor, l.action, l.actionColor].join("|");
   const still = painted !== "" && colours !== painted;
   painted = colours;

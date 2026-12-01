@@ -1,6 +1,6 @@
 /*
   Liner Code · Modes: the rows and chip of Home's + menu, the chip beside a session's title,
-  and Settings › Modes' cards (DeepSeek Harness's agent presets).
+  and Settings › Modes' cards.
 */
 :root,
 [data-theme="light"] {
@@ -168,7 +168,7 @@
   color: var(--l-ink);
 }
 
-/* A mode's guide: Mode details, or How to use with tasks to copy (DeepSeek Harness's preset guide). */
+/* A mode's guide: Mode details, or How to use with tasks to copy. */
 .lc-mode-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

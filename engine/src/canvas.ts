@@ -34,6 +34,7 @@ import { AS_SIDEKICK } from "./sidekick.ts";
 import { picturesPref, setPicturesPref } from "./design-prefs.ts";
 import { enginePath } from "./paths.ts";
 import { outside } from "./exec.ts";
+import { gitPlace } from "./risk.ts";
 import { writeAtomic } from "./atomic.ts";
 import type { Store } from "./store.ts";
 
@@ -211,10 +212,18 @@ export function inDesign(dir: string, rel: string) {
   return abs;
 }
 
-/** A path inside the folder, from the folder (posix), for the lean's file. Outside it throws. */
+/**
+  Whether a path, as spelled, can be a lean's file: a Markdown file (.md, any case) with no .git part (risk.ts gitPlace).
+  design.json's lean.path is the agent's to write, and the person's Add to the lean writes there: never into git's own
+  folder, nor over package.json or a hook. lean.ts checks the real place the same way.
+*/
+export const leanSpelled = (p: string) => /\.md$/i.test(p.trim()) && !gitPlace(p.trim());
+
+/** A path inside the folder, from the folder (posix), for the lean's file. Outside it, or not a Markdown file, throws. */
 function inFolder(cwd: string, asked: string) {
   const rel = relative(cwd, resolve(cwd, String(asked).trim()));
   if (!rel || outside(rel)) throw new Error("The lean's file must be inside this folder.");
+  if (!leanSpelled(rel)) throw new Error("The lean's file is a Markdown file in this folder (DESIGN.md, docs/brand.md), outside .git.");
   return rel.split(sep).join("/");
 }
 
@@ -360,7 +369,7 @@ function normal(raw: unknown, slug: string): DesignFile {
   }
   const l = (r.lean && typeof r.lean === "object" ? r.lean : {}) as Record<string, unknown>;
   const lean: DesignFile["lean"] = { skills: Array.isArray(l.skills) ? l.skills.map((s) => words(s, 80)).filter(Boolean) : [] };
-  if (typeof l.path === "string" && l.path.trim()) lean.path = l.path.trim();
+  if (typeof l.path === "string" && l.path.trim() && leanSpelled(l.path)) lean.path = l.path.trim();
   if (typeof l.builtin === "string" && l.builtin.trim()) lean.builtin = l.builtin.trim();
   // `pictures` on disk is ignored: the agent writes design.json, so the consent and the model live in the engine (design-prefs.ts).
   return { v: 1, id: slug, title: words(r.title) || slug, pages, frames, lean };
@@ -528,19 +537,9 @@ function readFileNow(ctx: DesignCtx, cwd: string, slug: string): DesignFile {
   there's no such design file or its JSON is broken.
 */
 export function peekFile(cwd: string, slug: string): DesignFile | null {
-  // Left as it was for its callers (a turn's note, design_files' hooks, design-start); the Code face's small view reads with lookFile, below, which has readFile's guards.
-  let dir: string;
+  // lookFile's guards (a design.json that is a link, or leads out of the folder, isn't read), with null for what it refuses.
   try {
-    dir = designDir(cwd, slug);
-  } catch {
-    return null;
-  }
-  if (!existsSync(dir)) return null;
-  try {
-    const index = join(dir, "design.json");
-    const file = normal(existsSync(index) ? JSON.parse(readFileSync(index, "utf8")) : {}, slug);
-    sync(dir, file);
-    return file;
+    return lookFile(cwd, slug);
   } catch {
     return null;
   }
@@ -1378,7 +1377,7 @@ const versionsDir = (ctx: DesignCtx, threadId: string, slug: string) => {
 };
 
 /** A kept copy's own record, beside it as <key>.json: "turn" copies are t<turn>, "before" copies (taken by a restore) b<time>. */
-type VersionMeta = { turn: number; at: number; frames: number; digest: string; key: string; kind: "turn" | "before"; back?: number; backKind?: "turn" | "before" };
+type VersionMeta = { turn: number; at: number; frames: number; digest: string; key: string; kind: "turn" | "before"; back?: number; backKind?: "turn" | "before" | "yours" };
 /** How many "before" copies a design file keeps in a session: the newest. */
 const BEFORE_KEEP = 10;
 
@@ -1451,7 +1450,7 @@ function kept(ctx: DesignCtx, threadId: string, slug: string): VersionMeta[] {
       try {
         const raw = JSON.parse(readFileSync(join(dir, n), "utf8")) as Partial<VersionMeta>;
         const kind = m[1][0] === "b" ? "before" : "turn";
-        const meta: VersionMeta = { turn: Number(raw.turn) || 0, at: Number(raw.at) || 0, frames: Number(raw.frames) || 0, digest: String(raw.digest ?? ""), key: m[1], kind, ...(kind === "before" && raw.back !== undefined ? { back: Number(raw.back) } : {}), ...(kind === "before" && (raw.backKind === "turn" || raw.backKind === "before") ? { backKind: raw.backKind } : {}) };
+        const meta: VersionMeta = { turn: Number(raw.turn) || 0, at: Number(raw.at) || 0, frames: Number(raw.frames) || 0, digest: String(raw.digest ?? ""), key: m[1], kind, ...(kind === "before" && raw.back !== undefined ? { back: Number(raw.back) } : {}), ...(kind === "before" && (raw.backKind === "turn" || raw.backKind === "before" || raw.backKind === "yours") ? { backKind: raw.backKind } : {}) };
         return existsSync(join(dir, meta.key)) ? [meta] : [];
       } catch {
         return [];
@@ -1663,18 +1662,43 @@ function knownDigest(ctx: DesignCtx, dir: string): string | undefined {
 
 /**
   Makes a provisional copy a kept one, t<turn>, as turnStarted would have taken it in a session that draws. A kept turn copy
-  already in its place (one taken at the last turn's end, the file changed by someone else since) stays, and the
-  provisional one goes: nothing kept is ever replaced by it.
+  already in its place (one taken at the last turn's end) stays: nothing kept is ever replaced. When the file changed since
+  that copy (the person's edits between turns), the provisional one is the only copy of those edits, so it is kept as a
+  "before" copy of its own (backKind "yours", back: the turn that began), until that turn's end keeps the same as its own
+  (dropRepeat); when it holds what a kept copy holds (that one, or the one a restore just put back), it goes.
 */
 function promote(ctx: DesignCtx, threadId: string, slug: string, p: Provisional) {
   const dir = versionsDir(ctx, threadId, slug);
   const from = join(dir, `p${p.turn}`);
   const key = `t${p.turn}`;
   if (!existsSync(from)) return;
-  if (existsSync(join(dir, key)) || existsSync(join(dir, `${key}.json`))) return rmSync(from, { recursive: true, force: true });
+  if (existsSync(join(dir, key)) || existsSync(join(dir, `${key}.json`))) {
+    const all = kept(ctx, threadId, slug);
+    if (!all.some((v) => v.key === key) || (p.sum && all.some((v) => v.digest === p.sum))) return rmSync(from, { recursive: true, force: true });
+    let at = p.at;
+    while (existsSync(join(dir, `b${at}`)) || existsSync(join(dir, `b${at}.json`))) at++;
+    renameSync(from, join(dir, `b${at}`));
+    writeFileSync(join(dir, `b${at}.json`), JSON.stringify(metaOf(join(dir, `b${at}`), slug, { turn: p.turn + 1, at, digest: p.sum, key: `b${at}`, kind: "before", back: p.turn + 1, backKind: "yours" })));
+    return pruneBefores(ctx, threadId, slug);
+  }
   renameSync(from, join(dir, key));
   writeFileSync(join(dir, `${key}.json`), JSON.stringify(metaOf(join(dir, key), slug, { turn: p.turn, at: p.at, digest: p.sum, key, kind: "turn" })));
   pruneTurns(ctx, threadId, slug);
+}
+
+/**
+  The person's edits kept as this turn began (promote, backKind "yours") when the turn left them as they were: this turn's own
+  copy now holds the same, so the "before" one would only repeat it in Versions and take a place a restore's undo copy needs.
+*/
+function dropRepeat(ctx: DesignCtx, threadId: string, slug: string, turn: number, sum: string) {
+  const dir = versionsDir(ctx, threadId, slug);
+  const all = kept(ctx, threadId, slug);
+  if (!all.some((v) => v.key === `t${turn}` && v.digest === sum)) return;
+  for (const v of all) {
+    if (v.kind !== "before" || v.backKind !== "yours" || v.back !== Math.max(1, turn) || v.digest !== sum) continue;
+    rmSync(join(dir, v.key), { recursive: true, force: true });
+    rmSync(join(dir, `${v.key}.json`), { force: true });
+  }
 }
 
 /** A provisional copy not needed (the turn changed nothing in that design): it goes, and so do the folders it alone made. */
@@ -1715,12 +1739,18 @@ function keepBefore(ctx: DesignCtx, threadId: string, cwd: string, slug: string,
   cpSync(src, to, { recursive: true, filter: (p) => !lstatSync(p).isSymbolicLink() });
   const meta = metaOf(to, slug, { turn: ctx.turnOf(threadId), at, digest: digest(ctx, src), key, kind: "before", back, backKind });
   writeFileSync(join(dir, `${key}.json`), JSON.stringify(meta));
+  pruneBefores(ctx, threadId, slug);
+  return meta;
+}
+
+/** The newest 10 "before" copies of a design file stay: a restore's (keepBefore) and the person's edits between turns (promote). */
+function pruneBefores(ctx: DesignCtx, threadId: string, slug: string) {
+  const dir = versionsDir(ctx, threadId, slug);
   const befores = kept(ctx, threadId, slug).filter((v) => v.kind === "before");
   for (const v of befores.slice(0, Math.max(0, befores.length - BEFORE_KEEP))) {
     rmSync(join(dir, v.key), { recursive: true, force: true });
     rmSync(join(dir, `${v.key}.json`), { force: true });
   }
-  return meta;
 }
 
 /** The design files of a folder that have an index, skipping any that is a link; none when .liner or .liner/designs is a link. */
@@ -1799,15 +1829,13 @@ function beginTurn(ctx: DesignCtx, threadId: string, turn: number): TurnLook {
   for (const slug of slugsIn(cwd)) {
     const dir = designDir(cwd, slug);
     if (brokenIndex(dir)) continue;
-    const all = kept(ctx, threadId, slug);
-    if (drawing && all.length) continue;
-    if (!drawing) {
-      const last = lastTurn(all);
-      const now = last ? knownDigest(ctx, dir) : undefined;
-      if (now && now === last!.digest) {
-        look.sums.set(slug, now);
-        continue;
-      }
+    const last = lastTurn(kept(ctx, threadId, slug));
+    // As the last copy holds it (a look at each file's size and time): no copy. Else someone changed it since (the person
+    // between turns, in a session that draws too), and only a copy taken now keeps that (promote).
+    const now = last ? knownDigest(ctx, dir) : undefined;
+    if (now && now === last!.digest) {
+      if (!drawing) look.sums.set(slug, now);
+      continue;
     }
     look.prov.set(slug, takeProvisional(ctx, threadId, cwd, slug, Math.max(0, turn - 1)));
   }
@@ -1840,7 +1868,9 @@ export async function turnStarted(ctx: DesignCtx, threadId: string, turn: number
     }
     p.sum = await digestAsync(ctx, join(versionsDir(ctx, threadId, slug), `p${p.turn}`), designDir(cwd, slug));
     if (look.drawing) {
-      promote(ctx, threadId, slug, p);
+      // As the last turn's copy holds it (its sizes or times only weren't known): nothing to keep.
+      if (lastTurn(kept(ctx, threadId, slug))?.digest === p.sum) dropProvisional(ctx, threadId, slug, p);
+      else promote(ctx, threadId, slug, p);
       look.prov.delete(slug);
       continue;
     }
@@ -1913,7 +1943,7 @@ export async function turnEnded(ctx: DesignCtx, threadId: string, turn: number, 
       const changed = !seen || seen.sums.get(slug) !== sum;
       if (changed || always) keep(slug);
       const was = always ? lastTurn(kept(ctx, threadId, slug))?.digest : seen!.sums.get(slug);
-      if (was !== sum) await keepVersionAsync(ctx, threadId, cwd, slug, turn, sum);
+      if (was !== sum) (await keepVersionAsync(ctx, threadId, cwd, slug, turn, sum), dropRepeat(ctx, threadId, slug, turn, sum));
     }
   } finally {
     for (const [slug, p] of prov) dropProvisional(ctx, threadId, slug, p);

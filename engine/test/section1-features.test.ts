@@ -105,7 +105,7 @@ test("streamTranscript reads Claude, OpenCode, and Hermes transcripts asynchrono
   }
 });
 
-test("Updater has no Cursor Agent row whose look could run its installer, picks cross-platform release assets, and cancels queued tool updates", () => {
+test("Updater has no Cursor Agent row whose look could run its installer, and picks cross-platform release assets", () => {
   // Cursor Agent's only update command installs (Hermes's `update --check` is a real look; Cursor's was never seen to be): no row until one is.
   assert.ok(!TOOLS.some((t) => t.id === "cursor"), "a Cursor row would run `cursor-agent update --check`, which may install");
   const assets = [
@@ -124,8 +124,6 @@ test("Updater has no Cursor Agent row whose look could run its installer, picks 
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("LINER_APP_") && !k.startsWith("LINER_UPDATE_"))), LINER_APP_PACKAGED: "1" };
     const updater = new Updater(store, env, { working: () => 1, restartIdle: () => {} }, () => {});
     assert.equal(updater.state.app.can, "manual");
-    const cancelled = updater.cancelTool();
-    assert.ok(cancelled);
     updater.stop();
   } finally {
     store.flush();
@@ -140,22 +138,25 @@ test("clampTermSize clamps invalid or extreme terminal dimensions safely", () =>
   assert.deepEqual(clampTermSize(120, 40), { cols: 120, rows: 40 });
 });
 
-test("sessionJson and saveExport write structured JSON exports to a custom path", async () => {
+test("sessionJson and saveExport write a structured JSON export under a fresh name in Downloads", async () => {
   const home = mkdtempSync(join(tmpdir(), "lc-exp-"));
   const outDir = mkdtempSync(join(tmpdir(), "lc-exp-out-"));
   const store = new Store(home);
+  const was = process.env.HOME;
+  process.env.HOME = outDir;
   try {
     store.putProject({ id: "p1", name: "proj", path: outDir, git: false, createdAt: 1 });
     store.putThread({ id: "t1", projectId: "p1", title: "Export Me", agent: "@claude:default", access: "auto", status: "done", turns: 1, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 }, createdAt: 1, updatedAt: 1 });
     store.putItem("t1", { kind: "user", id: "u1", turn: 1, at: 2, text: "Write a test" });
     const json = await sessionJson(store, "t1", async () => "");
-    const target = join(outDir, "nested", "export.json");
-    const written = saveExport("Export Me", json, { path: target, format: "json" });
-    assert.equal(written, target);
+    const written = saveExport("Export Me", json, { format: "json" });
+    assert.equal(written, join(outDir, "Downloads", "Export Me.json"));
+    assert.equal(saveExport("Export Me", json, { format: "json" }), join(outDir, "Downloads", "Export Me 2.json"), "a taken name gets a number, never written over");
     const parsed = JSON.parse(readFileSync(written, "utf8")) as { thread: { id: string }; items: { id: string }[] };
     assert.equal(parsed.thread.id, "t1");
     assert.equal(parsed.items[0]?.id, "u1");
   } finally {
+    process.env.HOME = was;
     store.flush();
     rmSync(home, { recursive: true, force: true });
     rmSync(outDir, { recursive: true, force: true });

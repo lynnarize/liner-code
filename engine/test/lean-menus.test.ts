@@ -1,6 +1,5 @@
 /*
-  The lean menus (the owner, 2026-11-27, with Capy's "open a tab" menu beside Liner's: "streamline the pop up. make it more
-  lean to capy. and the icon too"): one menu surface for every menu and pop-up, lighter icons in menus, pop-ups and the
+  The lean menus (the owner's ask, 2026-11-27, to streamline the pop-ups and their icons): one menu surface for every menu and pop-up, lighter icons in menus, pop-ups and the
   session details card, and a + menu that lists only what holds something now, with More for the rest. Read as text, and the
   + menu's rows run from surface-row.ts. Run with `node --test engine/test/lean-menus.test.ts`.
 */
@@ -23,7 +22,7 @@ const one = (css: string, sel: string) => {
 
 /* ---------- One lean surface ---------- */
 
-test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the float fill, a 0.5px edge and Capy's very soft shadow, with no blur", () => {
+test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the float fill, a 0.5px edge and a very soft shadow, with no blur", () => {
   const css = read("app.css");
   const panel = blocks(css, ".l-pop.lc-pop-panel").find((b) => value(b, "padding") === "4px") ?? "";
   assert.equal(value(panel, "border-radius"), "var(--lc-r-menu)");
@@ -33,14 +32,14 @@ test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the
   assert.equal(value(panel, "font-weight"), "400", "a menu's words are not regular unless a part says so");
   // The fields keep their 10: the menu has a corner token of its own.
   assert.ok(css.includes("--lc-r-menu: 8px;") && css.includes("--lc-r-field: 10px;"));
-  // The shadow is Capy's three short layers under a 0.5px edge, in both looks; the big 22px drop is gone.
+  // The shadow is three short layers under a 0.5px edge, in both looks; the big 22px drop is gone.
   const light = /--lc-float-shadow: ([^;]+);/.exec(css)?.[1] ?? "";
   assert.equal(light, "0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05)");
   const dark = [...css.matchAll(/--lc-float-shadow: ([^;]+);/g)].map((m) => m[1]);
   assert.equal(dark.length, 2, "the float shadow is set in more places than the two looks");
   assert.equal(dark[1], "0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.13), 0 2px 5px rgba(0, 0, 0, 0.13), 0 1px 1px rgba(0, 0, 0, 0.13)");
   assert.doesNotMatch(css, /22px 48px/, "the big float shadow is back");
-  // A row under the pointer is Capy's highlight, a separator 0.5px edge to edge.
+  // A row under the pointer takes the highlight, a separator 0.5px edge to edge.
   assert.equal(value(one(css, ".lc-row:focus-visible"), "background"), "var(--lc-menu-hl)");
   assert.match(css, /--lc-menu-hl: color-mix\(in oklab, var\(--l-ink\) 4%, transparent\);/);
   assert.match(css, /--lc-menu-hl: color-mix\(in oklab, var\(--l-ink\) 6\.5%, transparent\);/);
@@ -51,10 +50,11 @@ test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the
   assert.equal(value(cmd, "width"), "min(600px, 100%)");
   assert.equal(value(cmd, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(one(models, ".l-root .l-cmd__item"), "min-height"), "38px");
-  const card = one(models, ".lc-pk[data-side] .lc-pk-card");
+  // The model picker is one card in the same shape (board B).
+  const card = one(models, ".lc-pk[data-side]");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(one(models, '.lc-pk[data-side="card"]'), "grid-template-columns"), "37px 320px 288px", "the picker lost its three parts");
+  assert.equal(value(card, "width"), "340px", "the picker isn't its one card");
 });
 
 test("A menu's label is 12px grey on one line cut with an ellipsis, and its rows' ends are 13px grey with keys at 12", () => {

@@ -7,14 +7,14 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { castOf, CodedError, endpointKey, familyOf, isPair, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { castOf, CodedError, endpointKey, familyOf, isPair, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
 import { emptyUsage, keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, PATCH, prefixOf, undo } from "./checkpoints.ts";
-import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath } from "./worktrees.ts";
+import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf } from "./worktrees.ts";
 import { saveExport, sessionJson, sessionMarkdown } from "./export.ts";
-import { importable, recentSessions, streamTranscript } from "./imports.ts";
+import { recentSessions, streamTranscript } from "./imports.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
 import { Backgrounds } from "./backgrounds.ts";
@@ -24,6 +24,7 @@ import { ensureSampleProject } from "./providers/demo.ts";
 import { detectOnce, endpointModels } from "./providers/endpoint.ts";
 import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
+import { onOpenCodeModels } from "./providers/opencode-server.ts";
 import type { Routines } from "./routines.ts";
 import { providers, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
 import { fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
@@ -44,7 +45,7 @@ import * as security from "./security.ts";
 import { wake as wakeSecurity } from "./security-scan.ts";
 import { demoOnUse } from "./security-demo.ts";
 import { touched as touchedDesign } from "./design-start.ts";
-import { distillSessionToMemory, factsOf, forget as forgetFact, readWorkspaceMemory, remember, searchSessions, titleForAgents, writeWorkspaceMemory } from "./memory.ts";
+import { distillSessionToMemory, factsOf, forget as forgetFact, readWorkspaceMemory, remember, searchSessions, writeWorkspaceMemory } from "./memory.ts";
 import { checkManifest } from "./addons.ts";
 import { refusal, type PanelEnv, type PanelMethod, type PanelWhere } from "./panels.ts";
 import type { Offers } from "./offers.ts";
@@ -75,6 +76,15 @@ export function settledCopy(it: Item, keepAsks = false): Item {
 }
 
 const git = (cwd: string, args: string[]) => run("git", ["-c", "log.showSignature=false", ...args], { cwd, timeout: 120000 });
+/** The names of a folder's package.json scripts: none when it has no package.json or one that isn't JSON. */
+const npmScriptsOf = (cwd: string): string[] => {
+  try {
+    const scripts = (JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as { scripts?: unknown } | null)?.scripts;
+    return scripts && typeof scripts === "object" ? Object.keys(scripts) : [];
+  } catch {
+    return [];
+  }
+};
 
 /**
   A file inside a folder (`root`, its real path), read whole as base64 for the app to show (files.raw, attachment.read):
@@ -188,21 +198,13 @@ function writePrompt(kind: "commit" | "pr", asks: string[], diff: string, paths:
   return `${why}Write the pull request for this branch.${log ? `\n\nIts commits:\n${log}` : ""}${checks.length ? `\n\nWhat the session ran that passed:\n${checks.map((c) => `- ${c}`).join("\n")}` : ""}\n\nA title of at most 70 characters, plain and specific. A description in Markdown: what changed and why, in a few sentences; then a short list of the notable changes; then how it was checked${checks.length ? " (from what passed above)" : ""}. No filler. Answer as <title>…</title><body>…</body>.\n\n<diff>\n${cut}\n</diff>`;
 }
 
-/** A question on the Desk about a session's case, and what the answer can lean on. */
-function deskPrompt(title: string, asks: string[], said: string[], files: string[], context: string, question: string, diff = "") {
-  const why = asks.length ? `What was asked in the session:\n${asks.map((a) => `- ${a.slice(0, 500)}`).join("\n")}\n\n` : "";
-  const last = said.length ? `What the agent said last:\n${said.map((t) => `> ${t.slice(0, 1500).replace(/\n/g, "\n> ")}`).join("\n\n")}\n\n` : "";
-  const touched = files.length ? `Files it changed:\n${files.map((f) => `- ${f}`).join("\n")}\n\n` : "";
-  const changes = diff.trim() ? `The changes not committed yet:\n<diff>\n${diff.length > 20000 ? `${diff.slice(0, 20000)}\n… (the rest is cut off)` : diff}\n</diff>\n\n` : "";
-  return `Someone is deciding on a coding session's work, "${title}", and asks you about it.\n\n${why}${last}${touched}${changes}The case as they see it:\n${context.slice(0, 4000)}\n\nTheir question: ${question}\n\nAnswer in two to four plain sentences; Markdown is fine, no headings. Read the files in this folder if you need to, and change nothing. If you can't tell, say what would settle it.`;
-}
-
 /** Commands Liner Code runs itself, on any tool (thread.send takes them before the tool sees the message). */
 export const LINER_COMMANDS: CommandInfo[] = [
   { name: "goal", description: "Keep working, turn after turn, until this is done", hint: "<what done means>", source: "liner" },
   { name: "teamwork", description: "A coordinator plans the work and hands its parts to a tree of agents", hint: "<what to build>", source: "liner" },
   { name: "swarm", description: "Peers on one board take the work between them, parked while they wait", hint: "<the goal>", source: "liner" },
   { name: "reviewer", description: "Have the Reviewer, another model family, read the changes now", source: "liner" },
+  { name: "compact", description: "Sum up the conversation so far, so the context has room again", source: "liner" },
   { name: "pr", description: "Open a pull request from this branch, right here in the chat", source: "liner" },
 ];
 /** The commands that turn a team on, which a side chat and a scan never take (thread.send leaves them to the tool there). */
@@ -210,10 +212,11 @@ const TEAM_COMMANDS = new Set(["teamwork", "swarm"]);
 /**
   What the composer's "/" lists: Liner Code's own first, then the tool's. A tool command with the same name stays the
   tool's, every time it is asked, the cached answer as the fresh one (the cached one listed both). A session with no team
-  (a side chat, a scan) has no Teamwork or Swarm.
+  (a side chat, a scan) has no Teamwork or Swarm. /compact is in a side chat and a scan too, since the turn compacts there
+  as anywhere (runtime.ts COMPACT), but not on the Demo, which the runtime hands the words to as they are.
 */
-export function commandsWith(tool: CommandInfo[], team = true): CommandInfo[] {
-  return [...LINER_COMMANDS.filter((c) => (team || !TEAM_COMMANDS.has(c.name)) && !tool.some((x) => x.name === c.name)), ...tool];
+export function commandsWith(tool: CommandInfo[], team = true, compacts = true): CommandInfo[] {
+  return [...LINER_COMMANDS.filter((c) => (team || !TEAM_COMMANDS.has(c.name)) && (compacts || c.name !== "compact") && !tool.some((x) => x.name === c.name)), ...tool];
 }
 /**
   Whether the "/" list offers /teamwork and /swarm: not in a side chat or a scan, and not when the box says it takes no
@@ -237,6 +240,13 @@ function rulesOf(root: string) {
 
 const ROOTS = ["Code", "code", "Projects", "projects", "Project", "Developer", "dev", "src", "repos", "GitHub", "Documents/GitHub", "AndroidStudioProjects", "Sites", "work"];
 
+/**
+  How the tools' model lists are asked, counted up when a way changes so a list saved from the old way is asked again at
+  once. 2: OpenCode's comes from its server once the folder's models are loaded; before, the first answer of a server just
+  started (an empty list) left its session's list in its place, with no effort levels or prices.
+*/
+const LIST_WAY = 2;
+
 /** A saved tool as the snapshot needs it, checked before last launch's list stands in for this one's look. */
 const isInfo = (d: unknown): d is ProviderInfo => {
   const x = d as ProviderInfo;
@@ -248,7 +258,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "desk.ask", "agent.commands", "usage.limits"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits"]);
 
 type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security };
 
@@ -314,7 +324,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   // answer is kept on disk and shown at once; the tool is asked again in the background when it
   // was updated, after half a day, or when you press Look again.
   const modelsFile = join(store.home, "models.json");
-  type Listed = { version?: string; at: number; models: ModelInfo[] };
+  // `way` is how the lists were asked (LIST_WAY): one saved from an older way is asked again rather than kept its half day.
+  type Listed = { version?: string; at: number; models: ModelInfo[]; way?: number };
   let listed: Record<string, Listed> = {};
   try {
     listed = JSON.parse(readFileSync(modelsFile, "utf8")) as Record<string, Listed>;
@@ -326,17 +337,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const commandsCache = new Map<string, { at: number; commands: CommandInfo[]; skills: SkillInfo[] }>();
   /** When each project's base branch was last fetched, for the pull request card. */
   const fetched = new Map<string, number>();
-  const askModels = async (id: ProviderInfo["id"], force: boolean) => {
+  // `quiet` is an ask nobody pressed for (the tool said its models changed): an answer the same as the one shown changes nothing.
+  const askModels = async (id: ProviderInfo["id"], force: boolean, quiet = false) => {
     const p = providers[id];
     const info = detected.find((d) => d.id === id);
     const had = listed[id];
     if (!p?.models || !info?.available || !info.adapter || asking.has(id)) return;
-    if (!force && had && had.version === info.version && Date.now() - had.at < 12 * 3600_000) return;
+    if (!force && had && had.way === LIST_WAY && had.version === info.version && Date.now() - had.at < 12 * 3600_000) return;
     asking.add(id);
     try {
       const models = await p.models(env, join(store.home, "probe"));
       if (!models.length) return;
-      listed = { ...listed, [id]: { version: info.version, at: Date.now(), models } };
+      if (quiet && had?.way === LIST_WAY && JSON.stringify(had.models) === JSON.stringify(models)) return;
+      listed = { ...listed, [id]: { version: info.version, at: Date.now(), models, way: LIST_WAY } };
       writeFileSync(modelsFile, JSON.stringify(listed));
       const hasEffort = models.some((m) => Boolean(m.efforts?.length));
       detected = detected.map((d) => (d.id === id ? { ...d, models, modelsFrom: "cli", modelsAt: listed[id].at, supports: { ...d.supports, effort: d.supports.effort || hasEffort } } : d));
@@ -411,7 +424,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return { ...m, efforts };
     });
     if (!changed) return;
-    listed = { ...listed, [providerId]: { version: cur.version, at: Date.now(), models } };
+    listed = { ...listed, [providerId]: { version: cur.version, at: Date.now(), models, way: listed[providerId]?.way } };
     try {
       writeFileSync(modelsFile, JSON.stringify(listed));
     } catch {
@@ -420,6 +433,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     detected = detected.map((d) => (d.id === providerId ? { ...d, models, supports: { ...d.supports, effort: true } } : d));
     publish();
   });
+  // OpenCode's server says when its models change (a sign-in, a provider or plugin added): its list is asked again then, so
+  // the picker has a model's levels while the app runs.
+  onOpenCodeModels(() => void askModels("opencode", true, true));
   // Each tool's plan windows, asked of the tool: once its tools are found, again after a turn on
   // it (fifteen seconds apart at most: Claude Code's answer starts it), and when you press Look
   // again. A minute's answer is reused otherwise. The app is sent them as they come.
@@ -503,8 +519,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const stops = new Map<string, number>();
   /**
     Work in flight in a session: a turn, or its new worktree still being set up (up to 15 minutes),
-    which a rewind, an undo, a commit or a branch switch mustn't pull files out from under (T3 Code:
-    orchestration-v2/CommandPolicy.ts counts a run that is still "preparing" as active).
+    which a rewind, an undo, a commit or a branch switch mustn't pull files out from under: a run still being prepared counts as active.
   */
   const working = (id: string) => runtime.isRunning(id) || setups.has(id);
   const SETTING_UP = "Its new worktree is still being set up. Wait for that to finish.";
@@ -521,7 +536,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   };
   const prCache = new Map<string, { at: number; items: { number: number; title: string; branch: string; url: string }[] }>();
   const asksOf = (threadId: string) => store.timeline(threadId).flatMap((x) => (x.kind === "user" && !x.text.startsWith("/") ? [x.text] : x.kind === "proposal" && x.state === "approved" ? [`(approved plan) ${x.title}`] : [])).slice(-6);
-  const worktreeRoot = () => (store.settings.worktreeRoot?.trim() ? store.settings.worktreeRoot.trim().replace(/^~(?=\/|$)/, homedir()) : join(store.home, "worktrees"));
+  // One rule with the swarm's writers (worktrees.ts worktreeRootOf), so a team's worktrees go where a session's do.
+  const worktreeRoot = () => worktreeRootOf(store.settings, store.home);
   const setUp = async (threadId: string, cwd: string, command: string) => {
     const note = (text: string) => store.putItem(threadId, { kind: "notice", id: uid("it"), turn: 0, at: Date.now(), text });
     const t0 = Date.now();
@@ -560,7 +576,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   /**
     A session's worktree, put back on its branch when it's gone (a clean-up took it, or it was
     deleted by hand) and the session is opened again or sent a message. Only one Liner Code made;
-    one you picked is yours. T3 Code's orchestration-v2/ProviderTurnStartService.ts.
+    one you picked is yours.
   */
   const restoring = new Map<string, Promise<void>>();
   const ensureWorktree = (threadId: string): Promise<void> => {
@@ -596,12 +612,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   */
   const aiAsking = new Map<string, AbortController>();
   /*
-    The commit message, PR draft and Desk answer being written, one per session and kind: the card that closes stops its own
+    The commit message and PR draft being written, one per session and kind: the card that closes stops its own
     (writer.cancel), and a new ask for the same stops the one before it. A stopped one fails with WRITER_CANCELLED, writes
     nothing into the session, and its tokens are still logged (runtime.quiet logs them however it ends).
   */
   const writing = new Map<string, AbortController>();
-  const written = async <T>(threadId: string, kind: "message" | "draft" | "desk", work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const written = async <T>(threadId: string, kind: "message" | "draft", work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const key = `${threadId}:${kind}`;
     writing.get(key)?.abort();
     const ctl = new AbortController();
@@ -743,7 +759,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   };
 
   const backgrounds = new Backgrounds(store.home);
-  // Check my tools (Settings › Models): its results stay in memory, with the time each ran (doctor.ts).
+  // Check my tools (Settings › Agent tools): its results stay in memory, with the time each ran (doctor.ts).
   const doctor = new Doctor({ store, runtime, env, look: () => detect(), mcp: x.tools });
 
   /** A design on its own's design file, for a session made there without one named: the one named like its folder, else the first. */
@@ -804,14 +820,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     for (const s of store.threads.filter((x) => x.sideOf === id)) dropSide(s.id);
     runtime.closeThread(id);
     // A turn that was running winds down first: its last snapshot and items land before they're forgotten,
-    // and its tool is out of the worktree before that goes (T3 Code: ThreadDeletion.ts cancels the run as part of the delete).
+    // and its tool is out of the worktree before that goes: the delete cancels the run as part of it.
     await runtime.idle(id, 10_000, 1);
     // A worktree still being set up finishes first, so it isn't taken out from under its setup command.
     await setups.get(id)?.catch(() => {});
     const project = store.project(t.projectId);
     await forget(project.path, id).catch(() => {});
     // Its worktree goes too, never forced: it stays while another session works there or it holds
-    // changes, and one Liner Code didn't make is yours (T3 Code's storageCleanup.ts).
+    // changes, and one Liner Code didn't make is yours.
     let kept: string | null = null;
     const root = t.worktree ? (t.worktree.root ?? t.worktree.path) : "";
     if (t.worktree) {
@@ -891,6 +907,17 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     return t;
   };
 
+  /** The tools' sessions being brought in now (sessions.import), by "<tool>:<id>". */
+  const importing = new Map<string, Promise<Thread>>();
+  /** A tool's session brought in: a session of its own on that model, in the project folder where the tool kept it. */
+  const bringIn = async (projectId: string, tool: Parameters<typeof streamTranscript>[0], id: string, path: string) => {
+    const s = await streamTranscript(tool, id, path, env);
+    const t = await handlers["thread.create"]({ projectId, agent: `@${tool}:${s.model || "default"}`, title: s.title || "A session brought in" });
+    const label = tool === "claude" ? "Claude Code" : tool === "codex" ? "Codex" : tool === "opencode" ? "OpenCode" : "Hermes";
+    store.putItem(t.id, { kind: "notice", id: uid("it"), turn: 0, at: s.started || Date.now(), text: `Brought in from ${label}: ${s.turns} ${s.turns === 1 ? "turn" : "turns"}. The next turn carries on ${label}'s own session.` });
+    for (const it of s.items) store.putItem(t.id, it);
+    return store.patchThread(t.id, { providerSession: `${tool}:${id}`, turns: s.turns, status: "done" });
+  };
   /** Every Claude Code and Codex session already brought in here ("claude:<id>"), so neither list offers it again. */
   const broughtIn = () => new Set(store.threads.flatMap((t) => [t.providerSession, ...Object.values(t.sessions ?? {})].filter((s): s is string => Boolean(s))));
   // One picture drawn for the dots at a time: each is billed, so a second press while one is on its way (the panel closed and opened again) isn't sent.
@@ -943,17 +970,26 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const had = commandsCache.get(key);
       const t = threadId ? store.threads.find((x) => x.id === threadId) : undefined;
       const team = takesTeam(t, hint);
-      const own = { commands: commandsWith([], team), skills: [] as SkillInfo[] };
-      if (had && Date.now() - had.at < 5 * 60_000) return { commands: commandsWith(had.commands, team), skills: had.skills };
+      const compacts = familyOf(provider) !== "demo";
+      const own = { commands: commandsWith([], team, compacts), skills: [] as SkillInfo[] };
+      if (had && Date.now() - had.at < 5 * 60_000) return { commands: commandsWith(had.commands, team, compacts), skills: had.skills };
       const p = providers[provider];
       if (!p?.commands) return own;
       try {
         const r = await p.commands(runtime.envFor(provider), cwd);
         commandsCache.set(key, { at: Date.now(), ...r });
-        return { commands: commandsWith(r.commands, team), skills: r.skills };
+        return { commands: commandsWith(r.commands, team, compacts), skills: r.skills };
       } catch {
         return own;
       }
+    },
+    // Read each time the picker opens: settings change under it, and reading them starts nothing.
+    "agent.autoOff": async ({ projectId, model, threadId }) => {
+      const cwd = threadId ? cwdOf(threadId) : store.project(projectId).path;
+      const { provider } = splitModel(model);
+      const p = providers[provider];
+      const why = await p?.autoOff?.(runtime.envFor(provider), cwd).catch(() => undefined);
+      return { why: why ?? null };
     },
     "usage.limits": async ({ fresh }) => {
       await Promise.all(limited().map((id) => askLimits(id, fresh)));
@@ -972,19 +1008,18 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return addProject(abs, undefined, agent);
     },
     // An empty agent clears it: new sessions there start with whoever Home would pick.
-    "sessions.importable": ({ projectId }) => importable(store.project(projectId).path, env, broughtIn()),
     "sessions.recent": ({ limit }) => recentSessions(store.projects.filter((p) => p.kind !== "design"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6))),
     "sessions.import": async ({ projectId, tool, id }) => {
       const project = store.project(projectId);
       const taken = store.threads.find((t) => t.providerSession === `${tool}:${id}`);
       if (taken) return taken;
-      const s = await streamTranscript(tool, id, project.path, env);
-      // A session of its own on that model, in the project folder where the tool kept it.
-      const t = await handlers["thread.create"]({ projectId, agent: `@${tool}:${s.model || "default"}`, title: s.title || "A session brought in" });
-      const label = tool === "claude" ? "Claude Code" : tool === "codex" ? "Codex" : tool === "opencode" ? "OpenCode" : "Hermes";
-      store.putItem(t.id, { kind: "notice", id: uid("it"), turn: 0, at: s.started || Date.now(), text: `Brought in from ${label}: ${s.turns} ${s.turns === 1 ? "turn" : "turns"}. The next turn carries on ${label}'s own session.` });
-      for (const it of s.items) store.putItem(t.id, it);
-      return store.patchThread(t.id, { providerSession: `${tool}:${id}`, turns: s.turns, status: "done" });
+      // A second ask while the first still reads the transcript (a double click on Carry on's row) gets the same session.
+      const key = `${tool}:${id}`;
+      const going = importing.get(key);
+      if (going) return going;
+      const made = bringIn(projectId, tool, id, project.path).finally(() => importing.delete(key));
+      importing.set(key, made);
+      return made;
     },
     "project.rules": ({ id }) => rulesOf(store.project(id).path),
     "project.rules.save": ({ id, text }) => {
@@ -1009,6 +1044,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         ...(setup !== undefined ? { setup: setup.trim() || undefined } : {}),
         ...(scripts !== undefined ? { scripts: scripts.filter((x) => x.name.trim() && x.command.trim()).map((x) => ({ ...x, name: x.name.trim(), command: x.command.trim() })) } : {}),
       }),
+    // Settings › Projects wants only these, for every project at once: read without the four or more git calls the branches take.
+    "project.npmScripts": ({ projectId }) => npmScriptsOf(store.project(projectId).path),
     "git.branches": async ({ projectId }) => {
       const project = store.project(projectId);
       const cwd = project.path;
@@ -1038,17 +1075,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           cur2 = {};
         }
       }
-      let npmScripts: string[] = [];
-      try {
-        npmScripts = Object.keys((JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as { scripts?: Record<string, string> }).scripts ?? {});
-      } catch {
-        // no package.json
-      }
-      return { current: cur, base, branches, worktrees, npmScripts };
+      return { current: cur, base, branches, worktrees, npmScripts: npmScriptsOf(cwd) };
     },
     "worktrees.clean": async ({ projectId }) => {
       // A worktree whose sessions are all archived or deleted is only taking room, unless something
-      // in it would be lost: one with changes, or one Liner Code didn't make, stays (T3 Code's storageCleanup.ts).
+      // in it would be lost: one with changes, or one Liner Code didn't make, stays.
       let removed = 0;
       let kept = 0;
       const reasons: { path: string; reason: string }[] = [];
@@ -1065,7 +1096,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
             kept++;
             continue;
           }
-          const ours = users.length ? users.every((t) => madeHere(t.worktree!)) : /^th_/.test(basename(path));
+          // No session names a Teamwork writer's worktree (swarm.ts, swarm-<last six of its session's id>-<name>): one whose session
+          // is gone, or archived and idle, was left behind; one a live session's team may still use stays.
+          const team = /^swarm-([a-zA-Z0-9]+)-/.exec(basename(path))?.[1];
+          const teamLeft = team !== undefined && !store.threads.some((t) => (t.id.replace(/[^a-zA-Z0-9]/g, "").slice(-6) || "s") === team && (!t.archived || working(t.id)));
+          const ours = users.length ? users.every((t) => madeHere(t.worktree!)) : /^th_/.test(basename(path)) || teamLeft;
           const why = ours ? await removeWorktree(p.path, path) : "Liner Code didn't make it";
           if (!why) removed++;
           else {
@@ -1195,11 +1230,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           tree = sub ? { path: join(root, sub), branch, root, made: true } : { path: root, branch, made: true };
           // Setting up a new worktree: its submodules, which git leaves empty, then the project's setup
           // command, optional trusted `.liner/worktree-setup.sh`, and scripts marked to run there.
-          const steps = setupSteps(projectId);
-          const hookFile = worktreeHookPath(tree.path);
+          // A fix of a pull request starts at its head, someone else's code: the setup command (an install runs the scripts its
+          // package.json names) and its hook would run that code as you, outside the session's level, so neither runs.
+          const foreign = tag?.kind === "fix" && Boolean(base);
+          const steps = foreign ? [] : setupSteps(projectId);
+          const hookFile = foreign ? null : worktreeHookPath(tree.path);
           const hookTrusted = Boolean(hookFile && store.settings.worktreeHooksTrusted?.includes(projectId));
-          if (hookFile && hookTrusted) steps.push(`sh ${JSON.stringify(hookFile)}`);
+          // The hook you trusted is the one in the project's folder: a branch the worktree starts from (a pull request's head)
+          // may have rewritten it, and trust in yours isn't trust in that.
+          const hookSame = hookTrusted && sameFile(hookFile, worktreeHookPath(project.path));
+          if (hookSame) steps.push(`sh ${JSON.stringify(hookFile)}`);
+          else if (hookTrusted) notice = "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.";
           else if (hookFile) notice = "Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.";
+          if (foreign && (setupSteps(projectId).length || worktreeHookPath(tree.path))) notice = "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.";
           const mods = existsSync(join(root, ".gitmodules"));
           const at = tree.path;
           const prep = async () => {
@@ -1211,7 +1254,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         }
       }
       // A fork of a session at work branches from its last turn that ended, not from one half done
-      // (T3 Code: ThreadForkService.ts forks from the last stable run), and gets the conversation as text.
+      // (a fork comes from the last stable run), and gets the conversation as text.
       // Half done is its last turn still running, by that turn's own status: one the Reviewer reads now has ended.
       const live = parent ? runtime.isRunning(parent.id) && store.timeline(parent.id).some((x) => x.kind === "turn" && x.turn === parent.turns && x.status === "running") : false;
       const cutTurn = parent && typeof forkTurn === "number" && Number.isFinite(forkTurn) && forkTurn >= 0 && forkTurn < parent.turns ? Math.floor(forkTurn) : undefined;
@@ -1242,7 +1285,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           const commits = store.timeline(t.id).flatMap((x) => (x.kind === "checkpoint" ? [x.from, x.to, x.redo].filter((c): c is string => Boolean(c)) : []));
           if (commits.length) await keep(t.worktree?.path ?? project.path, t.id, commits).catch(() => {});
         } catch (e) {
-          // A copy that failed (a full disk, permissions) leaves no half-made fork in the sidebar (T3 Code: AttachmentClaims.test.ts rolls a failed copy back).
+          // A copy that failed (a full disk, permissions) leaves no half-made fork in the sidebar: a failed copy is rolled back.
           await dropThread(t.id, true).catch(() => {});
           throw e;
         }
@@ -1292,11 +1335,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
     "thread.items": ({ id }) => store.timeline(store.thread(id).id),
     "thread.load": ({ id }) => ({ items: store.timeline(store.thread(id).id), seq: store.seq }),
-    "thread.export": async ({ id, path, format }) => {
+    "thread.export": async ({ id, format }) => {
       const cwd = cwdOf(id);
       const diff = async (from: string, to: string) => (await git(cwd, ["diff", "--relative", ...PATCH, "-M", from, to])).stdout;
       const content = format === "json" ? await sessionJson(store, id, diff) : await sessionMarkdown(store, id, diff);
-      return { path: saveExport(store.thread(id).title, content, { path, format }) };
+      return { path: saveExport(store.thread(id).title, content, { format }) };
     },
     // Its usage records are read from when it was made: none of its own is older. Finished turns only: mid-turn a brief's use
     // is logged as the brief ends but the lead's only as its turn does, so counting the turn at work would show the sidekick
@@ -1329,8 +1372,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         access: s.access,
         live: s.live,
         context: s.context ? { ...s.context, measured: true } : last,
-        // Any Claude Code account compacts on request (a second one is "claude.work"); another tool where its look says it does, and Codex before that look.
-        compact: familyOf(s.provider) === "claude" || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
+        // Any Claude Code account compacts on request (a second one is "claude.work"), and OpenCode (its server or its ACP); another
+        // tool where its look says it does, and Codex before that look.
+        compact: familyOf(s.provider) === "claude" || familyOf(s.provider) === "opencode" || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
       };
     },
     "outside.info": () => {
@@ -1369,7 +1413,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "memory.file.write": ({ projectId, text }) => writeWorkspaceMemory(store.project(projectId).path, text),
     "memory.distill": ({ threadId }) => distillSessionToMemory(store, threadId),
     // The person's own search: it may match and show what they read of a message (shown); an agent's never does.
-    "sessions.search": ({ projectId, query }) => searchSessions(store, store.project(projectId).id, query, { person: true }),
+    "sessions.search": ({ projectId, query }) => searchSessions(store, store.project(projectId).id, query, { person: true, limit: 10 }),
     "thread.carryOn": async ({ id, model }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.carryOn(id, model), null),
     "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
     "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once }) => {
@@ -1390,9 +1434,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       }
       // Universal /teamwork or /swarm trigger: works from Home, Session, or any external caller across every CLI and API.
       const tw = !t.sideOf && !t.security ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(text.trim()) : null;
+      let twSwitched = false;
       if (tw) {
         const wantMode = tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork";
-        if (!t.swarm?.enabled || (t.swarm.mode ?? "teamwork") !== wantMode) runtime.swarm.enable(id, { enabled: true, mode: wantMode });
+        if (!t.swarm?.enabled || (t.swarm.mode ?? "teamwork") !== wantMode) {
+          twSwitched = true;
+          runtime.swarm.enable(id, { enabled: true, mode: wantMode });
+        }
         const body = (tw[2] ?? "").trim();
         if (!body && !files?.length) {
           store.putItem(id, {
@@ -1410,7 +1458,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       runtime.swarm.personSpoke(id);
       // The turn runs on; its progress comes back as events. A new worktree finishes setting up
       // first, and one that's gone is put back. A side chat works in its session's worktree, so it
-      // waits for that one (T3 Code: ThreadFork.execution.test.ts, a side chat and its parent's worktree).
+      // waits for that one.
       const asked = stops.get(id) ?? 0;
       const stopped = () => (stops.get(id) ?? 0) !== asked;
       void (async () => {
@@ -1429,7 +1477,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (goal && !runtime.isRunning(id)) return void (await runtime.startGoal(id, what).catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "The goal didn't start", body: String(e?.message ?? e) })));
         // Sent from Liner Design: the turn hears where the design is and what's selected (runtime.ts, lean.ts designNote).
         // `once`: the prompt check's fast model for this message only (Runtime.dispatch), a model ref of the session's own tool.
-        await runtime.send(id, c.text, mode, anchor, c.files, design?.file ? { file: String(design.file), ...(design.sel ? { sel: design.sel } : {}) } : undefined, shown, typeof once === "string" && /^[\w.@/-]+:[\w.:/@-]+$/.test(once) ? once : undefined);
+        await runtime.send(id, c.text, twSwitched ? "queue" : mode, anchor, c.files, design?.file ? { file: String(design.file), ...(design.sel ? { sel: design.sel } : {}) } : undefined, shown, typeof once === "string" && /^[\w.@/-]+:[\w.:/@-]+$/.test(once) ? once : undefined);
       })().catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "That didn't start", body: String(e?.message ?? e) }));
       return null;
     },
@@ -1477,7 +1525,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           if (committed) throw new Error(`Turn ${committed.turn}'s changes are committed (${committed.committed}). Revert the commit first, or keep the changes.`);
           const other = busyBeside(threadId);
           if (other) throw new Error(`"${other.title}" is working in this folder now. Wait for it to finish before putting files back.`);
-          // A worktree that's gone comes back first, as for a message (T3 Code: CheckpointRestoreSafety.test.ts).
+          // A worktree that's gone comes back first, as for a message.
           await ensureWorktree(threadId);
           // Newest first, so each file ends as it was before the first of these turns. The files as they
           // are now are kept in a snapshot first, and one changed after its turn stops it unless forced.
@@ -1958,7 +2006,6 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "updates.download": () => updates.download(),
     "updates.refused": () => updates.refused(),
     "updates.tool": ({ id }) => updates.updateTool(id),
-    "updates.cancelTool": ({ id }) => updates.cancelTool(id),
     "updates.dismiss": ({ key }) => updates.dismiss(key),
 
     "fs.files": ({ projectId, threadId, query, limit }) => findFiles(threadId ? cwdOf(threadId) : store.project(projectId).path, query, limit),
@@ -2051,10 +2098,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "groups.save": ({ groups }) => store.setGroups(groups),
 
     "project.scratch": async () => {
-      // A folder for quick tasks with no project, kept as a Git repo so every turn can be undone.
+      // A folder for quick tasks with no project, kept as a Git repo so every turn can be undone. It is named "No project";
+      // the folder keeps the name it was made with (Scratch), so the sessions already in it stay where
+      // they are, and one that was listed as "Scratch" before takes the new name here.
       const dir = join(store.home, "Scratch");
-      await seedRepo(dir, { "README.md": "# Scratch\n\nQuick tasks with no project of their own.\n" }, "Scratch");
-      return addProject(dir, "Scratch");
+      await seedRepo(dir, { "README.md": "# No project\n\nQuick tasks with no project of their own.\n" }, "No project");
+      const p = await addProject(dir, NO_PROJECT);
+      return p.name === "Scratch" ? store.putProject({ ...p, name: NO_PROJECT }) : p;
     },
 
     "compare.start": async ({ projectId, text, files, models, effort, access }) => {
@@ -2156,7 +2206,6 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "swarm.swapModel": ({ threadId, name, model, reason }) => runtime.swarm.swapModel(threadId, name, model, reason),
     "swarm.wake": ({ threadId, name, note }) => runtime.swarm.wake(threadId, name, note),
     "swarm.hibernate": ({ threadId, name }) => runtime.swarm.hibernate(threadId, name),
-    "swarm.stopWorker": ({ threadId, name }) => runtime.swarm.stopWorker(threadId, name),
     "swarm.killWorker": ({ threadId, name }) => runtime.swarm.killWorker(threadId, name),
     "swarm.land": ({ threadId, name }) => runtime.swarm.landWorker(threadId, name),
     "swarm.stopAll": ({ threadId }) => runtime.swarm.stopAllWorkers(threadId, false) ?? runtime.swarm.snapshot(threadId)!,
@@ -2232,22 +2281,6 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const body = /<body>([\s\S]*?)<\/body>/.exec(out)?.[1]?.trim();
       if (!title) throw new Error("The model didn't write a title.");
       return { title, body: body ?? "", by };
-    }),
-    "desk.ask": ({ threadId, question, context }) => written(threadId, "desk", async (signal) => {
-      const t = store.thread(threadId);
-      const items = store.timeline(threadId);
-      const said = items.flatMap((x) => (x.kind === "text" && !x.streaming && x.text.trim() ? [x.text.trim()] : [])).slice(-3);
-      const files = [...new Set(items.flatMap((x) => (x.kind === "checkpoint" && !x.reverted ? x.files.map((f) => `${f.path} (+${f.added} −${f.removed})`) : [])))].slice(0, 40);
-      const cwd = cwdOf(threadId);
-      const prefix = await prefixOf(cwd);
-      const open = [...new Set(items.flatMap((x) => (x.kind === "checkpoint" && !x.reverted && !x.committed ? x.files.map((f) => local(f.path, prefix, f.rel)) : [])))];
-      const diff = open.length ? (await run("git", ["diff", "--relative", ...PATCH, "-U2", "HEAD", "--", ...literal(open)], { cwd, timeout: 30000 }).catch(() => null))?.stdout ?? "" : "";
-      const by = runtime.writerFor(t);
-      signal.throwIfAborted();
-      const out = await runtime.quiet(threadId, by, cwd, deskPrompt(titleForAgents(store, t), asksOf(threadId), said, files, context, question.slice(0, 1000), diff), signal, "desk", 5 * 60_000);
-      const answer = out.trim();
-      if (!answer) throw new Error("The model didn't answer. Ask again in a moment.");
-      return { answer, by };
     }),
     "writer.cancel": ({ threadId, kind }) => {
       writing.get(`${threadId}:${kind}`)?.abort();
@@ -2377,7 +2410,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const used = (r: string) => store.projects.some((p) => resolve(p.path) === resolve(r)) || store.threads.some((t) => Boolean(t.worktree?.path) && resolve(t.worktree!.path) === resolve(r));
     for (const open of x.proxies.folderRoots()) if (roots.some((r) => resolve(open) === resolve(r)) && !used(open)) x.proxies.closeFolder(open);
   }
-  /** What a session started stops with it, when it's archived or removed (T3 Code's resource cleanup). */
+  /** What a session started stops with it, when it's archived or removed. */
   function leftBehind(threadId: string) {
     // Its Terminal's shells too: they outlive the surface, not the session. (Tests pass no Terminals.)
     x.terms.closeThread?.(threadId);
@@ -2418,7 +2451,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   /**
     Another session running now in this one's folder (or one inside it, or around it): putting
     files back or switching branches there would pull them out from under it. A side chat only
-    reads. T3 Code's orchestration-v2/CheckpointRestoreSafety.ts.
+    reads.
   */
   function busyBeside(threadId: string) {
     return busyIn(cwdOf(threadId), threadId);
@@ -2495,6 +2528,16 @@ function unsealable(agent?: string, sidekick?: string, profile: (id: string) => 
   if (agent !== undefined && (!ref || !sealable(tool(ref)))) return "A Specialist scan is sealed, and only Claude Code can run a sealed session: pick a Claude Code model.";
   if (sidekick && !sealable(tool(sidekick))) return "A Specialist scan is sealed, and only Claude Code can run a sealed session: its sidekick has to be a Claude Code model, or none.";
   return undefined;
+}
+
+/** Whether two files hold the same bytes; false when either isn't there or can't be read. */
+function sameFile(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  try {
+    return readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
 }
 
 /**

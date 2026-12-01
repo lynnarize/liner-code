@@ -55,8 +55,8 @@ export const base64Size = (n: number) => 4 * Math.ceil(n / 3) + 128;
 /**
   How many pages a PDF has, or null when it can't say for sure. Claude reads at most 100 pages of
   documents in a conversation, so a PDF only goes to it whole when its pages are known; otherwise
-  the agent gets its path and reads it itself. Only a plain page tree is counted (T3 Code's
-  estimateClaudePdfPages, ClaudeAdapterV2.ts): compressed object streams hide their pages, so a
+  the agent gets its path and reads it itself. Only a plain page tree is counted: compressed
+  object streams hide their pages, so a
   PDF with them, or whose page count and pages disagree, is "don't know".
 */
 export function pdfPages(bytes: Buffer): number | null {

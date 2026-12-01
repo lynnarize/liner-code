@@ -5,7 +5,7 @@
 import { execFile, execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, extname, isAbsolute, join, sep } from "node:path";
+import { basename, delimiter, dirname, extname, isAbsolute, join, sep } from "node:path";
 
 const win = process.platform === "win32";
 
@@ -25,7 +25,7 @@ export function which(cmd: string, env: NodeJS.ProcessEnv = process.env): string
 /**
   The file itself when it runs, else null. On Windows that's a file with one of PATHEXT's
   extensions (npm's folder also holds a bare `claude` script for Git Bash, which Windows can't
-  start), tried in PATHEXT's order (T3 Code: packages/shared/src/shell.ts).
+  start), tried in PATHEXT's order.
 */
 function runnable(p: string, env: NodeJS.ProcessEnv): string | null {
   if (!win) {
@@ -52,7 +52,7 @@ export function pathOf(env: NodeJS.ProcessEnv): string {
   return env.PATH ?? (win ? Object.entries(env).find(([k]) => k.toUpperCase() === "PATH")?.[1] : undefined) ?? "";
 }
 
-/** `env` with its PATH set to `path`, under one spelling: two on Windows ("Path" and "PATH") leave a child with either (T3 Code's setWindowsPath). */
+/** `env` with its PATH set to `path`, under one spelling: two on Windows ("Path" and "PATH") leave a child with either. */
 export function withPath(env: NodeJS.ProcessEnv, path: string | undefined): NodeJS.ProcessEnv {
   const out = { ...env };
   if (win) for (const k of Object.keys(out)) if (k.toUpperCase() === "PATH") delete out[k];
@@ -67,7 +67,7 @@ export const outside = (rel: string) => rel === ".." || rel.startsWith(`..${sep}
   What an npm .cmd shim on Windows starts: the file named in its last line (a .exe, or a script
   for Node), or null for any other .cmd. Node won't start a .cmd without a shell (CVE-2024-27980),
   and through cmd.exe stopping it leaves the tool running; started directly it ends with the
-  engine (T3 Code: packages/shared/src/shell.ts npmShimExecutable).
+  engine.
 */
 export function shimTarget(path: string): string | null {
   if (!/\.cmd$/i.test(path)) return null;
@@ -84,7 +84,7 @@ export function shimTarget(path: string): string | null {
 /**
   Claude Code's path for the Agent SDK, which starts it without a shell or a PATH search: on
   Windows an npm shim gives way to the package's claude.exe (or cli.js, which the SDK runs with
-  Node). T3 Code: apps/server/src/provider/Drivers/ClaudeExecutable.ts.
+  Node).
 */
 export function sdkPath<T extends string | null | undefined>(path: T): T {
   if (!win || !path || !/\.(cmd|bat|ps1)$/i.test(path)) return path;
@@ -96,8 +96,8 @@ const found = new Map<string, { path: string; at: number }>();
 
 /**
   How to start `cmd` on Windows: its full path, or for an npm shim what the shim starts (with
-  Node for a script), or, for any other .cmd or .bat, cmd.exe with each argument quoted for it
-  (T3 Code's escapeWindowsShellArg). Elsewhere it's started as it is.
+  Node for a script), or, for any other .cmd or .bat, cmd.exe with each argument quoted for it.
+  Elsewhere it's started as it is.
 */
 function launch(cmd: string, args: readonly string[], env: NodeJS.ProcessEnv): { cmd: string; args: string[]; shell?: boolean } {
   // A name found on PATH is kept for half a minute: git runs often, and each look is a stat per folder and extension.
@@ -144,7 +144,7 @@ export function shellOf(command: string, env: NodeJS.ProcessEnv, login = false):
 /**
   Named in the environment of everything a session's agent or its Terminal starts. A dev server
   keeps it after the shell that started it exits, so the Browser can tell the session's own
-  server from every other one on the Mac. The idea is T3 Code's (T3CODE_THREAD_ID).
+  server from every other one on the Mac.
 */
 export const THREAD_ENV = "LINER_THREAD_ID";
 
@@ -484,7 +484,16 @@ export async function sweepMarks(look: Parameters<typeof engineAlive>[3] = {}): 
     }
     let stuck = false;
     for (const file of files) {
-      const mark: Mark = { value: "", file };
+      // A run's file named for its environment's value (Claude Code's: providers/claude.ts) finds by that too what let the file go.
+      const named = /^liner-run-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(basename(file));
+      const mark: Mark = named ? { name: RUN_ENV, value: named[1], file } : { value: "", file };
+      // And what runs below those: Claude Code's commands don't keep its descriptors, and once it's pid 1's, its tree is all that says they're its.
+      const carrying = async () => {
+        const [all, pids] = await Promise.all([processes(), markedPids(mark)]);
+        const top = all.filter((p) => pids.has(p.pid));
+        // Never this engine, which a dead one's Terminal may have started (`npm run dev` there).
+        return [...new Map([...top, ...top.flatMap((p) => below(all, p.pid))].map((p) => [p.pid, p])).values()].filter((p) => p.pid !== process.pid);
+      };
       // A look that failed isn't "nothing holds it": the folder stays, for the next look.
       const held = async () => {
         const pids = await (look.holders ?? holders)(file);
@@ -497,13 +506,13 @@ export async function sweepMarks(look: Parameters<typeof engineAlive>[3] = {}): 
         continue;
       }
       if (!pids.size) continue;
-      const holding = await marked(mark);
+      const holding = await carrying();
       if (!holding.length) {
         // Held, but not listed (ps refused, say), unless what held it ended meanwhile: nothing was ended, so it stays too.
         stuck ||= (await held())?.size !== 0;
         continue;
       }
-      const still = await endAll(holding, () => marked(mark));
+      const still = await endAll(holding, carrying);
       out.ended += holding.length - still.length;
       out.left.push(...still);
       stuck ||= still.length > 0;
@@ -748,8 +757,8 @@ const signalled = (pid: number) => {
 
 /** Stops a process started in a group of its own, and everything in that group; the process alone if that fails. */
 export function killTree(child: { pid?: number; kill: (s?: NodeJS.Signals) => boolean }) {
-  // Windows has no process groups: taskkill ends the process and everything it started (T3 Code:
-  // AcpSessionRuntime.ts). Detached, so it finishes even when the engine is quitting.
+  // Windows has no process groups: taskkill ends the process and everything it started.
+  // Detached, so it finishes even when the engine is quitting.
   if (win) {
     if (!child.pid) return void child.kill();
     const tk = nodeSpawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, detached: true });
@@ -760,7 +769,7 @@ export function killTree(child: { pid?: number; kill: (s?: NodeJS.Signals) => bo
     if (child.pid) {
       const group = child.pid;
       process.kill(-group, "SIGTERM");
-      // One that ignores it would go on working beside whatever starts next (T3 Code force-kills after a deadline too).
+      // One that ignores it would go on working beside whatever starts next, so it's killed after a deadline.
       setTimeout(() => {
         try {
           process.kill(-group, "SIGKILL");
@@ -784,69 +793,6 @@ export function killTree(child: { pid?: number; kill: (s?: NodeJS.Signals) => bo
         // it went when it was asked
       }
     }, KILL_AFTER_MS).unref();
-}
-
-/**
-  Runs a short command to its end in a process group of its own and collects its output, for a call that may hang or leave
-  something behind (a tool's model listing). Past `timeout`, or on `signal`, the whole group is ended (killTree) and it answers
-  at once, `cut`, without waiting for pipes a leftover may hold; once it exits by itself, what it left in its group goes too.
-  run() can't do this: execFile's timeout signals the direct child alone and then waits for the pipes to close.
-*/
-export function runBounded(cmd: string, args: string[], o: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; timeout: number; signal?: AbortSignal; maxBuffer?: number }): Promise<RunResult & { cut: boolean }> {
-  const cap = o.maxBuffer ?? 32 * 1024 * 1024;
-  return new Promise((resolve) => {
-    if (o.signal?.aborted) return resolve({ code: 1, stdout: "", stderr: "", cut: true });
-    let child: ChildProcess;
-    try {
-      child = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? process.env, stdio: ["pipe", "pipe", "pipe"], detached: true });
-    } catch (e) {
-      return resolve({ code: 1, stdout: "", stderr: String((e as Error)?.message ?? e), cut: false });
-    }
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    const end = (r: RunResult & { cut: boolean }) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      o.signal?.removeEventListener("abort", stop);
-      resolve(r);
-    };
-    const stop = () => {
-      killTree(child);
-      end({ code: 1, stdout, stderr, cut: true });
-    };
-    const timer = setTimeout(stop, o.timeout);
-    timer.unref?.();
-    o.signal?.addEventListener("abort", stop, { once: true });
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
-    child.stdout?.on("data", (d: string) => void (stdout.length < cap && (stdout += d)));
-    child.stderr?.on("data", (d: string) => void (stderr.length < cap && (stderr += d)));
-    child.on("error", (e) => end({ code: 1, stdout, stderr: stderr || e.message, cut: false }));
-    // What it left in its group goes with it, as a session's leftovers do (acp.ts), and its pipes are let go (closesOnExit).
-    if (!win)
-      child.on("exit", () => {
-        const group = child.pid;
-        if (!group) return;
-        try {
-          process.kill(-group, "SIGTERM");
-        } catch {
-          return;
-        }
-        setTimeout(() => {
-          try {
-            process.kill(-group, "SIGKILL");
-          } catch {
-            // it went when it was asked
-          }
-        }, KILL_AFTER_MS).unref();
-      });
-    closesOnExit(child);
-    child.on("close", (code) => end({ code: typeof code === "number" ? code : 1, stdout, stderr, cut: false }));
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(o.input ?? "");
-  });
 }
 
 /** First line of `cmd --version`, or undefined. */
@@ -886,7 +832,7 @@ export function jsonLines(stream: NodeJS.ReadableStream, onLine: (v: unknown) =>
       take(line);
     }
   });
-  // A last line with no new line after it counts (T3 Code's protocol.test.ts): a request can wait on it.
+  // A last line with no new line after it counts: a request can wait on it.
   stream.on("end", () => {
     const line = buf.trim();
     buf = "";

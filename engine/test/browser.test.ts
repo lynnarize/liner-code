@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { linkHelpers, THREAD_ENV, withCodexPath } from "../src/exec.ts";
 import { withExit } from "../src/providers/codex-server.ts";
 import { Proxies } from "../src/proxy.ts";
-import { htmlPages, listeningPorts, pagePath, parseListeners, parseThreads } from "../src/surfaces.ts";
+import { htmlPages, listeningPorts, pagePath, parseListeners } from "../src/surfaces.ts";
 import { AgentTools, isPage, linerTitle } from "../src/agent-tools.ts";
 import { noLeaks } from "./leaks.ts";
 
@@ -37,14 +37,6 @@ test("ports: lsof's listeners by pid and name, each port once", () => {
   assert.deepEqual(l.get(5173), { pid: 501, process: "node" });
   assert.deepEqual(l.get(1234), { pid: 502, process: "LM Studio" });
   assert.equal(l.size, 2);
-});
-
-test("ports: the session named in a process's environment, as ps -E prints it", () => {
-  const out = ` 501 node vite.js PATH=/usr/bin ${THREAD_ENV}=th_abc HOME=/Users/x\n 502 node other.js PATH=/usr/bin\n 503 node x.js NOT_${THREAD_ENV}=th_no\n`;
-  const t = parseThreads(out);
-  assert.equal(t.get(501), "th_abc");
-  assert.equal(t.has(502), false);
-  assert.equal(t.has(503), false, "only the variable itself, not one that ends with its name");
 });
 
 test("pages: a file asked for by name, by its path in the folder, or by its full path; outside throws", () => {

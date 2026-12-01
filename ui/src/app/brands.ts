@@ -190,9 +190,3 @@ export const TINTS: Partial<Record<Brand, string | string[]>> = {
   nvidia: "#76B900",
   openrouter: "#6566F1",
 };
-/** A brand's colour as a CSS paint for a filled shape (the Effort pill): its colour, or its gradient left to right; undefined for one drawn in ink. */
-export function tintPaint(kind: string): string | undefined {
-  const t = TINTS[kind as Brand];
-  if (!t) return undefined;
-  return typeof t === "string" ? t : `linear-gradient(90deg, ${t.join(", ")})`;
-}

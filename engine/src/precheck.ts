@@ -1,6 +1,6 @@
 /*
-  A look at a draft before it goes, after Devin's (its "This draft looks like several independent tasks", "This task looks
-  unrelated to the current session"). Devin's server pays for its check; ours would run on the person's own plan or key, so
+  A look at a draft before it goes: does it look like several independent tasks, or unrelated to the current session? A
+  check would run on the person's own plan or key, so
   every rule here is read from the words and what the engine already knows of the session, and only one rule may ask a
   model: whether a message opens a new subject in a long session, which words alone can't settle. That one is asked only
   after the words have already pointed that way, and is given three seconds; no answer in time is no suggestion.
@@ -10,7 +10,7 @@
   became Lead + sidekick no tool in Liner has a way to plan before it edits that a message could switch on, short of
   putting it at Read only, which is a different thing.
 
-  Pure, apart from `sendCheck`'s question, which the caller passes in. T3 Code has nothing like this to copy.
+  Pure, apart from `sendCheck`'s question, which the caller passes in.
 */
 import type { Precheck } from "../../contracts/src/index.ts";
 

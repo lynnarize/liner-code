@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Liner Code: Auto and Creator mode</title>
+<style>
+@font-face { font-family: "IS"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; }
+@font-face { font-family: "GM"; src: url("fonts/geist-mono-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "GM"; src: url("fonts/geist-mono-500.woff2") format("woff2"); font-weight: 500; }
+
+:root {
+  --bg: oklch(0.984 0.002 265);
+  --tray: oklch(0.962 0.003 265);
+  --surface: #fff;
+  --s2: oklch(0.974 0.003 265);
+  --s3: oklch(0.95 0.004 265);
+  --ink: oklch(0.21 0.008 265);
+  --ink2: oklch(0.37 0.008 265);
+  --ink3: oklch(0.5 0.008 265);
+  --ink4: oklch(0.62 0.006 265);
+  --ink5: oklch(0.8 0.004 265);
+  --line: oklch(0.25 0.02 265 / 0.07);
+  --line2: oklch(0.25 0.02 265 / 0.11);
+  --ok: oklch(0.6 0.15 152);
+  --okt: oklch(0.47 0.12 152);
+  --okf: oklch(0.6 0.15 152 / 0.12);
+  --bad: oklch(0.6 0.21 25);
+  --red: oklch(0.57 0.18 27);
+  --cr-ink: oklch(0.5 0.17 292);
+  --cr-fill: oklch(0.6 0.19 292 / 0.12);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+body { font-family: "IS", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; letter-spacing: -0.004em; }
+.mono { font-family: "GM", ui-monospace, monospace; letter-spacing: 0; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.w { display: inline-block; }
+
+/* ---------- Kinetic type ---------- */
+.display { font-weight: 600; letter-spacing: -0.035em; line-height: 1.02; }
+.kick { font-size: 26px; font-weight: 500; color: var(--ink3); letter-spacing: -0.01em; }
+#s-open .display { font-size: 168px; }
+#s-open .kick { margin-bottom: 34px; display: flex; align-items: center; gap: 14px; }
+#s-open .kick img { width: 44px; height: 44px; }
+#s-log .lead { font-size: 52px; font-weight: 500; letter-spacing: -0.025em; color: var(--ink2); }
+#s-log .big { font-size: 300px; font-weight: 600; letter-spacing: -0.05em; line-height: 0.95; margin: 10px 0 18px; font-variant-numeric: tabular-nums; }
+#s-log .after { position: relative; height: 70px; width: 1400px; }
+#s-log .after > div { position: absolute; inset: 0; font-size: 52px; font-weight: 500; letter-spacing: -0.025em; color: var(--ink2); }
+.hello { display: inline-block; background: var(--s3); color: var(--ink); border-radius: 30px; padding: 2px 26px 6px; }
+#s-meet .display { font-size: 176px; }
+#s-meet .sub, #s-cr .sub, #s-models .sub { font-size: 40px; font-weight: 500; color: var(--ink3); letter-spacing: -0.02em; margin-top: 30px; }
+#s-models .display { font-size: 132px; }
+.marq { position: absolute; left: 0; white-space: nowrap; font-size: 64px; font-weight: 500; letter-spacing: -0.03em; color: var(--ink4); }
+.marq span { margin: 0 34px; }
+.marq span i { font-style: normal; color: var(--ink5); margin-left: 68px; }
+#s-models .hd { position: absolute; left: 0; right: 0; top: 250px; }
+#stack { position: absolute; left: 0; right: 0; top: 0; }
+#stack div { height: 150px; line-height: 150px; text-align: center; font-size: 132px; font-weight: 600; letter-spacing: -0.04em; }
+#s-cr .hd { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#s-cr .display { font-size: 176px; color: var(--cr-ink); letter-spacing: -0.04em; }
+
+/* ---------- Captions beside the window ---------- */
+#cap { position: absolute; left: 110px; top: 0; width: 470px; height: 1080px; }
+.cap { position: absolute; left: 0; top: 270px; width: 470px; opacity: 0; }
+.cap .k { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 20px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line2), 0 4px 14px oklch(0.3 0.04 265 / 0.06); font-size: 22px; font-weight: 500; }
+.cap .k b { width: 10px; height: 10px; border-radius: 5px; background: var(--ink); }
+.cap .k.cr { color: var(--cr-ink); } .cap .k.cr b { background: var(--cr-ink); }
+.cap h2 { font-size: 66px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.02; margin-top: 30px; }
+.cap .subs { position: relative; margin-top: 30px; height: 160px; }
+.cap .subs p { position: absolute; left: 0; top: 0; width: 460px; font-size: 29px; line-height: 1.32; color: var(--ink3); letter-spacing: -0.012em; opacity: 0; }
+.cap .subs p b { color: var(--ink); font-weight: 600; }
+
+/* ---------- The window (designed in app pixels, scaled 1.25) ---------- */
+#win { position: absolute; left: 620px; top: 148px; width: 1080px; height: 800px; transform-origin: 0 0; border-radius: 14px; background: var(--tray); box-shadow: 0 0 0 1px var(--line2), 0 30px 80px oklch(0.3 0.04 265 / 0.13), 0 6px 18px oklch(0.3 0.04 265 / 0.06); display: flex; overflow: hidden; opacity: 0; font-size: 14px; }
+.side { width: 226px; flex: none; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.lights { display: flex; gap: 8px; padding: 2px 6px 16px; }
+.lights i { width: 12px; height: 12px; border-radius: 6px; background: #ff5f57; box-shadow: inset 0 0 0 0.5px oklch(0 0 0 / 0.15); }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.brand { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 12px; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+.srow { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border-radius: 9px; color: var(--ink2); white-space: nowrap; overflow: hidden; }
+.srow svg { flex: none; color: var(--ink3); }
+.srow.on { background: oklch(0.25 0.02 265 / 0.07); color: var(--ink); font-weight: 500; }
+.srow.sub { color: var(--ink3); }
+.slabel { font-size: 12px; color: var(--ink4); padding: 16px 8px 6px; font-weight: 500; }
+.dot { width: 7px; height: 7px; border-radius: 4px; flex: none; }
+.bar { height: 7px; border-radius: 4px; background: oklch(0.25 0.02 265 / 0.08); }
+.main { flex: 1; margin: 6px 6px 6px 0; background: var(--surface); border-radius: 11px; box-shadow: 0 0 0 1px var(--line); position: relative; overflow: hidden; }
+.pane { position: absolute; inset: 0; opacity: 0; }
+.top { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 13.5px; z-index: 3; background: linear-gradient(#fff 70%, #fff0); }
+.top .crumb { color: var(--ink3); display: flex; align-items: center; gap: 7px; }
+.top .crumb b { color: var(--ink); font-weight: 500; }
+.top .right { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--ink3); }
+.tb { height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; padding: 0 7px; }
+.tb.ring { box-shadow: 0 0 0 1px var(--line2); color: var(--ink2); }
+.plus { color: var(--okt); } .minus { color: var(--bad); }
+.chip-cr { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--cr-fill); color: var(--cr-ink); font-size: 12.5px; font-weight: 500; }
+
+/* Thread */
+.thread { position: absolute; left: 0; right: 0; top: 46px; bottom: 204px; overflow: hidden; -webkit-mask-image: linear-gradient(transparent 0, #000 26px, #000 calc(100% - 20px), transparent); }
+.tcol { width: 610px; margin: 0 auto; padding-top: 18px; }
+.it { overflow: hidden; }
+.it > div { padding: 3px 3px 14px; margin: 0 -3px; }
+.u { display: flex; justify-content: flex-end; padding-top: 6px; }
+.u span { background: var(--s3); border-radius: 17px; padding: 9px 15px; font-size: 14.5px; max-width: 470px; line-height: 1.45; }
+.head { display: flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--ink3); padding-top: 4px; }
+.head b { color: var(--ink); font-weight: 600; font-size: 13.5px; }
+.fold { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink3); height: 28px; padding: 0 10px; margin-left: -10px; border-radius: 8px; }
+.fold .live { color: var(--ink2); }
+.ans { font-size: 14.5px; line-height: 1.55; color: var(--ink); }
+.diff { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 8px 0 12px; border-radius: 11px; box-shadow: 0 0 0 1px var(--line2); font-size: 13px; }
+.diff .mono { font-size: 12.5px; }
+.diff .rv { margin-left: auto; height: 26px; padding: 0 11px; border-radius: 13px; background: var(--s3); display: inline-flex; align-items: center; font-size: 12.5px; color: var(--ink2); }
+.rev { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 12px; border-radius: 11px; background: var(--s2); font-size: 13px; color: var(--ink3); }
+.rev b { color: var(--ink); font-weight: 500; }
+.ver { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--okf); color: var(--okt); font-size: 12.5px; font-weight: 500; }
+.ver i { width: 6px; height: 6px; border-radius: 3px; background: var(--ok); }
+
+/* Composer */
+.comp { position: absolute; left: 50%; width: 610px; margin-left: -305px; background: #fff; border-radius: 19px; box-shadow: 0 0 0 1px var(--line2), 0 8px 26px oklch(0.3 0.04 265 / 0.07); padding: 14px 12px 10px 16px; }
+.comp .txt { font-size: 15px; height: 46px; color: var(--ink); line-height: 1.45; }
+.comp .txt.ph { color: var(--ink4); }
+.caret { display: inline-block; width: 1.5px; height: 18px; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+.strip { display: flex; align-items: center; gap: 8px; }
+.pills { display: flex; align-items: center; height: 30px; border-radius: 15px; background: var(--s2); box-shadow: 0 0 0 1px var(--line); padding: 0 4px; font-size: 13px; color: var(--ink2); }
+.pills span { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; }
+.pills span + span { border-left: 1px solid var(--line2); border-radius: 0; }
+.pills .auto { color: var(--ink); font-weight: 500; }
+.send { margin-left: auto; display: flex; gap: 8px; }
+.send i { width: 30px; height: 30px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.send .at { box-shadow: 0 0 0 1px var(--line2); color: var(--ink3); }
+.send .go { background: var(--red); color: #fff; }
+.under { position: absolute; left: 50%; width: 610px; margin-left: -305px; display: flex; align-items: center; gap: 14px; font-size: 12.5px; color: var(--ink3); padding: 0 6px; }
+.under span { display: inline-flex; align-items: center; gap: 6px; }
+.modebtn { height: 26px; padding: 0 9px; border-radius: 13px; }
+.modebtn.cr { background: var(--cr-fill); color: var(--cr-ink); font-weight: 500; }
+.menu { position: absolute; width: 260px; background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px var(--line2), 0 14px 40px oklch(0.3 0.04 265 / 0.14); padding: 6px; opacity: 0; transform-origin: 30% 0; }
+.menu .mi { display: flex; gap: 10px; padding: 8px 10px; border-radius: 9px; }
+.menu .mi .tick { width: 14px; flex: none; color: var(--ink); padding-top: 1px; }
+.menu .mi b { display: block; font-weight: 500; font-size: 13.5px; }
+.menu .mi small { display: block; font-size: 12px; color: var(--ink3); margin-top: 2px; line-height: 1.35; }
+.menu .mi.hl { background: var(--s3); }
+.menu .more { border-top: 1px solid var(--line); margin-top: 4px; padding: 9px 10px 5px 34px; font-size: 13px; color: var(--ink2); }
+.homeh { position: absolute; left: 0; right: 0; top: 262px; text-align: center; font-size: 31px; font-weight: 600; letter-spacing: -0.03em; }
+.homeh u { text-decoration: none; border-bottom: 2px dotted var(--ink5); }
+
+/* Creator: steps and the add-on card */
+.steps { display: flex; flex-direction: column; gap: 2px; }
+.step { display: flex; align-items: center; gap: 9px; height: 26px; font-size: 13.5px; color: var(--ink2); }
+.step i { width: 16px; height: 16px; border-radius: 8px; background: var(--okf); color: var(--okt); display: inline-flex; align-items: center; justify-content: center; }
+.acard { border-radius: 16px; box-shadow: 0 0 0 1px var(--line2), 0 2px 6px oklch(0.3 0.04 265 / 0.05); padding: 16px; background: #fff; }
+.acard .ah { display: flex; align-items: center; gap: 12px; }
+.aicon { width: 40px; height: 40px; border-radius: 11px; background: var(--s3); display: inline-flex; align-items: center; justify-content: center; color: var(--ink2); flex: none; }
+.acard .ah b { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; display: block; }
+.acard .ah small { font-size: 13px; color: var(--ink3); }
+.acard .touch { display: flex; gap: 22px; margin: 16px 0 14px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 13px; }
+.acard .touch div { display: flex; flex-direction: column; gap: 7px; }
+.acard .touch em { font-style: normal; color: var(--ink4); font-size: 12px; }
+.acard .touch span { display: inline-flex; align-items: center; gap: 6px; }
+.acard .touch .no { color: var(--ink4); text-decoration: line-through; text-decoration-color: var(--ink5); }
+.acard .btns { display: flex; align-items: center; gap: 8px; }
+.acard .btns small { font-size: 12.5px; color: var(--ink3); margin-right: auto; }
+.btn { height: 32px; padding: 0 15px; border-radius: 16px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; }
+.btn.ghost { box-shadow: 0 0 0 1px var(--line2); color: var(--ink2); }
+.btn.redb { background: var(--red); color: #fff; min-width: 70px; justify-content: center; }
+.btn.done { background: var(--okf); color: var(--okt); }
+
+/* Cost test card, a satellite over the window's edge */
+#cost { position: absolute; left: 470px; top: 610px; width: 640px; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px var(--line2), 0 30px 70px oklch(0.3 0.04 265 / 0.16), 0 6px 16px oklch(0.3 0.04 265 / 0.06); padding: 26px 28px 24px; opacity: 0; }
+#cost h3 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+#cost .cs { font-size: 17px; color: var(--ink3); margin-top: 4px; }
+#cost .task { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 10px; background: var(--s2); font-size: 16px; color: var(--ink2); }
+#cost table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 18px; }
+#cost th { text-align: left; font-weight: 500; font-size: 14px; color: var(--ink4); padding: 0 0 8px; }
+#cost td { padding: 13px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+#cost td.n { font-variant-numeric: tabular-nums; }
+#cost td b { font-weight: 600; }
+#cost td small { display: block; font-size: 14px; color: var(--ink3); margin-top: 2px; }
+.pass { display: inline-flex; align-items: center; gap: 6px; color: var(--okt); font-size: 16px; }
+.cheap { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 500; margin-left: 10px; vertical-align: 2px; }
+
+/* Notes add-on page */
+.notes { position: absolute; inset: 46px 0 0 0; display: flex; }
+.nlist { width: 208px; border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; }
+.nlist .nh { font-size: 12px; color: var(--ink4); font-weight: 500; padding: 4px 8px 8px; }
+.nrow { padding: 8px 10px; border-radius: 9px; font-size: 13.5px; color: var(--ink2); }
+.nrow small { display: block; font-size: 12px; color: var(--ink4); margin-top: 2px; }
+.nrow.on { background: var(--s3); color: var(--ink); font-weight: 500; }
+.ned { flex: 1; padding: 40px 64px; }
+.ned .nt { font-size: 30px; font-weight: 600; letter-spacing: -0.03em; }
+.ned .nm { font-size: 12.5px; color: var(--ink4); margin: 8px 0 26px; }
+.ned p { font-size: 16px; line-height: 1.7; color: var(--ink); max-width: 520px; }
+.ned .bars { display: flex; flex-direction: column; gap: 14px; margin-top: 22px; max-width: 520px; }
+.ned .bars .bar { height: 9px; }
+
+/* Add-ons page */
+.apage { position: absolute; inset: 46px 0 0 0; padding: 26px 0 0; }
+.apage .ap { width: 640px; margin: 0 auto; }
+.apage .aph { display: flex; align-items: center; }
+.apage .aph h4 { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; }
+.apage .aph .btn { margin-left: auto; }
+.apage .aps { font-size: 13.5px; color: var(--ink3); margin: 6px 0 20px; }
+.arow { display: flex; align-items: center; gap: 14px; padding: 13px 14px; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); margin-bottom: 10px; background: #fff; }
+.arow .an { flex: 1; min-width: 0; }
+.arow .an b { font-size: 14.5px; font-weight: 600; } .arow .an b em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--ink3); margin-left: 8px; padding: 2px 8px; border-radius: 9px; background: var(--s3); }
+.arow .an small { display: block; font-size: 13px; color: var(--ink3); margin-top: 3px; }
+.sw { width: 34px; height: 20px; border-radius: 10px; background: var(--ink5); position: relative; flex: none; }
+.sw i { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 8px; background: #fff; box-shadow: 0 1px 2px oklch(0 0 0 / 0.2); }
+
+/* End card */
+#s-end .icon { width: 150px; height: 150px; }
+#s-end .name { font-size: 64px; font-weight: 600; letter-spacing: -0.035em; margin-top: 18px; }
+#s-end .display { font-size: 112px; margin-top: 46px; }
+#s-end .pillrow { display: flex; gap: 14px; margin-top: 40px; }
+#s-end .pillrow span { height: 52px; padding: 0 24px; border-radius: 26px; display: inline-flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 500; background: #fff; box-shadow: 0 0 0 1px var(--line2); }
+#s-end .pillrow span.cr { color: var(--cr-ink); background: var(--cr-fill); box-shadow: none; }
+#s-end .foot { margin-top: 56px; font-size: 26px; color: var(--ink3); display: flex; gap: 34px; align-items: center; }
+#s-end .foot .mono { color: var(--ink); font-size: 25px; }
+
+#cursor { position: absolute; left: 0; top: 0; width: 30px; height: 30px; opacity: 0; z-index: 50; transform-origin: 4px 3px; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. Opener -->
+  <section class="scene center" id="s-open">
+    <div class="kick" data-f><img src="icon.png" alt=""> Liner Code 0.2</div>
+    <div class="display" data-words>Spend less.</div>
+    <div class="display" data-words>Make more.</div>
+  </section>
+
+  <!-- 2. Our own usage log -->
+  <section class="scene center" id="s-log">
+    <div class="lead" data-words>We read our own usage log.</div>
+    <div class="big" id="pct">0%</div>
+    <div class="after">
+      <div id="after1" data-words>of the bill was the frontier model.</div>
+      <div id="after2"><span class="w">Even</span> <span class="w">when</span> <span class="w">we</span> <span class="w">said</span> <span class="w hello">hello</span><span class="w">.</span></div>
+    </div>
+  </section>
+
+  <!-- 3. Meet Auto -->
+  <section class="scene center" id="s-meet">
+    <div class="display" data-words>Meet Auto.</div>
+    <div class="sub" data-words>Each message gets the least work likely to do it well.</div>
+  </section>
+
+  <!-- 6. Any model -->
+  <section class="scene" id="s-models">
+    <div class="hd center">
+      <div class="display" data-words>Bring any model.</div>
+      <div class="sub" data-words>Your own sign-ins and keys. Every call bills your account.</div>
+    </div>
+    <div class="marq" id="mq1" style="top:640px"><span>Claude Code<i>·</i></span><span>Codex<i>·</i></span><span>OpenCode<i>·</i></span><span>Hermes<i>·</i></span><span>DeepSeek<i>·</i></span><span>Kimi<i>·</i></span><span>GLM<i>·</i></span><span>Qwen<i>·</i></span><span>Claude Code<i>·</i></span><span>Codex<i>·</i></span><span>OpenCode<i>·</i></span><span>Hermes<i>·</i></span><span>DeepSeek<i>·</i></span><span>Kimi<i>·</i></span></div>
+    <div class="marq" id="mq2" style="top:740px"><span>MiniMax<i>·</i></span><span>OpenRouter<i>·</i></span><span>Ollama<i>·</i></span><span>LM Studio<i>·</i></span><span>Groq<i>·</i></span><span>Mistral<i>·</i></span><span>Gemini<i>·</i></span><span>MiniMax<i>·</i></span><span>OpenRouter<i>·</i></span><span>Ollama<i>·</i></span><span>LM Studio<i>·</i></span><span>Groq<i>·</i></span><span>Mistral<i>·</i></span><span>Gemini<i>·</i></span></div>
+  </section>
+
+  <!-- 7. Creator mode, stacked -->
+  <section class="scene" id="s-stack"><div id="stack"></div></section>
+  <section class="scene" id="s-cr">
+    <div class="hd center">
+      <div class="display" data-words>Creator mode.</div>
+      <div class="sub" data-words>Liner Code, made into what you need.</div>
+    </div>
+  </section>
+
+  <!-- 10. End card -->
+  <section class="scene center" id="s-end">
+    <img class="icon" src="icon.png" alt="" data-f>
+    <div class="name" data-f>Liner Code</div>
+    <div class="display" data-words>Spend less. Make more.</div>
+    <div class="pillrow" data-f>
+      <span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20 12 4l7 16"/><path d="M8.5 13h7"/></svg>Auto</span>
+      <span class="cr"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>Creator mode</span>
+    </div>
+    <div class="foot" data-f><span>Free and open source</span><span>Mac and Windows</span><span class="mono">github.com/lynnarize/liner-code</span></div>
+  </section>
+
+  <!-- Captions -->
+  <div id="cap">
+    <div class="cap" id="cap-auto">
+      <span class="k"><b></b>Auto</span>
+      <h2>Frontier models only where they count.</h2>
+      <div class="subs">
+        <p id="sa1">A typo goes to <b>DeepSeek V4.1 Flash</b>, alone.</p>
+        <p id="sa2">A new test: <b>GPT-6-Luna</b> writes it, <b>Opus 5.5</b> checks it.</p>
+        <p id="sa3">A refactor: <b>DeepSeek</b> drafts it, <b>Opus 5.5</b> refines it.</p>
+      </div>
+    </div>
+    <div class="cap" id="cap-cost">
+      <span class="k"><b></b>Cost test</span>
+      <h2>Don't take our word for it.</h2>
+      <div class="subs"><p style="opacity:1">Run one task each way, from the same commit, on your own code.</p></div>
+    </div>
+    <div class="cap" id="cap-cr">
+      <span class="k cr"><b></b>Creator mode</span>
+      <h2>Ask for what Liner Code doesn't have.</h2>
+      <div class="subs">
+        <p id="sc1">Pick Creator mode and say what you want: <b>a notes app for long writing</b>.</p>
+        <p id="sc2">It shows what the add-on can touch. <b>Nothing is added until you say yes.</b></p>
+        <p id="sc3">Then it's yours, on a page of its own in the sidebar.</p>
+      </div>
+    </div>
+    <div class="cap" id="cap-add">
+      <span class="k cr"><b></b>Add-ons</span>
+      <h2>Connections, panels and apps.</h2>
+      <div class="subs"><p style="opacity:1">Each made from a prompt, run in a sealed frame, with every version kept.</p></div>
+    </div>
+  </div>
+
+  <!-- The window -->
+  <div id="win">
+    <div class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="brand">Liner Code <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink3)" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></div>
+      <div class="srow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</div>
+      <div class="srow" id="sideAddons"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Add-ons</div>
+      <div class="it" id="sideNotesWrap"><div style="padding:0"><div class="srow" id="sideNotes" style="padding-left:32px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>Notes</div></div></div>
+      <div class="slabel">tidewater</div>
+      <div class="it" id="sideNew"><div style="padding:0"><div class="srow" id="sideNewRow"><span class="dot" style="background:var(--cr-ink)"></span>A notes app for long writing</div></div></div>
+      <div class="srow" id="sidePolish"><span class="dot" style="background:var(--ok)"></span>Polish the forecast</div>
+      <div class="srow"><span class="dot" style="background:var(--ink5)"></span>Tide time after midnight</div>
+      <div class="srow"><span class="dot" style="background:var(--ink5)"></span><span class="bar" style="width:110px"></span></div>
+      <div class="srow"><span class="dot" style="background:var(--ink5)"></span><span class="bar" style="width:84px"></span></div>
+      <div class="slabel">liner-ui</div>
+      <div class="srow"><span class="dot" style="background:var(--ink5)"></span><span class="bar" style="width:120px"></span></div>
+      <div class="srow"><span class="dot" style="background:var(--ink5)"></span><span class="bar" style="width:96px"></span></div>
+    </div>
+
+    <div class="main">
+      <!-- Auto session -->
+      <div class="pane" id="pAuto">
+        <div class="top">
+          <span class="crumb">tidewater <span>/</span> <b>Polish the forecast</b></span>
+          <span class="right">
+            <span class="tb ring">Changes <span class="mono plus" id="chgP">+0</span><span class="mono minus" id="chgM">−0</span></span>
+            <span class="tb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span>
+            <span class="tb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 10 3 2-3 2M12 15h5"/></svg></span>
+            <span class="tb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></span>
+          </span>
+        </div>
+        <div class="thread"><div class="tcol" id="tAuto">
+          <div class="it" data-at="14.0"><div class="u"><span>Fix the typo in the README</span></div></div>
+          <div class="it" data-at="14.45"><div class="head"><b>DeepSeek V4.1 Flash</b><span data-swap="14.45,15.4">· working</span><span data-swap="15.4">· fixed it in 4s</span></div></div>
+          <div class="it" data-at="14.7"><div><span class="fold"><span data-swap="14.7,15.3" class="live">Editing README.md</span><span data-swap="15.3">Read 1 file, edited 1 file</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg></span></div></div>
+          <div class="it" data-at="15.4"><div class="ans" data-words>Fixed “recieve” in the install steps.</div></div>
+          <div class="it" data-at="15.9"><div><div class="diff"><span class="mono">README.md</span><span class="mono plus">+1</span><span class="mono minus">−1</span><span class="rv">Review</span></div></div></div>
+
+          <div class="it" data-at="17.75"><div class="u"><span>Add a test for a week with a missing day</span></div></div>
+          <div class="it" data-at="18.2"><div class="head"><b>GPT-6-Luna</b><span data-swap="18.2,19.2">· working</span><span data-swap="19.2">· wrote it in 38s</span></div></div>
+          <div class="it" data-at="18.45"><div><span class="fold"><span data-swap="18.45,19.1" class="live">Running npm test</span><span data-swap="19.1">Ran 1 command, edited 1 file</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg></span></div></div>
+          <div class="it" data-at="19.2"><div class="ans" data-words>Added a test: a week with no Tuesday keeps its place, with no bar.</div></div>
+          <div class="it" data-at="19.75"><div><div class="diff"><span class="mono">forecast.test.ts</span><span class="mono plus">+10</span><span class="rv">Review</span></div></div></div>
+          <div class="it" data-at="20.2"><div><div class="rev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/></svg><b>Reviewer</b> passed it · Opus 5.5<span class="ver"><i></i>Verified</span></div></div></div>
+
+          <div class="it" data-at="22.2"><div class="u"><span>Refactor the cache layer so a phone that changes time zone never shows yesterday's table</span></div></div>
+          <div class="it" data-at="22.65"><div class="head"><b>DeepSeek V4.1</b><span data-swap="22.65,23.7">· working</span><span data-swap="23.7">· drafted it in 1m 12s</span></div></div>
+          <div class="it" data-at="22.9"><div><span class="fold"><span data-swap="22.9,23.6" class="live">Editing cache/keys.ts</span><span data-swap="23.6">Read 6 files, edited 3 files</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg></span></div></div>
+          <div class="it" data-at="23.9"><div class="head"><b>Opus 5.5</b><span data-swap="23.9,24.8">· refining</span><span data-swap="24.8">· refined it in 24s</span></div></div>
+          <div class="it" data-at="24.15"><div><span class="fold"><span data-swap="24.15,24.75" class="live">Editing cache/store.ts</span><span data-swap="24.75">Edited 2 files</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg></span></div></div>
+          <div class="it" data-at="24.85"><div class="ans" data-words>The cache is keyed by time zone now, so a change at 23:30 never shows yesterday's table.</div></div>
+          <div class="it" data-at="25.5"><div><div class="diff"><span>3 files changed</span><span class="mono plus">+48</span><span class="mono minus">−19</span><span class="rv">Review</span></div></div></div>
+          <div class="it" data-at="25.95"><div><div class="rev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/></svg><b>Reviewer</b> passed it · GPT-6-Luna<span class="ver"><i></i>Verified</span></div></div></div>
+        </div></div>
+        <div class="comp" style="bottom:92px">
+          <div class="txt" id="cAuto"></div>
+          <div class="strip">
+            <div class="pills"><span class="auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20 12 4l7 16"/><path d="M8.5 13h7"/></svg>Auto</span><span>Medium<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span><span>Auto approvals<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span></div>
+            <div class="send"><i class="at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></i><i class="go"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Home, about to make an add-on -->
+      <div class="pane" id="pHome">
+        <div class="top"><span class="crumb">tidewater <span>/</span> <b>New session</b></span></div>
+        <div class="homeh">What should we build in <u>tidewater</u>?</div>
+        <div class="comp" style="top:322px">
+          <div class="txt" id="cHome"></div>
+          <div class="strip">
+            <div class="pills"><span class="auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20 12 4l7 16"/><path d="M8.5 13h7"/></svg>Auto</span><span>Medium<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span><span>Auto approvals<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span></div>
+            <div class="send"><i class="at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></i><i class="go" id="homeSend"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div>
+          </div>
+        </div>
+        <div class="under" style="top:438px">
+          <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>This checkout</span>
+          <span>on <span class="mono">main</span></span>
+          <span class="modebtn" id="modeBtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span id="modeLabel">Standard mode</span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span>
+          <span>Scratch folder</span>
+        </div>
+        <div class="menu" id="modeMenu" style="left:190px; top:472px">
+          <div class="mi" id="miStd"><span class="tick" id="tickStd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Standard</b><small>Everyday work on your code</small></div></div>
+          <div class="mi" id="miCr"><span class="tick" id="tickCr" style="opacity:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Creator mode</b><small>Add connections, panels and apps to Liner Code</small></div></div>
+          <div class="more">Modes in Settings…</div>
+        </div>
+      </div>
+
+      <!-- The Creator session -->
+      <div class="pane" id="pCreate">
+        <div class="top"><span class="crumb">tidewater <span>/</span> <b>A notes app for long writing</b></span><span class="chip-cr">Creator mode</span></div>
+        <div class="thread"><div class="tcol" id="tCreate">
+          <div class="it" data-at="45.4"><div class="u"><span>A notes app for long writing, with chapters</span></div></div>
+          <div class="it" data-at="45.8"><div class="head"><b>Sonnet 5.5</b><span data-swap="45.8,47.1">· making it</span><span data-swap="47.1">· made it in 3m</span></div></div>
+          <div class="it" data-at="46.0"><div class="steps">
+            <div class="step" data-step="46.1"><i><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m5 12 5 5 9-10"/></svg></i>Read the add-on guide</div>
+            <div class="step" data-step="46.45"><i><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m5 12 5 5 9-10"/></svg></i>Wrote 4 files</div>
+            <div class="step" data-step="46.8"><i><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m5 12 5 5 9-10"/></svg></i>Checked it in a sealed frame</div>
+          </div></div>
+          <div class="it" data-at="47.2"><div><div class="acard">
+            <div class="ah"><span class="aicon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span><div><b>Notes</b><small>An app on a page of its own, from the left sidebar</small></div></div>
+            <div class="touch">
+              <div><em>It can touch</em><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.6"><path d="m5 12 5 5 9-10"/></svg>Its own storage</span></div>
+              <div><em>It can't reach</em><span class="no">Your files</span></div>
+              <div><em>&nbsp;</em><span class="no">The internet</span></div>
+              <div><em>&nbsp;</em><span class="no">Your sessions</span></div>
+            </div>
+            <div class="btns"><small>Version 1 · made by Sonnet 5.5</small><span class="btn ghost">Not now</span><span class="btn redb" id="addBtn"><span id="addLabel">Add</span></span></div>
+          </div></div></div>
+        </div></div>
+        <div class="comp" style="bottom:92px">
+          <div class="txt ph">Ask for a change to Notes, or something new</div>
+          <div class="strip">
+            <div class="pills"><span class="auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20 12 4l7 16"/><path d="M8.5 13h7"/></svg>Auto</span><span>Medium<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span><span>Auto approvals<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></span></div>
+            <div class="send"><i class="at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></i><i class="go"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- The Notes add-on -->
+      <div class="pane" id="pNotes">
+        <div class="top"><span class="crumb"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg><b>Notes</b></span><span class="right"><span class="tb ring">New chapter</span></span></div>
+        <div class="notes">
+          <div class="nlist">
+            <div class="nh">The low tide · 3 chapters</div>
+            <div class="nrow">1 · The harbour<small>2,140 words</small></div>
+            <div class="nrow">2 · Low water<small>1,860 words</small></div>
+            <div class="nrow on">3 · The tide turns<small id="wc">0 words</small></div>
+          </div>
+          <div class="ned">
+            <div class="nt">The tide turns</div>
+            <div class="nm">Saved just now</div>
+            <p id="nText"></p>
+            <div class="bars"><span class="bar" style="width:96%"></span><span class="bar" style="width:88%"></span><span class="bar" style="width:92%"></span><span class="bar" style="width:54%"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Add-ons page -->
+      <div class="pane" id="pAddons">
+        <div class="top"><span class="crumb"><b>Add-ons</b></span></div>
+        <div class="apage"><div class="ap">
+          <div class="aph"><h4>Add-ons</h4><span class="btn ghost">Add add-on</span></div>
+          <div class="aps">What you've added. Each one only touches what its card allowed.</div>
+          <div class="arow" data-row="53.6"><span class="aicon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span><div class="an"><b>Notes<em>App</em></b><small>Long writing in chapters, on a page of its own</small></div><span class="sw"><i></i></span></div>
+          <div class="arow" data-row="53.85"><span class="aicon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 7H6a5 5 0 0 0 0 10h3M15 7h3a5 5 0 0 1 0 10h-3M8 12h8"/></svg></span><div class="an"><b>Linear<em>Connection</em></b><small>Issues for every agent, its key in the keychain</small></div><span class="sw"><i></i></span></div>
+          <div class="arow" data-row="54.1"><span class="aicon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m4 7 2 2 3-3M4 15l2 2 3-3M13 8h7M13 16h7"/></svg></span><div class="an"><b>TODOs<em>Panel</em></b><small>What each session left to do, in the right dock</small></div><span class="sw"><i></i></span></div>
+          <div class="arow" data-row="54.35"><span class="aicon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 15c3-4 6 4 9 0s6 4 9 0"/><path d="M3 9c3-4 6 4 9 0s6 4 9 0"/></svg></span><div class="an"><b>Tide chart<em>Panel</em></b><small>The week's tides from the project's own data</small></div><span class="sw"><i></i></span></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cost test, over the window's edge -->
+  <div id="cost">
+    <h3>Cost test</h3>
+    <div class="cs">One small task, run once each way from the same commit</div>
+    <div class="task"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v12a3 3 0 1 0 3 3V9a9 9 0 0 0 9 9"/></svg>Add a forecast for the weekend</div>
+    <table>
+      <tr><th style="width:44%">Way</th><th>Cost</th><th>Time</th><th>Reviewer</th></tr>
+      <tr id="rowSolo"><td><b>Solo</b><small>Opus 5.5 does it all</small></td><td class="n" id="c1">$0.00</td><td class="n" id="m1">0s</td><td><span class="pass" id="p1">…</span></td></tr>
+      <tr id="rowAuto"><td><b>Auto</b><span class="cheap" id="cheap">Cheapest</span><small>DeepSeek drafts, Opus refines</small></td><td class="n" id="c2">$0.00</td><td class="n" id="m2">0s</td><td><span class="pass" id="p2">…</span></td></tr>
+    </table>
+  </div>
+
+  <svg id="cursor" viewBox="0 0 30 30"><path d="M5 3 L5 24 L10.5 18.8 L14.2 27 L17.6 25.5 L14 17.6 L21.5 17.4 Z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const q = new URLSearchParams(location.search);
+// ?cut=creator plays Creator mode alone: from the stacked rows to an end card of its own.
+const CUT = q.get("cut") === "creator" ? 37.35 : 0;
+const DURATION = 61.5 - CUT;
+if (CUT) {
+  $("#s-end .display").textContent = "What will you make?";
+  $("#s-end .pillrow span:not(.cr)").remove();
+}
+const cl = (x) => Math.max(0, Math.min(1, x));
+const P = (t, a, b) => cl((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - x, 4);
+const eio = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
+const lerp = (a, b, x) => a + (b - a) * x;
+// Shown from a to b: comes into focus over fi, leaves over fo.
+const life = (t, a, b, fi = 0.6, fo = 0.4) => (t < a || t > b ? 0 : Math.min(eo(P(t, a, a + fi)), 1 - eio(P(t, b - fo, b))));
+function focus(el, x, dy = 14, blur = 12) {
+  el.style.opacity = x;
+  el.style.filter = x >= 0.999 ? "none" : `blur(${((1 - x) * blur).toFixed(2)}px)`;
+  el.style.transform = `translateY(${((1 - x) * dy).toFixed(2)}px)`;
+}
+
+// Words come into focus one after another.
+$$("[data-words]").forEach((el) => {
+  el.innerHTML = el.textContent.trim().split(/\s+/).map((w) => `<span class="w">${w}</span>`).join(" ");
+});
+function words(el, t, start, per = 0.09, dur = 0.55) {
+  $$(".w", el).forEach((w, i) => focus(w, eo(P(t, start + i * per, start + i * per + dur)), 18, 14));
+}
+
+// Typing: the text up to t, with a caret.
+function typing(el, text, t, a, b, ph) {
+  if (t < a) { el.className = "txt ph"; el.textContent = ph; return; }
+  const n = Math.round(text.length * P(t, a, b));
+  el.className = "txt";
+  el.innerHTML = text.slice(0, n).replace(/&/g, "&amp;") + (t < b + 0.5 ? '<span class="caret"></span>' : "");
+}
+
+// A thread: each item grows to its height and comes into focus at its time; the column scrolls to keep the newest in view.
+function setupThread(col) {
+  const items = $$(":scope > .it", col).map((el) => ({ el, at: +el.dataset.at, h: el.scrollHeight }));
+  return items;
+}
+function thread(col, items, t, viewH) {
+  let total = 18;
+  for (const it of items) {
+    const g = eo(P(t, it.at, it.at + 0.5));
+    it.el.style.height = (it.h * g).toFixed(2) + "px";
+    focus(it.el.firstElementChild, eo(P(t, it.at + 0.05, it.at + 0.6)), 8, 8);
+    total += it.h * g;
+    const ans = $(".ans", it.el);
+    if (ans) words(ans, t, it.at + 0.05, 0.035, 0.4);
+    $$("[data-swap]", it.el).forEach((s) => {
+      const [a, b] = s.dataset.swap.split(",").map(Number);
+      s.style.display = t >= a && (b === undefined || isNaN(b) || t < b) ? "" : "none";
+    });
+    $$("[data-step]", it.el).forEach((s) => focus(s, eo(P(t, +s.dataset.step, +s.dataset.step + 0.4)), 6, 6));
+  }
+  col.style.transform = `translateY(${-Math.max(0, total - viewH + 10).toFixed(2)}px)`;
+}
+
+const tAuto = $("#tAuto"), tCreate = $("#tCreate");
+let autoItems, createItems;
+
+// The Creator mode stack.
+const stack = $("#stack");
+for (let i = 0; i < 15; i++) stack.insertAdjacentHTML("beforeend", "<div><span>Creator mode</span></div>");
+const stackRows = $$("#stack div");
+
+// Cursor keyframes, measured from the elements once the scene is laid out.
+let cursorKeys = [];
+// How far the Creator mode headline sits from the stack's middle row, so one grows into the other.
+let crShift = [0, 0];
+function centerOf(sel, dx = 0, dy = 0) {
+  const r = $(sel).getBoundingClientRect();
+  return [r.left + r.width / 2 + dx, r.top + r.height / 2 + dy];
+}
+function cursor(t) {
+  const c = $("#cursor");
+  const k = cursorKeys;
+  if (!k.length || t < k[0].t - 0.3 || t > k[k.length - 1].t + 0.3) { c.style.opacity = 0; return; }
+  c.style.opacity = Math.min(P(t, k[0].t - 0.3, k[0].t), 1 - P(t, k[k.length - 1].t, k[k.length - 1].t + 0.3));
+  let x = k[0].x, y = k[0].y;
+  for (let i = 1; i < k.length; i++) {
+    if (t >= k[i - 1].t && t <= k[i].t) {
+      const m = eio(P(t, k[i - 1].t, k[i].t));
+      x = lerp(k[i - 1].x, k[i].x, m); y = lerp(k[i - 1].y, k[i].y, m);
+      break;
+    }
+    if (t > k[i].t) { x = k[i].x; y = k[i].y; }
+  }
+  let s = 1;
+  for (const p of k) if (p.click && t > p.t && t < p.t + 0.22) s = 1 - 0.14 * Math.sin(Math.PI * P(t, p.t, p.t + 0.22));
+  c.style.transform = `translate(${(x - 5).toFixed(1)}px, ${(y - 3).toFixed(1)}px) scale(${s.toFixed(3)})`;
+}
+
+const NOTE = "At 23:30 the harbour emptied, and Ana counted the boats that stayed.";
+
+function render(t) {
+  // 1. Opener
+  const open = $("#s-open");
+  open.style.opacity = t < 4.3 ? 1 : 0;
+  if (t < 4.3) {
+    const out = eio(P(t, 3.7, 4.25));
+    focus($("[data-f]", open), eo(P(t, 0.15, 0.75)) * (1 - out));
+    const [a, b] = $$(".display", open);
+    words(a, t, 0.45, 0.16, 0.6); words(b, t, 1.25, 0.16, 0.6);
+    open.style.filter = out ? `blur(${out * 16}px)` : "none";
+    open.style.opacity = 1 - out;
+    open.style.transform = out ? `scale(${1 - 0.04 * out})` : "none";
+  }
+
+  // 2. The usage log
+  const log = $("#s-log");
+  const lv = life(t, 4.3, 9.9, 0.01, 0.5);
+  log.style.opacity = lv;
+  if (lv) {
+    words($(".lead", log), t, 4.35, 0.08);
+    const pct = $("#pct");
+    focus(pct, eo(P(t, 4.9, 5.4)), 30, 20);
+    pct.textContent = Math.round(70 * eo(P(t, 4.9, 6.1))) + "%";
+    const a1 = $("#after1"), a2 = $("#after2");
+    words(a1, t, 5.7, 0.08);
+    a1.style.opacity = 1 - eio(P(t, 7.25, 7.55));
+    words(a2, t, 7.55, 0.11);
+    log.style.filter = t > 9.4 ? `blur(${P(t, 9.4, 9.9) * 16}px)` : "none";
+  }
+
+  // 3. Meet Auto
+  const meet = $("#s-meet");
+  const mv = life(t, 9.9, 12.5, 0.01, 0.45);
+  meet.style.opacity = mv;
+  if (mv) {
+    words($(".display", meet), t, 9.95, 0.16, 0.6);
+    words($(".sub", meet), t, 10.55, 0.05, 0.5);
+    meet.style.filter = t > 12.05 ? `blur(${P(t, 12.05, 12.5) * 16}px)` : "none";
+  }
+
+  // The window, twice
+  const win = $("#win");
+  const w1 = life(t, 12.3, 33.1, 0.9, 0.55), w2 = life(t, 40.1, 57.3, 0.9, 0.55);
+  const wv = Math.max(w1, w2);
+  win.style.opacity = wv;
+  const enter = t < 20 ? eo(P(t, 12.3, 13.3)) : t < 36 ? 1 : eo(P(t, 40.1, 41.1));
+  const leave = t < 36 ? eio(P(t, 32.55, 33.1)) : eio(P(t, 56.75, 57.3));
+  win.style.transform = `translate(${((1 - enter) * 140).toFixed(1)}px, ${(leave * 30).toFixed(1)}px) scale(1.25)`;
+  win.style.filter = wv < 0.999 ? `blur(${(1 - wv) * 10}px)` : "none";
+
+  // Panes
+  const pa = t < 36 ? 1 : 0;
+  const ph = t >= 36 && t < 45.4 ? 1 : 0;
+  const pc = t >= 45.2 && t < 50.2 ? eo(P(t, 45.2, 45.6)) : 0;
+  const pn = t >= 49.95 && t < 53.2 ? eo(P(t, 49.95, 50.35)) : 0;
+  const pad = t >= 53.0 ? eo(P(t, 53.0, 53.4)) : 0;
+  $("#pAuto").style.opacity = pa;
+  $("#pHome").style.opacity = t < 45.2 ? ph : ph * (1 - pc);
+  $("#pCreate").style.opacity = pc * (1 - pn);
+  $("#pNotes").style.opacity = pn * (1 - pad);
+  $("#pAddons").style.opacity = pad;
+
+  // Sidebar: the Creator session and the Notes add-on arrive
+  const sn = $("#sideNotesWrap"), sw = $("#sideNew");
+  const gNotes = t > 36 ? eo(P(t, 48.75, 49.2)) : 0;
+  sn.style.height = (32 * gNotes) + "px"; sn.style.opacity = gNotes;
+  const gNew = t > 36 ? eo(P(t, 45.2, 45.65)) : 0;
+  sw.style.height = (32 * gNew) + "px"; sw.style.opacity = gNew;
+  $("#sidePolish").classList.toggle("on", t < 36);
+  $("#sideNewRow").classList.toggle("on", t >= 45.2 && t < 49.95);
+  $("#sideNotes").classList.toggle("on", t >= 49.95 && t < 53.0);
+  $("#sideAddons").classList.toggle("on", t >= 53.0);
+
+  // Auto session
+  if (pa && autoItems) {
+    thread(tAuto, autoItems, t, $("#pAuto .thread").clientHeight);
+    const c = $("#cAuto"), ph0 = "Ask for a change, paste an error, or drop in a screenshot";
+    if (t < 14.0) typing(c, "Fix the typo in the README", t, 13.0, 13.75, ph0);
+    else if (t < 17.75) typing(c, "Add a test for a week with a missing day", t, 16.3, 17.5, ph0);
+    else if (t < 22.2) typing(c, "Refactor the cache layer so a phone that changes time zone never shows yesterday's table", t, 20.4, 21.95, ph0);
+    else typing(c, "", t, 99, 100, ph0);
+    const plus = (t > 15.9 ? 1 : 0) + (t > 19.75 ? 10 : 0) + (t > 25.5 ? 48 : 0);
+    const minus = (t > 15.9 ? 1 : 0) + (t > 25.5 ? 19 : 0);
+    $("#chgP").textContent = "+" + plus; $("#chgM").textContent = "−" + minus;
+  }
+
+  // Captions
+  const ca = life(t, 12.9, 27.4, 0.7, 0.4);
+  focus($("#cap-auto"), ca, 16, 12);
+  focus($("#sa1"), life(t, 13.2, 17.6, 0.5, 0.3), 10, 8);
+  focus($("#sa2"), life(t, 17.6, 22.1, 0.5, 0.3), 10, 8);
+  focus($("#sa3"), life(t, 22.1, 27.4, 0.5, 0.3), 10, 8);
+  focus($("#cap-cost"), life(t, 27.5, 33.0, 0.7, 0.5), 16, 12);
+  focus($("#cap-cr"), life(t, 40.5, 53.1, 0.7, 0.4), 16, 12);
+  focus($("#sc1"), life(t, 40.8, 45.3, 0.5, 0.3), 10, 8);
+  focus($("#sc2"), life(t, 45.3, 49.6, 0.5, 0.3), 10, 8);
+  focus($("#sc3"), life(t, 49.6, 53.1, 0.5, 0.3), 10, 8);
+  focus($("#cap-add"), life(t, 53.2, 57.2, 0.7, 0.5), 16, 12);
+
+  // Cost test
+  const cost = $("#cost");
+  const cv = life(t, 27.7, 33.1, 0.7, 0.5);
+  cost.style.opacity = cv;
+  cost.style.transform = `translateY(${((1 - eo(P(t, 27.7, 28.5))) * 60 + eio(P(t, 32.6, 33.1)) * 30).toFixed(1)}px)`;
+  cost.style.filter = cv < 0.999 ? `blur(${(1 - cv) * 10}px)` : "none";
+  if (cv) {
+    const r1 = eo(P(t, 28.4, 31.2)), r2 = eo(P(t, 28.5, 30.4));
+    $("#c1").textContent = "$" + (0.84 * r1).toFixed(2);
+    $("#m1").textContent = fmt(190 * r1);
+    $("#c2").textContent = "$" + (0.19 * r2).toFixed(2);
+    $("#m2").textContent = fmt(124 * r2);
+    $("#p1").innerHTML = t > 31.2 ? "✓ Passed" : "…";
+    $("#p2").innerHTML = t > 30.4 ? "✓ Passed" : "…";
+    const ch = eo(P(t, 31.3, 31.8));
+    $("#cheap").style.opacity = ch;
+    $("#cheap").style.transform = `scale(${0.85 + 0.15 * ch})`;
+  }
+
+  // Any model
+  const mo = $("#s-models");
+  const mv2 = life(t, 33.2, 37.0, 0.01, 0.45);
+  mo.style.opacity = mv2;
+  if (mv2) {
+    words($(".display", mo), t, 33.25, 0.14, 0.6);
+    words($(".sub", mo), t, 33.8, 0.05, 0.5);
+    const dx = (t - 33.2) * 120;
+    $("#mq1").style.transform = `translateX(${(-200 - dx).toFixed(1)}px)`;
+    $("#mq2").style.transform = `translateX(${(-1400 + dx).toFixed(1)}px)`;
+    $("#mq1").style.opacity = $("#mq2").style.opacity = eo(P(t, 33.6, 34.4));
+    mo.style.filter = t > 36.55 ? `blur(${P(t, 36.55, 37.0) * 16}px)` : "none";
+  }
+
+  // Creator mode, stacked: rows scroll up and settle on the middle one, the others leave, and the
+  // middle one grows into the headline.
+  const st = $("#s-stack");
+  const sv = life(t, 37.0, 39.15, 0.25, 0.01);
+  st.style.opacity = sv;
+  if (sv) {
+    const travel = eo(P(t, 37.0, 38.8));
+    const off = lerp(1080, -(7 * 150) + 540 - 75, travel);
+    stack.style.transform = `translateY(${off.toFixed(1)}px)`;
+    const rest = 1 - eio(P(t, 38.45, 38.85));
+    stackRows.forEach((r, i) => {
+      const y = off + i * 150 + 75 - 540;
+      const d = Math.min(1, Math.abs(y) / 540);
+      r.style.opacity = ((1 - d * 0.85) * (i === 7 ? 1 - P(t, 38.9, 39.0) : rest)).toFixed(3);
+      r.style.color = i === 7 && travel > 0.6 ? "var(--cr-ink)" : "var(--ink)";
+      r.style.filter = `blur(${(d * 6).toFixed(2)}px)`;
+    });
+  }
+  const cr = $("#s-cr");
+  const crv = life(t, 38.9, 40.5, 0.1, 0.45);
+  cr.style.opacity = crv;
+  if (crv) {
+    const m = eio(P(t, 39.0, 39.65));
+    $(".display", cr).style.transform = `translate(${lerp(crShift[0], 0, m).toFixed(1)}px, ${lerp(crShift[1], 0, m).toFixed(1)}px) scale(${lerp(132 / 176, 1, m).toFixed(4)})`;
+    $$(".display .w", cr).forEach((w) => focus(w, 1));
+    words($(".sub", cr), t, 39.3, 0.06, 0.5);
+    cr.style.filter = t > 40.05 ? `blur(${P(t, 40.05, 40.5) * 16}px)` : "none";
+  }
+
+  // Home: pick Creator mode, ask for the add-on
+  if (ph) {
+    const menu = $("#modeMenu");
+    const mo2 = t >= 41.7 && t < 42.75 ? Math.min(eo(P(t, 41.7, 41.95)), 1 - eio(P(t, 42.6, 42.75))) : 0;
+    menu.style.opacity = mo2;
+    menu.style.transform = `translateY(${(1 - mo2) * -6}px) scale(${0.97 + 0.03 * mo2})`;
+    const isCr = t >= 42.62;
+    $("#miCr").classList.toggle("hl", t > 42.25 && t < 42.75);
+    $("#tickStd").style.opacity = isCr ? 0 : 1;
+    $("#tickCr").style.opacity = isCr ? 1 : 0;
+    $("#modeBtn").classList.toggle("cr", isCr);
+    $("#modeLabel").textContent = isCr ? "Creator mode" : "Standard mode";
+    typing($("#cHome"), "A notes app for long writing, with chapters", t, 43.3, 44.65, "Ask for a change, paste an error, or drop in a screenshot");
+  }
+
+  // The Creator session
+  if (pc && createItems) {
+    thread(tCreate, createItems, t, $("#pCreate .thread").clientHeight);
+    const added = t >= 48.45;
+    const btn = $("#addBtn");
+    btn.className = "btn " + (added ? "done" : "redb");
+    $("#addLabel").textContent = added ? "✓ Added" : "Add";
+  }
+
+  // Notes: writing in the new add-on
+  if (pn) {
+    const n = Math.round(NOTE.length * P(t, 50.6, 52.5));
+    $("#nText").innerHTML = NOTE.slice(0, n) + (t > 50.4 && t < 53 ? '<span class="caret"></span>' : "");
+    $("#wc").textContent = (n ? NOTE.slice(0, n).trim().split(/\s+/).length : 0) + " words";
+  }
+
+  // Add-ons page
+  if (pad) $$("#pAddons [data-row]").forEach((r) => focus(r, eo(P(t, +r.dataset.row, +r.dataset.row + 0.5)), 10, 8));
+  $$(".sw").forEach((s) => { s.style.background = "var(--ok)"; s.firstElementChild.style.left = "16px"; });
+
+  // End card
+  const end = $("#s-end");
+  const ev = t >= 57.2 ? 1 : 0;
+  end.style.opacity = ev;
+  if (ev) {
+    const [icon, name, pills, foot] = $$("[data-f]", end);
+    const ic = eo(P(t, 57.25, 58.0));
+    icon.style.opacity = ic;
+    icon.style.transform = `scale(${0.8 + 0.2 * ic})`;
+    icon.style.filter = ic < 0.999 ? `blur(${(1 - ic) * 12}px)` : "none";
+    focus(name, eo(P(t, 57.55, 58.2)));
+    words($(".display", end), t, 58.1, 0.12, 0.6);
+    focus(pills, eo(P(t, 58.9, 59.5)));
+    focus(foot, eo(P(t, 59.4, 60.0)));
+  }
+
+  cursor(t);
+}
+function fmt(s) { s = Math.round(s); return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`; }
+
+function measure() {
+  // Thread heights, with every item at full size.
+  $$(".it").forEach((el) => (el.style.height = "auto"));
+  autoItems = setupThread(tAuto);
+  createItems = setupThread(tCreate);
+  $("#sideNotesWrap").style.height = $("#sideNew").style.height = "0px";
+  // Cursor targets in the Creator scene, measured with the window in place.
+  render(39.8);
+  const hr = $("#s-cr .display").getBoundingClientRect();
+  const rw = $("#stack div:nth-child(8) span").getBoundingClientRect().width;
+  // At the row's size the headline's period hangs past the row, so its words start where the row's did.
+  crShift = [(hr.width * (132 / 176) - rw) / 2, 540 - (hr.top + hr.height / 2)];
+  render(41.5);
+  const mode = centerOf("#modeBtn");
+  render(42.3);
+  const crItem = centerOf("#miCr", -40, 0);
+  render(43.0);
+  const box = centerOf("#cHome", 60, 0);
+  const send = centerOf("#homeSend");
+  render(48.0);
+  const add = centerOf("#addBtn");
+  render(49.5);
+  const notes = centerOf("#sideNotes", -20, 0);
+  cursorKeys = [
+    { t: 40.95, x: mode[0] + 160, y: mode[1] + 150 },
+    { t: 41.6, x: mode[0], y: mode[1], click: true },
+    { t: 42.45, x: crItem[0], y: crItem[1], click: true },
+    { t: 43.1, x: box[0], y: box[1], click: true },
+    { t: 44.75, x: box[0] + 60, y: box[1] + 10 },
+    { t: 45.05, x: send[0], y: send[1], click: true },
+    { t: 46.2, x: send[0] - 40, y: send[1] + 120 },
+    { t: 48.35, x: add[0], y: add[1], click: true },
+    { t: 49.75, x: notes[0], y: notes[1], click: true },
+    { t: 50.1, x: notes[0] + 30, y: notes[1] + 40 },
+  ];
+}
+
+window.DURATION = DURATION;
+window.seek = (t) => render(t + CUT);
+window.ready = document.fonts.ready.then(() => { measure(); render(0); return true; });
+
+// In a browser: play, or ?t= to hold one frame.
+if (!q.has("capture")) {
+  window.ready.then(() => {
+    if (q.has("t")) return render(+q.get("t") + CUT);
+    const t0 = performance.now();
+    const tick = () => { render(((performance.now() - t0) / 1000) % DURATION + CUT); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+</script>
+</body>
+</html>

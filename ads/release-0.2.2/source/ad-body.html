@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Liner Code 0.2.2</title>
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-500.woff2") format("woff2"); font-weight: 500; }
+/* ---- From docs/research/harness-layout.html, as the 0.2.2 shell was built from it ---- */
+/*STUDY_TOKENS*/
+*{box-sizing:border-box}
+/*STUDY_BASE*/
+/*STUDY_MOCK*/
+/* ---- The video ---- */
+/*AD_CSS*/
+</style>
+</head>
+<body>
+<!--STUDY_SPRITE-->
+<div id="stage">
+  <!-- Backdrop for the window: the new icon's two turns, drawn huge and faint -->
+  <svg id="backdrop" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+    <defs><radialGradient id="glow" cx="50%" cy="92%" r="70%"><stop offset="0" stop-color="oklch(0.42 0.12 258)" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+    <rect width="1920" height="1080" fill="#050607"/>
+    <rect width="1920" height="1080" fill="url(#glow)"/>
+    <g id="bdTurns" fill="none" stroke-linecap="round">
+      <path d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="oklch(1 0 0 / 0.07)" stroke-width="2.2"/>
+      <path d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="oklch(0.7 0.16 258 / 0.18)" stroke-width="2.2"/>
+    </g>
+  </svg>
+
+  <!-- The window and what floats over it, moved together by the camera -->
+  <div id="cam"><!--STUDY_WIN--></div>
+  <div id="shade"></div>
+
+  <!-- The mark: two turns that share one centre -->
+  <svg id="mark" viewBox="262 253 500 518">
+    <g fill="none" stroke-width="78" stroke-linecap="round">
+      <path id="mkOut" d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="#F3F4F6"/>
+      <path id="mkIn" d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="#60A0FA"/>
+    </g>
+  </svg>
+
+  <!-- The agents around it -->
+  <svg id="orbit" viewBox="0 0 1920 1080"><ellipse id="orbitE" cx="960" cy="470" rx="640" ry="250" fill="none" stroke="oklch(1 0 0 / 0.5)" stroke-width="1.6"/></svg>
+  <div id="agents">
+    <span class="ag">Claude Code</span><span class="ag">Codex</span><span class="ag">OpenCode</span><span class="ag">Hermes</span>
+    <span class="ag">DeepSeek</span><span class="ag">Kimi</span><span class="ag">GLM</span><span class="ag">Qwen</span>
+  </div>
+
+  <!-- Title -->
+  <div id="title"><svg class="tmark" viewBox="262 253 500 518"><g fill="none" stroke-width="78" stroke-linecap="round"><path d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="#F3F4F6"/><path d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="#60A0FA"/></g></svg><span class="tw">Liner Code</span><span class="tv">0.2.2</span></div>
+
+  <!-- The new icon, light then dark -->
+  <div id="icons"><img id="icLight" src="liner-code-icon-light.png" alt=""><img id="icDark" src="liner-code-icon-dark.png" alt=""></div>
+
+  <!-- Recap: what came in 0.2 -->
+  <div id="collage">
+    <img src="recap/design-v2.png" alt=""><img src="recap/beats.png" alt=""><img src="recap/cost.png" alt=""><img src="recap/galaxy.png" alt="">
+    <img src="recap/design-comment.png" alt=""><img src="recap/auto.png" alt=""><img src="recap/four-up.png" alt=""><img src="recap/card.png" alt="">
+    <img src="recap/cost-test.png" alt=""><img src="recap/small-cost.png" alt="">
+  </div>
+
+  <!-- Captions: one in the middle of black, one low over the app -->
+  <div id="capMid"></div>
+  <div id="capLow"></div>
+
+  <!-- End -->
+  <div id="end">
+    <div class="eline"><svg class="emark" viewBox="262 253 500 518"><g fill="none" stroke-width="78" stroke-linecap="round"><path id="emOut" d="M309 300 V488 A236 236 0 0 0 545 724 H715" stroke="#F3F4F6"/><path id="emIn" d="M433 424 V488 A112 112 0 0 0 545 600 H591" stroke="#60A0FA"/></g></svg><span class="ew">Liner Code</span></div>
+    <div class="esub">0.2.2 is out now for macOS and Windows.</div>
+    <div class="elink">github.com/lynnarize/liner-code</div>
+  </div>
+
+  <div id="ripple"></div>
+  <svg id="cursor" viewBox="0 0 30 30"><path d="M5 3 L5 24 L10.5 18.8 L14.2 27 L17.6 25.5 L14 17.6 L21.5 17.4 Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div id="flash"></div>
+</div>
+<!--STUDY_TEMPLATES-->
+<script>
+/*AD_JS*/
+</script>
+</body>
+</html>

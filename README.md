@@ -55,7 +55,7 @@ focus, springs that never overshoot.
   <tr>
     <td align="center"><b>Claude Code</b><br><sub>Agent SDK</sub></td>
     <td align="center"><b>Codex CLI</b><br><sub>app server</sub></td>
-    <td align="center"><b>OpenCode</b><br><sub>ACP</sub></td>
+    <td align="center"><b>OpenCode</b><br><sub>local server</sub></td>
     <td align="center"><b>Hermes</b><br><sub>ACP</sub></td>
     <td align="center"><b>Cursor · Grok Build · Antigravity</b><br><sub>ACP, beta</sub></td>
     <td align="center"><b>API endpoints</b><br><sub>DeepSeek, Kimi, GLM, OpenRouter, Ollama…</sub></td>
@@ -184,11 +184,6 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <sub>Screenshots are Liner Code 0.3.2 on the sample project, with the scripted Demo. They follow your system's light or dark theme.</sub>
 
-Ideas came from [T3 Code](https://github.com/pingdotgg/t3code) (MIT) and
-[Hermes Agent](https://github.com/nousresearch/hermes-agent) (MIT); no code was copied from either.
-The Design surface takes ideas from [Kun](https://github.com/KunAgent/Kun)'s Design mode
-(PolyForm Noncommercial), and from T3 Code's HTML previews; no code was copied from them either.
-
 ## Your accounts and your data
 
 - **Sign-ins stay with each tool.** Liner Code runs the tools you installed, unmodified, and asks
@@ -205,7 +200,7 @@ The Design surface takes ideas from [Kun](https://github.com/KunAgent/Kun)'s Des
   calls to the engine on this Mac with a key made for that run, never the voucher, and the engine
   sends them on to linercode.dev with the voucher; its limits are read from there with it too.
 - **Nothing in between.** Model traffic goes from each tool to its own provider and is billed to
-  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere. Once a day
+  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere, except a project's list of packages to the package registry for Liner Security's free checks (below). Once a day
   it sends an anonymous count to linercode.dev: a random install id, the app's version, your OS and
   chip, the day, and how many tokens your agents read and wrote. Never prompts, files, folders,
   projects, models, tools, sessions or errors. Like any request it reaches the site's host
@@ -214,8 +209,11 @@ The Design surface takes ideas from [Kun](https://github.com/KunAgent/Kun)'s Des
   Code doesn't read the Claude Code or Codex sign-ins. It reads the OpenCode Go key OpenCode or
   Hermes saved, and sends it to opencode.ai only to show Go's limits, once you agree to that in
   Usage or in Settings › General (Read OpenCode Go's key for its limits). Besides its own releases from GitHub and the tools'
-  versions on npm, it fetches the Agent Client Protocol registry when you look for agents to add,
-  and reaches GitHub through your `gh` sign-in for pull requests: when you open one, and once a
+  versions on npm, it fetches the Agent Client Protocol registry when you look for agents to add;
+  adding one from it downloads the archive its entry names, or runs `npx -y` or `uvx` on its
+  package each time it starts. An add-on from a GitHub address is shallow-cloned from github.com,
+  and one from npm is fetched from registry.npmjs.org (with its packages, whose install scripts
+  never run). It reaches GitHub through your `gh` sign-in for pull requests: when you open one, and once a
   minute in the background for a session's open pull request while its checks run (two hours at
   most), while Settings has sessions settle when it merges, or while a snoozed session waits on it.
   It also lists a project's open pull requests through `gh` when you type `#` in the message box
@@ -249,6 +247,14 @@ The Design surface takes ideas from [Kun](https://github.com/KunAgent/Kun)'s Des
   more often than every five minutes, it lists your projects' open pull requests, asks `gh pr view`
   for the head commit of those that changed (fifty at most a look), and scans one that's new or has
   new commits: one at a time, never a draft, at most ten a day.
+- **Liner Security's free checks ask the package registry.** Every scan, and Run the free checks,
+  looks at a project's packages with `npm audit --package-lock-only` against registry.npmjs.org
+  (or pnpm, yarn or bun audit, against their registry), run on a copy of package.json and the
+  lockfile alone. That sends the registry the names and versions of the project's dependencies,
+  private ones included, and nothing else of the project; offline, the check says it couldn't
+  reach the registry. Bring in from GitHub reads the repository's open Dependabot and code-scanning
+  alerts through your `gh` sign-in (`gh api repos/<repo>/dependabot/alerts` and
+  `/code-scanning/alerts`), only when you press it.
 - **Liner MCP lets apps outside Liner Code in, when you say so.** Nothing is let in until you turn
   on Let apps outside Liner Code in (Settings › Liner MCP). Then a terminal agent reaches it on
   stdio through `~/.liner-code/outside.json`, and other apps through a listener of its own on
@@ -307,16 +313,19 @@ npm run test:steady -w engine   # the same, one file at a time: slower, for a bu
 ```
 
 `npm run dev` keeps sessions in `~/.liner-code`; set `LINER_HOME` to use another folder (the
-window then keeps its own data under `$LINER_HOME/shell` too, so it runs beside your app).
+window then keeps its own data under `$LINER_HOME/shell` too, so it runs beside your app). One
+engine works on a folder at a time (`engine.lock` in it): beside the installed app on the same
+folder, the dev engine waits 15 seconds, then stops and says to set `LINER_HOME`. While it runs,
+the dev server takes `/rpc` and `/events` calls only from its own page.
 `LINER_INSPECT=1` turns on the Web Inspector, Reload and Inspect Element. The app runs its engine
 on Electron's own Node, so it needs no Node installed; building it needs Node 24 and Xcode's
 command line tools (for the Mac addon and the icon).
 
-The first launch plays the intro, then three steps: connect models (it finds the CLIs you have),
-add projects (it finds your Git repositories), and who works on a new session (a pair, the best
-model alone, or the fast one alone). The **Demo**, a scripted agent with its own **Sample project**,
-runs every flow with no account at all, a pair included. It's hidden: tap your name at the foot
-of the sidebar six times to show it (and six more to hide it again).
+The first launch plays the intro, then one setup page: Agents (it finds the CLIs you have),
+Projects (the Git repositories it finds, brought in only if you tick them) and who works on a new
+session (a pair, the best model alone, or the fast one alone). The **Demo**, a scripted agent with
+its own **Sample project**, runs every flow with no account at all, a pair included. It's hidden:
+tap Liner at the foot of the sidebar six times to show it (and six more to hide it again).
 
 ## How agents share the work
 
@@ -475,7 +484,8 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/store.ts             state.json plus an append-only log per thread
   src/providers/claude.ts  Claude Code through the Claude Agent SDK (canUseTool, resume, fork)
   src/providers/codex.ts   Codex through `codex app-server` (`codex exec --json` for an older Codex), models from its own catalog
-  src/providers/acp.ts     any Agent Client Protocol agent: Hermes, OpenCode, Cursor and Grok Build (those two in beta), the ACP registry
+  src/providers/acp.ts     any Agent Client Protocol agent: Hermes, Cursor, Grok Build and Antigravity (those three in beta), the ACP registry
+  src/providers/opencode-server.ts  OpenCode through one shared `opencode serve` on 127.0.0.1 (HTTP + SSE); acp.ts for an older OpenCode
   src/providers/demo.ts    a scripted agent that leads a pair or works a brief, and the sample project it edits
   src/providers/endpoint.ts  an API endpoint as a tool: Claude Code, Codex or OpenCode pointed at it, by protocol
 ui/                        the app (React 19 + Vite), built from Liner UI
@@ -510,9 +520,11 @@ docs/BACKEND.md            what the backend needs, now and later
 | Projects, threads, agents, settings, groups | `~/.liner-code/state.json` |
 | That state as it was before sessions moved over to pairs (0.2.5), copied once | `~/.liner-code/state.before-pairs.json` |
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
-| Scratch sessions with no project | `~/.liner-code/Scratch` (a Git repo) |
+| Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
 | Tokens and cost per turn | `~/.liner-code/usage.jsonl` |
+| The anonymous usage count's install id, last ping day and what was counted since | `~/.liner-code/usage.json` |
+| Which engine holds the folder (one at a time) | `~/.liner-code/engine.lock` |
 | Worktrees, attachments | `~/.liner-code/worktrees/`, `~/.liner-code/attachments/` |
 | Turn snapshots | `refs/liner/<thread>/<turn>-before|after` in each repo |
 | A design's file, and its versions | `.liner/designs/` in the session's folder; `~/.liner-code/designs/<thread>/<design>/v<n>.html` |
@@ -546,8 +558,10 @@ Automatically. The tools are yours, so they start on Just tell me.
   opens and links the release page instead of trying again at every quit. A copy run from source,
   from a folder you can't write to, or from the temporary folder macOS gives a downloaded app that
   hasn't been moved to Applications says so and links the release page instead. Windows is
-  packaged and doesn't swap itself in: the new setup comes from the release page. A private
-  repository is read with the GitHub CLI's sign-in.
+  packaged and doesn't swap itself in: the new setup comes from the release page. When GitHub
+  answers an unsigned request with 401, 403 or 404 (a private repository, or running out of
+  unsigned requests), it asks again once with the GitHub CLI's sign-in (`gh auth token`), sent
+  to api.github.com only.
 - **The agent tools** (Claude Code, Codex, OpenCode, Hermes, Grok Build) are compared with where
   each is published (npm; Hermes asks itself). When you press Update (or by themselves, set to
   Automatically), they're updated with their own updaters (`claude update`, `codex update`,
@@ -568,9 +582,10 @@ npm run release -- 0.2.0 --publish   # …and creates the release v0.2.0 with gh
 | --- | --- | --- | --- | --- |
 | Claude Code | Claude Agent SDK, your installed `claude` | yes, every access level | yes, and real forks | plans with ExitPlanMode, asks with AskUserQuestion |
 | Codex CLI | `codex app-server` | yes: commands, edits and MCP tools (an older Codex's `exec` maps access to its sandbox) | yes | models come from `codex debug models` |
-| OpenCode | ACP over stdio | yes | when the agent can | any model OpenCode is set up with; each model's effort levels and price from its own list (`opencode api --standalone GET /api/model`, asked only of OpenCode 2 or later, which has it), else its ACP session's |
+| OpenCode | `opencode serve` on 127.0.0.1 (HTTP + SSE), one process shared; ACP for an OpenCode before 2 or with `LINER_OPENCODE_ACP=1` | yes | when the agent can | any model OpenCode is set up with; each model's effort levels and price from its own list (its local server's `GET /api/model`, read once the models are loaded and again when OpenCode says they changed; asked only of OpenCode 2 or later, which has it), else its ACP session's |
 | Hermes | ACP over stdio | yes | yes | depends on Hermes's own provider being up |
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |
+| Antigravity | ACP (`agy acp`) | yes | when the agent can | Beta; models from `agy models` |
 | Demo | scripted | yes | – | edits only its sample project |
 | API endpoints | through Claude Code, Codex or OpenCode, by protocol | as that tool | as that tool | Settings › Agent tools › API endpoints |
 
@@ -594,8 +609,9 @@ OpenRouter, Gemini, Qwen, Groq, Mistral, Together, Fireworks, SiliconFlow, NVIDI
 Cloud through OpenCode; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
 service's address and protocol. Then its key and its models (**Find its models** asks its
 `/models`). It shows in the model picker as a tool
-of its own. Its key is sealed in the keychain with the others and goes only to that tool's
-process, under a variable of its own; your Anthropic key never goes to another maker's endpoint,
+of its own. Its key is sealed in the keychain with the others and goes to that tool's process,
+under a variable of its own, and from the engine to the endpoint itself (never on a redirect) for
+Find its models, Check my tools and an add-on app's asks of its model, and nowhere else; your Anthropic key never goes to another maker's endpoint,
 and Claude Code's own sign-in isn't sent there either. One on this Mac needs no key.
 
 ## Licence

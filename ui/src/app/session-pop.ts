@@ -19,13 +19,6 @@ export function agentsWorked(items: Item[], now = Date.now()) {
   return { count, seconds };
 }
 
-/** The Spend limit row's value: "None", or the limit with how much of it is used ("$5.00, 40% used"). */
-export function spendWords(limit: number | undefined, spent: number) {
-  if (!limit || limit <= 0) return "None";
-  const cap = limit >= 100 ? `$${limit.toFixed(0)}` : `$${limit.toFixed(2)}`;
-  return spent > 0 ? `${cap}, ${Math.min(999, Math.round((spent / limit) * 100))}% used` : cap;
-}
-
 /**
   What "Add $5" sets the limit to: five more than the limit, or than what is already spent when that is more (no limit
   yet, or one it went past), so the press never sets a limit the session is already over.

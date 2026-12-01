@@ -4,8 +4,7 @@
   own folder and your documents. It speaks to the engine over Node's IPC only.
 
   DSH runs a plugin's Node half as a Cordis plugin: apply(ctx, config), with ctx handing it DSH's
-  services (github.com/deepseek-ai/deepseek-harness, MIT: packages/host/webserver, packages/llm/llm,
-  packages/core/agent-default-model, packages/core/tools, packages/web/web). Here ctx has the ones a
+  services. Here ctx has the ones a
   plugin's page and its tools lean on:
   - webServer.register({ kind, path, handler }): its routes, answered on 127.0.0.1 for its frame,
     which reaches them through the engine at /dsh/<token>/ (the engine adds this run's secret);
@@ -165,7 +164,7 @@ async function* answer(o: { system?: unknown; messages?: unknown; maxTokens?: nu
   }
 }
 
-/* Its tools, as DSH's registry holds them (packages/core/tools): a definition per name, each with its own way out. */
+/* Its tools, as DSH's registry holds them: a definition per name, each with its own way out. */
 type Tool = {
   name: string;
   description?: string;

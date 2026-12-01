@@ -1,5 +1,5 @@
 /*
-  How things that open and close move (the motion study after Kimi, approved 2026-11-27): the numbers, and the small
+  How things that open and close move (the motion study, approved 2026-11-27): the numbers, and the small
   decisions behind them, worked out apart from React and the page so the tests can run them. The same numbers are tokens
   in app.css (--lc-menu-in and its neighbours); a test holds the two together.
 */

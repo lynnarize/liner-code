@@ -4,30 +4,10 @@
   its finished steps fold, each card's folded line, a team's counts, the agents popup's tree, and a hand-over said in one
   row. No React and no alias imports here.
 */
-import type { Item, PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
+import type { PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
 
-type Plan = Extract<Item, { kind: "plan" }>;
-
-/**
-  The Plan card: the session's newest plan, lifted out of its turn to the end of the chat, while it is the newest turn's
-  or still has steps to do and its run was not stopped (`stopped(turn)`: model.ts planEnd said "stopped"). A plan whose
-  every step is done stays in its turn once a newer message is sent. `foldDone`: the person has sent a message since the
-  plan was made, so its finished steps fold to "N finished ›".
-*/
-export function planCard(items: Item[], stopped: (turn: number) => boolean): { plan: Plan; foldDone: boolean } | null {
-  let at = -1;
-  let latest = -1;
-  for (const [i, it] of items.entries()) {
-    if (it.kind === "plan") at = i;
-    if (it.kind === "turn" && it.turn > latest) latest = it.turn;
-  }
-  if (at < 0) return null;
-  const plan = items[at] as Plan;
-  const open = plan.entries.some((e) => e.status !== "completed");
-  if (plan.turn !== latest && (!open || stopped(plan.turn))) return null;
-  const foldDone = items.slice(at + 1).some((x) => x.kind === "user" && x.turn > plan.turn);
-  return { plan, foldDone };
-}
+// The Plan card's own rule is in contracts, where the engine counts the same plan for the sidebar's card (Thread.steps).
+export { planCard } from "../../../contracts/src/plan-steps.ts";
 
 /** A step's words carried on mid-sentence: "The menu turns…" is "the menu turns…", an acronym or a name kept as it is. */
 const mid = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);

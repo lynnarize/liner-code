@@ -1,5 +1,577 @@
 # Changelog
 
+## 0.3.4 (beta), 2026-11-30
+
+Update from 0.3.3: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **A smaller model picker**, one card the size of the app's
+menus. **A sidebar of live sessions** on their folders, wider and draggable. **Access levels that
+hold** against globs, braces, links and other folders, on every tool, with Auto asking less for
+plain reads. **Over a hundred fixes** from a whole-app audit before this release.
+
+### Changed
+
+- Icon buttons across the app draw their icons at 16px.
+- At Edits, Auto and Reviewer, an ACP agent's edit goes ahead by itself only when every file it
+  changes is in the project: its diff and its input count, not only the places it names, and a later
+  update can't take back a file named earlier.
+- OpenCode's own slash commands (the ones in the "/" list) run as commands, not as words sent to the
+  model.
+- Claude Code's context meter reads the last pass of the main model, not every pass added up, and
+  reads empty after /clear.
+- Where Claude's settings turn auto mode off, the permission picker shows Auto as unavailable with
+  the reason, and the session says which settings did it. Where your organization's settings turn it
+  off, Liner Code doesn't stand in for it.
+- At Auto, a command that only reads the files it names goes ahead when an ACP agent or OpenCode
+  runs it from a folder outside the project, as the same read named from the project does; keys,
+  .env files and recursive reads there still ask.
+- An ask's card names the place a command really reaches: a path up from the folder it runs in, a
+  link it goes up through, and a word the shell fills in, which it says is one. Claude Code's cards
+  for a file under your home say ~/….
+- The setup page is one page that doesn't scroll: Agents sits beside Projects and Who works, and the
+  Start button is always in view. A long list of repositories scrolls inside its own column.
+- The setup page adds nothing you didn't pick: the repositories it finds and the sample project are
+  offered unticked, where before the newest three were ticked for you.
+- The sidebar lists only projects with a session to show, all of them, with no "N more folders" row;
+  a project you never started a session in stays on Home and in Settings.
+- The folder for sessions with no project is named "No project". It was "Scratch"; your sessions in
+  it stay where they are, and a folder kept from 0.3.3 shows the new name as soon as the app opens.
+- A command that only reads is now read the way the shell reads it, so a key, a sign-in or a .env
+  file it reaches asks as the plain path does, at every level, and Read only refuses it: through a
+  pattern or a brace (`cat ~/.s?h/id_*`, `cat .e?v`, `cat .en{v..v}`), zsh's `**/`, a POSIX class
+  (`.e[[:alpha:]]v`) or a bracket such as `[!]a]`; through a link in the project that leads outside
+  it, a pattern that goes up through one (`cat x/u?/../../.ssh/id_rsa`) or one whose name starts
+  with -; in a flag's own value (`file -f/path/to/key`), after `--` or behind a quoted `\"`; through
+  zsh's `$=HOME`, `$~HOME` or `$^HOME`; after a `cd`, or after `cd -P`, `cd --` or `cd -`, which
+  take the shell home or back; and as a place written with ~ or as a URL.
+- At Auto, a command that writes or reads through a link in the project that leads out of it (`echo
+  … >> keys/authorized_keys`, with keys a link to ~/.ssh) asks first, on every tool.
+- At Auto, when Claude Code runs on another service, or its auto mode is off by your own or the
+  project's settings, an edit it hands over outside the project or a temporary folder asks, such as
+  ~/.zshrc or a LaunchAgent. Edits in the project still go ahead, and Claude Code's own auto mode is
+  unchanged.
+- With Codex, every ask comes to you at the level you picked, even with Codex's own auto-review
+  turned on in your Codex settings. At Auto, Codex asking for write access to the project's .git,
+  .codex or .agents folder, to the whole project or to the temporary folder the project is in is a
+  high-risk ask, and an edit that moves a file into git's own folder or out of the project always
+  asks as high risk, at Edits on its own and Reviewer decides too. Codex's card shows a login
+  shell's script as the script.
+- With Codex at Edits on its own or Reviewer decides, edits inside the project go ahead without a
+  card or a Reviewer call, as with Claude Code. Commands still ask.
+- The card for a connection added from GitHub, npm or a folder names Antigravity CLI among the tools
+  that can get it.
+- A session you left open in Liner Code sends its notification and error toast while you are in
+  Liner Security or on Design Home.
+- An answered ask, a plan's steps, the pull request card and the other cards and rows that still
+  came in from a blur fade in quickly, as every other block does.
+
+### Fixed
+
+- The model picker is one smaller card, its rows and words the same size as every other menu's: the
+  tools, the models and the model you picked, with its sources, its star and its effort, under the
+  list. A click picks a model and leaves the card open on it; Enter or a second click closes it. The
+  card no longer turns to the model you point at, and no price shows anywhere in it. Fusion is a
+  switch at the card's foot, and while it is on the foot holds the lead, its effort, the sidekick
+  and how the pair works. Switching from a long list scrolled down to a shorter one starts it at its
+  top, instead of showing it blank.
+- The Effort track glides from level to level: the fill and the knob move as one, and the level's
+  name no longer nudges the track.
+- Keys are no longer hinted all over the app: the session card, menu rows, the ask's buttons and
+  plain tooltips leave them out. The panel toggles still name theirs, and holding ⌘ for a moment
+  shows ⌘1 to ⌘9 on the sidebar's rows. Settings, Keyboard lists every key.
+- The sidebar is wider (256) and you can drag its edge from 224 to 420; Liner Code keeps the width,
+  and a double-click puts it back. Pointing at a session no longer cuts its title short: the buttons
+  lie over its end and the title fades under them. Session rows no longer show "+N −N": the files to
+  review say what's left, and Changes has the lines.
+- The sidebar shows each session once, on its folder's line: a folder's label is its tile and name,
+  and open, its sessions follow on a thin line, each with its mark on it. A session that needs you
+  or works is a card where it stands: it answers a simple ask (Allow, Deny, or a question's options)
+  in place and counts a working plan's steps; any other session is a quiet row with a dot, a ring or
+  its pull request's mark. The open session is a raised card where it stands. A folder you never
+  touched is open while it holds a live session or the open one, and once you open or fold it, it
+  stays as you left it; folded, it shows one mark for what waits inside. Live folders come first,
+  then the ones you used last. Search has New at its end and The Wall beside it, one "Folders" menu
+  over the list holds Snoozed, Archive, the Filter, grouping by status (one flat list, live first,
+  each row naming its project), the sort, the folder icon, the session line and Add a project, and
+  Add-ons and Settled are rows at the list's foot. No counts or times on rows or folders, and a
+  working session moves one mark on the screen.
+- The "files to commit" row over the message box shows only what this session's agent changed. Files
+  you keep uncommitted on purpose, or that you or another session changed, no longer put it in every
+  session; Changes still counts them.
+- Read only holds on ACP agents that leave their plan mode by themselves: Liner Code puts them back
+  at once and says so.
+- An ACP agent that never answers as it starts is stopped after 90 seconds with a plain reason,
+  instead of leaving the turn on Starting.
+- A message stopped before Codex or OpenCode received it goes with your next message, so it isn't
+  lost.
+- On Claude 5.1 and later, short updates the model writes just before a tool call, and its replies
+  to a steer, show as text instead of being folded into thinking.
+- /compact on an ACP agent just started (after the idle close or a restart) uses the agent's own
+  compaction.
+- An ACP agent's context said after its answer reaches the meter.
+- Antigravity's step checklist fills the Plan card instead of showing raw rows, and Antigravity CLI
+  1.5.0 asks to be updated.
+- Auto asks less: anything in a temporary folder (`ls $TMPDIR` too), reading a file outside the
+  project that holds no key, searching a folder outside your home (`ls /tmp/*.log`, `cat
+  /etc/*.conf`, /usr/include), and listing a folder outside the project by its names (`ls ../other`,
+  `ls ~/Projects`, `stat`, `file`, `find` one level deep, `tree -L 1`) go ahead by themselves.
+  Searching, recursively listing or reading what's in a folder under your home outside the project
+  (another project, another tool's home) still asks, since those keep .env files of their own;
+  reading one file there goes ahead. A command that reads through a pattern goes ahead when every
+  place it matches would, so one inside the project (`ls src/*.ts`, `grep -rn "/api/.*" src`, `ls
+  node_modules/*/package.json`) goes as before. Keys, home, ~/.config or / as a whole, git's own
+  folder and commands that write elsewhere outside the project still ask, and the keys now include
+  the sign-ins of Hermes, Gemini and Antigravity, Copilot, Grok and Cursor, a shell's history, a
+  browser's cookies and saved logins, and Liner Code's own keys. An ask that can't be undone is
+  answered with a plain press instead of a hold.
+- Searches for relative imports (`grep -rn '\.\./' src`) or for the end of a line (`grep -rn "TODO$"
+  src`) no longer ask as if they reached outside the project, and a broken link in a folder, such as
+  an old virtualenv's python, no longer makes every pattern over that folder ask, or get refused at
+  Read only.
+- With the session details card showing in a wide window, the chat's scrollbar runs beside the card
+  instead of coming out from under it.
+- A search told to follow links (`grep -rS`, `grep -R`, `rg -L`, and at Auto `diff -r`) asks when a
+  link in the folders it searches leads out of the project, and one over folders with no such link
+  still goes by itself.
+- A command an agent sends as a list of arguments keeps each argument whole, so reading a browser's
+  cookies under Application Support asks first, and a command an agent such as Antigravity runs in a
+  folder of its own choosing is judged from that folder.
+- With Reviewer decides, a read that reaches a sign-in through a pattern or a cd home is no longer
+  run unseen: the Reviewer or you decide it.
+- A "don't ask again" rule for a reader (`cat`, `head`, the Read tool) no longer reads a key such as
+  ~/.ssh/id_rsa or ~/.aws/credentials: it asks, and that card offers no rule. "Don't ask again this
+  turn" and a Teamwork worker's own worktree no longer let a write through a link that leads out of
+  the folder.
+- Approving a plan Claude Code made on its own at Manual, Edits or Full keeps the session at that
+  level: only a plan from Read only goes on at Auto. A Claude Code session at Auto that started
+  without Claude Code's auto mode, or whose plan you approved, is closed when idle like any other
+  instead of keeping its process until you quit.
+- When Claude Code's Auto refuses a call on Anthropic's own API, Liner Code no longer says the
+  session goes through another service. A short run of missing safety verdicts, or a safety check
+  that gives no result for a while, leaves Claude Code's own Auto on instead of switching to Liner
+  Code's stand-in for the rest of the session.
+- Codex no longer keeps working on a goal of its own after your turn ends, where nothing showed it
+  and Stop couldn't reach it. Liner Code's /goal still works.
+- Codex turns use the reasoning-summary setting from your Codex config, or auto, instead of always
+  asking for detailed summaries, which some providers refuse. Codex's usage windows update from the
+  running session, so no second Codex process starts after each turn to read them, and a usage limit
+  says when it reopens.
+- A model set in a Codex profile or agent table in config.toml no longer becomes Liner Code's
+  default Codex model or raises a wrong "config.toml picks" warning.
+- In OpenCode, a command that only reads is judged from the folder it runs in, so a key reached
+  through `..` or after a `cd` (or a run of cds that go nowhere) asks at Auto and Edits and is
+  refused at Read only. A search for text that starts with a slash (/api/v1, // TODO) is no longer a
+  place outside the project, and a read-only command in a project whose folder name has [ ], { }, ?
+  or * goes ahead again at every level.
+- At Auto, an OpenCode subagent reading a file outside the project that holds no secret goes ahead,
+  as the lead's own read does.
+- When OpenCode asks you a question, your answer reaches it: the card shows the question's own
+  title, offers several picks when OpenCode allows them, and Skip lets OpenCode carry on without an
+  answer.
+- After OpenCode compacts the conversation, the message box no longer shows the old context size
+  beside Compact, and a compaction that fails says so instead of showing "Compacting the
+  conversation…" for good.
+- After OpenCode has used a subagent, later quick answers no longer show as working for an extra
+  second and a half, and starting an OpenCode session about a minute after closing your last one no
+  longer fails its first message with "OpenCode server closed."
+- A Hermes thread whose Hermes session is gone carries on in a new session with the conversation so
+  far, instead of every message being declined. After you stop a turn Hermes began by itself, Liner
+  Code refuses that turn's asks to edit or run things instead of approving them unseen.
+- At Auto, an ACP agent working in a worktree asks before it writes into your own checkout, even
+  when that checkout lives in a temporary folder. An agent's own file read refuses a device, a pipe,
+  a folder or a file over 8 MB at once instead of hanging or filling the engine's memory, and line 0
+  reads from the first line.
+- An add-on's sandbox can no longer read ~/.zshenv, ~/.bash_profile, ~/.zlogin and the other startup
+  and credential files where people export their API keys.
+- A message you queued while an add-on's card or the pull request's test run was waiting on you goes
+  once you answer it (after the tests have run), instead of sitting in the queue. Pressing Stop
+  while the test run is asking keeps that message until you send again, as Stop does everywhere
+  else.
+- Sending a message in a folder with many sessions no longer reads and keeps every other session's
+  whole history in memory.
+- Stopping, ending or hibernating a Teamwork worker while its turn is starting no longer leaves a
+  Codex or ACP process running that nothing closes, and Stop ends a turn that was left to finish
+  after a Hibernate.
+- When you stop one Teamwork worker from its row, the coordinator hears about it with the team's
+  next report, so it no longer asks that worker to finish the work you stopped. A coordinator can no
+  longer "skip" a worker already on the team, which cost that worker's worktree its Land and kept
+  its process open.
+- With "Where worktrees live" set to a ~ path, a Teamwork writer's worktree goes in your home folder
+  as a session's does, instead of inside the project with the writer editing your checkout. With
+  worktrees inside the repository, a session in its own worktree no longer shows .worktrees/ as
+  untracked.
+- Deleting a Teamwork session removes its workers' worktrees when nothing in them would be lost
+  (their branches stay), tells you which ones it kept, and drops the snapshots their turns left in
+  the repository, so git can reclaim the space. A session whose worktree holds a writer's worktree
+  with uncommitted work keeps both, instead of deleting that work.
+- A Teamwork worker running a long command no longer grows the session's log by megabytes or sends
+  the whole team to the window several times a second. A pair's usage card no longer counts Teamwork
+  workers' or subagents' tokens as the lead's.
+- Undo of a turn that cloned or created a git repository inside the project works: the turn's other
+  new files go, and that repository stays as it is.
+- A secret a pull request adds stays open on that pull request when you run the free checks or scan
+  the project, instead of being marked fixed; once it has reached your working copy and you take it
+  out, the free checks close it.
+- A background scan of a pull request or an issue can no longer stop to ask a question nobody sees,
+  so it keeps to its time limit and the next new pull request gets scanned.
+- A panel that reads your changes no longer runs a diff tool, text converter or file monitor named
+  in the project's git settings, and always gets a plain patch.
+- Saving SECURITY.md from the Projects page no longer overwrites changes made since you opened it
+  (in your own editor, a scan's saved answers, a first scan's model): you choose to load the new
+  text or keep yours.
+- A change you make on the canvas between two turns is kept in Versions before the next turn starts,
+  so an agent that redraws the frame can no longer lose it for good, and a turn that leaves the
+  design as you left it no longer adds a second copy of your changes to Versions.
+- A design's lean can only be a Markdown file in the project, so Add to the lean can never write
+  into git's own files or over package.json. design_show and a turn's design note no longer follow a
+  link out of the project.
+- An AI picture an agent puts into an element shows even when that element had a data: URL
+  background, keeps the element's other styles, and lands whole on an element with a single-quoted
+  style or an unquoted id; a picture for an element the frame hasn't got is refused before anything
+  is made or charged. Asking for several counts them as they arrive (2 of 3) instead of sitting at 0
+  until the last one.
+- A design's list of what changed since it was built names the right place for an item added to a
+  list whose items have no closing tags.
+- A take by another tool is checked and taken away in the design it was drawn in, and opening
+  another design while takes are drawn says which tools weren't asked. A frame moved or renamed just
+  before you switch designs or close the last design tab is saved to its own design, never to the
+  one you switched to. Asking for one take per tool no longer leaves an empty take session in the
+  sidebar when another design was opened meanwhile, or a take couldn't be made or asked.
+- Open in Liner Design from Code keeps the design tab you had open as it was, with its undo steps,
+  and pictures still uploading when you switch tabs no longer pull the other design back.
+- Layers works from the keyboard: Tab into it, arrows move, open and fold, and Enter picks a frame
+  or layer. Picking a layer with the mouse still lets Space pan the canvas and Enter edit the picked
+  text.
+- Take labels, the dock's row of takes, the model picker and other popovers no longer redraw or
+  stutter on every streamed word, and a busy session's sidebar card counts its plan's steps without
+  loading the whole session, so sessions working in the background no longer slow the app.
+- Holding Enter, or pressing it twice, on a card's Allow, the message box's Run it, or the
+  registry's own-command field while the agent is being checked no longer answers the next ask the
+  moment it appears or adds the agent twice.
+- After the engine restarts, a sidebar row no longer stays amber for an outside app's ask that ended
+  with the old engine, and its session's own Allow and Deny show again.
+- Open beside from ⌘K puts the session you pick on the right, as the title menu does, and never
+  replaces the session you are typing in. ⌘⇧Enter pressed inside ⌘K or another dialog no longer also
+  sends the session's queued message.
+- Double-clicking a Carry on card on Home brings the Claude Code or Codex session in once, not
+  twice.
+- Settings › Modes no longer tells you to pick Solo, Plan or Auto in the composer, and the Carry on
+  switch names the sidebar's Folders menu instead of a More menu that's gone.
+- With Changes on the full canvas, keys pressed in Settings stay in Settings: j and k no longer step
+  the diff behind it, Esc no longer drops your line selection, and ⌘F no longer opens Changes' find
+  bar.
+- Opening Settings › Projects no longer starts several git processes per project just to suggest npm
+  scripts: only package.json is read.
+- Search finds every open session that matches, one row each, instead of filling up with an archived
+  session or one long session that says the word many times.
+- A project inside a home folder that is a Git repository ignoring everything shows its files in
+  Files and in @ mentions again. In a folder that isn't a Git project, typing @ no longer stalls the
+  app on big folders, and files behind a link to another folder no longer fill the list.
+- A pull request template that is a link to a file outside the repository is no longer read into a
+  drafted description.
+- Liner Code no longer writes the scripts it runs (an update's swap, a sign-in in Terminal) or a
+  problem report into the shared temporary folder, so an agent working there can't swap in its own
+  commands or have one of your files overwritten.
+- A web page can no longer make the engine read and parse huge posts sent to a panel check that
+  isn't open. While npm run dev runs, a web page can no longer drive the engine through the dev
+  server: /rpc takes only JSON calls, and the dev server takes /rpc and /events calls only from its
+  own page, on whatever port it was started on.
+- Only one engine works on a Liner Code folder at a time: a second one (npm run dev beside the app
+  on the same folder) waits a moment, then stops and says so, instead of writing the first one's
+  sessions and projects away. On Windows, Liner Code no longer refuses to start, saying another
+  engine is using its folder, after the engine was killed and Windows gave its process number to
+  another program.
+- On Windows, a liner-code link refused for a ".." in it no longer adds a folder as a project
+  without asking. Only the installed Liner Code takes liner-code links: a dev run or a test copy no
+  longer leaves them pointing at itself after it quits.
+- Help › Liner Code on GitHub and Report a Problem's issue page also work when the releases
+  repository is written as github:owner/name.
+- npm run attach works from a folder whose path has a space in it, and says when the engine refuses
+  a call instead of crashing.
+- With one of Fusion's lists open in the model picker, a press on a tool in the rail closes that
+  list instead of stepping back one level, and keeps focus on the rail.
+
+## 0.3.3 (beta), 2026-11-28
+
+Update from 0.3.2: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **A new look, line and dot**: a flush sidebar beside one sheet,
+a lean message box and Session details in one card. **Compact** under the message box and
+**/compact** on every tool. **Liner MCP**, so apps outside Liner Code can reach your sessions.
+**Pull requests and Issues pages** with scans in the background. **Settings as a pop-up.**
+
+### Added
+
+- **Pull requests and Issues pages,** from the sidebar's foot or ⌘K: every open pull request in your
+  projects in Needs your review, Yours and Others, and the issues from GitHub and Linear in Assigned
+  to you and Everyone else. Pick one to read it beside the list, open a session on it, or merge it
+  after a confirm. Once you've opened Pull requests, a dot on its icon says when one waits on your
+  review.
+- **Scan a pull request or an issue** with Liner Security from its row: a read-only scan on your own
+  tool, with a second look by another maker's model. A GitHub issue's check says whether what it
+  describes is real in the code, where and how bad. Comment posts the summary on GitHub after a
+  second press, and Fix them starts a session in a worktree of its own. **Scan new pull requests**
+  (off until you turn it on) scans one as it opens or gets new commits: one at a time, never a
+  draft, at most ten a day, while Liner Code is open.
+- **Settings › Source control & issues:** each tool that knows your code on this Mac (git, gh, glab,
+  az, fj or tea, Cursor's origin) and whether it's signed in, a Linear key for its issues, the
+  default merge method, how commit messages are written, and, if you turn it on, pull requests that
+  follow the repository's template.
+- **Liner MCP:** apps outside Liner Code (Claude Code or Codex in a terminal, Claude, ChatGPT, Grok
+  Bot, Muse) can read your sessions, pull requests, issues and findings, and start, message, scan
+  and stop, each at the level you give it: Read only, Asks first (you allow each start, message,
+  answer, scan or stop on a card) or Trusted (never Full access). An app gets a key shown once, or
+  signs in itself after you start it from Add an app and allow it on a card, and can be revoked in
+  one press; a terminal agent you revoke is turned away by name until you let it in again. From the
+  internet is off until you pick Tailscale Funnel, a Cloudflare quick tunnel or an address of your
+  own.
+- **Tell an app:** an https webhook of yours hears when a session needs you, with its title and
+  nothing else, so an app on your phone can say so. It never goes to this computer or a private
+  network.
+- **Tunnel checks** under Settings › Liner MCP › From the internet: each step of bringing a tunnel
+  up, passed, failed or at work, with the step it's on while it starts and Stop when one takes too
+  long. A step that fails says why and the way out (Tailscale's page, a command, Try again). Once
+  up, Liner checks that the address really reaches this computer, then every 5 minutes, and says
+  when an app last called in, or that it still has a quick tunnel's old address. Copy details puts
+  it all in words.
+- **Compact** sits under a session's message box, beside how full the context is: one press sums up
+  the conversation so far, so the context has room again, and it waits while a turn runs. It works
+  on every tool, as do Compact in Session details and Compact now when the cache has run out, which
+  were only on Claude Code and Codex before.
+- **/compact** is in the "/" list on every tool, in a side chat too. Where the tool has a /compact
+  of its own, the list shows the tool's. OpenCode compacts with its own summary now, and every tool
+  says when it compacted, or that there was nothing to compact yet.
+
+### Changed
+
+- Liner Code has a new look, "line and dot": the sidebar sits flush on a near-black ground and
+  everything else is one sheet inset 8px with a 12px corner, every rule is half a pixel, and menus,
+  cards and buttons share one set of corners.
+- The dots in Home's top right corner drift: their edge moves like a cloud, a slow swell runs out
+  from the corner, and they swell a little round the pointer. The GPU draws it, 20 frames a second,
+  none while the window isn't the one in use, and Reduce motion holds it still.
+- Settings opens as a pop-up over the window, with its places regrouped: General (Notifications are
+  in it now), Appearance and Keyboard; Agent tools, Agents and modes, Fusion and review and
+  Permissions; Projects, Source control & issues and Worktrees; Liner MCP and Add-ons; then Archive
+  and About and updates. A link to an old place opens the new one.
+- The model picker draws each model's and tool's logo in its maker's colour, and the Effort pill
+  fills in that colour with a halftone of dots that grow toward the high end. The Effort head is one
+  line, the card beside the list follows the row you point at (at the list's top, or its foot for a
+  row in its lower half), and a hover plate slides from row to row.
+- Your agents moved from the picker's foot to its rail of tools, so the models have the list's whole
+  height.
+- A project's folder in the sidebar has a + beside its ··· that starts a new session in that
+  project.
+- The sidebar is narrower and quieter: Search, Hide and the arrows sit beside the lights, your
+  places are short rows with your apps and Carry on under More, Sessions has a Filter, groups
+  (Pinned too) fold under one small grey line, and every session is a two-line row with its state at
+  the right and its live step, facts and time under it. The plan-limits ring left the foot (Usage
+  and cost is in ⌘K).
+- Liner's own mark inside the app (Workshop, the sample project, a pull request's draft, an agent
+  with no logo) is the line comment, as the app icon and the website have it, not the two turns.
+- What moves while something works is in colour: the working mark and running checks are a warm
+  yellow everywhere, and there are fewer of them at once. The header's team and agents chips no
+  longer carry their own working mark (the live line and the session's row already move for it).
+- The app is calmer while it works. In a working session, only the live line and the session's row
+  move. A step in progress in a list (the plan, agents, tasks) shows a still yellow ring, and a Code
+  chat keeps no agents card at its end (the Agents panel lists them). The live line's clock counts
+  whole seconds. New answers, cards and the panel fade in quickly without a blur, and Send no longer
+  hops when you type. Nothing flows under a pull request or a push. Look again's arrow turns only
+  when you press it, and lane bars and the Queued tag are grey, not the accent.
+- In the sidebar, a session that is finished and read, or not started, shows no mark: its title has
+  the room and the time says when. A session that works, needs you, finished while you were away,
+  ran into a problem or has a pull request keeps its mark.
+- Teamwork and a Swarm are no longer pinned over the chat or kept as a card at its end: their chip,
+  and turning a team on, open the team in the Agents panel on the right. Liner Design's chat and a
+  Liner Security scan, which have no Agents panel, keep the team's card.
+- The sidebar is a little wider (240) so titles say more, and it reads the same in
+  Code, Design and Security: every session or design is a one-line title with its state at the right
+  end and the time on the second line, and each list's heading has the same Filter and ··· at its
+  right end.
+- Promo in the model picker reads as Liner Code's own: DeepSeek's mark instead of OpenCode's, "Liner
+  Code's promo, with your voucher", and Free within the voucher's 5-hour and weekly limits.
+- Every state mark is a small box of nine square pixels: Working lights three of them in yellow and
+  travels round the box, Needs you and every warning light all nine in amber, a failure all nine in
+  red, and something new to you is a blue cross.
+- In a plan the step in work is a still ring with its middle lit: nothing in the plan moves.
+- Buttons are 28px high with the row's corner, key hints are plain grey words, and switches are the
+  small red ones.
+- The message box is solid by default; glass stays in Appearance for anyone who picked it.
+- Search and New session share one field at the top of the sidebar; The Wall says how many of its
+  sessions are live, and Settled sits at the foot of the list with its count.
+- A session's row says what it is doing in blue while it works and what it wants in amber, and on
+  the right the tool that runs it, whether it runs on this Mac or in a worktree, and its pull
+  request's number in green or purple.
+- The traffic lights sit on the same line as the sidebar's top row and the sheet's top row.
+- In the chat your message is a bubble on the right with a hairline edge, inline code is a small
+  mono chip, and a file's name that opens in the app is a blue chip with the file icon.
+- A finished stretch of work folds to one line with a hairline under it, "Worked for 1m 12s", and
+  what was done as small tags at its end ("Read 6 files", "Edited 2").
+- The files a turn changed are one card: the count, the lines and Review at its head, then a row a
+  file with its letter, its folder in grey and five small bars.
+- The Plan card is a bordered card with the halftone in its corner while a step is in work;
+  hand-overs and switches to another tool are one centred grey line between two hairlines.
+- An ask reads as a card with an amber edge and amber dots in its corner, Run it first, and "Say
+  something else" at its end, at the message box and in the chat alike.
+- Home asks "What are we making?" over a row of chips for the project, where it works and the
+  branch, and Carry on is three cards under the box, with "All" for the whole list.
+- Carry on can be switched off in Settings › Appearance ("Show Carry on on Home"), which takes its
+  cards off Home and its rows out of the sidebar; it is on unless you turn it off.
+- Settings is a smaller pop-up in the middle of the window: each page has its title and one line,
+  and its settings are rows split by hairlines, with the app's version at the foot of the places.
+- First-time setup is one page on the sheet: a row per agent tool with Ready, Sign in or Install,
+  the projects to bring in as ticked rows, who works, and one button to start.
+- The Wall's tiles are cards with the state's colour in dots in their corner, and the picked tile
+  has a stronger ring.
+- The message box is one rounded card with its controls in a row 28 high; Send is a square in the
+  accent, and while a turn runs it is Stop, a white square on the same accent.
+- With a sidekick on, the message box shows one chip, "Fusion", never two models.
+- In the model picker, Fusion is a small card under the model's card, "Enable Fusion" with a switch;
+  while it is on, the sidekick shows as one row there, which opens the lead, the sidekick and how
+  the pair works.
+- The Effort track is round, its accent fill breaking into light dots that end as a checkerboard at
+  the round knob.
+- Under a session's message box one grey line says where it runs, how many agents are at work, and
+  how full the context is.
+- The permissions menu shows each level with a small icon, and Search and commands (⌘K) is the app's
+  menu shape with no blur.
+- A session's top row shows its project's tile and name, a slash and its title, and ends in three
+  toggles: session details, the terminal and the panel.
+- The right panel names its open surfaces as tabs in its own head row, with + listing every surface
+  and its key, the shells and New terminal; it opens 500 wide.
+- Session details is a card under the top row's right end: where it runs, your editor, scripts,
+  branch, Commit, Changes, Context and Fusion; the chat keeps clear of it, and it stays shown or
+  hidden across sessions and restarts.
+- Session details is the one place for a session: the card shows with the panel open too, and adds
+  the pull request, a Compact button and a bar of dots on its Context row (pressed, it unfolds what
+  fills the context), and a Setup menu with the tool preset, connections, spend limit, memory and
+  keep awake. The panel no longer has a Session tab.
+- Changes shows one column or side by side as a switch on its bar, with Wrap beside it, and its
+  lines at 12px with a thin bar at the edge of each added or removed line.
+- While a session works with agents (Fusion, its tool's subagents, a Swarm or Teamwork), Session
+  details shows them as a small tree with each one's state, folding, and a way into the Agents
+  panel; a session that works alone shows none.
+- What is ready to commit is a tab on the message box's top edge, with the commit's first line
+  beside it when one is already written.
+- New design and Start a scan sit in the sidebar's search field, as New session does.
+- The Agents surface no longer shows cost or cache rows.
+- An ask's card has no state mark in its head.
+- Words are set in the Mac's own face (SF Pro, with Inter where there is none) and code in its own
+  mono, in three weights only; in the light look the sidebar and the sheet are nearly one tone,
+  cards and menus are white, and the inks are softer.
+- The session details card is flat: its own fill and a thin edge, with no shadow under it.
+- Menus, pop-ups, ⌘K and the session details card are leaner: smaller corners, a lighter shadow,
+  regular words and lighter grey icons.
+- The panel's + lists the surfaces that hold something for this session and the ones you have open;
+  the rest are under More, with your apps. New side chat and New terminal have rows of their own,
+  and Show the terminal is the top row's toggle.
+- Menus, side menus and right-click menus grow out of the button or point that opened them and close
+  with a short fade instead of vanishing; dialogs and Settings fade in and out with their dimmed
+  backdrop, and give the keyboard back to what had it.
+- Icon buttons show Liner Code's own tip, with the button's key in grey, after half a second and
+  then at once as you move along a row; hover cards come sooner and linger a moment before they
+  fade, and folds such as "Worked for" open quicker with their steps fading in.
+- With Motion set to Full the sidebar and panel open in 300ms and shut in 240ms, and with Reduce
+  motion on, pop-ups, menus, tips and dialogs still fade in and out briefly while nothing slides or
+  grows.
+- The right panel opened with nothing in it shows a start page rather than opening Changes by
+  itself: Changes, Files, the Browser, a side chat and a terminal with what each holds now, what
+  this session has, and your apps.
+
+### Fixed
+
+- Liner MCP's listener lets go of a request whose body never finishes coming within 30 seconds, so
+  nobody who reaches the tunnel can hold its connections open for good.
+- A Cloudflare quick tunnel left running by a Liner Code that crashed is ended when Liner Code
+  starts again.
+- A choice an MCP server asks through Claude Code (a yes or no, or one of a list) is yours alone to
+  answer: an app outside Liner Code can't answer it through Liner MCP. The agent's own questions it
+  still can.
+- A worktree setup hook you trusted runs only as it is in the project's folder: a branch that
+  rewrote it, such as a pull request's, doesn't get its own version run. Fix them on a pull
+  request's findings sets nothing of the pull request up, since its setup command would run someone
+  else's code as you.
+- A voucher's code no longer reaches the agent. OpenCode used to hold it in its environment, where a
+  command the agent ran could print it; now OpenCode gets a key that works only on this Mac while
+  Liner Code runs, and Liner Code adds the voucher as it sends each call on to linercode.dev.
+- A Teamwork or Swarm session whose team has finished no longer says "Working · 1 agent" in the
+  sidebar and on The Wall for good: the count follows the team's agents as each starts and finishes,
+  on every tool.
+- In the dark look a card's main button (a plan's Approve and start, a question's Next, Try again)
+  is a light pill again, not near-black on the near-black card.
+- In Liner Security's Findings, a row's tick box no longer lies on the row: it stands in the margin
+  clear of it, and with a finding open, where the margin is too narrow, it takes the severity
+  square's place while you point at the row. A row you clicked no longer keeps its box showing after
+  the pointer has left.
+- A window from File › New Window works while another window has focus: its status, badge and
+  buttons answer, it takes the window material and its own traffic lights, and Quit When They Finish
+  hides it too.
+- In Antigravity sessions the agent has every Liner tool again: Teamwork, Liner Design's frames and
+  pictures, server start, add-on offers and Liner Security's findings had been left out because
+  their descriptions ran over a kilobyte.
+- Liner MCP through Tailscale Funnel no longer sits on Starting when Funnel isn't turned on for your
+  tailnet: it says so at once, with Open Tailscale for the page that turns it on. A Tailscale
+  command that hangs now ends when its time is up, also when `tailscale` is the Mac app's wrapper
+  script.
+- The Code, Design and Security menu at the sidebar's foot no longer scrolls sideways with a bar
+  over its last row.
+- A panel's heading (an agent's "Gemini 4 Neon, sent by Teamwork") no longer runs under Full canvas
+  and Close in a narrow panel: its words end in "…" and say the rest when you point at them.
+- Files stays light on a project with a folder of thousands of new files (video frames, an export):
+  the tree puts a folder's files on the page only once you open it, so the panel opens without a
+  stutter and the window no longer runs hot while Files is up. Files and @ mentions also list the
+  project's own files before new ones, so such a folder can't crowd the project out of the tree.
+- Turning Liner MCP off while Tailscale Funnel is still starting takes Funnel down once it comes up,
+  instead of leaving your address public on port 443.
+- A Liner Security scan card left open no longer turns off ⌘N, ⌘B, ⌘1 to 9 and the app's other
+  shortcuts.
+- With Settings open over Liner Design or the Wall, Esc closes Settings, and Delete, the tool
+  letters and the number keys no longer reach the layers or sessions under it.
+- Selecting a text layer in a project whose DESIGN.md names fonts without sizes no longer breaks the
+  inspector.
+- In a project where one OpenCode session uses an add-on, another session there with that add-on
+  switched off (or a Lean or sealed one) can't call its tools, and the add-on leaves OpenCode when
+  the last session using it closes.
+- Switching an OpenCode session back to Default puts it on OpenCode's default model rather than the
+  one it was on.
+- Fix them on a scan that covers several findings moves every one of them along (working, ready,
+  fixed once merged), not only the first, and pressing it again after a rescan briefs a new session
+  with only what nothing is fixing yet.
+- Liner Security's free checks in a folder that isn't a git repository no longer say a .env file is
+  tracked in git.
+- A long Swarm board post still notifies the members named at its end, and says it was clipped; a
+  model swap on a team that has finished says it takes effect when the team runs again instead of
+  "Waking".
+- A queued message on a worktree session that waited out a usage limit brings the worktree back
+  before it runs.
+- A second Claude Code account's session offers Compact in Session details, as the first account's
+  does.
+- A broken liner-code:// link is ignored instead of showing an error from the app, and on Windows no
+  longer stops Liner Code starting when it opens from one.
+- The Files tree keeps a row you can reach with Tab after a refresh takes away the one you were on,
+  and Refresh in Session details stops spinning once its check is done.
+- A project picture whose file name has a space in it shows as a background in Liner Design.
+- OpenCode's models show their effort levels and prices again. OpenCode 2.4 answers with an empty
+  model list in its first moment, and Liner Code asked exactly then, so every model read "OpenCode
+  hasn't said which effort levels this model takes". The list is now read once OpenCode says its
+  models are loaded, and again while the app runs whenever OpenCode says they changed (a new
+  sign-in, a provider or plugin added), so a new model's levels arrive without Look again.
+- A row or button you clicked no longer gets a blue ring when you then press Shift, ⌘ or another key
+  (a screenshot shortcut did it), and the model picker's Find a sidekick and Find a lead fields take
+  the focus without one. Tab and the arrow keys still show where the focus is.
+- Home's drifting corner kept drawing after Home was gone.
+- Turning Enable Fusion on and off again in the picker left the lead's effort lowered.
+- With Settings open over a session, ⌘F and the panel keys reached the session behind it, and a
+  project script's key ran while you recorded it in Settings › Keyboard.
+- A scan's chip could stay on Scanning after the scan ended while its page was away.
+- A merged or closed pull request opened from an issue's Linked line showed nothing.
+- Push and Open a pull request from Session details, Restore defaults, the Bitbucket and Linear key
+  Removes and Remove your picture each ask before they act.
+- First-time setup can't start a second clone while one runs, and keeps no key the engine turned
+  down.
+- Escape while renaming a Liner MCP app no longer saves the name.
+- A Claude Code session left running by a Liner Code that crashed, and the command it was running,
+  are ended when Liner Code starts again.
+- OpenCode sessions on its server show how full their context is.
+
 ## 0.3.2 (beta), 2026-11-25
 
 Update from 0.3.1: on a Mac Liner Code does it by itself (Restart to update), or download the new
@@ -135,10 +707,10 @@ whale on Home.**
   a session no longer asks about is a plain menu with a way back.
 - A Working mark is never tinted by a model or an agent.
 - The keyboard settings say Show or hide the Session card, settle and Changes.
-- The model picker is as dense as Capy's: 28px rows that touch, shorter labels and head rows, and a
+- The model picker is denser: 28px rows that touch, shorter labels and head rows, and a
   side card whose facts, Effort, Ultracode and Star all fit without scrolling. More models show at
   once in the same size.
-- The Session card pins at the chat's top right, as T3 Code's does, and stays there as you move
+- The Session card pins at the chat's top right and stays there as you move
   between sessions until you press its icon again; the chat and the message box make room for it in
   a wide window. With Teamwork or a Swarm on, the team's card pins under it on its own (turning a
   team on no longer opens the Agents panel), and the team's chip shows or hides it until you next
@@ -1088,7 +1660,7 @@ levels now hold**, and its subagents are off for now (below).
 
 **Update from 0.2.1 if you have it.** On a Mac Liner Code does it by itself (Restart to update), or
 download the new DMG. **On Windows, Liner Code now installs:** run the new setup. **A cleaner
-window**, after TasteCode v0.5, in Liner 2.0's own look, and **a new icon** that turns dark with your
+window** in Liner 2.0's own look, and **a new icon** that turns dark with your
 Mac.
 
 ### New

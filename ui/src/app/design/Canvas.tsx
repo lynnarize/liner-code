@@ -223,7 +223,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
     just picked still lets Space pan.
   */
   useEffect(() => {
-    const CONTROL = "input, textarea, select, [contenteditable], button, a[href], summary, [role=button], [role=tab], [role=checkbox], [role=switch], [role=radio], [role=menuitem], [role=option], [role=slider]";
+    const CONTROL = "input, textarea, select, [contenteditable], button, a[href], summary, [role=button], [role=tab], [role=checkbox], [role=switch], [role=radio], [role=menuitem], [role=option], [role=slider], [role=treeitem]";
     const its = (t: EventTarget | null) => {
       if (!(t instanceof Element) || t === root.current) return false;
       if (t.closest(".ld-dock, .ldc-col, .ldc-host, .lc-pop-panel")) return true;

@@ -53,6 +53,20 @@ export function designPath(root: string, asked: string) {
   return rel.split(sep).join("/");
 }
 
+/**
+  Whether a design's file is the folder's own to read: not a link in its own place, and really inside the folder. The same rule
+  design_show's html branch writes by, and design_frame's path branch reads by (canvas.ts), so nothing outside is copied in.
+*/
+function inFolder(root: string, abs: string) {
+  try {
+    if (lstatSync(abs).isSymbolicLink()) return false;
+    const rel = relative(realpathSync(root), realpathSync(abs));
+    return Boolean(rel) && !outside(rel);
+  } catch {
+    return false;
+  }
+}
+
 /** The latest version of each design among a thread's items, the one shown last first. */
 export function designsOf(items: Item[]) {
   const latest = new Map<string, { item: DesignItem; at: number }>();
@@ -165,6 +179,7 @@ export class Designs {
       writeFileSync(abs, a.html);
     }
     if (!existsSync(abs)) throw new Error(`There's no ${path} yet. Write the design there first, or pass the whole page as html.`);
+    if (!inFolder(root, abs)) throw new Error(`${path} leads out of this session's folder (it's a link), so it isn't shown or kept.`);
     if (statSync(abs).size > MAX) throw new Error(`${path} is over 2 MB; keep a design to one page, with big pictures as files beside it.`);
     const html = readFileSync(abs, "utf8");
     if (!html.trim()) throw new Error(`${path} is empty.`);
@@ -213,7 +228,7 @@ export class Designs {
     }
     const root = this.cwdOf(threadId);
     const abs = root ? join(root, latest.path) : "";
-    const html = abs && existsSync(abs) ? readFileSync(abs, "utf8") : (this.version(threadId, design, latest.version) ?? "");
+    const html = abs && existsSync(abs) && inFolder(root!, abs) ? readFileSync(abs, "utf8") : (this.version(threadId, design, latest.version) ?? "");
     return { html, path: latest.path, version: latest.version };
   }
 

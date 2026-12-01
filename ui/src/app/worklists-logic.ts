@@ -1,12 +1,12 @@
 /*
-  The Pull requests and Issues pages' words and order, and the two small things beside them (a session's pull request
-  said on its sidebar row, and the message box's usage ring), with no React and no alias imports, so plain Node can
+  The Pull requests and Issues pages' words and order, and the one small thing beside them (the message box's usage
+  ring; a session's pull request on its sidebar row is said in session-state.ts), with no React and no alias imports, so plain Node can
   test them (engine/test/worklists-pages.test.ts). The lists come from the engine (worklists.prs, worklists.issues);
   everything here only reads them.
   The search field takes words and a few filters, read on this Mac: label:bug, label:"good first issue", author:devon,
   is:draft, is:mine. Words match the title, the number, the project, the branch and the author.
 */
-import type { IssueItem, LimitWindow, PrItem, Thread, ToolLimits } from "../../../contracts/src/index.ts";
+import type { IssueItem, LimitWindow, PrItem, ToolLimits } from "../../../contracts/src/index.ts";
 
 export type Search = { words: string[]; labels: string[]; authors: string[]; draft: boolean; mine: boolean };
 
@@ -83,6 +83,16 @@ export function groupIssues(items: IssueItem[], sort: IssueSort = "updated"): Gr
   ].filter((g) => g.items.length > 0);
 }
 
+/**
+  What the Pull requests page does with an open detail its list doesn't hold. One asked for as the page came up (`pick`,
+  an issue's Linked line) may be merged or closed, so the open list hasn't it: the page looks in every state first. Any
+  other (a row a search or another state now hides, or a pick not there in any state) closes.
+*/
+export function missingPick(open: string | null, pick: string | undefined, shown: string, found: boolean): "keep" | "all" | "close" {
+  if (!open || found) return "keep";
+  return open === pick && shown !== "all" ? "all" : "close";
+}
+
 /** A row's key: a number is only unique within its project. */
 export const prKey = (p: { projectId: string; number: number }) => `${p.projectId}#${p.number}`;
 export const issueKey = (i: { projectId: string; key: string }) => `${i.projectId}#${i.key}`;
@@ -144,23 +154,6 @@ export function splitPath(path: string) {
 
 /** Whether one of these waits on your review: the amber dot on Pull requests at the sidebar's foot. */
 export const waitsOnYourReview = (items: PrItem[]) => items.some((p) => p.reviewRequested && !p.mine && (p.state === "open" || p.state === "draft"));
-
-/**
-  A session's pull request on its sidebar row, after the PR mark: "#129 is ready to merge", "#128 waits for review",
-  "#130: 1 check failed" (red), "#127's checks are running", "#126 is merged", "#125 was closed". `num` is the state the
-  mark takes its colour from.
-*/
-export function prLine(pr: NonNullable<Thread["pr"]>): { text: string; tone?: "danger"; num: "open" | "merged" | "closed" | "bad" | "checks" } {
-  const n = `#${pr.number}`;
-  const s = pr.state.toUpperCase();
-  if (s === "MERGED") return { text: `${n} is merged`, num: "merged" };
-  if (s === "CLOSED") return { text: `${n} was closed`, num: "closed" };
-  const c = pr.checks;
-  if (c?.state === "failed") return { text: c.failed ? `${n}: ${c.failed} ${c.failed === 1 ? "check" : "checks"} failed` : `${n}: its checks failed`, tone: "danger", num: "bad" };
-  if (c?.state === "running") return { text: `${n}'s checks are running`, num: "checks" };
-  if (c?.state === "passed") return { text: `${n} is ready to merge`, num: "open" };
-  return { text: `${n} waits for review`, num: "open" };
-}
 
 /** What an app waits on you for, on its session's row (board Approve): "Grok Bot asks to start it". */
 export function appAskWords(app: string, tool: string) {

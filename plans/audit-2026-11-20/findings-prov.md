@@ -74,5 +74,5 @@ Scope: engine/src/providers/{claude,codex,codex-server,acp,endpoint,models,plain
 - **Impact**: An agent whose model select lists duplicate values yields duplicate picker entries; an empty-valued choice yields an unselectable "" entry. Cosmetic but confusing in the model picker.
 - **Effort**: S
 - **Risk**: LOW
-- **Confidence**: MED — needs an agent that emits duplicates/empty values (recorded in T3's sessionConfig tests).
+- **Confidence**: MED — needs an agent that emits duplicates/empty values (grouped model choices, as some ACP agents send them).
 - **Fix sketch**: Filter out empty `o.value` and dedupe by id when building `out`; add a test with grouped, duplicate and empty options.

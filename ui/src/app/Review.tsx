@@ -20,6 +20,7 @@ import { prefersReducedMotion } from "@liner/lib/spring";
 import { bridge } from "./bridge";
 import { CommitButton } from "./Commit";
 import { is, shortcutOf } from "./keymap";
+import { settingsOver } from "./menu-keys";
 import { isCheckpoint, rpc, useEngine, useItemsWhere } from "./engine";
 import { I, ModelMark } from "./icons";
 import { agentTask, isSidekick, whoIs } from "./Crew";
@@ -41,7 +42,7 @@ import { undoTurn } from "./undo";
 type Checkpoint = Extract<Item, { kind: "checkpoint" }>;
 
 /**
-  A switch in Changes that's remembered: wrap, spaces and hide tests (T3 Code: diffs/useHideTestFiles.ts). `start` is
+  A switch in Changes that's remembered: wrap, spaces and hide tests. `start` is
   what someone who never chose gets. Through kept.ts: with storage shut it starts at `start` and lasts until the window closes.
 */
 function usePref(key: string, start = false) {
@@ -84,7 +85,7 @@ function Spaced({ line }: { line?: Token[] }) {
   return <>{(line ?? []).map((t, k) => (t.kind ? <span key={k} className={`l-tok-${t.kind}`}>{marked(t.text)}</span> : <Fragment key={k}>{marked(t.text)}</Fragment>))}</>;
 }
 
-/** Tests and their support (mocks, fixtures, snapshots), by path alone (T3 Code: shared/changedFileKind.ts). */
+/** Tests and their support (mocks, fixtures, snapshots), by path alone. */
 const TEST_NAME = /(\.(test|spec|e2e)\.[^.]+$|_(test|spec)\.[^.]+$|^test_.+\.py$|^conftest\.py$|^(vitest|jest)\.setup\.[^.]+$)/i;
 const CLASS_TEST = /(Tests?|Spec)\.(java|kt|kts|scala|groovy|cs|php|swift|m)$/;
 const MOCK_NAME = /(\.snap$|\.(mocks?|fixtures?|stubs?|fakes?)\.[^.]+$|^(mocks?|fixtures?|stubs?|fakes?)([-_.A-Z]|$))/;
@@ -284,7 +285,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
       }),
     [diff],
   );
-  // Test files out of the way when you ask, except the one you pressed (T3 Code: DiffPanel.tsx).
+  // Test files out of the way when you ask, except the one you pressed.
   const tests = prepared.filter((p) => isTestFile(p.file.path)).length;
   const shown = hideTests ? prepared.filter((p) => !isTestFile(p.file.path) || p.file.path === focus?.path) : prepared;
   const changes = shown.flatMap((p) => [...new Set(p.rows.flatMap((r) => (r.change === undefined ? [] : [r.change])))].map((c) => ({ path: p.file.path, change: c })));
@@ -342,7 +343,8 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!keys || e.defaultPrevented) return;
+      // Settings open over the full canvas has the keys, as it does over a session, Design and the Wall (menu-keys.ts).
+      if (!keys || e.defaultPrevented || settingsOver(e.target, document)) return;
       const t = e.target as HTMLElement;
       if (!wide && !root.current?.contains(t)) return;
       if (is(e, "find")) {
@@ -479,7 +481,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     <Pop label="How it's shown" menu align="end" width={260} triggerClass={PANE_TOOL} trigger={<I.sliders size={16} />}>
       {(close) => (
         <>
-          {/* One column or side by side, and Wrap, are on the bar itself (line and dot, board Main); both remembered (T3 Code: DiffPanel.tsx).
+          {/* One column or side by side, and Wrap, are on the bar itself (line and dot, board Main); both remembered.
               Split is drawn by CodeDiff, which doesn't mark spaces: there that row stands dimmed and says where it works. */}
           <MenuRow title="Previous change" icon={<I.chevU size={14} />} end="K" disabled={!shown.length} onPick={() => (close(), goChange(at - 1))} />
           <MenuRow title="Next change" icon={<I.chevD size={14} />} end="J" disabled={!shown.length} onPick={() => (close(), goChange(at + 1))} />
@@ -778,7 +780,7 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
             from {baseOf(p.moved)}
           </span>
         )}
-        {onOpen && !p.gone && <PaneTool label="Open in your editor" icon={<I.external size={14} />} onClick={() => onOpen(p.file.path)} />}
+        {onOpen && !p.gone && <PaneTool label="Open in your editor" icon={<I.external size={16} />} onClick={() => onOpen(p.file.path)} />}
         <PaneCheck checked={viewed} label="Viewed" onChange={(on) => onViewed(p.file.path, on)} />
       </PaneFile>
       {!folded && (

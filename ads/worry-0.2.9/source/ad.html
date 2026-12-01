@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Liner Code 0.2.9: don't worry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="ad.css" />
+</head>
+<body>
+<div id="frame">
+  <!-- The ruled sheet: two rails, and in the drop a rule under the header and over the footer. -->
+  <div id="rails">
+    <i class="rail" style="left:96px"></i><i class="rail" style="left:1823px"></i>
+    <i class="rule" id="rule-t" style="top:84px"></i><i class="rule" id="rule-b" style="top:995px"></i>
+    <b class="hd" style="left:92px;top:80px"></b><b class="hd" style="left:1819px;top:80px"></b>
+    <b class="hd" style="left:92px;top:991px"></b><b class="hd" style="left:1819px;top:991px"></b>
+  </div>
+  <header id="top">
+    <div class="brand"><svg class="mark" viewBox="0 0 24 24"><path d="M5.2 19.6 10.6 4.4"/><path class="ac" d="M13.4 19.6 18.8 4.4"/></svg>Liner Code</div>
+    <div class="mono" id="sect"></div>
+  </header>
+  <footer id="foot">
+    <div class="ticks" id="ticks"></div>
+    <div class="mono">linercode.dev</div>
+  </footer>
+
+  <!-- 1. The worries, written as line comments. -->
+  <section id="s-intro" class="sc"></section>
+
+  <!-- 2. The name, and the agents it runs. -->
+  <section id="s-logo" class="sc">
+    <div class="lockup">
+      <svg class="mark big" viewBox="0 0 24 24"><path d="M5.2 19.6 10.6 4.4"/><path class="ac" d="M13.4 19.6 18.8 4.4"/></svg>
+      <span class="name">Liner Code</span>
+    </div>
+    <p class="lead" data-words>One desktop app for the coding agents you already have.</p>
+    <div class="toolsay mono">// runs the agents you have</div>
+    <ul class="tools" id="tools"></ul>
+  </section>
+
+  <!-- 3. The three faces. -->
+  <section id="s-faces" class="sc">
+    <h1 class="faces"><span>Code it.</span><span>Design it.</span><span>Secure it.</span></h1>
+    <div class="caps">
+      <p>One ask, three agents, each on the model that suits the job.</p>
+      <p>Your agent draws real screens on a canvas, and you change any part by hand.</p>
+      <p>Your agent reads the code for holes, and a second model checks each finding.</p>
+    </div>
+    <div class="fstage">
+      <img class="bg" src="stage/sky.webp" alt="" /><img class="bg" src="stage/chart.webp" alt="" /><img class="bg" src="stage/steel.webp" alt="" />
+      <i class="rule" style="top:0"></i>
+      <div class="lens" style="left:256px;top:28px;width:1216px;height:760px">
+        <img class="shot" alt="" /><img class="shot" alt="" /><img class="shot" alt="" />
+        <i class="edge"></i>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. The drop: one part of the app per cut. Built from SPLITS in ad.js. -->
+  <div id="splits"></div>
+
+  <!-- 5. Also only here. -->
+  <section id="s-also" class="sc">
+    <div class="tag mono">// also only here</div>
+    <div class="rows">
+      <div class="row"><b>The Reviewer</b><span>Another maker reads each change. It never wrote it.</span></div>
+      <div class="row"><b>Workshop</b><span>Ask for what Liner doesn't have. An agent builds it.</span></div>
+      <div class="row"><b>Models side by side</b><span>One prompt to the models you have. Keep the best.</span></div>
+      <div class="row"><b>Carry on</b><span>Pick up the sessions you started in a terminal.</span></div>
+    </div>
+  </section>
+
+  <!-- 6. The worries again, each one answered. -->
+  <section id="s-ticks" class="sc"></section>
+
+  <!-- 7. The end card. -->
+  <section id="s-end" class="sc">
+    <div class="lockup">
+      <svg class="mark big" viewBox="0 0 24 24"><path d="M5.2 19.6 10.6 4.4"/><path class="ac" d="M13.4 19.6 18.8 4.4"/></svg>
+      <span class="name">Liner Code</span>
+    </div>
+    <p class="lead" data-words>Free and open source. For Mac and Windows.</p>
+    <div class="url"><span class="mono">linercode.dev</span></div>
+    <p class="fine">0.2.9 beta. Tool and model names belong to their owners. The screens show the built-in demo.</p>
+  </section>
+</div>
+<script src="brands.js"></script>
+<script src="takes.js"></script>
+<script src="ad.js"></script>
+</body>
+</html>

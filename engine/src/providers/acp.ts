@@ -6,39 +6,43 @@
   answers the agent's permission requests with the approval card, and reads and writes files for
   it inside the project.
 */
-import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { open as openFile, readFile, stat, writeFile, mkdir } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join, posix, resolve, sep, win32, type PlatformPath } from "node:path";
+import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, type Dirent } from "node:fs";
+import { open as openFile, stat, writeFile, mkdir } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { dirname, isAbsolute, join, posix, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
 import { below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, processes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
-import { commandRisk, gitPlace, isDestructive, readsOnly, ruleFor, shellWords, unwrapped } from "../risk.ts";
+import { argvLine, commandRisk, gitPlace, isDestructive, literalDollars, QUOTES, readsOnly, ruleFor, shellWords, unwrapped } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
-import { acpCommands, acpModelRequest, acpModels, agyModels, opencodeModels, thoughtLevels } from "./models.ts";
+import { acpCommands, acpModelRequest, acpModels, agyModels, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
-import { openOpenCodeServer } from "./opencode-server.ts";
+import { openOpenCodeServer, opencodeModels } from "./opencode-server.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
 
 type Json = Record<string, unknown>;
 type Msg = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Json; result?: Json; error?: { code: number; message: string } };
-/** How much of a tool's output the app gets, its end; the running output reaches it a few times a second (T3 Code: provider-acp runtimeModel.ts bounds it to a tail and coalesces too). */
+/** How much of a tool's output the app gets, its end; the running output reaches it a few times a second. */
 const OUTPUT_MAX = 20000;
+/** A compaction: the agent's own command, which it reads as one only with nothing in front of it. */
+const COMPACT = /^\/compact\s*$/;
+/** A command of the agent's that is its own compaction, however it writes the name. */
+const isCompact = (c: { name: string }) => c.name.replace(/^\//, "").toLowerCase() === "compact";
 const OUTPUT_EVERY_MS = 250;
 /** How long a close waits to read what its agent's process started before it ends it anyway (close). */
 const CLOSE_LOOK_MS = 1500;
-/** ACP's auth_required (T3 Code: AcpSessionRuntime.ts). */
+/** ACP's auth_required. */
 const AUTH_REQUIRED = -32000;
 type ToolCall = { toolCallId: string; title?: string; kind?: string; status?: string; content?: Json[]; locations?: { path: string }[]; rawInput?: unknown; rawOutput?: unknown; name?: unknown; _meta?: unknown };
 /**
   The tool's own name where the agent gives one beside its title (Antigravity: "mcp_liner_design_frame", titled "Run
   mcp_liner_design_frame"), else its title. A call marked as an MCP call (_meta.is_mcp_tool_call, as Antigravity's ACP server
-  marks one, naming its server and tool in its input: T3 Code, packages/provider-acp/src/server/runtimeModel.ts) reads as the wrapper.
+  marks one, naming its server and tool in its input) reads as the wrapper.
 */
 const nameOf = (call: ToolCall) => ((call._meta as Json | undefined)?.is_mcp_tool_call === true ? "call_mcp_tool" : typeof call.name === "string" && call.name ? call.name : call.title);
 
@@ -47,7 +51,7 @@ const nameOf = (call: ToolCall) => ((call._meta as Json | undefined)?.is_mcp_too
   capabilities' _meta (codex-acp, src/thread.rs supports_terminal_output; claude-agent-acp, dist/tool-calls/client-capabilities.js)
   stops putting a command's output in its content and sends it in the _meta of tool_call_update instead: terminal_info when
   it starts, terminal_output pieces ({ terminal_id, data }) to be put end to end, terminal_exit ({ exit_code, signal }) when it
-  ends. Devin Desktop's ACP client does the same (its acp/AGENTS.md, `terminal_output`). `_delta` is the appending form
+  ends. `_delta` is the appending form
   claude-agent-acp sends a client that asks for it by that name; Liner Code doesn't, but takes it the same way.
 */
 const TERMINAL_KEYS = ["terminal_info", "terminal_output", "terminal_output_delta", "terminal_exit"];
@@ -68,6 +72,77 @@ const sameOutput = (data: string, text: string) => {
 };
 
 const KIND: Record<string, ToolKind> = { read: "read", edit: "edit", delete: "edit", move: "edit", search: "search", execute: "exec", think: "think", fetch: "fetch" };
+/**
+  A path an agent names as a file it changes, as given, when Liner Code reads it where the agent will: not a blank, a NUL, `~`,
+  a URL or a drive's prefix, or a backslash on a Mac, any of which the agent may take for another file than one joined to the
+  project would be. Undefined for those.
+*/
+function checkable(value: unknown) {
+  if (typeof value !== "string" || !value.trim() || value.includes("\0")) return undefined;
+  if (isAbsolute(value)) return value;
+  if (value.startsWith("~") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) return undefined;
+  if (sep === "/" && value.includes("\\")) return undefined;
+  return value;
+}
+/** An edit that names more files than this is taken as one that doesn't say which. */
+const CHANGED_MAX = 256;
+/**
+  Every file one update of a call says it changes: its locations, its diffs (and each of a diff's `changes`), and the path, filePath
+  and file_path of its input, as OpenCode, Hermes and agy each name one somewhere else. Null when a part names none Liner Code can
+  check (a location or a diff with no path, content of a kind it doesn't know): such an edit asks, whatever else it names.
+*/
+export function changedPaths(call: { locations?: unknown; content?: unknown; rawInput?: unknown }): string[] | null {
+  const out = new Set<string>();
+  let whole = true;
+  const take = (value: unknown) => {
+    const path = checkable(value);
+    if (path === undefined) whole = false;
+    else out.add(path);
+  };
+  const { locations, content, rawInput } = call;
+  if (Array.isArray(locations)) for (const l of locations) take((l as Json | null)?.path);
+  else if (locations != null) whole = false;
+  if (Array.isArray(content))
+    for (const c of content as (Json | null)[]) {
+      if (c?.type === "content" || c?.type === "terminal") continue;
+      if (c?.type !== "diff") whole = false;
+      else if (c.changes == null) take(c.path);
+      else if (!Array.isArray(c.changes)) whole = false;
+      else {
+        if (c.path != null) take(c.path);
+        for (const x of c.changes as (Json | null)[]) {
+          if (x?.operation === "move") (take(x.oldPath), take(x.path));
+          else if (x?.operation === "add" || x?.operation === "delete" || x?.operation === "modify" || x?.operation === "copy") take(x.path);
+          // One it doesn't know may write where its fields don't show.
+          else whole = false;
+        }
+      }
+    }
+  else if (content != null) whole = false;
+  const input = rawInput && typeof rawInput === "object" && !Array.isArray(rawInput) ? (rawInput as Json) : undefined;
+  for (const key of ["path", "filePath", "file_path"]) if (input?.[key] != null) take(input[key]);
+  return whole && out.size <= CHANGED_MAX ? [...out] : null;
+}
+/** Both, as one call's files over its updates: they only grow, and once one didn't say, none does. */
+const morePaths = (had: string[] | null | undefined, now: string[] | null) => {
+  if (had === null || now === null) return null;
+  const all = [...new Set([...(had ?? []), ...now])];
+  return all.length > CHANGED_MAX ? null : all;
+};
+
+/**
+  An update_steps step's status as the Plan card has them. agy says pending, in_progress and done,
+  and any other status is passed on as it comes; a Plan entry here is only pending, in progress or completed, so another goes to
+  the nearest: one that says it's finished completed, one that says it's running in progress, anything else (failed, cancelled,
+  a word Liner Code doesn't know) pending, never ticked off as done.
+*/
+export const stepStatus = (status: unknown): PlanEntry["status"] => {
+  const s = typeof status === "string" ? status.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
+  if (/^(done|complete|completed|finished|skipped)$/.test(s)) return "completed";
+  if (/^(in_progress|running|active|started|working|doing)$/.test(s)) return "in_progress";
+  return "pending";
+};
+
 /** What OpenCode's own rules keep back from reading by itself: .env files, not their examples. In any case: Windows and a Mac's disk find .ENV all the same. */
 const SECRET = /\.env(?:\.(?!example$).*)?$/i;
 
@@ -88,8 +163,7 @@ const SECRET = /\.env(?:\.(?!example$).*)?$/i;
   where an opencode.json's own `task` couldn't: a name it has stays where it wrote it, ahead of "*",
   whose ask would then win. A command that runs as a subtask gets past it, so /review is brought into
   the main session (OPENCODE_REVIEW) and any other is stopped as it starts (SUBAGENT).
-  (T3 Code: provider-opencode adapter.ts, openCodePermissionRules; there reads are allowed, here
-  they ask so a link out of the project shows.)
+  Reads ask too, so a link out of the project shows.
   OpenCode 2 (2.3.0) reads none of OPENCODE_PERMISSION, only the `permission` of its config, which
   is why opencodeEnv puts these in OPENCODE_CONFIG_CONTENT too; it takes the old names for its new
   ones there (bash is shell, task is subagent, write and patch are edit) but not a name with a *,
@@ -100,8 +174,7 @@ const SECRET = /\.env(?:\.(?!example$).*)?$/i;
   what it does inside comes to session/request_permission as one opaque `execute` with its code,
   never as the tool or address it reaches; a tool of an MCP server, Liner Code's among them, would
   only be called that way. With Code Mode off, OpenCode offers every tool directly, as 1.x does
-  (2.3.0: Tool.snapshot). (T3 Code drives OpenCode 2 over its HTTP API with a rule list per session,
-  `shell` asked: provider-opencode v2/adapter.ts, sessionRules.)
+  (2.3.0: Tool.snapshot).
 */
 const OPENCODE_ASK = ["read", "glob", "grep", "edit", "bash", "shell", "external_directory", "webfetch", "websearch", "codesearch", "doom_loop"];
 const OPENCODE_NOTES = ["list", "lsp", "question", "skill", "todowrite"];
@@ -723,8 +796,15 @@ export function hermesWait(env: NodeJS.ProcessEnv, read: (path: string) => strin
 const opencodeOutputs = (env: NodeJS.ProcessEnv) => join(env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"), "opencode", "tool-output");
 
 /** The file system, as far as telling where a path really goes needs it. A parameter, as the platform is, so Windows's rules can be tried anywhere. */
-type Files = { real(path: string): string; lstat(path: string): unknown; exists(path: string): boolean };
-const FILES: Files = { real: (path) => realpathSync.native(path), lstat: lstatSync, exists: existsSync };
+type Files = { real(path: string): string; lstat(path: string): unknown; exists(path: string): boolean; dir?(path: string): boolean; list?(path: string): string[] };
+const isDir = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+const FILES: Files = { real: (path) => realpathSync.native(path), lstat: lstatSync, exists: existsSync, dir: isDir, list: (path) => readdirSync(path) };
 const pathsOf = (platform: NodeJS.Platform) => (platform === "win32" ? win32 : posix);
 /** Whether a path from a folder stays in it. */
 const stays = (rel: string, paths: PlatformPath) => rel !== ".." && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
@@ -733,7 +813,7 @@ const remote = (path: string, platform: NodeJS.Platform) => platform === "win32"
 
 /**
   A path with its links followed, what doesn't exist yet kept as written; null when that can't be
-  told, as for a link to nothing, which a write would follow out (T3 Code: provider-acp clientPolicy.ts).
+  told, as for a link to nothing, which a write would follow out.
 */
 function realPath(path: string, paths: PlatformPath, files: Files) {
   const missing: string[] = [];
@@ -754,6 +834,32 @@ function realPath(path: string, paths: PlatformPath, files: Files) {
     missing.unshift(paths.basename(at));
   }
 }
+
+/**
+  A path as the system walks it from `cwd`: each `..` goes up from where the part before it really is, so `keys/../x`, with keys
+  a link to ~/.ssh, is ~/x. Path.resolve takes the `..` off by the letters first, which names a place in the project instead.
+  A backslash parts a path only on Windows: elsewhere it's a letter of a name (`..\` is a name, and no way up).
+*/
+function walked(path: string, cwd: string, paths: PlatformPath, files: Files) {
+  const parts = path.split(paths.sep === "\\" ? /[\\/]/ : /\//);
+  if (!parts.includes("..")) return paths.resolve(cwd, path);
+  let at = paths.isAbsolute(path) ? paths.parse(paths.resolve(path)).root : paths.resolve(cwd);
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part !== "..") at = paths.join(at, part);
+    else {
+      let real = at;
+      try {
+        real = files.real(at);
+      } catch {}
+      at = paths.dirname(real);
+    }
+  }
+  return at;
+}
+
+/** A path with its links followed, or as written when that can't be told (tempPlace has already judged the real one). */
+const realpathOrSelf = (path: string) => realPath(path, pathsOf(process.platform), FILES) ?? path;
 
 /** Whether a path is really in a folder, once its links are followed. */
 export function inFolder(folder: string, path: unknown, platform = process.platform, files = FILES) {
@@ -798,22 +904,239 @@ export function gitInside(folder: string, path: unknown, platform = process.plat
   return Boolean(root && real && gitPlace(paths.relative(root, real)));
 }
 
-/** A .env file, by a path's last part as this platform splits it. */
-export const secretFile = (path: string, platform = process.platform) => SECRET.test(pathsOf(platform).basename(path));
+/**
+  A word as the shell hands it over: commandWords escapes what was quoted (a quoted * is a *), and every backslash in a word is
+  one of those escapes, since a command with a backslash outside quotes never counts as one that only reads (risk.ts, readsOnly).
+*/
+const unescaped = (word: string) => word.replace(/\\([\s\S])/g, "$1");
+/** Whether a word has a pattern the shell expands: a *, ?, [ or { no backslash escapes. */
+const globbed = (word: string) => /(?:^|[^\\])(?:\\\\)*[*?[{]/.test(word);
+/** Over this many words from one brace, a word is taken as one that names anything. */
+const BRACES_MAX = 64;
+/**
+  The words a brace makes (`.{ssh,x}/id_rsa` is `.ssh/id_rsa` and `.x/id_rsa`), as bash and zsh expand it, before any pattern;
+  one with no comma and no `..` (`{}`, `{x}`) is left as written. Null when it makes more than BRACES_MAX, or for a sequence
+  (`{a..c}`), which isn't worked out here: bash makes `.en{v..v}` .env, and zsh makes `{-..0}` - . / 0, so `./{-..0}{-..0}` is `..`.
+*/
+function braces(word: string): string[] | null {
+  for (let i = 0; i < word.length; i++) {
+    if (word[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (word[i] !== "{") continue;
+    let depth = 0;
+    let j = i;
+    const commas: number[] = [];
+    for (; j < word.length; j++) {
+      if (word[j] === "\\") j++;
+      else if (word[j] === "{") depth++;
+      else if (word[j] === "}" && --depth === 0) break;
+      else if (word[j] === "," && depth === 1) commas.push(j);
+    }
+    if (j < word.length && !commas.length && word.slice(i + 1, j).includes("..")) return null;
+    if (j >= word.length || !commas.length) continue;
+    const cuts = [i, ...commas, j];
+    const out: string[] = [];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const more = braces(word.slice(0, i) + word.slice(cuts[k] + 1, cuts[k + 1]) + word.slice(j + 1));
+      if (!more || out.push(...more) > BRACES_MAX) return null;
+    }
+    return out;
+  }
+  return [word];
+}
+/** A pattern of one name as a regular expression: * and ? never cross a /, a [class] is kept, an escape is that character. */
+function globName(name: string) {
+  let out = "";
+  for (let i = 0; i < name.length; i++) {
+    const c = name[i];
+    // A bracket's first character is in its set even when it's a ], and so is one right after its ! or ^ (`[!]a]` is not ] or a).
+    const end = c === "[" ? name.indexOf("]", i + (/[!^]/.test(name[i + 1] ?? "") ? 3 : 2)) : -1;
+    if (c === "\\" && i + 1 < name.length) out += name[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    else if (c === "*") out += "[^/]*";
+    else if (c === "?") out += "[^/]";
+    else if (end > 0) {
+      // A POSIX class (`[[:alpha:]]`, `[[.x.]]`, `[[=e=]]`) ends past the first `]`, and isn't matched here: a pattern that can't be told.
+      if (/\[[:.=]/.test(name.slice(i + 1, end))) return null;
+      const body = unescaped(name.slice(i + 1, end));
+      const not = body[0] === "!" || body[0] === "^";
+      out += `[${not ? "^" : ""}${(not ? body.slice(1) : body).replace(/[\\\]^]/g, "\\$&")}]`;
+      i = end;
+    } else out += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp(`^${out}$`, "i");
+  } catch {
+    return null;
+  }
+}
+/**
+  Whether a pattern of a name could be a .env file the shell hands over: `.e?v`, `.env*`, `*.e?v`. As the shell matches, a pattern
+  that starts with a wildcard never names a dot file, and one that matches any file at all (`*`, `*.*`) is a sweep, not a name:
+  the project's own .env read by a sweep goes at every level, as `grep -r` does.
+*/
+function secretGlob(name: string) {
+  const re = globName(name);
+  if (!re) return true;
+  const dotted = /^\\?\./.test(name);
+  return (dotted && [".env", ".env.local", ".env.production"].some((n) => re.test(n))) || (re.test("x.env") && !re.test("x.ts"));
+}
+
+/** A .env file, by a path's last part as this platform splits it; a pattern or a brace that could name one (secretGlob) too. */
+export const secretFile = (path: string, platform = process.platform) =>
+  (braces(path) ?? [null]).some((p) => {
+    if (p === null) return true;
+    const name = pathsOf(platform).basename(p);
+    return globbed(name) ? secretGlob(name) : SECRET.test(unescaped(name));
+  });
+
+/*
+  What Auto reaches outside the project by itself (the owner's ruling, after Claude Code's auto mode, which lets routine work
+  run and stops for what is clearly dangerous): anything in a temporary folder, and reading or searching a place that holds
+  no secret. Everything here goes by real paths, so a link out of the temporary folder is wherever it leads.
+*/
+
+/**
+  Where keys and sign-ins live, by a part of the path: a place of these, or a file in one, is never read unasked. The sign-ins of
+  the tools Liner Code drives by their files, not their whole homes, which hold what agy and Hermes read of their own (plans,
+  skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
+  door's, the dev build's engine token, the surfaces').
+*/
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/]auth\.json$|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-code[\\/](?:outside\.json|dev-token|surface-keys)(?:[\\/]|$)|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+/** A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's). */
+export const keyPlace = (path: string) => CREDENTIAL.test(path);
+/** Under home, the folders a search from above them would sweep keys out of. */
+const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config/gh", ".config/gcloud", ".config/op", ".config/github-copilot", ".codex", ".claude", ".local/share/opencode", "Library/Keychains", "Library/Cookies", "Library/Application Support/Firefox", "Library/Application Support/Google/Chrome"];
+
+/** Liner Code's own keys where LINER_HOME moves its home, as CREDENTIAL names them in ~/.liner-code. */
+function linerKey(path: string, paths: PlatformPath) {
+  const home = process.env.LINER_HOME;
+  if (!home) return false;
+  const rel = paths.relative(paths.resolve(home), paths.resolve(path));
+  return stays(rel, paths) && /^(?:outside\.json|dev-token|surface-keys)(?:[\\/]|$)/.test(rel);
+}
+
+/** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
+export function secretPlace(path: string, platform = process.platform) {
+  const name = pathsOf(platform).basename(path);
+  return secretFile(path, platform) || CREDENTIAL.test(path) || linerKey(path, pathsOf(platform)) || /secret|passw|credential|(?:^|[^a-z])tokens?(?:[^a-z]|$)/i.test(name);
+}
+
+/** The temporary folders, as their real paths: this user's (os.tmpdir(), on a Mac /var/folders/…/T) and /tmp. Never home, or a folder home is in. */
+export function tempRoots(platform = process.platform, files = FILES, home = homedir()) {
+  const paths = pathsOf(platform);
+  const roots = new Set<string>();
+  for (const at of [tmpdir(), ...(platform === "win32" ? [] : ["/tmp", "/private/tmp"])]) {
+    if (!files.exists(at)) continue;
+    const real = realPath(paths.resolve(at), paths, files);
+    // TMPDIR set to home, or to /, would make all of home a scratch folder.
+    if (!real || real === paths.parse(real).root || inFolder(real, home, platform, files)) continue;
+    roots.add(real);
+  }
+  return [...roots];
+}
+
+/**
+  Whether a path is really in a temporary folder, once its links are followed, and holds no secret; `writes` also keeps
+  out git's own folder there, whose hooks and settings run code. A trailing `/*` (OpenCode's ask for a folder) is the folder.
+*/
+export function tempPlace(path: string, cwd: string, writes: boolean, platform = process.platform, files = FILES) {
+  const paths = pathsOf(platform);
+  const full = paths.resolve(cwd, path.replace(/[\\/]\*+$/, ""));
+  const real = realPath(full, paths, files);
+  if (!real || secretPlace(full, platform) || secretPlace(real, platform)) return false;
+  const root = tempRoots(platform, files).find((r) => stays(paths.relative(r, real), paths));
+  return Boolean(root) && !(writes && (gitPlace(paths.relative(root!, real)) || gitPlace(paths.relative(root!, full))));
+}
+
+/**
+  Whether Auto may read or search a place outside the project by itself: once its links are followed it's no secret, and no
+  folder of keys is inside it (home, `/` or `~/.config` would sweep them up). Another machine's path never is. Nor a folder
+  under home: other projects and other tools' homes keep .env files of their own there, which a search would sweep up
+  (`grep -r KEY ~/Projects`). One file there still goes, and so does a folder elsewhere (/usr/include), and so does one there
+  that's only listed (`names`, listsNames: `ls ../other`), which shows what's in it by name, never what it holds.
+*/
+export function readableOutside(path: string, cwd: string, platform = process.platform, files = FILES, home = homedir(), names = false) {
+  const paths = pathsOf(platform);
+  if (remote(path, platform)) return false;
+  const full = paths.resolve(cwd, path.replace(/[\\/]\*+$/, "").replace(/^~(?=$|[\\/])/, home));
+  const real = realPath(full, paths, files);
+  if (!real || secretPlace(full, platform) || secretPlace(real, platform)) return false;
+  if (!names && files.dir?.(real) && inFolder(home, real, platform, files)) return false;
+  return !KEY_FOLDERS.some((k) => inFolder(real, paths.join(home, k), platform, files));
+}
+
+/**
+  A word of a command that only reads, as Auto reads it outside the project: a temporary or readable place. A brace is each word it
+  makes, and a pattern each place it matches (patternMatches), so `ls /tmp/*.log` goes as `ls /tmp/a.log` does while one whose
+  match is a key, or a link to keys, doesn't. Not a pattern that goes up after its wildcard (a `..` after a `k*` part): a link it matched
+  would go up from where it leads, which the matches as written don't say. Nor one on Windows, whose Git Bash paths aren't these.
+*/
+export function autoReadWord(word: string, cwd: string, platform = process.platform, names = false) {
+  // $TMPDIR is the temporary folder (`ls $TMPDIR`), which tempPlace judges as it does the path; any other variable can't be told.
+  if (platform !== "win32") word = word.replace(/^\$(?:TMPDIR|\{TMPDIR\})(?=$|\/)/, tmpdir());
+  if (/\$|%[^%\s]+%|^~[^\\/]/.test(word) || (platform === "win32" && globbed(word))) return false;
+  const home = (path: string) => path.replace(/^~(?=$|[\\/])/, homedir());
+  const place = (path: string) => tempPlace(home(path), cwd, false, platform) || readableOutside(path, cwd, platform, FILES, homedir(), names);
+  return (braces(word) ?? [null]).every((w) => {
+    if (w === null) return false;
+    if (!globbed(w)) return place(platform === "win32" ? w : walked(home(unescaped(w)), cwd, pathsOf(platform), FILES));
+    const root = patternRoot(home(w), cwd, platform, FILES);
+    if (root.up) return false;
+    const matches = patternMatches(home(w), cwd, platform, FILES);
+    if (!matches) return false;
+    // One that matches nothing here yet (`~/.a?s/credentials` on a Mac with no ~/.aws) says nothing of what it may match when
+    // it runs, so it goes by where it starts: a temporary or readable folder, never home or a folder under it.
+    return matches.length ? matches.every(place) : place(root.at);
+  });
+}
 
 /** A path as a card shows it: from the folder, when it's in it. */
 /**
   A title's path that leaves the project, said from the home folder (~/…) as the app says a path outside it, else whole:
   "File ../../../../Users/you/.gemini/brain/plan.md" from /tmp/p is "File ~/.gemini/brain/plan.md". One inside stays as it is.
+  `from` is the folder the step runs in (a command's workdir), which its `..` goes up from: `cat ../.ssh/id_rsa` from ~/Documents
+  is ~/.ssh/id_rsa, not a folder beside the project. Only a word that starts with `..` is said again: one that goes up in its
+  middle (`x/up/../..`) goes up from where its folder leads, through a link perhaps, which its letters don't say, and one the
+  shell fills in ($HOME) or makes many of ({a,b}) is no path to say. Those stay as written; the card's why says where they lead.
 */
-export function homeTitle(title: string, cwd: string, home: string, platform = process.platform) {
+export function homeTitle(title: string, cwd: string, home: string, platform = process.platform, from = cwd) {
   const paths = pathsOf(platform);
-  return title.replace(/(?:\.\.[\\/])+[^\s"'`]*/g, (p) => {
-    const full = paths.resolve(cwd, p);
-    if (stays(paths.relative(cwd, full), paths)) return p;
+  return title.replace(/(?<=^|[\s"'`=<>|;&(:,])(?:\.\.[\\/])+[^\s"'`]*/g, (p) => {
+    if (/[$`{]/.test(p) || (platform !== "win32" && p.includes("\\"))) return p;
+    const full = paths.resolve(from, p);
+    const inside = paths.relative(cwd, full);
+    if (stays(inside, paths)) return from === cwd ? p : inside.split(paths.sep).join("/") || ".";
     const r = paths.relative(home, full);
     return r && stays(r, paths) ? `~/${r.split(paths.sep).join("/")}` : full;
   });
+}
+
+/**
+  What a card says a command reaches outside the project, so the person decides on the place it really reads: a word the shell
+  fills in ($HOME, zsh's $=HOME, ~user) as written and said to be one, since no path Liner Code could make of it would be true; a
+  pattern or a brace as the first place it names that leaves, walked as the shell walks it (a link before its `..` leads where
+  the link does, as patternLeaves judges it), or as written when it matches nothing yet; anything else whole, from home (~/…).
+  `word` is the shell word that left (runWords' `as`), when a word did. `place` is the path for the card's File field.
+*/
+export function reachWhy(away: string, word: string | undefined, cwd: string, home = homedir(), platform = process.platform, files = FILES): { place: string; text: string } {
+  const paths = pathsOf(platform);
+  const said = (p: string) => (p === home ? "~" : p.startsWith(home + paths.sep) ? `~/${p.slice(home.length + 1).split(paths.sep).join("/")}` : p);
+  const whole = (p: string) => ({ place: p, text: `it reaches ${said(p)}, outside the project` });
+  if (word !== undefined && (/[$`]/.test(word) || /^~[^\\/]/.test(word) || (platform === "win32" && /%[^%\s]+%/.test(word)))) return { place: away, text: `it reads a place the shell fills in: ${word}` };
+  if (word === undefined || platform === "win32" || !globbed(word)) return whole(checkable(away) === undefined ? away : paths.resolve(cwd, away));
+  const at = word.replace(/^~(?=$|\/)/, home);
+  const found: string[] = [];
+  for (const each of braces(at) ?? []) {
+    const named = globbed(each) ? (patternMatches(each, cwd, platform, files) ?? []) : [unescaped(each)];
+    for (const m of named) {
+      const to = walked(m, cwd, paths, files);
+      if (!inFolder(cwd, to, platform, files)) found.push(to);
+    }
+  }
+  const place = found.find((p) => files.exists(p)) ?? found[0];
+  return place ? whole(place) : { place: away, text: `it reaches what ${said(at)} matches, outside the project` };
 }
 
 export function fromFolder(folder: string, path: string, platform = process.platform) {
@@ -823,30 +1146,307 @@ export function fromFolder(folder: string, path: string, platform = process.plat
 }
 
 /**
+  The person's own checkout when a folder is a git worktree of it: its .git a file naming <checkout>/.git/worktrees/<name>.
+  Undefined for a checkout itself, or a folder in no repository.
+*/
+export function checkoutOf(cwd: string, read = (path: string) => readFileSync(path, "utf8")) {
+  try {
+    const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(read(join(cwd, ".git")))?.[1];
+    return gitdir ? /^(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+[\\/]?$/.exec(resolve(cwd, gitdir))?.[1] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The most of a file the agent's own read gets whole. */
+const READ_MAX = 8 * 1024 * 1024;
+/**
+  A file as text for the agent's own read (fs/read_text_file): a regular file up to READ_MAX, with no NUL in it. Not a device
+  (/dev/zero never ends, and would fill the engine), a pipe (opened without waiting, so one nobody writes can't hold it) or a
+  folder; judged on the file opened, so what's read is what was judged.
+*/
+async function readText(path: string) {
+  const fh = await openFile(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = await fh.stat();
+    if (!info.isFile()) throw new Error("That isn't a file Liner Code reads as text.");
+    if (info.size > READ_MAX) throw new Error(`That file is over ${READ_MAX / 1024 / 1024} MB, more than Liner Code reads whole.`);
+    const bytes = Buffer.alloc(info.size);
+    let got = 0;
+    while (got < bytes.length) {
+      const { bytesRead } = await fh.read(bytes, got, bytes.length - got, got);
+      if (!bytesRead) break;
+      got += bytesRead;
+    }
+    const text = bytes.subarray(0, got);
+    if (text.includes(0)) throw new Error("That file isn't text.");
+    return text.toString("utf8");
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
   Whether a word of a command that only reads leaves the project and what's handed to it. `~`, a
   variable and Windows's %VAR% can't be told, so they do. On a Mac a word that names nothing can't
   read anything, and is likely a pattern (`grep /api/`). Windows goes by the word alone: its Git Bash
   has paths of its own, /c/Users for C:\Users, and any other (/etc/hosts, /tmp/x) is in Git Bash's
-  folder, not at C:\etc, so whether that exists says nothing.
+  folder, not at C:\etc, so whether that exists says nothing. A brace is each word it makes, and a pattern never names a file
+  as written, so it goes by where it can reach (patternLeaves).
 */
-export function leaves(word: string, cwd: string, dirs: string[] = [], platform = process.platform, files = FILES) {
+export function leaves(word: string, cwd: string, dirs: string[] = [], platform = process.platform, files = FILES): boolean {
   const windows = platform === "win32";
   if (/^~|\$/.test(word) || (windows && /%[^%\s]+%/.test(word))) return true;
-  const path = windows ? word.replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:/") : word;
+  const each = braces(word);
+  if (!each) return true;
+  if (each.length !== 1 || each[0] !== word) return each.some((w) => leaves(w, cwd, dirs, platform, files));
+  if (!windows && globbed(word)) return patternLeaves(word, cwd, dirs, platform, files);
+  const path = windows ? word.replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:/") : unescaped(word);
   if (windows && /^\/(?![\\/])/.test(path)) return true;
-  const full = remote(path, platform) ? path : pathsOf(platform).resolve(cwd, path);
+  const full = remote(path, platform) ? path : windows ? pathsOf(platform).resolve(cwd, path) : walked(path, cwd, pathsOf(platform), files);
   if ([cwd, ...dirs].some((d) => inFolder(d, full, platform, files))) return false;
   return windows || files.exists(full);
 }
 
+/** The words that change a command's folder on the way, as OpenCode 2.4.2's own shell scanner reads them (popd takes none). */
+const CHDIR = new Set(["cd", "chdir", "pushd", "push-location", "set-location"]);
+const FOLDERS_MAX = 32;
+/**
+  Every folder a command's words may be read from: the folder it runs in, which is the call's `workdir` when it names one
+  (OpenCode 2's shell runs it there, the project without one), and each folder a cd on the way may take it to (a bare cd
+  never only reads, risk.ts readsOnly, so it isn't judged here). A word is judged from each, so `cat ../.ssh/id_rsa` from
+  ~/Documents is the key it names, not a path from the project. Over FOLDERS_MAX, as each relative cd may double them, a word
+  judged from only some could name nothing there and go unasked: `beyond` is then its last relative word, taken as leaving.
+  Each word is the path (`at`) and the shell word that judges it (`as`): its folder escaped, as leaves and autoReadWord read
+  a word's * ? [ { as the shell would (a project named `my [draft] app` isn't a pattern), and its `..` kept, which leaves
+  takes from where a link before it leads.
+*/
+export function runWords(cwd: string, workdir: unknown, words: string[], home: string) {
+  const tilde = (p: string) => p.replace(/^~(?=$|[\\/])/, home);
+  const plain = (w: string) => /^~|\$/.test(w) || isAbsolute(w);
+  const folders = new Set([typeof workdir === "string" && workdir.trim() ? resolve(cwd, tilde(workdir.trim())) : cwd]);
+  let all = true;
+  for (const [i, w] of words.entries()) {
+    const to = CHDIR.has(w.toLowerCase()) ? words[i + 1] : undefined;
+    // One the shell fills in ($HOME/x) can't be told, and its own word asks already (leaves).
+    if (!to || to.includes("$")) continue;
+    // A pattern (`cd x/**/k`) is wherever the shell matches it, which a folder named as written doesn't say: as too many.
+    if (process.platform !== "win32" && globbed(to)) {
+      all = false;
+      break;
+    }
+    // Repeats go as they come, so cds that go nowhere (`cd .`) never fill the list.
+    for (const f of [...folders]) folders.add(resolve(f, tilde(to)));
+    if (folders.size > FOLDERS_MAX) {
+      all = false;
+      break;
+    }
+  }
+  const asWord = (folder: string) => (process.platform === "win32" ? folder : folder.replace(/[\\*?[\]{}]/g, "\\$&"));
+  const under = (folder: string, word: string) => (folder.endsWith(sep) ? folder : folder + sep) + word;
+  const from = [...folders].slice(0, FOLDERS_MAX);
+  const each = words.flatMap((w) => (plain(w) ? [{ at: w, as: w }] : from.map((f) => (process.platform === "win32" ? { at: resolve(f, w), as: resolve(f, w) } : { at: walked(unescaped(w), f, posix, FILES), as: under(asWord(f), w) }))));
+  return { words: [...new Map(each.map((w) => [w.as, w] as const)).values()], beyond: all ? undefined : words.findLast((w) => !plain(w)), folders: from };
+}
+
+/**
+  Where a command that only reads leaves the project, by its words from every folder they may be read in (runWords): the first
+  that leaves (leaves), unless Auto reads it by itself (autoReadWord) or it's in a folder the step was allowed (`allowed`).
+  Undefined when none does. The one rule the ACP and OpenCode drivers and Auto's rule in runtime.ts (autoLets) all judge by, so
+  a cd that hides a key from one hides it from none. `names` is a command that only lists (listsNames).
+*/
+export function outsideWord(from: ReturnType<typeof runWords>, cwd: string, dirs: string[] | undefined, auto: boolean, allowed = (_path: string) => false, follows = false, names = false) {
+  const word = from.words.find((w) => !allowed(w.at) && leaves(w.as, cwd, dirs) && !(auto && autoReadWord(w.as, cwd, process.platform, names)))?.at ?? from.beyond;
+  return word ?? (follows ? followedOut(from, cwd, dirs ?? [], auto, allowed) : undefined);
+}
+
+/**
+  The first place a command's words name in the project by their letters that leads out of it through a link (`keys/authorized_keys`,
+  keys a link to ~/.ssh), from every folder a cd takes it to (runWords): Auto's allowlist (risk.ts, routine) reads a word by its
+  letters only, and refuses every place outside the project they name. A redirect's target and a flag's value, after `=` or glued
+  to it, are words too. `ok` is a place it may still reach (a temporary folder at Auto). Undefined when none leads out.
+*/
+export function linkedWord(command: string, cwd: string, ok = (_path: string) => false) {
+  const words = shellWords(unwrapped(command)).flatMap((raw) => {
+    const w = raw.replace(new RegExp(QUOTES, "g"), (_, a?: string, b?: string) => a ?? doubled(b ?? "")).replace(/^\d*[<>]+/, "");
+    return [...new Set([w, w.replace(/^[^=]*=/, ""), ...(/^-[^-]/.test(w) ? flagTails(w) : [])])].filter((c) => c && !isAbsolute(c) && !/^[~$]/.test(c));
+  });
+  const from = runWords(cwd, undefined, words, homedir());
+  return from.words.find((w) => !inFolder(cwd, w.at) && !ok(w.at))?.at ?? from.beyond;
+}
+
+/**
+  For a search that follows links (followsLinks): the first link in the folders it walks that leads out of the project, as
+  the search would go, through links to other folders in it too (src/x -> ../x, whose x/k -> ~/.ssh). The folders named, or
+  with none, the ones it runs in. A link out goes at Auto only where a read would by itself (tempPlace, readableOutside), and
+  the walk goes on there. Over LEAVES_MAX places, the folder walked is taken as leaving.
+*/
+function followedOut(from: ReturnType<typeof runWords>, cwd: string, dirs: string[], auto: boolean, allowed: (path: string) => boolean) {
+  const paths = pathsOf(process.platform);
+  const roots = [cwd, ...dirs].map((d) => realPath(d, paths, FILES));
+  const inside = (real: string) => roots.some((r) => r !== null && stays(paths.relative(r, real), paths));
+  const named = from.words.map((w) => w.at).filter((at) => paths.isAbsolute(at) && isDir(at));
+  const todo = named.length ? named : [...from.folders];
+  const seen = new Set<string>();
+  let count = 0;
+  while (todo.length) {
+    const dir = todo.pop()!;
+    const real = realPath(dir, paths, FILES);
+    if (!real || seen.has(real)) continue;
+    seen.add(real);
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(real, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (++count > LEAVES_MAX) return dir;
+      const at = paths.join(real, e.name);
+      if (e.isDirectory()) todo.push(at);
+      if (!e.isSymbolicLink()) continue;
+      // A link to nothing reads nothing.
+      const to = realPath(at, paths, FILES);
+      if (!to || !FILES.exists(to)) continue;
+      if (!inside(to) && !allowed(at) && !(auto && (tempPlace(to, cwd, false) || readableOutside(to, cwd)))) return at;
+      if (isDir(to)) todo.push(to);
+    }
+  }
+  return undefined;
+}
+
+/**
+  Where a pattern starts: the folder written before its first part with a wildcard, and how many times it goes up after it, for
+  each `..` and each part that could be `..` (`.*`, which bash 3.2, a Mac's sh, lets match it). The folder is walked as the system
+  walks it (walked), so `x/up/../../.s?h/*` with x/up a link starts from where the link leads, gone up twice.
+*/
+function patternRoot(word: string, cwd: string, platform: NodeJS.Platform, files: Files) {
+  const parts = word.split("/");
+  const first = parts.findIndex(globbed);
+  const before = parts.slice(0, first).map(unescaped).join("/") || (first > 0 ? "/" : ".");
+  const up = parts.slice(first).filter((p) => unescaped(p) === ".." || /^\.[*?[]/.test(p)).length;
+  return { parts, first, at: walked(before, cwd, pathsOf(platform), files), up };
+}
+
+/** Over this many places a pattern matches, it's taken as one that names anything. */
+const MATCHES_MAX = 1000;
+/** Over this many, a pattern that starts in the project is taken as leaving it: past any node_modules, and still quick to follow. */
+const LEAVES_MAX = 50_000;
+/**
+  The places a pattern names, as the shell matches them from where it starts: each part with a wildcard against the names in the
+  folders so far (a dot file only by a part that starts with a dot, and `..` by one that matches it, as bash 3.2 does), each other
+  part joined as written. A folder that can't be listed matches nothing, as in the shell. A `**` part before another is both
+  shells' (doubleStar). Null when it matches more than `max`, or nothing here lists folders.
+*/
+function patternMatches(word: string, cwd: string, platform: NodeJS.Platform, files: Files, max = MATCHES_MAX): string[] | null {
+  const paths = pathsOf(platform);
+  const { parts, first, at } = patternRoot(word, cwd, platform, files);
+  if (!files.list) return null;
+  const under = (dir: string, name: string) => (dir.endsWith(paths.sep) ? dir + name : dir + paths.sep + name);
+  let now = [at];
+  const rest = parts.slice(first);
+  for (const [i, part] of rest.entries()) {
+    if (!globbed(part)) {
+      now = now.map((dir) => under(dir, unescaped(part)));
+      continue;
+    }
+    if (/^\*\*\*?$/.test(part) && i < rest.length - 1) {
+      const next = doubleStar(part, now, files, under, max);
+      if (!next) return null;
+      now = next;
+      continue;
+    }
+    const re = globName(part);
+    if (!re) return null;
+    const dots = /^\\?\./.test(part);
+    const next: string[] = [];
+    for (const dir of now) {
+      let names: string[];
+      try {
+        names = files.list(dir);
+      } catch {
+        continue;
+      }
+      // A listing never holds `..`, which goes up from where the folder really is (walked, patternLeaves).
+      if (dots && re.test("..")) names = [...names, ".."];
+      for (const name of names) if ((dots || !name.startsWith(".")) && re.test(name) && next.push(under(dir, name)) > max) return null;
+    }
+    now = next;
+  }
+  return now;
+}
+
+/**
+  What a `**` part before another matches from each folder: in zsh, a Mac's own shell, the folder and every real folder below it
+  but a dot folder's, links not followed, so a link two folders down is in reach; in bash with no globstar it's `*`, which takes
+  a link to a folder too. Both, then. zsh's `***` follows links as well, which this doesn't walk: null, as for more than `max`.
+*/
+function doubleStar(part: string, from: string[], files: Files, under: (dir: string, name: string) => string, max: number) {
+  if (part === "***" || !files.list) return null;
+  const out: string[] = [];
+  for (const top of from) {
+    if (out.push(top) > max) return null;
+    const todo = [top];
+    while (todo.length) {
+      const dir = todo.pop()!;
+      let names: string[];
+      try {
+        names = files.list(dir);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        if (name.startsWith(".")) continue;
+        const at = under(dir, name);
+        let folder = false;
+        let link = false;
+        try {
+          const info = files.lstat(at) as { isDirectory?(): boolean; isSymbolicLink?(): boolean };
+          folder = info.isDirectory?.() === true;
+          link = info.isSymbolicLink?.() === true;
+        } catch {}
+        if (folder) todo.push(at);
+        if ((folder || (link && dir === top)) && out.push(at) > max) return null;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+  Whether a pattern can reach outside the project (`~/.s?h/id_*`, `../h?me/.aws/cred*`): by where it starts, gone up as it goes
+  (patternRoot), and by each place it matches, since a match may be a link out of the project (`key?` for a link keys -> ~/.ssh),
+  and a `..` after it goes up from where that link leads (walked). A folder that isn't there makes the pattern match nothing, as
+  `grep /api/.*` doesn't. From the project, only a link leads a match out, so up to LEAVES_MAX of them are each followed: a
+  pattern over a big node_modules (`ls node_modules/*`) still stays in it.
+*/
+function patternLeaves(word: string, cwd: string, dirs: string[], platform: NodeJS.Platform, files: Files) {
+  const paths = pathsOf(platform);
+  const { at, up } = patternRoot(word, cwd, platform, files);
+  if (!files.exists(at)) return false;
+  const inside = (path: string) => [cwd, ...dirs].some((d) => inFolder(d, path, platform, files));
+  if (!inside(paths.resolve(at, ...Array<string>(up).fill("..")))) return true;
+  const matches = patternMatches(word, cwd, platform, files, LEAVES_MAX);
+  if (!matches) return true;
+  // As inFolder, with the folders' own real paths found once rather than for each of thousands of matches.
+  const roots = [cwd, ...dirs].map((d) => realPath(d, paths, files));
+  return !matches.every((m) => {
+    const at = walked(m, cwd, paths, files);
+    const real = realPath(at, paths, files);
+    // A link to nothing reads nothing, as for a path written whole (leaves) and a search's walk (followedOut).
+    if (!real) return !files.exists(at);
+    return roots.some((r) => r !== null && stays(paths.relative(r, real), paths));
+  });
+}
+
 /**
   A mode that only reads: one named plan, architect, read(-only) or ask, by its last part (Copilot's ids
-  are URLs, T3 Code: provider-acp adapter.ts, isAcpPlanModeId). Not one that says so in passing:
+  are URLs). Not one that says so in passing:
   "dontAsk" skips every question, the opposite of what Read only asks for, and "task" is no question.
 */
 const readMode = (id: string) => /^(plan|architect|ask|read)([-_]?only)?(?![a-z])/i.test(id.slice(id.lastIndexOf("#") + 1));
 
-/** The agent's modes, from a `mode` config option (ACP's newer way) or `modes` (T3 Code: provider-acp AcpSessionRuntime.ts, setMode). */
+/** The agent's modes, from a `mode` config option (ACP's newer way) or `modes`. */
 function modesOf(s: Json) {
   const options = (s.configOptions as Json[] | undefined) ?? [];
   const select = (category: string) => options.find((c) => c.category === category && (c.type === undefined || c.type === "select"));
@@ -860,7 +1460,7 @@ function modesOf(s: Json) {
   return { via: undefined, now: modes?.currentModeId, ids: (modes?.availableModes ?? []).map((m) => m.id) };
 }
 
-/** A block of an agent's message as text: what isn't text leaves a mark (T3 Code: provider-acp runtimeModel.ts, acpContentBlockDisplayText). */
+/** A block of an agent's message as text: what isn't text leaves a mark. */
 function blockText(c: unknown) {
   const b = (c ?? {}) as Json;
   const uri = typeof b.uri === "string" && !/^data:/i.test(b.uri) ? b.uri : "";
@@ -889,8 +1489,7 @@ type FormSchema = { properties?: Record<string, FormField>; required?: string[] 
 /**
   A form an agent wants filled in, as the question card asks it, with what turns each answer back
   into the field's value. OpenCode's question tool comes this way, each question with a "<key>_custom"
-  field for an answer of your own, which the card's Something else fills. (T3 Code: provider-acp
-  adapter.ts, handleElicitation.)
+  field for an answer of your own, which the card's Something else fills.
 */
 function formFields(message: string, schema: FormSchema | undefined) {
   const props = schema?.properties ?? {};
@@ -929,8 +1528,8 @@ function formContent(fields: ReturnType<typeof formFields>, answers: Record<stri
 class AcpSession implements ProviderSession {
   /** Files you allowed this turn, which a write of them needn't ask about again. */
   private granted = new Set<string>();
-  /** Steps you've let go outside the project this turn: the step's own ask needn't say so again. */
-  private reached = new Set<string>();
+  /** Steps you've let go outside the project this turn, and the folders each was let reach: the step's own ask needn't say so again for those. */
+  private reached = new Map<string, string[]>();
   /** Ends the turn under way and says why, for what OpenCode wouldn't end by itself; only its turns have one. */
   private cut: ((why: string) => void) | null = null;
   /** Steps refused this turn. */
@@ -938,7 +1537,7 @@ class AcpSession implements ProviderSession {
   private child: ChildProcessWithoutNullStreams | null = null;
   private seq = 1;
   /** Each request with the process it went to: one that ends fails only its own, never the next one's. */
-  private pending = new Map<number | string, { resolve: (v: Json) => void; reject: (e: Error) => void; child: ChildProcessWithoutNullStreams | null }>();
+  private pending = new Map<number | string, { resolve: (v: Json | null) => void; reject: (e: Error) => void; child: ChildProcessWithoutNullStreams | null; nullable?: boolean }>();
   private session: string | undefined;
   private booting: Promise<void> | null = null;
   /** The session it was to load and couldn't (or can't load any): said once, so the runtime sends the conversation so far. */
@@ -950,6 +1549,14 @@ class AcpSession implements ProviderSession {
   private sink: TurnSink | null = null;
   private signal: AbortSignal | null = null;
   private calls = new Map<string, ToolCall>();
+  /**
+    What each call of this turn has named over all its updates, kept growing where its row takes each update's locations whole:
+    the places it named, and the files it said it changes (changedPaths, null once one part didn't say). An ask is judged by all
+    of it, so a later update can't take back a file outside the project an earlier one named.
+  */
+  private touched = new Map<string, { places: string[]; changes: string[] | null }>();
+  /** Antigravity's update_steps calls this turn: its checklist, shown as the Plan card, not as rows. */
+  private steps = new Set<string>();
   private canLoad = false;
   /** The session's cost as the agent last said it; unknown until it says, in a session loaded from before. */
   private spent: number | null = 0;
@@ -963,8 +1570,18 @@ class AcpSession implements ProviderSession {
   private modes: { read?: string; work?: string; via?: string; ids?: string[] } = {};
   /** The mode it's in, as far as it said, or as it last switched. */
   private current: string | undefined;
+  /** The level's mode it left by itself (current_mode_update), to go back to and say so as the next turn starts. */
+  private drifted: string | undefined;
+  /** Switches of mode asked for and not answered yet: what it says of its mode meanwhile may be about an earlier one. */
+  private switching = 0;
+  /** This turn has put the agent back in the level's mode once (1), and said it left it again (2): no more back and forth in one turn. */
+  private putBack = 0;
+  /** That switch back, while it's on its way: the next turn waits for it rather than sending another. */
+  private putting: Promise<void> | undefined;
   /** Its own mode for each access level, for an agent Liner Code knows (AcpSpec.modes): set at the start and at every change of level. */
   private levels: Partial<Record<Access, string>> | undefined;
+  /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
+  private checkout: string | null | undefined;
   /** It has said this turn that Read only refused a step. */
   private readRefused = false;
   /** What it has said this turn. */
@@ -1024,6 +1641,10 @@ class AcpSession implements ProviderSession {
   private activeModel: string | undefined;
   /** Whether the agent advertised a native /compact command via available_commands_update. */
   private compactCommand = false;
+  /** This process has listed its commands (available_commands_update): what it lacks there it lacks. */
+  private listedCommands = false;
+  /** What waits for the list to come (canCompact). */
+  private onListed = new Set<() => void>();
   /** A mode it didn't switch to: tried again before the next prompt. */
   private wanted: string | undefined;
   /** The last mode asked for: how an earlier switch ends no longer matters once this one's on its way. */
@@ -1115,30 +1736,99 @@ class AcpSession implements ProviderSession {
   }
 
   /** Puts the agent in its mode for `access`; false when it didn't take it. */
-  private async toLevel(access: Access) {
+  private async toLevel(access: Access, waitMs?: number) {
     for (const id of this.levelModes(access)) {
       // A later change of level has its own switch on the way.
       if (this.o.access !== access) return true;
       if (id === this.current) return true;
-      return this.setMode(id).then(() => true, () => false);
+      return this.setMode(id, waitMs).then(() => true, (e) => unanswered(e, false));
     }
     return true;
+  }
+
+  /** The mode the session's level needs it in, where one does: its own for the level (AcpSpec.modes), else its plan-like one at Read only. */
+  private neededMode() {
+    const own = this.levelModes(this.o.access)[0];
+    if (own || this.levels) return own;
+    return this.o.access === "read" ? this.modes.read : undefined;
+  }
+
+  /**
+    The agent said which mode it's in. One it went to by itself, away from the mode the level needs, isn't
+    followed: the level decides. Read only above all, which its plan-like mode holds
+    where Liner Code's answers can't (an agent you added). In a turn it's put back at once, or the rest of the turn would run
+    unheld; once a turn, so an agent that keeps leaving isn't chased back and forth, and the next turn puts it back after that.
+    Said with no turn open, the next turn puts it back (turn). An answer to a switch on its way may name the mode before it, so
+    nothing is read from one then.
+  */
+  private modeSaid(id: string) {
+    this.current = id;
+    const need = this.neededMode();
+    if (this.switching || !need) return;
+    if (id !== need) {
+      this.drifted = need;
+      this.wanted = need;
+      const sink = this.sink;
+      if (!sink || this.putBack > 1) return;
+      const bin = this.cmd[0];
+      if (this.putBack === 1) {
+        this.putBack = 2;
+        sink.notice(`${bin} left its “${need}” mode by itself again in this turn, so Liner Code puts it back as your next message starts.`);
+        return;
+      }
+      this.putBack = 1;
+      const at = this.o.access;
+      const putting: Promise<void> = this.setMode(need).then(
+        // The level changed while it went back: the new level's switch found it out of plan and sent nothing, so it's put where that level wants it now.
+        () => (this.o.access !== at ? this.toMode(this.o.access, at).catch(() => {}) : sink.notice(`${bin} left its “${need}” mode by itself, so Liner Code put it back at once, as ${LEVEL_WORDS[this.o.access]} needs.`)),
+        () => void (this.o.access === at && sink.notice(`${bin} left its “${need}” mode by itself and didn't go back to it, so Liner Code tries again as your next message starts.`)),
+      ).finally(() => {
+        if (this.putting === putting) this.putting = undefined;
+      });
+      this.putting = putting;
+      return;
+    }
+    // Back where the level wants it by itself: nothing to put back.
+    if (this.drifted === id) this.drifted = undefined;
+    if (this.wanted === id) this.wanted = undefined;
   }
 
 
   private send(m: Omit<Msg, "jsonrpc">) {
     this.child?.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
   }
-  private request(method: string, params: Json): Promise<Json> {
+  /** `waitMs`: how long an answer is waited for (the handshake's, HANDSHAKE_MS), after which it fails as Unanswered; none for the rest. */
+  /** `nullable`: an answer of null comes back as null, not as an empty answer. */
+  private request(method: string, params: Json, waitMs?: number, nullable?: false): Promise<Json>;
+  private request(method: string, params: Json, waitMs: number | undefined, nullable: true): Promise<Json | null>;
+  private request(method: string, params: Json, waitMs?: number, nullable = false): Promise<Json | null> {
     const id = this.seq++;
     const child = this.child;
     // No process to ask (it ended while starting, or between turns): an answer would never come, and the
     // start or the turn waiting on it would hang for good (as codex-server.ts does).
     if (!child || !child.stdin.writable) return Promise.reject(new Error(this.said() || `${this.cmd[0]} isn't running.`));
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, child });
+      const timer = waitMs
+        ? setTimeout(() => {
+            if (!this.pending.delete(id)) return;
+            const secs = Math.max(1, Math.round(waitMs / 1000));
+            reject(new Unanswered(`${this.cmd[0]} didn't answer ${method} in ${secs === 1 ? "a second" : `${secs} seconds`}, so Liner Code stopped it. Your next message starts it again.`));
+          }, waitMs)
+        : undefined;
+      this.pending.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)), child, nullable });
       this.send({ id, method, params });
     });
+  }
+
+  /** A session the agent opened anew, which knows nothing yet. */
+  private fresh(id: string) {
+    this.session = id;
+    // Started again after its process ended, it loads this session rather than the one it opened with.
+    this.o.resume = id;
+    this.spent = 0;
+    this.counted = { input: 0, output: 0, reads: 0 };
+    if (this.pid === "hermes") this.o.onHermesCounted?.({ ...this.counted });
+    if (this.system) this.soulSent = true;
   }
 
   /** The end of its stderr, fit to show. */
@@ -1178,7 +1868,7 @@ class AcpSession implements ProviderSession {
     // (mcpServers), and told to the model at the process's first turn (turn).
     if (this.known.tagged && !this.named) this.server = newServerName();
     // A process group of its own, so stopping it stops what it started too: an npx or uvx launcher's agent, its
-    // commands (T3 Code: AcpSessionRuntime.ts spawns with ownDetachedProcessGroup).
+    // commands.
     // Marked: what it starts keeps the marker once it has left its tree or its group, in its environment and as a file it holds
     // open, handed over after its three pipes and closed here at once (exec.ts marking). For an agent whose work outlives its
     // turn, what is marked is ended with the turn (endWork); for every agent, with its close (close), so nothing outlives that:
@@ -1204,7 +1894,7 @@ class AcpSession implements ProviderSession {
     jsonLines(child.stdout, (v) => void (this.child === child && this.onMessage(v as Msg).catch((e) => console.error(`${this.cmd[0]} sent a line that couldn't be handled:`, e))));
     const fail = (err: Error) => {
       // A process stopped after Stop's wait can end once the next turn has started another: only what was
-      // asked of this one fails (T3 Code: AcpSessionRuntime.ts keeps each process's requests its own).
+      // asked of this one fails.
       for (const [id, p] of this.pending)
         if (p.child === child) {
           this.pending.delete(id);
@@ -1249,8 +1939,8 @@ class AcpSession implements ProviderSession {
 
   /**
     Liner Code's instructions for this session as Antigravity takes them (AcpSpec.systemPrompt): added to its system prompt
-    when a session starts, loads or resumes, and sent again each time, since it keeps none of it from one process to the next
-    (T3 Code: apps/server/src/provider/acp/AntigravityAcpSupport.ts, antigravitySessionMeta, MIT). With the soul goes what the
+    when a session starts, loads or resumes, and sent again each time, since it keeps none of it from one process to the next.
+    With the soul goes what the
     session's access level lets through, so the model doesn't try what will be refused.
   */
   private sessionMeta() {
@@ -1263,24 +1953,29 @@ class AcpSession implements ProviderSession {
   }
 
   private handshake(child: ChildProcessWithoutNullStreams) {
+    // A new process lists its own commands again.
+    this.compactCommand = false;
+    this.listedCommands = false;
     return (async () => {
+      // Each step of the start has a time limit (HANDSHAKE_MS): an agent that is up and never answers would leave the turn on
+      // Starting until Stop, and every message after it waiting behind it.
       const init = await this.request("initialize", {
         protocolVersion: 1,
-        // Forms: an agent only asks what a client says it can show. OpenCode's question tool is dropped without it
-        // (T3 Code: provider-acp adapter.ts). Writes: an agent told Liner Code writes files for it may send whole files
-        // instead of its own edits with their diffs (T3 Code: AntigravityAcpSupport.ts), so Antigravity isn't told so.
+        // Forms: an agent only asks what a client says it can show. OpenCode's question tool is dropped without it.
+        // Writes: an agent told Liner Code writes files for it may send whole files
+        // instead of its own edits with their diffs, so Antigravity isn't told so.
         // A command's output while it runs: codex-acp and claude-agent-acp send it only to a client that says this, in _meta
         // as here (TERMINAL_KEYS). Without it codex-acp keeps a command's output to itself until it ends.
         clientCapabilities: { fs: { readTextFile: true, writeTextFile: !this.known.noWrites }, terminal: false, elicitation: { form: {} }, _meta: { terminal_output: true } },
         clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION },
-      });
+      }, HANDSHAKE_MS);
       const caps = init.agentCapabilities as Json | undefined;
       // A process that starts, resumes or loads hears its level, and its tools' names, again at its first turn: nothing it was
       // told before may stand.
       this.told = undefined;
       this.toldName = undefined;
       this.canLoad = Boolean(caps?.loadSession);
-      // Resume opens a session where it was without playing its history back (T3 Code: AntigravityAdapterV2.ts).
+      // Resume opens a session where it was without playing its history back.
       this.canResume = Boolean((caps?.sessionCapabilities as Json | undefined)?.resume);
       this.images = Boolean((caps?.promptCapabilities as Json | undefined)?.image);
       this.http = Boolean((caps?.mcpCapabilities as Json | undefined)?.http);
@@ -1289,10 +1984,22 @@ class AcpSession implements ProviderSession {
       let s: Json | null = null;
       if (this.o.resume && (this.canResume || this.canLoad)) {
         const params = { sessionId: this.o.resume, cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() };
-        s = await this.request(this.canResume ? "session/resume" : "session/load", params).catch(() => null);
+        // One it refuses starts a new session below; one it never answers ends the start, as it would the new one's too.
+        const unless = (e: unknown) => {
+          if (e instanceof Unanswered) throw e;
+          return null;
+        };
+        // A load answered with nothing loaded nothing (Hermes's load_session for a session it hasn't: acp_adapter/server.py).
+        s = await this.request(this.canResume ? "session/resume" : "session/load", params, HANDSHAKE_MS, true).catch(unless);
         // An agent that says it resumes and won't for this one may still load it.
-        if (!s && this.canResume && this.canLoad) s = await this.request("session/load", params).catch(() => null);
-        if (s) {
+        if (!s && this.canResume && this.canLoad) s = await this.request("session/load", params, HANDSHAKE_MS, true).catch(unless);
+        // Hermes answers a resume of a session it no longer has by opening a new one, named only in its _meta, and refuses
+        // every prompt to the old id after (acp_adapter/server.py, resume_session): that one is lost, and the new one is the session.
+        const named = s && (typeof s.sessionId === "string" ? s.sessionId : (((s._meta as Json | undefined)?.hermes as Json | undefined)?.sessionProvenance as Json | undefined)?.acpSessionId);
+        if (s && typeof named === "string" && named && named !== this.o.resume) {
+          this.lost = this.o.resume;
+          this.fresh(named);
+        } else if (s) {
           this.session = this.o.resume;
           this.spent = null;
           // Seed Hermes's cumulative session counter from load metadata or the thread's saved counter so the first resumed turn counts only its delta.
@@ -1311,16 +2018,10 @@ class AcpSession implements ProviderSession {
       }
       if (!s) {
         // A session it can't load (or an agent that loads none) starts knowing nothing: the runtime is told,
-        // not left to think it resumed (T3 Code: ProviderTurnStartService.ts, its resume fallback).
+        // not left to think it resumed.
         if (this.o.resume) this.lost = this.o.resume;
-        s = await this.request("session/new", { cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() });
-        this.session = String(s.sessionId);
-        // Started again after its process ended, it loads this session rather than the one it opened with.
-        this.o.resume = this.session;
-        this.spent = 0;
-        this.counted = { input: 0, output: 0, reads: 0 };
-        if (this.pid === "hermes") this.o.onHermesCounted?.({ ...this.counted });
-        if (this.system) this.soulSent = true;
+        s = await this.request("session/new", { cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() }, HANDSHAKE_MS);
+        this.fresh(String(s.sessionId));
       }
       // The models it names as bases ("gemini-3.8-flash"), for reading its list of models by them (agyModels).
       const option = ((s.configOptions as Json[] | undefined) ?? []).find((c) => c.category === "model" || c.id === "model");
@@ -1328,58 +2029,62 @@ class AcpSession implements ProviderSession {
       const initialModel = typeof option?.currentValue === "string" ? option.currentValue : typeof (s.models as Json | undefined)?.currentModelId === "string" ? String((s.models as Json).currentModelId) : undefined;
       this.activeModel = initialModel || (this.o.model && this.o.model !== "default" ? this.o.model : undefined);
       // A loaded session gets the model and the mode too: a model you switched to reopens the session to
-      // load it, on the model it had (T3 Code: provider-acp adapter.ts sets the model after start or load).
+      // load it, on the model it had, so the model is set after start or load.
       // A model picked in Liner Code, through whichever way this agent takes one.
       const pick = acpModelRequest(s, this.session!, this.o.model);
       // No turn to say it in yet: the turn says it once the agent is up.
       this.readThought(s, this.activeModel);
       if (pick) {
-        const r = await this.request(pick.method, pick.params).catch(() => void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.cmd[0]} didn't switch to ${this.o.model}; it runs on its own default.`));
+        const r = await this.request(pick.method, pick.params, HANDSHAKE_MS).catch((e) => unanswered(e) ?? void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.cmd[0]} didn't switch to ${this.o.model}; it runs on its own default.`));
         // The model's own thinking levels, which a switch of model can change.
         if (r) {
           this.activeModel = this.o.model && this.o.model !== "default" ? this.o.model : this.activeModel;
           this.readThought(r, this.activeModel);
         }
       }
-      await this.toEffort(this.o.effort);
+      await this.toEffort(this.o.effort, HANDSHAKE_MS);
       const held = this.heldNotice();
       if (held) this.notes.push(held);
       // Read only maps onto a plan-like mode where the agent offers one. The mode it works in otherwise is kept to
-      // go back to, and a session loaded in the plan-like mode goes back to it (T3 Code: provider-acp adapter.ts,
-      // nativeBuildConfigurationBySessionId).
+      // go back to, and a session loaded in the plan-like mode goes back to it.
       const { via, now, ids } = modesOf(s);
       const read = ids.find(readMode);
       this.modes = { read, via, work: typeof now === "string" && now !== read ? now : ids.find((m) => m !== read), ids };
       this.current = typeof now === "string" ? now : undefined;
       // An agent Liner Code knows the modes of goes into the level's own, whatever its settings start it in.
       if (this.levelModes(this.o.access).length) {
-        if (!(await this.toLevel(this.o.access))) this.wanted = this.levelModes(this.o.access)[0];
+        if (!(await this.toLevel(this.o.access, HANDSHAKE_MS))) this.wanted = this.levelModes(this.o.access)[0];
       } else {
         const want = this.o.access === "read" ? read : read && now === read ? this.modes.work : undefined;
         this.wanted = want === now ? undefined : want;
-        if (this.wanted) await this.setMode(this.wanted).catch(() => {});
+        if (this.wanted) await this.setMode(this.wanted, HANDSHAKE_MS).catch((e) => unanswered(e));
       }
     })().catch((e) => {
       // Failed with the process up (an agent signed out, say): the next turn starts again, rather than
-      // standing on this failure for good (T3 Code: CodexAdapterV2.test.ts, "retries initialize after a failed handshake").
+      // standing on this failure for good.
       if (this.child === child) this.close();
       throw e;
     });
   }
 
   /** Switches the agent's own mode, its way; what fails stays wanted, for the next prompt to try. */
-  private async setMode(id: string) {
+  private async setMode(id: string, waitMs?: number) {
     const { via } = this.modes;
     this.lastMode = id;
+    this.switching++;
     try {
-      await this.request(via ? "session/set_config_option" : "session/set_mode", via ? { sessionId: this.session, configId: via, value: id } : { sessionId: this.session, modeId: id });
+      await this.request(via ? "session/set_config_option" : "session/set_mode", via ? { sessionId: this.session, configId: via, value: id } : { sessionId: this.session, modeId: id }, waitMs);
       this.current = id;
+      // Back in the mode it had left: nothing left to say of that (the turn that put it back has said it already).
+      if (this.drifted === id) this.drifted = undefined;
       // Any mode still wanted is one it has moved on from: a failed switch to read mode mustn't come back in Edits.
       if (this.lastMode === id) this.wanted = undefined;
     } catch (e) {
       // Wanted only once it's failed: one still on its way needn't be sent again, or waited for.
       if (this.lastMode === id) this.wanted = id;
       throw e;
+    } finally {
+      this.switching--;
     }
   }
 
@@ -1411,14 +2116,14 @@ class AcpSession implements ProviderSession {
   }
 
   /** Puts its thinking at the session's effort, where it has that level: Liner Code's effort picker is its thinking level. */
-  private async toEffort(effort: string | undefined) {
+  private async toEffort(effort: string | undefined, waitMs?: number) {
     const t = this.thought;
     if (!t || !effort || !this.session || t.now === effort) return;
     if (!t.values.includes(effort)) {
       this.notes.push(`${this.cmd[0]} has no “${effort}” thinking level for this model, so it thinks at its own (${t.now ?? "its default"}).`);
       return;
     }
-    const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: effort }).catch(() => null);
+    const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: effort }, waitMs).catch((e) => unanswered(e, null));
     if (r) {
       t.now = effort;
       this.readThought(r);
@@ -1444,20 +2149,29 @@ class AcpSession implements ProviderSession {
       if (!p) return;
       this.pending.delete(m.id);
       if (m.error) p.reject(new Error(m.error.code === AUTH_REQUIRED && this.login ? `${m.error.message} Sign in with \`${this.login}\`, then try again.` : m.error.message));
-      else p.resolve((m.result ?? {}) as Json);
+      else p.resolve(m.result === null && p.nullable ? null : ((m.result ?? {}) as Json));
       return;
     }
     const params = m.params ?? {};
     if (m.method === "session/update") {
-      // History session/load replays, which some agents (Grok Build) send after its answer: it's on the timeline already (T3 Code: provider-acp runtimeModel.ts, sessionUpdateIsReplay).
+      // History session/load replays, which some agents (Grok Build) send after its answer: it's on the timeline already.
       if ((params._meta as Json | undefined)?.isReplay === true) return;
       const u = params.update as Json;
       // Its commands as a session it opened for you lists them: what the composer offers for a tool asked no session of its own.
       // Its options as they are now (OpenCode 2 sends them after a switch of model): the new model's own thinking levels.
-      if (u?.sessionUpdate === "config_option_update" && Array.isArray(u.configOptions)) this.readThought(u);
+      if (u?.sessionUpdate === "config_option_update" && Array.isArray(u.configOptions)) {
+        this.readThought(u);
+        // Its mode as an option (ACP's newer way): the one that sets its modes, as it is now.
+        const { via, now } = modesOf(u);
+        if (via && via === this.modes.via && typeof now === "string") this.modeSaid(now);
+      }
+      // The mode it's in now, which it may have changed by itself (leaving plan mode once its plan is done).
+      if (u?.sessionUpdate === "current_mode_update" && typeof u.currentModeId === "string" && u.currentModeId.trim()) this.modeSaid(u.currentModeId.trim());
       if (u?.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands)) {
         const cmds = (u.availableCommands as { name: string; description?: string; input?: { hint?: string } }[]).map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint, source: "tool" as const }));
-        this.compactCommand = cmds.some((c) => c.name.replace(/^\//, "").toLowerCase() === "compact");
+        this.compactCommand = cmds.some(isCompact);
+        this.listedCommands = true;
+        for (const fn of [...this.onListed]) fn();
         heard(this.pid, this.o.cwd, cmds);
         for (const fn of COMMAND_LISTENERS) fn(this.pid as ProviderId, this.o.cwd, cmds);
       }
@@ -1478,20 +2192,39 @@ class AcpSession implements ProviderSession {
     return inFolder(this.o.cwd, path);
   }
 
+  /**
+    Whether Auto writes a path by itself as in the project: in a temporary folder (tempPlace), but never in the person's own
+    checkout when this session works in a worktree of it and the checkout lives in one (runtime.ts, scratch).
+  */
+  private scratch(path: string) {
+    if (this.checkout === undefined) this.checkout = checkoutOf(this.o.cwd) ?? null;
+    return tempPlace(path, this.o.cwd, true) && !(this.checkout && inFolder(this.checkout, resolve(this.o.cwd, path)));
+  }
+
   /** Requests from the agent: permission, and file access inside the project. */
   private async answer(method: string, p: Json): Promise<Json> {
-    const inside = (path: unknown) => resolveContainedPath(this.o.cwd, path);
     // What it was handed (your attachments, a long output it saved) it may read too, at every level, as the permission path
     // lets it (handed, below): once links are followed, so a link in there can't lead out. Writes stay in the project.
-    const readable = (path: unknown) => resolveContainedPath(this.o.cwd, path, this.o.dirs ?? []);
+    // At Auto it may also read a temporary folder and any place outside that holds no secret, and write in a temporary folder,
+    // as its asks may (tempPlace, readableOutside); as the real path, so what's read or written is what was judged.
+    const auto = (path: unknown, writes: boolean) => {
+      const raw = String(path ?? "");
+      if (this.o.access !== "auto" || !raw || raw.includes("\0") || !(writes ? this.scratch(raw) : tempPlace(raw, this.o.cwd, false) || readableOutside(raw, this.o.cwd))) return undefined;
+      return realpathOrSelf(resolve(this.o.cwd, raw));
+    };
+    const inside = (path: unknown) => auto(path, true) ?? resolveContainedPath(this.o.cwd, path);
+    const readable = (path: unknown) => auto(path, false) ?? resolveContainedPath(this.o.cwd, path, this.o.dirs ?? []);
     if (method === "fs/read_text_file") {
-      const text = await readFile(readable(p.path), "utf8");
-      const line = typeof p.line === "number" ? p.line - 1 : 0;
+      const text = await readText(readable(p.path));
+      // Lines count from 1: a line 0 or below is the first, not the last.
+      const line = typeof p.line === "number" ? Math.max(0, Math.floor(p.line) - 1) : 0;
       const limit = typeof p.limit === "number" ? p.limit : undefined;
       return { content: line || limit ? text.split("\n").slice(line, limit ? line + limit : undefined).join("\n") : text };
     }
     if (method === "fs/write_text_file") {
       if (this.o.access === "read") throw new Error("This thread is read only.");
+      // A turn the agent began by itself that you stopped writes nothing through Liner Code (ask, its no to what that turn asks).
+      if (!this.sink && this.own?.state === "dropping") throw new Error("You stopped this turn, so Liner Code writes nothing for it.");
       const abs = inside(p.path);
       // Ask first holds here too, for an agent that writes without asking; one that asked for this file has its answer. A write
       // into git's own folder asks below Full, high and with no rule, as the same edit asked for does (gitInside).
@@ -1526,8 +2259,12 @@ class AcpSession implements ProviderSession {
     if (method === "session/request_permission") {
       const known = this.calls.get(String((p.toolCall as ToolCall)?.toolCallId));
       const call = { ...known, ...(p.toolCall as ToolCall) };
-      // OpenCode's ask to read names no file: the call's own update did.
-      if (call.kind === "read" && !call.locations?.length) call.locations = known?.locations;
+      // What the call named in any update counts, beside what the ask names, where its row keeps only the last update's places:
+      // OpenCode's ask to read names no file (its own update did), and a later update can't take back a place an earlier one named.
+      const seen = this.touched.get(String(call.toolCallId));
+      const asked = p.toolCall as ToolCall | undefined;
+      const places = [...new Set([...(Array.isArray(asked?.locations) ? asked.locations.map((l) => l?.path) : []), ...(seen?.places ?? [])].filter((x): x is string => typeof x === "string"))];
+      call.locations = places.map((path) => ({ path }));
       const options = (p.options as { optionId: string; kind: string }[]) ?? [];
       const pick = (allow: boolean) => (options.find((o) => o.kind === (allow ? "allow_once" : "reject_once")) ?? options.find((o) => o.kind.startsWith(allow ? "allow" : "reject")))?.optionId;
       // A command meant to run on after its turn (a daemon) is refused at every level, Full too: nobody would see it run. agy 1.5.6
@@ -1549,24 +2286,52 @@ class AcpSession implements ProviderSession {
       const reaching = kind === "other" && (raw.parentDir !== undefined || raw.directories !== undefined);
       const step = reaching ? (KIND[known?.kind ?? ""] ?? "other") : kind;
       const reader = step === "exec" && readsOnly(command);
-      // An edit goes by itself only when every file it names is in the project (T3 Code: provider-acp clientPolicy.ts).
+      // An edit goes by itself only when every file it names is in the project.
       // What's handed to it to read (your attachments, a long output it saved) is as good as in the project, but only to read.
       // OpenCode 2 names a command's working folder as its place: in the project that says nothing (it isn't a file the command
-      // names), outside it, it's where the command runs, and stays.
-      const ran = step === "exec" && this.opencode ? resolve(this.o.cwd, String(raw.workdir ?? raw.cwd ?? ".")) : undefined;
-      const files = (call.locations ?? []).filter((l) => !(ran && resolve(this.o.cwd, l.path) === ran && this.inProject(l.path)));
+      // names), outside it, it's where the command runs, and stays. Another agent may name it in its input only (Antigravity's
+      // run_command takes a Cwd the model chooses), and it's a place of the step all the same.
+      const workdir = step === "exec" ? (raw.workdir ?? raw.cwd ?? raw.Cwd) : undefined;
+      const ran = step === "exec" && (this.opencode || typeof workdir === "string") ? resolve(this.o.cwd, String(workdir ?? ".")) : undefined;
+      // An edit's files are every one it names, its places, its diffs and its input's path, in this ask and in every update of
+      // its call (or places in the project and a diff outside it would go by themselves). One that names a file in a
+      // way Liner Code can't check (changedPaths) isn't scoped, whatever else it names; its places still say where it reaches.
+      const editing = kind === "edit" || step === "edit";
+      const changes = editing ? morePaths(seen?.changes, changedPaths({ locations: asked?.locations, content: asked?.content, rawInput: asked?.rawInput })) : undefined;
+      const files = (changes ?? (ran && !this.opencode ? [...places, ran] : places)).map((path) => ({ path })).filter((l) => !(ran && resolve(this.o.cwd, l.path) === ran && this.inProject(l.path)));
       const handed = (path: string) => step !== "edit" && (step !== "exec" || reader) && (this.o.dirs ?? []).some((d) => inFolder(d, resolve(this.o.cwd, path)));
-      const stray = files.find((l) => !this.inProject(l.path) && !handed(l.path));
+      // At Auto, a temporary folder is as good as the project, and a read or a search may go to any place outside it that holds
+      // no secret (tempPlace, readableOutside), and a command that only lists names any folder there (listsNames). Writing
+      // anywhere else outside, and every secret, still asks.
+      const auto = this.o.access === "auto";
+      const readish = !editing && (step === "read" || step === "search" || reader);
+      const names = reader && listsNames(command);
+      // The folder a command that only reads runs in is where it reads from, not what it reads: what it names there is judged
+      // from there below (runWords), so `cat plain.txt` from ~/Documents goes at Auto as `cat ~/Documents/plain.txt` from the
+      // project does, and a key there still asks. As a place it's only listed, unless the command reads its folder whole with
+      // none named (readsNamed: a recursive grep, rg, find, git): then it's read, and a folder under home asks (readableOutside).
+      const runsIn = (path: string) => ran !== undefined && reader && resolve(this.o.cwd, path) === ran;
+      const byName = reader && readsNamed(command);
+      const autoPlace = (path: string) => auto && (step !== "read" && step !== "search" && !reader ? this.scratch(path) : tempPlace(path, this.o.cwd, false) || (readish && readableOutside(path, this.o.cwd, process.platform, FILES, homedir(), names || (byName && runsIn(path)))));
+      // A place to read that Liner Code can't check (`~/.ssh/id_rsa`, a URL) is one the agent may read where the same words joined
+      // to the project are not: outside, as an edit's is (changedPaths).
+      const odd = !editing && (step === "read" || step === "search") ? places.find((x) => checkable(x) === undefined) : undefined;
+      const stray = odd !== undefined ? { path: odd } : files.find((l) => !this.inProject(l.path) && !handed(l.path) && !autoPlace(l.path));
       // An edit into git's own folder (or onto a HEAD) isn't scoped, in the project as it is: it asks below Full (gitInside).
-      const gitDir = (kind === "edit" || step === "edit") && files.some((l) => gitInside(this.o.cwd, l.path));
-      const scoped = files.length > 0 && !stray && !gitDir;
+      const gitDir = editing && files.some((l) => gitInside(this.o.cwd, l.path));
+      const scoped = files.length > 0 && !stray && !gitDir && changes !== null;
       // A command that only reads names its own files, and OpenCode asks to go outside for few of them: not for a
-      // relative path, nor a link. An ask you've allowed for this step has said so already.
+      // relative path, nor a link. Each word is judged from where it's read, the command's working folder and each cd on the
+      // way (runWords, as the OpenCode server driver judges them): from the project alone, a key named from ~/Documents named
+      // nothing and went unasked. An ask you've allowed for this step has said so already, but only for the folders it named.
       const words = reader ? commandWords(command) : [];
-      const beyond = reaching || this.reached.has(call.toolCallId) ? undefined : words.find((w) => leaves(w, this.o.cwd, this.o.dirs));
-      const away = stray?.path ?? beyond;
+      const from = runWords(this.o.cwd, workdir, words, homedir());
+      const allowed = this.reached.get(String(call.toolCallId)) ?? [];
+      const beyond = reaching ? undefined : outsideWord(from, this.o.cwd, this.o.dirs, auto, (at) => allowed.some((d) => inFolder(d, at)), reader && followsLinks(command), names);
+      // Where it runs says less than the word that leaves from there (`cat ../.ssh/id_rsa` from ~/Documents is the key): the card names that.
+      const away = (stray && beyond !== undefined && runsIn(stray.path) ? beyond : stray?.path) ?? beyond;
       const secret = [...files.map((l) => l.path), ...words].some((path) => secretFile(path) && !handed(path));
-      // Reading goes by itself at every level (T3 Code: provider-acp clientPolicy.ts), and so does a command that only
+      // Reading goes by itself at every level, and so does a command that only
       // reads, as in Claude Code. What reaches past the project, as a link can, doesn't, nor do the .env files OpenCode
       // would have asked about itself.
       const reads = (step === "read" ? scoped : (step === "search" || reader) && !away) && !secret;
@@ -1601,7 +2366,7 @@ class AcpSession implements ProviderSession {
       // its own that changes things (a worktree's removal), came as cards at Read only, and a yes ran them. What only reads,
       // and Liner Code's own tools (whose writers refuse in a session that only reads), go on; the rest is a no, said once a turn.
       if ((this.levels || this.opencode) && this.o.access === "read" && !reads && !liner && !(step === "exec" && reader && !away && !secret)) {
-        const what = step === "edit" ? `change ${files[0] ? this.rel(files[0].path) : "files"}` : step === "exec" ? `run ${command || "a command"}` : `use ${this.titled(call.title ?? "a tool")}`;
+        const what = step === "edit" ? `change ${files[0] ? this.rel(files[0].path) : "files"}` : step === "exec" ? `run ${command || "a command"}` : `use ${this.titled(call.title ?? "a tool", ran)}`;
         // agy offers only allow and deny, and ends its turn on a deny: the timeline says so, and the model hears it next turn.
         if (!this.readRefused) this.sink?.notice(`This session only reads, so ${this.cmd[0]} wasn't let ${what}${this.known.endsWork ? `, and that ended its turn` : ""}.`);
         this.readRefused = true;
@@ -1609,7 +2374,16 @@ class AcpSession implements ProviderSession {
         const id = pick(false);
         return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
       }
-      const free = this.o.access === "full" || reads || liner || ((this.o.access === "edits" || this.o.access === "auto" || this.o.access === "review") && kind === "edit" && scoped);
+      // At Auto OpenCode's ask to go outside goes by itself when every place it names passed autoPlace: the step's own ask (the
+      // edit, the command) still comes after it and is judged as any other.
+      const reachOk = auto && reaching && scoped && (["read", "search", "edit", "exec"].includes(step) || files.every((l) => this.inProject(l.path) || this.scratch(l.path)));
+      // Stop can't end a turn the agent began by itself (runOwn), but what that turn asks for after is still Liner Code's to answer:
+      // a no, which Hermes takes for one, where a cancel it doesn't (gateway_server.py, _answer_permission). Reads and Liner Code's own tools go on.
+      if (!this.sink && this.own?.state === "dropping" && !reads && !liner) {
+        const id = pick(false);
+        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+      }
+      const free = this.o.access === "full" || reads || liner || reachOk || ((this.o.access === "edits" || this.o.access === "auto" || this.o.access === "review") && kind === "edit" && scoped);
       // Allowed, with no way offered to say so: not a yes with nothing in it.
       if (free && !(this.o.guard && isDestructive(command))) {
         const id = pick(true);
@@ -1618,13 +2392,18 @@ class AcpSession implements ProviderSession {
       const sink = this.sink;
       const signal = this.signal;
       if (!sink || !signal) return { outcome: { outcome: "cancelled" } };
-      const file = away ?? (gitDir ? files.find((l) => gitInside(this.o.cwd, l.path))?.path : undefined) ?? files[0]?.path;
-      const fields = [command && { label: "Command", value: command }, file && { label: "File", value: this.rel(file) }, { label: "Where", value: this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
+      // What it reaches, as a card says it (reachWhy): the place a pattern or a link really leads, or a word the shell fills in, as written.
+      const home = this.o.env.HOME || homedir();
+      const left = beyond !== undefined && away === beyond ? from.words.find((w) => w.at === beyond)?.as : undefined;
+      const reach = away ? reachWhy(away, left, this.o.cwd, home) : undefined;
+      const file = reach?.place ?? (gitDir ? files.find((l) => gitInside(this.o.cwd, l.path))?.path : undefined) ?? files[0]?.path;
+      // Where it runs: a command's own folder when it names one, which its words are read from.
+      const fields = [command && { label: "Command", value: command }, file && { label: "File", value: this.rel(file) }, { label: "Where", value: ran ?? this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
       // What reaches outside the project, an edit of files it doesn't name or into git's own folder, is yours each time: high, so Auto and the Reviewer leave it to you, and no rule.
       // Whatever its kind: OpenCode's first ask to go outside (external_directory) is "other", and only the place it names says so.
       const loose = Boolean(away) || (kind === "edit" && !scoped);
-      // "other" is a catch-all, so a rule for it would allow every tool nobody named (T3 Code never turns an unknown request
-      // into a grant). A tool that gives a name, as a connection's does, gets a rule for that name alone, worded so no command
+      // "other" is a catch-all, so a rule for it would allow every tool nobody named: an unknown request
+      // is never turned into a grant. A tool that gives a name, as a connection's does, gets a rule for that name alone, worded so no command
       // or kind can share it. Not doom_loop: that's OpenCode asking whether to go on repeating itself, a different thing each time.
       const named = kind === "other" && !reaching && call.title !== "doom_loop" && /^[\w.:-]+$/.test(call.title ?? "");
       // OpenCode 2's Code Mode (opencodeRules turns it off): JavaScript that fetches over HTTP and calls other tools, each of
@@ -1636,19 +2415,17 @@ class AcpSession implements ProviderSession {
       const rule = loose || code !== undefined ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? call.kind : named ? `tool ${call.title}` : undefined;
       const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : "The agent didn't say which files this changes.") : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
       // Why, from what made it loose: the place it names outside the project, an edit into git's own folder, or one that names no file.
-      const home = homedir();
-      const at = away ? resolve(this.o.cwd, away) : "";
-      const why = loose ? [away ? { kind: "outside" as const, text: `it reaches ${at === home || at.startsWith(home + sep) ? `~${at.slice(home.length)}` : at}, outside the project` } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes" as const, text: "the agent didn't say which files it changes" }] : undefined;
+      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes" as const, text: "the agent didn't say which files it changes" }] : undefined;
       // The agent's own words for its command: OpenCode's bash tool takes a `description` beside it.
       const says = kind === "exec" ? saysOf(raw.description) : undefined;
-      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : (call.kind ?? "tool"), title: this.titled(call.title ?? "Use a tool"), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
+      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : (call.kind ?? "tool"), title: this.titled(call.title ?? "Use a tool", ran), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
       // Refused by the level (Read only), with no card: ACP's answer carries no words, so the model hears why as its next turn starts.
       if (a.level && a.reason) this.refusedLast = `Last turn Liner Code refused a step: ${a.reason}`;
       // Stopped while it asked: a request open when the prompt is cancelled is answered "cancelled", as ACP
-      // asks, not as a no (T3 Code: provider-acp adapter.ts).
+      // asks, not as a no.
       if (signal.aborted) return { outcome: { outcome: "cancelled" } };
       if (a.allow) for (const f of files) this.granted.add(resolve(this.o.cwd, f.path));
-      if (a.allow && reaching) this.reached.add(call.toolCallId);
+      if (a.allow && reaching) this.reached.set(String(call.toolCallId), [...places, ...(typeof raw.parentDir === "string" ? [raw.parentDir] : []), ...(Array.isArray(raw.directories) ? raw.directories.filter((d): d is string => typeof d === "string") : [])].map((d) => resolve(this.o.cwd, d.replace(/[\\/]\*+$/, ""))));
       if (!a.allow && ++this.refused >= REFUSALS) this.cut?.(REFUSED);
       const id = pick(a.allow);
       return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
@@ -1659,7 +2436,7 @@ class AcpSession implements ProviderSession {
       if (!sink || !signal || p.mode !== "form") return { action: "cancel" };
       const schema = p.requestedSchema as FormSchema | undefined;
       const fields = formFields(String(p.message ?? ""), schema);
-      // Nothing to fill in is a yes or a no, as a tool's approval comes from some agents (T3 Code: clientPolicy.ts).
+      // Nothing to fill in is a yes or a no, as a tool's approval comes from some agents.
       if (!fields.length) {
         if (this.o.access === "full") return { action: "accept", content: {} };
         const a = await sink.approve({ key: p.toolCallId ? String(p.toolCallId) : undefined, tool: "tool", title: String(p.message || "Use a tool"), risk: "medium", fields: [] }, signal).catch(() => ({ allow: false }));
@@ -1691,8 +2468,8 @@ class AcpSession implements ProviderSession {
   }
 
   /** An agent's title with a path in it that leaves the project ("File ../../../Users/you/.gemini/…/plan.md") as homeTitle says it. */
-  private titled(title: string) {
-    return homeTitle(title, this.o.cwd, this.o.env.HOME || homedir());
+  private titled(title: string, from = this.o.cwd) {
+    return homeTitle(title, this.o.cwd, this.o.env.HOME || homedir(), process.platform, from);
   }
 
   /** An update, for the turn that's open, or else for a turn the agent began by itself (own). */
@@ -1710,6 +2487,15 @@ class AcpSession implements ProviderSession {
   */
   private idleUpdate(u: Json) {
     const had = this.own;
+    // Its context as it stands, said after its prompt has answered (Kimi Code sends it just after each answer): the
+    // session's, not a turn's, so it goes out of turn (OpenOptions.onUsage), and touches no turn's state (a late
+    // one would mark a stopped thread working). Its cost stays for the next turn's to count from (showUpdate), so none is lost. One
+    // kept for a turn the agent began by itself is shown with it instead.
+    if (u.sessionUpdate === "usage_update" && (!had || had.state === "dropping")) {
+      const contextTokens = Number(u.used) || undefined;
+      const contextWindow = Number(u.size) || undefined;
+      if (contextTokens !== undefined || contextWindow !== undefined) this.o.onUsage?.({ contextTokens, contextWindow });
+    }
     if (had) {
       if (had.state === "pending") had.buf.push(u);
       return this.ownHeard(u);
@@ -1747,6 +2533,9 @@ class AcpSession implements ProviderSession {
       this.readRefused = false;
       this.kept.clear();
       this.calls.clear();
+      this.touched.clear();
+      this.steps.clear();
+      this.putBack = 0;
       this.shown.clear();
       this.terms.clear();
       this.delegations.clear();
@@ -1844,7 +2633,22 @@ class AcpSession implements ProviderSession {
     }
     else if (kind === "agent_thought_chunk") sink.reasoning(blockText(u.content), u.messageId ? String(u.messageId) : undefined);
     else if (kind === "tool_call" || kind === "tool_call_update") {
-      const prev = this.calls.get(String(u.toolCallId));
+      const id = String(u.toolCallId);
+      // Antigravity's checklist (its update_steps tool, which it never sends as an ACP plan) fills the Plan card, each call with
+      // its steps as they stand, and draws no row: its other updates name it by id only.
+      // Kept out of the calls too, which a turn's end reads for work still open.
+      // Known by an update as well as by its start; one already kept as a call is a call no more.
+      if (this.pid === "antigravity" && (u.kind === undefined || u.kind === null || u.kind === "other") && (u.name === "update_steps" || u.title === "Run update_steps" || u.title === "update_steps")) (this.steps.add(id), this.calls.delete(id));
+      if (this.steps.has(id)) {
+        const steps = (u.rawInput as Json | undefined)?.steps;
+        if (Array.isArray(steps)) sink.plan(steps.flatMap((s: Json | null) => (s && typeof s.title === "string" ? [{ title: s.title, status: stepStatus(s.status) }] : [])));
+        return;
+      }
+      // What it names, kept growing over its updates for its asks (touched).
+      const had = this.touched.get(id);
+      const named = Array.isArray(u.locations) ? (u.locations as (Json | null)[]).map((l) => l?.path).filter((x): x is string => typeof x === "string") : [];
+      this.touched.set(id, { places: [...new Set([...(had?.places ?? []), ...named])], changes: morePaths(had?.changes, changedPaths(u)) });
+      const prev = this.calls.get(id);
       const meta = u._meta as Json | undefined;
       const term = meta && TERMINAL_KEYS.some((k) => k in meta);
       // A command's end for a call of an earlier turn (claude-agent-acp ends a background command's terminal when it finishes):
@@ -1893,8 +2697,8 @@ class AcpSession implements ProviderSession {
 
   /**
     Takes a call's terminal _meta: output pieces put end to end, and the exit code. Only the end is kept once it's long, as the row
-    only ever shows its last OUTPUT_MAX characters (T3 Code bounds an agent terminal's output to a tail too: provider-acp
-    runtimeModel.ts, appendTerminalOutput); it's cut back only when twice that, so a long build log isn't copied on every piece.
+    only ever shows its last OUTPUT_MAX characters;
+    it's cut back only when twice that, so a long build log isn't copied on every piece.
   */
   private terminal(id: string, meta: Json) {
     const t = this.terms.get(id) ?? { data: "", cut: false };
@@ -2103,12 +2907,15 @@ class AcpSession implements ProviderSession {
     this.spoken = "";
     // A call is only asked about in its turn.
     this.calls.clear();
+    this.touched.clear();
+    this.steps.clear();
+    this.putBack = 0;
     this.shown.clear();
     this.terms.clear();
     this.delegations.clear();
     this.heard = Date.now();
     // An agent that hasn't finished cancelling 15 seconds after Stop is stopped itself, and the turn
-    // ends as stopped; the next turn starts it again on the same session (T3 Code: AcpSessionRuntime.ts, defaultCancelTimeout).
+    // ends as stopped; the next turn starts it again on the same session.
     let late: NodeJS.Timeout | undefined;
     let answered = false;
     let giveUp = () => {};
@@ -2130,7 +2937,7 @@ class AcpSession implements ProviderSession {
         cut ||= why;
         cancel();
       };
-    // A prompt that goes quiet, with nothing open that would explain it (AcpSpec.quietMs), ends the turn (T3 Code: AntigravityAdapterV2.ts).
+    // A prompt that goes quiet, with nothing open that would explain it (AcpSpec.quietMs), ends the turn.
     // Before that, a minute (AcpSpec.hintMs) with no new word, only its retries' lines at most, says so once, with Stop beside it:
     // agy retries a plain 429 for minutes, saying only that it does.
     this.progress = Date.now();
@@ -2149,15 +2956,34 @@ class AcpSession implements ProviderSession {
         }, Math.min(30_000, Math.max(50, Math.min(quietMs || Infinity, hintMs || Infinity) / 4)))
       : undefined;
     try {
-      // A mode it didn't switch to goes again, and the agent's own mode is said to be off if it still won't
-      // (T3 Code: AcpAdapterV2.test.ts, "reapplies a selection after a switch away from it failed partway").
-      if (this.wanted) {
-        const mode = this.wanted;
-        const own = this.levelModes(this.o.access).length ? this.levels?.[this.o.access] : undefined;
-        const missed = await Promise.race([own ? this.toLevel(this.o.access).then((ok) => !ok) : this.setMode(mode).then(() => false, () => true), stopped]);
+      // A mode it didn't switch to goes again, and the agent's own mode is said to be off if it still won't,
+      // as a switch away from it can fail partway.
+      // A switch back from the turn before, still on its way (modeSaid), is waited for rather than another sent. Each switch here is
+      // waited for SWITCH_MS at most, as update's are: an agent that never answers one held your message on Starting until Stop.
+      // Not answered in time, the turn goes on, the mode still wanted, and says so.
+      const bounded = <T,>(p: Promise<T>) => {
+        let timer: NodeJS.Timeout | undefined;
+        return Promise.race([p, new Promise<"late">((r) => (timer = setTimeout(() => r("late"), SWITCH_MS)))]).finally(() => clearTimeout(timer));
+      };
+      let slow = false;
+      if (this.putting) {
+        const putting = this.putting;
+        slow = (await Promise.race([bounded(putting), stopped])) === "late";
         if (signal.aborted) return;
+        if (slow && this.putting === putting) this.putting = undefined;
+      }
+      if (this.wanted && !slow) {
+        const mode = this.wanted;
+        // The level's mode it left by itself, being put back now (modeSaid), while it is still the one the level needs.
+        const back = this.drifted === mode && mode === this.neededMode() ? mode : undefined;
+        const own = this.levelModes(this.o.access).length ? this.levels?.[this.o.access] : undefined;
+        const result = await Promise.race([bounded(own ? this.toLevel(this.o.access).then((ok) => !ok) : this.setMode(mode).then(() => false, () => true)), stopped]);
+        if (signal.aborted) return;
+        slow = result === "late";
+        const missed = result === true;
         for (const note of this.notes.splice(0)) sink.notice(note, undefined, { once: true });
         sink.effortNow?.(this.effortGap());
+        if (back && result === false) sink.notice(`${this.cmd[0]} left its “${back}” mode by itself, so Liner Code put it back, as ${LEVEL_WORDS[this.o.access]} needs.`);
         if (missed)
           sink.notice(
             own && this.o.access !== "read"
@@ -2167,25 +2993,29 @@ class AcpSession implements ProviderSession {
                 : `${this.cmd[0]} didn't leave its read-only mode, so it may only plan.`,
           );
       }
+      if (slow) sink.notice(`${this.cmd[0]} didn't answer a switch of its mode in time, so this turn goes on without it${this.o.access === "read" ? ": what it wants to change still comes to you" : ""}. Liner Code asks again next turn.`);
       // The model is told which of the person's connections it doesn't have, and why, when that changes; with Antigravity's
       // system prompt it heard that, and its level, as the session opened, and hears of a change of either here.
+      // A /compact goes alone: with its soul in front (the first message of a process, a resumed session's too) the agent took it
+      // for words to the model. What else was to be said waits for the next turn.
+      const compacting = COMPACT.test(text);
       const heldNow = JSON.stringify(this.held());
-      const heldNote = heldNow !== this.toldHeld ? this.heldModelNote() || (this.toldHeld ? "(The person's own connections are in this session now.)" : "") : "";
-      this.toldHeld = heldNow;
+      const heldNote = !compacting && heldNow !== this.toldHeld ? this.heldModelNote() || (this.toldHeld ? "(The person's own connections are in this session now.)" : "") : "";
+      if (!compacting) this.toldHeld = heldNow;
       // The level, in one line, at the first turn of each process (a start, a resume, a load) and after every change: never in
       // agy's system prompt, which it keeps from the session's first start whatever a resume sends.
-      const levelNow = this.system && this.o.access !== this.told ? `(${levelNote(this.o.access, this.server)})` : "";
-      this.told = this.o.access;
+      const levelNow = !compacting && this.system && this.o.access !== this.told ? `(${levelNote(this.o.access, this.server)})` : "";
+      if (!compacting) this.told = this.o.access;
       // Its tools' names, with the level at the first turn of each process: the name is new in each (AcpSpec.tagged).
-      const nameNow = this.known.tagged && this.o.mcp && this.server !== this.toldName ? `(${namesNote(this.server)})` : "";
-      this.toldName = this.server;
+      const nameNow = !compacting && this.known.tagged && this.o.mcp && this.server !== this.toldName ? `(${namesNote(this.server)})` : "";
+      if (!compacting) this.toldName = this.server;
       // A sentence kept for this turn names Liner Code's server only as SERVER_NOW: the name is the process's now running, put in here.
-      const refusedNote = this.refusedLast ? `(${this.refusedLast.replaceAll(SERVER_NOW, this.server)})` : "";
-      this.refusedLast = "";
-      const endedNote = this.endedLast ? `(${this.endedLast})` : "";
-      this.endedLast = "";
-      const said = [this.o.soul && !this.soulSent ? this.o.soul : "", heldNote, levelNow, nameNow, refusedNote, endedNote, text].filter(Boolean).join("\n\n");
-      this.soulSent = true;
+      const refusedNote = !compacting && this.refusedLast ? `(${this.refusedLast.replaceAll(SERVER_NOW, this.server)})` : "";
+      if (!compacting) this.refusedLast = "";
+      const endedNote = !compacting && this.endedLast ? `(${this.endedLast})` : "";
+      if (!compacting) this.endedLast = "";
+      const said = compacting ? text.trim() : [this.o.soul && !this.soulSent ? this.o.soul : "", heldNote, levelNow, nameNow, refusedNote, endedNote, text].filter(Boolean).join("\n\n");
+      if (!compacting) this.soulSent = true;
       // Your images go as they are when the agent takes them; every file is named in the text either way.
       const images = this.images ? files.flatMap((f) => {
         const image = imagePart(f, 20 * 1024 * 1024);
@@ -2251,6 +3081,16 @@ class AcpSession implements ProviderSession {
       // An error, not a notice: this turn didn't do what was asked, and a routine's step mustn't read as done.
       if (cut && !signal.aborted) sink.error(cut);
       if (!r) return;
+      // OpenCode's /compact ends with nothing said, and its count says only what the compaction itself used: the timeline says it was done.
+      if (compacting && this.opencode && !signal.aborted && (r.stopReason === "end_turn" || r.stopReason === undefined)) {
+        sink.notice("OpenCode compacted the conversation.");
+        // Its summary keeps the work, not what it was set up with: the soul, the level, its tools' names and the connections it
+        // hasn't go again with the next message, as at the start of a session.
+        this.soulSent = false;
+        this.told = undefined;
+        this.toldName = undefined;
+        this.toldHeld = "";
+      }
       if (r.stopReason === "refusal") sink.notice(this.known.refusal ?? "The agent declined this one.");
       // agy ends a turn Google refused (a used-up quota, a rate limit: seen for a 429 RESOURCE_EXHAUSTED) as a normal one, with
       // only these words in its answer: said for what it most likely is, without reading its own logs for the reason.
@@ -2368,8 +3208,54 @@ class AcpSession implements ProviderSession {
     return out;
   }
 
-  canCompact() {
-    return this.compactCommand;
+  // OpenCode has /compact before it lists its commands (available_commands_update comes after the session opens): without
+  // this, a /compact as the first message of a process was taken for a tool without one, and Liner Code compacted instead.
+  // An agent lists its commands only once its session is open (available_commands_update), so a process started again (after the
+  // idle close, an app restart, a reopen for a new model) knows none at first, and /compact was taken for one without its own
+  // What its earlier sessions in this folder listed answers at once; with nothing heard, it starts and waits for
+  // the list (COMMANDS_WAIT_MS once its session is open), as after a session/load.
+  canCompact(signal?: AbortSignal): boolean | Promise<boolean> {
+    if (this.compactCommand || this.opencode) return true;
+    if (this.listedCommands && this.child) return false;
+    if (heardCommands(this.pid, this.o.cwd)?.some(isCompact)) return true;
+    return this.commandsListed(signal);
+  }
+  /**
+    Starts the agent and waits for its command list, or for Stop: the turn's Stop reaches this wait too, a start that hangs
+    included. Stopped, it says yes: the turn it was asked for won't run, so nothing is compacted either way, where a no would
+    have Liner Code drop the session and compact it itself.
+  */
+  private async commandsListed(signal?: AbortSignal) {
+    if (signal?.aborted) return true;
+    let onStop = () => {};
+    const stopped = new Promise<"stopped">((r) => signal?.addEventListener("abort", (onStop = () => r("stopped")), { once: true }));
+    try {
+      try {
+        if (!this.child && !this.gating) this.boot();
+        // The start's own steps have their limits (HANDSHAKE_MS); this waits for no more than they do, or Stop.
+        if ((await Promise.race([this.booting, stopped])) === "stopped") return true;
+      } catch {
+        return false;
+      }
+      if (!this.listedCommands) {
+        let finish = () => {};
+        const listed = new Promise<void>((done) => {
+          const timer = setTimeout(() => finish(), COMMANDS_WAIT_MS);
+          finish = () => {
+            clearTimeout(timer);
+            this.onListed.delete(finish);
+            done();
+          };
+          this.onListed.add(finish);
+        });
+        const said = await Promise.race([listed, stopped]);
+        finish();
+        if (said === "stopped") return true;
+      }
+      return this.compactCommand;
+    } finally {
+      signal?.removeEventListener("abort", onStop);
+    }
   }
 
   async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
@@ -2378,6 +3264,7 @@ class AcpSession implements ProviderSession {
     const effort = o.effort !== this.o.effort && !reopen;
     const was = this.o.access;
     Object.assign(this.o, o);
+    if (o.access !== was) this.levelMoved();
     // Waited on for an agent whose modes Liner Code knows: agy takes a prompt sent before a switch has landed at the level, or
     // thinking, it had (seen for both). Not for another: one slow to answer mustn't hold the turn (audit-review.test.ts).
     // Bounded (SWITCH_MS): an agy that never answers a switch held the next turn before it began, outside its Stop and quiet
@@ -2388,6 +3275,15 @@ class AcpSession implements ProviderSession {
     }
     if (effort && this.child && this.session && !(await landed(this.toEffort(o.effort)))) return false;
     return !reopen;
+  }
+
+  /**
+    The level changed: a mode it left by itself was the old level's to put back, not this one's (modeSaid). What the new level
+    wants is switched to by toMode, and wanted again if that fails.
+  */
+  private levelMoved() {
+    if (this.drifted && this.wanted === this.drifted) this.wanted = undefined;
+    this.drifted = undefined;
   }
 
   /** Puts the agent's own mode where the level wants it: its own for an agent Liner Code knows, else in or out of its read-only one. */
@@ -2414,6 +3310,7 @@ class AcpSession implements ProviderSession {
     const will = this.handed({ access }).length;
     const was = this.o.access;
     this.o.access = access;
+    this.levelMoved();
     if (this.child && this.session) {
       const switching = this.toMode(access, was);
       // Not landed in time (SWITCH_MS): the turn can't be held to the level, so the runtime stops it, and the next opens at it.
@@ -2532,6 +3429,22 @@ export const heardCommands = (id: string, cwd: string) => HEARD_IN.get(`${id}\0$
 class Unknown extends Error {}
 /** A turn stopped before its prompt went: nothing to wait for. */
 class Stopped extends Error {}
+/** A request of the start the agent didn't answer in its time (HANDSHAKE_MS). */
+class Unanswered extends Error {}
+/** A failed request's `or`, unless it went unanswered: that ends the start, as an agent that won't answer one won't answer the next. */
+function unanswered<T = undefined>(e: unknown, or?: T): T {
+  if (e instanceof Unanswered) throw e;
+  return or as T;
+}
+
+/** How long each request of an ACP agent's start (initialize, session/new, load, resume) is waited for. Not a prompt's. */
+export let HANDSHAKE_MS = 90_000;
+/** For tests: a shorter wait. */
+export const setHandshakeMs = (ms: number) => void (HANDSHAKE_MS = ms);
+/** How long /compact waits, once a new process's session is open, for the commands it lists (canCompact). */
+export let COMMANDS_WAIT_MS = 2000;
+/** For tests: a shorter wait. */
+export const setCommandsWaitMs = (ms: number) => void (COMMANDS_WAIT_MS = ms);
 
 /** How long Stop waits for an ACP agent to finish cancelling before its process is stopped. */
 export let CANCEL_MS = 15_000;
@@ -2541,18 +3454,126 @@ export const setCancelMs = (ms: number) => void (CANCEL_MS = ms);
 function commandOf(call: ToolCall) {
   const raw = call.rawInput as Json | undefined;
   if (raw && typeof raw.command === "string") return raw.command;
-  if (raw && Array.isArray(raw.command)) return raw.command.join(" ");
+  if (raw && Array.isArray(raw.command)) return argvLine(raw.command);
   return call.kind === "execute" ? (call.title ?? "") : "";
 }
 
 /**
-  The words of a command that only reads, as far as they can be told: all but its flags, a flag's
-  value kept, quotes off, as the shell splits them, so a quoted space stays in its path. A $ inside
-  single quotes is a character (a grep for "end of line"), so it doesn't count.
+  The words of a command that only reads, as far as they can be told: each word and a flag's value,
+  quotes off, as the shell splits them, so a quoted space stays in its path. A $ inside single quotes
+  is a character (a grep for "end of line"), so it doesn't count, and so is one in double quotes that
+  stands for itself (`grep "TODO$"`, literalDollars).
 */
-export function commandWords(command: string) {
-  const bare = shellWords(unwrapped(command)).map((w) => w.replace(/'[^']*'/g, (q) => q.slice(1, -1).replace(/\$/g, "")).replace(/"/g, ""));
-  return bare.map((w) => w.replace(/^-[^=]*=/, "")).filter((w) => w && !w.startsWith("-"));
+export function commandWords(command: string, platform = process.platform) {
+  // What's quoted is no pattern and no brace: in a word with one anywhere, its * ? [ ] { } go escaped, and its backslashes too,
+  // so that a backslash there is an escape (leaves, secretFile). In a word with none only its backslashes do: a search's own
+  // (`grep '\.\./'`) is no way up. Not on Windows, where a backslash is a path's.
+  const words = shellWords(unwrapped(command)).map((w) => {
+    const pattern = platform !== "win32" && /[*?[{]/.test(w);
+    return w.replace(new RegExp(QUOTES, "g"), (_, single?: string, double?: string) => {
+      const text = single !== undefined ? single.replace(/\$/g, "") : literalDollars(doubled(double!));
+      return pattern ? text.replace(/[\\*?[\]{}]/g, "\\$&") : platform !== "win32" ? text.replace(/\\/g, "\\\\") : text;
+    });
+  });
+  // A short flag's value may be glued to it, after any of its letters (`file -f/x/.ssh/id_rsa` prints every line of the key,
+  // `grep -rf…`), so each tail of one is a word too (flagTails), and so is a long one's after `=`. The whole word is one as
+  // well: after a `--` it's a path, and a Mac's cat and head stop reading flags at their first file (`cat x -k/id_rsa`, -k a
+  // link). leaves counts only a word that names something, so a plain `-n` adds nothing. A cd's flags are left out, as
+  // runWords takes the word after a cd for its folder: they take no value, and after its `--` the folder may start with -.
+  const out: string[] = [];
+  let cd: "" | "flags" | "ended" = "";
+  for (const w of words) {
+    if (cd === "flags" && w.startsWith("-")) {
+      if (w === "--") cd = "ended";
+      continue;
+    }
+    cd = CHDIR.has(w.toLowerCase()) ? "flags" : "";
+    const word = literalDollars(w);
+    out.push(...(w.startsWith("-") ? new Set([word, word.replace(/^-[^=]*=/, ""), ...(/^-[^-]/.test(word) ? flagTails(word) : [])]) : [w]));
+  }
+  // An empty word (`grep -r "" a`) names no place, and taken as the folder it runs in, a search would walk all of it.
+  return out.filter(Boolean);
+}
+
+/** Double-quoted text as the shell hands it over: there a backslash escapes only \ " $ and a backtick. */
+const doubled = (text: string) => text.replace(/\\([\\"$`])/g, "$1");
+
+/**
+  Each tail of a short flag after its first letter (`-rf/x` is `f/x` and `/x`), none starting inside a backslash's escape. Not
+  a last `/` alone, as of a search glued to its flag (`grep -e/api/`): / is no file a reader reads.
+*/
+function flagTails(flag: string) {
+  const out: string[] = [];
+  for (let i = 2; i < flag.length; i++) {
+    if (!/^\/+$/.test(flag.slice(i))) out.push(flag.slice(i));
+    if (flag[i] === "\\") i++;
+  }
+  return out;
+}
+
+/**
+  Whether a command has a search told to follow the links it finds in the folders it walks: grep's -R (GNU's follows every
+  link), -S (a Mac's) or --dereference-recursive (by any start of its name getopt takes), rg's -L or --follow, and diff's -r
+  or --recursive. What it reads
+  is then wherever those links lead, not only the folders it names, so outsideWord walks them (followedOut).
+*/
+export function followsLinks(command: string) {
+  return commandParts(command).some((part) => {
+    const [name = "", ...args] = shellWords(part).map((w) => w.replace(/["']/g, ""));
+    const program = name.split(/[\\/]/).pop()!.toLowerCase();
+    if (/^[ef]?grep$/.test(program)) return args.some((w) => /^-[^-]*[RS]/.test(w) || (w.length >= 5 && "--dereference-recursive".startsWith(w)));
+    // A Mac's diff -r follows a link to a folder, and with -N prints all of every file it finds there.
+    if (program === "diff") return args.some((w) => /^-[^-]*r/.test(w) || (w.length >= 5 && "--recursive".startsWith(w)));
+    return program === "rg" && args.some((w) => /^-[^-]*L/.test(w) || w === "--follow");
+  });
+}
+
+/**
+  A command's parts, split on ; && || | & and new lines where the shell splits them: never inside quotes or after a backslash,
+  as readsOnly sets them aside, so a search's quoted `^|x` doesn't cut it off from a flag after it.
+*/
+export function commandParts(command: string) {
+  const quoted: string[] = [];
+  const bare = unwrapped(command).replace(new RegExp(String.raw`${QUOTES}|\\[\s\S]`, "g"), (m) => `\u0000${quoted.push(m) - 1}\u0000`);
+  return bare.split(/&&|\|\||;|\||&|[\r\n]/).map((part) => part.replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]).trim());
+}
+
+/**
+  Whether every part of a command only lists names: ls without -R (or --recursive by any start of it), find with -maxdepth
+  0 or 1, tree -L 1, stat, file, cd and pwd, and head, tail or wc on what's piped to them (`ls ../ | head -20`), naming no file. A folder it names shows what's in
+  it by name, never its contents, so at Auto one under home goes as `ls ../other` does in Claude Code's auto mode
+  (readableOutside's `names`).
+*/
+export function listsNames(command: string) {
+  const parts = commandParts(command).filter(Boolean);
+  return parts.length > 0 && parts.every((part) => {
+    const [name = "", ...args] = shellWords(part).map((w) => w.replace(/["']/g, ""));
+    const program = name.split(/[\\/]/).pop()!.toLowerCase();
+    if (program === "ls") return !args.some((w) => /^-[^-]*R/.test(w) || (w.length >= 3 && "--recursive".startsWith(w)));
+    if (["head", "tail", "wc"].includes(program)) return args.every((w) => /^-|^\d+$/.test(w));
+    // find and tree one level down list what ls does; deeper, they're a recursive listing, as ls -R is. What they may not run
+    // or write is readsOnly's.
+    if (program === "find") return args.some((w, i) => w === "-maxdepth" && /^[01]$/.test(args[i + 1] ?? ""));
+    if (program === "tree") return args.some((w, i) => (w === "-L" && args[i + 1] === "1") || w === "-L1");
+    return ["stat", "file", "cd", "pwd"].includes(program);
+  });
+}
+
+/**
+  Whether every part of a command that only reads reads just what it names (or what's piped to it), never the folder it runs in as
+  a whole: cat, head, tail, wc, nl, stat, file, echo, sed, a grep that doesn't recurse, and what only lists names (listsNames).
+  A recursive grep, rg, find, tree, ls -R and git read their folder with none named, so where they run is what they read.
+*/
+export function readsNamed(command: string) {
+  const parts = commandParts(command).filter(Boolean);
+  return parts.length > 0 && parts.every((part) => {
+    if (listsNames(part)) return true;
+    const [name = "", ...args] = shellWords(part).map((w) => w.replace(/["']/g, ""));
+    const program = name.split(/[\\/]/).pop()!.toLowerCase();
+    // -r, -R and -d recurse (by any start of --recursive, --dereference-recursive or --directories), however they're grouped.
+    if (/^[ef]?grep$/.test(program)) return !args.some((w) => /^-[^-]*[rRd]/.test(w) || /^--(?:r|de|di)/.test(w));
+    return ["cat", "head", "tail", "wc", "nl", "stat", "file", "echo", "sed", "pwd"].includes(program);
+  });
 }
 
 /** What Liner Code knows of one agent's ACP, from its AcpSpec: an agent you added gets none of it. */
@@ -2596,7 +3617,7 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 const DETACHES = /(?<![&>|<\d])&(?![&>\d])|\bnohup\b|\bsetsid\b|\bdisown\b|\bdaemon(?:ize)?\b|\bfork\b|detached\s*:\s*true|\.unref\(|\bscreen\s+-[a-zA-Z]*d|\btmux\s+new(?:-session)?\b[^;|&]*\s-d\b|\bstart-stop-daemon\b|\bat\s+now\b|\blaunchctl\s+(?:load|submit|bootstrap)\b|\bsystemd-run\b/;
 /** Antigravity's tools whose work goes on after their call: its subagents, a swarm, a schedule, its tasks. */
 const BACKGROUND = /^(?:invoke_subagent|define_subagent|manage_subagents|swarm|schedule|manage_task)$/;
-/** What Antigravity puts before an argument it shows cut to its end (T3 Code: packages/provider-core/src/server/McpProviderSessions.ts). */
+/** What Antigravity puts before an argument it shows cut to its end. */
 const CUT_MARK = "[Earlier output truncated]";
 /** Each agent's base model ids, as its sessions list them ("gemini-3.8-flash"), for reading `agy models` (agyModels). */
 const FAMILIES = new Map<string, string[]>();
@@ -2785,7 +3806,8 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
     id,
     async detect(env) {
       const path = which(cmd[0], envOf(env));
-      const base = { id, label, adapter: true, login: spec.login, models: [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }], modelsFrom: "builtin" as const, added: spec.added, supports: { approvals: true, resume: true, effort: false, plan: true } };
+      // OpenCode compacts on request however it's driven (its server's compact, its ACP /compact); another agent says so as its session opens (canCompact).
+      const base = { id, label, adapter: true, login: spec.login, models: [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }], modelsFrom: "builtin" as const, added: spec.added, supports: { approvals: true, resume: true, effort: false, plan: true, ...(isOpenCode ? { compact: true } : {}) } };
       if (!path) return { ...base, available: false, detail: `${label} isn't installed.`, install: spec.install };
       // A package runner (npx, uvx) reports its own version, not the agent's.
       const runner = /^(npx|uvx|bunx|pnpx)$/.test(cmd[0]);
@@ -2802,7 +3824,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       return { ...base, ...listedNow, available: true, version: gate.version, signedIn, supports: { ...base.supports, effort }, detail: signedIn === undefined ? `${detail}; it didn't say whether it's signed in` : detail };
     },
     models: async (env, scratch, signal) => {
-      // OpenCode 2 lists each model's effort levels and price in its own model list, which its ACP session doesn't carry: asked
+      // OpenCode 2 lists each model's effort levels and price in its server's model list, which its ACP session doesn't carry: asked
       // there first when it is the opencode program itself; an older one, or an answer in another shape, falls back to the session.
       // Its version, from the gate's --version (kept while the program is the same file), says whether it has that list at all.
       if (isOpenCode && /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(cmd[0])) {
@@ -2890,8 +3912,7 @@ export const grok = acpProvider("grok", { label: "Grok Build", cmd: ["grok", "ag
   Google's Antigravity CLI, whose ACP came in 1.5.0 (`agy acp`). Its own settings may start it in a mode that acts before
   Liner Code is asked, so each level puts it in a mode of its own: Read only plans, and Liner Code refuses what its plan mode
   still asks to do; every other level works in its default mode, which asks before edits and commands, and Liner Code
-  answers by the level, its Reviewer at Auto, as for OpenCode (T3 Code does the same: "providers without an equivalent,
-  including OpenCode and Antigravity, fall back to asking", docs/user/permission-modes.md). Its own auto mode would act with
+  answers by the level, its Reviewer at Auto, as for OpenCode. Its own auto mode would act with
   nothing to review: on an account it wrote plans outside the project unasked. It keeps its sign-in in the keychain, so
   whether it has one is asked of it (`agy models`). Liner Code's server goes to it with each session over ACP, as liner_<tag>, new in each process (it names the tools
   mcp_liner_<tag>_<tool>): nothing is written to its own MCP config (~/.gemini/config/mcp_config.json, which the Antigravity app reads
@@ -2905,7 +3926,9 @@ export const ANTIGRAVITY: AcpSpec = {
   install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
   login: "agy acp --login",
   modes: { read: "plan", ask: "default", edits: "default", auto: "default", review: "default", full: "default" },
-  min: "1.5.0",
+  // Its ACP came in 1.5.0, which serves only editors Google allowlisted (Zed), not a client that says it's Liner Code, as this one
+  // does, and Liner Code won't pose as another editor.
+  min: "1.5.1",
   listed: agyModels,
   unasked: true,
   systemPrompt: true,
@@ -2914,12 +3937,12 @@ export const ANTIGRAVITY: AcpSpec = {
   hintMs: 60_000,
   tagged: true,
   noWrites: true,
-  // It stops a turn this way only when Google says the quota is used up (T3 Code: apps/server/src/provider/acp/AntigravityTurnOutcome.ts).
+  // It stops a turn this way only when Google says the quota is used up.
   refusal: "Antigravity stopped: the quota for this period looks used up (that's how it reports one). See /usage in agy, or try again later.",
   // Seen on 1.5.6 for Google's 429 RESOURCE_EXHAUSTED (QUOTA_EXHAUSTED): an ordinary end, and only this in its answer.
   failedWords: /Agent execution terminated due to error/,
   failed: "Antigravity stopped on an error from Google that it didn't name: most often a used-up quota or a rate limit. See /usage in agy, or try again later.",
-  // T3 Code's sentence for it (apps/server/src/provider/acp/AntigravityAcpSupport.ts, applyAntigravityAcpModelSelection, MIT).
+  // What's said when the model isn't on this Google account.
   noModel: (model) => `Antigravity model '${model}' is unavailable for this Google account. Select an available model.`,
 };
 export const antigravity = acpProvider("antigravity", ANTIGRAVITY);

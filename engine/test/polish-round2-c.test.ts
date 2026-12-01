@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { AddonManifest } from "../../contracts/src/index.ts";
 import { readDraft } from "../src/addons.ts";
-import { transcript } from "../src/imports.ts";
+import { streamTranscript } from "../src/imports.ts";
 import { Proxies } from "../src/proxy.ts";
 
 const ping = (): AddonManifest => ({ apiVersion: 1, id: "ping", kind: "connection", name: "Ping", server: { stdio: { command: process.execPath, args: ["ping.mjs"] } } });
@@ -31,7 +31,7 @@ test("a draft in a folder whose name starts with two dots is in the session's fo
   assert.throws(() => readDraft(root, "..out/addon.json"), /link to outside/);
 });
 
-test("an imported Claude Code session names a ..file by its path in the project, and one outside in full", () => {
+test("an imported Claude Code session names a ..file by its path in the project, and one outside in full", async () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "lc-r2c-proj-")));
   const claude = mkdtempSync(join(tmpdir(), "lc-r2c-claude-"));
   const cdir = join(claude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
@@ -39,7 +39,7 @@ test("an imported Claude Code session names a ..file by its path in the project,
   const line = (o: Record<string, unknown>) => JSON.stringify({ timestamp: "2026-11-18T10:00:00.000Z", cwd, sessionId: "s1", ...o });
   const edit = (file_path: string) => line({ type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [{ type: "tool_use", name: "Edit", input: { file_path } }] } });
   writeFileSync(join(cdir, "s1.jsonl"), [line({ type: "user", message: { role: "user", content: "Tidy the notes" } }), edit(join(cwd, "..notes.md")), edit(join(cwd, "..", "other.md")), edit("/etc/hosts")].join("\n") + "\n");
-  const titles = transcript("claude", "s1", cwd, { CLAUDE_CONFIG_DIR: claude }).items.flatMap((i) => (i.kind === "tool" ? [i.title] : []));
+  const titles = (await streamTranscript("claude", "s1", cwd, { CLAUDE_CONFIG_DIR: claude })).items.flatMap((i) => (i.kind === "tool" ? [i.title] : []));
   assert.deepEqual(titles, ["Edit ..notes.md", `Edit ${join(cwd, "..", "other.md")}`, "Edit /etc/hosts"]);
 });
 

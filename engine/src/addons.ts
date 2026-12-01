@@ -1,6 +1,6 @@
 /*
   Add-ons. Phase 1: connections. A connection is an MCP server that every agent tool gets beside
-  Liner Code's own `liner` server: Claude Code, Codex, OpenCode and Hermes. An agent writes its
+  Liner Code's own `liner` server: Claude Code, Codex, OpenCode, Hermes and Antigravity CLI. An agent writes its
   manifest as a draft in the session's folder (.liner/addons/<id>/addon.json, kept out of git like
   designs) and asks with addon_install; you add it on the install card. The manifest is checked
   again and kept as a version, ~/.liner-code/addons/<id>/v<n>/addon.json, every one of them, and
@@ -8,7 +8,7 @@
 
   Nothing here runs what an agent wrote: a manifest is settings, and each tool starts the server
   itself. A key is never written in a manifest, only named. You type it on the card, it's sealed
-  in the keychain like an API key in Settings › Models, and it reaches the server only when its
+  in the keychain like an API key in Settings › Agent tools, and it reaches the server only when its
   tool starts it: never the transcript, the agent's tool result or a log.
 
   Phase 2: panels. A panel is a small page of the agent's own (its HTML, scripts and styles beside
@@ -16,9 +16,6 @@
   sidebar. It runs in a sealed frame in the window (contracts/src/panel.ts), never here, and its
   manifest says what it may touch (`access`), which its bridge holds it to (panels.ts). Its files
   are kept with each version; its storage, one per add-on, outlives versions and removal.
-
-  An agent drafting a plugin and a manager installing it behind your OK is DeepSeek Harness's
-  Creator mode (github.com/deepseek-ai/deepseek-harness, MIT); the shape and the code are our own.
 */
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -897,7 +894,7 @@ export const fingerprint = (c: Connection[]) => (c.length ? createHash("sha256")
 export const ADDON_GUIDE = `Liner Code add-ons: connections and panels
 
 Two kinds, each added only when the person says yes on a card in the session, and each kept version by version.
-- A connection is an MCP server Liner Code hands to every agent tool it runs (Claude Code, Codex, OpenCode and Hermes), next to its own liner server. Settings, not code: each tool starts the server itself.
+- A connection is an MCP server Liner Code hands to every agent tool it runs (Claude Code, Codex, OpenCode, Hermes and Antigravity CLI), next to its own liner server. Settings, not code: each tool starts the server itself.
 - A panel is a small page of your own in Liner Code: in the right dock beside a session, as a tab beside Chat, or a page of its own from the left sidebar. It runs in a sealed frame with only what its manifest lists.
 
 Connections

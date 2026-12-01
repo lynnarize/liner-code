@@ -1,7 +1,8 @@
 /*
-  Pull requests and issues across your projects, for the Pull requests and Issues pages (W3) and for apps through Liner's
-  MCP server (mcp-tools.ts reuses listPrs and listIssues). GitHub's come from gh in each project's folder, as the PR card's
-  already do (surfaces.ts); Linear's from its API with the key you added (sourcecontrol.ts keeps it in memory, scmKey).
+  Pull requests and issues across your projects, for the Pull requests and Issues pages (W3), and for apps through Liner's
+  MCP server and the scan watcher, which ask api.ts's worklists.prs and worklists.issues (outside-tools.ts, main.ts).
+  GitHub's come from gh in each project's folder, as the PR card's already do (surfaces.ts); Linear's from its API with the
+  key you added (sourcecontrol.ts keeps it in memory, scmKey).
   Projects are read a few at a time, and one that can't be read (gh missing or signed out, not on GitHub, gh failed) is
   named in `unavailable` with why, instead of failing the list.
 
@@ -381,21 +382,12 @@ export class Worklists {
 /** Whether a pull request's state is among those asked for: open takes drafts too, as gh's --state open does. */
 const stateFits = (s: PrState, want: NonNullable<WorklistQuery["state"]>) => want === "all" || s === want || (want === "open" && s === "draft");
 
-/* ---------- Shared with Liner's MCP server and the scan watcher ---------- */
+/* ---------- The engine's one ---------- */
 
-let shared: Worklists | undefined;
 /** Sets up the engine's one Worklists (api.ts does, with the agents' PATH and the keys in memory). */
 export function useWorklists(ctx: WorklistCtx): Worklists {
-  shared = new Worklists(ctx);
-  return shared;
+  return new Worklists(ctx);
 }
-const one = () => (shared ??= new Worklists({ env: process.env, keys: new Map() }));
-/** Pull requests across your projects (or one), as the Pull requests page lists them. */
-export const listPrs = (store: WorklistStore, q: WorklistQuery = {}) => one().prs(store, q);
-/** Issues across your projects (or one) and Linear, as the Issues page lists them. */
-export const listIssues = (store: WorklistStore, q: WorklistQuery = {}) => one().issues(store, q);
-export const getPr = (store: WorklistStore, projectId: string, n: number) => one().pr(store, projectId, n);
-export const getIssue = (store: WorklistStore, projectId: string, key: string) => one().issue(store, projectId, key);
 
 /* ---------- The Demo ---------- */
 

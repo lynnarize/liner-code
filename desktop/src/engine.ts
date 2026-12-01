@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, renameSync, type WriteStream } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { HOME_HELD } from "../../contracts/src/index.ts";
 
 export type Paths = { engine: string; ui: string };
 
@@ -87,10 +88,17 @@ export class Engine {
         }
       }
     });
-    child.stderr.on("data", (data: Buffer) => this.log?.write(data));
+    // Its last words, for an engine that stops on purpose and says why (another engine holds its folder).
+    let said = "";
+    child.stderr.on("data", (data: Buffer) => {
+      this.log?.write(data);
+      said = (said + data.toString("utf8")).slice(-2000);
+    });
     child.on("error", (e) => this.onFail?.(`The engine didn't start: ${e.message}`));
     child.on("exit", (code, signal) => {
       if (this.stopping || this.child !== child) return;
+      // Another engine (npm run dev, say) holds the folder: starting this one again would only be refused again.
+      if (code === HOME_HELD) return void this.onFail?.(said.trim().split("\n").at(-1)?.replace(/^\[engine\]\s*/, "") || "Another Liner Code engine is using Liner Code's folder.");
       // Back on the same port and token; more than five falls in a minute means something is wrong.
       const now = Date.now();
       this.restarts = [...this.restarts.filter((t) => now - t < 60_000), now];
@@ -147,8 +155,7 @@ const run = (cmd: string, args: string[], timeout = 5000) =>
 
 /**
   What an app opened from the Dock doesn't get from your shell rc files: PATH, and the CA, SSH-agent
-  and locale variables a corporate proxy, 1Password's agent or a UTF-8 tool needs (T3 Code:
-  DesktopShellEnvironment.ts LOGIN_SHELL_ENV_NAMES).
+  and locale variables a corporate proxy, 1Password's agent or a UTF-8 tool needs.
 */
 const SHELL_NAMES = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "SSH_AUTH_SOCK", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "HOMEBREW_PREFIX", "JAVA_HOME", "__MISE_DIFF"];
 
@@ -226,8 +233,7 @@ export async function loginEnvironment(): Promise<NodeJS.ProcessEnv> {
 /**
   On Windows an app from the Start menu has your PATH already; it comes as "Path", which a copy of
   the environment keeps (and LINER_PATH reads as PATH), so it's put under one spelling, PATH, with
-  the folders agent tools install to that aren't on it yet (T3 Code: packages/shared/src/shell.ts
-  resolveKnownWindowsCliDirs).
+  the folders agent tools install to that aren't on it yet.
 */
 function windowsEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   let path = "";

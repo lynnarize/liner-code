@@ -1,6 +1,6 @@
 /*
-  What the session's header shares with the rest of the app, since the one-row header (Devin
-  Desktop's, docs/research/devin-desktop.md) put the surfaces in the panel's own row (Panel.tsx):
+  What the session's header shares with the rest of the app, since the one-row header
+  put the surfaces in the panel's own row (Panel.tsx):
   ⌘K's way into the open session's dock, whose side of Open beside has the keys, and the apps you
   pin to the panel's row.
 */
@@ -23,23 +23,6 @@ export function openSurface(threadId: string, tab: Tab) {
   const open = openers.get(threadId);
   open?.(tab);
   return Boolean(open);
-}
-
-/*
-  The open session's full canvas, reachable from a surface: Session registers it, Changes' menu
-  calls it. The right edge's + has the same row, so every surface can get to it.
-*/
-const canvases = new Map<string, { toggle: () => void; full: () => boolean }>();
-/** The open session's full canvas, reachable from a surface: Session registers it, Changes' menu calls it. */
-export function onFullCanvas(threadId: string, f: { toggle: () => void; full: () => boolean }) {
-  canvases.set(threadId, f);
-  return () => {
-    if (canvases.get(threadId) === f) canvases.delete(threadId);
-  };
-}
-export function fullCanvas(threadId: string): { toggle: () => void; full: boolean } | undefined {
-  const f = canvases.get(threadId);
-  return f && { toggle: f.toggle, full: f.full() };
 }
 
 /*

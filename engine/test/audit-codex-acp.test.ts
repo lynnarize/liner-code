@@ -1047,7 +1047,7 @@ const startedPatch = (path: string, threadId = "root") => `send({ method: "item/
 
 test("codex: an edit outside the project, or one granting a folder outside it, is high and leaves no rule", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "lc-audit-cwd-"));
-  const inside = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd }, startedPatch(`${cwd}/a.ts`));
+  const inside = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd, access: "ask" }, startedPatch(`${cwd}/a.ts`));
   assert.equal(inside.risk, "medium");
   assert.equal(inside.rule, "Edit");
   const outside = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd }, startedPatch("/etc/hosts"));
@@ -1059,6 +1059,13 @@ test("codex: an edit outside the project, or one granting a folder outside it, i
   assert.equal(grant.rule, undefined);
   const legacy = await codexCard({ method: "applyPatchApproval", params: { fileChanges: { "/etc/hosts": {} } } }, { cwd });
   assert.equal(legacy.risk, "high");
+  const gitEdit = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd }, startedPatch(`${cwd}/.git/hooks/pre-commit`));
+  assert.equal(gitEdit.risk, "high");
+  assert.equal(gitEdit.rule, undefined);
+  assert.match(gitEdit.description ?? "", /git's own folder/);
+  const legacyGit = await codexCard({ method: "applyPatchApproval", params: { fileChanges: { [`${cwd}/.git/config`]: {} } } }, { cwd });
+  assert.equal(legacyGit.risk, "high");
+  assert.equal(legacyGit.rule, undefined);
 });
 
 test("codex: its question can go unanswered, so a routine's turn never waits for good on one", async () => {
@@ -1084,9 +1091,25 @@ test("codex: an edit it doesn't name yet is yours to read, with no rule", async 
   assert.match(card.description ?? "", /didn't say which files/);
 });
 
+test("codex: at Auto a session in a worktree doesn't take the person's checkout in a temporary folder as a temporary place, for an edit or more access", async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-cx-wt-")));
+  const app = join(top, "app");
+  const wt = join(top, "wt");
+  mkdirSync(join(app, ".git", "worktrees", "wt"), { recursive: true });
+  mkdirSync(join(app, "src"), { recursive: true });
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, ".git"), `gitdir: ${join(app, ".git", "worktrees", "wt")}\n`);
+  const mine = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd: wt, access: "auto" }, startedPatch(join(app, "src", "x.ts")));
+  assert.equal(mine?.risk, "high", "an edit of the checkout is outside the project");
+  const scratch = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, { cwd: wt, access: "auto" }, startedPatch(join(top, "other.txt")));
+  assert.notEqual(scratch?.risk, "high", "another temporary place is as good as the project");
+  const more = await codexCard({ method: "item/permissions/requestApproval", params: { itemId: "c1", permissions: { fileSystem: { write: [join(app, "src")] } } } }, { cwd: wt, access: "auto" });
+  assert.ok(more, "more access to write in the checkout asks");
+});
+
 test("codex: a subagent's edit shows its files", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "lc-audit-cwd-"));
-  const card = await codexCard({ method: "item/fileChange/requestApproval", params: { threadId: "kid", itemId: "p1" } }, { cwd }, startedPatch(`${cwd}/kid.ts`, "kid"));
+  const card = await codexCard({ method: "item/fileChange/requestApproval", params: { threadId: "kid", itemId: "p1" } }, { cwd, access: "ask" }, startedPatch(`${cwd}/kid.ts`, "kid"));
   assert.deepEqual(card.fields, [{ label: "File", value: "kid.ts" }]);
   assert.equal(card.risk, "medium");
 });
@@ -1560,4 +1583,80 @@ test("codex: its reason is what it says the command does, and a host it asks to 
   assert.equal(card.rule, undefined, "more than the command: no rule");
   const edit = await codexCard({ method: "item/fileChange/requestApproval", params: { itemId: "p1" } }, {}, startedPatch("/etc/hosts"));
   assert.deepEqual(edit.why, [{ kind: "outside", text: "it changes /etc/hosts, outside the project" }]);
+});
+
+test("codex: a /compact the person asked for says Codex compacted the conversation, once, not that it made room", async () => {
+  // Codex 0.172 runs an asked-for compaction as a turn of its own, with a contextCompaction item in it.
+  const { s } = cx(codexServer(`if (m.method === "thread/compact/start") {
+    send({ id: m.id, result: {} });
+    send({ method: "turn/started", params: { threadId: "root", turn: { id: "compact-1" } } });
+    send({ method: "item/started", params: { threadId: "root", turnId: "compact-1", item: { type: "contextCompaction", id: "cc-1" } } });
+    send({ method: "item/completed", params: { threadId: "root", turnId: "compact-1", item: { type: "contextCompaction", id: "cc-1" } } });
+    send({ method: "thread/compacted", params: { threadId: "root", turnId: "compact-1" } });
+    setTimeout(() => send({ method: "turn/completed", params: { threadId: "root", turn: { id: "compact-1", status: "completed" } } }), 10);
+    continue;
+  }`));
+  const { r, sink } = recorder();
+  assert.equal(await settled(s.turn("/compact", sink, live()), 2000), "ok");
+  // One Codex makes by itself in a later turn still says it made room.
+  const later = recorder();
+  await s.turn("hi", later.sink, live());
+  s.close();
+  assert.deepEqual(r.notices.map((n) => n.text), ["Codex compacted the conversation."]);
+  assert.deepEqual(later.r.notices, []);
+});
+
+test("codex: a compaction Codex makes by itself mid-turn still says it made room", async () => {
+  const { s } = cx(codexServer(`if (m.method === "turn/start") {
+    send({ id: m.id, result: { turn: { id: "turn-1" } } });
+    send({ method: "item/completed", params: { threadId: "root", turnId: "turn-1", item: { type: "contextCompaction", id: "cc-2" } } });
+    setTimeout(() => send({ method: "turn/completed", params: { threadId: "root", turn: { id: "turn-1", status: "completed" } } }), 10);
+    continue;
+  }`));
+  const { r, sink } = recorder();
+  await s.turn("a long one", sink, live());
+  s.close();
+  assert.deepEqual(r.notices.map((n) => n.text), ["Codex compacted the conversation to make room."]);
+});
+
+test("acp: OpenCode's /compact is its own before it lists its commands, goes alone with no soul in front, and says when it's done", async () => {
+  // No available_commands_update at all: the first message of a process comes before OpenCode would send one.
+  const fake = script("opencode", acpAgent());
+  const p = acpProvider("acp.opencodefake" as ProviderInfo["id"], { label: "OpenCode", cmd: [fake.file], login: "" });
+  const s = p.open(opts({ soul: "SOUL WORDS", env: { ...process.env, FAKE_LOG: fake.log } }));
+  try {
+    assert.equal(s.canCompact?.(), true, "OpenCode's /compact was taken for a tool without one");
+    const { r, sink } = recorder();
+    await s.turn("/compact", sink, live());
+    const prompts = () => fake.read().filter((m) => m.method === "session/prompt").map((m) => (m.params.prompt as { text?: string }[])[0]?.text);
+    assert.deepEqual(prompts(), ["/compact"], "something went in front of /compact");
+    assert.ok(r.notices.some((n) => n.text === "OpenCode compacted the conversation."), "the compaction left no line on the timeline");
+    // What waited goes with the next message.
+    await s.turn("hi", recorder().sink, live());
+    assert.match(prompts()[1] ?? "", /SOUL WORDS[\s\S]*hi$/);
+  } finally {
+    s.close();
+  }
+});
+
+test("acp: after OpenCode compacts, the next message carries the soul again, once, since its summary drops it", async () => {
+  // A session it loads holds its soul already (as after a restart): it went once, and the summary dropped it.
+  const fake = script("opencode", acpAgent(`if (m.method === "session/load") { send({ id: m.id, result: {} }); continue; }`));
+  const p = acpProvider("acp.opencodefake" as ProviderInfo["id"], { label: "OpenCode", cmd: [fake.file], login: "" });
+  const s = p.open(opts({ soul: "SOUL WORDS", resume: "s-old", env: { ...process.env, FAKE_LOG: fake.log } }));
+  try {
+    const prompts = () => fake.read().filter((m) => m.method === "session/prompt").map((m) => (m.params.prompt as { text?: string }[])[0]?.text ?? "");
+    await s.turn("first", recorder().sink, live());
+    assert.doesNotMatch(prompts()[0], /SOUL WORDS/, "a loaded session was sent its soul again");
+    await s.turn("/compact", recorder().sink, live());
+    assert.equal(prompts()[1], "/compact", "something went in front of /compact");
+    await s.turn("after", recorder().sink, live());
+    assert.match(prompts()[2], /SOUL WORDS/, "the soul didn't go again after the compaction");
+    assert.match(prompts()[2], /after$/);
+    // Only once: the message after that has it no more.
+    await s.turn("again", recorder().sink, live());
+    assert.doesNotMatch(prompts()[3], /SOUL WORDS/);
+  } finally {
+    s.close();
+  }
 });

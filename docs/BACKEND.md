@@ -9,6 +9,8 @@ what the agents themselves send to their model providers. The one exception is a
 count the app sends once a day (see README, "Your accounts and your data"); Settings can turn it off.
 If you set up an AI pictures model, the words of a picture you ask for go to that endpoint of yours
 (see AI pictures below).
+Liner Security's free checks send the names and versions of a project's dependencies (its lockfile) to the
+package registry, through `npm audit` or pnpm, yarn or bun audit (see README, "Your accounts and your data").
 If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Tell an app,
 one line goes to your webhook when a session needs you. Apps outside Liner Code reach it only once you
 let them in, and from the internet only through a way in you pick (see Liner MCP below).
@@ -40,7 +42,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         POST /rpc        { method, params } → { ok, result | error }
                                           │
                                           ├─ Claude Code   (Claude Agent SDK → your `claude`)
-                                          ├─ Codex CLI     (`codex exec --json`, one process a turn)
+                                          ├─ Codex CLI     (`codex app-server`, one process a session; `codex exec --json` a turn for an older Codex)
                                           ├─ Hermes        (ACP: JSON-RPC over stdio)
                                           ├─ OpenCode      (`opencode serve` on 127.0.0.1, HTTP + SSE, one process shared; ACP on older versions)
                                           ├─ git           (snapshots under refs/liner/, worktrees)
@@ -66,13 +68,6 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **The Reviewer.** After a coder turn that edited files, a model from another family reads the
   diff against fixed criteria and answers with findings as data (`<findings>{…}</findings>`). A
   blocker goes back to the coder; after two rounds it comes to you.
-- **Routed sessions** (after GitHub Copilot's Fusion). `route.ts` scores each message from its
-  words (reasoning, code, debugging, tools, reach) and rules in order pick the pattern: one model
-  alone; a cascade, where the everyday model (GPT Luna) writes and a judge from another family
-  (Opus) passes it or hands it to the strong model to repair; or a critique, where the strong
-  model writes, critics from other families read side by side and it revises once. Standard,
-  High and Max set how far it goes. A follow-up keeps the working model while its cache is warm.
-  Judge and critic reads are logged as their own usage rows.
 - **Routines.** A trigger (schedule, a pull request or issue through `gh`, a webhook, by hand)
   starts a run; AI steps read, audit or work in a session; then the gate, in code, checks its
   rules and only it acts (merge within a daily limit, comment, label, close, hand it to you).
@@ -120,9 +115,10 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **Turns.** For each message: snapshot the tree, open or reuse the provider session, map its
   stream into items (text, thinking, tool calls, plan, approval, question, proposal), wait on
   you where it must, then snapshot again and write a checkpoint item with the files changed.
-- **Lead and coder.** With a lead, your message goes to the lead in read-only mode; its plan
-  becomes a card; approving it starts the coder with the plan. "Or tell it what to change" goes
-  back to the lead.
+- **Lead + sidekick** (`sidekick.ts`). A pair's lead owns the session and hands bounded work to a quicker model through
+  the `sidekick` tool on Liner Code's MCP server (`liner-tools.ts`, offered to a pair's lead only); the runtime runs each
+  brief as one turn of the sidekick's own session in the same folder, ten minutes at most. Who works on a new session is
+  picked as Pair, Best or Fast (`contracts/src/cast.ts`).
 - **Queue and steer.** Messages written during a turn queue and go as one message when it ends;
   steering pushes into a running Claude Code turn at its next step.
 - **Model lists.** Each tool is asked which models it has, with each model's effort levels, by a listing that runs no
@@ -130,9 +126,11 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   again in Agent tools, and in Check my tools (30 seconds each). Claude Code: the Agent SDK's `supportedModels()` on a session
   with no prompt (`~/.liner-code/probe`, your user settings only, 30 seconds), and a second one with the older models in
   its picker (`modelPicker`) only when its answer isn't kept yet for that account and `claude --version`. Codex: `codex
-  debug models` (20 seconds). Antigravity: `agy models` (30 seconds). OpenCode 2 and later: `opencode api --standalone GET /api/model`
-  in the probe folder, its whole process group ended past 30 seconds or on a stop; an older OpenCode, or one whose list
-  fails, and every other ACP agent: `initialize` and `session/new` in the probe folder (45 seconds), then it is ended. All
+  debug models` (20 seconds). Antigravity: `agy models` (30 seconds). OpenCode 2 and later: `GET /api/model` for the probe
+  folder on its local server (the shared `opencode serve` when a session has one up, else one started for the ask and ended
+  after it), read once the server says the folder's models are loaded (`model.updated`), its whole process group ended past
+  30 seconds or on a stop, and asked again whenever a running server says its models changed; an older OpenCode, or one
+  whose list fails, and every other ACP agent: `initialize` and `session/new` in the probe folder (45 seconds), then it is ended. All
   run with the engine's environment; only a model's id, name, description, group, levels, default and price are kept.
 - **AI pictures** (optional). An endpoint of yours that speaks OpenAI's Images API, set up in Settings › Agent tools
   (`settings.pictures`, its key in the keychain as `pictureKey(id)`). The engine posts to its `/images/generations`
@@ -159,12 +157,18 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
 ## Security model
 
 - The server listens on **127.0.0.1 only**, and `/rpc` and `/events` must carry the random token the
-  shell generates at launch (compared in constant time); the few other routes each have their own
-  key or one-time token, listed in `SECURITY_MODEL.md`. Other apps and web pages on the Mac can't
-  drive your agents.
+  shell generates at launch (compared in constant time); `/rpc` takes only `application/json` (415 otherwise); the few
+  other routes each have their own key or one-time token, listed in `SECURITY_MODEL.md`. Other apps and web pages on the
+  Mac can't drive your agents. Under `npm run dev` the Vite server adds the token itself, so it refuses `/rpc` and
+  `/events` from any Origin but localhost, 127.0.0.1 or [::1] on its own port.
+- **One engine to a home.** `<home>/engine.lock` holds the pid and start time of the engine using it (`store.ts`
+  `holdHome`). A second engine on the same home (`npm run dev` beside the app) waits 15 seconds for the first to let go,
+  then exits with code 3, which the shell doesn't restart; a lock whose engine has gone is taken over.
 - **Keys** are sealed with Electron's safeStorage (its key sits in the login keychain). The shell
   hands them to the engine once, over its standard input (never its environment, which other processes can read), and the engine passes them only to the tool that uses them (Anthropic → Claude Code
-  when billing is set to the key; OpenAI → Codex). They are never written to disk or sent to the app.
+  when billing is set to the key; OpenAI → Codex). An API endpoint's key also goes from the engine to that endpoint
+  itself, never on a redirect, for Find its models, Check my tools and an add-on app's asks (`endpoint.ts`, `plain.ts`).
+  They are never written to disk or sent to the app.
   A voucher is the exception: no tool gets it. OpenCode runs its model against the engine's `/promo/v1` with a key made
   for that run, and the engine adds the voucher as it sends each call on to linercode.dev (`promo.ts`).
 - **Approvals** come from the agent's own permission system (Claude Code's `canUseTool`, ACP's
@@ -173,7 +177,11 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
 - **Liner MCP's listener** is a second door on 127.0.0.1, open only while apps are let in. It serves `/mcp` and OAuth and
   nothing of the app (`/rpc`, `/events`, `/surface`, `/outside` and the UI are 404 there), answers only its own address or
   the tunnel's public host, and lets a call in only with an app's key or a sign-in you allowed, at that app's level.
-- ACP agents read and write files only **inside the project**; paths that resolve outside it are refused.
+- ACP agents read and write files **inside the project**, and read what they were handed (attachments, a long output
+  saved for them), links followed; other paths are refused. At Auto they may also read a temporary folder or a place
+  outside that holds no key (one file anywhere, a folder outside home) and write in a temporary folder (`acp.ts`
+  `tempPlace`, `readableOutside`). Keys and git's own folder are never among those, and an ask to reach them, or to
+  write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says.
 - Snapshots go through a **throwaway git index**: your staging area is never touched, and undo
   writes files back without changing what's staged.
 

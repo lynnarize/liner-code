@@ -18,11 +18,11 @@ import { join } from "node:path";
 import type { AgentStep, EngineEvent, FileChange, Item, ProviderId, Settings, SwarmConfig, SwarmMember, SwarmMode, SwarmPause, SwarmPlan, SwarmPost, SwarmPreset, SwarmSnapshot, SwarmWorkspace, Thread, Usage, UserShown } from "../../contracts/src/index.ts";
 import { REPORT_SHOWN_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, clampSwarmHibernate, clampSwarmMax, emptyUsage, familyOf, nearestEffort, parseMentions, parseScreenshots, validWorkerName } from "../../contracts/src/index.ts";
 import { writeAtomic } from "./atomic.ts";
-import { capture, changes, isRepo } from "./checkpoints.ts";
+import { capture, changes, forget, isRepo } from "./checkpoints.ts";
 import { run } from "./exec.ts";
 import { SWARM_ENV } from "./liner-tools.ts";
 import { NOBODY } from "./sidekick.ts";
-import { portOffsetFor, removeWorktree, resolveWorktreePath, submodules } from "./worktrees.ts";
+import { portOffsetFor, removeWorktree, resolveWorktreePath, submodules, worktreeRootOf } from "./worktrees.ts";
 import { ResumeFailed, type ApprovalRequest, type ProviderSession, type TurnSink } from "./providers/types.ts";
 
 /** Suffix put on a worker's Liner MCP key (`<threadId>#swarm:<name>`) so the engine knows which worker called. */
@@ -41,9 +41,6 @@ export const SWARM_STALL_MS = 90_000;
 const STALL_MAX_ALERTS = 3;
 
 export { SWARM_ENV };
-
-/** Matches Liner Code's swarm tools under whichever prefix each CLI gives the `liner` MCP server. */
-export const isSwarmTool = (tool: string) => /^(?:mcp__liner__|liner[._]|mcp__editor_liner_[0-9a-f]{8}__)swarm_(?:manage|post|read)$/.test(tool);
 
 /** Parses a surface key's target into `{ threadId, worker? }` when it belongs to a swarm worker. */
 export function parseSwarmTarget(who: string): { threadId: string; worker?: string } {
@@ -341,6 +338,8 @@ type PersistedSwarm = {
   paused?: SwarmPause;
   /** The unlanded work the person was last told of, as its names and branches in one string: said again only when it changes. */
   unlandedTold?: string;
+  /** The project's checkout, kept for forgetThread: its workers' worktrees and snapshots are there, and the thread is gone by then. */
+  projectPath?: string;
   updatedAt: number;
 };
 
@@ -367,6 +366,10 @@ type SwarmRun = {
   adding: Promise<unknown>;
   /** Checks for unlanded work run one after another, so two ends at once can't both tell the person. */
   unlandedCheck: Promise<void>;
+  /** Incremented on kill/land/forgetUnlanded so in-flight checkUnlanded results from before are discarded. */
+  unlandedGen: number;
+  /** Count of active landWorker/killWorker operations so atRest() stays false until worktree cleanup finishes. */
+  landing: number;
 };
 
 export type SwarmHost = {
@@ -395,8 +398,13 @@ export type SwarmHost = {
     `apart`: the folder the worker works in when it isn't the session's (its own worktree), which its asks are judged against.
   */
   approve(threadId: string, memberName: string, req: ApprovalRequest, signal: AbortSignal, reads?: boolean, apart?: string): Promise<{ allow: boolean; reason?: string; level?: boolean }>;
-  /** Writes a native `task` item onto the thread's timeline so Fanout and AgentsSurface render the live Teamwork tree. */
-  putItem?(threadId: string, item: Item): void;
+  /** The project's own worktree layout, which wins over the setting's (as a session's worktree has it). */
+  projectWorktreePlace?(projectId: string): "sibling" | "inside" | undefined;
+  /**
+    Writes a native `task` item onto the thread's timeline so Fanout and AgentsSurface render the live Teamwork tree. `log`
+    false keeps it off the session's log: the row the log holds already reads the same.
+  */
+  putItem?(threadId: string, item: Item, log?: boolean): void;
   /** Current turn number for attaching Teamwork tree rows to the active turn. */
   turnOf?(threadId: string): number;
   /** Called before closing a worker's key/resources. */
@@ -411,6 +419,9 @@ export type SwarmHost = {
 const URGENT = /^\s*(?:@[a-z0-9][a-z0-9_-]{0,23}[\s,:]*)*\[(?:blocked|question)\]/i;
 /** A member at work holds its parent's joined wake: a parked one (hibernated, waiting, stopped, killed, skipped, held by a pause) never does. */
 const atWork = (m: SwarmMember) => m.state === "working" || m.state === "queued";
+/** A post kept for its targets' next wake (post's `hold`): it never makes anyone due a turn. The flag is saved with the post, so it stays held after a restart. */
+type HeldPost = SwarmPost & { held?: boolean };
+const isHeld = (p: SwarmPost) => (p as HeldPost).held === true;
 
 /** What a worker that is owed a turn says while the team is paused. */
 const pausedNow = (p: SwarmPause) => (p.reason === "limit" ? "Paused at the turn limit" : p.reason === "restart" ? "Paused: Liner Code restarted" : "Stopped");
@@ -444,10 +455,14 @@ export class SwarmManager {
   abortGraceMs = SWARM_ABORT_GRACE_MS;
   /** Worker turns that have not ended yet (from the start of runWorkerTurn to the end of its tail), live key to thread id. */
   private turning = new Map<string, string>();
+  /** Each worker turn's own abort, by live key, while the turn has not ended: its live entry may be gone before the turn is. */
+  private turnAborts = new Map<string, AbortController>();
   /** Auditor turns that have not ended yet and run in a worker's worktree: the auditor's live key to that worker's thread and name. */
   private auditing = new Map<string, { threadId: string; writer: string }>();
   /** After dispose (the engine shutting down) a turn that ends late writes nothing and starts nothing: what is on disk stays as the engine left it. */
   private disposed = false;
+  /** Each Teamwork row as it was last put on a session's log, by item id (putRow). */
+  private loggedRows = new Map<string, string>();
   /** Threads whose coordinator session is owed a reset at the end of the turn running when Teamwork was switched: what Teamwork was when that session was opened. */
   private resetOwed = new Map<string, { enabled: boolean; mode: SwarmMode }>();
 
@@ -518,6 +533,8 @@ export class SwarmManager {
         coordWakeQueued: false,
         adding: Promise.resolve(),
         unlandedCheck: Promise.resolve(),
+        unlandedGen: 0,
+        landing: 0,
       };
       this.runs.set(threadId, runState);
       if (interrupted) this.tellPaused(runState);
@@ -573,6 +590,8 @@ export class SwarmManager {
       coordWakeQueued: false,
       adding: Promise.resolve(),
       unlandedCheck: Promise.resolve(),
+      unlandedGen: 0,
+      landing: 0,
     };
     this.runs.set(threadId, r);
     this.save(r);
@@ -674,7 +693,7 @@ export class SwarmManager {
         : "Coordinating"
       : undefined;
     const rootLabel = (r.data.mode ?? "teamwork") === "swarm" ? "Swarm Coordinator" : "Teamwork Coordinator";
-    this.host.putItem(threadId, {
+    this.putRow(threadId, {
       kind: "tool",
       id: r.data.rootItemId,
       turn,
@@ -715,7 +734,9 @@ export class SwarmManager {
     const isStopped = m.state === "skipped" || m.state === "stopped" || m.state === "killed";
     const status: "running" | "done" | "stopped" = isWorking ? "running" : isStopped ? "stopped" : "done";
     const agentSt: "running" | "done" | "stopped" = isWorking ? "running" : isStopped ? "stopped" : "done";
-    this.host.putItem(threadId, {
+    // How long its last turn ran, not how long ago it began: else every publish made the row of a parked worker new again.
+    const endedAt = m.turnEndedAt !== undefined && m.startedAt !== undefined && m.turnEndedAt >= m.startedAt ? m.turnEndedAt : Date.now();
+    this.putRow(threadId, {
       kind: "tool",
       id: m.itemId,
       turn,
@@ -725,7 +746,7 @@ export class SwarmManager {
       title: `${m.role}: ${shortTask}`,
       input: m.brief,
       status,
-      seconds: isWorking ? undefined : m.startedAt ? Math.max(1, (Date.now() - m.startedAt) / 1000) : 0,
+      seconds: isWorking ? undefined : m.startedAt ? Math.max(1, (endedAt - m.startedAt) / 1000) : 0,
       agent: {
         name: m.role,
         task: shortTask,
@@ -742,6 +763,17 @@ export class SwarmManager {
         ...(m.files?.length ? { files: m.files } : {}),
       },
     });
+  }
+
+  /**
+    Puts a Teamwork row on the timeline, and on the session's log only when it reads differently from the one logged last:
+    publish puts every member's row on each post and state change, and the log held each again, unchanged.
+  */
+  private putRow(threadId: string, item: Item) {
+    const json = JSON.stringify(item);
+    const log = this.loggedRows.get(item.id) !== json;
+    if (log) this.loggedRows.set(item.id, json);
+    this.host.putItem!(threadId, item, log);
   }
 
   private publish(r: SwarmRun) {
@@ -931,7 +963,7 @@ export class SwarmManager {
   /** A worker is owed a turn when a post from someone else addressed to it (by name, or @all on a channel it hears) is newer than what it has read. */
   private owed(r: SwarmRun, m: PersistedMember): boolean {
     if (m.name === "coordinator" || m.state === "killed" || m.state === "skipped" || m.state === "stopped") return false;
-    return r.posts.some((p) => p.seq > m.lastReadSeq && p.from !== m.name && (p.to.includes(m.name) || (p.to.includes("all") && (p.channel === "main" || m.channels.includes(p.channel)))));
+    return r.posts.some((p) => p.seq > m.lastReadSeq && p.from !== m.name && !isHeld(p) && (p.to.includes(m.name) || (p.to.includes("all") && (p.channel === "main" || m.channels.includes(p.channel)))));
   }
 
   /**
@@ -973,6 +1005,7 @@ export class SwarmManager {
 
   /** A post reaches `target` at once unless it is an ordinary report from one of its own children: those wait for the whole team. */
   private reachesAtOnce(r: SwarmRun, p: SwarmPost, target: string) {
+    if (isHeld(p)) return false;
     if (URGENT.test(p.text)) return true;
     const from = r.data.members.find((m) => m.name === p.from && m.name !== "coordinator");
     return !from || (from.parent ?? "coordinator") !== target;
@@ -991,9 +1024,9 @@ export class SwarmManager {
     return false;
   }
 
-  /** A member is due a turn now when it is owed posts and one of them reaches it at once, or nobody under it is still at work. */
+  /** A member is due a turn now when it is owed posts and one of them reaches it at once, or nobody under it is still at work. Held posts only ride along. */
   private dueNow(r: SwarmRun, m: PersistedMember) {
-    const owed = this.owedPosts(r, m);
+    const owed = this.owedPosts(r, m).filter((p) => !isHeld(p));
     if (!owed.length) return false;
     return owed.some((p) => this.reachesAtOnce(r, p, m.name)) || !this.subtreeAtWork(r, m.name);
   }
@@ -1058,6 +1091,7 @@ export class SwarmManager {
     try {
       const threadId = r.data.threadId;
       if (this.disposed || this.runs.get(threadId) !== r || !this.host.thread(threadId).swarm?.enabled) return false;
+      if (r.landing > 0) return false;
       if (r.data.paused && r.data.paused.reason !== "stopped") return false;
       const coord = r.data.members.find((m) => m.name === "coordinator");
       if (coord?.state === "working" || r.coordWakeQueued || this.host.isCoordinatorBusy(threadId)) return false;
@@ -1086,10 +1120,12 @@ export class SwarmManager {
   }
 
   private async checkUnlanded(r: SwarmRun) {
+    const gen = r.unlandedGen;
     const threadId = r.data.threadId;
     const repo = this.cwdOf(threadId);
     const left: PersistedMember[] = [];
     for (const m of this.unlandedWorktrees(r)) {
+      if (r.unlandedGen !== gen) return;
       const wt = m.worktreePath!;
       const st = await git(wt, ["status", "--porcelain"]);
       let changed = st.code === 0 && Boolean(st.stdout.trim());
@@ -1100,8 +1136,8 @@ export class SwarmManager {
       }
       if (changed) left.push(m);
     }
-    // The team may have started again (or been switched off) while git ran: the next rest checks afresh.
-    if (!this.atRest(r)) return;
+    // The team may have started again (or been switched off, or landed/killed a worker) while git ran: the next rest checks afresh.
+    if (r.unlandedGen !== gen || !this.atRest(r)) return;
     const told = left.map((m) => `@${m.name} (${m.branch})`).join(", ");
     if (told === (r.data.unlandedTold ?? "")) return;
     r.data.unlandedTold = told || undefined;
@@ -1119,6 +1155,7 @@ export class SwarmManager {
     whole mark goes, so the next check at rest names whatever is still left, as it does after a land.
   */
   private forgetUnlanded(r: SwarmRun, name: string) {
+    r.unlandedGen++;
     if (!r.data.unlandedTold?.split(", ").some((x) => x.startsWith(`@${name} (`))) return;
     r.data.unlandedTold = undefined;
     this.save(r);
@@ -1133,6 +1170,9 @@ export class SwarmManager {
     const reason = args.reason?.trim() || "Skipped (not needed)";
     const parent = args.parent && args.parent !== "coordinator" ? args.parent : "coordinator";
     const existing = r.data.members.find((m) => m.name === name);
+    // Only a role never added (or skipped before) is recorded: a member on the team rewritten as a skipped reader would lose
+    // its worktree's Land and keep its process open after its turn, and an ended one with a kept worktree its Land too.
+    if (existing && existing.state !== "skipped") throw new Error(`@${name} is already on the team: skip only records a role that was never added (end a worker with kill).`);
     const member: PersistedMember = {
       name,
       role,
@@ -1290,13 +1330,16 @@ export class SwarmManager {
     let madeWorktree = false;
     let madeBranch = false;
     const repo = this.cwdOf(threadId);
+    r.data.projectPath = this.host.projectPath(this.host.thread(threadId).projectId);
 
     if (workspace === "share") {
       if (await isRepo(repo)) {
         const short = threadId.replace(/[^a-zA-Z0-9]/g, "").slice(-6) || "s";
         branch = `swarm/${short}-${name}`;
-        const defaultRoot = this.host.settings().worktreeRoot || join(this.host.home, "worktrees");
-        const wtPath = resolveWorktreePath(repo, `swarm-${short}-${name}`, defaultRoot, this.host.settings().worktreePlace);
+        // The app's own rule for the setting (api.ts worktreeRoot) and the project's own layout first, as a session's worktree
+        // has them: a raw "~/…" was a relative path, which git made inside the project while the writer opened in its checkout.
+        const settings = this.host.settings();
+        const wtPath = resolveWorktreePath(repo, `swarm-${short}-${name}`, worktreeRootOf(settings, this.host.home), this.host.projectWorktreePlace?.(this.host.thread(threadId).projectId) ?? settings.worktreePlace);
         const hasBranch = (await git(repo, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`])).code === 0;
         if (!existsSync(wtPath)) {
           await git(repo, ["worktree", "prune"]);
@@ -1381,7 +1424,7 @@ export class SwarmManager {
   /** Appends a message to the board, persists it, and wakes mentioned members. */
   post(
     threadId: string,
-    args: { from: string; text: string; to?: string[]; channel?: string; kind?: SwarmPost["kind"]; autoPosted?: boolean; files?: FileChange[] },
+    args: { from: string; text: string; to?: string[]; channel?: string; kind?: SwarmPost["kind"]; autoPosted?: boolean; files?: FileChange[]; hold?: boolean },
   ): { post: SwarmPost; snapshot: SwarmSnapshot } {
     const r = this.ensure(threadId);
     const text = clip(args.text.trim());
@@ -1392,7 +1435,7 @@ export class SwarmManager {
     const explicit = (args.to ?? []).map((x) => x.trim().toLowerCase().replace(/^@+/, "")).filter(Boolean);
     const to = [...new Set([...explicit, ...mentioned])];
     const screenshots = parseScreenshots(text);
-    const post: SwarmPost = {
+    const post: HeldPost = {
       seq: r.data.nextSeq++,
       at: Date.now(),
       from: args.from,
@@ -1403,6 +1446,7 @@ export class SwarmManager {
       ...(args.autoPosted ? { autoPosted: true } : {}),
       ...(args.files?.length ? { files: args.files } : {}),
       ...(screenshots.length ? { screenshots } : {}),
+      ...(args.hold ? { held: true } : {}),
     };
     r.posts.push(post);
     if (r.posts.length > BOARD_MEM_MAX) r.posts.splice(0, r.posts.length - BOARD_MEM_MAX);
@@ -1453,6 +1497,8 @@ export class SwarmManager {
       }
     }
 
+    // A held post wakes nobody, now or later (dueNow leaves it out): its targets read it at their next wake.
+    if (args.hold) wakeTargets.clear();
     // The coordinator's own "[done]" post closes the team, so a name in it doesn't open it again.
     const by = post.kind === "user" ? "you" : done ? "system" : args.from;
     for (const target of wakeTargets) {
@@ -1595,10 +1641,19 @@ export class SwarmManager {
     if (!m) throw new Error(`Worker @${name} was not found.`);
     r.queue = r.queue.filter((q) => q !== name);
     this.closeLiveWorker(threadId, name, true);
+    const told = m.state !== "killed" && m.state !== "stopped" && m.name !== "coordinator";
     if (m.state !== "killed") {
       m.state = "stopped";
       m.rssMb = 0;
       m.now = "Stopped";
+    }
+    // Its parent is told, or it would read the missing report as one still to come and ask the worker to finish what the
+    // person stopped (runtime.stopAgent: the model is told it was stopped). Held, so a row Stop starts no turn of its own: the
+    // note joins the parent's next wake (below, when other reports waited only for this worker; otherwise the next report or
+    // the person's own turn). The worker's name has no @, so the note doesn't wake it.
+    if (told) {
+      const parent = m.parent && r.data.members.some((x) => x.name === m.parent && x.state !== "killed") ? m.parent : "coordinator";
+      this.post(threadId, { from: "system", to: [parent], channel: "main", kind: "system", hold: true, text: `@${parent} The person stopped ${name} from its row, so it won't report. Leave it stopped unless the person asks for it again.` });
     }
     // A stopped worker will not report, so its parent no longer waits for it.
     this.wakeReportedParents(r);
@@ -1616,16 +1671,23 @@ export class SwarmManager {
     r.queue = r.queue.filter((q) => q !== name);
     this.closeLiveWorker(threadId, name, true);
     this.host.forgetWorkerKey?.(threadId, name);
+    r.landing++;
+    r.unlandedGen++;
     let keptNote = "";
-    if (m.workspace === "share" && m.worktreePath) {
-      const why = await removeWorktree(this.cwdOf(threadId), m.worktreePath).catch((e) => (e instanceof Error ? e.message : String(e)));
-      if (why) keptNote = ` (kept worktree at ${m.worktreePath}: ${why})`;
-      else m.worktreePath = undefined;
+    try {
+      await r.unlandedCheck.catch(() => {});
+      if (m.workspace === "share" && m.worktreePath) {
+        const why = await removeWorktree(this.cwdOf(threadId), m.worktreePath).catch((e) => (e instanceof Error ? e.message : String(e)));
+        if (why) keptNote = ` (kept worktree at ${m.worktreePath}: ${why})`;
+        else m.worktreePath = undefined;
+      }
+      m.state = "killed";
+      m.rssMb = 0;
+      m.now = undefined;
+      this.forgetUnlanded(r, name);
+    } finally {
+      r.landing--;
     }
-    m.state = "killed";
-    m.rssMb = 0;
-    m.now = undefined;
-    this.forgetUnlanded(r, name);
     this.post(threadId, { from: "system", to: [], channel: "main", kind: "system", text: `Ended @${name}${keptNote}.` });
     this.pumpQueue(threadId);
     return this.publish(r);
@@ -1647,26 +1709,35 @@ export class SwarmManager {
     const wt = m.worktreePath;
     if (!existsSync(wt)) throw new Error(`Worktree for @${name} is no longer on disk (${wt}).`);
 
-    // Stage and commit any remaining uncommitted edits inside the worker's own branch so nothing is lost on merge.
-    // With no hooks: a repository's hooks folder can be one in its tree (husky's core.hooksPath), which the worker could edit in
-    // its worktree, and landing would then run what it wrote, outside its tool's sandbox and level, as the person pressed Land.
-    const st = await git(wt, [...NO_HOOKS, "status", "--porcelain"]);
-    if (st.code === 0 && st.stdout.trim()) {
-      await git(wt, [...NO_HOOKS, "add", "-A"]);
-      const commit = await git(wt, [...NO_HOOKS, "commit", "--no-verify", "-m", `Swarm @${name}: ${m.role}`]);
-      if (commit.code !== 0) throw new Error(`Could not commit @${name}'s worktree changes: ${(commit.stderr || commit.stdout).trim()}`);
-    }
+    r.landing++;
+    r.unlandedGen++;
+    let pruned: string | null = null;
+    try {
+      await r.unlandedCheck.catch(() => {});
 
-    const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch]);
-    if (merged.code !== 0) {
-      await git(repo, ["merge", "--abort"]).catch(() => {});
-      throw new Error(`Merge conflict landing ${m.branch} into the session checkout. Resolve or inspect ${wt} directly: ${(merged.stderr || merged.stdout).trim()}`);
-    }
+      // Stage and commit any remaining uncommitted edits inside the worker's own branch so nothing is lost on merge.
+      // With no hooks: a repository's hooks folder can be one in its tree (husky's core.hooksPath), which the worker could edit in
+      // its worktree, and landing would then run what it wrote, outside its tool's sandbox and level, as the person pressed Land.
+      const st = await git(wt, [...NO_HOOKS, "status", "--porcelain"]);
+      if (st.code === 0 && st.stdout.trim()) {
+        await git(wt, [...NO_HOOKS, "add", "-A"]);
+        const commit = await git(wt, [...NO_HOOKS, "commit", "--no-verify", "-m", `Swarm @${name}: ${m.role}`]);
+        if (commit.code !== 0) throw new Error(`Could not commit @${name}'s worktree changes: ${(commit.stderr || commit.stdout).trim()}`);
+      }
 
-    m.landed = true;
-    this.forgetUnlanded(r, name);
-    const pruned = await removeWorktree(repo, wt).catch(() => null);
-    if (!pruned) m.worktreePath = undefined;
+      const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch]);
+      if (merged.code !== 0) {
+        await git(repo, ["merge", "--abort"]).catch(() => {});
+        throw new Error(`Merge conflict landing ${m.branch} into the session checkout. Resolve or inspect ${wt} directly: ${(merged.stderr || merged.stdout).trim()}`);
+      }
+
+      m.landed = true;
+      this.forgetUnlanded(r, name);
+      pruned = await removeWorktree(repo, wt).catch(() => null);
+      if (!pruned) m.worktreePath = undefined;
+    } finally {
+      r.landing--;
+    }
     const summary = `Landed ${m.branch} into the session checkout${pruned ? ` (worktree kept: ${pruned})` : " and pruned its worktree"}.`;
     this.post(threadId, { from: "system", to: ["coordinator"], channel: "main", kind: "system", text: `@coordinator ${summary}` });
     return { snapshot: this.publish(r), summary };
@@ -1894,6 +1965,9 @@ export class SwarmManager {
 
   private closeLiveWorker(threadId: string, name: string, abortTurn: boolean) {
     const k = this.liveKey(threadId, name);
+    // A turn that runs on after its session was let go (Hibernate by hand lets a turn under way end and report) is still one a
+    // Stop, a kill or a swap ends.
+    if (abortTurn) this.turnAborts.get(k)?.abort();
     const lw = this.live.get(k);
     if (!lw) return;
     if (lw.hibernateTimer) clearTimeout(lw.hibernateTimer);
@@ -1952,6 +2026,7 @@ export class SwarmManager {
     } finally {
       this.turning.delete(k);
       this.auditing.delete(k);
+      this.turnAborts.delete(k);
     }
     // Only now has the turn ended (it counted as at work until here), so this is where it may be the last report its parent
     // waited for.
@@ -1983,6 +2058,7 @@ export class SwarmManager {
     const started = Date.now();
     const abort = new AbortController();
     const k = this.liveKey(threadId, name);
+    this.turnAborts.set(k, abort);
     let lw = this.live.get(k);
     let usedStateless = false;
     let freshStart = false;
@@ -1996,6 +2072,8 @@ export class SwarmManager {
     let place: string | undefined;
     try {
       t = this.host.thread(threadId);
+      // Where this turn's snapshots go, for forgetThread to find.
+      r.data.projectPath = this.host.projectPath(t.projectId);
       const audited = m.audit ? this.auditPlace(r, m) : {};
       place = audited.place;
       cwd = audited.cwd ?? (m.workspace === "share" && m.worktreePath && existsSync(m.worktreePath) ? m.worktreePath : this.cwdOf(threadId));
@@ -2083,6 +2161,10 @@ export class SwarmManager {
           this.host.emit({ type: "swarm.changed", threadId, snapshot: this.snapshotOf(r) });
           return;
         }
+        // A running command's output tail (Claude Code's comes every 250 ms) changes nothing a step keeps: the step, the row and
+        // the team stay as they are, rather than a row logged twice and a whole team snapshot sent for each tail.
+        const had = idx !== undefined && idx < m.steps!.length ? m.steps![idx] : undefined;
+        if (had && had.title === step.title && had.toolKind === step.toolKind && had.status === step.status && had.path === step.path) return;
         if (idx === undefined) {
           stepKeys.set(u.key, m.steps!.length);
           m.steps!.push(step);
@@ -2140,9 +2222,18 @@ export class SwarmManager {
       return buildWakePrompt(m, unread, { stateless, fresh: stateless && freshStart, ownRecent, gitShort, swappedReason: m.swapped ? m.swapReason : undefined, place });
     };
 
+    // Stop, Kill, a swap or Hibernate may have closed this worker's session while the turn was set up (its snapshot, its
+    // folder's status). A Codex or ACP session asked again after its close starts a process of its own that nothing tracks,
+    // so the turn goes nowhere, as runtime.ts runBrief does after its own setup. A session that isn't this turn's any more
+    // cuts the turn short too.
+    const stillOurs = () => {
+      if (this.live.get(k) !== lw) abort.abort();
+      if (abort.signal.aborted) throw new Error("stopped");
+    };
     let restartFailed: unknown;
     try {
       const prompt = await buildPrompt(usedStateless);
+      stillOurs();
       const first = lw.session;
       try {
         await this.settle(() => first.turn(prompt, makeSink(), abort.signal), abort.signal);
@@ -2158,6 +2249,7 @@ export class SwarmManager {
             throw e2;
           }
           const fallbackPrompt = await buildPrompt(true);
+          stillOurs();
           const again = lw.session;
           await this.settle(() => again.turn(fallbackPrompt, makeSink(), abort.signal), abort.signal);
         } else {
@@ -2233,7 +2325,7 @@ export class SwarmManager {
         ? `@${parentTarget} Hit a problem while working: ${problem}`
         : said.trim()
           ? `@${parentTarget} ${clip(said.trim(), 1600)}`
-          : "";
+          : `@${parentTarget} Ended the turn without posting a report${measured?.length ? ` (${measured.length} ${measured.length === 1 ? "file" : "files"} changed)` : ""}.`;
       if (autoText) {
         m.report = autoText;
         this.post(threadId, { from: m.name, to: [parentTarget], channel: "main", kind: "post", text: autoText, autoPosted: true, files: measured });
@@ -2452,11 +2544,41 @@ export class SwarmManager {
     return Promise.allSettled(closing).then(() => undefined);
   }
 
-  /** Deletes persisted swarm files when a thread is permanently removed. */
-  forgetThread(threadId: string) {
-    this.stopAllWorkers(threadId, true);
+  /**
+    Deletes persisted swarm files when a thread is permanently removed, and what its workers left in the project: each
+    worktree that holds nothing to lose (never forced, so one with changes stays, and its branch stays either way, as a
+    session's does in api.ts letGo) and the snapshots their turns took, which no delete of the session's own refs reaches.
+    Settles once that is done, and never rejects.
+  */
+  forgetThread(threadId: string): Promise<void> {
+    const r = this.load(threadId);
+    // The runtime calls this once the thread is gone from the store, so its project is the one the run kept.
+    let repo = r?.data.projectPath;
+    try {
+      repo = this.host.projectPath(this.host.thread(threadId).projectId);
+    } catch {}
+    const trees = (r?.data.members ?? []).filter((m) => m.name !== "coordinator" && m.workspace === "share" && m.worktreePath).map((m) => m.worktreePath!);
+    // Its rows can't be put on a session that's gone, which must not keep its workers open or its folder on disk.
+    try {
+      this.stopAllWorkers(threadId, true);
+    } catch {}
     this.runs.delete(threadId);
     this.resetOwed.delete(threadId);
+    for (const id of [...this.loggedRows.keys()]) if (id.startsWith(`sw_${threadId}_`) || id.startsWith(`sw_root_${threadId}_`)) this.loggedRows.delete(id);
     rmSync(this.dirOf(threadId), { recursive: true, force: true });
+    return repo ? this.clearOut(threadId, repo, trees).catch(() => {}) : Promise.resolve();
+  }
+
+  private async clearOut(threadId: string, repo: string, trees: string[]) {
+    // A stopped turn winds down first: its tool leaves the worktree, and its last snapshot is taken before the refs go.
+    const until = Date.now() + this.abortGraceMs + 5_000;
+    while (this.activeWorkerCount(threadId) > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    const kept: string[] = [];
+    for (const wt of trees) {
+      const why = await removeWorktree(repo, wt).catch((e) => (e instanceof Error ? e.message : String(e)));
+      if (why) kept.push(`${wt} (${why})`);
+    }
+    await forget(repo, `swarm-${threadId}-*`).catch(() => {});
+    if (kept.length) this.host.emit({ type: "notify", threadId, kind: "done", title: kept.length === 1 ? "Kept a worker's worktree" : "Kept workers' worktrees", body: `${kept.join(", ")} ${kept.length === 1 ? "stays" : "stay"}, with ${kept.length === 1 ? "its branch" : "their branches"}.` });
   }
 }

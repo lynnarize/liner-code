@@ -1,5 +1,5 @@
 /*
-  Headless CLI attachment to a running Liner Code engine (inspired by OpenCode's `--attach`).
+  Headless CLI attachment to a running Liner Code engine.
   Connects to `http://127.0.0.1:${LINER_PORT || 7317}` with `LINER_TOKEN` (or `--token <tok>`),
   streams live SSE `/events` to stdout, and lets operators inspect threads, send prompts, or stop
   active turns directly from a terminal.
@@ -99,7 +99,10 @@ async function main() {
   })();
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  rl.on("line", async (line) => {
+  // A call the engine refuses (a session's id mistyped after /use) is said, and the CLI carries on: unheard, its rejection
+  // would end the process.
+  rl.on("line", (line) => void onLine(line).catch((e) => console.error("[attach]", e instanceof Error ? e.message : String(e))));
+  const onLine = async (line: string) => {
     const s = line.trim();
     if (!s) return;
     if (s === "/quit" || s === "/exit") {
@@ -129,10 +132,11 @@ async function main() {
       return;
     }
     await rpcCall(cfg, "thread.send", { id: activeThread, text: s });
-  });
+  };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// import.meta.main, not a file:// URL put together by hand: that one never matched a path with a space in it (this repo's own).
+if (import.meta.main) {
   void main().catch((e) => {
     console.error("[attach]", e instanceof Error ? e.message : String(e));
     process.exit(1);

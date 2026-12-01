@@ -1,7 +1,7 @@
 /*
   The dev servers of a session folder's .claude/launch.json, the file Claude Code reads for its
   previews (the same format, so one file serves both), run by the engine for the Browser. They
-  come and go as Claude Code's do: one runs when you press Run, never by itself the first time,
+  come and go like this: one runs when you press Run, never by itself the first time,
   and stops by itself when no session in its folder has been on screen for half an hour and none
   of them is working a turn, when the session that started it is archived, when another needs
   its port, and when Liner Code quits. One stopped for your being away (or by the quit) starts
@@ -14,8 +14,8 @@
   showing all four, unless the session may run commands without asking. A run nobody said yes to
   (an agent's in Full access) trusts nothing for later. Run in the Browser is the same: an entry
   nobody has said yes to, or one changed since, comes back to be shown before it runs. What an
-  entry runs in turn (npm run dev's script in package.json) is the entry's business, as in Claude
-  Code: a script changed under a trusted `npm run dev` isn't asked about again.
+  entry runs in turn (npm run dev's script in package.json) is the entry's business:
+  a script changed under a trusted `npm run dev` isn't asked about again.
 
   A server that outlives the engine (a crash, a SIGKILL) is found by the pid and start time kept
   for it and stopped when the engine next starts.
@@ -175,7 +175,7 @@ export function movePort(args: string[], from: number, to: number): string[] | n
 }
 
 /**
-  Whether an entry may run on another port when its own is taken, by Claude Code's rules: as
+  Whether an entry may run on another port when its own is taken: as
   autoPort says, when it says; else yes, unless it's a package script (npm, yarn, pnpm, bun) that
   pins a port of its own, or one that can't be read, and its arguments don't name the port.
 */
@@ -270,8 +270,7 @@ export async function groupsGone(groups: number[], ms: number) {
 
 /**
   Whether `pid` is still the process that was started by `at`: alive, started no later than that (a
-  pid the system gave out again started after), and, given `program`, running it. The start-time
-  check is T3 Code's (apps/server/src/serverOwnership.ts, legacyOwnerIsLive). null: it's alive and
+  pid the system gave out again started after), and, given `program`, running it. null: it's alive and
   couldn't be looked at (ps failed or was too slow, three times, under load or in a sandbox), which
   is never taken for "not ours": the caller keeps it, to look again.
 */
@@ -348,8 +347,8 @@ export const runKey = (root: string, e: Pick<LaunchEntry, "command" | "args" | "
 /**
   A server running now, kept so one that outlives the engine (a crash, a SIGKILL) is stopped when an
   engine next starts: its group's leader, when it was started, what it runs, and the engine that
-  started it (its pid and start time). Two engines can share a home (npm run dev beside the app):
-  what one runs, the other leaves alone while that one is alive.
+  started it (its pid and start time). One engine holds a home at a time (store.ts holdHome); what an
+  engine still alive runs is left to it all the same.
 */
 type Running = { pid: number; at: number; command: string; root: string; name: string; engine?: { pid: number; at: number } };
 /** How a server is started: `key`, only while the entry is still what was shown; `trust`, a person said yes to it (or ran it from the Browser having seen it), so agents may run it again. */

@@ -1291,3 +1291,23 @@ test("canvas: the engine's writes land whole: no file half written, no temp file
   assert.throws(() => canvas.writeWhole(join(dir, "nowhere", "design.json"), "x"), /ENOENT/);
   assert.equal(readFileSync(join(dir, "design.json"), "utf8"), was);
 });
+
+test("canvas: design_frame updates a loose frame file in place instead of drawing a duplicate beside it", async () => {
+  const { root, api, at } = setup();
+  await api["canvas.create"]({ cwd: root, title: "No dup" });
+  const dir = join(root, ".liner/designs/no-dup");
+  writeFileSync(join(dir, "frames/phone-today.html"), page("<p>v1</p>"));
+  await canvas.call("design_frame", { design: "no-dup", name: "Phone / Today", width: 390, height: 844, path: ".liner/designs/no-dup/frames/phone-today.html" }, at());
+  let frames = (await api["canvas.open"]({ cwd: root, file: "no-dup" })).file.frames;
+  assert.deepEqual(frames.map((f) => [f.id, f.name, f.w, f.h]), [["phone-today", "Phone / Today", 390, 844]], "loose frame is updated and named in place, never duplicated");
+
+  writeFileSync(join(dir, "frames/sidebar.html"), page("<p>sidebar</p>"));
+  await canvas.call("design_frame", { design: "no-dup", name: "Desktop / Sidebar", width: 1280, height: 800, path: ".liner/designs/no-dup/frames/sidebar.html" }, at());
+  frames = (await api["canvas.open"]({ cwd: root, file: "no-dup" })).file.frames;
+  assert.deepEqual(frames.map((f) => [f.id, f.name]), [["phone-today", "Phone / Today"], ["sidebar", "Desktop / Sidebar"]], "a loose file with a different slug is still updated in place");
+
+  // Copying an already named frame under a new name still draws a new frame beside it.
+  await canvas.call("design_frame", { design: "no-dup", name: "Phone / Today Dark", width: 390, height: 844, path: ".liner/designs/no-dup/frames/phone-today.html" }, at());
+  frames = (await api["canvas.open"]({ cwd: root, file: "no-dup" })).file.frames;
+  assert.deepEqual(frames.map((f) => f.id), ["phone-today", "sidebar", "phone-today-dark"]);
+});

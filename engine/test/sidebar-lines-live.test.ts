@@ -36,18 +36,20 @@ const label = parts.slice(parts.indexOf("export function FolderLabel("), parts.i
 
 /* ---------- 1. The tools row ---------- */
 
-test("One Search field holds the face's New at its end, The Wall sits beside it in Code with its amber dot, and no key cap is drawn", () => {
+test("One full-width Search field holds the face's New at its end, with The Wall and Add-ons in the top nav strip below it, and no key cap is drawn", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? ("));
   assert.match(tools, /<div className="lc-sb-field">\s*<button type="button" className="lc-sb-fs l-focus" aria-label="Search" title=\{`Search sessions, projects and commands \(\$\{os\.keys\("mod\+k"\)\}\)`\} onClick=\{onSearch\}>/);
   assert.match(tools, /\{fresh && \(\s*<button type="button" className="lc-ib lc-sb-fnew l-focus" aria-label=\{fresh\.label\} aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>\s*<I\.compose size=\{16\} \/>/);
   // New is the field's own button, after Search's and never inside it.
   assert.ok(tools.indexOf("lc-sb-fnew") > tools.indexOf("</button>"), "New is inside Search's button");
-  // The Wall beside the field in Code only, with its dot while a session needs you, and the same label as before.
-  assert.match(tools, /\{!faceBody && onWall && \(\s*<button\s+type="button"\s+className="lc-ib lc-sb-wall l-focus"\s+aria-current=\{wallOn \? "page" : undefined\}/);
-  assert.match(tools, /\{wallWaits > 0 && <span className="lc-sb-wdot" aria-hidden \/>\}/);
+  assert.doesNotMatch(tools, /lc-sb-wall/, "The Wall is still squeezed beside the Search field");
+  const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
+  assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"\s+aria-current=\{wallOn \? "page" : undefined\}/);
+  assert.match(places, /\{wallWaits > 0 \? <span className="lc-sb-pill" data-k="warn">\{wallWaits\} waiting<\/span>/);
+  assert.match(places, /\{onAddons && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.doesNotMatch(side, /lc-sb-kcap|lc-sb-new\b/, "the key cap or the solid New is still drawn");
   assert.doesNotMatch(css, /\.lc-sb-kcap|\.lc-sb-new\b/, "the key cap's or the solid New's style is left over");
-  assert.match(block(".lc-sb-wall"), /width: 32px;\s*height: 32px;/);
+  assert.match(block(".lc-sb-place"), /height: 28px;/);
   assert.match(block(".lc-sb-field > .lc-sb-fnew"), /width: 24px;\s*height: 24px;/);
 });
 
@@ -66,19 +68,21 @@ test("Nothing sits over the folders: the Needs you and Working sections, their c
 
 /* ---------- 3. The label row ---------- */
 
-test("One menu button over the list says Folders, or Sessions by status, and opens what the ··· opened, in order, with the Session line and Add a project", () => {
+test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry on) from display options (···) with no duplicate session filter", () => {
   const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("<CarryOn "));
   assert.match(lrow, /triggerClass="lc-sb-vw"/);
-  assert.match(lrow, /trigger=\{\s*<>\s*\{groupBy === "status" \? "Sessions" : "Folders"\}\s*<I\.chevD size=\{12\} \/>/);
-  const order = ['<Row title="Snoozed"', '<Row title="Archive"', 'title="Filter the list"', 'title="Carry on"', "<PanelHead>Group by</PanelHead>", '<Row title="Folder"', '<Row title="Status"', "<PanelHead>Sort by</PanelHead>", "<PanelHead>Folder icon</PanelHead>", '<Row title="Session line"', '<Row title="New group"', '<Row title="Add a project"'];
+  assert.match(lrow, /trigger=\{\s*<>\s*<span>Sessions<\/span>\s*\{groupBy === "status" && <span className="lc-sb-vw-note">· Status<\/span>\}\s*<I\.chevD size=\{12\} \/>/);
+  assert.match(lrow, /triggerClass="lc-ib lc-sb-lopt"/);
+  const order = ['<Row title="Active sessions"', '<Row title="Settled"', '<Row title="Snoozed"', '<Row title="Archive"', 'title="Carry on"', "<PanelHead>Group by</PanelHead>", '<Row title="Folder"', '<Row title="Status"', "<PanelHead>Sort by</PanelHead>", "<PanelHead>Folder icon</PanelHead>", '<Row title="Session line"', '<Row title="New group"', '<Row title="Add a project"'];
   for (let i = 1; i < order.length; i++) assert.ok(lrow.indexOf(order[i - 1]) >= 0 && lrow.indexOf(order[i - 1]) < lrow.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
+  assert.doesNotMatch(lrow, /Filter the list/, "a duplicate session filter is still in the Sessions header");
+  assert.doesNotMatch(side, /lc-sb-filter/, "a separate session filter field is still drawn in Code's sidebar");
   assert.match(lrow, /<Row title="Session line" keepIcon on=\{line === "on"\} onPick=\{\(\) => \(close\(\), setLine\(line === "on" \? "off" : "on"\)\)\} \/>/);
   assert.match(lrow, /<Row title="Add a project" icon=\{<I\.folder size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
   assert.match(side, /useStored<"on" \| "off">\("lc:sb-line", "on", \["on", "off"\]\)/);
-  // The tabs, the ··· and the + on this row are gone.
   assert.doesNotMatch(side, /lc-sb-tab\b|lc-sb-tabs|lc-sb-lmore|lc-sb-ladd/);
-  // Carry on's hidden opener stays, and its panel's keyboard goes back to the menu button.
-  assert.match(side, /<\/Pop>\s*\)\}\s*<CarryOn /);
+  // Carry on's hidden opener stays, and its panel's keyboard goes back to the Sessions button.
+  assert.match(side, /<\/Pop>\s*<\/>\s*\)\}\s*<CarryOn /);
   assert.match(read("CarryOn.tsx"), /side\(\)\?\.querySelector<HTMLElement>\("\.lc-sb-vw"\)/);
   // In a place, the row is its back row: "‹ Settled 12", "‹ Add-ons" with no count.
   assert.match(lrow, /\{away \? \(\s*<div className="lc-sb-lab lc-sb-back">/);
@@ -142,7 +146,7 @@ test("A folder you never toggled is open while it holds a live session or the op
   assert.equal(folderShown("a", opened, { live: false, holdsCurrent: false }), true);
   // Kept in lc:sb-open (opened by you, from before) and lc:sb-folded (folded by you).
   assert.match(side, /const \[openFolders, setOpenFolders\] = useIds\("lc:sb-open"\);\s*const \[foldedFolders, setFoldedFolders\] = useIds\("lc:sb-folded"\);/);
-  assert.match(side, /const isOpen = \(id: string, sum: \{ live: boolean; holdsCurrent: boolean \}\) => Boolean\(q\) \|\| folderShown\(id, folds, sum\);/);
+  assert.match(side, /const isOpen = \(id: string, sum: \{ live: boolean; holdsCurrent: boolean \}\) => folderShown\(id, folds, sum\);/);
   assert.match(side, /const next = flipFolder\(folds, id, shown\);/);
 });
 
@@ -358,17 +362,18 @@ test("Grouped by status there are no labels and no line: one flat list, live fir
 
 /* ---------- 6. The foot ---------- */
 
-test("Add-ons is a row at the list's foot above Settled, with no count: with apps it opens their list under ‹ Add-ons, with none the Add-ons page", () => {
-  const feet = side.slice(side.indexOf('<div className="lc-sb-feet">'), side.indexOf("{/* Several rows picked"));
-  assert.ok(feet.indexOf("<span>Add-ons</span>") > 0 && feet.indexOf("<span>Add-ons</span>") < feet.indexOf("<span>Settled</span>"), "Add-ons isn't above Settled");
-  assert.match(feet, /\{onAddons && \(\s*<button type="button" className="lc-sb-frow lc-sb-fset l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<I\.puzzle size=\{16\} \/>\s*<span>Add-ons<\/span>\s*<I\.chevR size=\{14\} \/>/);
+test("Add-ons lives in the top nav strip below The Wall, and Settled is a quiet single-line toggle at the list's foot with no chevron", () => {
+  const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
+  assert.ok(places.indexOf("<span>The Wall</span>") > 0 && places.indexOf("<span>The Wall</span>") < places.indexOf("<span>Add-ons</span>"), "Add-ons isn't below The Wall in the top nav strip");
+  assert.match(places, /\{onAddons && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.match(side, /const openAddons = \(\) => \(!ownApps \? onAddons\?\.\(\) : view === "addons" \? backToFolders\(\) : \(\(focusNext\.current = "\.lc-sb-backb"\), setView\("addons"\)\)\);/);
   // A stored "addons" from before still opens the list.
   assert.match(side, /useStored<View>\("lc:sb-list", "folder", \["folder", "addons", "snoozed", "settled", "archive"\]\)/);
-  // Settled as before, then Routines while they're on.
-  assert.match(feet, /\(putAwayAll\.settled > 0 \|\| view === "settled"\) && \(\s*<button type="button" className="lc-sb-frow lc-sb-fset l-focus" aria-current=\{view === "settled" \? "page" : undefined\}/);
-  assert.match(feet, /<I\.settle size=\{16\} \/>\s*<span>Settled<\/span>\s*<span className="lc-sb-fcount">\{putAwayAll\.settled\}<\/span>/);
-  assert.ok(feet.indexOf("{ROUTINES_ON && (") > feet.indexOf("<span>Settled</span>"));
+  // Settled is a quiet 28px single-line toggle at the list's foot, with its count and no chevron.
+  const feet = side.slice(side.indexOf('<div className="lc-sb-feet">'), side.indexOf("{/* Several rows picked"));
+  assert.match(feet, /<button type="button" className="lc-sb-frow lc-sb-fset l-focus" aria-current=\{view === "settled" \? "page" : undefined\}/);
+  assert.match(feet, /<I\.settle size=\{14\} \/>\s*<span>Settled<\/span>\s*<span className="lc-sb-fcount">\{putAwayAll\.settled\}<\/span>/);
+  assert.doesNotMatch(feet, /chevR|Add-ons/, "the foot still has chevrons or Add-ons");
   assert.match(css, /\.lc-sb-frow > span:first-of-type \{\s*flex: 1;/);
 });
 
@@ -446,8 +451,7 @@ test("The released build's choices carry over once: its status list groups by st
   assert.doesNotMatch(side, /By status is gone/);
 });
 
-test("While the Filter has words a folder's label stores no fold, and a folded folder builds none of its rows", () => {
-  assert.match(side.slice(side.indexOf("const foldProject = ")), /^const foldProject = \(id: string, ids: string\[\], shown: boolean\) => \{\s*\/\/[^\n]*\n\s*if \(q\) return;/);
+test("A folded folder builds none of its rows", () => {
   assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : f\.empty\}/);
 });
 
@@ -459,7 +463,7 @@ test("A card you point at shows it in the light look too, by a firmer ring", () 
 
 test("A press beside a card's buttons opens the session, a press on a button never does, and the menu button's spoken name starts with its word", () => {
   assert.match(lineRow, /onClick=\{\(e: MouseEvent<HTMLDivElement>\) => !\(e\.target as HTMLElement\)\.closest\("button, input, a, \.lc-sb-ln-p"\) && pick\?\.onClick\?\.\(e\)\}/);
-  assert.match(side, /label=\{`\$\{groupBy === "status" \? "Sessions" : "Folders"\}: what the list shows, /);
+  assert.match(side, /label="Sessions: switch between active, settled, snoozed and archived sessions"/);
 });
 
 test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark a quiet row never reaches", () => {

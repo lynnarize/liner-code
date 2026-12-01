@@ -92,9 +92,8 @@ test("The open session's row is a raised card in both looks: the card fill and a
 });
 
 test("Settled is the foot's row with every project's count; The Wall's label says how many on it need you and work", () => {
-  // One row at the list's foot opens Settled for every project, with its count; pressed again it goes back to the folders.
+  // One quiet row at the list's foot toggles Settled for every project, with its count; the Sessions scope menu offers it too.
   assert.match(side, /className="lc-sb-frow lc-sb-fset l-focus"[^\n]*onClick=\{\(\) => \(view === "settled" \? backToFolders\(\) : \(\(focusNext\.current = "\.lc-sb-backb"\), setView\("settled"\)\)\)\}>/);
-  assert.doesNotMatch(side, /<Row title="Settled"/, "Settled is in the ··· and at the foot, two controls for one thing");
   assert.match(side, /const wallLive = onWallNow\.filter\(worksNow\)\.length;/);
   assert.match(side, /aria-label=\{`The Wall\$\{wallWaits \? `, \$\{wallWaits\} \$\{wallWaits === 1 \? "needs" : "need"\} you` : ""\}\$\{wallLive \? `, \$\{wallLive\} working` : ""\}`\}/);
 });
@@ -124,12 +123,12 @@ test("The traffic lights, the sidebar's top row and the sheet's top row share on
   assert.match(css, /html\[data-native="mac"\] \.lc-sb \{\s*padding-top: max\(0px, calc\(var\(--lc-lights-y, 30px\) - var\(--lc-gap\) - 17px\)\);/);
 });
 
-test("With Carry on switched off in Settings the sidebar names it nowhere: the Folders menu over the list, its one row since More went, has no Carry on", () => {
+test("With Carry on switched off in Settings the sidebar names it nowhere: the Sessions menu over the list has no Carry on", () => {
   assert.match(side, /import \{[^}]*\bcarryOnOn\b[^}]*\} from "@contracts";/);
   assert.match(side, /const carryOn = useEngine\(\(s\) => carryOnOn\(s\.settings\)\);/, "the sidebar doesn't read the switch");
-  // The ··· draws its row only while it is on: a count left from before the switch went off must not bring it back.
+  // The menu draws its row only while it is on: a count left from before the switch went off must not bring it back.
   const menu = side.slice(side.indexOf('triggerClass="lc-sb-vw"'), side.indexOf("</Pop>", side.indexOf('triggerClass="lc-sb-vw"')));
-  assert.match(menu, /\{carryOn && \(\s*<Row\s+title="Carry on"/, "the list's menu still offers Carry on while it is off");
+  assert.match(menu, /\{carryOn && \(\s*<>\s*<Sep \/>\s*<Row\s+title="Carry on"/, "the list's menu still offers Carry on while it is off");
   assert.doesNotMatch(side, /"More: /, "More is still in the sidebar");
   assert.equal((side.match(/title="Carry on"/g) ?? []).length, 1, "Carry on is named somewhere else in the sidebar");
 });
@@ -165,7 +164,7 @@ test("A put-away place's back row goes back to the folders, and grouping by stat
   // Add-ons kept from before reads as the folders where there is no Add-ons page to show.
   assert.match(side, /const view: View = kept === "addons" && !onAddons \? "folder" : kept;/);
   assert.match(side, /const backToFolders = \(\) => \(\(focusNext\.current = "\.lc-sb-vw"\), setView\("folder"\)\);/);
-  assert.match(side, /<button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to folders" title="Back to folders" onClick=\{backToFolders\}>\s*<I\.chevL size=\{16\} \/>/);
+  assert.match(side, /<button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to sessions" title="Back to sessions" onClick=\{backToFolders\}>\s*<I\.chevL size=\{16\} \/>/);
   // "‹ Settled 12", "‹ Snoozed 2", "‹ Archive".
   assert.match(side, /<span>\{PUT_AWAY\[away\]\}<\/span>/);
 });

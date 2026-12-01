@@ -4,7 +4,7 @@
   its finished steps fold, each card's folded line, a team's counts, the agents popup's tree, and a hand-over said in one
   row. No React and no alias imports here.
 */
-import type { PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
+import type { Item, PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
 
 // The Plan card's own rule is in contracts, where the engine counts the same plan for the sidebar's card (Thread.steps).
 export { planCard } from "../../../contracts/src/plan-steps.ts";

@@ -41,7 +41,6 @@ import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWa
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
 import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PaneField } from "./Pane";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import type { Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
@@ -244,8 +243,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [edges, setEdges] = useState({ up: false, down: false });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  // The Filter under the list's label (its menu opens it): null while it's shut, else what's typed in it.
-  const [filter, setFilter] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
   const [plate, setPlate] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -301,12 +298,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
 
   // Latest activity first, or the newest session first.
   const newest = (a: Thread, b: Thread) => (order === "started" ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  // The Filter keeps the sessions whose title or project's name has what you typed, in any case, in every view.
-  const q = filter?.trim().toLowerCase() ?? "";
   const allList = useMemo(() => threads.filter((t) => !t.archived).sort(newest), [threads, order]);
-  const matches = (t: Thread) => !q || `${t.title || "New session"}\n${projects.find((p) => p.id === t.projectId)?.name ?? "No project"}`.toLowerCase().includes(q);
-  const list = useMemo(() => (q ? allList.filter(matches) : allList), [allList, q, projects]);
-  const archivedList = useMemo(() => threads.filter((t) => t.archived && matches(t)).sort(newest), [threads, order, q, projects]);
+  const list = allList;
+  const archivedList = useMemo(() => threads.filter((t) => t.archived).sort(newest), [threads, order]);
 
   const place = (t: Thread): Bucket => bucketOf(t, now);
   const working = everyThread.filter((t) => !t.archived && t.status === "running").length;
@@ -363,13 +357,12 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   );
   const pinnedList = useMemo(() => folderSort(byBucket.pinned, now), [byBucket, now]);
   const pinnedSum = useMemo(() => sums(pinnedList), [pinnedList, now, current, focused]);
-  // While the Filter has words, a group with nothing that matches is left out, so the list can say nothing matches.
-  const byGroup = q ? allGroups.filter((x) => x.list.length > 0) : allGroups;
-  // How many each put-away place holds, whatever the Filter shows: the menu's counts and the label's.
+  const byGroup = allGroups;
+  // How many each put-away place holds: the menu's counts and the foot's.
   const putAwayAll = useMemo(() => ({ snoozed: allList.filter((t) => place(t) === "snoozed").length, settled: allList.filter((t) => place(t) === "settled").length, archive: threads.filter((t) => t.archived).length }), [allList, threads, now]);
-  // Open as you left it, else open while it holds a live session or the open session; while the Filter has words every folder with a match is open, so no match is folded away (what you chose is kept).
+  // Open as you left it, else open while it holds a live session or the open session.
   const folds = { opened: openFolders, folded: foldedFolders };
-  const isOpen = (id: string, sum: { live: boolean; holdsCurrent: boolean }) => Boolean(q) || folderShown(id, folds, sum);
+  const isOpen = (id: string, sum: { live: boolean; holdsCurrent: boolean }) => folderShown(id, folds, sum);
 
   // Project > session > its forks: every session that isn't pinned, in a group, snoozed or
   // settled, under its project in your projects' order; in each, what needs you first, then
@@ -409,10 +402,10 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       const x = sec.get(p.id);
       return { id: p.id, name: p.name, createdAt: p.createdAt, last: tree.last.get(p.id) ?? null, live: Boolean(x?.sum.live), section: x };
     });
-    // Only a project with something to show (side-folders.ts listedProjects), all of them, live first then last used; while the Filter has words, those with a match.
-    const listed = new Set(q ? facts.filter((f) => f.section).map((f) => f.id) : listedProjects(own.map((p) => p.id), threads, { now, current, groups: new Set(groups.map((g) => g.id)) }));
+    // Only a project with something to show (side-folders.ts listedProjects), all of them, live first then last used.
+    const listed = new Set(listedProjects(own.map((p) => p.id), threads, { now, current, groups: new Set(groups.map((g) => g.id)) }));
     return { shown: folderOrder(facts.filter((f) => listed.has(f.id))), designs: sec.get(DESIGNS), none: sec.get("") };
-  }, [projects, tree, q, current, threads, groups, now]);
+  }, [projects, tree, current, threads, groups, now]);
   // Grouped by status: one flat list of every open session, live ones first, then the pinned, then the rest (side-folders.ts).
   const flat = useMemo(() => flatOrder(list, now), [list, now]);
 
@@ -950,16 +943,14 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const empty =
     listed[view] > 0
       ? null
-      : q
-        ? none(<I.search size={16} />, "Nothing matches", "No session here has those words in its title or its project's name.")
-        : view === "snoozed"
-          ? none(<I.snooze size={16} />, "Nothing snoozed", "Snooze a session from its row (S), and it comes back by itself.")
-          : view === "settled"
-            ? none(<I.settle size={16} />, "Nothing settled", "Settle a finished session from its row (D) to put it out of the way.")
-            : view === "archive"
-              ? none(<I.box size={16} />, "Nothing archived", "Archive a session from its right-click menu. It waits here until you bring it back.")
-              : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. Settled at the foot still counts what was put away.
-                none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.", { label: "New session", onClick: () => onNew() });
+      : view === "snoozed"
+        ? none(<I.snooze size={16} />, "Nothing snoozed", "Snooze a session from its row (S), and it comes back by itself.")
+        : view === "settled"
+          ? none(<I.settle size={16} />, "Nothing settled", "Settle a finished session from its row (D) to put it out of the way.")
+          : view === "archive"
+            ? none(<I.box size={16} />, "Nothing archived", "Archive a session from its right-click menu. It waits here until you bring it back.")
+            : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. Settled at the foot still counts what was put away.
+              none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.", { label: "New session", onClick: () => onNew() });
   // Carry on's count, for its row in the menu (CarryOn knows it before its panel opens), and the way to open that panel.
   const [carryCount, setCarryCount] = useState(0);
   // Carry on switched off in Settings: no row in either menu names it or opens its panel (its count from before may be left over).
@@ -1000,11 +991,10 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       </div>
 
       {/*
-        One Search field under the lights' row (lines with live sessions, 2026-11-29), with the face's new thing as a small
-        button at its end: Code's New session, Design's New design, Security's Start a scan (their bodies say theirs with
-        useFieldNew), the same button under the same key (⌘N, App.tsx's "new" goes by the face). No key cap: the field's title
-        says ⌘K. Every face has the row, so Search is never lost. In Code, The Wall beside the field, with its amber dot while
-        a session needs you. Two buttons side by side in one fill, never one inside the other.
+        One full-width Search field under the lights' row, with the face's new thing as a small button at its end:
+        Code's New session, Design's New design, Security's Start a scan (their bodies say theirs with useFieldNew),
+        the same button under the same key (⌘N, App.tsx's "new" goes by the face). Search opens the command palette
+        (⌘K, said in its title), which already searches sessions, projects and commands.
       */}
       <div className="lc-sb-tools">
         <div className="lc-sb-field">
@@ -1018,88 +1008,116 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
             </button>
           )}
         </div>
-        {!faceBody && onWall && (
-          <button
-            type="button"
-            className="lc-ib lc-sb-wall l-focus"
-            aria-current={wallOn ? "page" : undefined}
-            aria-label={`The Wall${wallWaits ? `, ${wallWaits} ${wallWaits === 1 ? "needs" : "need"} you` : ""}${wallLive ? `, ${wallLive} working` : ""}`}
-            title="The Wall: every session at once"
-            onClick={onWall}
-          >
-            <N.wall size={16} />
-            {wallWaits > 0 && <span className="lc-sb-wdot" aria-hidden />}
-          </button>
-        )}
       </div>
 
       {faceBody ? (
         <div className="lc-sb-design" data-face={face}>{faceBody}</div>
       ) : (
       <>
+      {/* Top workspace destinations: The Wall, Add-ons and Routines (while switched on), paired cleanly above a hairline. */}
+      {(onWall || onAddons || ROUTINES_ON) && (
+        <div className="lc-sb-places">
+          {onWall && (
+            <button
+              type="button"
+              className="lc-sb-place lc-sb-wall l-focus"
+              aria-current={wallOn ? "page" : undefined}
+              aria-label={`The Wall${wallWaits ? `, ${wallWaits} ${wallWaits === 1 ? "needs" : "need"} you` : ""}${wallLive ? `, ${wallLive} working` : ""}`}
+              title="The Wall: every session at once"
+              onClick={onWall}
+            >
+              <N.wall size={14} />
+              <span>The Wall</span>
+              {wallWaits > 0 ? <span className="lc-sb-pill" data-k="warn">{wallWaits} waiting</span> : wallLive > 0 && <span className="lc-sb-pcount">{wallLive} live</span>}
+            </button>
+          )}
+          {onAddons && (
+            <button type="button" className="lc-sb-place l-focus" aria-current={view === "addons" || addonsOn ? "page" : undefined} title="Add-ons: connections, panels and apps" onClick={openAddons}>
+              <N.puzzle size={14} />
+              <span>Add-ons</span>
+            </button>
+          )}
+          {ROUTINES_ON && (
+            <button type="button" className="lc-sb-place l-focus" aria-current={routinesOn ? "page" : undefined} aria-label={`Routines${routinesNote ? `, ${routinesNote}` : ""}`} title={`Routines${routinesNote ? ` · ${routinesNote}` : ""}`} onClick={onRoutines}>
+              <N.routines size={14} />
+              <span>Routines</span>
+              {handed > 0 ? <span className="lc-sb-pill" data-k="warn">{handed} waiting</span> : routines.some((r) => r.on) && <span className="lc-sb-pcount">{routinesNote}</span>}
+            </button>
+          )}
+        </div>
+      )}
       {/*
-        The label row: one menu button, "Folders" with a small chevron ("Sessions" while grouped by status), which opens what
-        the list shows. In a put-away place or your add-ons it is that place's back row, "‹ Settled 12", "‹ Add-ons". Carry
-        on's panel opens from a button hidden at its end, so it opens beside the sidebar level with it.
+        The list header: "Sessions" switches what the list shows (Active, Settled, Snoozed, Archive, Carry on) and ··· at
+        its end holds layout and organization options (Group by, Sort by, Folder icon, Session line, New group, Add a project).
+        In a put-away place or your add-ons it is that place's back row, "‹ Settled 12", "‹ Add-ons".
       */}
       <div className="lc-sb-lrow">
         {away ? (
           <div className="lc-sb-lab lc-sb-back">
-            <button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to folders" title="Back to folders" onClick={backToFolders}>
+            <button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to sessions" title="Back to sessions" onClick={backToFolders}>
               <I.chevL size={16} />
             </button>
             <span>{PUT_AWAY[away]}</span>
             {(away === "settled" || away === "snoozed") && <em>{away === "settled" ? byBucket.settled.length : byBucket.snoozed.length}</em>}
           </div>
         ) : (
-          <Pop
-            // Its spoken name starts with the word it shows.
-            label={`${groupBy === "status" ? "Sessions" : "Folders"}: what the list shows, Snoozed, Archive, the Filter, grouping, the sort and the folders' look`}
-            menu
-            align="start"
-            width={236}
-            triggerClass="lc-sb-vw"
-            triggerAttrs={{ title: "Snoozed, Archive, Filter, grouping and sort" }}
-            trigger={
-              <>
-                {groupBy === "status" ? "Sessions" : "Folders"}
-                <I.chevD size={12} />
-              </>
-            }
-          >
-            {(close) => {
-              const pick = (v: PutAway) => () => (close(), (focusNext.current = ".lc-sb-backb"), setView(v));
-              return (
+          <>
+            <Pop
+              // Its spoken name starts with the word it shows.
+              label="Sessions: switch between active, settled, snoozed and archived sessions"
+              menu
+              align="start"
+              width={220}
+              triggerClass="lc-sb-vw"
+              triggerAttrs={{ title: "Switch session view or carry on" }}
+              trigger={
+                <>
+                  <span>Sessions</span>
+                  {groupBy === "status" && <span className="lc-sb-vw-note">· Status</span>}
+                  <I.chevD size={12} />
+                </>
+              }
+            >
+              {(close) => {
+                const pick = (v: PutAway) => () => (close(), (focusNext.current = ".lc-sb-backb"), setView(v));
+                return (
+                  <div className="lc-sb-menu lc-sl-menu">
+                    <Row title="Active sessions" keepIcon on={view === "folder"} onPick={() => (close(), setView("folder"))} />
+                    {putAwayAll.settled > 0 && <Row title="Settled" icon={<I.settle size={16} />} keepIcon end={putAwayAll.settled} onPick={pick("settled")} />}
+                    {putAwayAll.snoozed > 0 && <Row title="Snoozed" icon={<I.snooze size={16} />} keepIcon end={putAwayAll.snoozed} onPick={pick("snoozed")} />}
+                    <Row title="Archive" icon={<I.box size={16} />} keepIcon end={putAwayAll.archive || undefined} onPick={pick("archive")} />
+                    {carryOn && (
+                      <>
+                        <Sep />
+                        <Row
+                          title="Carry on"
+                          icon={<I.carry size={16} />}
+                          end={carryCount > 0 ? <Num value={carryCount} /> : undefined}
+                          opens="carry"
+                          onPick={() => {
+                            close();
+                            // Once the menu has gone and given the keyboard back, the panel opens and takes it.
+                            window.setTimeout(() => carryOpen.current?.());
+                          }}
+                        />
+                      </>
+                    )}
+                  </div>
+                );
+              }}
+            </Pop>
+            <span className="lc-grow" />
+            <Pop
+              label="List display and organization options"
+              menu
+              align="end"
+              width={228}
+              triggerClass="lc-ib lc-sb-lopt"
+              triggerAttrs={{ title: "Group, sort, folder icons and projects" }}
+              trigger={<N.more size={14} />}
+            >
+              {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">
-                  {putAwayAll.snoozed > 0 && <Row title="Snoozed" icon={<I.snooze size={16} />} keepIcon end={putAwayAll.snoozed} onPick={pick("snoozed")} />}
-                  <Row title="Archive" icon={<I.box size={16} />} keepIcon end={putAwayAll.archive || undefined} onPick={pick("archive")} />
-                  <Sep />
-                  {/* The Filter: its field comes under this row, and picked again while it's open it shuts, and the whole list comes back. */}
-                  <Row
-                    title="Filter the list"
-                    icon={<I.search size={16} />}
-                    keepIcon
-                    on={filter !== null}
-                    onPick={() => {
-                      close();
-                      // Once the menu has gone and given the keyboard back to its button, the field opens and takes it.
-                      window.setTimeout(() => setFilter((f) => (f === null ? "" : null)));
-                    }}
-                  />
-                  {carryOn && (
-                    <Row
-                      title="Carry on"
-                      icon={<I.carry size={16} />}
-                      end={carryCount > 0 ? <Num value={carryCount} /> : undefined}
-                      opens="carry"
-                      onPick={() => {
-                        close();
-                        // Once the menu has gone and given the keyboard back, the panel opens and takes it.
-                        window.setTimeout(() => carryOpen.current?.());
-                      }}
-                    />
-                  )}
-                  <Sep />
                   <PanelHead>Group by</PanelHead>
                   <Row title="Folder" keepIcon on={groupBy === "folder"} onPick={() => (close(), setGroupBy("folder"))} />
                   <Row title="Status" keepIcon on={groupBy === "status"} onPick={() => (close(), setGroupBy("status"))} />
@@ -1121,33 +1139,12 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
                   {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
                   <Row title="Add a project" icon={<I.folder size={16} />} onPick={() => (close(), addProject())} />
                 </div>
-              );
-            }}
-          </Pop>
+              )}
+            </Pop>
+          </>
         )}
         <CarryOn projectId={recentProject} now={now} onOpen={onOpen} onCarryOn={onCarryOn} side={() => nav.current} onCount={setCarryCount} opener={carryOpen} />
       </div>
-
-      {/* The Filter's field, right under the label row: Escape, or leaving it empty, shuts it. */}
-      {filter !== null && (
-        <PaneField className="lc-sb-filter" icon={<N.search size={14} />}>
-          <input
-            value={filter}
-            placeholder="Filter by title or project"
-            aria-label="Filter the sessions by title or project"
-            autoFocus
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              // The field goes, so the keyboard goes back to the menu button that opened it rather than to nowhere.
-              e.preventDefault();
-              setFilter(null);
-              nav.current?.querySelector<HTMLElement>(".lc-sb-lrow .lc-sb-vw")?.focus({ preventScroll: true });
-            }}
-            onBlur={(e) => !e.target.value.trim() && setFilter(null)}
-          />
-        </PaneField>
-      )}
 
       {naming && (
         <form
@@ -1220,35 +1217,16 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         <div className="lc-sb-blur" aria-hidden />
       </div>
 
-      {/*
-        Under the list and never scrolled away: Add-ons (where the window has an Add-ons page), then Settled, every project's in
-        one place (the owner, 2026-11-29: "in bottom like design earlier instead of per folder"), and Routines, while they're
-        switched on (contracts, ROUTINES_ON). Add-ons carries no count: its list or page says what is there.
-      */}
-      <div className="lc-sb-feet">
-        {onAddons && (
-          <button type="button" className="lc-sb-frow lc-sb-fset l-focus" aria-current={view === "addons" || addonsOn ? "page" : undefined} title="Add-ons: connections, panels and apps" onClick={openAddons}>
-            <I.puzzle size={16} />
-            <span>Add-ons</span>
-            <I.chevR size={14} />
-          </button>
-        )}
-        {(putAwayAll.settled > 0 || view === "settled") && (
+      {/* Quiet single-line Settled toggle under the list, with no chevron; Add-ons lives in the top nav strip. */}
+      {(putAwayAll.settled > 0 || view === "settled") && (
+        <div className="lc-sb-feet">
           <button type="button" className="lc-sb-frow lc-sb-fset l-focus" aria-current={view === "settled" ? "page" : undefined} aria-label={`Settled, ${plural(putAwayAll.settled, "session")}`} title="Settled: finished sessions you put out of the way" onClick={() => (view === "settled" ? backToFolders() : ((focusNext.current = ".lc-sb-backb"), setView("settled")))}>
-            <I.settle size={16} />
+            <I.settle size={14} />
             <span>Settled</span>
             <span className="lc-sb-fcount">{putAwayAll.settled}</span>
-            <I.chevR size={14} />
           </button>
-        )}
-        {ROUTINES_ON && (
-          <button type="button" className="lc-sb-frow l-focus" aria-current={routinesOn ? "page" : undefined} aria-label={`Routines${routinesNote ? `, ${routinesNote}` : ""}`} title={`Routines${routinesNote ? ` · ${routinesNote}` : ""}`} onClick={onRoutines}>
-            <span>Routines</span>
-            {handed > 0 ? <span className="lc-sb-ndot" data-k="warn" /> : routines.some((r) => r.on) && <span className="lc-sb-fcount">{routinesNote}</span>}
-            <I.chevR size={14} />
-          </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Several rows picked: one action for them all, as their own rows' buttons would do it one by one. */}
       {pickedThreads.length > 1 && (
@@ -1548,8 +1526,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   }, [layout, view, Boolean(faceBody)]);
   /** A folder opened or shut: its rows are new there, and nothing glides for it. The choice sticks (side-folders.ts flipFolder). */
   const foldProject = (id: string, ids: string[], shown: boolean) => {
-    // While the Filter has words every folder with a match is open: a fold then would be stored unseen.
-    if (q) return;
     still.current = true;
     // If the label is drawn anew, the keyboard goes back to it (only while it had nowhere else to be: focusNext).
     focusNext.current = `.lc-sb-fd[data-fd="${CSS.escape(id)}"] > .lc-sb-fd-h > .lc-sb-fd-b`;

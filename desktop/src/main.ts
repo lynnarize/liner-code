@@ -129,9 +129,20 @@ function visibleBounds(b?: Rectangle) {
 // gap, so their centre is 30px from the top (y is their top edge; they're 14px high), the line the
 // sidebar's top row and the sheet's top row share. (The older Swift shell, mac/, still puts them at 28.)
 const LIGHTS = { x: 20, y: 23 };
-// The line sits where the page's own boot screen keeps it, under the name, so it doesn't jump when that loads.
-// Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
-const bootPage = (ground: string) => `<html><body style="margin:0;height:100vh;background:${ground};font:13px -apple-system,system-ui,sans-serif;color:#8a8f98"><span style="position:fixed;top:calc(50% + 30px);left:50%;translate:-50% 0;white-space:nowrap">Starting the engine</span></body></html>`;
+// The app's mark, where the page's own boot screen keeps it (App.tsx, Boot), under the name, so it doesn't jump when that loads.
+// It comes in here, the L rising and its blue stroke dropping in beside it, and the stroke breathes until the page takes over,
+// which only goes on breathing. Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
+const bootPage = (ground: string) => `<html><head><style>
+body{margin:0;height:100vh;background:${ground}}
+svg{position:fixed;top:calc(50% + 24px);left:50%;width:30px;height:30px;translate:-50% 0;overflow:visible}
+path{fill:#0a0b0d;animation:rise 640ms cubic-bezier(.16,1,.3,1) backwards}
+rect{fill:#0055ff;fill-opacity:.84;animation:drop 640ms cubic-bezier(.16,1,.3,1) 140ms backwards,breathe 1.8s ease-in-out 800ms infinite alternate}
+@media (prefers-color-scheme:dark){path{fill:rgb(240 245 255/.92)}rect{fill:#2e77ff}}
+@media (prefers-reduced-motion:reduce){path,rect{animation:none}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-12px)}}
+@keyframes breathe{to{fill-opacity:.4}}
+</style></head><body role="status" aria-label="Starting the engine"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g transform="translate(32 32) skewX(-22) translate(-32 -32)"><path d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z"/><rect x="30.5" y="12" width="10.5" height="40" rx="2.6"/></g></svg></body></html>`;
 
 let material: Material = "solid";
 
@@ -1181,13 +1192,15 @@ app.on("window-all-closed", () => {
 /**
   The Dock icon, light or dark as the system is. macOS 26 and later (Darwin 25) do that themselves
   with the icon in Assets.car, so the Dock is left alone there; before that it only knows the .icns,
-  which is light, so the app puts the build's own PNG in (the brand PNGs when run from source).
+  which is light, so the app puts the build's own PNG in. Run from source it's Electron's own app,
+  with Electron's icon on every macOS, so there it always puts the brand PNGs in (docs/brand/ribbon,
+  drawn by scripts/make-icon.swift).
 */
-const ownDockIcon = isMac && Number(release().split(".")[0]) < 25;
+const ownDockIcon = isMac && (!app.isPackaged || Number(release().split(".")[0]) < 25);
 function setDockIcon() {
   if (!ownDockIcon) return;
   const look = systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark" ? "dark" : "light";
-  const file = app.isPackaged ? join(app.getAppPath(), "icons", `${look}.png`) : join(__dirname, "../..", "docs/brand/line-comment", `liner-code-icon-${look}.png`);
+  const file = app.isPackaged ? join(app.getAppPath(), "icons", `${look}.png`) : join(__dirname, "../..", "docs/brand/ribbon", `liner-code-icon-${look}.png`);
   if (existsSync(file)) app.dock?.setIcon(nativeImage.createFromPath(file));
 }
 

@@ -158,14 +158,24 @@ const around = (text: string, q: string) => {
 };
 type Hit = { threadId: string; title: string; snippet: string };
 
-/** The name while the engine starts. `still`: it's already in focus, so it doesn't come in again. */
+/**
+  The name while the engine starts, with the app's mark under it where a line of words used to say
+  so: the slanted L and its blue stroke (site/public/brand/logo-duotone.svg), the stroke breathing
+  while it waits. The label is still there for a screen reader. `still`: it's already in focus, so
+  it doesn't come in again.
+*/
 function Boot({ label, still }: { label: string; still?: boolean }) {
   return (
-    <div className="lc-boot" data-drag>
-      <span className="lc-boot-wm" data-still={still || undefined}>
+    <div className="lc-boot" data-drag role="status" aria-label={label}>
+      <span className="lc-boot-wm" data-still={still || undefined} aria-hidden>
         Liner Code
       </span>
-      <span className="l-shimmer">{label}</span>
+      <svg className="lc-boot-mark" data-still={still || undefined} viewBox="0 0 64 64" fill="none" aria-hidden>
+        <g transform="translate(32 32) skewX(-22) translate(-32 -32)">
+          <path className="lc-boot-l" d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z" />
+          <rect className="lc-boot-bar" x="30.5" y="12" width="10.5" height="40" rx="2.6" />
+        </g>
+      </svg>
     </div>
   );
 }

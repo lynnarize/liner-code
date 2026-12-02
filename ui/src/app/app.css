@@ -6633,12 +6633,63 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-boot-wm[data-still] {
   animation: none;
 }
-.lc-boot > .l-shimmer {
+/*
+  The mark under the name, where the shell's own boot page (desktop/src/main.ts, bootPage) draws it
+  too, so it doesn't jump when this page takes over. It comes in once: the L rises into place, then
+  its blue stroke drops in beside it. Then the stroke breathes until the app opens. The colours are
+  the app icon's (desktop/AppIcon.icon/icon.json). In the Electron shell the boot page already
+  brought it in, so here it only breathes.
+*/
+.lc-boot-mark {
+  --lc-mark-ink: #0a0b0d;
+  --lc-mark-blue: #0055ff;
   position: absolute;
-  top: calc(50% + 30px);
+  top: calc(50% + 24px);
   left: 50%;
+  width: 30px;
+  height: 30px;
   translate: -50% 0;
-  white-space: nowrap;
+  overflow: visible;
+}
+html[data-theme="dark"] .lc-boot-mark {
+  --lc-mark-ink: rgb(240 245 255 / 0.92);
+  --lc-mark-blue: #2e77ff;
+}
+.lc-boot-l {
+  fill: var(--lc-mark-ink);
+  animation: lc-mark-rise 640ms var(--l-ease-enter) backwards;
+}
+.lc-boot-bar {
+  fill: var(--lc-mark-blue);
+  fill-opacity: 0.84;
+  animation:
+    lc-mark-drop 640ms var(--l-ease-enter) 140ms backwards,
+    lc-mark-breathe 1.8s ease-in-out 800ms infinite alternate;
+}
+html[data-shell="electron"] .lc-boot-l,
+.lc-boot-mark[data-still] .lc-boot-l {
+  animation: none;
+}
+html[data-shell="electron"] .lc-boot-bar,
+.lc-boot-mark[data-still] .lc-boot-bar {
+  animation: lc-mark-breathe 1.8s ease-in-out infinite alternate;
+}
+@keyframes lc-mark-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes lc-mark-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@keyframes lc-mark-breathe {
+  to {
+    fill-opacity: 0.4;
+  }
 }
 .lc-offline {
   position: fixed;
@@ -6697,7 +6748,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   .lc-queued-row,
   .lc-st-side,
   .lc-st-col,
-  .lc-boot-wm {
+  .lc-boot-wm,
+  .lc-boot-l,
+  .lc-boot-bar {
     animation: none !important;
   }
 }

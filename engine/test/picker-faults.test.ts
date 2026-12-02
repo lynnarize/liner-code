@@ -477,10 +477,11 @@ test("Liner's mark in the app is the line comment, two slanted strokes with the 
   assert.match(icons, /markMono: \(p: P\) => <S \{\.\.\.p\} w=\{2\}>/);
   assert.doesNotMatch(icons, /\bturn(Mono)?: \(p: P\)/, "the two turns are still drawn");
   for (const f of ["AppModel.tsx", "Crew.tsx", "AddonsPage.tsx", "Home.tsx", "Addon.tsx", "Pr.tsx", "Page.tsx", "Models.tsx", "Composer.tsx"]) assert.doesNotMatch(code(f), /\bI\.turn(Mono)?\b/, `${f} still uses the two turns`);
-  // Run from source on macOS before 26, the Dock gets the line comment's PNGs, which are there.
+  // Run from source, the Dock gets the app icon's PNGs, the slanted ribbon, which are there.
   const main = readFileSync(new URL("../../desktop/src/main.ts", import.meta.url), "utf8");
-  assert.match(main, /"docs\/brand\/line-comment", `liner-code-icon-\$\{look\}\.png`/, "the Dock is given the two turns when run from source");
-  for (const look of ["light", "dark"]) assert.ok(readFileSync(new URL(`../../docs/brand/line-comment/liner-code-icon-${look}.png`, import.meta.url)).length > 1000, `the ${look} icon is missing`);
+  assert.match(main, /"docs\/brand\/ribbon", `liner-code-icon-\$\{look\}\.png`/, "the Dock isn't given the ribbon when run from source");
+  assert.match(main, /const ownDockIcon = isMac && \(!app\.isPackaged \|\|/, "run from source on macOS 26 and later, the Dock keeps Electron's icon");
+  for (const look of ["light", "dark"]) assert.ok(readFileSync(new URL(`../../docs/brand/ribbon/liner-code-icon-${look}.png`, import.meta.url)).length > 1000, `the ${look} icon is missing`);
 });
 
 test("Picking an effort level on a model's card leaves the picker open, whether the model is the session's or another one it then picks", () => {

@@ -609,7 +609,7 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
                 Review
               </button>
             ) : (
-              <button type="button" className="lc-btn l-focus" data-size="sm" data-kind={fixIt ? undefined : "ghost"} onClick={() => (fixIt ? askToFix(r.id) : open(r))}>
+              <button type="button" className="lc-btn l-focus" data-size="sm" data-kind={fixIt ? undefined : "ghost"} onClick={() => (fixIt ? askToFix(r.id, r.f?.projectId ?? scan.projectId) : open(r))}>
                 {fixIt ? "Fix" : "Look"}
               </button>
             )}
@@ -645,7 +645,7 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
       )}
       <div className="lsr-foot">
         {toFix.length > 0 && (
-          <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => askToFix(toFix[0].id)}>
+          <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => askToFix(toFix[0].id, scan.projectId)}>
             {toFix.length === 1 ? "Fix the double-checked one" : "Fix the worst double-checked one"}
           </button>
         )}

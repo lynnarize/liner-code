@@ -114,20 +114,19 @@ test("The inspector's Asked for box keeps its Send inside the panel, and a switc
   }
 });
 
-test("Design's top row says where you are as Code's does, then Compare outlined and Build as the one white button", () => {
+test("Design's top row says where you are as Code's does, then Compare outlined and Build as the one white button, which opens its popover", () => {
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
   assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileOf\(project\.name\)\}<\/span>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project tile, name and slash before the design's name");
   assert.ok(row.indexOf("lc-crumb ld-crumb") < row.indexOf("<TabTitle />"), "the crumb is not before the design's name");
-  assert.ok(row.includes("<TopBuild "), "Compare and Build are not in the row");
+  assert.ok(row.includes("<TopBuild />"), "Compare and Build are not in the row");
   const build = read("design/BuildTab.tsx");
-  const top = build.slice(build.indexOf("export function TopBuild("), build.indexOf("// The foot is the inspector's slot"));
+  const top = build.slice(build.indexOf("export function TopBuild("), build.indexOf("export function WaitRow("));
   assert.match(top, /className="lc-btn ld-top-cmp l-focus"\s+data-kind="outline"/, "Compare is not the outlined chip");
-  assert.match(top, /className="lc-btn ld-top-build l-focus" data-kind="ink"/, "Build is not the white ink button");
-  // Build opens the inspector's Build tab, whose foot has the one action that sends: nothing goes to the agent from two places.
-  assert.match(top, /showInspectorTab\("build"\)/);
+  assert.match(top, /triggerClass="lc-btn ld-top-build"\s+triggerAttrs=\{\{ "data-kind": "ink"/, "Build is not the white ink button");
+  // Build opens its popover, whose foot has the one action that sends: nothing goes to the agent from two places.
+  assert.match(top, /<BuildTab \/>\s*<\/div>\s*<BuildFoot \/>/, "Build's popover does not hold the frames and the foot");
   assert.doesNotMatch(top, /askAgent\(/, "the top row's Build sends to the agent itself, beside the foot's");
-  assert.match(read("design/Inspector.tsx"), /addEventListener\("ld:insp-tab"/, "the inspector doesn't hear the top row's Build");
   // No hairline under the row.
   const bar = blocks(sheet("design/design-face.css"), ".ld-bar")[0];
   assert.ok(!value(bar, "border-bottom") && !value(bar, "box-shadow"), "Design's top row has a rule under it");

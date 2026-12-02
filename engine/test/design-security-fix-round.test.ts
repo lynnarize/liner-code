@@ -36,7 +36,7 @@ test("A frame not built yet can still be built while another frame is ahead of t
   assert.deepEqual(footButtons({ waiting: 0, ahead: 0, screens: 0, notBuilt: 0 }), { ink: "build", quietBuild: false });
   assert.deepEqual(footButtons({ waiting: 0, ahead: 0, screens: 2, notBuilt: 0 }), { quietBuild: false });
 
-  const foot = span(app("design/BuildTab.tsx"), "function BuildFoot(", "// The foot is the inspector's slot");
+  const foot = span(app("design/BuildTab.tsx"), "function BuildFoot(", "export function TopBuild(");
   assert.match(foot, /footButtons\(\{ waiting, ahead: ahead\.length, screens: screens\.length, notBuilt: none\.length \}\)/, "the foot does not ask build-foot.ts what it offers");
   const quiet = span(foot, "const quietBuild", "if (offer.ink === \"send\")");
   assert.match(quiet, /<PaneButton title=/, "the foot's Build beside Send or Update is gone");
@@ -57,9 +57,9 @@ test("The Design dock's tray shows one ink button at most, and none that repeats
   assert.equal(trayInk("load", ["load", "keep"], []), false);
   // The foot shows Update code in ink: the tray's Update code is quiet, and what is left alone may be ink.
   assert.equal(trayInk("update", ["update"], ["update"]), false);
-  assert.equal(trayInk("update", ["update", "fix"], ["update"]), false);
-  assert.equal(trayInk("fix", ["update", "fix"], ["update"]), true);
-  assert.equal(trayInk("fix", ["fix"], ["fix"]), false);
+  assert.equal(trayInk("update", ["update", "keep"], ["update"]), false);
+  assert.equal(trayInk("keep", ["update", "keep"], ["update"]), true);
+  assert.equal(trayInk("send", ["send"], ["send"]), false);
   // Claims come and go with the rows and the foot.
   const before = inkClaims();
   const off = [claimInk("tray", "send"), claimInk("foot", "send")];
@@ -72,7 +72,6 @@ test("The Design dock's tray shows one ink button at most, and none that repeats
   const rows: [string, string, string, string][] = [
     ["design/BuildTab.tsx", "export function WaitRow(", "useTrayInk(", "\"update\""],
     ["design/Ways.tsx", "export function WaysRow(", "useTrayInk(picked ? \"keep\"", "Keep"],
-    ["design/ChecksTab.tsx", "export function ChecksRow(", "useTrayInk(all.length ? \"fix\"", "Fix all"],
     ["design/Skills.tsx", "function FitRow(", "useTrayInk(fit && place === \"dock\" ? \"load\"", "Load it"],
   ];
   for (const [file, from, hook] of rows) {
@@ -80,9 +79,9 @@ test("The Design dock's tray shows one ink button at most, and none that repeats
     assert.ok(row.includes(hook), `${from} in ${file} does not claim its ink from tray-ink.ts`);
     assert.ok(!row.includes('data-kind="ink"'), `${from} in ${file} still draws its button in ink whatever else shows`);
   }
-  // The foot claims what it shows in ink: Send or Update from BuildFoot, Fix all from Checks.
-  assert.match(span(app("design/BuildTab.tsx"), "function BuildFoot(", "// The foot is the inspector's slot"), /useInkClaim\("foot", [^;]*offer\.ink === "send" \|\| offer\.ink === "update" \? offer\.ink/, "BuildFoot does not claim its Send or Update");
-  assert.match(span(app("design/ChecksTab.tsx"), "function ChecksFoot(", "\n}\n"), /useInkClaim\("foot", all\.length \? "fix" : undefined\)/, "the Checks foot does not claim Fix all");
+  // The foot claims what it shows in ink: Send or Update from BuildFoot. The checks have no tray row, so their foot's Fix all claims nothing.
+  assert.match(span(app("design/BuildTab.tsx"), "function BuildFoot(", "export function TopBuild("), /useInkClaim\("foot", [^;]*offer\.ink === "send" \|\| offer\.ink === "update" \? offer\.ink/, "BuildFoot does not claim its Send or Update");
+  assert.doesNotMatch(span(app("design/ChecksTab.tsx"), "function ChecksFoot(", "\n}\n"), /useInkClaim/, "the Checks foot still claims an ink no tray row shares");
 });
 
 test("Not a problem › Other marks it without a note while the note is empty, since the message box sends only words", () => {

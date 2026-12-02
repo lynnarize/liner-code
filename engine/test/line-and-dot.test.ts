@@ -202,6 +202,17 @@ test("The interface is set in the system's face, with the shipped Inter after it
   assert.doesNotMatch(css, /@font-face/, "app.css brings a face of its own");
 });
 
+test("On Windows the interface is set in Segoe UI Variable and code in Cascadia Mono, ClearType's hinted faces, and every system smooths text from the page's root", () => {
+  const css = sheet("app.css");
+  const win = blocks(css, 'html[data-native="win32"]').find((b) => value(b, "--l-font-body")) ?? "";
+  assert.match(value(win, "--l-font-body") ?? "", /^"Segoe UI Variable Text", "Segoe UI", "Inter Variable"/, "Windows draws the unhinted Inter the app ships before its own face");
+  assert.match(value(win, "--l-font-display") ?? "", /^"Segoe UI Variable Display", /);
+  assert.match(value(win, "--l-font-mono") ?? "", /^"Cascadia Mono", /);
+  const html = blocks(css, "html").find((b) => value(b, "-webkit-font-smoothing")) ?? "";
+  assert.equal(value(html, "-webkit-font-smoothing"), "antialiased");
+  assert.equal(value(html, "font-kerning"), "normal");
+});
+
 test("Interface text holds to three weights, 400, 500 and 600, in the app's own sheets; Liner's in-between weights are brought to them", () => {
   for (const f of appSheets()) {
     const css = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

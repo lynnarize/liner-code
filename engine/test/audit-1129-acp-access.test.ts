@@ -8,11 +8,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access, ProviderInfo } from "../../contracts/src/index.ts";
-import { acpProvider, autoReadWord, commandWords, followsLinks, homeTitle, leaves, listsNames, OWN_WAITS, readableOutside, secretFile, type AcpSpec } from "../src/providers/acp.ts";
+import { acpProvider, autoReadWord, commandWords, followsLinks, homeTitle, leaves, listsNames, outsideWord, OWN_WAITS, reachWhy, readableOutside, runWords, secretFile, type AcpSpec } from "../src/providers/acp.ts";
 import { ResumeFailed, type ApprovalRequest, type OpenOptions, type TurnSink, type WakeTurn } from "../src/providers/types.ts";
 import { sandboxed, sandboxProfile } from "../src/dsh-hosts.ts";
 import { namesSecret } from "../src/risk.ts";
@@ -419,9 +419,60 @@ test("At Auto a pattern under home whose wildcard matches a folder but whose fil
 
 test("A key's place outside the project leaves it even before the key is there, while another path that names nothing still doesn't", () => {
   const { root, home } = places();
-  assert.equal(leaves(join(home, "lc-no-ssh", ".ssh", "id_rsa"), root), true);
-  assert.equal(leaves(join(home, "lc-no-aws", ".aws", "credentials"), root), true);
-  assert.equal(leaves("/api/users/lc-none", root), false);
+  const was = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    assert.equal(leaves(join(home, "lc-no-ssh", ".ssh", "id_rsa"), root), true);
+    assert.equal(leaves(join(home, "lc-no-aws", ".aws", "credentials"), root), true);
+    assert.equal(leaves("/api/users/lc-none", root), false);
+    // Outside home a key's name that isn't there is a search's text or a name read from where a cd didn't go, not anyone's key.
+    for (const w of ["/.ssh/", "/etc/ssl/private/lc-none/server.key", "/usr/lc-none.key"]) assert.equal(leaves(w, root), false, w);
+  } finally {
+    process.env.HOME = was;
+  }
+});
+
+test("At Auto a pattern under a home with nothing in it still leaves and asks, as it reaches gh's keys on the next machine, while one from a missing folder elsewhere doesn't", () => {
+  const { top, root } = places();
+  const home = join(top, "empty-home");
+  mkdirSync(home);
+  const was = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    for (const w of [`${home}/.config/*/hosts.yml`, `${home}/.a?s/credentials`]) {
+      assert.equal(leaves(w, root), true, w);
+      assert.equal(autoReadWord(w, root), false, w);
+    }
+    assert.equal(leaves("/lc-no-such-root/api/.*", root), false);
+  } finally {
+    process.env.HOME = was;
+  }
+});
+
+test("At Auto a search whose text only looks like a key's place, and a key's name read after a cd to where there's none, go ahead with no card", async () => {
+  const { root } = places();
+  writeFileSync(join(root, "notes.md"), "see /.ssh/\n");
+  for (const c of [`grep -rn "/.ssh/" .`, `grep -n '/.ssh/' notes.md`, `grep -rn "/etc/ssl/private/server.key" .`, "cd /usr && cat server.key"]) assert.deepEqual(await acpStep(run(c), "auto", root), { picked: "yes", cards: [] }, c);
+});
+
+test("A key a cd may reach that isn't there is named as read from the folder the cd takes it to, and a pattern that matches nothing is said as written", () => {
+  const { top, home } = places();
+  const project = join(home, "work", "project");
+  mkdirSync(project, { recursive: true });
+  mkdirSync(join(home, ".config", "opencode"), { recursive: true });
+  rmSync(join(home, ".ssh"), { recursive: true, force: true });
+  const was = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    // From the project ../.ssh/id_rsa is <home>/work/.ssh/id_rsa, from ~/Documents it's <home>/.ssh/id_rsa: neither is there.
+    const from = runWords(project, undefined, commandWords("cd ~/Documents && cat ../.ssh/id_rsa"), home);
+    assert.equal(outsideWord(from, project, [], true), join(home, ".ssh", "id_rsa"));
+    // ~/.config/opencode is there, ~/.config/opencode/hosts.yml isn't: the pattern matches nothing yet.
+    assert.deepEqual(reachWhy(join(home, ".config"), "~/.config/*/hosts.yml", project, home), { place: join(home, ".config"), text: "it reaches what ~/.config/*/hosts.yml matches, outside the project" });
+  } finally {
+    process.env.HOME = was;
+    rmSync(top, { recursive: true, force: true });
+  }
 });
 
 /* --------------------------- OpenCode over ACP: a command's working folder and the reach it was allowed --------------------------- */

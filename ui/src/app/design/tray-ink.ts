@@ -1,13 +1,14 @@
 /*
   Which of the Design dock's tray rows draws its button in ink. The face has one ink action at a time: the inspector's
-  foot (Send to code, Update code, Fix all) has it while it shows, and a tray row that does the same thing stays quiet
-  beside it, so it is never offered twice in ink. Of the rest, a row is ink only when it is the one row in the tray with
-  a button (Load it, Send to code, Update code, Keep, Fix all); two or more stacked are all quiet, as a menu of choices.
+  foot (Send to code, Update code) has it while it shows, and a tray row that does the same thing stays quiet beside it,
+  so it is never offered twice in ink. Of the rest, a row is ink only when it is the one row in the tray with a button
+  (Load it, Send to code, Update code, Keep); two or more stacked are all quiet, as a menu of choices. The checks have
+  no row in the tray (they are said once, in the top row's chip), so their Fix all claims nothing here.
   Each row and the foot claim their kind while they show; the rows read the claims back to decide.
 */
 import { useEffect, useSyncExternalStore } from "react";
 
-export type InkKind = "send" | "update" | "fix" | "load" | "keep";
+export type InkKind = "send" | "update" | "load" | "keep";
 
 /** Whether the tray row of `kind` is ink, given every tray row with a button and every ink action the foot shows. */
 export function trayInk(kind: InkKind, tray: readonly InkKind[], foot: readonly InkKind[]): boolean {

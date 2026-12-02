@@ -15,7 +15,7 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
-import { clickHow, effortIn, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
+import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelTag, NamedSwitch, Pop } from "./ui";
 import "./models.css";
 
@@ -458,10 +458,19 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
 */
 function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; onPick: (id: string) => void }) {
   const n = levels.length;
-  // Where a drag is, drawn while the pointer is down; the pick waits for the release.
-  const [drag, setDrag] = useState<number | null>(null);
+  // Where a press or drag is, drawn while the pointer is down (`moved` once it left the stop it began in); the pick waits for the release.
+  const [drag, setDrag] = useState<{ at: number; moved: boolean } | null>(null);
   const press = useRef<{ from: number; moved: boolean } | null>(null);
-  const at = drag ?? shown.at;
+  // A pick let go and not saved yet: the knob stays where it was let go (picker.ts knobAt), and lets go of that once the place
+  // holds another level, or after a while if the place never takes it (a pick refused), so it can't stay on a level not held.
+  const [sent, setSent] = useState<{ to: number; from: number } | null>(null);
+  useEffect(() => {
+    if (!sent) return;
+    if (shown.at !== sent.from) return setSent(null);
+    const t = window.setTimeout(() => setSent(null), 1500);
+    return () => window.clearTimeout(t);
+  }, [sent, shown.at]);
+  const at = knobAt(drag?.at ?? null, sent, shown.at);
   const stopOfEvent = (e: ReactPointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return stopAt(e.clientX - r.left, r.width, n);
@@ -481,7 +490,7 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
       role="slider"
       tabIndex={0}
       data-rove
-      data-drag={drag !== null || undefined}
+      data-drag={drag?.moved || undefined}
       data-empty={at < 0 || undefined}
       aria-label={label}
       aria-valuemin={0}
@@ -495,13 +504,14 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
         e.currentTarget.setPointerCapture(e.pointerId);
         const i = stopOfEvent(e);
         press.current = { from: i, moved: false };
-        setDrag(i);
+        // A press moves the knob there with its slide; only a drag follows the pointer at once (data-drag).
+        setDrag({ at: i, moved: false });
       }}
       onPointerMove={(e) => {
         if (!press.current) return;
         const i = stopOfEvent(e);
         if (i !== press.current.from) press.current.moved = true;
-        setDrag(i);
+        setDrag({ at: i, moved: press.current.moved });
       }}
       onPointerUp={(e) => {
         const s = press.current;
@@ -510,7 +520,9 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
         if (!s) return;
         // Pressed and let go in one stop: a press, which takes back the level chosen there. Dragged: the stop let go in.
         const id = releaseStop(levels, shown, s.from, stopOfEvent(e), s.moved);
-        if (id !== undefined) onPick(id);
+        if (id === undefined) return;
+        setSent({ to: pickedStop(levels, id, fallback), from: shown.at });
+        onPick(id);
       }}
       onPointerCancel={() => ((press.current = null), setDrag(null))}
     >

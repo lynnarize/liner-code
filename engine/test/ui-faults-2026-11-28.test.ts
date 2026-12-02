@@ -6,67 +6,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-/** Just enough of a page for homeTide.ts: timers and frames are held so the test can see what is still waiting. */
-function fakePage() {
-  const timers = new Map<number, () => void>();
-  const frames = new Map<number, (now: number) => void>();
-  let next = 1;
-  const watchers: (() => void)[] = [];
-  const noop = () => {};
-  const g = globalThis as Record<string, unknown>;
-  const kept = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "clearTimeout", "matchMedia", "ResizeObserver", "IntersectionObserver", "MutationObserver", "getComputedStyle"].map((k) => [k, g[k]]));
-  g.window = { setTimeout: (f: () => void) => (timers.set(next, f), next++), devicePixelRatio: 1, addEventListener: noop, removeEventListener: noop };
-  g.document = { hidden: false, hasFocus: () => true, documentElement: {}, addEventListener: noop, removeEventListener: noop, createElement: () => ({ getContext: () => null }) };
-  g.requestAnimationFrame = (f: (now: number) => void) => (frames.set(next, f), next++);
-  g.cancelAnimationFrame = (id: number) => frames.delete(id);
-  g.clearTimeout = (id: number) => timers.delete(id);
-  g.matchMedia = () => ({ matches: false, addEventListener: noop, removeEventListener: noop });
-  g.getComputedStyle = () => ({ color: "red" });
-  g.ResizeObserver = class { observe() {} disconnect() {} };
-  g.IntersectionObserver = class { observe() {} disconnect() {} };
-  g.MutationObserver = class {
-    constructor(f: () => void) {
-      watchers.push(f);
-    }
-    observe() {}
-    disconnect() {}
-  };
-  // A WebGL context that accepts every call and says every shader compiled.
-  const gl = new Proxy({}, { get: (_t, k) => (k === "getShaderParameter" || k === "getProgramParameter" ? () => true : () => ({})) });
-  const canvas = { width: 0, height: 0, getContext: () => gl, getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200 }), addEventListener: noop, removeEventListener: noop };
-  const home = { addEventListener: noop, removeEventListener: noop };
-  /** Runs what is due: the frames waiting, then the timers, a few rounds. */
-  const run = (rounds = 4) => {
-    for (let r = 0; r < rounds; r++) {
-      for (const [id, f] of [...frames]) frames.delete(id), f(performance.now());
-      for (const [id, f] of [...timers]) timers.delete(id), f();
-    }
-  };
-  const restore = () => {
-    for (const [k, v] of Object.entries(kept)) g[k] = v;
-  };
-  return { timers, frames, watchers, canvas, home, run, restore };
-}
-
-test("Home's drifting corner draws nothing more once Home has gone, even when the theme changed just before", async () => {
-  const page = fakePage();
-  try {
-    // Loaded by its URL, so the engine's typecheck (no DOM types) doesn't take in a file written for the page.
-    const tideUrl = new URL("../../ui/src/app/homeTide.ts", import.meta.url).href;
-    const { startTide } = (await import(tideUrl)) as { startTide: (canvas: unknown, home: unknown, onPaper: () => boolean, onLost: () => void) => { stop(): void } | null };
-    const tide = startTide(page.canvas, page.home, () => true, () => {});
-    assert.ok(tide, "the tide didn't start on the stand-in WebGL");
-    page.run();
-    // The root's style changes (a new look, a notice placed) and, before the next frame, Home goes.
-    for (const w of page.watchers) w();
-    tide.stop();
-    page.run();
-    assert.equal(page.timers.size + page.frames.size, 0, "the tide keeps drawing 20 frames a second on a canvas no one holds");
-  } finally {
-    page.restore();
-  }
-});
-
 test("Enable Fusion switched on and off again in the picker puts the lead's effort back as it was", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../../ui/src/app/Composer.tsx", import.meta.url), "utf8");

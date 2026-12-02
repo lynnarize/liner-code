@@ -7,6 +7,13 @@
 export const keptOnFaceChange = (kind: string) => kind === "home" || kind === "session";
 
 /*
+  Whether a design shows in Liner Design, for ⌘W (File › Close Design): the face draws its own page, on a design's tab (not
+  Design Home), with no Settings over it. The Wall and Add-ons are reached from Liner Design's sidebar too, and over them the
+  design is out of sight: ⌘W there closes the window as ever, never a tab nobody sees.
+*/
+export const designOnScreen = (face: string, view: { kind: string }, o: { settings: boolean; tab: string; home: string }) => face === "design" && keptOnFaceChange(view.kind) && !o.settings && o.tab !== o.home;
+
+/*
   The sessions the paper draws, so a notification for one of them can wait: a face keeps a Code session as its view while it
   draws its own (Liner Security its scan or none, Liner Design its tab's session or Design Home), so a Code session counts as
   on screen only in Code, either side of Open beside.

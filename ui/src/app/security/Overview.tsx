@@ -27,6 +27,7 @@ import { Pop, Row } from "../ui";
 import { useSec } from "./data";
 import { OpenChart } from "./OpenChart";
 import { askToFix, Orb, orbTone, PageTop, SevBar, SevMark, toolName } from "./parts";
+import { fullScanOf } from "./picks";
 import { addSecurityFolder, goSecurity, onSecurity, setSecurityScope, useSecurityProjects, useSecurityScope } from "./store";
 import { when } from "./when";
 import "./overview.css";
@@ -257,7 +258,7 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
     const f = needSerious[0];
     say = `${plural(needSerious.length, "serious problem")} ${needSerious.length === 1 ? "needs" : "need"} a fix`;
     line = `${lead(f)}${open.length > 1 ? " Fix this one first." : ""}`;
-    main = { label: "Fix it", go: () => askToFix(f.id) };
+    main = { label: "Fix it", go: () => askToFix(f.id, f.projectId) };
     more = see(f);
   } else if (ready.length) {
     const f = ready[0];
@@ -269,7 +270,7 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
     const f = g.fix[0];
     say = `${plural(toLook, "problem")} to look at`;
     line = `${lead(f)}${toLook > 1 ? " Start with this one." : ""}`;
-    main = { label: isPackage(f) ? "Update it" : "Fix it", go: () => askToFix(f.id) };
+    main = { label: isPackage(f) ? "Update it" : "Fix it", go: () => askToFix(f.id, f.projectId) };
     more = see(f);
   } else if (g.unsure.length) {
     const f = g.unsure[0];
@@ -428,7 +429,7 @@ function ProblemRow({ f }: { f: SecurityFinding }) {
   const act =
     g === "fixing" ? { label: f.fix?.state === "ready" ? "Review" : "Open", go: thread, ghost: f.fix?.state !== "ready" }
     : g === "unsure" ? { label: "Look", go: openIt, ghost: true }
-    : { label: isPackage(f) ? "Update" : "Fix", go: () => askToFix(f.id), ghost: false };
+    : { label: isPackage(f) ? "Update" : "Fix", go: () => askToFix(f.id, f.projectId), ghost: false };
   return (
     <div className="lo-pr">
       <SevMark severity={f.severity} />
@@ -709,8 +710,8 @@ function Starts({ projects, one }: { projects: SecurityProject[]; one?: Security
     if (!one || !ok || !agent) return goSecurity({ kind: "start", ...(one ? { projectId: one.projectId } : {}) });
     setBusy("full");
     try {
-      const d = ok.defaults;
-      const r = await rpc("security.scan.start", { projectId: one.projectId, depth: "project", reader: d.reader, ...(d.secondLook ? { secondLook: d.secondLook } : {}), ...(d.threatModel ? { threatModel: d.threatModel } : {}) });
+      // Start a scan's defaults, its time limit among them (picks.ts fullScanOf).
+      const r = await rpc("security.scan.start", fullScanOf({ ...ok.defaults, projectId: one.projectId }));
       if (r.thread) goSecurity({ kind: "scan", threadId: r.thread.id });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));

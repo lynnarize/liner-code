@@ -1,4 +1,4 @@
-/* The checks: the Checks tab, its marks on the canvas, the frame's word on how it stands, the dock's row. */
+/* The checks: the Checks tab, the top row's chip, its marks on the canvas, the frame's word on how it stands. */
 
 /* Where the checks lay frames out: off the screen, laid out at their own widths, never seen or pressed. */
 .ld-chk-host {
@@ -132,9 +132,30 @@
   inset: 0 -200px 0 0;
   background: color-mix(in oklab, var(--l-ink) 18%, transparent);
 }
+/* The switch at the tab's foot, its word on the text's edge as the cards' buttons have it. */
+.ld-ck-off {
+  display: flex;
+  margin: 6px 16px 0 6px;
+}
 /* A check that passed is a green tick, as a pull request's Checks draw one (a step that is done is the grey one). */
 .ld-ck-passed .lc-pane-ri > svg {
   color: var(--l-ok);
+}
+
+/* The chip in the design's top row: quiet when nothing is to fix, amber on its wash when something is. */
+.ld-ck-chip-pop {
+  flex: none;
+}
+.lc-btn.ld-ck-chip {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-btn.ld-ck-chip[data-warn],
+.lc-btn.ld-ck-chip[data-warn]:hover:not(:disabled) {
+  color: var(--l-warn-text);
+}
+.lc-btn.ld-ck-chip[data-open] {
+  background: var(--l-wash-3);
 }
 
 /* On the canvas: the word after a frame's name, and the numbered marks. */

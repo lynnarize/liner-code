@@ -2,8 +2,8 @@
   The Code face's own parts of its left tab since lines with live sessions (2026-11-29, the owner's "ok this are good. build
   it"): a folder's label, which folds and, folded, shows one mark for what waits inside; a session on its folder's line, as a
   card while it is live (answered and watched in place) or as a quiet row, its stop on the line in the gutter; and a working
-  card's plan as one small square a step. Liner Design and Liner Security keep the shared rows (SideList.tsx), so nothing here
-  is theirs. Which sessions and folders show, in what order, open or folded, and what a row's stop is, is side-folders.ts;
+  card's plan as one small square a step. Liner Security keeps the shared rows (SideList.tsx); Liner Design's list of designs
+  (design/Drawer.tsx, since 2026-12-02) is drawn with these same parts. Which sessions and folders show, in what order, open or folded, and what a row's stop is, is side-folders.ts;
   what a session's row says is SessionRow's (Sidebar.tsx), which hands its words, stop and buttons to these.
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
   Styles: app.css, the block headed "Left tab: lines with live sessions" (class prefix lc-sb-).
@@ -113,6 +113,8 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   title: ReactNode;
   /** The second line's words, when the row has one, and their tone (a card's state colour). */
   words?: string;
+  /** A quiet row's second line as its facts instead of words (who runs it, where, its pull request: Sidebar.tsx RowFacts). */
+  facts?: ReactNode;
   tone?: string;
   /** At the second line's end, where no folder over the row names its project (grouped by status): the project's tile or name. */
   where?: ReactNode;
@@ -133,20 +135,25 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   third line sits outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its
   padding or beside its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, tone, where, third, current, acts, pick, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, third, current, acts, pick, children, className, ...rest }, ref) {
+  const two = facts !== undefined || words !== undefined;
   return (
-    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={words !== undefined || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
+    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
         <span className="lc-sb-nd">
           <span className="lc-sb-nd-s">{stop === "mark" ? mark : <i className="lc-sb-st" data-k={stop} />}</span>
         </span>
         <span className="lc-sb-ln-t">{title}</span>
-        {words !== undefined && (
+        {two && (
           <span className="lc-sb-ln-s">
-            {/* Drawn anew when it says something else, so the new words fade in where the old were (as a row's do). */}
-            <span key={words} className="lc-sb-ln-w" data-tone={tone}>
-              {words}
-            </span>
+            {facts !== undefined ? (
+              <span className="lc-sb-ln-f">{facts}</span>
+            ) : (
+              // Drawn anew when it says something else, so the new words fade in where the old were (as a row's do).
+              <span key={words} className="lc-sb-ln-w" data-tone={tone}>
+                {words}
+              </span>
+            )}
             {where}
           </span>
         )}
@@ -162,9 +169,9 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
   A folder's label: its 16px tile on the 24 axis, its name, and folded, the one mark for what waits inside (side-folders.ts
   foldedMark); a chevron at its end that shows while you point at it or the keyboard is on it, and always while it is folded.
   Pointed at or focused, its buttons (··· and +, a group's remove) take the room before the chevron, and they stay in the tab
-  order while hidden. Open, its sessions follow on the line (`children`).
+  order while hidden. Open, its sessions follow on the line (`children`); `what` names them in its tip (Liner Design's are designs).
 */
-export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, onContextMenu, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "children" | "onToggle" | "onContextMenu"> & {
+export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, onContextMenu, what = "sessions", children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "children" | "onToggle" | "onContextMenu"> & {
   name: string;
   /** What a screen reader hears for the label: its name, how many sessions it holds and what waits in it. */
   label: string;
@@ -175,12 +182,13 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
   onToggle: () => void;
   actions?: ReactNode;
   onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
+  what?: string;
   children?: ReactNode;
 }) {
   return (
     <section {...rest} className="lc-sb-fd" aria-label={name} data-open={open || undefined}>
       <div className="lc-sb-fd-h" onContextMenu={onContextMenu}>
-        <button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded={open} aria-label={label} title={open ? "Fold its sessions" : "Show its sessions"} onClick={onToggle} onKeyDown={listArrows}>
+        <button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded={open} aria-label={label} title={open ? `Fold its ${what}` : `Show its ${what}`} onClick={onToggle} onKeyDown={listArrows}>
           <span className="lc-sb-fd-tile">{tile}</span>
           <span className="lc-sb-fd-n">{name}</span>
           {!open && mark && <span className="lc-sb-fd-mk">{mark}</span>}

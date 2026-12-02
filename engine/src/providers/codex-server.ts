@@ -9,6 +9,8 @@
   - auto:  workspace-write sandbox, Codex decides when to ask
   - review: workspace-write sandbox, edits in the project go ahead; what Codex doesn't trust goes to the Reviewer, then to you
   - full:  full access; Codex still asks when it judges a step risky
+  Below Full, on a Mac, each sandbox is a permission profile of Liner Code's that also closes the places that hold keys to reading
+  (codex-keys.ts): Codex runs a read it judges safe without asking, and its own sandbox read the whole disk.
 */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,6 +23,7 @@ import { VERSION } from "../version.ts";
 import { argvLine, commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
+import { codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
 import { dataUrl } from "./attachments.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
@@ -430,6 +433,13 @@ export class CodexServerSession implements ProviderSession {
   private unsent: string | undefined;
   /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
   private checkout: string | null | undefined;
+  /**
+    Whether Codex took Liner Code's permission profiles (codex-keys.ts) as the thread opened: false for a Codex that doesn't know
+    them or a profile its managed settings refuse, whose turns go under the old sandbox; unknown until the thread opens.
+  */
+  private profiled: boolean | undefined;
+  /** Codex refused the profiles (its managed settings allow only their own), which you're told once: its commands can read keys. */
+  private refusedKeys: "unsaid" | "said" | undefined;
   private o: OpenOptions;
 
   constructor(o: OpenOptions) {
@@ -479,14 +489,26 @@ export class CodexServerSession implements ProviderSession {
     // Codex's own goals off: Codex starts a goal's next turn by itself once a turn ends, where no turn of Liner Code's shows it, asks
     // in it or stops it. Liner Code's /goal runs its own turns. An endpoint's config may still set it.
     const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config };
+    // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
+    // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
+    const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const common = { cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", sandbox: p.sandbox, model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config };
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), ...config } : config });
+    // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
+    const refused = (e: Error) => Boolean(profile) && /permission|profile/i.test(e.message);
+    let keys = Boolean(profile);
+    const send = (method: string, params: Json) => this.server.request(method, { ...params, ...settings(keys) }).catch((e: Error) => {
+      if (!keys || !refused(e)) throw e;
+      keys = false;
+      this.refusedKeys ??= "unsaid";
+      return this.server.request(method, { ...params, ...settings(false) });
+    });
     let r: Json | null = null;
     if (this.thread) {
       // Only the thread's settings: its turns are already on the timeline.
       const threadId = this.thread;
-      const resume = () => this.server.request("thread/resume", { threadId, excludeTurns: true, ...common });
+      const resume = () => send("thread/resume", { threadId, excludeTurns: true });
       r = await resume().catch((e: Error) => {
         // Not lost, in use: a new thread would go on without what the other client is writing.
         if (IN_USE.test(e.message)) throw new Error(IN_USE_TEXT);
@@ -496,7 +518,9 @@ export class CodexServerSession implements ProviderSession {
       // Answered now, whatever an earlier try said.
       this.lost = r ? undefined : threadId;
     }
-    if (!r) r = await this.server.request("thread/start", { ...common, ephemeral: this.o.ephemeral || null });
+    if (!r) r = await send("thread/start", { ephemeral: this.o.ephemeral || null });
+    // Taken only when Codex says the thread runs under it: a Codex that doesn't know profiles leaves the field out and ignores the ask.
+    if (profile) this.profiled = keys && (r.activePermissionProfile as Json | null | undefined)?.id === profile;
     this.thread = String((r.thread as Json).id);
     this.sink?.session(this.thread);
     this.opened = true;
@@ -565,6 +589,13 @@ export class CodexServerSession implements ProviderSession {
         throw new ResumeFailed(`Codex couldn't resume its thread ${lost}.`);
       }
       const p = POLICY[this.o.access];
+      // Below Full, the level's profile, which closes the places that hold keys; Full, or a Codex that didn't take the profiles, the old sandbox.
+      const profile = this.profiled ? codexProfile(this.o.access) : null;
+      // A Codex too old to know profiles says nothing of them, and is said in the docs; one whose settings refused them is said here.
+      if (!profile && this.refusedKeys === "unsaid" && this.o.access !== "full") {
+        this.refusedKeys = "said";
+        sink.notice("Your Codex settings don't allow Liner Code's sandbox that closes the places holding keys, so a command Codex runs by itself can read your keys and sign-ins without asking.");
+      }
       const effort = codexEffort(this.o.effort);
       const finished = new Promise<void>((resolve, reject) => {
         this.done = (e) => (e ? reject(e) : resolve());
@@ -597,7 +628,7 @@ export class CodexServerSession implements ProviderSession {
             cwd: this.o.cwd,
             approvalPolicy: p.approval,
             approvalsReviewer: "user",
-            sandboxPolicy: sandboxPolicy(p.sandbox, this.o.cwd),
+            ...(profile ? { permissions: profile } : { sandboxPolicy: sandboxPolicy(p.sandbox, this.o.cwd) }),
             model,
             effort,
           });

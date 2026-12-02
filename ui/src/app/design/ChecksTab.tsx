@@ -1,23 +1,25 @@
 /*
-  The Checks tab, and where the checks show on the canvas: what checks.ts found, in the panel's
-  sections (To fix, one finding a card: its number, its frame, its kind, the sentence, the evidence
-  where it helps, and Fix; then Passed, folded to its count), and Fix all as the inspector's foot
-  while the tab shows (the one ink action, in Build's place). On the canvas each finding is a numbered mark where it is, and
-  each frame's name says how it stands ("2 to fix", "passed", or why it isn't checked); Layers
-  shows the count beside the frame, and the dock a row with Fix all. Finding is free; a fix that
-  the finding carries (contrast: a lean colour) is made here, the rest goes to the agent.
+  The Checks tab, and where the checks show: what checks.ts found, in the panel's sections (To fix,
+  one finding a card: its number, its frame, its kind, the sentence, the evidence where it helps,
+  and Fix; then Passed, folded to its count), and Fix all as the inspector's foot while the tab
+  shows (the tab's one ink action). The checks are said once in the design's top row, as a chip
+  ("N to fix", "Passed", "Checking") whose menu shows the marks, opens this tab, fixes all, or
+  turns the checks off. Each frame's name says how it stands ("2 to fix", "passed", or why it
+  isn't checked) and Layers shows the count beside the frame. On the canvas each finding is a
+  numbered mark where it is, only while asked for (the chip, or this tab up). With the checks off
+  none of it shows. Finding is free; a fix that the finding carries (contrast: a lean colour) is
+  made here, the rest goes to the agent.
 */
 import { useMemo, useState } from "react";
 import type { DesignFrame } from "@contracts";
 import { I, StepMark } from "../icons";
 import { plural } from "../model";
 import { PaneButton, PaneFoot, PaneNote, PaneRow, PaneSection } from "../Pane";
-import { MenuList, Row } from "../ui";
+import { MenuList, Pop, Row, Sep } from "../ui";
 import { srcDocOf } from "./Frame";
-import { fixAll, fixerName, fixOne, KIND_NAME, notAScreen, show, toFix, useChecks, watchChecks, type Finding } from "./checks";
-import { design, getDesign, useDesign } from "./store";
+import { checksOn, fixAll, fixerName, fixOne, KIND_NAME, notAScreen, setChecksOn, setPins, show, toFix, useChecks, useChecksOn, useChecksTabUp, usePinsAsked, watchChecks, type Finding } from "./checks";
+import { design, getDesign, isGone, useDesign } from "./store";
 import { FOOT } from "./inspect/slots";
-import { useInkClaim, useTrayInk } from "./tray-ink";
 import "./checks.css";
 
 watchChecks();
@@ -88,6 +90,9 @@ function Card({ f, n }: { f: Finding; n: number }) {
 }
 
 export function ChecksTab() {
+  // While this tab is up its marks show on the canvas (checks.ts usePins).
+  useChecksTabUp();
+  const on = useChecksOn();
   const file = useDesign((s) => s.file);
   const byFrame = useChecks((s) => s.byFrame);
   const running = useChecks((s) => s.running > 0);
@@ -97,6 +102,8 @@ export function ChecksTab() {
   const passed = useMemo(() => (file?.frames ?? []).flatMap((f) => (byFrame[f.id]?.passed ?? []).map((p) => ({ frame: f, p }))), [byFrame, file]);
   const checked = (file?.frames ?? []).filter((f) => byFrame[f.id] && !byFrame[f.id].skipped && !byFrame[f.id].failed).length;
   const failed = (file?.frames ?? []).filter((f) => byFrame[f.id]?.failed);
+  // Off, the tab isn't there (Inspector.tsx leaves it out) and nothing shows; the top row's ··· turns them on again.
+  if (!on) return null;
   if (!file) return <PaneNote icon={<I.shield size={20} />} title="No design file open">Open a design file to check its screens.</PaneNote>;
   // Where the checks stand is the first section's note, as a pull request's Checks says "3 of 3 passed".
   const stand = running ? (
@@ -139,6 +146,10 @@ export function ChecksTab() {
         )}
       </PaneSection>
       <p className="ld-note ld-ck-lede">Run on this Mac, on the frames as real pages. No agent and no tokens, so they run again each time a frame changes.</p>
+      {/* A help, not a gate: they can be turned off whatever they found. */}
+      <div className="ld-ck-off">
+        <PaneButton onClick={() => setChecksOn(false)}>Turn checks off</PaneButton>
+      </div>
     </div>
   );
 }
@@ -149,8 +160,6 @@ function ChecksFoot() {
   const frames_ = useDesign((s) => s.file?.frames);
   const all = useMemo(() => toFix(), [byFrame, frames_]);
   const [busy, setBusy] = useState(false);
-  // While this foot shows, its Fix all is the face's one ink action and the dock's row keeps the same action quiet (tray-ink.ts).
-  useInkClaim("foot", all.length ? "fix" : undefined);
   if (!all.length) return null;
   const frames = new Set(all.map((f) => f.frame)).size;
   return (
@@ -170,13 +179,78 @@ function ChecksFoot() {
   else FOOT.push(entry);
 }
 
-/** The tab's count: what there is to fix. */
-export const checksCount = () => toFix().length;
+/** The tab's count: what there is to fix; 0 while the checks are off. */
+export const checksCount = () => (checksOn() ? toFix().length : 0);
+
+/** Asks the inspector to show its Checks tab (Inspector.tsx hears "ld:insp-tab"). */
+const openChecksTab = () => window.dispatchEvent(new CustomEvent("ld:insp-tab", { detail: "checks" }));
+
+/**
+  The checks, said once in the design's top row: "N to fix" in amber, else a quiet "Passed" or
+  "Checking". Pressed, a small menu: the numbered marks on the canvas on or off (they never show by
+  themselves), the Checks tab, Fix all, and the switch that turns the checks off, which never asks
+  for anything to be fixed first. Off, the chip is gone with the rest; the top row's ··· turns the
+  checks on again (useChecksOn and setChecksOn, checks.ts).
+*/
+export function ChecksChip() {
+  const on = useChecksOn();
+  const file = useDesign((s) => s.file);
+  const byFrame = useChecks((s) => s.byFrame);
+  const running = useChecks((s) => s.running > 0);
+  const pins = usePinsAsked();
+  const all = useMemo(() => toFix(), [byFrame, file, on]);
+  const [busy, setBusy] = useState(false);
+  if (!on || !file) return null;
+  const frames = file.frames.filter((f) => !isGone(f));
+  const results = frames.flatMap((f) => byFrame[f.id] ?? []);
+  const checked = results.filter((r) => !r.skipped && !r.failed).length;
+  // Before the file's first run there is nothing yet: it is about to check, not passed.
+  const word = all.length ? `${all.length} to fix` : running || (frames.length && !results.length) ? "Checking" : checked ? "Passed" : "Checks";
+  const icon = all.length ? <I.alert size={14} /> : word === "Checking" ? <StepMark state="working" size={12} live /> : word === "Passed" ? <I.check size={14} /> : <I.shield size={14} />;
+  return (
+    <Pop
+      label={`Checks: ${word}`}
+      menu
+      align="end"
+      width={248}
+      className="ld-ck-chip-pop"
+      triggerClass="lc-btn ld-ck-chip"
+      triggerAttrs={{ "data-kind": all.length ? "plain" : "ghost", "data-size": "sm", "data-warn": all.length ? true : undefined, title: "Checks run on this Mac: no agent, no tokens" }}
+      // In a narrow top row the words give way and the icon and the count stay (design-face.css, ld-bar); the label says it whole.
+      trigger={
+        <>
+          {icon}
+          {all.length ? (
+            <span>
+              {all.length}
+              <span className="ld-ck-chip-w"> to fix</span>
+            </span>
+          ) : (
+            <span className="ld-ck-chip-w">{word}</span>
+          )}
+        </>
+      }
+    >
+      {(close) => (
+        <>
+          <Row title="Show on the canvas" note="Each finding as a numbered mark" icon={<I.target size={16} />} on={pins} onPick={() => (close(), setPins(!pins))} />
+          <Row title="Open Checks" icon={<I.list size={16} />} onPick={() => (close(), openChecksTab())} />
+          {all.length > 0 && <Row title={`Fix all ${all.length}`} note={`A fix goes to ${fixerName()}`} icon={<I.sparkle size={16} />} disabled={busy} onPick={() => (close(), setBusy(true), void fixAll().finally(() => setBusy(false)))} />}
+          <Sep />
+          <Row title="Turn checks off" note="Nothing needs fixing first" icon={<I.shieldOff size={16} />} onPick={() => (close(), setChecksOn(false))} />
+        </>
+      )}
+    </Pop>
+  );
+}
 
 /** After a frame's name on the canvas: how it stands. */
 export function CheckLabel({ frame }: { frame: DesignFrame }) {
+  const on = useChecksOn();
   const r = useChecks((s) => s.byFrame[frame.id]);
   const html = useDesign((s) => s.html[frame.id]);
+  // Off, a frame's name says nothing about checks, not even why one isn't checked.
+  if (!on) return null;
   const skipped = notAScreen(frame, html);
   // Marked not a screen: Build's "Not for code" says it already, so nothing is added here.
   if (frame.screen === false) return null;
@@ -198,14 +272,15 @@ export function CheckLabel({ frame }: { frame: DesignFrame }) {
 
 const MARK = 18;
 /**
-  The numbered marks on the frames, where each finding is. A mark stays inside its own frame's box
+  The numbered marks on the frames, where each finding is, drawn only while asked for (Canvas.tsx
+  asks checks.ts usePins: the chip's Show on the canvas, or the Checks tab up). A mark stays inside its own frame's box
   (clamped to its edges, so never over the name above or the line under it). Marks that would
   overlap at this zoom fold into one, showing the first number and "+N": pointing at it or pressing
   it opens the list for that spot, and a press also picks the first. Zoomed in, they part again.
 */
 export function CheckMarks({ frames, boxOf }: { frames: DesignFrame[]; boxOf: (f: DesignFrame, r?: { x: number; y: number; w: number; h: number }) => { left: number; top: number; width: number; height: number } }) {
   const byFrame = useChecks((s) => s.byFrame);
-  // One source for the tab, the dock, the marks and Fix all: the open file's frames as they are now.
+  // One source for the tab, the chip, the marks and Fix all: the open file's frames as they are now.
   const frames_ = useDesign((s) => s.file?.frames);
   const all = useMemo(() => toFix(), [byFrame, frames_]);
   const [open, setOpen] = useState<string | null>(null);
@@ -272,33 +347,8 @@ export function CheckMarks({ frames, boxOf }: { frames: DesignFrame[]; boxOf: (f
 
 /** Beside a frame in Layers: its count, or a tick when it passed. */
 export function LayerChecks({ frame }: { frame: string }) {
+  const on = useChecksOn();
   const r = useChecks((s) => s.byFrame[frame]);
-  if (!r || r.skipped || r.failed) return null;
+  if (!on || !r || r.skipped || r.failed) return null;
   return r.findings.length ? <span className="ld-ck-ly" aria-label={`${r.findings.length} to fix`}>{r.findings.length}</span> : <span className="ld-ck-ly" data-ok aria-label="Passed"><I.check size={12} /></span>;
-}
-
-/** The dock's row: how many things to fix, and Fix all. */
-export function ChecksRow() {
-  const byFrame = useChecks((s) => s.byFrame);
-  // One source for the tab, the dock, the marks and Fix all: the open file's frames as they are now.
-  const frames_ = useDesign((s) => s.file?.frames);
-  const all = useMemo(() => toFix(), [byFrame, frames_]);
-  const [busy, setBusy] = useState(false);
-  const ink = useTrayInk(all.length ? "fix" : undefined);
-  if (!all.length) return null;
-  const frames = new Set(all.map((f) => f.frame)).size;
-  return (
-    <div className="lc-trow ld-ck-row" role="status">
-      <I.shield size={16} />
-      <span className="lc-trow-t">
-        {/* "N to fix", as each frame's chip and the tab say it. */}
-        {all.length} to fix in {plural(frames, "frame")}
-      </span>
-      <span className="lc-grow" />
-      {/* The shape of the Code face's "N files to commit" row: an icon, the words, one button, ink only as tray-ink.ts allows. */}
-      <button type="button" className="lc-btn lc-trow-commit l-focus" data-kind={ink ? "ink" : "ghost"} disabled={busy} onClick={() => (setBusy(true), void fixAll().finally(() => setBusy(false)))}>
-        Fix all {all.length}
-      </button>
-    </div>
-  );
 }

@@ -34,27 +34,28 @@ test("The Code, Design and Security menu fits the sidebar: an option may not gro
   assert.match(block(read("app.css"), ".lc-face-opt"), /min-width: 0;/);
 });
 
-test("Every face's sidebar draws sessions and designs as Code's row, one line of title with the state at its end, never the wrapped one", () => {
+test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's compact row, Design's the line Code's folders use", () => {
   const security = read("security/Side.tsx");
   for (const key of ["key={`scan:${s.id}`}", "key={`fix:${t.id}`}", "key={`ask:${t.id}`}"]) {
     const row = security.slice(security.indexOf(key), security.indexOf(key) + 300);
     assert.match(row, /\n\s*compact\n/, `${key} isn't in Code's layout`);
     assert.doesNotMatch(row, /\n\s*wrap\n/, `${key} still wraps`);
   }
-  const tabs = read("design/Tabs.tsx");
-  assert.match(tabs.slice(tabs.indexOf("data-design-tab={k}"), tabs.indexOf("data-design-tab={k}") + 120), /compact/, "an open design's row isn't in Code's layout");
-  const home = read("design/DesignHome.tsx");
-  assert.match(home, /<SideRow\s+key=\{k\}\s+compact\s+quiet/, "a design in All designs isn't in Code's layout");
+  // Since 2026-12-02 a design is a stop on its folder's line, the part Code's sessions are drawn with (SideCards.tsx LineRow).
+  const drawer = read("design/Drawer.tsx");
+  assert.match(drawer, /<LineRow\s+key=\{k\}\s+className="lc-sb-row"/, "a design in the sidebar isn't Code's row on the line");
+  assert.doesNotMatch(drawer, /<SideRow\b[\s\S]*?\bwrap\b/, "a design's row still wraps");
 });
 
-test("Every list heading finds the same way: a Filter beside the ··· at the heading's end opens the one field, in Code, Design and Security", () => {
+test("Every list heading finds the same way: Security's Filter beside its ··· and Design's in its Designs menu open the one field Code draws", () => {
   const security = read("security/Side.tsx");
   assert.match(security, /<SideHead title="Scans and fixes"[^>]*onFilter=\{/, "Security's heading has no Filter");
   assert.doesNotMatch(security, /"Find a session"/, "Find is still a row in Security's menu as well");
   assert.match(security, /<PaneField className="lc-sb-filter"/, "Security's field isn't Code's");
-  const home = read("design/DesignHome.tsx");
-  assert.match(home, /<SideHead title="All designs"[^>]*onFilter=\{/, "All designs has no Filter");
-  assert.match(home, /<PaneField className="lc-sb-filter"/, "Design's field isn't Code's");
+  // Design's heading is Code's shape since 2026-12-02 ("Designs ⌄", ··· and +): the filter is a row of its Designs menu, the only way to find a design by name.
+  const drawer = read("design/Drawer.tsx");
+  assert.match(drawer, /<Row title="Filter designs"[^\n]*onPick=\{\(\) => \(close\(\), setFiltering\(!filtering\), setQ\(""\)\)\}/, "Designs has no Filter");
+  assert.match(drawer, /<PaneField className="lc-sb-filter"/, "Design's field isn't Code's");
   assert.doesNotMatch(read("design/design-face.css"), /\.ld-filter\b/, "Design's own field is still styled");
   // Design's rule that stretched every Pop across the list put the heading's ··· right after its name.
   assert.doesNotMatch(read("design/design-face.css"), /\.ld-side \.lc-pop \{/, "every Pop in Design's sidebar is still as wide as the list");

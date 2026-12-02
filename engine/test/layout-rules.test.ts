@@ -239,9 +239,11 @@ test("notices hang under the top row as it is now, not the old 52px one", () => 
   assert.equal(value(blocks(css, '.lc-broke[data-place="float"]')[0], "top"), "calc(6px + var(--lc-head) + 6px)", "the floating notice hangs at the old header's height");
 });
 
-test("Liner Design's sidebar rows stand 2px apart, as the shared ones do", () => {
+test("Liner Design's own column rows stand 2px apart, as the shared ones do, and Design Home's old list leaves no rules behind", () => {
   const css = sheet("design/design-face.css");
-  for (const sel of [".ld-side", ".ld-layers", ".ld-files"]) assert.equal(value(blocks(css, sel)[0], "gap"), "2px", sel + " keeps 1px between rows");
+  for (const sel of [".ld-side", ".ld-layers"]) assert.equal(value(blocks(css, sel)[0], "gap"), "2px", sel + " keeps 1px between rows");
+  // The designs are listed by the sidebar's drawer now (design/drawer.css); the old lists' rules went with them.
+  for (const sel of [".ld-files", ".ld-open", ".ld-open-list", ".ld-open-tabs", ".ld-open-none"]) assert.equal(blocks(css, sel).length, 0, sel + " is still styled, with nothing drawn by it");
 });
 
 test("a problem's last line ends clear of its foot, with no fade over it", () => {

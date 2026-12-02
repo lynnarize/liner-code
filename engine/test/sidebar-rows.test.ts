@@ -157,7 +157,9 @@ test("A project's folder is its label: its 16px tile in the project's colour on 
 });
 
 test("Every folder opens and folds by a press on its label, kept in lc:sb-open and lc:sb-folded, with aria-expanded and the arrow keys", () => {
-  assert.match(folderRow, /<button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded=\{open\}[^\n]*title=\{open \? "Fold its sessions" : "Show its sessions"\} onClick=\{onToggle\} onKeyDown=\{listArrows\}>/);
+  assert.match(folderRow, /<button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded=\{open\}[^\n]*title=\{open \? `Fold its \$\{what\}` : `Show its \$\{what\}`\} onClick=\{onToggle\} onKeyDown=\{listArrows\}>/);
+  // Its tip names what it folds: Code's sessions by default, Liner Design's designs (design/Drawer.tsx).
+  assert.match(parts, /onContextMenu, what = "sessions", children, \.\.\.rest \}/, "a folder's tip no longer says sessions unless told otherwise");
   assert.match(side, /const \[openFolders, setOpenFolders\] = useIds\("lc:sb-open"\);/);
   assert.doesNotMatch(side, /useIds\("lc:sb-shut"\)/, "projects still read their folds from lc:sb-shut");
   assert.match(side, /useIds\("lc:sb-shut-forks"\)/, "forks lost their own folds");

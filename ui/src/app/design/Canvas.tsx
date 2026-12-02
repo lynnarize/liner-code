@@ -15,6 +15,9 @@
   An agent at work reads as generating: the frame it is on has a ring in its colour that breathes,
   what it writes settles in inside the frame (Frame.tsx, frame-agent.js), and a small change is lit
   for a moment here on the overlay with a "Changed" tag (live.css). None of it is in a frame's file.
+
+  The checks' numbered marks are drawn over the frames only while asked for (checks.ts usePins),
+  never by default: they would cover what you are looking at.
 */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as PE } from "react";
 import type { DesignFrame, Rect, TreeNode } from "@contracts";
@@ -27,6 +30,7 @@ import { FrameMark } from "./BuildTab";
 import { CompareOver } from "./Compare";
 import { LiveMark } from "./Live";
 import { CheckLabel, CheckMarks } from "./ChecksTab";
+import { usePins } from "./checks";
 import { WayLabel, WaysOver } from "./Ways";
 import { PictureOver } from "./Pictures";
 import { design, frameOf, getDesign, isBlank, isGone, keepsView, useDesign, type Sel } from "./store";
@@ -112,6 +116,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
   const depth = useRef(0);
   const fitted = useRef<string | undefined>(undefined);
   const onPage = useMemo(() => (file?.frames ?? []).filter((f) => f.page === page), [file, page]);
+  const pins = usePins();
 
   // A design file shown for the first time fits the canvas.
   useLayoutEffect(() => {
@@ -732,7 +737,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
             </div>
           );
         })}
-        <CheckMarks frames={onPage} boxOf={boxOf} />
+        {pins && <CheckMarks frames={onPage} boxOf={boxOf} />}
         <PictureOver frames={onPage} boxOf={boxOf} />
         <WaysOver frames={onPage} boxOf={boxOf} />
         {guides.map((g, i) =>

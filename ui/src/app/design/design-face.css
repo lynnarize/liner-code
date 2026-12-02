@@ -1,20 +1,51 @@
 /*
-  Liner Design's face, in Liner 2.0: the sidebar's Code | Design switch and its Design body, the
-  canvas's top row, rail, frames and what's drawn over them, the say bar, the dock and Design Home.
+  Liner Design's face, in Liner 2.0: the design's own column on the sheet (pages, layers, the lean),
+  the canvas's top row, rail, frames and what's drawn over them, the say bar, the dock and Design Home.
   The app's tokens only; the one colour of its own is each agent's on the canvas (lead and
   sidekick), so you can tell who is drawing where. No blur or rounded clip goes round a frame:
   frames are iframes that redraw, and either would make every frame of them cost the window.
 */
-/* ---------- the Design sidebar's body ---------- */
+/* ---------- the design's own column, on the sheet (Layers.tsx DesignSide) ---------- */
+/* About 236 wide before the canvas, a hairline at its right edge, as board A has it: Pages and Layers scroll, the lean stays at the foot. */
+.ld-dcol {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 236px;
+  min-height: 0;
+  box-sizing: border-box;
+  box-shadow: 0.5px 0 0 var(--lc-hair);
+}
 .ld-side {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 0 0 8px;
+  min-height: 0;
 }
-/* Its labels are the list's (SideLabel): Lean sits 14 under the open designs (the panel's 10 and 4), Pages and Layers 12 under what's above. */
-.ld-side > .lc-sl-label:first-child {
+.ld-side-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+/* The lean at the column's foot, over a hairline: what the design is drawn by stays in sight. */
+.ld-side-lean {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 8px;
+  border-top: 0.5px solid var(--lc-hair);
+}
+/* Its labels are the list's (SideLabel): Pages sits 4 under the top row, Lean 4 under the foot's hairline. */
+.ld-side-list > .lc-sl-label:first-child,
+.ld-side-lean > .lc-sl-label:first-child {
   margin-top: 4px;
 }
 .ld-lab-opt {
@@ -226,21 +257,16 @@ button.ld-tr:hover {
   flex: 1;
   min-width: 0;
 }
-/* Design Home's designs: their labels and rows (the list's own, SideRow), 1 apart as the sidebar's body has them. */
-.ld-files {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 .ld-none {
   padding: 8px 10px;
   font-size: 13px;
   color: var(--l-ink-3);
 }
 /* ---------- the face ---------- */
+/* The top row across, and under it the sheet: the design's column, the canvas, and the inspector while something is picked. */
 .ld-face {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
@@ -251,6 +277,13 @@ html[data-motion="quick"] .ld-face {
 .ld-main {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ld-sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
   min-width: 0;
   min-height: 0;
 }
@@ -270,14 +303,25 @@ html[data-motion="quick"] .ld-face {
 .ld-bar > .ld-crumb {
   margin-right: 2px;
 }
+/*
+  Then, still at 760 (a 1000 wide window with the sidebar open), the words beside icons that their labels say whole: the
+  checks chip keeps its icon and its count, Compare its eye, Build its word without its note, the kept copy its icon.
+  Nothing is pushed past the row's end (the inspector button and ··· stay in reach) and the title keeps its first letters.
+*/
 @container ld-bar (max-width: 760px) {
   .ld-bar > .ld-crumb {
     display: none;
   }
+  .ld-bar .ld-ck-chip-w,
+  .ld-bar .ld-top-cmp > .ld-top-w,
+  .ld-bar .ld-top-n,
+  .ld-bar .ld-ver-t .ld-ell {
+    display: none;
+  }
 }
-/* Compare, outlined, and Build, the one white button, at the row's end; Build's count is quieter than its word. */
+/* Compare, outlined, and Build, the one white button (its popover's trigger), at the row's end; Build's count is quieter than its word. */
 .ld-bar > .ld-top-cmp,
-.ld-bar > .ld-top-build {
+.ld-bar .ld-top-build {
   flex: none;
   gap: 6px;
 }
@@ -288,20 +332,15 @@ html[data-motion="quick"] .ld-face {
   font-weight: 400;
   opacity: 0.6;
 }
+/* Narrower still (a 900 wide window with the sidebar open) the row gives way from the least needed: the kept copies
+   altogether (at 760 their name went), and the zoom's chevron (its number still opens its menu). The title, the tools, the
+   zoom, the checks' count, Compare, Build, Play, the inspector and the ··· stay: the title shortens to its first letters
+   (its own rule below). */
 @container ld-bar (max-width: 640px) {
-  .ld-top-n {
-    display: none;
-  }
-}
-/* A narrow row gives way from the least needed: the kept copy's name, then the kept copies altogether. The title, the
-   zoom, Play and the ··· stay: the title shortens (its own rule below). */
-@container ld-bar (max-width: 560px) {
-  .ld-ver-t .ld-ell {
-    display: none;
-  }
-}
-@container ld-bar (max-width: 420px) {
   .ld-ver {
+    display: none;
+  }
+  .ld-bar .ld-zoom > svg {
     display: none;
   }
 }
@@ -357,10 +396,11 @@ html[data-motion="quick"] .ld-face {
     color: var(--l-ink);
   }
 }
+/* The title gives way before anything else in the row, but never to nothing: it keeps its first letters, the rest an ellipsis. */
 .ld-bar .lc-pop:has(> .ld-tt) {
   display: flex;
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 72px;
 }
 .ld-tt:hover,
 .ld-tt[aria-expanded="true"] {
@@ -369,6 +409,38 @@ html[data-motion="quick"] .ld-face {
 .ld-tt > svg {
   flex: none;
   color: var(--l-ink-3);
+}
+/* A design in the title's menu, with its × at the row's end over the tick while you point at it (a row is a button, so the × sits beside it). */
+.ld-tt-r {
+  position: relative;
+}
+.ld-tt-x {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--l-ink-3);
+  opacity: 0;
+  cursor: pointer;
+}
+.ld-tt-r:hover > .ld-tt-x {
+  opacity: 1;
+}
+.ld-tt-r:hover > .lc-row .lc-row-end {
+  visibility: hidden;
+}
+@media (hover: hover) {
+  .ld-tt-x:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
 }
 .ld-title {
   display: inline-flex;
@@ -416,11 +488,13 @@ html[data-motion="quick"] .ld-face {
   min-height: 0;
   margin: 0 0 0 0;
   overflow: hidden;
-  background: var(--ld-cv);
+  /* The canvas is the sheet, as a session is in Code: on the window's ground it ran into the sidebar and the two read as one. */
+  background: var(--lc-paper);
 }
 .ld-insp-col {
   position: relative;
   display: flex;
+  flex: none;
   flex-direction: column;
   width: 292px;
   min-width: 0;
@@ -434,6 +508,25 @@ html[data-motion="quick"] .ld-face {
 .ld-face {
   container: ld-face / inline-size;
 }
+/* The inspector turned off (its button pressed while it showed): quieter, struck through, so it reads apart from on with
+   nothing picked, where it comes in on the next pick. */
+.ld-insp-b[data-off] {
+  position: relative;
+  color: var(--l-ink-4);
+}
+.ld-insp-b[data-off]::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  rotate: -45deg;
+}
+/* The design column's button is for a narrow face alone: wide, the column is always there. */
+.ld-bar > .ld-col-b {
+  display: none;
+}
 @container ld-face (max-width: 960px) {
   .ld-insp-col {
     position: absolute;
@@ -444,6 +537,24 @@ html[data-motion="quick"] .ld-face {
     width: min(292px, 88%);
     background: var(--lc-paper);
     box-shadow: -0.5px 0 0 var(--lc-hair), var(--l-shadow-lg);
+  }
+  /* Narrow, the column folds away behind the top row's button and, asked for, lies over the canvas as the inspector does. */
+  .ld-bar > .ld-col-b {
+    display: inline-grid;
+  }
+  .ld-dcol {
+    display: none;
+  }
+  .ld-face[data-col] .ld-dcol {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    width: min(236px, 88%);
+    background: var(--lc-paper);
+    box-shadow: 0.5px 0 0 var(--lc-hair), var(--l-shadow-lg);
   }
 }
 .ld-empty {
@@ -921,35 +1032,6 @@ html[data-motion="quick"] .ld-face {
   translate: -50% 0;
 }
 
-/* ---------- your places and the open designs, at the top of the Design sidebar (Tabs.tsx OpenDesigns) ---------- */
-/*
-  As Code's side: the places, the heading 8 under them, the rows 10 under that (SideList's parts,
-  app.css). The open design's row wears the plate; nothing moves it, as there is one per tab.
-*/
-.ld-open {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  padding-bottom: 10px;
-}
-.ld-open-list {
-  display: flex;
-  flex-direction: column;
-}
-.ld-open-sec,
-.ld-open-tabs {
-  display: flex;
-  flex-direction: column;
-}
-.ld-open-none {
-  margin: -4px 0 0;
-  padding: 0 10px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--l-ink-4);
-}
 /* ---------- where a design lives: Home's place chip's panel, and Build in a project under the top row's ··· ---------- */
 .ld-own-pop {
   padding: 4px 4px 8px;

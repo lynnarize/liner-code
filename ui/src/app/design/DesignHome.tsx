@@ -8,31 +8,24 @@
   the design (design.new), opens its tab, makes its session (begun from it) and sends the ask as a
   design turn. Nothing here ever makes or picks the Scratch project.
 
-  The sidebar's body here is DesignFiles: every design, from design.all, on their own first, then
-  by project, each as a row of the list (SideRow) with one ··· that opens its menu.
+  The sidebar beside it lists every design, here as beside a design's canvas (Drawer.tsx).
 */
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import type { DesignFile, DesignFileInfo, DesignSize, Project } from "@contracts";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
+import type { DesignFile, DesignSize, Project } from "@contracts";
 import { DESIGNS_FOLDER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { bridge } from "../bridge";
 import { ChoiceChip, Composer, type PlusChoice, type RunSettings } from "../Composer";
-import { getState, onStream, rpc, subscribe as subscribeEngine, useEngine } from "../engine";
-import { getTabs, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
-import { I, N } from "../icons";
-import { ago, codeProjects, markOf, modelLabel, threadModel } from "../model";
-import * as os from "../os";
-import { PaneField } from "../Pane";
+import { rpc, useEngine } from "../engine";
+import { openTab } from "../face";
+import { I } from "../icons";
+import { codeProjects } from "../model";
 import { ProjectChooser } from "../Projects";
-import { SideFacts, SideHead, SideLabel, SideMark, SideRow } from "../SideList";
-import { ConfirmRow, ContextMenu, MenuFoot, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu } from "../ui";
-import type { Box } from "../menu-place";
+import { MenuFoot, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu } from "../ui";
 import { HomeLive } from "./Live";
 import { PicturesPanel, usePicturesNow } from "./Pictures";
 import { D } from "./Rail";
-import { buildIn, close as closeTabHere, designWords, knowFrames, markOfTab, sideStateOfDesign, TabTitle } from "./Tabs";
-import { dropIfUntouched, knowProject, newDesign, runFor, sessionOf, sigOf, untouched } from "./session";
-import { design, getDesign } from "./store";
+import { TabTitle } from "./Tabs";
+import { knowProject, newDesign, runFor, sigOf } from "./session";
 import "./design-face.css";
 // E's skills chips, the row over the box, start with a brand (they fill homeSlots when it loads).
 import { OWN_SKILLS, pickedFor } from "./Skills";
@@ -156,14 +149,14 @@ function useLean(cwd?: string) {
   }, [cwd]);
   return { name, sw };
 }
-/** What the lean means here, in the + menu's place or under its chip. It's changed from the design's sidebar, not here. */
+/** What the lean means here, in the + menu's place or under its chip. It's changed in the design's own column beside its canvas, not here. */
 const LeanNote = ({ name }: { name: string | null }) => (
   <div className="ld-own-pop">
     <PanelHead>{name ? `The lean: ${name}` : "No lean"}</PanelHead>
     <p className="ld-note ld-own-note">
       {name
-        ? "The design follows it: its colours, type and steps, and the rules it never breaks. Change it from the design's sidebar."
-        : "Optional. The agent uses its own taste and any skills you load. Add a DESIGN.md from the design's sidebar when you want rules it keeps to; nothing asks for one."}
+        ? "The design follows it: its colours, type and steps, and the rules it never breaks. Change it in the design's column, beside its canvas."
+        : "Optional. The agent uses its own taste and any skills you load. Add a DESIGN.md from the design's column when you want rules it keeps to; nothing asks for one."}
     </p>
   </div>
 );
@@ -288,317 +281,6 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
           />
         </div>
       </div>
-    </div>
-  );
-}
-
-type Listed = { project: Project; files: DesignFileInfo[] };
-let listed: Listed[] | null = null;
-// A failed design.all is said, not an endless "Looking for designs": its words stay until a read succeeds.
-let listFailed: string | null = null;
-const listFns = new Set<() => void>();
-let asking = 0;
-let slowly = 0;
-/** Only the open design's page was written (your edit, its agent drawing), which changes no more than its time here: design.all at most once in 2 s. */
-const relistSlowly = () => void (slowly ||= window.setTimeout(() => ((slowly = 0), relist()), 2000));
-/** design.all again, a moment after anything that may change it (one call for the sidebar). */
-function relist() {
-  clearTimeout(slowly);
-  slowly = 0;
-  clearTimeout(asking);
-  asking = window.setTimeout(() => {
-    void rpc("design.all", {}).then(
-      (l) => {
-        listed = l;
-        listFailed = null;
-        listFns.forEach((f) => f());
-        // What the open designs' rows say of them when nothing runs there (Tabs.tsx).
-        for (const x of l) for (const f of x.files) if (!f.unreadable) knowFrames(tabKey({ projectId: x.project.id, file: f.id }), f.frames);
-      },
-      (e) => {
-        listFailed = e instanceof Error ? e.message : String(e);
-        listFns.forEach((f) => f());
-      },
-    );
-  }, 150);
-}
-/** What hears for the list while anything shows it; let go with the last one that does. */
-let hearing: (() => void) | undefined;
-function useListed() {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const f = () => redraw((n) => n + 1);
-    listFns.add(f);
-    if (!hearing) {
-      const offStream = onStream((e) => {
-        if (e.type !== "canvas.changed") return;
-        const s = getDesign();
-        if (e.frame && e.rev && e.cwd === s.cwd && e.file === s.file?.id) relistSlowly();
-        else relist();
-      });
-      // A project come or gone (a design made, removed, moved into a project).
-      let was = getState().projects;
-      const offEngine = subscribeEngine(() => {
-        const now = getState().projects;
-        if (now !== was) (was = now), relist();
-      });
-      hearing = () => (offStream(), void offEngine(), clearTimeout(slowly), (slowly = 0));
-    }
-    relist();
-    return () => {
-      listFns.delete(f);
-      if (!listFns.size && hearing) (hearing(), (hearing = undefined));
-    };
-  }, []);
-  return listed;
-}
-
-type Menu = { project: Project; file: DesignFileInfo; x: number; y: number; under?: Box; row?: Box };
-
-/** Opens a design in its tab, from the sidebar's rows. */
-function openDesign(project: Project, f: DesignFileInfo) {
-  knowProject(project);
-  const next = { projectId: project.id, file: f.id, title: f.title };
-  // The design shown last (from Home, the one shown before it): opened in its place, an untouched one goes.
-  const here = lastDesignTab();
-  if (here && tabKey(here) === tabKey(next)) return showTab(tabKey(next));
-  // Opened in the place of an untouched design: that one goes (it held nothing of yours), its tab becomes this one's.
-  if (here?.fresh && !getTabs().list.some((t) => tabKey(t) === tabKey(next)))
-    return void untouched(here).then((gone) => {
-      if (!gone) return openTab(next);
-      moveTab(tabKey(here), next);
-      showTab(tabKey(next));
-      design.forget(tabKey(here));
-      void dropIfUntouched(here);
-    });
-  openTab(next);
-}
-
-/** Its ··· opens the row's menu here, its right edge under the button's, as a session row's does (Sidebar.tsx). */
-const FILE_MENU_W = 260;
-
-/**
-  The sidebar's body on Design Home, under the places (New design is one of them): "All designs" with its one menu (which
-  designs it shows), the filter (the only way to find a design by its name: the search finds sessions, not designs), and
-  every design, on their own first, then by project. Each design is a row of the list (SideRow): its session's state mark,
-  its title with the time it last changed, what it draws or asks or how many frames it has, its model's mark, and one ···.
-*/
-export function DesignFiles() {
-  const list = useListed();
-  const threads = useEngine((s) => s.threads);
-  const agents = useEngine((s) => s.agents);
-  const providers = useEngine((s) => s.providers);
-  const { list: tabs } = useTabs();
-  const [q, setQ] = useState("");
-  // The Filter in the heading opens the field, as the Sessions list's does in Code and Security; it shuts when left empty.
-  const [filtering, setFiltering] = useState(false);
-  const [show, setShow] = useState<string>("all");
-  const [menu, setMenu] = useState<Menu | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [choose, setChoose] = useState(false);
-  const match = (f: DesignFileInfo) => !q || f.title.toLowerCase().includes(q.toLowerCase());
-  const own = (list ?? []).filter((x) => x.project.kind === "design");
-  const inProjects = (list ?? []).filter((x) => x.project.kind !== "design" && x.files.length);
-  const open = openDesign;
-  const rename = async (project: Project, f: DesignFileInfo, title: string) => {
-    if (!title || title === f.title) return;
-    try {
-      await rpc("design.rename", { projectId: project.id, file: f.id, title });
-      relist();
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const menuAt = (project: Project, f: DesignFileInfo, x: number, y: number, under?: Box, row?: Box) => (setChoose(false), setMenu({ project, file: f, x, y, under, row }));
-  const row = (project: Project, f: DesignFileInfo) => {
-    const k = tabKey({ projectId: project.id, file: f.id });
-    const s = sessionOf({ projectId: project.id, file: f.id }, threads);
-    const state = sideStateOfDesign(s);
-    // Design Home shows: no design is being looked at, so a question it asks is news until its design is opened.
-    const words = f.unreadable ? { text: "Can't be read", tone: "danger" as const } : designWords(s, state, false, f.frames);
-    const ref = s ? threadModel(s, agents, providers) : undefined;
-    const brand = ref ? markOf(ref) : undefined;
-    const title =
-      renaming === k ? (
-        <input
-          className="lc-sb-rename"
-          aria-label={`Rename ${f.title}`}
-          defaultValue={f.title}
-          autoFocus
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === "Escape") (e.currentTarget.value = f.title), e.currentTarget.blur();
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-          onBlur={(e) => (setRenaming(null), void rename(project, f, e.target.value.trim()))}
-        />
-      ) : (
-        f.title
-      );
-    return (
-      <SideRow
-        key={k}
-        compact
-        quiet={state === "done"}
-        mark={<SideMark state={markOfTab(s, false)} brand={brand} />}
-        title={title}
-        ago={ago(f.updated)}
-        sub={words.text}
-        tone={words.tone}
-        facts={brand && <SideFacts model={brand} modelName={ref && modelLabel(ref, providers)} />}
-        onContextMenu={(e) => (e.preventDefault(), menuAt(project, f, e.clientX, e.clientY))}
-        pick={{
-          role: "button",
-          tabIndex: 0,
-          className: "l-focus",
-          title: f.title,
-          "aria-current": tabs.some((t) => tabKey(t) === k) || undefined,
-          onClick: () => renaming !== k && open(project, f),
-          onDoubleClick: () => setRenaming(k),
-          // F2 renames, as a session's row in Code's sidebar does.
-          onKeyDown: (e) => e.target === e.currentTarget && (e.key === "F2" ? (e.preventDefault(), setRenaming(k)) : (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open(project, f))),
-        }}
-        acts={
-          <button
-            type="button"
-            className="lc-sb-a l-focus"
-            aria-label={`Open, rename, show in ${os.fileManager} and more for ${f.title}`}
-            title={`Open, rename, show in ${os.fileManager} and more`}
-            aria-haspopup="menu"
-            aria-expanded={mk === k}
-            data-open={mk === k || undefined}
-            onClick={(e) => {
-              // Hung under the ···, right edges on one line (menu-place.ts).
-              const r = e.currentTarget.getBoundingClientRect();
-              menuAt(project, f, r.right, r.bottom, r, e.currentTarget.closest(".lc-sl-row")?.getBoundingClientRect());
-            }}
-          >
-            <I.more size={16} />
-          </button>
-        }
-      />
-    );
-  };
-  const m = menu;
-  const mk = m ? tabKey({ projectId: m.project.id, file: m.file.id }) : "";
-  const rows: ReactNode[] = [];
-  const ownFiles = own.flatMap((x) => x.files.filter(match).map((f) => [x.project, f] as const)).sort((a, b) => b[1].updated - a[1].updated);
-  if ((show === "all" || show === "own") && ownFiles.length) {
-    rows.push(<SideLabel key="own" name="On their own" count={ownFiles.length} />, ...ownFiles.map(([p, f]) => row(p, f)));
-  }
-  for (const x of inProjects) {
-    if (show !== "all" && show !== x.project.id) continue;
-    const files = x.files.filter(match);
-    if (!files.length) continue;
-    rows.push(<SideLabel key={`h${x.project.id}`} name={x.project.name} count={files.length} />, ...files.map((f) => row(x.project, f)));
-  }
-  const shownName = show === "all" ? undefined : show === "own" ? "On their own" : inProjects.find((x) => x.project.id === show)?.project.name;
-  const folderOf = (p: Project, f: DesignFileInfo) => (p.kind === "design" ? p.path : `${p.path.replace(/\/+$/, "")}/.liner/designs/${f.id}`);
-  return (
-    <div className="ld-side">
-      <SideHead title="All designs" note={shownName} menuLabel="Which designs the list shows" filtering={filtering} onFilter={() => (setFiltering(!filtering), setQ(""))}>
-        {(close) => (
-          <>
-            <Row title="All designs" icon={<I.list size={16} />} keepIcon on={show === "all"} onPick={() => (close(), setShow("all"))} />
-            <Row title="On their own" icon={<I.edit size={16} />} keepIcon on={show === "own"} onPick={() => (close(), setShow("own"))} />
-            {inProjects.length > 0 && <Sep />}
-            {inProjects.map((x) => (
-              <Row key={x.project.id} title={x.project.name} icon={<I.folder size={16} />} keepIcon on={show === x.project.id} onPick={() => (close(), setShow(x.project.id))} />
-            ))}
-          </>
-        )}
-      </SideHead>
-      {filtering && (
-        <PaneField className="lc-sb-filter" icon={<N.search size={14} />}>
-          <input value={q} autoFocus onChange={(e) => setQ(e.target.value)} placeholder="Filter designs" aria-label="Filter designs" onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setQ(""), setFiltering(false))} onBlur={(e) => !e.target.value.trim() && setFiltering(false)} />
-        </PaneField>
-      )}
-      {list === null ? (
-        listFailed ? (
-          <div className="ld-none">
-            <p className="lc-sinfo-note" role="alert">
-              {listFailed} <button type="button" className="lc-link l-focus" onClick={() => relist()}>Look again</button>
-            </p>
-          </div>
-        ) : (
-          <div className="ld-none l-shimmer">Looking for designs</div>
-        )
-      ) : rows.length ? <div className="lc-sl-list ld-files">{rows}</div> : <div className="ld-none">{q ? "No design has that in its name." : "No designs yet. Say what to make on the right, or press New design."}</div>}
-      <ContextMenu at={m ? { x: m.x, y: m.y, under: m.under, row: m.row } : null} label={m ? `${m.file.title}: what to do with it` : "Design"} onClose={() => (setMenu(null), setChoose(false))} width={choose ? 400 : FILE_MENU_W}>
-        {(close) =>
-          m && choose ? (
-            <ProjectChooser
-              onPick={(p) => (close(), void buildIn({ projectId: m.project.id, file: m.file.id, title: m.file.title }, { projectId: p.id }).then(relist, fail))}
-              extra={<Row title="Another folder" note="One that isn't a project yet" icon={<I.plus size={16} />} onPick={() => (close(), void bridge.pickFolder().then((path) => (path ? buildIn({ projectId: m.project.id, file: m.file.id, title: m.file.title }, { path }).then(relist) : undefined)).catch(fail))} />}
-            />
-          ) : m && (
-            <>
-              <Row title="Open" icon={<D.frame size={16} />} onPick={() => (close(), open(m.project, m.file))} />
-              <Row title="Rename" icon={<I.edit size={16} />} end="F2" onPick={() => (close(), setRenaming(mk))} />
-              <Row title={`Show in ${os.fileManager}`} icon={<I.folder size={16} />} onPick={() => (close(), bridge.reveal(folderOf(m.project, m.file)))} />
-              {m.project.kind === "design" && (
-                <>
-                  <Sep />
-                  <Row
-                    title="Build in a project"
-                    note="It moves into the project, conversation and all"
-                    icon={<I.link size={16} />}
-                    onPick={() => setChoose(true)}
-                  />
-                </>
-              )}
-              <Sep />
-              {/* While its session draws, the same stop as the message box's, in red (a session's row menu in Code has it too). */}
-              {(() => {
-                const t = sessionOf({ projectId: m.project.id, file: m.file.id }, threads);
-                return t?.status === "running" ? <Row title="Stop it" icon={<I.stop size={16} />} red onPick={() => (close(), void rpc("thread.stop", { id: t.id }).catch(fail))} /> : null;
-              })()}
-              {m.project.kind === "design" ? (
-                // On its own: out of Liner Design, asked once more as every Remove is ("Remove", then "Remove it"); its folder stays where it is.
-                // Through the confirm row, so the second click of a double-click on Remove doesn't remove it; keyed by the design, so
-                // the ask never carries over to another design's menu.
-                <ConfirmRow
-                  key={mk}
-                  title="Remove"
-                  sure="Remove it"
-                  note="From Liner Design; its files stay"
-                  sureNote={`Its sessions go. Its files stay in its folder in ${DESIGNS_FOLDER}`}
-                  icon={<I.trash size={16} />}
-                  red
-                  onConfirm={() => {
-                    close();
-                    void rpc("design.remove", { projectId: m.project.id, file: m.file.id })
-                      .then(() => (closeTabHere(mk), relist(), toast(`Removed ${m.file.title}`, { description: `Its files are still in ${DESIGNS_FOLDER}.` })))
-                      .catch(fail);
-                  }}
-                />
-              ) : (
-                // In a project: it goes to Liner Code's trash, and Undo puts it back as it was.
-                <Row
-                  title="Delete"
-                  icon={<I.trash size={16} />}
-                  red
-                  onPick={() => {
-                    close();
-                    const { project, file } = m;
-                    // Its tab, if it had one, closes at once; Undo puts the design back and opens it again.
-                    const had = getTabs().list.find((t) => tabKey(t) === mk);
-                    void rpc("design.remove", { projectId: project.id, file: file.id })
-                      .then(() => {
-                        closeTabHere(mk);
-                        relist();
-                        toast(`Deleted ${file.title}`, { duration: 6000, action: { label: "Undo", onClick: () => void rpc("design.unremove", { projectId: project.id, file: file.id }).then((r) => (relist(), had && openTab({ projectId: r.project.id, file: r.file.id, title: r.file.title })), fail) } });
-                      })
-                      .catch(fail);
-                  }}
-                />
-              )}
-            </>
-          )
-        }
-      </ContextMenu>
     </div>
   );
 }

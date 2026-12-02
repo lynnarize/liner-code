@@ -140,7 +140,8 @@ test("Design and Security put their own new thing in the New at the field's end 
   const security = read("security/Side.tsx");
   assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
   assert.doesNotMatch(security, /<span>Start a scan<\/span>/, "Security still has a Start a scan row of its own");
-  const design = read("design/Tabs.tsx");
+  // Liner Design's sidebar body is its list of designs since 2026-12-02 (Drawer.tsx), which says New design for the field.
+  const design = read("design/Drawer.tsx");
   assert.match(design, /useFieldNew\(\{ label: "New design", onClick: \(\) => void newDesign\(\)\.catch\(fail\) \}\);/, "Design doesn't put New design in the field");
   assert.doesNotMatch(design, /<span>New design<\/span>/, "Design still has a New design row of its own");
   // ⌘N still makes each face's new thing (App.tsx's "new" goes by the face), so the key the rows named is kept.

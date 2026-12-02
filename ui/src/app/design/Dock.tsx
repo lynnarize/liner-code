@@ -26,7 +26,6 @@ import { ChatBody, ChatMin, ChatOpen, DockHosts } from "./Chat";
 import "./design-face.css";
 import { DockRows, onDockText, SkillRows, SkillsChip, SkillsValue, useSlashRows } from "./Skills";
 import { WaitRow } from "./BuildTab";
-import { ChecksRow } from "./ChecksTab";
 import { PicturesChip, PicturesPanel, PicturesRow, usePicturesNow } from "./Pictures";
 import { WaysRow } from "./Ways";
 import { D } from "./Rail";
@@ -169,7 +168,7 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
       canvas
       chips={<Chips />}
       ask={asking ?? undefined}
-      top={<>{chat}{asking && <AskDock dock={asking} />}<DockRows cwd={cwd} />{thread && <WaitRow thread={thread} />}<PicturesRow /><WaysRow /><ChecksRow /></>}
+      top={<>{chat}{asking && <AskDock dock={asking} />}<DockRows cwd={cwd} />{thread && <WaitRow thread={thread} />}<PicturesRow /><WaysRow /></>}
       choices={choices}
       onText={onDockText}
       slashRows={slashRows}

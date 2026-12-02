@@ -12,17 +12,21 @@ import { SEVERITIES, SEVERITY_LABEL } from "@contracts";
 import { Switch } from "@liner/components/switch/switch";
 import { I, N } from "../icons";
 import * as os from "../os";
-import { goSecurity } from "./store";
+import { scopeToShow } from "./picks";
+import { getSecurityScope, goSecurity, setSecurityScope } from "./store";
 import "./security.css";
 
 /**
   Fix it from another page (the Overview's hero and its To do): Problems opens on that problem with its "Fix this
   problem?" already showing, so the fix still asks first, in the panel. The panel takes the ask once (takeFixAsk) as it
-  opens that problem; any other way in shows the problem alone.
+  opens that problem; any other way in shows the problem alone. `projectId` is the problem's: Problems lists the picked
+  project only, so a scope on another one moves to the problem's, or its panel would never open (picks.ts scopeToShow).
 */
 let fixAsk: string | null = null;
-export function askToFix(findingId: string) {
+export function askToFix(findingId: string, projectId?: string) {
   fixAsk = findingId;
+  const to = scopeToShow(getSecurityScope().projectId, projectId);
+  if (to !== getSecurityScope().projectId) setSecurityScope({ projectId: to });
   goSecurity({ kind: "findings", finding: findingId });
 }
 /** Whether the panel opening `findingId` was asked to show its "Fix this problem?" (true once, then false). */

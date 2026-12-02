@@ -1,10 +1,10 @@
 /*
   The Problems page's rules that hold without a page (Findings.tsx), apart from React so plain Node can test them
   (engine/test/release-review-0-3-2.test.ts, problems-tabs.test.ts, problem-panel.test.ts): which problems a bulk action
-  acts on, which of the four tabs a problem is in, and what the open problem's panel offers in its foot. No React and no
-  alias imports here.
+  acts on, which of the four tabs a problem is in, and what the open problem's panel offers in its foot; and two of the
+  face's that send you there or start a scan (scopeToShow, fullScanOf). No React and no alias imports here.
 */
-import type { FindingState, SecurityFinding } from "../../../../contracts/src/index.ts";
+import type { FindingState, ScanOptions, SecurityFinding } from "../../../../contracts/src/index.ts";
 import { fixingNow } from "../../../../contracts/src/index.ts";
 
 /**
@@ -42,4 +42,22 @@ export function panelActs(f: Pick<SecurityFinding, "state" | "fix">): { primary:
   if (!f.fix?.threadId) return { primary: "reopen" };
   if (f.state === "fixed") return { primary: "reopen", quiet: "open-fix" };
   return f.fix.state === "working" || f.fix.state === "ready" ? { primary: "reopen", quiet: "see-fix" } : { primary: "reopen" };
+}
+
+/**
+  The project Problems shows for a problem opened by name from another page (a scan's Fix, the Overview's): the picked scope
+  when it holds that problem (All projects, or its own project), else the problem's project. A scan's session doesn't follow
+  the scope (the sidebar lists every project's scans), so its Fix once landed on another project's list, where the problem's
+  panel and its "Fix this problem?" never opened. Unknown project: the scope stays.
+*/
+export const scopeToShow = (scoped: string | undefined, projectId: string | undefined) => (scoped && projectId && scoped !== projectId ? projectId : scoped);
+
+/**
+  The full scan the Overview's first visit starts in one press, from the engine's defaults for Start a scan: who reads, the
+  double-check, What to protect, and the time limit while those defaults are a whole project's (30 minutes), so the first
+  scan stops where Start a scan's would and says what it didn't get to. A branch's limit (10 minutes) is for a branch's few
+  files and is left off, as is its base.
+*/
+export function fullScanOf(d: ScanOptions): ScanOptions {
+  return { projectId: d.projectId, depth: "project", reader: d.reader, ...(d.secondLook ? { secondLook: d.secondLook } : {}), ...(d.threatModel ? { threatModel: d.threatModel } : {}), ...(d.depth === "project" && d.stopsAfter ? { stopsAfter: d.stopsAfter } : {}) };
 }

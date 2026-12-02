@@ -58,15 +58,13 @@ import { startDesigns } from "./Design";
 import { HiddenBrowsers } from "./Browser";
 import { is, matches, MENU_COMMANDS, menuKeys, pressed, setBindings, shortcutOf } from "./keymap";
 import { currentTab, faceKept, getFace, HOME_TAB, openTab as openDesignTab, setFace, showTab, tabKey, toggleFace, useFace, useTabs } from "./face";
-import { keptOnFaceChange, shownSessions } from "./face-pages";
+import { designOnScreen, keptOnFaceChange, shownSessions } from "./face-pages";
 import { besideSideOf, besideView } from "./beside";
 import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
-// Liner Design's store and sidebar body load with the face, never for someone who stays in Code.
-const DesignSide = lazyAgain(() => import("./design/Layers").then((m) => m.DesignSide));
 // Liner Design's face: its tabs, Design Home and the canvas load the first time the window shows them.
 const DesignShell = lazyAgain(() => import("./design/Shell").then((m) => m.DesignShell));
-const OpenDesigns = lazyAgain(() => import("./design/Tabs").then((m) => m.OpenDesigns));
-const DesignFiles = lazyAgain(() => import("./design/DesignHome").then((m) => m.DesignFiles));
+// Its sidebar body, your designs (the design's own lean, pages and layers are on the sheet, in the face), loads with it, never for someone who stays in Code.
+const DesignDrawer = lazyAgain(() => import("./design/Drawer").then((m) => m.DesignDrawer));
 /** Liner Design's session helpers, loaded only when the Design face is (or is about to be) up. */
 const designSession = () => import("./design/session");
 // Its first-open sheet, over whichever of the two shows.
@@ -315,10 +313,9 @@ export function App() {
   }, [lastProject]);
 
   const current = view.kind === "session" ? threads.find((t) => t.id === view.id) : undefined;
-  // The design tab Liner Design shows, and its project (for the sidebar's body).
+  // The design tab Liner Design shows (Design Home when none), for its session and the sidebar's Home place.
   const designTabs = useTabs();
   const designTab = designTabs.list.find((t) => tabKey(t) === designTabs.at);
-  const designProject = designTab ? projects.find((p) => p.id === designTab.projectId) : undefined;
   // The session open beside it, if any, and which side has your keys.
   const besideThread = view.kind === "session" && view.beside && view.beside !== view.id ? threads.find((t) => t.id === view.beside && !t.archived) : undefined;
   const [sideFocus, setSideFocus] = useState(0);
@@ -384,7 +381,10 @@ export function App() {
     session, made on the way if it has none yet; from Design Home, Liner Code's Home.
   */
   const lastFace = useRef(face);
-  useEffect(() => bridge.setMenuFace(face), [face]);
+  // While a design shows in Liner Design, File › Close Design takes ⌘W (Close Window moves to ⇧⌘W); anywhere else ⌘W closes the window as ever.
+  // Not while the Wall, Add-ons or Settings is over it: the design is out of sight there (face-pages.ts designOnScreen).
+  const designShown = designOnScreen(face, view, { settings, tab: designTabs.at, home: HOME_TAB });
+  useEffect(() => bridge.setMenuFace(face, designShown), [face, designShown]);
   useEffect(() => {
     const was = lastFace.current;
     lastFace.current = face;
@@ -727,6 +727,12 @@ export function App() {
       window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "updates" }));
       void rpc("updates.check", {}).catch(() => {});
     }
+    // ⌘W from the menu while a design shows: its tab closes (design/Tabs.tsx close: an untouched new design goes with it).
+    else if (name === "close-design") {
+      // Only the design on screen: a menu built a moment before, or by another window, never closes one behind another page.
+      const t = designShown ? currentTab() : undefined;
+      if (t) void import("./design/Tabs").then((m) => m.close(tabKey(t)));
+    }
     else if (name === "sidebar") setSidebar((s) => !s);
     else if (name === "usage") go({ kind: "usage" });
     else if (name === "wall") view.kind === "wall" && !settings ? leaveWall() : showWall();
@@ -763,7 +769,8 @@ export function App() {
       e.preventDefault();
       const row = sidebarRows()[n - 1];
       if (!row) return;
-      if (row.dataset.designTab) showTab(row.dataset.designTab);
+      // A design's row opens it as a press on it does: one with no tab yet gets one (design/Drawer.tsx).
+      if (row.dataset.designTab) (row.querySelector<HTMLElement>(".lc-sb-ln-p") ?? row).click();
       else if (row.dataset.row) runRef.current(`open:${row.dataset.row}`);
     };
     window.addEventListener("keydown", onKey);
@@ -1029,29 +1036,17 @@ export function App() {
                     </Suspense>
                   </Boundary>
                 ) : face !== "design" ? undefined : (
-                <>
-                {/* Your places and the open designs first, as Code lists its sessions; then this design's lean, pages and layers, or every design on Design Home. */}
-                <Boundary label="The open designs" quiet>
-                  <Suspense fallback={null}>
-                    <OpenDesigns />
-                  </Suspense>
-                </Boundary>
-                {designTab && designProject ? (
-                  <Boundary label="Layers" quiet>
-                    <Suspense fallback={null}>
-                      <DesignSide key={tabKey(designTab)} cwd={threads.find((t) => t.id === designTab.threadId && t.projectId === designProject.id)?.worktree?.path ?? designProject.path} />
-                    </Suspense>
-                  </Boundary>
-                ) : (
+                  // Your designs, as Code lists its sessions, under Code's places (the sidebar draws them for Liner Design too). The open
+                  // design's lean, pages and layers are on the sheet beside its canvas, never here; the open tabs are the top row's title menu and ⌃Tab.
                   <Boundary label="Designs" quiet>
                     <Suspense fallback={null}>
-                      <DesignFiles />
+                      <DesignDrawer shown={sidebar && !settings} />
                     </Suspense>
                   </Boundary>
-                )}
-                </>
                 )
               }
+              onFaceHome={() => (setSettings(false), showTab(HOME_TAB))}
+              faceHomeOn={face === "design" && (view.kind === "home" || view.kind === "session") && !settings && designTabs.at === HOME_TAB}
               current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons" })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onPullRequests={() => go({ kind: "prs" })} prsOn={view.kind === "prs" && !settings} onIssues={() => go({ kind: "issues" })} issuesOn={view.kind === "issues" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
           </div>
           {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}

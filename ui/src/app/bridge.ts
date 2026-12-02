@@ -96,9 +96,12 @@ export const bridge = {
   setMenuKeys(keys: Record<string, string>) {
     if (isNative()) void call("setMenuKeys", { keys }).catch(() => {});
   },
-  /** Which face the window shows: File › New reads "New Design" in Liner Design, "New Scan" in Liner Security, "New Session" in Liner Code (the same ⌘N). */
-  setMenuFace(face: "code" | "design" | "security") {
-    if (isNative()) void call("setMenuFace", { face }).catch(() => {});
+  /**
+    Which face the window shows: File › New reads "New Design" in Liner Design, "New Scan" in Liner Security, "New Session" in Liner Code (the same ⌘N).
+    `design`: a design shows in Liner Design, so File › Close Design takes ⌘W and Close Window ⇧⌘W.
+  */
+  setMenuFace(face: "code" | "design" | "security", design = false) {
+    if (isNative()) void call("setMenuFace", { face, design }).catch(() => {});
   },
   /** A part of the window, as a PNG in base64 (the rect in page pixels), drawn `size` big when given. */
   snapshot(rect: { x: number; y: number; width: number; height: number }, size?: { width: number; height: number }): Promise<string> {

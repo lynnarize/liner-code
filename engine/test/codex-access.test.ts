@@ -1,6 +1,7 @@
 /*
   Codex's access table, pinned: each of Liner Code's six access levels is the sandbox and approval policy the app server is told,
-  both as the thread opens and with each turn. A stand-in Codex logs what it is sent. Run with
+  both as the thread opens and with each turn; on a Mac the sandbox below Full is Liner Code's permission profile, which also
+  closes the places that hold keys (codex-keys.ts). A stand-in Codex logs what it is sent. Run with
   `node --test engine/test/codex-access.test.ts`.
 */
 import { test } from "node:test";
@@ -9,6 +10,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CodexServerSession } from "../src/providers/codex-server.ts";
+import { codexProfile, keepsKeys } from "../src/providers/codex-keys.ts";
 import type { OpenOptions, TurnSink } from "../src/providers/types.ts";
 import { noLeaks } from "./leaks.ts";
 
@@ -60,7 +62,7 @@ process.stdin.on("data", (d) => {
 const CODEX = `
 switch (m.method) {
   case "initialize": send({ id: m.id, result: {} }); break;
-  case "thread/start": send({ id: m.id, result: { thread: { id: "t-1" } } }); break;
+  case "thread/start": send({ id: m.id, result: { thread: { id: "t-1" }, ...(m.params.permissions ? { activePermissionProfile: { id: m.params.permissions } } : {}) } }); break;
   case "thread/resume": global.resumed = true; send({ id: m.id, result: { thread: { id: m.params.threadId } } }); break;
   case "turn/start":
     send({ id: m.id, result: { turn: { id: "turn-" + process.pid } } });
@@ -94,10 +96,13 @@ test("codex app server: each access level is the sandbox and approval policy Cod
     await until(() => fake.read().some((m) => m.method === "turn/start"), `${access}: the turn started`);
     const opened = fake.read().find((m) => m.method === "thread/start")!.params!;
     const began = fake.read().find((m) => m.method === "turn/start")!.params!;
-    assert.equal(opened.sandbox, want.sandbox, `${access}: the thread's sandbox`);
+    const profile = keepsKeys() ? codexProfile(access as OpenOptions["access"]) : null;
+    if (keepsKeys()) assert.equal(opened.permissions, profile ?? ":danger-full-access", `${access}: the thread's profile`);
+    else assert.equal(opened.sandbox, want.sandbox, `${access}: the thread's sandbox`);
     assert.equal(opened.approvalPolicy, want.approval, `${access}: the thread's approval policy`);
     assert.equal(began.approvalPolicy, want.approval, `${access}: the turn's approval policy`);
-    assert.equal((began.sandboxPolicy as { type: string }).type, want.type, `${access}: the turn's sandbox`);
+    if (profile) assert.equal(began.permissions, profile, `${access}: the turn's profile`);
+    else assert.equal((began.sandboxPolicy as { type: string }).type, want.type, `${access}: the turn's sandbox`);
     ac.abort();
     await turn;
     await s.close();

@@ -1,12 +1,15 @@
 /*
   Liner Design's face of a design, in its tab: its design file on a canvas, and its session (the
   one begun from it, which it may not have yet: the first ask makes it). The top row holds the
-  design's name with a menu of the open ones (Tabs.tsx; the sidebar lists them too), its kept
-  copies as one menu, the zoom and Play, and one ··· with the rest: the live frames' server, Show
-  in Finder, and Build in a project for a design on its own (who is drawing is on the frames and in
-  the sidebar, not here). The rail, the canvas and the dock fill the rest, and the inspector stands
-  at the right. The sidebar's body for this face is
-  Layers.tsx's DesignSide, under the open designs.
+  design's name with a menu of the open ones (Tabs.tsx), its kept copies as one menu, the zoom, the
+  checks chip (ChecksTab.tsx, while the checks are on), Compare and Build (said here alone, its
+  popover holding the frames and what waits to go to code), Play, and one ··· with the rest: the
+  live frames' server, Show in Finder, Turn checks on while they are off, and Build in a project for
+  a design on its own (who is drawing is on the frames and in the sidebar, not here).
+  Under it everything about this design is on the sheet, as a session's is in Code: its own column
+  at the left (Layers.tsx DesignSide: pages, layers, and the lean at its foot), the canvas and the
+  dock, and the inspector at the right only while something is picked or a tab is asked for. In a
+  narrow face the column folds away behind a top-row button, and the inspector lies over the canvas.
 
   The keys here are the canvas's: V and H, F for a frame, R and T to add, Esc to go up, Delete,
   ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−. They're heard first (before the app's ⌘1 to
@@ -18,7 +21,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { I, N } from "../icons";
 import { matches } from "../keymap";
-import { PaneButton, PaneNote, PaneTool } from "../Pane";
+import { PaneButton, PaneNote } from "../Pane";
 import { Pop, Row, Sep, SubMenu } from "../ui";
 import { bridge } from "../bridge";
 import { ProjectChooser } from "../Projects";
@@ -29,9 +32,11 @@ import { editText, frames, hearFrameKeys } from "./bridge";
 import { Canvas, fit, parentIn } from "./Canvas";
 import { Dock } from "./Dock";
 import { ChatColumn, DockFloat, DockHosts, useHosts, useShownSize } from "./Chat";
-import { Inspector } from "./Inspector";
+import { Inspector, keepTab } from "./Inspector";
 import { TopBuild } from "./BuildTab";
-import { reorder } from "./Layers";
+import { ChecksChip } from "./ChecksTab";
+import { setChecksOn, useChecksOn } from "./checks";
+import { DesignSide, reorder } from "./Layers";
 import { insert, Rail } from "./Rail";
 import { adoptedOriginOf, design, exportFrameHtml, getDesign, isBlank, takeVanished, useDesign } from "./store";
 import { useLiveServer } from "./Live";
@@ -49,6 +54,7 @@ const RailPart = memo(Rail);
 const DockPart = memo(Dock);
 const InspectorPart = memo(Inspector);
 const LeanPart = memo(LeanLayer);
+const SidePart = memo(DesignSide);
 
 /**
   A part of the Design face that broke (the canvas, the inspector, the dock) says so in its own
@@ -200,6 +206,7 @@ function zoomBy(el: HTMLElement | null, k: number) {
 */
 function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
   const live = useLiveServer();
+  const checksOn = useChecksOn();
   const [busy, setBusy] = useState(false);
   const own = project.kind === "design";
   // On its own, the design's folder is its project's; in a project, its folder under .liner/designs.
@@ -227,6 +234,8 @@ function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
               </>
             )}
             <Row title={`Show in ${os.fileManager}`} note={own ? ownPlace(project) : undefined} icon={<I.folder size={16} />} onPick={() => (close(), bridge.reveal(folder))} />
+            {/* Off, the checks say nothing anywhere, the chip included: this row is the way back to them. */}
+            {!checksOn && <Row title="Turn checks on" note="Checked on this Mac, with no agent" icon={<I.alert size={16} />} onPick={() => (close(), setChecksOn(true))} />}
             {(() => {
               const s = getDesign();
               const targetFrame = s.sel[0]?.frame ?? s.file?.frames.find((f) => f.page === (s.page ?? s.file?.pages[0]?.id) && f.kind === "drawn")?.id;
@@ -260,7 +269,7 @@ function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
   );
 }
 
-function TopRow({ sidebar, onSidebar, cv, tab, project, inspOpen, onToggleInsp }: { sidebar: boolean; onSidebar: () => void; cv: React.RefObject<HTMLDivElement | null>; tab: DesignTab; project: Project; inspOpen: boolean; onToggleInsp: () => void }) {
+function TopRow({ sidebar, onSidebar, cv, tab, project, inspShown, inspOff, onToggleInsp, colOpen, onToggleCol }: { sidebar: boolean; onSidebar: () => void; cv: React.RefObject<HTMLDivElement | null>; tab: DesignTab; project: Project; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void; colOpen: boolean; onToggleCol: () => void }) {
   const zoom = useDesign((s) => s.zoom);
   const play = useDesign((s) => s.tool === "play");
   const cwd = useDesign((s) => s.cwd);
@@ -313,16 +322,30 @@ function TopRow({ sidebar, onSidebar, cv, tab, project, inspOpen, onToggleInsp }
           </>
         )}
       </Pop>
-      <TopBuild onShow={() => !inspOpen && onToggleInsp()} />
+      {/* The checks said once, as a chip before Compare (nothing while they are off). */}
+      <ChecksChip />
+      <TopBuild />
       {/* The session header's buttons (the Code face's switcher): 28 square, 16px icons. */}
       <button type="button" className="lc-sw-b l-focus" aria-label="Play: try the screens as they would run" title={play ? "Stop playing (Esc)" : "Play: try the screens as they would run"} aria-pressed={play} onClick={() => design.setTool(play ? "select" : "play")}>
         <I.play size={16} />
       </button>
-      {!inspOpen && (
-        <button type="button" className="lc-sw-b l-focus" aria-label="Show inspector" title={`Show inspector (${os.keys("mod+alt+i")})`} onClick={onToggleInsp}>
-          <I.panel size={16} />
-        </button>
-      )}
+      {/* The design's column, only in a narrow face (design-face.css), where it folds away as the inspector lies over the canvas. */}
+      <button type="button" className="lc-sw-b ld-col-b l-focus" aria-label={colOpen ? "Hide pages and layers" : "Show pages and layers"} title={colOpen ? "Hide pages and layers" : "Show pages and layers"} aria-pressed={colOpen} onClick={onToggleCol}>
+        <I.layers size={16} />
+      </button>
+      {/* Pressed while the inspector is on screen. On, it comes in whenever something is picked; turned off (hidden by this
+          button), it never comes in by itself, and the button says so (data-off), so off reads apart from "nothing picked". */}
+      <button
+        type="button"
+        className="lc-sw-b ld-insp-b l-focus"
+        data-off={inspOff || undefined}
+        aria-label={inspShown ? "Hide inspector" : inspOff ? "Inspector off: show it, and on a pick" : "Show inspector"}
+        title={inspShown ? `Hide inspector: it stays away until you show it (${os.keys("mod+alt+i")})` : inspOff ? `Inspector off: show it, and on a pick (${os.keys("mod+alt+i")})` : `Show inspector: it comes in on a pick (${os.keys("mod+alt+i")})`}
+        aria-pressed={inspShown}
+        onClick={onToggleInsp}
+      >
+        <I.panel size={16} />
+      </button>
       <TopMore tab={tab} project={project} />
     </header>
   );
@@ -369,16 +392,47 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
       return true;
     }
   });
-  const toggleInsp = () =>
-    setInspOpen((was) => {
-      const next = !was;
-      try {
-        localStorage.setItem("liner.ld.insp", next ? "1" : "0");
-      } catch {
-        // storage off
-      }
-      return next;
-    });
+  const keepInsp = (on: boolean) => {
+    setInspOpen(on);
+    try {
+      localStorage.setItem("liner.ld.insp", on ? "1" : "0");
+    } catch {
+      // storage off
+    }
+  };
+  // The inspector is on screen only while something is picked, or while a tab was asked for (the checks chip's Open
+  // Checks, the inspector button pressed with nothing picked); with nothing picked the canvas has the room. Turned off by
+  // its button, it never comes in by itself.
+  const picked = useDesign((s) => s.sel.length > 0);
+  const [asked, setAsked] = useState(false);
+  // An ask lasts until the pick changes: picking something keeps the column for that, and letting it go sends it away.
+  useEffect(() => setAsked(false), [picked]);
+  const inspShown = inspOpen && (picked || asked);
+  const toggleInsp = () => {
+    if (inspShown) return keepInsp(false);
+    keepInsp(true);
+    setAsked(true);
+  };
+  // The canvas's keys are heard by a listener set once: ⌘⌥I reaches the toggle as it is now, not as it was then.
+  const toggleNow = useRef(toggleInsp);
+  toggleNow.current = toggleInsp;
+  // A tab asked for while the column is away (or the inspector is off): kept, so the column comes in on it, and brought in.
+  // Asked for in so many words, it comes in even with the inspector turned off, as the top row's Build once did.
+  useEffect(() => {
+    const hear = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (typeof id !== "string") return;
+      keepTab(id);
+      keepInsp(true);
+      setAsked(true);
+    };
+    window.addEventListener("ld:insp-tab", hear);
+    return () => window.removeEventListener("ld:insp-tab", hear);
+  }, []);
+  // The design's column in a narrow face, where it folds away: shown only while asked for, never kept.
+  const [colOpen, setColOpen] = useState(false);
+  // While a kept copy is shown nothing may change the file: the inspector, coming in on a pick then, is out of reach too (Versions.tsx).
+  const old = useDesign((s) => s.scrub !== undefined);
   // The chat: its size as shown (a narrow window shows a pinned chat open), and the hosts its one composer and conversation go in.
   const row = useRef<HTMLDivElement>(null);
   const { size, minimise } = useShownSize(row, thread?.id);
@@ -426,7 +480,7 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
       if (matches(e, "mod+d")) return done(), void duplicate();
       if (matches(e, "mod+[")) return done(), void reorder(-1);
       if (matches(e, "mod+]")) return done(), void reorder(1);
-      if (matches(e, "mod+alt+i")) return done(), toggleInsp();
+      if (matches(e, "mod+alt+i")) return done(), toggleNow.current();
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       // Delete, Enter, Esc and the tool letters pressed on a chat control are that control's, never the canvas's.
       if (inChat(e.target)) return;
@@ -460,36 +514,53 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
   }, []);
 
   return (
-    <div className="ld-face" data-insp={inspOpen || undefined}>
+    <div className="ld-face" data-insp={inspShown || undefined} data-col={colOpen || undefined}>
       <section className="ld-main" aria-label="Canvas">
-        <TopRow sidebar={sidebar} onSidebar={onSidebar} cv={cv} tab={tab} project={project} inspOpen={inspOpen} onToggleInsp={toggleInsp} />
-        {/* The chat pinned is a column before the canvas (Chat.tsx); the split is always there, so pinning never draws the canvas anew. */}
+        <TopRow sidebar={sidebar} onSidebar={onSidebar} cv={cv} tab={tab} project={project} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} colOpen={colOpen} onToggleCol={() => setColOpen((was) => !was)} />
         <DockHosts.Provider value={hosts}>
-          <div ref={row} className="ldc-split">
-            {size === "pinned" && (
-              <FaceBoundary what="chat">
-                <ChatColumn thread={thread} />
+          {/* The sheet under the top row: the design's own column, the chat and canvas, the inspector. */}
+          <div className="ld-sheet">
+            {/* Its pages, layers and lean, on the paper before the canvas (they were in the sidebar, which lists your designs now). */}
+            <aside className="ld-dcol" aria-label="This design">
+              <FaceBoundary what="pages and layers">
+                <SidePart key={key} cwd={cwd} />
               </FaceBoundary>
-            )}
-            <div className="ld-cv">
-              {fileId && mine ? (
-                <FaceBoundary what="canvas">
-                  <Canvas root={cv} />
+            </aside>
+            {/* The chat pinned is a column before the canvas (Chat.tsx); the split is always there, so pinning never draws the canvas anew. */}
+            <div ref={row} className="ldc-split">
+              {size === "pinned" && (
+                <FaceBoundary what="chat">
+                  <ChatColumn thread={thread} />
                 </FaceBoundary>
-              ) : (
-                <div className="ld-empty">
-                  {loading || (fileId && !mine) ? (
-                    <span className="l-shimmer">Opening the design file</span>
-                  ) : broken ? (
-                    <Unreadable thread={thread} cwd={cwd} broken={broken} />
-                  ) : (
-                    <span className="l-shimmer">Opening the design file</span>
-                  )}
-                </div>
               )}
-              <EmptyHint />
-              {size !== "pinned" && <DockFloat />}
+              <div className="ld-cv">
+                {fileId && mine ? (
+                  <FaceBoundary what="canvas">
+                    <Canvas root={cv} />
+                  </FaceBoundary>
+                ) : (
+                  <div className="ld-empty">
+                    {loading || (fileId && !mine) ? (
+                      <span className="l-shimmer">Opening the design file</span>
+                    ) : broken ? (
+                      <Unreadable thread={thread} cwd={cwd} broken={broken} />
+                    ) : (
+                      <span className="l-shimmer">Opening the design file</span>
+                    )}
+                  </div>
+                )}
+                <EmptyHint />
+                {size !== "pinned" && <DockFloat />}
+              </div>
             </div>
+            {/* Hidden by the top row's inspector button alone, so its head has no Hide of its own. */}
+            {inspShown && (
+              <div className="ld-insp-col" inert={old || undefined}>
+                <FaceBoundary what="inspector">
+                  <InspectorPart />
+                </FaceBoundary>
+              </div>
+            )}
           </div>
           {/* One composer and one conversation, whatever the size: they go into the hosts the places above hold. */}
           <FaceBoundary what="dock">
@@ -497,14 +568,6 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
           </FaceBoundary>
         </DockHosts.Provider>
       </section>
-      {inspOpen && (
-        <div className="ld-insp-col">
-          <FaceBoundary what="inspector">
-            {/* The head's Close, in the panel's own button, keeping its name and key (Pane's Close would say "Close the panel"). */}
-            <InspectorPart end={<PaneTool label={`Hide inspector (${os.keys("mod+alt+i")})`} icon={<I.close size={16} />} onClick={toggleInsp} />} />
-          </FaceBoundary>
-        </div>
-      )}
       <LeanPart thread={thread} project={project} sidebar={sidebar} onSidebar={onSidebar} />
     </div>
   );

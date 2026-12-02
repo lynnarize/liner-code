@@ -65,13 +65,14 @@ test("Projects' Mac scan keeps its error, as the GitHub tab does", () => {
   assert.ok(/Look again/.test(mac), "the Mac tab lost its retry");
 });
 
-test("Design Home's relist failure is said, not an endless shimmer", () => {
-  const home = app("design/DesignHome.tsx");
+test("The design list's relist failure is said, not an endless shimmer", () => {
+  // The list of every design moved from Design Home into the sidebar's body (Drawer.tsx, 2026-12-02) with its relist.
+  const home = app("design/Drawer.tsx");
   const relist = span(home, "function relist()", "/** What hears for the list");
   assert.ok(!/\(\) => \{\},/.test(relist), "relist still swallows the failure");
   assert.ok(/listFailed = e instanceof Error \? e\.message : String\(e\)/.test(relist), "the failure does not keep the engine's words");
   assert.ok(/listFailed = null/.test(relist), "a successful read does not clear the failure");
-  const files = span(home, "export function DesignFiles(");
+  const files = span(home, "export function DesignDrawer(");
   assert.ok(/role="alert"/.test(files), "the sidebar does not say the failure");
   assert.ok(/Look again/.test(files) && /relist\(\)/.test(files), "no retry that reads the list again");
 });

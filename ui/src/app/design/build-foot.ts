@@ -1,5 +1,5 @@
 /*
-  What the Design inspector's foot offers, from its counts alone (BuildTab.tsx draws it). The foot has one ink action,
+  What the foot of the top row's Build popover offers, from its counts alone (BuildTab.tsx BuildFoot draws it). The foot has one ink action,
   the most pressing: send a live frame's held changes, else update the code for frames ahead of it, else build. Build
   must stay in reach while one of the first two has the ink, or a frame not built yet beside a frame ahead of the code
   could not be built at all; there it is a quiet button before the ink one.

@@ -475,7 +475,7 @@ test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark
 });
 
 
-test("A quiet row with files left to review or a pull request says who runs it, where and the pull request's number, not how many files", () => {
+test("A quiet row with files left to review or a pull request says its model, where it runs and the pull request's number, not how many files or the tool", () => {
   // The words a row had: files to review (strong) and an open pull request's become facts; a question, a block, Finished stay words.
   assert.equal(saysFacts({ text: "5 files to review", tone: "strong" }), true);
   assert.equal(saysFacts({ text: "Open, checks passed", tone: "ok", pr: true }), true);
@@ -487,7 +487,11 @@ test("A quiet row with files left to review or a pull request says who runs it, 
   assert.deepEqual(rowPlace(t("b", { worktree: { branch: "fix-slider" } as Thread["worktree"] })), { kind: "branch", name: "fix-slider" });
   assert.deepEqual(rowPlace(t("c")), { kind: "local", name: "Local" });
   // The row draws them in the words' place, and only on a quiet row.
-  assert.match(row, /const facts = !card && second !== undefined && saysFacts\(said\) \? <RowFacts t=\{t\} mark=\{runs\.mark\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
+  // The model by name with its maker's mark ("Opus 5.5", "DeepSeek V4"), never the tool's ("Claude Code", "OpenCode"), which only its tip names.
+  assert.match(row, /const facts = !card && second !== undefined && saysFacts\(said\) \? <RowFacts t=\{t\} mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
+  const facts = side.slice(side.indexOf("function RowFacts("), side.indexOf("\n}\n", side.indexOf("function RowFacts(")));
+  assert.match(facts, /<ModelMark kind=\{mark\} size=\{12\} \/>\s*<span>\{model\}<\/span>/);
+  assert.doesNotMatch(facts, /<span>\{tool\}<\/span>/, "the row names the tool instead of the model");
   assert.match(lineRow, /\{facts !== undefined \? \(\s*<span className="lc-sb-ln-f">\{facts\}<\/span>/);
   assert.doesNotMatch(lineRow.slice(lineRow.indexOf("lc-sb-ln-f")), /to review/);
 });

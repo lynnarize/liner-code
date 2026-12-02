@@ -67,8 +67,8 @@ export function quietSays(t: Thread, said: Said): boolean {
 
 /**
   Whether a quiet row's second line is its facts rather than words: where the words were files left to review or a pull
-  request's, it says the tool that runs it, where it runs and the pull request's number instead (the owner, 2026-12-02,
-  after T3 Code). The filled stop already says something is left for you, and the session's Changes how much.
+  request's, it says the tool that runs it, where it runs and the pull request's number instead (the owner, 2026-12-02).
+  The filled stop already says something is left for you, and the session's Changes how much.
 */
 export const saysFacts = (said: Said) => said.tone === "strong" || Boolean(said.pr);
 

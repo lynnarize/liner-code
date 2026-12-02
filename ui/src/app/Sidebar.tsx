@@ -1932,7 +1932,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     const stopMark = appAsk ? leadMark : stop === "mark" ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} still={!card} /> : undefined;
     const second = card ? words : says || shape === "loose" ? (said.pr && t.pr ? prLine(t.pr) : said.text) : undefined;
     // Where those words were files left to review or its pull request's, the tool, where it runs and the pull request's number instead (side-folders.ts saysFacts).
-    const facts = !card && second !== undefined && saysFacts(said) ? <RowFacts t={t} mark={runs.mark} tool={providerLabel(on.ref, providers)} /> : undefined;
+    const facts = !card && second !== undefined && saysFacts(said) ? <RowFacts t={t} mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} /> : undefined;
     return (
       <LineRow
         className="lc-sb-row"
@@ -2012,18 +2012,18 @@ function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"
 }
 
 /**
-  A quiet row's second line as facts (side-folders.ts saysFacts), after T3 Code's rows: the tool that runs it with its mark,
-  where it runs (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot)
+  A quiet row's second line as facts (side-folders.ts saysFacts): the model it runs on with its maker's
+  mark, "Opus 5.5" or "DeepSeek V4", never the tool (the owner, 2026-12-02: the tool says less than the model; it is in the tip), where it runs (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot)
   and its pull request's number in the pull request's colour. Small and grey; each says the rest in its tip.
 */
-function RowFacts({ t, mark, tool }: { t: Thread; mark: MarkKind; tool: string }) {
+function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: string; tool: string }) {
   const place = rowPlace(t);
   const pr = t.pr && prSaid(t.pr);
   return (
     <>
-      <span className="lc-sb-ln-fact" title={`Runs through ${tool}`}>
+      <span className="lc-sb-ln-fact" title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
         <ModelMark kind={mark} size={12} />
-        <span>{tool}</span>
+        <span>{model}</span>
       </span>
       <span className="lc-sb-ln-fact" data-k={place.kind} title={place.kind === "app" ? `Started by ${place.name}` : place.kind === "branch" ? `In its own worktree, on ${place.name}` : `On ${os.here}, in the project's folder`}>
         {place.kind === "app" && t.startedBy ? <AppLogo kind={t.startedBy.kind} name={t.startedBy.name} /> : place.kind === "branch" ? <I.branch size={12} /> : <I.laptop size={12} />}

@@ -10017,14 +10017,15 @@ span.lc-sb-name {
   color: var(--l-ink-2);
 }
 /*
-  A quiet row's facts in its words' place (Sidebar.tsx RowFacts): the tool with its mark, where it runs and
-  the pull request's number, each a 12px icon and a word in the third ink. A long branch name gives way first, then the tool's.
+  A quiet row's facts in its words' place (Sidebar.tsx RowFacts): the 12px mark of the model's maker, a step dimmer than the
+  words so it weighs no more than they do, then where it runs as a word in the third ink, and the pull request's number at the
+  row's end. A long branch name is cut short; the mark and the number never are.
 */
 .lc-sb-ln-f {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -10040,14 +10041,17 @@ span.lc-sb-name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lc-sb-ln-fact > :is(svg, img, .lc-sb-applogo) {
+.lc-sb-ln-who {
   flex: none;
+  color: color-mix(in oklab, var(--l-ink-3), var(--l-ink-5));
 }
 .lc-sb-ln-fact[data-k="branch"] {
   flex-shrink: 4;
 }
 .lc-sb-ln-pr {
   flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 .lc-sb-ln-pr[data-tone="ok"] {
   color: var(--l-ok-text);

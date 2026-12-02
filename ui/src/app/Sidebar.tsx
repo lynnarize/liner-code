@@ -2012,26 +2012,24 @@ function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"
 }
 
 /**
-  A quiet row's second line as facts (side-folders.ts saysFacts): the model it runs on with its maker's
-  mark, "Opus 5.5" or "DeepSeek V4", never the tool (the owner, 2026-12-02: the tool says less than the model; it is in the tip), where it runs (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot)
-  and its pull request's number in the pull request's colour. Small and grey; each says the rest in its tip.
+  A quiet row's second line as facts (side-folders.ts saysFacts): the mark of its model's maker alone, a step dimmer than
+  the words, with the model's name ("Opus 5.5", "DeepSeek V4") and the tool only in its tip; where it runs as a plain word (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot);
+  and its pull request's number at the row's end, in the pull request's colour. One mark, then words (the owner, 2026-12-02: three icons of
+  different weights side by side were not beautiful, and the mark says the model without its name). Small and grey; each says the rest in its tip.
 */
 function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: string; tool: string }) {
   const place = rowPlace(t);
   const pr = t.pr && prSaid(t.pr);
   return (
     <>
-      <span className="lc-sb-ln-fact" title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
+      <span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label={model} title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
         <ModelMark kind={mark} size={12} />
-        <span>{model}</span>
       </span>
       <span className="lc-sb-ln-fact" data-k={place.kind} title={place.kind === "app" ? `Started by ${place.name}` : place.kind === "branch" ? `In its own worktree, on ${place.name}` : `On ${os.here}, in the project's folder`}>
-        {place.kind === "app" && t.startedBy ? <AppLogo kind={t.startedBy.kind} name={t.startedBy.name} /> : place.kind === "branch" ? <I.branch size={12} /> : <I.laptop size={12} />}
         <span>{place.name}</span>
       </span>
       {t.pr && pr && (
         <span className="lc-sb-ln-fact lc-sb-ln-pr" data-tone={PR_TONE[pr.num]} title={pr.text}>
-          <N.pr size={12} />
           <span>#{t.pr.number}</span>
         </span>
       )}

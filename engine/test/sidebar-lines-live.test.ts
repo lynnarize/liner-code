@@ -475,7 +475,7 @@ test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark
 });
 
 
-test("A quiet row with files left to review or a pull request says its model, where it runs and the pull request's number, not how many files or the tool", () => {
+test("A quiet row with files left to review or a pull request shows its model's mark alone, where it runs as a word and the pull request's number at its end, not how many files or the tool", () => {
   // The words a row had: files to review (strong) and an open pull request's become facts; a question, a block, Finished stay words.
   assert.equal(saysFacts({ text: "5 files to review", tone: "strong" }), true);
   assert.equal(saysFacts({ text: "Open, checks passed", tone: "ok", pr: true }), true);
@@ -487,11 +487,14 @@ test("A quiet row with files left to review or a pull request says its model, wh
   assert.deepEqual(rowPlace(t("b", { worktree: { branch: "fix-slider" } as Thread["worktree"] })), { kind: "branch", name: "fix-slider" });
   assert.deepEqual(rowPlace(t("c")), { kind: "local", name: "Local" });
   // The row draws them in the words' place, and only on a quiet row.
-  // The model by name with its maker's mark ("Opus 5.5", "DeepSeek V4"), never the tool's ("Claude Code", "OpenCode"), which only its tip names.
+  // The model as its maker's mark alone, never the tool's ("Claude Code", "OpenCode"): its name ("Opus 5.5", "DeepSeek V4") is spoken and in the tip, not written on the row.
   assert.match(row, /const facts = !card && second !== undefined && saysFacts\(said\) \? <RowFacts t=\{t\} mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
   const facts = side.slice(side.indexOf("function RowFacts("), side.indexOf("\n}\n", side.indexOf("function RowFacts(")));
-  assert.match(facts, /<ModelMark kind=\{mark\} size=\{12\} \/>\s*<span>\{model\}<\/span>/);
-  assert.doesNotMatch(facts, /<span>\{tool\}<\/span>/, "the row names the tool instead of the model");
+  assert.match(facts, /<span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label=\{model\}[^>]*>\s*<ModelMark kind=\{mark\} size=\{12\} \/>\s*<\/span>/);
+  assert.doesNotMatch(facts, /<span>\{(model|tool)\}<\/span>/, "the row writes the model's or the tool's name beside the mark");
+  // One mark on the line: where it runs and the pull request are words, with no icon of their own, and the number stands at the row's end.
+  assert.doesNotMatch(facts, /<I\.|<N\.|<AppLogo/, "a fact other than the model draws an icon");
+  assert.match(css, /\.lc-sb-ln-pr \{[^}]*margin-left: auto;/);
   assert.match(lineRow, /\{facts !== undefined \? \(\s*<span className="lc-sb-ln-f">\{facts\}<\/span>/);
   assert.doesNotMatch(lineRow.slice(lineRow.indexOf("lc-sb-ln-f")), /to review/);
 });

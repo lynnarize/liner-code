@@ -1,12 +1,13 @@
 /*
-  Settings › Connections › Liner MCP (board Mcp): apps outside Liner Code that reach it, and what Liner's own agents can
-  reach. Let them in (the switch), On this Mac (the stdio server terminal agents start, with the command to copy), From the
-  internet (off, Tailscale Funnel, a Cloudflare quick tunnel or your own address, with its address and state), the apps let
-  in (each with its level, how it comes in, its last call and its key's end, Revoke), the three levels and their tools, and
-  Tell an app (a webhook when a session needs you). Add an app (boards Pair, PairMuse) makes a key, shown once, and the
-  message to send the app. The engine holds every app to its level (engine/src/mcp-apps.ts); this only shows and asks.
+  Settings › Connections › Liner MCP (board Mcp, made plain 2026-12-02): apps outside Liner Code that reach it, and what
+  Liner's own agents can reach. Let other apps in (the switch); How they reach it as two boxes, On this Mac (the server
+  terminal agents start, with its setup command and their level) and From the internet (off, Tailscale Funnel, a
+  Cloudflare quick tunnel or your own address, with its state, its address and its steps behind Details); the apps let in
+  (each with its level and a ··· to rename or revoke it); the three levels a sentence each, their tools folded; and Ping an
+  app (a webhook when a session needs you). Add an app (boards Pair, PairMuse) makes a key, shown once, and the message
+  to send the app. The engine holds every app to its level (engine/src/mcp-apps.ts); this only shows and asks.
 */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AddonInfo, McpApp, McpAppKind, McpLevel, McpNewKey, McpReach, McpStatus, Settings, TunnelCheck } from "@contracts";
 import { MCP_KIND_NAMES, MCP_LEVEL_NAMES, MCP_TOOL_LEVELS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -16,10 +17,10 @@ import { onStream, rpc, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
 import { ago, plural } from "../model";
 import * as os from "../os";
-import { NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { ConfirmRow, MenuFoot, NamedSwitch, Pop, Row as MenuRow } from "../ui";
 import { closeSheet, openSheet } from "../sheet";
 import { wordRead, wordWrite } from "../kept";
-import { HostTile, Mono, Row, RowMore, Section, SubRow, Tag } from "./parts";
+import { Box, Boxes, Fold, HostTile, Mono, Pill, Row, RowMore, Section, SubRow, Tag } from "./parts";
 import "./liner-mcp.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -33,12 +34,19 @@ export function AppLogo({ kind, size = 18 }: { kind: McpAppKind; size?: number }
   return kind === "terminal" ? <I.terminal size={size - 4} /> : <I.cube size={size - 4} />;
 }
 
-/** The three levels in words, as the board's What an app may do lists them. */
+/** The three levels in words, as each app's level menu and Add an app say them. */
 const LEVEL_SAID: Record<McpLevel, string> = {
   read: "Reads sessions, pull requests, issues and findings.",
   ask: "Starts and messages sessions and scans once you allow each here.",
   trusted: "The same without asking, at your default permissions.",
 };
+/** The same, a sentence each, for What each level allows. */
+const LEVEL_LONG: Record<McpLevel, string> = {
+  read: "Sees your projects, sessions, pull requests, issues and scans. It changes nothing.",
+  ask: "Also starts and messages sessions and starts scans, each once you allow it here. It answers a session's questions, never its permission asks.",
+  trusted: "The same, without asking, at your default permissions. Never Full access: what a session asks still comes to you.",
+};
+const LEVELS = ["read", "ask", "trusted"] as const;
 const toolsAt = (level: McpLevel) => Object.entries(MCP_TOOL_LEVELS).flatMap(([t, l]) => (l === level ? [t] : []));
 
 /** The way in from the internet you used last, on this Mac: Add an app's Turn it on goes back to it. */
@@ -51,10 +59,10 @@ const REACH: { value: McpReach; label: string; note: string }[] = [
 ];
 
 /** A small menu in a row's end: the choice on its button, the others under it. */
-function Choice<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string; note?: string }[]; onPick: (v: T) => void }) {
+function Choice<T extends string>({ label, value, options, onPick, disabled }: { label: string; value: T; options: { value: T; label: string; note?: string }[]; onPick: (v: T) => void; disabled?: boolean }) {
   const shown = options.find((o) => o.value === value) ?? options[0];
   return (
-    <Pop label={label} menu align="end" width={260} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm", "aria-label": label }} trigger={<>{shown.label}<I.chevD size={12} /></>}>
+    <Pop label={label} menu align="end" width={260} disabled={disabled} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm", "aria-label": label, title: label }} trigger={<>{shown.label}<I.chevD size={12} /></>}>
       {(close) => (
         <>
           {options.map((o) => (
@@ -86,108 +94,188 @@ function useStatus() {
   return [s, setS] as const;
 }
 
+/** A card with no title over it, for the page's first switch and its last row: the page's own title says what they are. */
+function Card({ children }: { children: ReactNode }) {
+  return (
+    <section className="lc-st-group">
+      <div className="lc-st-card">{children}</div>
+    </section>
+  );
+}
+
+/*
+  The page answers first (board Mcp): one switch lets other apps in; two boxes say how they reach it, on this Mac and
+  from the internet, each with its one control; the apps, a row each with its level and a ··· for the rest; the three
+  levels a sentence each; and a last card for pinging an app, with the other direction (your own agents' connections)
+  as its foot. Tool names, stdio and the tunnel's steps are folded away until asked for.
+*/
 export function LinerMcpPlace() {
   const [s, setS] = useStatus();
   const on = useEngine((x) => x.settings.outside === true);
   const reach = useEngine((x) => x.settings.mcpReach ?? "off");
   const [adding, setAdding] = useState(false);
+  const [details, setDetails] = useState(false);
   // An address that's up but doesn't reach this Mac is no way in, so its tile's dot isn't green.
   const up = s?.tunnel.state === "up" && !s.tunnel.checks?.some((c) => c.id === "reaches" && c.state === "bad");
+  const tunnel = on && reach !== "off" && s ? s : null;
+  // While every step passed, the steps wait behind Details; one that failed, or a tunnel starting, shows them by itself.
+  const fine = tunnel ? tunnelFine(tunnel) : true;
+  const showSteps = Boolean(tunnel) && (details || !fine);
+  const steps = tunnel?.tunnel.checks?.length ?? 0;
   return (
     <>
-      <Section title="Liner MCP">
-        <Row title="Let apps outside Liner Code in" note="They list and read your sessions, start one in a project, message it and wait for it, and read pull requests, issues and scans. What a session asks still comes to you here.">
-          <NamedSwitch name="Let apps outside Liner Code in" checked={on} onCheckedChange={(outside) => void save({ outside })} />
-        </Row>
+      <Card>
         <Row
-          off={!on}
           lead={
             <HostTile>
-              <I.terminal size={14} />
+              <I.plug size={16} />
             </HostTile>
           }
-          title={`On ${os.here}`}
-          note={`Claude Code, Codex or Hermes in a terminal, through Liner's server on stdio. Nothing leaves the ${os.machine}.`}
+          title="Let other apps in"
+          note="While it's off, nothing outside Liner Code can reach it."
         >
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!on || !s?.command} onClick={() => s?.command && copy(s.command, "Copied. Run it once in a terminal.")}>
-            <I.copy size={13} />
-            Copy command
-          </button>
+          <NamedSwitch name="Let other apps in" checked={on} onCheckedChange={(outside) => void save({ outside })} />
         </Row>
-        {on && s && (
-          <RowMore>
-            <SubRow title="Terminal agents may">
-              <Choice label="What terminal agents may do" value={s.stdioLevel} options={(["read", "ask", "trusted"] as const).map((l) => ({ value: l, label: MCP_LEVEL_NAMES[l], note: LEVEL_SAID[l] }))} onPick={(mcpStdioLevel) => void save({ mcpStdioLevel }).then(() => rpc("mcp.status", {}).then(setS))} />
-            </SubRow>
-          </RowMore>
-        )}
-        <Row
-          off={!on}
-          lead={
-            <HostTile on={on && reach !== "off" ? up : undefined}>
-              <I.globe size={14} />
-            </HostTile>
-          }
-          title={
-            <>
-              From the internet <Tag tone="new">New</Tag>
-            </>
-          }
-          note={`Grok Bot and Muse run in the cloud, so they need an https address that reaches ${os.here}. Liner starts the tunnel you pick and stops it when it quits.`}
-        >
-          <Choice label="From the internet" value={reach} options={REACH} onPick={(mcpReach) => (mcpReach !== "off" && wordWrite(localStorage, REACH_KEY, mcpReach), void save({ mcpReach }))} />
-        </Row>
-        {on && reach !== "off" && s && <Reach s={s} onRetry={() => void rpc("mcp.retry", {}).then(setS).catch(fail)} onCheck={() => void rpc("mcp.checkAgain", {}).then(setS).catch(fail)} onHalt={() => void rpc("mcp.halt", {}).then(setS).catch(fail)} />}
+      </Card>
+
+      <Section title="How they reach it" bare>
+        <div className="lc-mcp-ways" data-off={!on || undefined}>
+          <Boxes>
+            <Box
+              lead={
+                <HostTile>
+                  <I.terminal size={16} />
+                </HostTile>
+              }
+              title={`On ${os.here}`}
+              note={`Claude Code, Codex or Hermes in a terminal. Nothing leaves the ${os.machine}.`}
+              foot={
+                <>
+                  <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!on || !s?.command} onClick={() => s?.command && copy(s.command, "Copied. Run it once in a terminal.")}>
+                    <I.copy size={13} />
+                    Copy setup command
+                  </button>
+                  {s && <Choice label="What terminal agents may do" disabled={!on} value={s.stdioLevel} options={LEVELS.map((l) => ({ value: l, label: MCP_LEVEL_NAMES[l], note: LEVEL_SAID[l] }))} onPick={(mcpStdioLevel) => void save({ mcpStdioLevel }).then(() => rpc("mcp.status", {}).then(setS))} />}
+                </>
+              }
+            />
+            <Box
+              lead={
+                <HostTile on={on && reach !== "off" ? up : undefined}>
+                  <I.globe size={16} />
+                </HostTile>
+              }
+              title="From the internet"
+              tag={<Tag tone="new">New</Tag>}
+              note={`For apps in the cloud, such as Grok Bot and Muse: they need an https address that reaches ${os.here}. Liner starts the tunnel you pick and stops it when it quits.`}
+              foot={
+                <>
+                  <span className="lc-mcp-said">
+                    {tunnel && fine && (
+                      <>
+                        {steps ? `${plural(steps, "check")} passed · ` : null}
+                        <button type="button" className="lc-mcp-inlink l-focus" aria-expanded={showSteps} onClick={() => setDetails(!details)}>
+                          {details ? "Hide details" : "Details"}
+                        </button>
+                      </>
+                    )}
+                  </span>
+                  <Choice label="From the internet" value={reach} options={REACH} onPick={(mcpReach) => (mcpReach !== "off" && wordWrite(localStorage, REACH_KEY, mcpReach), void save({ mcpReach }))} />
+                </>
+              }
+            >
+              <ReachPill s={s} on={on} reach={reach} />
+              {reach === "own" && <OwnAddress />}
+              {tunnel?.publicUrl && (
+                <span className="lc-mcp-field">
+                  <Mono>{tunnel.publicUrl}</Mono>
+                  <button type="button" className="lc-ib l-focus" aria-label="Copy the address" onClick={() => copy(tunnel.publicUrl!)}>
+                    <I.copy size={16} />
+                  </button>
+                </span>
+              )}
+            </Box>
+          </Boxes>
+        </div>
+        {tunnel && showSteps && <Reach s={tunnel} onRetry={() => void rpc("mcp.retry", {}).then(setS).catch(fail)} onCheck={() => void rpc("mcp.checkAgain", {}).then(setS).catch(fail)} onHalt={() => void rpc("mcp.halt", {}).then(setS).catch(fail)} />}
       </Section>
 
       <Section
         title="Apps"
         end={
           // While apps are kept out there's no address to give one, so the engine makes no key: said here rather than after.
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!on} title={on ? undefined : "Let apps outside Liner Code in first"} onClick={() => setAdding(true)}>
+          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!on} title={on ? undefined : "Let other apps in first"} onClick={() => setAdding(true)}>
             <I.plus size={13} />
             Add an app
           </button>
         }
       >
-        {s?.apps.length ? s.apps.map((a) => <AppRow key={a.id} a={a} stdioLevel={s.stdioLevel} publicUp={Boolean(s.publicUrl)} />) : <Row title="No apps yet" note={on ? "Add one, or start Liner's server from a terminal agent with the command above." : "Let apps in first, then add one."} />}
+        {s?.apps.length ? s.apps.map((a) => <AppRow key={a.id} a={a} stdioLevel={s.stdioLevel} publicUp={Boolean(s.publicUrl)} />) : <Row title="No apps yet" note={on ? "Add one, or start Liner's server from a terminal agent with the setup command." : "Let other apps in first, then add one."} />}
       </Section>
 
-      <Section title="What an app may do">
-        {(["read", "ask", "trusted"] as const).map((l) => (
-          <Row
-            key={l}
-            below
-            title={MCP_LEVEL_NAMES[l]}
-            note={
-              l === "read"
-                ? undefined
-                : l === "ask"
-                  ? "Also starts and messages sessions and starts scans, each once you allow it here. It answers a session's questions, never its permission asks."
-                  : "The same without asking. Its sessions run at your default permissions; Full access is never given to an app outside."
-            }
-          >
-            {l !== "trusted" ? (
-              <span className="lc-mcp-tools">
-                {toolsAt(l).map((t) => (
-                  <Mono key={t}>{t}</Mono>
-                ))}
-                <small>{l === "read" ? plural(toolsAt(l).length, "tool") : `+${plural(toolsAt(l).length, "tool")}`}</small>
-              </span>
-            ) : (
-              <small className="lc-mcp-quiet">same {Object.keys(MCP_TOOL_LEVELS).length}</small>
-            )}
-          </Row>
-        ))}
+      <Section title="What each level allows" bare>
+        <Boxes>
+          {LEVELS.map((l) => (
+            <Box key={l} title={MCP_LEVEL_NAMES[l]} note={LEVEL_LONG[l]} />
+          ))}
+        </Boxes>
+        <div className="lc-st-card">
+          <Fold title="Technical details" value={plural(Object.keys(MCP_TOOL_LEVELS).length, "tool")}>
+            {LEVELS.map((l) => (
+              <Row key={l} below title={MCP_LEVEL_NAMES[l]} note={l === "read" ? undefined : l === "ask" ? `Read only's ${toolsAt("read").length}, and these:` : "The same tools as Asks first, without the asking."}>
+                {l !== "trusted" && (
+                  <span className="lc-mcp-tools">
+                    {toolsAt(l).map((t) => (
+                      <Mono key={t}>{t}</Mono>
+                    ))}
+                  </span>
+                )}
+              </Row>
+            ))}
+            <Row title={`On ${os.here}`} note={`A terminal agent starts Liner's server on stdio, with the command Copy setup command copies. It runs once per tool and stays on ${os.here}.`} />
+            <Row title="From the internet" note="Apps call the address over HTTP with a key of their own (or a sign-in, for Claude and ChatGPT), each held to its level by Liner Code." />
+          </Fold>
+        </div>
       </Section>
 
-      <TellAnApp />
-
-      <Reaches />
+      <Card>
+        <TellAnApp />
+        <Reaches />
+      </Card>
 
       {adding && <AddApp status={s} onClose={() => (setAdding(false), void rpc("mcp.status", {}).then(setS).catch(() => {}))} />}
     </>
   );
+}
+
+/** Your own address, for From the internet's Your own address: kept as you leave the field or press Enter. */
+function OwnAddress() {
+  const own = useEngine((x) => x.settings.mcpOwnUrl ?? "");
+  const [v, setV] = useState(own);
+  useEffect(() => setV(own), [own]);
+  return (
+    <span className="lc-st-input lc-mcp-own">
+      <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void save({ mcpOwnUrl: v.trim() })} onBlur={() => v.trim() !== own && void save({ mcpOwnUrl: v.trim() })} placeholder="https://liner.example.com" spellCheck={false} autoComplete="off" aria-label="Your own https address" />
+    </span>
+  );
+}
+
+/** How From the internet stands, in a pill: off, starting and on which step, on and through what, or down. */
+function ReachPill({ s, on, reach }: { s: McpStatus | null; on: boolean; reach: McpReach }) {
+  const t = s?.tunnel;
+  const checks = t?.checks ?? [];
+  const run = checks.findIndex((c) => c.state === "run");
+  const now = useNow(t?.state === "starting");
+  if (reach === "off") return <Pill tone="off">Off</Pill>;
+  if (!on) return <Pill tone="off">{`${REACH_NAMES[reach]}, once other apps are let in`}</Pill>;
+  if (!s || !t) return <Pill tone="off">Looking</Pill>;
+  if (t.state === "starting") return <Pill tone="warn">{run >= 0 ? `Starting · step ${run + 1} of ${checks.length} · ${secondsSince(checks[run]!.at, now)} s` : "Starting"}</Pill>;
+  if (t.state === "up") {
+    if (checks.some((c) => c.id === "reaches" && c.state === "bad")) return <Pill tone="warn">{`Up, but not reaching ${os.here}`}</Pill>;
+    return <Pill tone="ok">{s.reach === "tailscale" ? "On, through Tailscale" : s.reach === "cloudflare" ? "On, through Cloudflare" : `On, to port ${s.port} on ${os.here}`}</Pill>;
+  }
+  if (t.state === "down") return <Pill tone="warn">Down</Pill>;
+  return <Pill tone="off">Off</Pill>;
 }
 
 /** After this long on one step, the list says so and offers Stop: the tools give up at 30 seconds. */
@@ -274,10 +362,18 @@ function detailsOf(s: McpStatus, checks: TunnelCheck[]) {
   return lines.join("\n");
 }
 
+/** Whether every step passed (a last "an app has called in" still waiting is fine): then the steps wait behind Details. */
+function tunnelFine(s: McpStatus) {
+  const called = calledCheck(s, Date.now());
+  const checks: Step[] = called ? [...(s.tunnel.checks ?? []), called] : (s.tunnel.checks ?? []);
+  return s.tunnel.state === "up" && checks.every((c) => c.state === "ok" || (c.id === "called" && c.state === "wait"));
+}
+
 /**
   The steps the tunnel went through, one line each: passed, failed, at work or waiting on one before it. A step that
   failed opens what went wrong and the way out under it (a page, a command, Try again or Check again); a step at work too
-  long offers Stop. When every step passed the list folds into one line, and opens again by itself when one fails.
+  long offers Stop. While every step passed they wait behind the box's Details (Hide details puts them back); one that
+  fails, or a tunnel starting, shows them by itself.
 */
 function Checks({ s, onRetry, onCheck, onHalt }: { s: McpStatus; onRetry: () => void; onCheck: () => void; onHalt: () => void }) {
   const t = s.tunnel;
@@ -286,19 +382,6 @@ function Checks({ s, onRetry, onCheck, onHalt }: { s: McpStatus; onRetry: () => 
   const now = useNow(running || t.state === "up");
   const called = calledCheck(s, now);
   const checks: Step[] = called ? [...engine, called] : engine;
-  const fine = t.state === "up" && checks.every((c) => c.state === "ok" || (c.id === "called" && c.state === "wait"));
-  const [open, setOpen] = useState(false);
-  if (fine && !open)
-    return (
-      <div className="lc-mcp-checks" data-folded>
-        <span>
-          {plural(engine.length, "check")} passed{t.checkedAt ? ` at ${clock(t.checkedAt)}` : ""}. The list opens by itself when one fails.
-        </span>
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setOpen(true)}>
-          Show checks
-        </button>
-      </div>
-    );
   const firstBad = checks.findIndex((c) => c.state === "bad");
   const run = checks.findIndex((c) => c.state === "run");
   return (
@@ -307,11 +390,6 @@ function Checks({ s, onRetry, onCheck, onHalt }: { s: McpStatus; onRetry: () => 
         <span>Checks</span>
         <span className="lc-mcp-checks-end">
           {run >= 0 ? `step ${run + 1} of ${engine.length}` : t.checkedAt ? `Checked at ${clock(t.checkedAt)}${t.state === "up" ? " · again every 5 min" : ""}` : null}
-          {fine && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setOpen(false)}>
-              Hide
-            </button>
-          )}
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => copy(detailsOf(s, checks), "Details copied")}>
             <I.copy size={13} />
             Copy details
@@ -407,56 +485,37 @@ function CheckRow({ c, after, now, s, onRetry, onCheck, onHalt }: { c: Step; aft
   );
 }
 
-/** The address and the tunnel's state under From the internet, or the field for your own address. */
+/** Under the two boxes, From the internet's details: the tunnel's (or the forwarding's) own words, its steps, and a note on the way picked. */
 function Reach({ s, onRetry, onCheck, onHalt }: { s: McpStatus; onRetry: () => void; onCheck: () => void; onHalt: () => void }) {
-  const own = useEngine((x) => x.settings.mcpOwnUrl ?? "");
-  const [v, setV] = useState(own);
-  useEffect(() => setV(own), [own]);
   const found = s.tunnel.found;
   const missing = (s.reach === "tailscale" && found && !found.tailscale) || (s.reach === "cloudflare" && found && !found.cloudflared);
+  const steps = Boolean(s.tunnel.checks?.length);
   return (
-    <RowMore>
-      {s.reach === "own" && (
-        <SubRow title="Your address">
-          <span className="lc-st-input lc-mcp-own">
-            <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void save({ mcpOwnUrl: v.trim() })} onBlur={() => v.trim() !== own && void save({ mcpOwnUrl: v.trim() })} placeholder="https://liner.example.com" spellCheck={false} autoComplete="off" aria-label="Your own https address" />
-          </span>
-        </SubRow>
-      )}
-      <SubRow title="Address">
-        {s.publicUrl ? (
-          <span className="lc-mcp-addr">
-            <Mono>{s.publicUrl}</Mono>
-            <button type="button" className="lc-ib l-focus" aria-label="Copy the address" onClick={() => copy(s.publicUrl!)}>
-              <I.copy size={16} />
-            </button>
-          </span>
-        ) : (
-          <span className="lc-mcp-quiet">None yet</span>
-        )}
-      </SubRow>
-      <SubRow title={s.reach === "own" ? "Forwarding" : "Tunnel"}>
-        <TunnelLine s={s} />
+    <div className="lc-st-card lc-mcp-reach">
+      <Row title={s.reach === "own" ? "Forwarding" : "Tunnel"} note={<TunnelLine s={s} />}>
         {/* The check list carries the way out of a step that failed; without one (an older engine), it sits here. */}
-        {!s.tunnel.checks?.length && s.tunnel.state === "down" && s.tunnel.link && (
+        {!steps && s.tunnel.state === "down" && s.tunnel.link && (
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => bridge.openExternal(s.tunnel.link!)}>
             {linkWord(s.tunnel.link)}
           </button>
         )}
-        {((!s.tunnel.checks?.length && s.tunnel.state === "down") || missing) && (
+        {((!steps && s.tunnel.state === "down") || missing) && (
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onRetry}>
             Try again
           </button>
         )}
-      </SubRow>
-      {s.tunnel.checks?.length ? <Checks s={s} onRetry={onRetry} onCheck={onCheck} onHalt={onHalt} /> : null}
-      {s.reach === "cloudflare" && <SubRow title="Note">The address is new each time Liner starts the tunnel: apps you added need the new one.</SubRow>}
-      {s.reach === "tailscale" && <SubRow title="Or">Cloudflare quick tunnel, no account, a new address each launch</SubRow>}
-    </RowMore>
+      </Row>
+      {steps ? <Checks s={s} onRetry={onRetry} onCheck={onCheck} onHalt={onHalt} /> : null}
+      {s.reach === "cloudflare" && <p className="lc-mcp-note">The address is new each time Liner starts the tunnel: apps you added need the new one.</p>}
+      {s.reach === "tailscale" && <p className="lc-mcp-note">Or a Cloudflare quick tunnel: no account, a new address each launch.</p>}
+    </div>
   );
 }
 
-/** One app let in: its logo, name and level, how it comes in, its last call, its key's end and days left, and Revoke. */
+/**
+  One app let in: its logo and name, one plain line (how it comes in, when it last called, how long its key lasts), its
+  level, and a ··· with Rename and Revoke; the machine's side (its last tool, its key's end) is the menu's foot.
+*/
 function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; publicUp: boolean }) {
   const [naming, setNaming] = useState<string | null>(null);
   // Escape drops the name; the field's blur as it goes away mustn't save it after all.
@@ -467,22 +526,17 @@ function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; 
     setNaming(null);
     if (n && n !== a.name) void rpc("mcp.rename", { id: a.id, name: n }).catch(fail);
   };
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const t = window.setTimeout(() => setSure(false), 4000);
-    return () => clearTimeout(t);
-  }, [sure]);
   const level = a.via === "stdio" ? stdioLevel : a.level;
   const days = a.via === "stdio" ? null : Math.max(0, Math.ceil((a.expiresAt - Date.now()) / 86_400_000));
   const recent = Boolean(a.lastCallAt && Date.now() - a.lastCallAt < 10 * 60_000);
   // How it really comes in now: an app with a key reaches the internet address only while one is up, else this Mac's.
   const way = a.via === "stdio" ? `On ${os.here}, in a terminal` : !publicUp ? `Over HTTP on ${os.here}` : a.auth === "oauth" ? "From the internet, signed in" : "From the internet";
-  const bits = [way, a.lastCallAt ? `last call ${ago(a.lastCallAt)}${a.lastTool ? `, ${a.lastTool}` : ""}` : "waiting for its first call", ...(a.keyEnd && a.auth === "key" ? [`key …${a.keyEnd}`] : []), ...(days === null ? [] : [days ? `${plural(days, "day")} left` : "ran out"])];
-  const revoke = () => {
-    if (!sure) return setSure(true);
-    void rpc("mcp.revoke", { id: a.id }).then(() => toast(a.via === "stdio" ? `Liner turns ${a.name} away by its name` : `${a.name} can't reach Liner Code any more`, a.via === "stdio" ? { description: "To keep every terminal agent out, switch Let apps outside Liner Code in off." } : undefined)).catch(fail);
-  };
+  const when = a.lastCallAt ? ago(a.lastCallAt) : "";
+  const what = a.auth === "oauth" ? "its sign-in" : "its key";
+  const bits = [way, a.lastCallAt ? `last used ${when === "now" ? "just now" : /^\d/.test(when) ? `${when} ago` : when}` : "waiting for its first call", ...(days === null ? [] : [days ? `${what} lasts ${plural(days, "more day")}` : `${what} ran out`])];
+  // What only a bug report needs: the tool it last called and the end of its key.
+  const tech = [...(a.lastTool ? [`last called ${a.lastTool}`] : []), ...(a.keyEnd && a.auth === "key" ? [`key …${a.keyEnd}`] : [])];
+  const revoke = () => void rpc("mcp.revoke", { id: a.id }).then(() => toast(a.via === "stdio" ? `Liner turns ${a.name} away by its name` : `${a.name} can't reach Liner Code any more`, a.via === "stdio" ? { description: "To keep every terminal agent out, switch Let other apps in off." } : undefined)).catch(fail);
   if (a.blocked)
     return (
       <Row
@@ -518,13 +572,7 @@ function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; 
           </span>
         ) : (
           <>
-            {a.via === "stdio" ? (
-              a.name
-            ) : (
-              <button type="button" className="lc-mcp-name l-focus" title="Rename" onClick={() => setNaming(a.name)}>
-                {a.name}
-              </button>
-            )}
+            {a.name}
             {/* A terminal agent's level is the setting's, with no menu of its own: said here. The others show it in their menu alone. */}
             {a.via === "stdio" && <Tag>{MCP_LEVEL_NAMES[level]}</Tag>}
           </>
@@ -532,15 +580,22 @@ function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; 
       }
       note={bits.join(" · ")}
     >
-      {a.via !== "stdio" && <Choice label={`What ${a.name} may do`} value={a.level} options={(["read", "ask", "trusted"] as const).map((l) => ({ value: l, label: MCP_LEVEL_NAMES[l], note: LEVEL_SAID[l] }))} onPick={(level) => void rpc("mcp.setLevel", { id: a.id, level }).catch(fail)} />}
-      <button type="button" className="lc-btn" data-kind={sure ? "danger" : "ghost"} data-size="sm" onClick={revoke}>
-        {sure ? (a.via === "stdio" ? "Turn it away by name" : "Revoke it") : "Revoke"}
-      </button>
+      {a.via !== "stdio" && <Choice label={`What ${a.name} may do`} value={a.level} options={LEVELS.map((l) => ({ value: l, label: MCP_LEVEL_NAMES[l], note: LEVEL_SAID[l] }))} onPick={(level) => void rpc("mcp.setLevel", { id: a.id, level }).catch(fail)} />}
+      <Pop label={`More for ${a.name}`} menu align="end" width={240} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+        {(close) => (
+          <>
+            {/* The field takes the keyboard once the menu has given it back to its button. */}
+            {a.via !== "stdio" && <MenuRow title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), window.setTimeout(() => setNaming(a.name), 0))} />}
+            <ConfirmRow title={a.via === "stdio" ? "Turn it away" : "Revoke"} sure={a.via === "stdio" ? "Turn it away by name" : "Revoke it"} note={a.via === "stdio" ? "Liner refuses it by the name it gives" : "Its key stops working at once"} icon={<I.trash size={16} />} red onConfirm={() => (close(), revoke())} />
+            {tech.length > 0 && <MenuFoot>{tech.join(" · ")}</MenuFoot>}
+          </>
+        )}
+      </Pop>
     </Row>
   );
 }
 
-/** Tell an app: an https address posted to when a session needs you, and an optional secret kept in the keychain. */
+/** Ping an app (Tell an app before): an https address posted to when a session needs you, and an optional secret kept in the keychain. */
 function TellAnApp() {
   const url = useEngine((x) => x.settings.mcpWebhook ?? "");
   const hasSecret = useEngine((x) => x.keys.includes("mcp.webhook"));
@@ -561,7 +616,7 @@ function TellAnApp() {
     }
     setSecret("");
     setOpen(false);
-    toast.success(u.trim() ? "Liner tells it when a session needs you" : "Tell an app is off");
+    toast.success(u.trim() ? "Liner pings it when a session needs you" : "Pinging an app is off");
   };
   const remove = async () => {
     await save({ mcpWebhook: "" });
@@ -570,11 +625,16 @@ function TellAnApp() {
     setOpen(false);
   };
   return (
-    <Section title="Tell an app">
+    <>
       <Row
+        lead={
+          <HostTile>
+            <I.bell size={16} />
+          </HostTile>
+        }
         title={
           <>
-            When a session needs you <Tag tone="new">New</Tag>
+            Ping an app when a session needs you <Tag tone="new">New</Tag>
           </>
         }
         note={url ? `Posts to ${safeHost(url)}${hasSecret ? " with your secret" : ""}. No code or words from the session go with it, only its title. Works even while apps are kept out.` : "Posts one line to an app's webhook, such as a Grok Bot routine, so it can reach you on your phone. No code or words from the session go with it. Works even while apps are kept out."}
@@ -610,7 +670,7 @@ function TellAnApp() {
           </SubRow>
         </RowMore>
       )}
-    </Section>
+    </>
   );
 }
 const safeHost = (u: string) => {
@@ -621,38 +681,18 @@ const safeHost = (u: string) => {
   }
 };
 
-/** The other direction: the connections (add-ons) Liner hands its own agents, to read here and change in Add-ons. */
+/** The other direction, as the last card's foot: the connections (add-ons) Liner hands its own agents, counted here and changed in Add-ons. */
 function Reaches() {
   const addons = useEngine((x) => x.addons);
   const list = addons.filter((a: AddonInfo) => a.kind === "connection" && !a.removed);
+  const off = list.filter((a) => !a.enabled).length;
   return (
-    <Section
-      title="What Liner's agents can reach"
-      note="Connections your agents are handed, in every tool. They're added and switched in Add-ons."
-      end={
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "addons" }))}>
-          Open Add-ons
-        </button>
-      }
-    >
-      {list.length ? (
-        list.map((a) => (
-          <Row
-            key={a.id}
-            off={!a.enabled}
-            lead={
-              <HostTile on={a.enabled}>
-                <I.cube size={14} />
-              </HostTile>
-            }
-            title={a.name}
-            note={`${a.transport === "http" ? "An address" : `A program on ${os.here}`} · ${a.reaches}${a.enabled ? "" : " · off"}`}
-          />
-        ))
-      ) : (
-        <Row title="No connections yet" note="Ask an agent in Workshop to add one, or add one in Add-ons." />
-      )}
-    </Section>
+    <div className="lc-mcp-foot">
+      <span>{list.length ? `The connections your own agents use (${list.length}${off ? `, ${off} of them off` : ""}) are in Add-ons.` : "The connections your own agents use are in Add-ons. There are none yet."}</span>
+      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "addons" }))}>
+        Open Add-ons
+      </button>
+    </div>
   );
 }
 

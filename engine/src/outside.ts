@@ -2,7 +2,7 @@
   Liner Code as an MCP server on stdio, for agents outside it (Claude Code or Codex in a
   terminal): projects and sessions to list and read, sessions to start, message and wait for. It
   finds the engine through ~/.liner-code/outside.json (LINER_HOME moves it), which is there only
-  while "Let apps outside Liner Code in" is on in Settings › Liner MCP, and passes each call there with its key.
+  while "Let other apps in" is on in Settings › Liner MCP, and passes each call there with its key.
   It runs on its own, so it imports nothing from the engine but the tool table (mcp-tools.ts), which imports nothing either.
   The engine holds a terminal agent to the level you gave it there on every call; this only lists what that level allows.
 */
@@ -41,7 +41,7 @@ const CANCELLED = Symbol("cancelled");
 
 async function call(id: string | number, name: string, args: unknown, progress?: string | number) {
   const w = where();
-  if (!w) return failed("Liner Code isn't running, or Settings › Liner MCP › Let apps outside Liner Code in is off.");
+  if (!w) return failed("Liner Code isn't running, or Settings › Liner MCP › Let other apps in is off.");
   let n = 0;
   const ac = new AbortController();
   calls.set(id, ac);
@@ -50,7 +50,7 @@ async function call(id: string | number, name: string, args: unknown, progress?:
   try {
     const r = await fetch(w.url, { method: "POST", headers: { "content-type": "application/json", "x-liner-outside": w.key }, body: JSON.stringify({ tool: name, args: args ?? {}, client }), signal: ac.signal });
     if (ac.signal.aborted) return CANCELLED;
-    if (r.status === 401) return failed("Liner Code turned this key down. Turn Let apps outside Liner Code in off and on again in Settings › Liner MCP.");
+    if (r.status === 401) return failed("Liner Code turned this key down. Turn Let other apps in off and on again in Settings › Liner MCP.");
     const b = (await r.json()) as { ok: boolean; result?: unknown; error?: string };
     if (ac.signal.aborted) return CANCELLED;
     return b.ok ? b.result : failed(b.error ?? "Liner Code didn't answer.");

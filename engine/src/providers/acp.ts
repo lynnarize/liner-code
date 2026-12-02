@@ -13,7 +13,7 @@ import { dirname, isAbsolute, join, posix, resolve, sep, win32, type PlatformPat
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
-import { below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, processes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
+import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { argvLine, commandRisk, gitPlace, isDestructive, literalDollars, QUOTES, readsOnly, ruleFor, shellWords, unwrapped } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
@@ -62,7 +62,6 @@ type Term = { data: string; cut: boolean; exit?: number };
   and a line a progress bar redrew with \r as its last draw only.
   As runtime.ts clean, for output the terminal pane doesn't draw.
 */
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-Z\\-_]|\x1b/g;
 export const plainOutput = (data: string) => data.replace(ANSI, "").replace(/\r\n/g, "\n").replace(/^[^\n]*\r(?=[^\n])/gm, "").replace(/\r/g, "");
 /** The same output again, as some agents also send it as content at the end (in a code fence): not shown twice. */
 const sameOutput = (data: string, text: string) => {
@@ -3798,7 +3797,7 @@ export async function checkGate(path: string, env: NodeJS.ProcessEnv, min: strin
   a commit and the architecture, each on a line of its own; a build older than `min` has no ACP to talk over.
 */
 export function toolGate(said: string, code: number | null, min: string, label: string, bin: string): { version?: string; why?: string } {
-  const lines = said.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = noEscapes(said).trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const line = lines.find((l) => /\d+\.\d+\.\d+/.test(l));
   const version = line?.slice(0, 80);
   if (lines.some((l) => /^[0-9a-f]{40}$/.test(l))) return { version, why: `The ${bin} here is an editor's launcher, not ${label}. Install ${label} to use it here.` };

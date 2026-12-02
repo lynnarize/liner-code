@@ -1,27 +1,22 @@
 /*
-  Settings › Agentic features: your pair (the lead, the sidekick, what a new session starts with)
-  and the Reviewer. Quiet by default: rows on hairlines, controls that read as words until you
-  reach for them. Prefix lc-ag-.
+  Settings › Fusion and review: the start's card, the three boxes, Review, and Fine-tuning's folds, in the shared parts'
+  look (settings.css). What is here is the page's own: its pickers' plates, the boxes' small-caps roles and a Reviewer
+  gone quiet, and the classes inside the first fold, each a row that opens to its models as chips. Prefix lc-ag-.
 */
+/* The page's parts sit as every Settings page's do: each group brings its own 28 above it (settings.css). */
 .lc-ag {
   display: grid;
-  gap: 36px;
   container: lc-ag / inline-size;
 }
-.lc-ag-part {
-  scroll-margin-top: 12px;
-}
-.lc-ag-part > header > :not(span) {
-  flex: none;
-}
 
-/* Every model picker on the page reads as words ("Automatic GPT-6-Luna ⌄"), with no plate until you reach for it. */
+/* Every model picker on the page is a quiet plate ("Automatic ⌄"), with no ring until you reach for it. */
 .lc-ag .lc-mpop {
   height: 28px;
-  padding: 0 7px 0 8px;
-  border-radius: 8px;
-  background: none;
+  padding: 0 7px 0 10px;
+  border-radius: var(--lc-r-row);
+  background: color-mix(in oklab, var(--l-ink) 6%, transparent);
   box-shadow: none;
+  font-size: 12.5px;
   transition: background 140ms ease;
 }
 .lc-ag .lc-mpop[data-open] {
@@ -50,66 +45,113 @@
   text-overflow: ellipsis;
 }
 
-.lc-ag-pair .lc-st-row {
-  min-height: 0;
-  padding: 13px 0;
-}
 /*
-  A part the Reviewer's switch turned off keeps its place, its words and controls quiet until it's
-  back on. Quiet is the notes' grey, not a fade: these still work (a pick made while it's off holds),
-  and faded to 0.55 their words fell to 2.3:1. Settings' own fade of the title (settings.css) gives way here.
+  A row the Reviewer's switch turned off keeps its place, its words and controls quiet until it's back on. Quiet is
+  the notes' grey, not a fade: these still work (a pick made while it's off holds), and faded to 0.55 their words fell
+  to 2.3:1. Settings' own fade of the title (settings.css) gives way here.
 */
-.lc-ag-pair .lc-st-row[data-off] .lc-st-t {
+.lc-ag .lc-st-row[data-off] .lc-st-t {
   opacity: 1;
 }
-.lc-ag-pair .lc-st-row[data-off] :is(.lc-st-t b, .lc-mpop, .lc-ag-who b, .l-seg__opt) {
+.lc-ag .lc-st-row[data-off] :is(.lc-st-t b, .lc-mpop, .lc-ag-who b, .l-seg__opt) {
   color: var(--l-ink-3);
 }
 
-/*
-  How a pair works: a class a row, its name and what it's like in a narrow column, then your models
-  in it as chips, the sentence, and its four ways as a small grid. Stacked when the page is narrow.
-*/
-.lc-ag-cls {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 6px 18px;
-  padding: 14px 0;
+/* The boxes' roles in small capitals, as the boards set them. Off, the Reviewer's box goes grey the same way. */
+.lc-ag .lc-st-box-k {
+  text-transform: uppercase;
 }
-@container lc-ag (max-width: 620px) {
-  .lc-ag-cls {
-    grid-template-columns: minmax(0, 1fr);
+.lc-ag .lc-st-box:has(> .lc-st-box-k > [data-ag-off]) :is(.lc-st-box-h, .lc-mpop) {
+  color: var(--l-ink-3);
+}
+.lc-ag .lc-st-box:has(> .lc-st-box-k > [data-ag-off]) .lc-st-tile {
+  opacity: 0.6;
+}
+/* "Both automatic" sits under the boxes at their right, only while you've picked the lead or the sidekick. */
+.lc-ag-both {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+/*
+  How the lead briefs each model: a class a row (its name, what the lead does with it, a count, a chevron at the right
+  that turns as it opens) and, opened, your models in it as chips over its four ways. "Not placed yet" has its name in
+  amber and opens on its Place them.
+*/
+.lc-ag-classes > * + * {
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(var(--lc-hair) 0.5px, transparent 0.5px) 1 / 1 / 0 16px 0 28px;
+}
+.lc-ag-cls-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 8px 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+}
+button.lc-ag-cls-h {
+  cursor: pointer;
+}
+button.lc-ag-cls-h:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--l-accent);
+}
+.lc-ag-cls-h > .lc-st-t {
+  flex: 1;
+}
+.lc-ag-cls[data-warn] .lc-ag-cls-h > .lc-st-t b {
+  color: var(--l-warn);
+}
+.lc-ag-cls-chev {
+  flex: none;
+  color: var(--l-ink-4);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-ag-cls[data-open] .lc-ag-cls-chev {
+  rotate: 90deg;
+}
+@media (hover: hover) {
+  button.lc-ag-cls-h:hover .lc-ag-cls-chev {
+    color: var(--l-ink-2);
   }
 }
-.lc-ag-cls h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
+@media (prefers-reduced-motion: reduce) {
+  .lc-ag-cls-chev {
+    transition: none;
+  }
 }
-.lc-ag-cls small {
-  font-size: 12px;
-  color: var(--l-ink-3);
+.lc-ag-cls-in {
+  padding: 2px 0 14px;
 }
-.lc-ag-cls p {
-  max-width: 62ch;
-  margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--l-ink-2);
-}
-.lc-ag-cls dl {
+/* Its four ways, a quiet line of four under the chips; two by two when the page is narrow. */
+.lc-ag-ways {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
-  gap: 8px 14px;
-  margin: 8px 0 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 10px 0 0;
 }
-.lc-ag-cls dt {
+@container lc-ag (max-width: 560px) {
+  .lc-ag-ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.lc-ag-ways dt {
   font-size: 12px;
-  color: var(--l-ink-3);
+  color: var(--l-ink-4);
 }
-.lc-ag-cls dd {
+.lc-ag-ways dd {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: var(--l-ink-2);
 }
 .lc-ag-models {
   display: flex;
@@ -117,11 +159,7 @@
   align-items: center;
   gap: 5px;
   min-height: 22px;
-  margin-bottom: 7px;
-  font-size: 13px;
-}
-.lc-st-row .lc-ag-models {
-  margin-bottom: 0;
+  font-size: 12.5px;
 }
 /* A model as a chip, which opens a small menu that moves it; one you moved carries the accent's dot. */
 .lc-ag .lc-ag-mchip {

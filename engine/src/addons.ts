@@ -437,7 +437,7 @@ export function readPanelFiles(dir: string, entry: string, loose = false, limits
   Hosts that serve models: a panel never reaches one itself (no key belongs in a panel), it asks for
   "ai" instead. Held at install and offer, not when a kept manifest is read, so nothing you have goes.
 */
-const MODEL_HOSTS = /(?:^|\.)(?:openai\.com|anthropic\.com|claude\.ai|openrouter\.ai|deepseek\.com|googleapis\.com|mistral\.ai|x\.ai|groq\.com|together\.xyz|fireworks\.ai|moonshot\.(?:ai|cn)|bigmodel\.cn|z\.ai|minimax(?:i)?\.(?:io|chat|com)|opencode\.ai|cohere\.(?:ai|com)|perplexity\.ai|huggingface\.co|replicate\.com)$/;
+const MODEL_HOSTS = /(?:^|\.)(?:openai\.com|anthropic\.com|claude\.ai|openrouter\.ai|deepseek\.com|googleapis\.com|mistral\.ai|x\.ai|groq\.com|together\.xyz|fireworks\.ai|moonshot\.(?:ai|cn)|bigmodel\.cn|z\.ai|minimax(?:i)?\.(?:io|chat|com)|opencode\.ai|cohere\.(?:ai|com)|perplexity\.ai|huggingface\.co|replicate\.com|experientiallabs\.ai)$/;
 export function modelHostRefusal(network?: string) {
   if (!network || !MODEL_HOSTS.test(network)) return null;
   return `${network} serves models, and a panel never reaches one itself, nor holds a key for one. Ask for "ai": true instead and call liner.ai.ask: the person picks one of their own models in Liner Code, and the answer comes back to the panel.`;

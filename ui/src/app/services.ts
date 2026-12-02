@@ -3,13 +3,15 @@
   speaks there (so which tool runs it: Claude Code, Codex or OpenCode). Each address was checked
   against the service (its API answers there, asking for a key) when it went in; a service that
   speaks Anthropic's Messages is listed that way, since Claude Code then runs it with every tool
-  it has. Models aren't listed: they change too often, and Find its models asks the service.
-  Addresses as each service's docs give them.
+  it has. Models aren't listed: they change too often, and Find its models asks the service. The
+  one exception is a service whose point is a model you'd otherwise have to know to look for
+  (Experiential Labs' unrestricted ones, lost among the many it lists): those fill in when it's
+  picked. Addresses as each service's docs give them.
 */
 import type { EndpointProtocol } from "@contracts";
 import * as os from "./os";
 
-export type Service = { id: string; label: string; protocol: EndpointProtocol; url: string; keys?: string; local?: boolean };
+export type Service = { id: string; label: string; protocol: EndpointProtocol; url: string; keys?: string; local?: boolean; models?: string[] };
 
 export const SERVICES: Service[] = [
   // Anthropic's Messages: through Claude Code.
@@ -20,6 +22,10 @@ export const SERVICES: Service[] = [
   { id: "zhipu", label: "GLM (Zhipu, China)", protocol: "anthropic", url: "https://open.bigmodel.cn/api/anthropic", keys: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys" },
   { id: "minimax", label: "MiniMax", protocol: "anthropic", url: "https://api.minimax.io/anthropic", keys: "https://platform.minimax.io" },
   { id: "minimax-cn", label: "MiniMax (China)", protocol: "anthropic", url: "https://api.minimaxi.com/anthropic", keys: "https://platform.minimaxi.com" },
+  // It speaks OpenAI's routes too, but Messages at the bare host (Claude Code adds /v1/messages)
+  // gives its models every tool Claude Code has. Its uncensored models are for security work you're
+  // allowed to do; the service holds you to that, not Liner Code.
+  { id: "experiential", label: "Experiential Labs", protocol: "anthropic", url: "https://api.experientiallabs.ai", keys: "https://platform.experientiallabs.ai/access", models: ["deepseek-v4.1-flash-uncensored", "glm-5.3-flash-uncensored"] },
   // OpenAI's Responses: through Codex.
   { id: "openai", label: "OpenAI API", protocol: "responses", url: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys" },
   { id: "xai", label: "xAI (Grok)", protocol: "responses", url: "https://api.x.ai/v1", keys: "https://console.x.ai/" },

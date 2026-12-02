@@ -15,11 +15,6 @@
   align-items: center;
   gap: 4px 8px;
 }
-.lc-mcp-tools small {
-  margin-left: auto;
-  color: var(--l-ink-4);
-  font-size: 12.5px;
-}
 .lc-mcp-addr {
   display: inline-flex;
   align-items: center;
@@ -33,6 +28,89 @@
 }
 .lc-mcp-own input {
   width: 280px;
+}
+
+/* How they reach it: the two boxes go quiet while other apps are kept out, all but their controls. */
+.lc-mcp-ways[data-off] .lc-st-box > :not(.lc-st-box-foot) {
+  opacity: 0.55;
+  transition: opacity 200ms ease;
+}
+.lc-mcp-ways .lc-st-box-foot {
+  flex-wrap: nowrap;
+}
+/* The address, as a field you can't type in: mono, cut short with an ellipsis, its copy button at the end. */
+.lc-mcp-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 2px 0 10px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+}
+.lc-mcp-field code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  padding: 0;
+}
+.lc-mcp-ways .lc-mcp-own {
+  width: 100%;
+  box-sizing: border-box;
+}
+.lc-mcp-ways .lc-mcp-own input {
+  width: 100%;
+  min-width: 0;
+}
+/* "6 checks passed · Details" at the internet box's foot. */
+.lc-mcp-said {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--l-ink-4);
+}
+.lc-mcp-inlink {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--l-ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--l-line-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.lc-mcp-inlink:hover {
+  color: var(--l-ink);
+}
+/* From the internet's details, a card under the boxes: the tunnel's words, its steps, a note. */
+.lc-mcp-reach {
+  padding-bottom: 6px;
+}
+.lc-mcp-note {
+  margin: 0;
+  padding: 10px 0 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+/* The last card's foot: where your own agents' connections are. */
+.lc-mcp-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  color: var(--l-ink-3);
+}
+.lc-mcp-foot > span {
+  flex: 1;
+  min-width: 0;
 }
 .lc-mcp-state {
   display: inline-flex;
@@ -66,21 +144,7 @@
 .lc-mcp-checks {
   display: flex;
   flex-direction: column;
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 0.5px solid var(--l-line);
-}
-.lc-mcp-checks[data-folded] {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  font-size: 12.5px;
-  color: var(--l-ink-4);
-}
-.lc-mcp-checks[data-folded] > span {
-  flex: 1;
-  min-width: 0;
+  padding: 6px 0;
 }
 .lc-mcp-checks-h {
   display: flex;
@@ -348,18 +412,6 @@
 .lc-mcp-named input {
   width: 100%;
   font-family: inherit;
-}
-.lc-mcp-name {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: text;
-}
-.lc-mcp-name:hover {
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
 }
 .lc-mcp-rename input {
   width: 200px;

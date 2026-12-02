@@ -795,11 +795,27 @@ export function killTree(child: { pid?: number; kill: (s?: NodeJS.Signals) => bo
     }, KILL_AFTER_MS).unref();
 }
 
+/** Terminal colour and cursor codes: CSI (`ESC[1m`), OSC (`ESC]…BEL`, a link's or a title's), the short escapes, and a stray ESC. */
+export const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-Z\\-_]|\x1b/g;
+/** A tool's text without its terminal codes: some print them even into a pipe (OpenCode's bold name in --version, under FORCE_COLOR), and the app would show them as `[1m…[0m`. */
+export const noEscapes = (text: string) => text.replace(ANSI, "");
+
+/**
+  A --version answer as the app shows it: its codes out and its first line that says something, in the tool's own words
+  ("2.1.334 (Claude Code)", "codex-cli 0.173.0", "opencode v2.4.3"), at most 80 characters.
+*/
+export const versionLine = (said: string) =>
+  noEscapes(said)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(Boolean)
+    ?.slice(0, 80);
+
 /** First line of `cmd --version`, or undefined. */
 export async function versionOf(path: string, env: NodeJS.ProcessEnv, args = ["--version"]) {
   const r = await run(path, args, { env, timeout: 8000 });
-  const line = (r.stdout || r.stderr).trim().split(/\r?\n/)[0];
-  return r.code === 0 && line ? line.slice(0, 80) : undefined;
+  const line = versionLine(r.stdout) || versionLine(r.stderr);
+  return r.code === 0 && line ? line : undefined;
 }
 
 /** Reads a child's stdout as lines of JSON, calling back for each parsed object. */

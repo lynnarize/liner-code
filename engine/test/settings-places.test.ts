@@ -71,3 +71,12 @@ test("Settings opens over the app as a dialog that keeps the app's keys working,
   assert.match(st, /className="lc-st-sheet" role="dialog" aria-modal="true"/);
   assert.match(st, /className="lc-st-side"/, "keymap.ts's settings context looks for .lc-st-side");
 });
+
+test("Settings opened at a group lands on it however often the jump runs, since it measures from the page's own scroll and not from where the view stands now.", () => {
+  const src = ui("Settings.tsx");
+  const at = src.indexOf('querySelector<HTMLElement>(`[data-anchor="${at}"]`)');
+  assert.ok(at >= 0, "the jump to a group is not where it was");
+  const jump = src.slice(at, src.indexOf("\n", src.indexOf("sc.scrollTop =", at)));
+  // A second run (React runs a layout effect twice while developing) used to measure from the spot the first had scrolled to, find the group 16px down, and go back to the top.
+  assert.match(jump, /sc\.scrollTop = el \? Math\.max\(0, sc\.scrollTop \+ el\.getBoundingClientRect\(\)\.top - sc\.getBoundingClientRect\(\)\.top - 16\) : 0;/, "the jump measures from where the view stands, so running it again sends the page back to its top");
+});

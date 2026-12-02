@@ -2,3 +2,16 @@
 
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
+
+- Experiential Labs is a service you can pick when you add an API endpoint. It runs through Claude Code,
+  and its unrestricted models (DeepSeek V4.1 Flash and GLM 5.3 Flash, uncensored) fill in as you pick it.
+- Settings reads more plainly. Agent tools says at the top how many tools are ready and how many need you,
+  lists each tool on one line, and opens each one as a page of its own with its models, a picture switch for
+  each, "Is it working?" and its technical details folded away. Fusion and review shows the lead, the
+  sidekick and the Reviewer side by side, Liner MCP shows how apps reach it as two cards, and on General and
+  Fusion what most people never change sits in folds that show their value.
+- The Liner MCP switch is now called "Let other apps in", and "Tell an app" is now "Ping an app when a session
+  needs you".
+- A model you reach through OpenCode Go is briefed as a sidekick the way the same model is through any other
+  tool, so Fusion's lists show it once, in one class. It still never leads.
+- Tool versions no longer show stray terminal colour codes (OpenCode's, when FORCE_COLOR is set).

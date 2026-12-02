@@ -1,5 +1,5 @@
 /*
-  Tell an app (Settings › Liner MCP): when a session starts waiting on you, one line goes to an https address you set, such
+  Ping an app (Settings › Liner MCP): when a session starts waiting on you, one line goes to an https address you set, such
   as a Grok Bot routine's webhook, so it can reach you on your phone. It says that a session needs you and the session's
   title, and nothing else: no code, no message, no answer. The optional secret goes as a bearer token from the keychain
   (keys.set "mcp.webhook"). A post that fails is tried twice more, then dropped quietly. Like a picture's link (pictures.ts),
@@ -110,7 +110,7 @@ export class Webhook {
       try {
         // Looked up once per try and pinned for the connection so DNS rebinding can't redirect after the check.
         const ips = await (this.o.lookup ?? addressesOf)(u.hostname);
-        if (ips.some(privateIp)) return (say(`[mcp] Tell an app: ${u.host} leads to this computer or a private network, so nothing was sent`), false);
+        if (ips.some(privateIp)) return (say(`[mcp] Ping an app: ${u.host} leads to this computer or a private network, so nothing was sent`), false);
         if (!ips.length) throw new Error("not found");
         const headers = { "content-type": "application/json", ...(secret ? { authorization: `Bearer ${secret}` } : {}) };
         const ok = this.o.fetch
@@ -121,7 +121,7 @@ export class Webhook {
         // Unreachable or slow: tried again below.
       }
     }
-    say(`[mcp] Tell an app: ${u.host} didn't take it after three tries`);
+    say(`[mcp] Ping an app: ${u.host} didn't take it after three tries`);
     return false;
   }
 }

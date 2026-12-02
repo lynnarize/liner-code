@@ -6259,11 +6259,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   line-height: 18px;
   color: var(--l-ink-3);
 }
+/* The card's fill, edge and the hairlines between its rows: settings.css. */
 .lc-st-card {
   padding: 0 18px;
-}
-.lc-st-card > * + * {
-  box-shadow: 0 -1px 0 var(--l-line);
 }
 .lc-st-row {
   display: flex;

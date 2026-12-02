@@ -72,7 +72,7 @@ test("Working in a row of a list stands still, the ring lit and not moving; only
   assert.match(icons, /if \(state === "working" && live\) return <StateMark state="working"/, "a row's working step is still the moving box");
   assert.doesNotMatch(block(css, '.lc-mk[data-step="now"]'), /animation/, "a row's working mark moves");
   for (const [file, re] of [
-    ["Settings.tsx", /<StepMark state="working" size=\{14\} live \/>/],
+    ["settings/AgentTools.tsx", /<StepMark state="working" size=\{14\} live \/>/],
     ["Ship.tsx", /<StepMark state="working" size=\{14\} live \/>\s*Committing/],
     ["security/ScanSession.tsx", /\{!liveShown && <StepMark state="working" size=\{14\} live \/>\}/],
   ] as const)

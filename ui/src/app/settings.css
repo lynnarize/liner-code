@@ -570,64 +570,6 @@ b > .lc-st-code {
 .lc-st-form.lc-st-keys {
   padding: 12px;
 }
-/*
-  Check my tools (Settings.tsx ToolChecks): a tool's row as the others in Models, then its checks under it, set in line with
-  its name, in a group per tier with a quiet label. Each check is a step mark, its name, and one line on how it stands.
-*/
-.lc-ck-tiers {
-  display: grid;
-  gap: 10px;
-  margin-top: -4px;
-  padding: 0 0 14px 48px;
-}
-.lc-ck-label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--l-ink-3);
-  font-size: 12px;
-  font-weight: 500;
-}
-.lc-ck-tier ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lc-ck-tier li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  animation: lc-chunk-in 220ms var(--l-ease-out) backwards;
-}
-.lc-ck-tier li > .lc-stepmark {
-  margin-top: 2px;
-}
-.lc-ck-t {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-.lc-ck-t b {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-ck-t small {
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--l-ink-3);
-  overflow-wrap: anywhere;
-}
-.lc-ck-tier li[data-s="skipped"] .lc-ck-t b {
-  color: var(--l-ink-2);
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-ck-tier li {
-    animation: none;
-  }
-}
-
 /* The ACP registry's agents (Settings.tsx Registry) read as one list, as a menu's rows do: no rule between each. */
 .lc-reg-list > .lc-reg-row + .lc-reg-row {
   box-shadow: none;
@@ -644,7 +586,7 @@ b > .lc-st-code {
   A pop-up 1040 by 720 at most in the middle of the dimmed app, corner 16, its float shadow and no other edge. Down its
   left, on the ground: Find a setting, the places as 28px rows in grey-labelled groups, and the app's version at the
   foot. Its right: the crumb and the ×, then the page's title in the name's face and one grey line, and sections with a
-  bold label over rows 52 high split by hairlines: no cards.
+  bold label over rows split by hairlines. Since 2026-12-02 (simpler Settings) the rows sit on cards again, quieter ones.
 */
 .lc-st-pop {
   place-items: center;
@@ -755,78 +697,134 @@ b > .lc-st-code {
   line-height: 18px;
   color: var(--l-ink-3);
 }
-/* A section: its label in bold at 12.5 with any note in grey, the control for the whole section at its end, then its rows. */
+/*
+  Simpler Settings (2026-12-02, the approved boards): a section's label in bold at 13 with any note in grey and quiet
+  words or a control at its end, 10px over its card. The card is a fill a step up from the paper, corner 12, a 0.5px
+  ring inside its edge; in it rows 56 high (44 when a row has no line under its name), 16px in from each side, split by
+  0.5px hairlines that run the card's whole width.
+  The card's fill: in the dark a step lighter than the paper (the board's #17171a on #111113); in the light white on
+  the near-white paper, with the stronger ring, so it still reads as a card.
+*/
+.lc-st-sheet {
+  --lc-st-card: var(--lc-card);
+  --lc-st-ring: inset 0 0 0 0.5px var(--lc-line2);
+  /* What an open Fold holds sits on this, a shade under the card. */
+  --lc-st-inner: color-mix(in oklab, var(--l-ink) 2.5%, transparent);
+}
+[data-theme="dark"] .lc-st-sheet {
+  --lc-st-card: color-mix(in oklab, var(--l-ink) 3%, var(--lc-paper));
+  --lc-st-ring: inset 0 0 0 0.5px var(--lc-hair);
+  --lc-st-inner: oklch(0 0 0 / 0.18);
+}
 .lc-st-paper .lc-st-group {
-  gap: 0;
-  margin-top: 16px;
+  gap: 10px;
+  margin-top: 28px;
 }
 .lc-st-paper .lc-st-group > header {
   align-items: center;
-  min-height: 36px;
+  gap: 12px;
+  min-height: 24px;
   padding: 0;
 }
 .lc-st-paper .lc-st-group h2 {
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--l-ink);
 }
 .lc-st-paper .lc-st-group > header p {
-  margin: 0 0 8px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+/* Quiet words at a section's right end ("Most people never change these"), before any control there. */
+.lc-st-aside {
+  flex: none;
+  margin-left: auto;
   font-size: 12px;
-  line-height: 17px;
+  color: var(--l-ink-4);
 }
 .lc-st-paper .lc-st-card,
 .lc-st-paper .lc-fcard.lc-st-card {
   overflow: visible;
+  padding: 0 16px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-st-card);
+  box-shadow: var(--lc-st-ring);
+}
+.lc-st-paper .lc-st-card[data-flush] {
   padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
 }
-.lc-st-paper .lc-st-card > * {
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+/* A group with nothing in it yet (Agents, before you make one) draws no empty card. */
+.lc-st-paper .lc-st-card:empty {
+  display: none;
 }
+/* The hairline between two things in a card runs out over the card's 16px each side (a border image drawn past the
+   box), so it meets the card's edge as the boards draw it, while what the card holds keeps its own padding. The border
+   is 1px with the line in its top half: a 0.5px border is drawn a whole pixel, and a 0.5px border image not at all. */
+.lc-st-paper .lc-st-card > * + * {
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(var(--lc-hair) 0.5px, transparent 0.5px) 1 / 1 / 0 16px;
+}
+.lc-st-paper .lc-st-card[data-flush] > * + * {
+  border-image-outset: 0;
+}
+/* What a row opens (RowMore) goes on from it, with no rule between. */
 .lc-st-paper .lc-st-card > .lc-st-more {
-  box-shadow: none;
+  border-top: 0;
+  border-image: none;
 }
 .lc-st-paper .lc-st-row {
   gap: 12px;
-  min-height: 52px;
-  padding: 6px 0;
+  min-height: 56px;
+  padding: 10px 0;
+}
+.lc-st-paper .lc-st-row:not([data-below]):not(:has(> .lc-st-t > small)) {
+  min-height: 44px;
+  padding: 8px 0;
 }
 .lc-st-paper .lc-st-row[data-below] {
-  padding: 12px 0 14px;
+  padding: 14px 0 16px;
 }
 .lc-st-paper .lc-st-t {
-  gap: 1px;
+  gap: 2px;
 }
 .lc-st-paper .lc-st-t b {
-  gap: 7px;
+  gap: 8px;
   font-size: 13.5px;
   font-weight: 500;
 }
 .lc-st-paper .lc-st-t small {
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 12.5px;
+  line-height: 18px;
 }
+/* A logo on a 32px tile, its corner the row's 8 (the scale's nearest to the boards' 9), on a faint wash of the ink. */
 .lc-st-tile {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--lc-r-row);
-  background: var(--l-wash-2);
+  background: color-mix(in oklab, var(--l-ink) 6%, transparent);
+  color: var(--l-ink);
 }
 .lc-st-tile > img,
 .lc-st-tile > svg {
-  max-width: 15px;
-  max-height: 15px;
+  max-width: 18px;
+  max-height: 18px;
 }
-/* A tool's state as the board draws it: a small dot after its name, not over its tile. */
+/* Its dot sits on the tile's top right corner, ringed in the card's fill so it stands off the tile. */
 .lc-st-dot {
-  width: 6px;
-  height: 6px;
-  box-shadow: 0 0 0 2px var(--lc-paper);
+  top: -2px;
+  right: -2px;
+  left: auto;
+  width: 7px;
+  height: 7px;
+  background: var(--l-ink-5);
+  box-shadow: 0 0 0 2px var(--lc-st-card);
+}
+/* What a row opens sits in line with its words, past a tile and the gap. */
+.lc-st-more[data-lead] {
+  padding-left: 44px;
 }
 .lc-st-restore {
   margin: 16px 0 0;
@@ -836,4 +834,252 @@ b > .lc-st-code {
   height: 16px;
   padding: 0 5px;
   font-size: 10.5px;
+}
+
+/* ---------- 2026-12-02 simpler Settings: the shared parts (settings/parts.tsx) ---------- */
+/* A removed connection's line in a card takes the card's hairline, not a second one of its own. */
+.lc-st-paper .lc-st-card > .lc-st-removed {
+  box-shadow: none;
+}
+/* A Pill: grey words at 12.5, and a 7px dot before them when it says how something stands. */
+.lc-st-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--l-ink-3);
+}
+.lc-st-pip {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--l-ink-5);
+}
+.lc-st-pill[data-tone="ok"] > .lc-st-pip {
+  background: var(--l-ok);
+}
+.lc-st-pill[data-tone="warn"] > .lc-st-pip {
+  background: var(--l-warn);
+}
+/* A Status: the page's answer, a line of pills 18 apart under its title, with one quiet action at the far end. */
+.lc-st-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  min-height: 28px;
+  margin: 6px 0 2px;
+}
+.lc-st-status-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/*
+  A Fold: a row 48 high that runs the card's whole width, its chevron (which turns a quarter as it opens), its name,
+  and its value grey at its right end. What it holds opens on the app's fold (app.css .lc-fold: the room opens over
+  240ms and the rows fade in as it does; under reduced motion it just shows), on a shade under the card, its rows a
+  step in from the fold's name.
+*/
+.lc-st-paper .lc-st-card > .lc-st-fold {
+  margin: 0 -16px;
+  border-image-outset: 0;
+}
+.lc-st-paper .lc-st-card > .lc-st-fold:first-child {
+  border-radius: var(--lc-r-card) var(--lc-r-card) 0 0;
+}
+.lc-st-paper .lc-st-card > .lc-st-fold:last-child,
+.lc-st-paper .lc-st-card > .lc-st-fold:last-child > .lc-fold > div {
+  border-radius: 0 0 var(--lc-r-card) var(--lc-r-card);
+}
+.lc-st-fold-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.lc-st-fold[data-open] > .lc-st-fold-h {
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+@media (hover: hover) {
+  .lc-st-fold-h:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-st-fold-h:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--l-accent);
+}
+.lc-st-fold-chev {
+  flex: none;
+  color: var(--l-ink-4);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-st-fold[data-open] .lc-st-fold-chev {
+  rotate: 90deg;
+}
+.lc-st-fold-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.lc-st-fold-v {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--l-ink-3);
+}
+.lc-st-fold-in {
+  padding: 0 16px 0 28px;
+  background: var(--lc-st-inner);
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+/* Rows in an open fold: the hairline between them runs out to its edges, as a card's do. */
+.lc-st-fold-in > * + * {
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(var(--lc-hair) 0.5px, transparent 0.5px) 1 / 1 / 0 16px 0 28px;
+}
+.lc-st-fold-in > .lc-st-more {
+  border-top: 0;
+  border-image: none;
+}
+.lc-st-paper .lc-st-fold-in > .lc-st-row {
+  min-height: 48px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-st-fold-h,
+  .lc-st-fold-chev {
+    transition: none;
+  }
+}
+/*
+  Boxes: cards side by side, equal widths 12 apart (8, with a grey arrow between, when they hand on to each other), one
+  under another once the page is narrower than three would fit (the page is the query's container).
+*/
+.lc-st-paper > .lc-st-scroll {
+  container: lc-st-page / inline-size;
+}
+.lc-st-boxes {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+.lc-st-boxes[data-joined] {
+  gap: 8px;
+}
+.lc-st-boxes > .lc-st-box {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.lc-st-boxes-arrow {
+  flex: none;
+  align-self: center;
+  color: var(--l-ink-4);
+}
+@container lc-st-page (max-width: 600px) {
+  .lc-st-boxes {
+    flex-direction: column;
+  }
+  .lc-st-boxes-arrow {
+    rotate: 90deg;
+  }
+}
+.lc-st-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-st-card);
+  box-shadow: var(--lc-st-ring);
+}
+.lc-st-box-k {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--l-ink-4);
+}
+.lc-st-box-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lc-st-box-h > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.lc-st-box > p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-st-box-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+/* ---------- General (2026-12-02 simpler Settings) ---------- */
+/* A place named inside a row's line ("Fusion and the Reviewer" after New sessions start with): words that open it. */
+.lc-st-inlink {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--l-line-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.lc-st-inlink:hover {
+  color: var(--l-ink);
+}
+/* A sub-row's one line on why, under its name (the Dock's count, the menu bar's ring); such a sub-row takes a little more room. */
+.lc-st-sub:has(.lc-st-subnote) {
+  padding: 5px 0;
+}
+.lc-st-subnote {
+  display: block;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--l-ink-4);
 }

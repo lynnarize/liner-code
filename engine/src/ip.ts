@@ -1,6 +1,6 @@
 /*
   Addresses in one plain form, and whether one is this computer's own or a private network's, however it's written. Shared
-  by AI pictures (a picture's link, pictures.ts) and Tell an app (the webhook, mcp-webhook.ts), so both refuse the same.
+  by AI pictures (a picture's link, pictures.ts) and Ping an app (the webhook, mcp-webhook.ts), so both refuse the same.
 */
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";

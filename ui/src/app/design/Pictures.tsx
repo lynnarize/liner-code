@@ -365,7 +365,7 @@ export function PictureTool() {
           <Row title="From a file" note="On this Mac" icon={<I.file size={16} />} onPick={() => (close(), void add((f, n) => fromFile(f, n)))} />
           <Row title="From the project" note="A picture it already has" icon={<I.folder size={16} />} onPick={() => (close(), (want = "project"), void add(() => {}))} />
           {!models.length && (
-            <Row title="Add a model for AI pictures" note="Settings › Agent tools › AI pictures" icon={<I.plus size={16} />} onPick={() => (close(), window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "models" })))} />
+            <Row title="Add a model for AI pictures" note="Settings › Agent tools › AI pictures" icon={<I.plus size={16} />} onPick={() => (close(), window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "pictures" })))} />
           )}
         </>
       )}
@@ -560,7 +560,7 @@ export function PicturesPanel({ threadId, lead, home }: { threadId?: string; lea
         <>
           <p className="ld-note ld-pic-note">With no one here, {who.lead} leaves a labelled empty box where it would have asked for a picture, and nothing is charged.</p>
           {!models.length && (
-            <button type="button" className="ld-pic-add l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "models" }))}>
+            <button type="button" className="ld-pic-add l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "pictures" }))}>
               <I.plus size={14} />
               Add a model for AI pictures
             </button>

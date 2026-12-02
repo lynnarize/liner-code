@@ -1,0 +1,198 @@
+/*
+  Settings › Agent tools (settings/AgentTools.tsx): the list of tools, each row opening its own page, and the page.
+  The cards, rows, pills and folds are the shared ones (settings/parts.tsx, settings.css); this is what's the page's own.
+*/
+
+/* A row that opens a page: its name is the button and reaches over the whole row, the card's 16px each side included,
+   so the row is pressed anywhere and lights as one; a button of its own (Sign in) sits over it and stays apart. */
+.lc-st-paper .lc-st-row:has(> .lc-st-t .lc-at-open) {
+  position: relative;
+}
+.lc-at-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-at-open::after {
+  content: "";
+  position: absolute;
+  inset: 0 -16px;
+  transition: background 140ms ease;
+}
+@media (hover: hover) {
+  .lc-at-open:hover::after {
+    background: var(--l-wash);
+  }
+}
+.lc-at-open:focus-visible {
+  outline: none;
+}
+.lc-at-open:focus-visible::after {
+  box-shadow: inset 0 0 0 1.5px var(--l-accent);
+}
+.lc-at-over {
+  position: relative;
+  z-index: 1;
+}
+.lc-at-chev {
+  flex: none;
+  color: var(--l-ink-4);
+}
+
+/* The foot line of a card: the tools that aren't installed with Install…, or a model list's Show all and its add. */
+.lc-at-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  color: var(--l-ink-3);
+}
+.lc-at-marks {
+  display: inline-flex;
+  gap: 6px;
+  opacity: 0.6;
+}
+.lc-at-foot-t {
+  flex: 1;
+  min-width: 0;
+}
+.lc-at-foot .lc-linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--l-ink-2);
+}
+
+/* A tool's page: its big tile, its name with its state, one line, and its test message and ··· at the right. */
+.lc-st-head.lc-at-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.lc-at-head > .lc-st-tile {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--lc-r-card);
+}
+.lc-at-head > .lc-st-tile > svg {
+  max-width: 26px;
+  max-height: 26px;
+}
+.lc-at-head-t {
+  flex: 1;
+  min-width: 0;
+}
+.lc-at-head-n {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.lc-st-head.lc-at-head p {
+  margin-top: 4px;
+}
+.lc-at-head-c {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Antigravity's terms, at the top of its page: a card of two quiet lines. */
+.lc-st-paper .lc-st-card.lc-at-note {
+  display: grid;
+  gap: 6px;
+  margin-top: 24px;
+  padding: 14px 16px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-at-note p {
+  margin: 0;
+}
+.lc-at-note a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--l-line-2);
+  text-underline-offset: 2px;
+}
+.lc-at-note code {
+  font-family: var(--l-font-mono);
+  font-size: 11.5px;
+}
+
+/* Find a model, at the top of the models' card. */
+.lc-at-find {
+  padding: 10px 0;
+}
+.lc-at-find .lc-st-find {
+  height: 32px;
+}
+.lc-at-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--l-ink);
+}
+/* "Sees pictures" before a model's switch. */
+.lc-at-pics {
+  font-size: 12.5px;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+/* A model it doesn't list: its id and name on one line, under the models. */
+.lc-st-form.lc-at-cm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0 12px;
+}
+.lc-at-cm > input:first-child {
+  flex: 1.2;
+  min-width: 0;
+}
+.lc-at-cm > input:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+/* A check tier's results under its row, a step in. */
+.lc-st-paper .lc-st-card > .lc-at-sub {
+  border-top: 0;
+  border-image: none;
+  padding-left: 36px;
+}
+.lc-at-sub > .lc-st-row + .lc-st-row {
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(var(--lc-hair) 0.5px, transparent 0.5px) 1 / 1 / 0 16px 0 0;
+}
+/* Technical details: its own card, the page's last. */
+.lc-st-paper .lc-st-card.lc-at-tech {
+  margin-top: 28px;
+}
+.lc-at-tech .lc-st-fold-v {
+  font-family: var(--l-font-mono);
+  font-size: 12px;
+}
+/* Antigravity's two lines read as one note: no rule between them. */
+.lc-st-paper .lc-st-card.lc-at-note > p + p {
+  border-top: 0;
+  border-image: none;
+}
+/* A row's line stays one line: a long one (a failed check's whole sentence) ends in an ellipsis, and its page has it all. */
+.lc-st-paper .lc-st-row:has(> .lc-st-t .lc-at-open) > .lc-st-t > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -47,7 +47,7 @@ const endpointOf = (ctx: Pick<DesignCtx, "store">, id?: string): PictureEndpoint
 /** An answer, or a picture fetched by its link, is read up to this much and refused beyond it. */
 export const ANSWER_MAX = 40 * 1024 * 1024;
 
-// Kept here too for what imported them from pictures.ts before Tell an app needed them.
+// Kept here too for what imported them from pictures.ts before Ping an app (then Tell an app) needed them.
 export { LOOPBACK, normalIp, privateIp };
 
 /**

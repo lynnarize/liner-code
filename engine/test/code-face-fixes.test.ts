@@ -179,8 +179,9 @@ test("The details card's Connections list (in its Setup menu) says it is this se
 });
 
 test("Settings: a passed tool check is the green tick, and a picked endpoint model is a pressed plate, not ink", () => {
-  const settings = src("Settings.tsx");
-  assert.match(settings, /tone=\{busy !== t && c\.state === "passed" \? "ok" : undefined\}/);
+  // Agent tools and its forms live in settings/AgentTools.tsx since each tool became a page of its own.
+  const settings = src("settings/AgentTools.tsx");
+  assert.match(settings, /tone=\{!running && c\.state === "passed" \? "ok" : undefined\}/);
   assert.doesNotMatch(settings, /data-kind=\{list\.includes\(m\) \? "ink" : "plain"\}/, "a picked model chip is still ink");
   assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\)\}/);
   assert.equal(value(blocks(sheet("settings.css"), '.lc-btn.lc-st-pick[aria-pressed="true"]')[0] ?? "", "background"), "var(--lc-plate)");

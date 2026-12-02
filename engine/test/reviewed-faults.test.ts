@@ -166,7 +166,8 @@ test("Settings says what a new session really starts with when the saved model's
   assert.ok(/^Fusion: claude-opus-5-5 leads/.test(said), `Settings doesn't say what Home starts instead: ${said}`);
   assert.ok(/gpt-6\.1-sol, waits until its tool is ready/.test(said), "the note doesn't say the saved model's tool isn't ready");
   assert.equal(startSaid({ start: "@codex:gpt-6.1-sol" }, [claude, codex], label), "gpt-6.1-sol alone.", "a ready saved model isn't what starts");
-  assert.ok(/note=\{startSaid\(s, providers, label, shortName\)\}/.test(span(app("Settings.tsx"), "function General(")), "Settings doesn't read the start the way Home does");
+  // Since 2026-12-02 the note also carries a link to Fusion and the Reviewer after the words; the words are still startSaid's.
+  assert.ok(/note=\{\s*<>\s*\{startSaid\(s, providers, label, shortName\)\}/.test(span(app("Settings.tsx"), "function General(")), "Settings doesn't read the start the way Home does");
 });
 
 /* 11. The Wall's step count */

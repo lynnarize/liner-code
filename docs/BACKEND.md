@@ -11,7 +11,7 @@ If you set up an AI pictures model, the words of a picture you ask for go to tha
 (see AI pictures below).
 Liner Security's free checks send the names and versions of a project's dependencies (its lockfile) to the
 package registry, through `npm audit` or pnpm, yarn or bun audit (see README, "Your accounts and your data").
-If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Tell an app,
+If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Ping an app,
 one line goes to your webhook when a session needs you. Apps outside Liner Code reach it only once you
 let them in, and from the internet only through a way in you pick (see Liner MCP below).
 
@@ -75,7 +75,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **Liner MCP** (`mcp-http.ts`, `mcp-apps.ts`, `mcp-oauth.ts`, `tunnel.ts`, `mcp-webhook.ts`). Apps outside Liner Code
   (Claude Code or Codex in a terminal, Claude, ChatGPT, Grok Bot, Muse) list and read sessions, pull requests, issues and
   findings, start a session, message it, wait for it, scan a pull request or an issue, and stop one. Nothing is let in until
-  Settings › Liner MCP's Let apps outside Liner Code in is on. A terminal agent comes in on stdio (`outside.ts`, through
+  Settings › Liner MCP's Let other apps in is on. A terminal agent comes in on stdio (`outside.ts`, through
   `/outside`); any other app through a listener of its own on 127.0.0.1:7318 (or a free port), which answers only POST/DELETE
   `/mcp` with a Bearer key or OAuth access token, and the OAuth routes (`/.well-known/…`, `/register`, `/authorize`,
   `/token`). An app added by hand gets an `lc_…` key, shown once and kept only as its SHA-256 in `mcp-apps.json` (0600),
@@ -91,7 +91,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   steps for Settings (`Tunnel.checks`: tool, signed in, Funnel on, :443 free, started), and once up the engine GETs its own
   public `/.well-known/oauth-protected-resource/mcp` and expects its own address back, then every 5 minutes and on
   `mcp.checkAgain`; `mcp.halt` stops a start that hangs. The engine's own
-  server still takes no host but its own. Tell an app posts `{event, session title, app}` with your secret to your https
+  server still takes no host but its own. Ping an app posts `{event, session title, app}` with your secret to your https
   webhook when a session starts waiting on you: never to this computer or a private network, no redirects, 10 seconds, two
   retries.
 - **Pull requests and issues** (`worklists.ts`, `sourcecontrol.ts`). GitHub's come from `gh` in each project's folder
@@ -122,8 +122,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **Queue and steer.** Messages written during a turn queue and go as one message when it ends;
   steering pushes into a running Claude Code turn at its next step.
 - **Model lists.** Each tool is asked which models it has, with each model's effort levels, by a listing that runs no
-  model turn: at launch when the saved list (`models.json`) is half a day old or the tool's version changed, on Look
-  again in Agent tools, and in Check my tools (30 seconds each). Claude Code: the Agent SDK's `supportedModels()` on a session
+  model turn: at launch when the saved list (`models.json`) is half a day old or the tool's version changed, on Check
+  again in Agent tools, and in the checks behind each tool's Is it working? (30 seconds each). Claude Code: the Agent SDK's `supportedModels()` on a session
   with no prompt (`~/.liner-code/probe`, your user settings only, 30 seconds), and a second one with the older models in
   its picker (`modelPicker`) only when its answer isn't kept yet for that account and `claude --version`. Codex: `codex
   debug models` (20 seconds). Antigravity: `agy models` (30 seconds). OpenCode 2 and later: `GET /api/model` for the probe
@@ -167,7 +167,7 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
 - **Keys** are sealed with Electron's safeStorage (its key sits in the login keychain). The shell
   hands them to the engine once, over its standard input (never its environment, which other processes can read), and the engine passes them only to the tool that uses them (Anthropic → Claude Code
   when billing is set to the key; OpenAI → Codex). An API endpoint's key also goes from the engine to that endpoint
-  itself, never on a redirect, for Find its models, Check my tools and an add-on app's asks (`endpoint.ts`, `plain.ts`).
+  itself, never on a redirect, for Find its models, a tool's checks (Is it working?) and an add-on app's asks (`endpoint.ts`, `plain.ts`).
   They are never written to disk or sent to the app.
   A voucher is the exception: no tool gets it. OpenCode runs its model against the engine's `/promo/v1` with a key made
   for that run, and the engine adds the voucher as it sends each call on to linercode.dev (`promo.ts`).

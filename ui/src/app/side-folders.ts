@@ -65,6 +65,20 @@ export function quietSays(t: Thread, said: Said): boolean {
   return said.tone === "strong";
 }
 
+/**
+  Whether a quiet row's second line is its facts rather than words: where the words were files left to review or a pull
+  request's, it says the tool that runs it, where it runs and the pull request's number instead (the owner, 2026-12-02,
+  after T3 Code). The filled stop already says something is left for you, and the session's Changes how much.
+*/
+export const saysFacts = (said: Said) => said.tone === "strong" || Boolean(said.pr);
+
+/** Where a row says it runs: the app that started it through Liner MCP (Grok Bot), else its own worktree's branch, else this Mac ("Local"). */
+export function rowPlace(t: Pick<Thread, "startedBy" | "worktree">): { kind: "app" | "branch" | "local"; name: string } {
+  if (t.startedBy) return { kind: "app", name: t.startedBy.name };
+  if (t.worktree?.branch) return { kind: "branch", name: t.worktree.branch };
+  return { kind: "local", name: "Local" };
+}
+
 /** The marks a folded folder shows for what waits inside, the most urgent first. */
 const FOLDED_RANK: Partial<Record<MarkState, number>> = { needs: 0, problem: 1, limit: 1, fresh: 2, ready: 3, working: 4, checks: 5 };
 

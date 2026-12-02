@@ -113,6 +113,8 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   title: ReactNode;
   /** The second line's words, when the row has one, and their tone (a card's state colour). */
   words?: string;
+  /** A quiet row's second line as its facts instead of words (who runs it, where, its pull request: Sidebar.tsx RowFacts). */
+  facts?: ReactNode;
   tone?: string;
   /** At the second line's end, where no folder over the row names its project (grouped by status): the project's tile or name. */
   where?: ReactNode;
@@ -133,20 +135,25 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   third line sits outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its
   padding or beside its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, tone, where, third, current, acts, pick, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, third, current, acts, pick, children, className, ...rest }, ref) {
+  const two = facts !== undefined || words !== undefined;
   return (
-    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={words !== undefined || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
+    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
         <span className="lc-sb-nd">
           <span className="lc-sb-nd-s">{stop === "mark" ? mark : <i className="lc-sb-st" data-k={stop} />}</span>
         </span>
         <span className="lc-sb-ln-t">{title}</span>
-        {words !== undefined && (
+        {two && (
           <span className="lc-sb-ln-s">
-            {/* Drawn anew when it says something else, so the new words fade in where the old were (as a row's do). */}
-            <span key={words} className="lc-sb-ln-w" data-tone={tone}>
-              {words}
-            </span>
+            {facts !== undefined ? (
+              <span className="lc-sb-ln-f">{facts}</span>
+            ) : (
+              // Drawn anew when it says something else, so the new words fade in where the old were (as a row's do).
+              <span key={words} className="lc-sb-ln-w" data-tone={tone}>
+                {words}
+              </span>
+            )}
             {where}
           </span>
         )}

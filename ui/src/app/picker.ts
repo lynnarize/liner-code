@@ -253,6 +253,18 @@ export function releaseStop(levels: { id: string }[], shown: EffortShown, from: 
   return to !== shown.at || shown.extra || !shown.chosen ? levels[to].id : undefined;
 }
 /**
+  Where the Effort knob stands. Under a press or a drag, the stop under the pointer. Once let go with a pick sent
+  (`sent`: the stop it goes to, and the one the place held when it was sent), that stop, until the place holds
+  something else: the pick is saved a moment later, and drawing the old level in between slid the knob back and then
+  forward again, a bounce. Else the level the place runs at.
+*/
+export function knobAt(drag: number | null, sent: { to: number; from: number } | null, at: number): number {
+  if (drag !== null) return drag;
+  return sent && at === sent.from ? sent.to : at;
+}
+/** The stop a pick lands on, as the place will show it (effortShown): a level's own stop, and for the tool's own default ("") the default's stop, or none. */
+export const pickedStop = (levels: { id: string }[], id: string, fallback: string | undefined) => effortShown(levels, id, fallback).at;
+/**
   The slider's aria-valuenow, which a role="slider" must always have: the stop it runs at, and on an empty track (the tool's
   own default) the lowest stop, the one Right would go to, with aria-valuetext saying "Its own default" so it is read as none.
 */

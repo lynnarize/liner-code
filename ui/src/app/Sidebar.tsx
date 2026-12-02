@@ -48,7 +48,7 @@ import type { Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
 import { asksYou, liveRow, markLabelOf, markStateOf, needsYou, newsForYou, prLine, prSaid, seenAsk, waitsOnYou, worksNow, type PrTone } from "./session-state";
 import { CardLive, FolderLabel, LineRow, takeAnswered } from "./SideCards";
-import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, quietSays, rowShape, listedProjects, seedFromBefore, stopOf } from "./side-folders.ts";
+import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysFacts, seedFromBefore, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
@@ -828,8 +828,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         name={f.name}
         label={`${f.name}, ${plural(f.all.length, "session")}${m ? `, ${MARK_WORD[m.state].toLowerCase()}` : ""}`}
         tile={f.tile}
-        // Folded, the one mark for what waits inside; held still while it is the open session's, as the live line over the message box is what moves.
-        mark={m ? <SideMark state={m.state} size={12} still={m.id === current} /> : undefined}
+        // Folded, the one mark for what waits inside, moving while one of them works, the open session too (as its card's does).
+        mark={m ? <SideMark state={m.state} size={12} /> : undefined}
         open={open}
         onToggle={() => foldProject(f.id, f.all.map((t) => t.id), open)}
         actions={f.actions}
@@ -1928,9 +1928,11 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     // A quiet row's second line only when it says something its stop does not (side-folders.ts quietSays); by status every row has one.
     const says = !card && quietSays(t, said);
     const stop = appAsk ? "mark" : stopOf({ card, mark, left: says });
-    // One moving mark a session: the open session's holds still, as the live line over the message box is what moves; a quiet row's are held too.
-    const stopMark = appAsk ? leadMark : stop === "mark" ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} still={current || !card} /> : undefined;
+    // A card's mark moves, the open session's too: held while it was open, it read as the work paused (the owner, 2026-12-02). A quiet row's is held.
+    const stopMark = appAsk ? leadMark : stop === "mark" ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} still={!card} /> : undefined;
     const second = card ? words : says || shape === "loose" ? (said.pr && t.pr ? prLine(t.pr) : said.text) : undefined;
+    // Where those words were files left to review or its pull request's, the tool, where it runs and the pull request's number instead (side-folders.ts saysFacts).
+    const facts = !card && second !== undefined && saysFacts(said) ? <RowFacts t={t} mark={runs.mark} tool={providerLabel(on.ref, providers)} /> : undefined;
     return (
       <LineRow
         className="lc-sb-row"
@@ -1942,6 +1944,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
         current={current}
         title={title}
         words={second}
+        facts={facts}
         // A card's words in its state's colour, as the card on top had them; a quiet row's in the third ink.
         tone={card ? tone : undefined}
         where={
@@ -2006,6 +2009,34 @@ function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"
   const src = APP_LOGO[kind];
   if (src) return <img className="lc-sb-applogo" src={src} alt="" title={`Started by ${name}`} draggable={false} />;
   return <span className="lc-sb-applogo" data-none title={`Started by ${name}`}>{kind === "terminal" ? <I.terminal size={12} /> : <I.cube size={12} />}</span>;
+}
+
+/**
+  A quiet row's second line as facts (side-folders.ts saysFacts), after T3 Code's rows: the tool that runs it with its mark,
+  where it runs (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot)
+  and its pull request's number in the pull request's colour. Small and grey; each says the rest in its tip.
+*/
+function RowFacts({ t, mark, tool }: { t: Thread; mark: MarkKind; tool: string }) {
+  const place = rowPlace(t);
+  const pr = t.pr && prSaid(t.pr);
+  return (
+    <>
+      <span className="lc-sb-ln-fact" title={`Runs through ${tool}`}>
+        <ModelMark kind={mark} size={12} />
+        <span>{tool}</span>
+      </span>
+      <span className="lc-sb-ln-fact" data-k={place.kind} title={place.kind === "app" ? `Started by ${place.name}` : place.kind === "branch" ? `In its own worktree, on ${place.name}` : `On ${os.here}, in the project's folder`}>
+        {place.kind === "app" && t.startedBy ? <AppLogo kind={t.startedBy.kind} name={t.startedBy.name} /> : place.kind === "branch" ? <I.branch size={12} /> : <I.laptop size={12} />}
+        <span>{place.name}</span>
+      </span>
+      {t.pr && pr && (
+        <span className="lc-sb-ln-fact lc-sb-ln-pr" data-tone={PR_TONE[pr.num]} title={pr.text}>
+          <N.pr size={12} />
+          <span>#{t.pr.number}</span>
+        </span>
+      )}
+    </>
+  );
 }
 
 /** Who's on a session (a pair as one: "Opus 5.5 + Sol"), and the model its lead runs on. */

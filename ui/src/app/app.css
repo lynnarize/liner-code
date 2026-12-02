@@ -283,6 +283,25 @@ body,
   margin: 0;
   overflow: hidden;
 }
+/*
+  Text drawn as crisply as each system draws its own (the owner, 2026-12-02: "more beautiful, HD text"). On a Mac the
+  letters are smoothed in grey, as the system's own apps draw them since subpixel smoothing went, so light text on the
+  dark look doesn't bloat; kerning and SF's optical sizes are on everywhere. Windows draws its fonts through ClearType,
+  which needs a font hinted for it, and the Inter the app ships is not: there the interface is set in the system's own
+  face as on a Mac (Segoe UI Variable on Windows 11, Segoe UI before it) and code in Cascadia Mono, with Inter and Geist
+  Mono after them for a machine without.
+*/
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-kerning: normal;
+  text-size-adjust: 100%;
+}
+html[data-native="win32"] {
+  --l-font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Inter Variable", "Inter", system-ui, sans-serif;
+  --l-font-body: "Segoe UI Variable Text", "Segoe UI", "Inter Variable", "Inter", system-ui, sans-serif;
+  --l-font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "Geist Mono", "Liberation Mono", monospace;
+}
 body {
   background: var(--lc-ground);
   font-size: var(--lc-text);
@@ -10012,6 +10031,48 @@ span.lc-sb-name {
 }
 .lc-sb-ln-w[data-tone="strong"] {
   color: var(--l-ink-2);
+}
+/*
+  A quiet row's facts in its words' place (Sidebar.tsx RowFacts, after T3 Code): the tool with its mark, where it runs and
+  the pull request's number, each a 12px icon and a word in the third ink. A long branch name gives way first, then the tool's.
+*/
+.lc-sb-ln-f {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lc-sb-ln-fact {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.lc-sb-ln-fact > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-sb-ln-fact > :is(svg, img, .lc-sb-applogo) {
+  flex: none;
+}
+.lc-sb-ln-fact[data-k="branch"] {
+  flex-shrink: 4;
+}
+.lc-sb-ln-pr {
+  flex: none;
+}
+.lc-sb-ln-pr[data-tone="ok"] {
+  color: var(--l-ok-text);
+}
+.lc-sb-ln-pr[data-tone="merged"] {
+  color: var(--lc-merged);
+}
+.lc-sb-ln-pr[data-tone="danger"] {
+  color: var(--l-danger-text);
 }
 /* Grouped by status, a row names its project at its second line's end: its tile, or with no initials its name. */
 .lc-sb-ln-pj {

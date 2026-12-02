@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
-import { cardsOf, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, QUIET_MARKS, quietSays, listedProjects, rowShape, seedFromBefore, stepWords, stopOf, type FolderFacts } from "../../ui/src/app/side-folders.ts";
+import { cardsOf, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, QUIET_MARKS, quietSays, listedProjects, rowPlace, rowShape, saysFacts, seedFromBefore, stepWords, stopOf, type FolderFacts } from "../../ui/src/app/side-folders.ts";
 import { projectHue, projectTint, TINT_HUES } from "../../ui/src/app/project-tint.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
@@ -128,7 +128,7 @@ test("A folded folder shows one mark for what waits inside, the most urgent firs
   // The open session in a focused window is being looked at: its finished news is no news.
   assert.equal(foldedMark([fresh], () => true), null);
   // Drawn as a 12px state mark at the label's end, replacing the single light.
-  assert.match(side, /mark=\{m \? <SideMark state=\{m\.state\} size=\{12\} still=\{m\.id === current\} \/> : undefined\}/);
+  assert.match(side, /mark=\{m \? <SideMark state=\{m\.state\} size=\{12\} \/> : undefined\}/);
   assert.doesNotMatch(side + parts, /folderDot|lightsOf|<Lights/);
 });
 
@@ -193,7 +193,7 @@ test("A row's stop is a card's mark or a calm grey dot, and a quiet row's mark, 
   assert.match(block(".lc-sb-ln"), /--lc-sb-pad: 6px;[\s\S]*padding-bottom: 6px;/);
   assert.match(block(".lc-sb-ln-t"), /line-height: 22px;/);
   assert.match(block(".lc-sb-ln-s"), /height: 18px;/);
-  assert.match(lineRow, /data-two=\{words !== undefined \|\| undefined\}/);
+  assert.match(lineRow, /const two = facts !== undefined \|\| words !== undefined;[\s\S]*data-two=\{two \|\| undefined\}/);
 });
 
 test("A card is on the line with the card fill and a 0.5px ring, radius 10, padding 8 10 9 32, its mark as its stop and what it can answer or watch under its words", () => {
@@ -220,7 +220,7 @@ test("A card is on the line with the card fill and a 0.5px ring, radius 10, padd
   assert.match(block(".lc-sb-nd-s"), /top: calc\(var\(--lc-sb-pad\) \+ 3px\);/);
 });
 
-test("The open session is a raised card where it stands, joined to nothing, and its working mark holds still", () => {
+test("The open session is a raised card where it stands, joined to nothing, and its working mark keeps moving", () => {
   assert.match(block(".lc-sb-ln[data-current]"), /border-radius: 10px;\s*background: var\(--lc-well\);\s*box-shadow: var\(--lc-sb-open-ring\);/);
   // No raw shadow colour: the lift is the --lc-raise the message box uses.
   for (const m of css.matchAll(/--lc-sb-open-ring: ([^;]+);/g)) {
@@ -229,8 +229,10 @@ test("The open session is a raised card where it stands, joined to nothing, and 
   }
   // Nothing of the sidebar reaches the sheet: no right overhang, no join, no plate behind a row on the line.
   assert.doesNotMatch(bare, /\.lc-sb-ln[^{]*\{[^}]*right: -\d/);
-  // One moving mark a session: the open one's holds still (the held variant, never the moving mark put to sleep); a quiet row's too.
-  assert.match(row, /<SideMark state=\{mark\} size=\{12\} brand=\{markOf\(on\.ref\)\} label=\{markLabelOf\(t, mark\)\} still=\{current \|\| !card\} \/>/);
+  // A card's mark moves, the open session's too (held, it read as the work paused: the owner, 2026-12-02); a quiet row's is held
+  // (the held variant, never the moving mark put to sleep), and so is no folded folder's for being the open session's.
+  assert.match(row, /<SideMark state=\{mark\} size=\{12\} brand=\{markOf\(on\.ref\)\} label=\{markLabelOf\(t, mark\)\} still=\{!card\} \/>/);
+  assert.doesNotMatch(side, /still=\{current|still=\{m\.id === current\}/, "the open session's mark is held still, so it reads as paused");
   assert.match(read("icons.tsx"), /data-s=\{still && state === "working" \? "held" : state\}/);
   assert.match(css, /\.lc-mk\[data-s="held"\] \{\s*color: var\(--lc-progress\);\s*\}\s*\.lc-mk\[data-s="held"\] > i \{\s*opacity: 0\.22;\s*transform: none;\s*\}/);
   assert.doesNotMatch(css, /lc-sb-blink/);
@@ -472,3 +474,20 @@ test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark
   assert.equal(css.includes(".lc-sb-kids > .lc-sl-row") || css.includes(".lc-sb-kids + .lc-sl-row"), false);
 });
 
+
+test("A quiet row with files left to review or a pull request says who runs it, where and the pull request's number, not how many files", () => {
+  // The words a row had: files to review (strong) and an open pull request's become facts; a question, a block, Finished stay words.
+  assert.equal(saysFacts({ text: "5 files to review", tone: "strong" }), true);
+  assert.equal(saysFacts({ text: "Open, checks passed", tone: "ok", pr: true }), true);
+  assert.equal(saysFacts({ text: "Which one?", asks: true }), false);
+  assert.equal(saysFacts({ text: "Reviewer blocked it" }), false);
+  assert.equal(saysFacts({ text: "Finished" }), false);
+  // Where it runs: the app that started it (Grok Bot) first, then its own worktree's branch, then Local.
+  assert.deepEqual(rowPlace(t("a", { startedBy: { appId: "grok", name: "Grok Bot", kind: "grokbot" }, worktree: { branch: "fix" } as Thread["worktree"] })), { kind: "app", name: "Grok Bot" });
+  assert.deepEqual(rowPlace(t("b", { worktree: { branch: "fix-slider" } as Thread["worktree"] })), { kind: "branch", name: "fix-slider" });
+  assert.deepEqual(rowPlace(t("c")), { kind: "local", name: "Local" });
+  // The row draws them in the words' place, and only on a quiet row.
+  assert.match(row, /const facts = !card && second !== undefined && saysFacts\(said\) \? <RowFacts t=\{t\} mark=\{runs\.mark\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
+  assert.match(lineRow, /\{facts !== undefined \? \(\s*<span className="lc-sb-ln-f">\{facts\}<\/span>/);
+  assert.doesNotMatch(lineRow.slice(lineRow.indexOf("lc-sb-ln-f")), /to review/);
+});

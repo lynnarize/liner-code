@@ -6,7 +6,8 @@
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickHow, effortIn, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { readFileSync } from "node:fs";
+import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
 test("The picker is one card 340 wide and 440 high, a 37px rail and the list beside it, the list standing over its chip", () => {
@@ -393,4 +394,25 @@ test("A model with no levels says whether its tool lists none for it or hasn't s
   assert.equal(noLevels("OpenCode", true), "OpenCode lists no effort levels for this model.");
   assert.equal(noLevels("Hermes", false), "Hermes hasn't said which effort levels this model takes, so it thinks at its own default.");
   assert.equal(noLevels(undefined, undefined), "This model has no effort levels.", "a model the tool doesn't list keeps the plain line");
+});
+
+test("The Effort knob stays on the stop let go in until the place holds the new level, so it never slides back and forward again", () => {
+  const levels = [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }];
+  // Claude Code at High (stop 2), a press on Extra high (stop 3): under the press the knob is there.
+  assert.equal(knobAt(3, null, 2), 3);
+  // Let go, the pick is on its way and the place still holds High: the knob stays on Extra high. It was drawn back on High here, then forward once saved: the bounce.
+  assert.equal(knobAt(null, { to: 3, from: 2 }, 2), 3, "the knob goes back to the old level while the pick is saved");
+  // Saved: the place's own level, wherever that is.
+  assert.equal(knobAt(null, { to: 3, from: 2 }, 3), 3);
+  assert.equal(knobAt(null, { to: 3, from: 2 }, 4), 4, "a pick that landed elsewhere keeps the knob off the level the place holds");
+  assert.equal(knobAt(null, null, 2), 2);
+  // Where a pick lands: a level's own stop; the tool's own default ("", a chosen level pressed again) its default's stop, or none.
+  assert.equal(pickedStop(levels, "xhigh", "high"), 3);
+  assert.equal(pickedStop(levels, "", "high"), 2);
+  assert.equal(pickedStop(levels, "", undefined), -1);
+  // The slider holds the pick until the place says otherwise, lets a press slide and only a drag follow the pointer at once.
+  const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
+  assert.match(models, /const at = knobAt\(drag\?\.at \?\? null, sent, shown\.at\);/);
+  assert.match(models, /setSent\(\{ to: pickedStop\(levels, id, fallback\), from: shown\.at \}\);\s*onPick\(id\);/);
+  assert.match(models, /data-drag=\{drag\?\.moved \|\| undefined\}/);
 });

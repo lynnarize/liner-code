@@ -31,9 +31,18 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The checks run on this Mac are optional: one chip in the top row says how they stand, their numbered
   marks show only when you ask, and Turn checks off hides them at any time, fixed or not.
 - ⌘W, or Close in the design's title menu, closes a design's tab.
+- A session in Code's sidebar that has files left to review or a pull request says who runs it, where
+  (Local, its worktree's branch, or the app that started it, such as Grok Bot) and its pull request's
+  number, instead of "5 files to review".
+- On Windows the interface is set in Segoe UI Variable and code in Cascadia Mono, so text is as sharp
+  as the system's own; every system smooths text from the page's root.
 
 ### Fixed
 
+- The Effort slider no longer slides back to the old level and forward again after you pick one: the
+  knob stays where you let go while the pick is saved, and a press slides it there instead of jumping.
+- The open session's mark in the sidebar keeps moving while it works; it was held still and read as
+  paused.
 - The Overview no longer says Being fixed 0 while a fix is working or ready, and a day's count of new
   problems matches the scan's.
 - A project that was never scanned has a Scan button on Projects.

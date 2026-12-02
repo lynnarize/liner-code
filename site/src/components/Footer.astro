@@ -1,50 +1,40 @@
 ---
-// The foot of the sheet: the rails run on to the page's end, a rule with its handles opens it, then cells
-// divided by hairlines and the wordmark set large between two rules, on the page ground like every section.
 import Mark from './Mark.astro';
-import Rule from './Rule.astro';
-import { footer, site } from '../data/site';
-import { RELEASE_API, hrefFor } from '../lib/downloads';
-import { latestDownloads } from '../lib/latest-release';
-const latest = await latestDownloads();
+import { site } from '../data/site';
 ---
-<footer class="foot">
-  <div class="rails" aria-hidden="true"></div>
-  <Rule />
+<footer class="site-footer">
+  <div class="footer-bg-canvas" aria-hidden="true">
+    <canvas data-field="footer"></canvas>
+  </div>
   <div class="wrap">
-    <div class="foot-cells">
-      <div class="fc say">
-        <p>{footer.say}</p>
-        <p class="small">{footer.copy}</p>
+    <div class="rule-tick"></div>
+    <div class="foot-row">
+      <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
+        <a class="brand" href="/" style="font-size:13.5px;">
+          <Mark size={17} />
+          <span>{site.name}</span>
+        </a>
+        <span>© 2026 MIT Licensed</span>
+        <span class="mono">v{site.version} {site.stage}</span>
       </div>
-      <nav class="fc navt" aria-label="Footer">
-        {footer.links.map((l) => <a href={l.href}>{l.label}</a>)}
-      </nav>
-      <div class="fc ver">
-        <b>{site.label}</b>
-        <p class="small">{footer.platforms}</p>
-      </div>
-      <div class="fc get">
-        <a class="btn" data-dl-single href={hrefFor(latest.mac, site.latest)} data-mac={latest.mac ?? ''} data-win={latest.win ?? ''} data-releases={site.latest} data-api={RELEASE_API}>{footer.get}</a>
-        <p class="small">{footer.free}</p>
+      <div class="foot-links">
+        <a href="/features/">Features</a>
+        <a href="/workshop/">Workshop</a>
+        <a href="/changelog/">Changelog</a>
+        <a href="/brand/">Brand kit</a>
+        <a href="/#support">Fund &amp; support</a>
+        <a href={site.threat}>Threat model</a>
+        <a href={site.repo}>GitHub</a>
+        <span class="foot-controls">
+          <button type="button" class="icon-btn" data-motion-toggle title="Pause background motion" aria-label="Pause background motion">
+            <svg data-ico="pause" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2" width="2.2" height="8" /><rect x="7.3" y="2" width="2.2" height="8" /></svg>
+            <svg data-ico="play" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" hidden><path d="M3 2l7 4-7 4V2Z" /></svg>
+          </button>
+          <button type="button" class="icon-btn" data-theme-toggle title="Switch Light / Dark" aria-label="Switch theme">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M6 1.8v8.4a4.2 4.2 0 0 0 0-8.4Z" fill="currentColor" /></svg>
+          </button>
+        </span>
       </div>
     </div>
   </div>
-  <Rule />
-  <div class="wrap" aria-hidden="true">
-    <div class="word"><Mark /><span>Liner</span></div>
-  </div>
-  <Rule />
-  <div class="foot-end"></div>
-  <script is:inline>
-    // Before paint, a Windows visitor's one footer link is the setup, not the dmg. The chip check may still send Windows on ARM to the releases page.
-    (function () {
-      if (document.documentElement.dataset.os !== 'win') return;
-      var links = document.querySelectorAll('[data-dl-single]');
-      for (var i = 0; i < links.length; i++) {
-        var href = links[i].getAttribute('data-win');
-        if (href) links[i].setAttribute('href', href);
-      }
-    })();
-  </script>
 </footer>

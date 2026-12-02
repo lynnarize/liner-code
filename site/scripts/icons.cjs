@@ -1,12 +1,32 @@
-// The PNG icons (favicon-32.png, apple-touch-icon.png) drawn from the mark, in its light look.
-// Run from site-zero: node scripts/icons.cjs. The mark itself lives in src/components/Mark.astro.
+// Regenerate favicon-32.png and apple-touch-icon.png from public/brand/app-icon-dark.svg using Playwright.
+// Run from site/: node scripts/icons.cjs
 const path = require('node:path');
-const sharp = require('sharp');
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+
 const pub = path.join(__dirname, '..', 'public');
-const tile = (size, rx) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32"><rect width="32" height="32" rx="${rx}" fill="#F5F6F8"/><g transform="translate(4 4)" fill="none" stroke-width="3.4" stroke-linecap="round"><path stroke="#0D0F12" d="M5.2 19.6 10.6 4.4"/><path stroke="#2A6FE8" d="M13.4 19.6 18.8 4.4"/></g></svg>`;
+const svg = fs.readFileSync(path.join(pub, 'brand', 'app-icon-dark.svg'), 'utf8');
+
 (async () => {
-  await sharp(Buffer.from(tile(32, 7.5))).png().toFile(path.join(pub, 'favicon-32.png'));
-  // Apple rounds the touch icon itself, so it is a full square.
-  await sharp(Buffer.from(tile(180, 0))).flatten({ background: '#F5F6F8' }).png().toFile(path.join(pub, 'apple-touch-icon.png'));
-  console.log('icons written');
+  const browser = await chromium.launch({
+    executablePath: fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      : undefined,
+    headless: true,
+  });
+  try {
+    for (const [size, file, bg] of [
+      [32, 'favicon-32.png', 'transparent'],
+      [180, 'apple-touch-icon.png', '#0B0C11'],
+    ]) {
+      const ctx = await browser.newContext({ viewport: { width: 256, height: 256 }, deviceScaleFactor: 1 });
+      const page = await ctx.newPage();
+      await page.setContent(`<!doctype html><html><body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px;background:${bg};display:grid;place-items:center;overflow:hidden">${svg.replace('<svg ', `<svg width="${size}" height="${size}" `)}</div></body></html>`);
+      await page.screenshot({ path: path.join(pub, file), clip: { x: 0, y: 0, width: size, height: size }, omitBackground: bg === 'transparent' });
+      await ctx.close();
+    }
+    console.log('icons written: favicon-32.png, apple-touch-icon.png');
+  } finally {
+    await browser.close();
+  }
 })();

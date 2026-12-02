@@ -1,5 +1,4 @@
 ---
-// Every page: head tags, the look (light, dark, or the system's), the nav, the ruled sheet and the footer.
 import { site } from '../data/site';
 import { CF_BEACON_TOKEN } from '../data/analytics';
 import Nav from '../components/Nav.astro';
@@ -8,9 +7,9 @@ import '../styles/site.css';
 
 interface Props { title?: string; description?: string; home?: boolean; noindex?: boolean }
 const { title, description = site.description, home = false, noindex = false } = Astro.props;
-const fullTitle = title ? `${title} | ${site.name}` : site.title;
+const fullTitle = title ? `${title} — ${site.name}` : site.title;
 const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).href;
-const ogImage = new URL('/og-3.png', Astro.site ?? site.url).href;
+const ogImage = new URL('/og-4.png', Astro.site ?? site.url).href;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
@@ -35,20 +34,27 @@ const jsonLd = {
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f4f5f6" />
     <script is:inline>
-      // The look before the first paint: the one this visitor picked, else the system's.
       (function () {
         var d = document.documentElement, t = null;
         d.classList.add('js');
-        try { t = localStorage.getItem('lc:look'); } catch (e) {}
+        var q = new URLSearchParams(location.search);
+        if (q.get('static') === '1') d.dataset.static = '1';
+        try { if (localStorage.getItem('lc:motion') === 'paused') d.dataset.motion = 'paused'; } catch (e) {}
+        var qt = q.get('theme');
+        if (qt === 'dark' || qt === 'light') t = qt;
+        else { try { t = localStorage.getItem('lc:look'); } catch (e) {} }
         if (t === 'dark' || t === 'light') d.dataset.theme = t;
         var dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#0f1115' : '#ffffff');
+        d.classList.toggle('dark', dark);
+        d.classList.toggle('light', !dark);
+        d.style.colorScheme = dark ? 'dark' : 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', dark ? '#000000' : '#f4f5f6');
       })();
     </script>
     <script is:inline>
-      // Which download is filled in, before the first paint. Windows asks for the setup; a Mac, and anything else, for the dmg.
       (function () {
         var ua = navigator.userAgent || '';
         var p = (navigator.userAgentData && navigator.userAgentData.platform) || '';
@@ -73,26 +79,20 @@ const jsonLd = {
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" />
   </head>
   <body>
-    <a class="skip" href="#main">Skip to the page</a>
+    <a class="skip" href="#main">Skip to content</a>
     <Nav home={home} />
-    <main id="main" class="page" tabindex="-1">
-      <div class="rails" aria-hidden="true"></div>
+    <main id="main" tabindex="-1">
       <slot />
     </main>
     <Footer />
     <script is:inline>
-      // The look by hand. A <picture> picks its dark source by the system's look, so when the visitor
-      // picks one, each dark source's media is rewritten to always (dark) or never (light) match.
       (function () {
         var d = document.documentElement, sys = matchMedia('(prefers-color-scheme: dark)');
-        var btn = document.getElementById('look'), meta = document.querySelector('meta[name="theme-color"]');
+        var meta = document.querySelector('meta[name="theme-color"]');
         var isDark = function () { return d.dataset.theme ? d.dataset.theme === 'dark' : sys.matches; };
-        var sources = function () {
+        var syncSources = function () {
           var t = d.dataset.theme;
           document.querySelectorAll('source[data-look="dark"]').forEach(function (s) {
             var m = s.getAttribute('data-m');
@@ -102,34 +102,111 @@ const jsonLd = {
         };
         var paint = function () {
           var dark = isDark();
-          btn.setAttribute('aria-pressed', String(dark));
-          btn.title = dark ? 'Switch to the light look' : 'Switch to the dark look';
-          meta.setAttribute('content', dark ? '#0f1115' : '#ffffff');
+          d.classList.toggle('dark', dark);
+          d.classList.toggle('light', !dark);
+          d.style.colorScheme = dark ? 'dark' : 'light';
+          document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', String(dark));
+            btn.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
+          });
+          if (meta) meta.setAttribute('content', dark ? '#000000' : '#f4f5f6');
+          window.dispatchEvent(new CustomEvent('liner-theme', { detail: { dark: dark } }));
         };
-        sources();
+        syncSources();
         paint();
-        btn.addEventListener('click', function () {
-          var next = isDark() ? 'light' : 'dark';
-          d.dataset.theme = next;
-          try { localStorage.setItem('lc:look', next); } catch (e) {}
-          sources();
-          paint();
+        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var next = isDark() ? 'light' : 'dark';
+            d.dataset.theme = next;
+            try { localStorage.setItem('lc:look', next); } catch (e) {}
+            syncSources();
+            paint();
+          });
         });
-        sys.addEventListener('change', paint);
-      })();
-      // Parts of each section settle into place as they come into view, on every page.
-      (function () {
-        var settle = document.querySelectorAll('.settle');
-        if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -8% 0px' });
-          settle.forEach(function (el) { io.observe(el); });
-        } else settle.forEach(function (el) { el.classList.add('in'); });
+        sys.addEventListener('change', function () { syncSources(); paint(); });
+
+        // Header split download dropdown
+        var dlToggle = document.getElementById('dl-toggle');
+        var dlMenu = document.getElementById('dl-menu');
+        if (dlToggle && dlMenu) {
+          dlToggle.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var open = dlMenu.classList.toggle('open');
+            dlToggle.setAttribute('aria-expanded', String(open));
+          });
+          document.addEventListener('click', function () {
+            dlMenu.classList.remove('open');
+            dlToggle.setAttribute('aria-expanded', 'false');
+          });
+        }
+
+        // Copy helper for email / commands
+        document.querySelectorAll('[data-copy]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var val = btn.getAttribute('data-copy');
+            if (navigator.clipboard && val) navigator.clipboard.writeText(val).catch(function () {});
+            var orig = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(function () { btn.textContent = orig; }, 1600);
+          });
+        });
+
+        // Header scroll state
+        var syncScroll = function () { d.dataset.scrolled = window.scrollY > 20 ? 'true' : 'false'; };
+        syncScroll();
+        window.addEventListener('scroll', syncScroll, { passive: true });
+
+        // Pause / Play background motion toggle (WCAG 2.2.2)
+        var motionBtns = document.querySelectorAll('[data-motion-toggle]');
+        var syncMotionBtn = function () {
+          var paused = d.dataset.motion === 'paused' || d.dataset.static === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+          motionBtns.forEach(function (btn) {
+            var pauseIco = btn.querySelector('[data-ico="pause"]');
+            var playIco = btn.querySelector('[data-ico="play"]');
+            if (pauseIco) pauseIco.hidden = paused;
+            if (playIco) playIco.hidden = !paused;
+            var label = paused ? 'Play background motion' : 'Pause background motion';
+            btn.setAttribute('aria-label', label);
+            btn.title = label;
+          });
+        };
+        syncMotionBtn();
+        motionBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var nextPaused = d.dataset.motion !== 'paused';
+            if (nextPaused) d.dataset.motion = 'paused';
+            else delete d.dataset.motion;
+            try { localStorage.setItem('lc:motion', nextPaused ? 'paused' : 'play'); } catch (e) {}
+            syncMotionBtn();
+            window.dispatchEvent(new CustomEvent('liner-motion', { detail: { paused: nextPaused } }));
+          });
+        });
+
+        // Fallback scroll reveal ONLY when CSS Scroll-Driven Animations are unsupported
+        var supportsSda = window.CSS && CSS.supports && CSS.supports('(animation-timeline: view()) and (animation-range: entry)');
+        if (!supportsSda && matchMedia('(prefers-reduced-motion: no-preference)').matches && d.dataset.static !== '1' && d.dataset.motion !== 'paused') {
+          var reveals = document.querySelectorAll('[data-reveal]');
+          if (reveals.length && 'IntersectionObserver' in window) {
+            d.dataset.revealIo = '1';
+            var revIo = new IntersectionObserver(function (entries) {
+              entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add('is-in');
+                  revIo.unobserve(entry.target);
+                }
+              });
+            }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+            reveals.forEach(function (el) { revIo.observe(el); });
+          }
+        }
       })();
     </script>
     <slot name="end" />
     <script>
       import { bootDownloads } from '../lib/download-buttons.ts';
+      import { bootParticleFields } from '../lib/particle-fields.ts';
       bootDownloads();
+      bootParticleFields();
     </script>
     {CF_BEACON_TOKEN && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_BEACON_TOKEN })} />}
   </body>

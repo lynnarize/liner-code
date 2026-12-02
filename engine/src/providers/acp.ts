@@ -1084,8 +1084,18 @@ export function autoReadWord(word: string, cwd: string, platform = process.platf
     if (!globbed(w)) return place(platform === "win32" ? w : walked(home(unescaped(w)), cwd, pathsOf(platform), FILES));
     const root = patternRoot(home(w), cwd, platform, FILES);
     if (root.up) return false;
-    const matches = patternMatches(home(w), cwd, platform, FILES);
-    if (!matches) return false;
+    const named = patternMatches(home(w), cwd, platform, FILES);
+    if (!named) return false;
+    // A part after the last wildcard is joined as written, so `~/.config/*/hosts.yml` names ~/.config/foo/hosts.yml when only foo is
+    // there: no file, which the shell doesn't match either. Judged as one file under home it would go, and match gh's keys tomorrow.
+    const matches = named.filter((m) => {
+      try {
+        FILES.lstat(m);
+        return true;
+      } catch {
+        return false;
+      }
+    });
     // One that matches nothing here yet (`~/.a?s/credentials` on a Mac with no ~/.aws) says nothing of what it may match when
     // it runs, so it goes by where it starts: a temporary or readable folder, never home or a folder under it.
     return matches.length ? matches.every(place) : place(root.at);

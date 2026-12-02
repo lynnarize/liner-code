@@ -444,6 +444,34 @@
 .lst-grow {
   flex: 1;
 }
+/* Fix them's ask, in the foot's place (ScanDock.tsx FixAsk): the question, what the fix does, then Cancel and Start the fix. */
+.lst-ask {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 10px;
+  border-top: 0.5px solid var(--l-line);
+}
+.lst-ask > h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--l-ink);
+  outline: none;
+}
+.lst-ask > p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--l-ink-3);
+}
+.lst-ask-f {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 4px;
+}
 .lst-btn {
   height: 30px;
   display: inline-flex;

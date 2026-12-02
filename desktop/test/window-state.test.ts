@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterCrash, closeOf, hideEvery, senderOf, type Hideable } from "../src/window-state.ts";
+import { afterCrash, closeOf, hideEvery, MenuFaces, senderOf, type Hideable } from "../src/window-state.ts";
 
 test("a page that keeps going is loaded again three times a minute, then asked about once, not once a crash", () => {
   let gone: number[] = [];
@@ -134,4 +134,36 @@ test("main.ts hides and brings back every window for a quit that waits, and puts
   // The lights go to the page of the window they were read from.
   assert.match(main, /const syncLights = \(w: BrowserWindow\) => !w\.isDestroyed\(\) && w\.webContents\.send\("liner:lights", lights\(w\)\);/);
   assert.doesNotMatch(main, /syncLights\(\)/);
+});
+
+test("the File menu follows the window in front: a New Window in Code leaves ⌘W as Close Design in the window showing a design", () => {
+  const faces = new MenuFaces();
+  // The first window, in front, shows a design: File › Close Design takes ⌘W.
+  assert.equal(faces.set(1, { face: "design", design: true }, true), true, "the menu isn't built for the design that shows");
+  assert.deepEqual(faces.shown, { face: "design", design: true });
+  // A New Window opens in Code and comes to the front: ⌘W is Close Window there.
+  assert.equal(faces.focus(2), true);
+  assert.equal(faces.set(2, { face: "code", design: false }, true), false, "the window's own face was already shown");
+  assert.deepEqual(faces.shown, { face: "code", design: false });
+  // Back in the first window, still showing its design: ⌘W closes the design again, not the whole window.
+  assert.equal(faces.focus(1), true);
+  assert.deepEqual(faces.shown, { face: "design", design: true });
+  // A window behind that changes what it shows changes nothing in the menu until it comes to the front.
+  assert.equal(faces.set(2, { face: "security", design: false }, false), false);
+  assert.deepEqual(faces.shown, { face: "design", design: true });
+  assert.equal(faces.focus(2), true);
+  assert.deepEqual(faces.shown, { face: "security", design: false });
+  // A window gone is forgotten; one never heard from reads as Code.
+  faces.forget(1);
+  assert.equal(faces.focus(1), true);
+  assert.deepEqual(faces.shown, { face: "code", design: false });
+});
+
+test("main.ts keeps each window's face and builds the menu for the one in front", () => {
+  const main = readFileSync(join(import.meta.dirname, "..", "src", "main.ts"), "utf8");
+  assert.match(main, /if \(menuFaces\.set\(from\.id, \{ face: next, design \}, from\.isFocused\(\)\)\) buildMenu\(\);/, "setMenuFace isn't kept per window");
+  assert.match(main, /w\.on\("focus", \(\) => \(\(win = w\), emitWindowState\(\), menuFaces\.focus\(w\.id\) && buildMenu\(\)\)\);/, "the menu doesn't follow the window brought to the front");
+  assert.match(main, /menuFaces\.forget\(w\.id\);/);
+  assert.match(main, /const \{ face: menuFace, design: menuDesign \} = menuFaces\.shown;/);
+  assert.doesNotMatch(main, /^let menuFace\b|^let menuDesign\b/m, "one face for the whole app is still kept");
 });

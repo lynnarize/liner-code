@@ -54,3 +54,42 @@ export function hideEvery<W extends Hideable>(windows: Iterable<W>, still: () =>
   }
   return hid;
 }
+
+/** What the File menu follows of a window: the face it shows, and whether a design shows there (⌘W is Close Design then). */
+export type MenuFace = { face: "code" | "design" | "security"; design: boolean };
+
+/**
+  The File menu is the app's, one for every window, so it follows the window in front: each window says what it shows and is
+  remembered, and the menu takes a window's own when it comes to the front. With one face kept for the whole app, a New Window
+  in Code turned ⌘W back into Close Window while the window behind it still showed a design, and ⌘W there closed that window
+  instead of its design. Each call says whether the menu must be built again.
+*/
+export class MenuFaces {
+  private of = new Map<number, MenuFace>();
+  private front: number | undefined;
+  shown: MenuFace = { face: "code", design: false };
+
+  /** A window says what it shows (`front`: it is the window in front): the menu changes only for the window in front. */
+  set(id: number, m: MenuFace, front: boolean): boolean {
+    this.of.set(id, m);
+    if (front) this.front = id;
+    return id === this.front ? this.show(m) : false;
+  }
+
+  /** A window came to the front: the menu takes what it shows, Code for one that hasn't said yet. */
+  focus(id: number): boolean {
+    this.front = id;
+    return this.show(this.of.get(id) ?? { face: "code", design: false });
+  }
+
+  /** A window closed. */
+  forget(id: number) {
+    this.of.delete(id);
+  }
+
+  private show(m: MenuFace): boolean {
+    if (m.face === this.shown.face && m.design === this.shown.design) return false;
+    this.shown = { face: m.face, design: m.design };
+    return true;
+  }
+}

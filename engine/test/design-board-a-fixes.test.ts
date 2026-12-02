@@ -57,16 +57,18 @@ test("A design's tab closes from the title's menu: each open design has its × a
 
 test("⌘W closes the design that shows through the shell's menu, and is Close Window everywhere else", () => {
   const app = ui("App.tsx");
-  // The menu is told whether a design shows in Liner Design; Code and Design Home keep ⌘W as Close Window.
-  assert.match(app, /const designShown = face === "design" && designTabs\.at !== HOME_TAB;\s*useEffect\(\(\) => bridge\.setMenuFace\(face, designShown\), \[face, designShown\]\);/);
+  // The menu is told whether a design shows in Liner Design; Code, Design Home and a page over the design keep ⌘W as Close Window
+  // (close-design-key.test.ts).
+  assert.match(app, /const designShown = designOnScreen\(face, view, \{ settings, tab: designTabs\.at, home: HOME_TAB \}\);\s*useEffect\(\(\) => bridge\.setMenuFace\(face, designShown\), \[face, designShown\]\);/);
   assert.match(ui("bridge.ts"), /setMenuFace\(face: "code" \| "design" \| "security", design = false\) \{\s*if \(isNative\(\)\) void call\("setMenuFace", \{ face, design \}\)/);
   const main = read("desktop/src/main.ts");
-  assert.match(main, /const design = next === "design" && p\.design === true;\s*if \(next === menuFace && design === menuDesign\) return;/);
+  // Kept per window, so the menu follows the window in front (desktop/test/window-state.test.ts).
+  assert.match(main, /const design = next === "design" && p\.design === true;[^\n]*\n[^\n]*\n\s*if \(menuFaces\.set\(from\.id, \{ face: next, design \}, from\.isFocused\(\)\)\) buildMenu\(\);/);
   assert.match(main, /\.\.\.\(menuDesign \? \[item\("Close Design", "close-design", "mod\+w"\)\] : \[\]\)/, "File has no Close Design on ⌘W");
   assert.match(main, /\{ role: isMac \? "close" : "quit", label: isMac \? "Close Window" : isWin \? "Exit" : "Quit", \.\.\.\(isMac && menuDesign \? \{ accelerator: "CommandOrControl\+Shift\+W" \} : \{\}\) \}/, "Close Window doesn't step aside to ⇧⌘W while a design shows, or does so outside Liner Design");
-  // The command closes the tab that shows, through Tabs.tsx close (an untouched new design goes with it), only in Liner Design.
+  // The command closes the tab that shows, through Tabs.tsx close (an untouched new design goes with it), only while it shows.
   const run = span(app, 'else if (name === "close-design") {', "else if (name === \"sidebar\")");
-  assert.match(run, /const t = getFace\(\) === "design" \? currentTab\(\) : undefined;\s*if \(t\) void import\("\.\/design\/Tabs"\)\.then\(\(m\) => m\.close\(tabKey\(t\)\)\);/);
+  assert.match(run, /const t = designShown \? currentTab\(\) : undefined;\s*if \(t\) void import\("\.\/design\/Tabs"\)\.then\(\(m\) => m\.close\(tabKey\(t\)\)\);/);
   // Not one of the renderer's own keys: the menu alone takes ⌘W, so a press never closes a tab and the window both.
   assert.doesNotMatch(span(ui("keymap.ts"), "export const MENU_COMMANDS", "\n"), /close-design/);
   assert.match(ui("keymap.ts"), /\{ group: "In Liner Design", label: "Close the design that shows: it stays in the sidebar", keys: \[MOD, "W"\] \}/, "Settings › Keyboard doesn't list ⌘W");

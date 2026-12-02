@@ -58,7 +58,7 @@ import { startDesigns } from "./Design";
 import { HiddenBrowsers } from "./Browser";
 import { is, matches, MENU_COMMANDS, menuKeys, pressed, setBindings, shortcutOf } from "./keymap";
 import { currentTab, faceKept, getFace, HOME_TAB, openTab as openDesignTab, setFace, showTab, tabKey, toggleFace, useFace, useTabs } from "./face";
-import { keptOnFaceChange, shownSessions } from "./face-pages";
+import { designOnScreen, keptOnFaceChange, shownSessions } from "./face-pages";
 import { besideSideOf, besideView } from "./beside";
 import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
 // Liner Design's face: its tabs, Design Home and the canvas load the first time the window shows them.
@@ -382,7 +382,8 @@ export function App() {
   */
   const lastFace = useRef(face);
   // While a design shows in Liner Design, File › Close Design takes ⌘W (Close Window moves to ⇧⌘W); anywhere else ⌘W closes the window as ever.
-  const designShown = face === "design" && designTabs.at !== HOME_TAB;
+  // Not while the Wall, Add-ons or Settings is over it: the design is out of sight there (face-pages.ts designOnScreen).
+  const designShown = designOnScreen(face, view, { settings, tab: designTabs.at, home: HOME_TAB });
   useEffect(() => bridge.setMenuFace(face, designShown), [face, designShown]);
   useEffect(() => {
     const was = lastFace.current;
@@ -728,7 +729,8 @@ export function App() {
     }
     // ⌘W from the menu while a design shows: its tab closes (design/Tabs.tsx close: an untouched new design goes with it).
     else if (name === "close-design") {
-      const t = getFace() === "design" ? currentTab() : undefined;
+      // Only the design on screen: a menu built a moment before, or by another window, never closes one behind another page.
+      const t = designShown ? currentTab() : undefined;
       if (t) void import("./design/Tabs").then((m) => m.close(tabKey(t)));
     }
     else if (name === "sidebar") setSidebar((s) => !s);

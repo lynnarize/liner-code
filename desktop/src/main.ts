@@ -15,7 +15,7 @@ import { repoName } from "../../contracts/src/index.ts";
 import { sealedFrame } from "../../contracts/src/panel.ts";
 import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
-import { afterCrash, closeOf, hideEvery, senderOf } from "./window-state";
+import { afterCrash, closeOf, hideEvery, MenuFaces, senderOf } from "./window-state";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
 import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
 import { Keys } from "./keys";
@@ -236,7 +236,7 @@ function createWindow(secondary = false) {
     if (w.isDestroyed()) return;
     wc.send("liner:windowState", { maximized: w.isMaximized(), fullScreen: w.isFullScreen(), focused: w.isFocused() });
   };
-  w.on("focus", () => ((win = w), emitWindowState()));
+  w.on("focus", () => ((win = w), emitWindowState(), menuFaces.focus(w.id) && buildMenu()));
   w.on("blur", emitWindowState);
   w.on("maximize", emitWindowState);
   w.on("unmaximize", emitWindowState);
@@ -294,6 +294,7 @@ function createWindow(secondary = false) {
   });
   w.on("closed", () => {
     windows.delete(w.id);
+    menuFaces.forget(w.id);
     if (win === w) win = [...windows.values()][0] ?? null;
   });
 
@@ -684,10 +685,9 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       const next = p.face === "design" || p.face === "security" ? p.face : "code";
       // And ⌘W closes the design that shows there (a tab, as a browser's ⌘W does), leaving Close Window ⇧⌘W; anywhere else ⌘W is Close Window.
       const design = next === "design" && p.design === true;
-      if (next === menuFace && design === menuDesign) return;
-      menuFace = next;
-      menuDesign = design;
-      return buildMenu();
+      // Kept for the window that said it: the one menu follows the window in front, so another window's face never sets its ⌘W.
+      if (menuFaces.set(from.id, { face: next, design }, from.isFocused())) buildMenu();
+      return;
     }
     case "snapshot": {
       // A part of the page (the Browser's frame, for an agent), as a PNG.
@@ -828,10 +828,11 @@ async function runInTerminal(command: string) {
 // ---------- The menu bar ----------
 
 let menuKeys: Record<string, string> = {};
-/** The face the window shows (setMenuFace): File's first item is named for it. */
-let menuFace: "code" | "design" | "security" = "code";
-/** A design shows in Liner Design (setMenuFace): File › Close Design takes ⌘W, and Close Window ⇧⌘W. */
-let menuDesign = false;
+/**
+  What each window shows (setMenuFace), and so the window in front's: File's first item is named for its face, and while a
+  design shows there File › Close Design takes ⌘W, and Close Window ⇧⌘W (window-state.ts MenuFaces).
+*/
+const menuFaces = new MenuFaces();
 const KEY_NAMES: Record<string, string> = {
   comma: ",", backslash: "\\", slash: "/", period: ".", space: "Space", plus: "Plus", "+": "Plus",
   enter: "Enter", return: "Enter", esc: "Escape", escape: "Escape", tab: "Tab", backspace: "Backspace", delete: "Delete",
@@ -856,6 +857,7 @@ function accelerator(spec: string): string | undefined {
 }
 
 function buildMenu() {
+  const { face: menuFace, design: menuDesign } = menuFaces.shown;
   const item = (label: string, command: string, keys: string): MenuItemConstructorOptions => ({
     label,
     accelerator: accelerator(command in menuKeys ? menuKeys[command] : keys),

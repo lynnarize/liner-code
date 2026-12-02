@@ -69,9 +69,9 @@ test("A fix follows its problem: one marked not a problem, or closed as fixed an
 
 test("The result card's Fix opens the problem with its \"Fix this problem?\" showing, as the Overview's Fix does", () => {
   const result = span(app("security/ScanSession.tsx"), "function Result(", "\n}\n");
-  assert.match(result, /onClick=\{\(\) => \(fixIt \? askToFix\(r\.id\) : open\(r\)\)\}/, "a row's Fix opens the problem without its ask");
-  assert.match(result, /onClick=\{\(\) => askToFix\(toFix\[0\]\.id\)\}/, "Fix the double-checked one opens the problem without its ask");
-  assert.match(app("security/parts.tsx"), /export function askToFix\(findingId: string\)/, "the Overview's hand-off is gone from parts.tsx");
+  assert.match(result, /onClick=\{\(\) => \(fixIt \? askToFix\(r\.id, r\.f\?\.projectId \?\? scan\.projectId\) : open\(r\)\)\}/, "a row's Fix opens the problem without its ask");
+  assert.match(result, /onClick=\{\(\) => askToFix\(toFix\[0\]\.id, scan\.projectId\)\}/, "Fix the double-checked one opens the problem without its ask");
+  assert.match(app("security/parts.tsx"), /export function askToFix\(findingId: string, projectId\?: string\)/, "the Overview's hand-off is gone from parts.tsx");
 });
 
 test("The fix card counts what changed as the chat's change card does, every file once with the new tests among them", () => {

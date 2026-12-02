@@ -4,7 +4,7 @@
   card: its head (Scanning #131, the title, fold, close), who reads it (Read only), its steps with the live line, a box to
   tell it where to look or ask (sent to the scan's own session, queued or steering as any message is), and Show in Liner
   Security and Stop. Finished: its sentence, the problems it found, your questions and its answers, then Show in Liner
-  Security, Comment on #131 (asks first) and Fix them. The others fold into pills above it. Scan new PRs' scans come in as pills.
+  Security, Comment on #131 (asks first) and Fix them (asks first too, in the card: FixAsk). The others fold into pills above it. Scan new PRs' scans come in as pills.
 
   Its height is written as --lc-scan-dock on the root, so another card at the bottom right (an app asking first, AppAsk)
   can stand above it.
@@ -20,6 +20,7 @@ import { duration, plural, toolMarkOf } from "../model";
 import { confirmPress } from "../confirm";
 import { goSecurity, useScan, useSecurity, useSecurityPage } from "./store";
 import { closeScan, foldScan, useDock, watchScans } from "./target-store";
+import { fixThemAsk } from "./target-summary";
 import "./scans.css";
 
 const GAP = 16;
@@ -165,6 +166,8 @@ function CardBody({ scanId }: { scanId: string }) {
   const running = r ? r.state === "running" || r.state === "asking" : false;
   const now = useNow(running);
   const { data: found } = useSecurity("security.findings.list", { ...(r ? { projectId: r.projectId } : {}), scan: scanId }, ["findings"]);
+  // Fix them asks first: its ask takes the foot's place until you start the fix or cancel.
+  const [fixAsk, setFixAsk] = useState(false);
   if (!r) return null;
   const open = (found ?? []).filter((f) => f.state === "open");
   const issue = r.target?.kind === "issue";
@@ -178,7 +181,7 @@ function CardBody({ scanId }: { scanId: string }) {
   const lookBy = r.secondLook ? (lookTool ? toolName(lookTool.label) : r.secondLook) : undefined;
   return (
     // A region, not a dialog: the card floats beside your work, and a dialog would hold every shortcut while it shows (hasOpenModal).
-    <div className="lst-card" role="region" aria-label={`Liner Security scan of ${r.target ? targetName(r.target) : r.title}`}>
+    <div className="lst-card" data-scan={r.id} role="region" aria-label={`Liner Security scan of ${r.target ? targetName(r.target) : r.title}`}>
       <div className="lst-head">
         <I.shield size={14} />
         <b>{headWords(r)}</b>
@@ -209,6 +212,14 @@ function CardBody({ scanId }: { scanId: string }) {
         )}
       </div>
       {r.threadId && <Ask threadId={r.threadId} running={running} />}
+      {fixAsk && !running && r.target && open.length > 0 ? (
+        <FixAsk
+          r={r}
+          n={open.length}
+          // Back from the ask, the keyboard goes back to Fix them.
+          onCancel={() => (setFixAsk(false), requestAnimationFrame(() => document.querySelector<HTMLElement>(`.lst-card[data-scan="${CSS.escape(r.id)}"] .lst-fix`)?.focus({ preventScroll: true })))}
+        />
+      ) : (
       <div className="lst-foot">
         <button type="button" className="lst-btn l-focus" onClick={() => showIn(r)} disabled={!r.threadId}>
           <I.external size={14} />
@@ -222,10 +233,11 @@ function CardBody({ scanId }: { scanId: string }) {
         ) : (
           <>
             {r.target && r.state === "done" && <Comment r={r} />}
-            {open.length > 0 && <FixThem r={r} />}
+            {open.length > 0 && <FixThem onAsk={() => setFixAsk(true)} />}
           </>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -347,24 +359,59 @@ function Comment({ r }: { r: ScanRecord }) {
   );
 }
 
-/** Fix them: a session in a worktree of its own, at the pull request's head, with what the scan found as its brief. */
-function FixThem({ r }: { r: ScanRecord }) {
-  const [busy, setBusy] = useState(false);
+/** Fix them: asks first, in the card (FixAsk), as every Fix in Liner Security does; the press only opens the ask. */
+function FixThem({ onAsk }: { onAsk: () => void }) {
   return (
-    <button
-      type="button"
-      className="lst-btn lst-ink l-focus"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        rpc("security.targetFix", { scanId: r.id }).then(
-          // Opened where Liner Security opens a fix: its session, in the Security face.
-          (t) => (setBusy(false), setFace("security"), goSecurity({ kind: "scan", threadId: t.id })),
-          (e: Error) => (setBusy(false), toast.error(e.message)),
-        );
+    <button type="button" className="lst-btn lst-ink lst-fix l-focus" title="Asks first: what the fix does" onClick={onAsk}>
+      Fix them
+    </button>
+  );
+}
+
+/**
+  The ask in the foot's place: "Fix these 2 problems from #131?", what the fix does (target-summary.ts fixThemAsk), then
+  Cancel or Start the fix: a session in a separate copy (at the pull request's head), with what the scan found as its brief,
+  opened where Liner Security opens a fix. The keyboard lands on the question, which a screen reader reads out, never on
+  Start the fix, so a second Enter on Fix them starts nothing; Escape is Cancel.
+*/
+function FixAsk({ r, n, onCancel }: { r: ScanRecord; n: number; onCancel: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => head.current?.focus({ preventScroll: true }), []);
+  const ask = fixThemAsk(n, r.target!);
+  const start = () => {
+    setBusy(true);
+    rpc("security.targetFix", { scanId: r.id }).then(
+      (t) => (setBusy(false), onCancel(), setFace("security"), goSecurity({ kind: "scan", threadId: t.id })),
+      (e: Error) => (setBusy(false), toast.error(e.message)),
+    );
+  };
+  return (
+    <div
+      className="lst-ask"
+      role="group"
+      aria-labelledby={`lst-ask-${r.id}`}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
       }}
     >
-      {busy ? "Starting" : "Fix them"}
-    </button>
+      <h3 ref={head} id={`lst-ask-${r.id}`} tabIndex={-1}>
+        {ask.head}
+      </h3>
+      {ask.lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+      <div className="lst-ask-f">
+        <button type="button" className="lst-btn lst-ghost l-focus" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="lst-btn lst-ink l-focus" disabled={busy} onClick={start}>
+          {busy ? "Starting" : "Start the fix"}
+        </button>
+      </div>
+    </div>
   );
 }

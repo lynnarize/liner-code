@@ -36,7 +36,7 @@ test("The Overview answers first: the orb, one sentence and one next step, then 
   assert.match(tsx, /up \$\{diff\} since last week/);
   // Fix it asks first, in the Problems panel (parts.tsx askToFix), never starting a fix from the Overview.
   assert.doesNotMatch(tsx, /act\.fix\(|security\.finding\.fix/, "the Overview starts a fix without asking");
-  assert.match(tsx, /askToFix\(f\.id\)/);
+  assert.match(tsx, /askToFix\(f\.id, f\.projectId\)/);
   const orb = blocks(sheet("security/security.css"), ".ls-orb::before")[0] ?? "";
   assert.match(value(orb, "background") ?? "", /radial-gradient\(circle, currentColor 1\.05px, transparent 1\.35px\) 0 0 \/ 4px 4px/, "the orb is not dots on a 4px grid");
   assert.match(sheet("security/security.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\.ls-orb\[data-live\]::before \{\s*animation: none;/, "the orb still breathes when less motion is asked for");

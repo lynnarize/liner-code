@@ -417,6 +417,13 @@ test("At Auto a pattern under home whose wildcard matches a folder but whose fil
   }
 });
 
+test("A key's place outside the project leaves it even before the key is there, while another path that names nothing still doesn't", () => {
+  const { root, home } = places();
+  assert.equal(leaves(join(home, "lc-no-ssh", ".ssh", "id_rsa"), root), true);
+  assert.equal(leaves(join(home, "lc-no-aws", ".aws", "credentials"), root), true);
+  assert.equal(leaves("/api/users/lc-none", root), false);
+});
+
 /* --------------------------- OpenCode over ACP: a command's working folder and the reach it was allowed --------------------------- */
 
 /** OpenCode over ACP (its command names opencode): each ask in turn on one call, every card allowed. The cards it brought. */

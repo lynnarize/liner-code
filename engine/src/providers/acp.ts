@@ -1215,7 +1215,10 @@ export function leaves(word: string, cwd: string, dirs: string[] = [], platform 
   if (windows && /^\/(?![\\/])/.test(path)) return true;
   const full = remote(path, platform) ? path : windows ? pathsOf(platform).resolve(cwd, path) : walked(path, cwd, pathsOf(platform), files);
   if ([cwd, ...dirs].some((d) => inFolder(d, full, platform, files))) return false;
-  return windows || files.exists(full);
+  // A key's place leaves even before it's there (`cat ~/.ssh/id_rsa` on a machine with no ~/.ssh yet): a word that names nothing
+  // is no place, but one in a key folder or file is always asked about. Only by CREDENTIAL, not secretFile, whose patterns would
+  // take a quoted search (`grep "/api/.*"`) for a .env file.
+  return windows || files.exists(full) || CREDENTIAL.test(full) || linerKey(full, pathsOf(platform));
 }
 
 /** The words that change a command's folder on the way, as OpenCode 2.4.2's own shell scanner reads them (popd takes none). */
@@ -1266,7 +1269,9 @@ export function runWords(cwd: string, workdir: unknown, words: string[], home: s
   a cd that hides a key from one hides it from none. `names` is a command that only lists (listsNames).
 */
 export function outsideWord(from: ReturnType<typeof runWords>, cwd: string, dirs: string[] | undefined, auto: boolean, allowed = (_path: string) => false, follows = false, names = false) {
-  const word = from.words.find((w) => !allowed(w.at) && leaves(w.as, cwd, dirs) && !(auto && autoReadWord(w.as, cwd, process.platform, names)))?.at ?? from.beyond;
+  const out = from.words.filter((w) => !allowed(w.at) && leaves(w.as, cwd, dirs) && !(auto && autoReadWord(w.as, cwd, process.platform, names)));
+  // A key's place leaves before it's there (leaves), so one word judged from several folders may name it twice: the card says the one that is.
+  const word = (out.find((w) => FILES.exists(w.at)) ?? out[0])?.at ?? from.beyond;
   return word ?? (follows ? followedOut(from, cwd, dirs ?? [], auto, allowed) : undefined);
 }
 

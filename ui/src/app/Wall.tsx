@@ -467,7 +467,7 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
         {empty ? (
           // The one empty state (Pane.tsx PaneNote), in the grid's whole row.
           <div className="lc-wall-empty">
-            <PaneNote icon={<I.wall size={20} />} title="Nothing on the Wall yet" action={<PaneButton onClick={onNew}>New session</PaneButton>}>
+            <PaneNote icon={<I.wall size={20} />} title="Nothing on the Wall yet" action={<PaneButton onClick={onNew}>New chat</PaneButton>}>
               Sessions come here while they work, wait on you, or wait for you to settle them.
             </PaneNote>
           </div>

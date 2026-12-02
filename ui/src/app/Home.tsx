@@ -299,7 +299,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
           <ShowSidebar onShow={onSidebar} />
         )}
         {/* What this page is, as a session's row names its session; the rest of the row is the window's drag region. */}
-        <b className="lc-home-crumb">New session</b>
+        <b className="lc-home-crumb">New chat</b>
         <span className="lc-grow" data-drag />
       </header>
       {ask}

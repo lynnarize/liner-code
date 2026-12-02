@@ -32,7 +32,7 @@ const SURFACE_KEYS: [string, string, string][] = [
 const SURFACE_SAID: Record<string, string> = { session: "Show or hide session details", agents: "Open the agents", linked: "Pull request, with the project's pull requests to pick from" };
 
 export const COMMANDS: Command[] = [
-  { id: "new", label: "New session (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
+  { id: "new", label: "New chat (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
   { id: "commands", label: "Command menu: sessions, projects, everything", group: "Anywhere", keys: ["mod+k"] },
   { id: "settings", label: "Settings", group: "Anywhere", keys: ["mod+,"] },
   { id: "sidebar", label: "Show or hide the sidebar", group: "Anywhere", keys: ["mod+\\"] },

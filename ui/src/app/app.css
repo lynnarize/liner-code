@@ -1341,13 +1341,15 @@ svg.lc-mark {
 .lc-sb > .lc-sb-tools + .lc-sb-design:not([data-face="design"]) {
   margin-top: 8px;
 }
-/* One full-width Search field with New at its end. */
+/* The face's New as one row in the places' shape (Search is an icon in the head row since 2026-12-03); in Code and Liner
+   Design the places follow it 1 under, as their own rows stand, so New reads as the first of them. */
 .lc-sb-tools {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
+  flex-direction: column;
+}
+.lc-sb > .lc-sb-tools + .lc-sb-places {
+  margin-top: 1px;
 }
 /* Top workspace destinations (The Wall, Add-ons, and Routines while on): compact 28px rows above a hairline. */
 .lc-sb-places {
@@ -1491,70 +1493,6 @@ html[data-native="mac"] .lc-sb-head {
 }
 .lc-sb-find > svg {
   flex: none;
-}
-/*
-  One Search field under the lights' row (lines with live sessions, 2026-11-29): 32 high on a ground one step up from the
-  sidebar's, its icon on the 24 axis in the third ink and "Search" in the fourth, and at its end the face's New as a 24px icon
-  button in the second ink. Two buttons side by side in one fill, so neither is inside the other.
-*/
-.lc-sb-field {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0 4px 0 0;
-  border-radius: var(--lc-r-row);
-  background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-ground));
-  transition: background 140ms ease;
-}
-.lc-sb-fs {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 100%;
-  box-sizing: border-box;
-  padding: 0 0 0 8px;
-  border: 0;
-  border-radius: inherit;
-  background: none;
-  font: inherit;
-  color: var(--l-ink-3);
-  text-align: left;
-  cursor: pointer;
-}
-.lc-sb-fs > svg {
-  flex: none;
-}
-.lc-sb-fs > span {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--l-ink-4);
-}
-.lc-sb-field > .lc-sb-fnew {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  color: var(--l-ink-2);
-}
-.lc-sb-field > .lc-sb-fnew[aria-current="page"] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-sb-field:has(> .lc-sb-fs:hover) {
-    background: color-mix(in oklab, var(--l-ink) 8%, var(--lc-ground));
-  }
-  .lc-sb-field > .lc-sb-fnew:hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
 }
 /*
   One row for every place in Design's and Security's sidebars (Code's are the Wall's icon and the foot's groups since quiet

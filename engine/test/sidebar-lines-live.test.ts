@@ -2,7 +2,7 @@
   Code's left tab in lines with live sessions (2026-11-29, the owner's "ok this are good. build it" on the fused mockup): one
   Search field with New at its end and The Wall beside it; one "Folders" menu button over the list; no sections on top; each
   folder a label and, open, its sessions on one line down the 24 axis, a live session a card where it stands and any other a
-  quiet row; a folded folder one mark; grouped by status one flat list; Add-ons and Settled at the foot. The rules are
+  quiet row; a folded folder one mark; grouped by status one flat list; Add-ons among the places, Settled in the Sessions menu. The rules are
   side-folders.ts, which plain Node runs; the structure is read from Sidebar.tsx, SideCards.tsx and app.css. Run with
   `node --test engine/test/sidebar-lines-live.test.ts`. (It replaces sidebar-cards-folders.test.ts, which pinned the cards on top.)
 */
@@ -36,13 +36,12 @@ const label = parts.slice(parts.indexOf("export function FolderLabel("), parts.i
 
 /* ---------- 1. The tools row ---------- */
 
-test("One full-width Search field holds the face's New at its end, with The Wall and Add-ons in the top nav strip below it, and no key cap is drawn", () => {
+test("The face's New is a row of its own under the lights, with The Wall and Add-ons in the top nav strip below it, and no key cap is drawn", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? ("));
-  assert.match(tools, /<div className="lc-sb-field">\s*<button type="button" className="lc-sb-fs l-focus" aria-label="Search" title=\{`Search sessions, projects and commands \(\$\{os\.keys\("mod\+k"\)\}\)`\} onClick=\{onSearch\}>/);
-  assert.match(tools, /\{fresh && \(\s*<button type="button" className="lc-ib lc-sb-fnew l-focus" aria-label=\{fresh\.label\} aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>\s*<I\.compose size=\{16\} \/>/);
-  // New is the field's own button, after Search's and never inside it.
-  assert.ok(tools.indexOf("lc-sb-fnew") > tools.indexOf("</button>"), "New is inside Search's button");
-  assert.doesNotMatch(tools, /lc-sb-wall/, "The Wall is still squeezed beside the Search field");
+  assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>\s*<I\.compose size=\{14\} \/>\s*<span>\{fresh\.label\}<\/span>/);
+  // Search is an icon in the lights' row since 2026-12-03, not a field here.
+  assert.doesNotMatch(tools, /aria-label="Search"|lc-sb-field/, "Search is still a field under the lights");
+  assert.doesNotMatch(tools, /lc-sb-wall/, "The Wall is still squeezed into the New row");
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"\s+aria-current=\{wallOn \? "page" : undefined\}/);
   assert.match(places, /\{wallWaits > 0 \? <span className="lc-sb-pill" data-k="warn">\{wallWaits\} waiting<\/span>/);
@@ -50,7 +49,6 @@ test("One full-width Search field holds the face's New at its end, with The Wall
   assert.doesNotMatch(side, /lc-sb-kcap|lc-sb-new\b/, "the key cap or the solid New is still drawn");
   assert.doesNotMatch(css, /\.lc-sb-kcap|\.lc-sb-new\b/, "the key cap's or the solid New's style is left over");
   assert.match(block(".lc-sb-place"), /height: 28px;/);
-  assert.match(block(".lc-sb-field > .lc-sb-fnew"), /width: 24px;\s*height: 24px;/);
 });
 
 /* ---------- 2. No sections on top ---------- */
@@ -267,9 +265,9 @@ test("Pointing at a row brings its one ··· at the title's end, and the arrow 
   assert.match(read("App.tsx"), /"\.lc-sb-row\[aria-current='page'\] \.lc-sb-pick"/);
   assert.match(side, /className: "lc-sb-pick l-focus",/);
   assert.match(row, /<LineRow\s+className="lc-sb-row"\s+\{\.\.\.root\}/);
-  // No time and no count on a row or a label; Settled's foot row keeps its count.
+  // No time and no count on a row or a label; Settled's row in the Sessions menu keeps its count.
   assert.doesNotMatch(label, /ago|count|Num/);
-  assert.match(side, /<span className="lc-sb-fcount">\{putAwayAll\.settled\}<\/span>/);
+  assert.match(side, /<Row title="Settled"[^\n]*end=\{putAwayAll\.settled\}/);
 });
 
 test("After you answer an ask from its card the keyboard stays on that session's row, else the next row, else The Wall, and is never taken from anywhere else", () => {
@@ -322,10 +320,12 @@ test("Only a project with a session to show, or the open session, gets a folder,
   assert.deepEqual(order.map((x) => x.id), ["live-new", "live-old", "new", "old"]);
   assert.equal(lastUsed([t("a", { updatedAt: 5 }), t("b", { updatedAt: 9, done: true }), t("c", { updatedAt: 20, archived: true })]), 9);
   assert.equal(lastUsed([]), null);
-  assert.match(side, /return \{ shown: folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\), designs: sec\.get\(DESIGNS\), none: sec\.get\(""\) \};/);
+  assert.match(side, /return \{ shown: folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\), none: sec\.get\(""\) \};/);
   assert.match(side, /listedProjects\(own\.map\(\(p\) => p\.id\), threads, \{ now, current, groups: new Set\(groups\.map\(\(g\) => g\.id\)\) \}\)/);
   const folders = side.slice(side.indexOf('{view === "folder" && groupBy === "folder" && ('), side.indexOf('{view === "addons" && onAddons && ('));
-  const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.designs &&", "{folders.none &&"];
+  const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.none &&"];
+  // Code's folders leave designs to Liner Design (2026-12-03): no Designs folder.
+  assert.doesNotMatch(folders, /folders\.designs|name: "Designs"/, "Code's list still draws a Designs folder");
   for (let i = 1; i < seq.length; i++) assert.ok(folders.indexOf(seq[i - 1]) >= 0 && folders.indexOf(seq[i - 1]) < folders.indexOf(seq[i]), `${seq[i - 1]} isn't before ${seq[i]}`);
 });
 
@@ -334,8 +334,8 @@ test("No row stands for folders not shown: the more-folders row, lc:sb-more, the
   assert.doesNotMatch(all, /lc:sb-more|moreFolders|folders\.more|SHOWN_FOLDERS|shownFolders|more folder|lc-sb-mr\b/);
   assert.doesNotMatch(css, /\.lc-sb-mr\b|\.lc-sb-ln-none\b/);
   assert.doesNotMatch(side, /lc-sb-ln-none/);
-  // With nothing to show the list says so, with the New session button.
-  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New session", onClick: \(\) => onNew\(\) \}\);/);
+  // With nothing to show the list says so, with the New chat button.
+  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New chat", onClick: \(\) => onNew\(\) \}\);/);
   assert.doesNotMatch(side, /"Nothing open"/);
 });
 
@@ -364,19 +364,15 @@ test("Grouped by status there are no labels and no line: one flat list, live fir
 
 /* ---------- 6. The foot ---------- */
 
-test("Add-ons lives in the top nav strip below The Wall, and Settled is a quiet single-line toggle at the list's foot with no chevron", () => {
+test("Add-ons lives in the top nav strip below The Wall, and Code's list has no Settled row at its foot", () => {
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.ok(places.indexOf("<span>The Wall</span>") > 0 && places.indexOf("<span>The Wall</span>") < places.indexOf("<span>Add-ons</span>"), "Add-ons isn't below The Wall in the top nav strip");
   assert.match(places, /\{onAddons && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.match(side, /const openAddons = \(\) => \(!ownApps \? onAddons\?\.\(\) : view === "addons" \? backToFolders\(\) : \(\(focusNext\.current = "\.lc-sb-backb"\), setView\("addons"\)\)\);/);
   // A stored "addons" from before still opens the list.
   assert.match(side, /useStored<View>\("lc:sb-list", "folder", \["folder", "addons", "snoozed", "settled", "archive"\]\)/);
-  // Settled is a quiet 28px single-line toggle at the list's foot, with its count and no chevron.
-  const feet = side.slice(side.indexOf('<div className="lc-sb-feet">'), side.indexOf("{/* Several rows picked"));
-  assert.match(feet, /<button type="button" className="lc-sb-frow lc-sb-fset l-focus" aria-current=\{view === "settled" \? "page" : undefined\}/);
-  assert.match(feet, /<I\.settle size=\{14\} \/>\s*<span>Settled<\/span>\s*<span className="lc-sb-fcount">\{putAwayAll\.settled\}<\/span>/);
-  assert.doesNotMatch(feet, /chevR|Add-ons/, "the foot still has chevrons or Add-ons");
-  assert.match(css, /\.lc-sb-frow > span:first-of-type \{\s*flex: 1;/);
+  // Settled left the foot (2026-12-03): it opens from the Sessions menu.
+  assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Settled still has a row at the list's foot");
 });
 
 /* ---------- What stays ---------- */

@@ -3,8 +3,8 @@
   folders' lines (sidebar-lines-live.test.ts has the line, the cards and the rows on it): a flat row of three lines in a
   put-away list, a finished row told apart by colour alone; a folder is its label, the project's tile in its own colour, its
   name and a chevron; only the ··· on a row (Pin and Settle are in its menu); the state line carries the state alone; the
-  Folders menu over the list holds what the view menu did; The Wall sits beside the Search field; Add-ons and Settled are rows
-  at the list's foot. Read from the source and from session-state.ts, which plain Node runs. Run with
+  Folders menu over the list holds what the view menu did; The Wall and Add-ons are places under New; Settled opens from
+  the Sessions menu. Read from the source and from session-state.ts, which plain Node runs. Run with
   `node --test engine/test/sidebar-rows.test.ts`.
 */
 import { test } from "node:test";
@@ -238,18 +238,19 @@ test("⌘1 to ⌘9 sit on a flat row's first line, in the time's place, with its
   assert.match(block(".lc-sl-row[data-shape]:has(.lc-sl-l2) > .lc-sl-acts"), /margin-top: 6px;/);
 });
 
-test("The top row is the lights, then Hide, Back and Forward at 16 in 28px buttons, and nothing else", () => {
+test("The top row is the lights, then Hide and Search beside them and Back and Forward at its end, at 16 in 28px buttons, and nothing else", () => {
   const head = side.slice(side.indexOf('<div className="lc-sb-head" data-drag>'), side.indexOf("</div>", side.indexOf('<div className="lc-sb-head" data-drag>')));
-  assert.deepEqual([...head.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Hide the sidebar", "Back", "Forward"]);
-  for (const icon of ["N.sidebar", "N.back", "N.forward"]) assert.ok(head.includes(`<${icon} size={16} />`), `${icon} isn't 16`);
-  // The buttons come first, beside the lights; the drag area after them.
-  assert.ok(head.indexOf('aria-label="Forward"') < head.indexOf('<span className="lc-grow" data-drag />'), "the buttons are pushed to the row's end");
+  assert.deepEqual([...head.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Hide the sidebar", "Search", "Back", "Forward"]);
+  for (const icon of ["N.sidebar", "N.search", "N.back", "N.forward"]) assert.ok(head.includes(`<${icon} size={16} />`), `${icon} isn't 16`);
+  // Hide and Search beside the lights, the drag area, then Back and Forward at the row's end (2026-12-03).
+  const drag = head.indexOf('<span className="lc-grow" data-drag />');
+  assert.ok(head.indexOf('aria-label="Search"') < drag && drag < head.indexOf('aria-label="Back"'), "Search isn't beside the lights or Back and Forward aren't at the row's end");
   assert.doesNotMatch(head, /<Pop/, "a menu is in the top row");
 });
 
-test("The Wall and Add-ons live in the top nav strip under Search, above a hairline, with a waiting pill while a session needs you", () => {
+test("The Wall and Add-ons live in the top nav strip under New, above a hairline, with a waiting pill while a session needs you", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
-  assert.doesNotMatch(tools, /lc-sb-wall|puzzle/, "The Wall or Add-ons is beside the Search field");
+  assert.doesNotMatch(tools, /lc-sb-wall|puzzle/, "The Wall or Add-ons is in the New row");
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"/);
   assert.match(places, /<N\.wall size=\{14\} \/>\s*<span>The Wall<\/span>/);
@@ -278,7 +279,7 @@ test("The Sessions header holds the view switcher on the left and ··· options
   assert.match(block(".lc-sb-scroll"), /margin: calc\(2px - var\(--lc-ring\)\)/);
 });
 
-test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or the Add-ons page when there are none), and Settled is a quiet 28px toggle at the list's foot with no chevron", () => {
+test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or the Add-ons page when there are none), and Code's list has no foot row", () => {
   const apps = side.slice(side.indexOf('{view === "addons" && onAddons && ('), side.indexOf('{view === "snoozed"'));
   assert.ok(apps.length > 0, "the Add-ons list shows nothing");
   // Your apps (More's before): their own icon at 16, a grey puzzle where there is none, then Build an add-on, then the page itself.
@@ -293,9 +294,8 @@ test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or th
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /<span>Add-ons<\/span>/);
   assert.match(places, /\{ROUTINES_ON && \(\s*<button type="button" className="lc-sb-place l-focus"/);
-  const feet = side.slice(side.indexOf('<div className="lc-sb-feet">'), side.indexOf("{/* Several rows picked"));
-  assert.ok(side.indexOf('<div className="lc-sb-feet">') > side.indexOf('className="lc-sb-scroll"'), "the foot scrolls with the list");
-  assert.doesNotMatch(feet, /chevR|Add-ons/);
+  // Settled left the foot (2026-12-03) and opens from the Sessions menu; the foot row's style stays for Liner Design's own.
+  assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Code's list still has a foot row");
   const frow = block(".lc-sb-frow");
   assert.match(frow, /height: 28px;/);
   assert.match(frow, /font-size: 12px;/);
@@ -305,13 +305,13 @@ test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or th
 
 test("Everything the old sidebar did is still reachable from the new one", () => {
   const reach: [string, RegExp][] = [
-    ["New session", /\{ label: "New session", on: homeOn, onClick: \(\) => onNew\(\) \}/],
+    ["New chat", /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/],
     ["Search", /aria-label="Search"[^\n]*onClick=\{onSearch\}/],
     ["The Wall", /onClick=\{onWall\}/],
     ["the Add-ons page", /onClick=\{onAddons\}/],
     ["each app", /onClick=\{\(\) => onApp\(a\.id\)\}/],
     ["Carry on", /carryOpen\.current\?\.\(\)/],
-    ["Settled, from the foot's row", /\(\(focusNext\.current = "\.lc-sb-backb"\), setView\("settled"\)\)/],
+    ["Settled, from the Sessions menu", /pick\("settled"\)/],
     ["the way back from a put-away place", /aria-label="Back to sessions"[^\n]*onClick=\{backToFolders\}/],
     ["Snoozed", /pick\("snoozed"\)/],
     ["Archive", /pick\("archive"\)/],

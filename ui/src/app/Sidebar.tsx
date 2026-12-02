@@ -1114,7 +1114,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
               width={228}
               triggerClass="lc-ib lc-sb-lopt"
               triggerAttrs={{ title: "Group, sort, folder icons and projects" }}
-              trigger={<N.more size={14} />}
+              trigger={<N.more size={16} />}
             >
               {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">

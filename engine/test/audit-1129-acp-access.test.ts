@@ -403,6 +403,27 @@ test("At Auto a pattern under home that matches nothing yet still asks, as what 
   assert.equal(autoReadWord(`${top}/*.none`, root), true);
 });
 
+test("At Auto a pattern under home whose wildcard matches a folder but whose file isn't there yet still asks, as it would reach gh's keys once they are", () => {
+  const { root, home } = places();
+  mkdirSync(join(home, ".config", "foo"), { recursive: true });
+  const was = process.env.HOME;
+  // Home in the test's own folder: the temporary folder holds it, so it's no scratch folder now (tempRoots), as home never is.
+  process.env.HOME = home;
+  try {
+    assert.equal(autoReadWord("~/.config/*/hosts.yml", root), false);
+    assert.equal(autoReadWord(`${home}/.config/*/hosts.yml`, root), false);
+  } finally {
+    process.env.HOME = was;
+  }
+});
+
+test("A key's place outside the project leaves it even before the key is there, while another path that names nothing still doesn't", () => {
+  const { root, home } = places();
+  assert.equal(leaves(join(home, "lc-no-ssh", ".ssh", "id_rsa"), root), true);
+  assert.equal(leaves(join(home, "lc-no-aws", ".aws", "credentials"), root), true);
+  assert.equal(leaves("/api/users/lc-none", root), false);
+});
+
 /* --------------------------- OpenCode over ACP: a command's working folder and the reach it was allowed --------------------------- */
 
 /** OpenCode over ACP (its command names opencode): each ask in turn on one call, every card allowed. The cards it brought. */

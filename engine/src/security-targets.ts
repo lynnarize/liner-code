@@ -21,11 +21,11 @@
   and the Demo plays the scan (security-demo.ts demoTargetScan).
 */
 import type { NewFinding, ProviderInfo, RpcParams, RpcResult, ScanReader, ScanReaderChoice, ScanRecord, ScanSummary, ScanTarget, SecurityFinding, Severity, SpecialistSource, Thread, ThreatModel } from "../../contracts/src/index.ts";
-import { familyOf, reviewerOf, sealable, SEVERITY_LABEL, SPECIALIST_MODELS, targetKey, targetName } from "../../contracts/src/index.ts";
+import { familyOf, fixName, reviewerOf, scanName, sealable, SEVERITY_LABEL, SPECIALIST_MODELS, targetKey, targetName } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
 import { MODEL_FILE, specialists, type Security } from "./security.ts";
-import { briefOf, ownDefault, refOf, startScan, wake, type TargetStart } from "./security-scan.ts";
-import { maskLine, SAFE_GIT, secretsIn } from "./security-checks.ts";
+import { briefOf, FIX_STARTED, ownDefault, refOf, startScan, wake, type TargetStart } from "./security-scan.ts";
+import { maskLine, SAFE_GIT, secretHow, secretShort, secretsIn } from "./security-checks.ts";
 import { demoProject, demoTarget } from "./security-demo.ts";
 
 /**
@@ -132,6 +132,7 @@ export function secretsAdded(diff: string, target: ScanTarget): NewFinding[] {
     for (const [id, h] of byKind) {
       out.push({
         title: `${h.name} is written in ${file}`,
+        short: secretShort({ name: h.name }, file),
         severity: h.severity,
         source: "checks",
         file,
@@ -144,6 +145,7 @@ export function secretsAdded(diff: string, target: ScanTarget): NewFinding[] {
           where: [{ file, start: h.line, lines: [maskLine(h.text).slice(0, 500)], hit: [h.line] }],
           who: "Anyone who can read the repository, or the pull request.",
           gets: "Whatever the secret opens, as whoever it belongs to.",
+          fix: { how: secretHow({ id }) },
         },
       });
     }
@@ -344,7 +346,7 @@ export function readersOf(o: { providers: ProviderInfo[]; specialists: Specialis
   for (const s of o.specialists) if (s.sealable && sealable(s.provider)) out.push({ id: s.id, label: s.label, brand: s.provider, note: s.via, specialist: true, tool: o.providers.find((p) => p.id === s.provider)?.label });
   if (o.look) {
     const lp = o.providers.find((p) => p.id === o.look!.split(":")[0]);
-    out.push({ id: `look:${o.look}`, label: "A second look", brand: lp?.id ?? "other", note: lp?.label ?? o.look, look: true });
+    out.push({ id: `look:${o.look}`, label: "Double-check", brand: lp?.id ?? "other", note: lp?.label ?? o.look, look: true });
   }
   return out;
 }
@@ -377,7 +379,7 @@ export function readerOf(sec: Security, projectId: string, id?: string): ScanRea
     if (!own) throw wideError("No tool is ready to scan it. Sign in to one in Settings first.");
     return { kind: "own", agent: own };
   }
-  if (want.startsWith("look:")) throw new Error("A second look follows a scan; pick who scans it.");
+  if (want.startsWith("look:")) throw new Error("A double-check follows a scan; pick who scans it.");
   if (want.startsWith("cli:") || want.startsWith("endpoint:")) return { kind: "specialist", source: want, model: "" };
   const ref = refOf(want);
   const [provider, ...rest] = ref.split(":");
@@ -425,7 +427,8 @@ async function startTarget(sec: Security, target: ScanTarget, readerId?: string,
   const look = agent && second ? lookFor(sec, agent) : undefined;
   const name = targetName(target);
   const start: TargetStart = {
-    title: `${p.name} ${name}, ${oneLine(info.title).slice(0, 60)}`,
+    // Named by what it reads ("Scan of #131", "Issue #42"); its own title is on the record (targetTitle).
+    title: scanName({ depth: target.kind, target }),
     record: { target, targetTitle: oneLine(info.title), ...(info.headSha ? { headSha: info.headSha } : info.demo && target.kind === "pr" ? { headSha: `demo-${target.number}` } : {}), ...(auto ? { auto: true } : {}), ...(info.files ? { targetFiles: info.files.length } : {}) },
     shown: target.kind === "pr" ? `Scan pull request ${name}: ${oneLine(info.title)}` : `Check issue ${name} against the code: ${oneLine(info.title)}`,
     prompt: async (c) => {
@@ -542,15 +545,15 @@ export async function fixTarget(sec: Security, p: { scanId: string; agent?: stri
   const rest = found.filter((f) => !liveOf(f));
   if (going && !rest.length) return going;
   const project = sec.project(rec.projectId);
-  if (!project.git) throw new Error("A fix works in a worktree of its own, and this folder isn't a git repository.");
+  if (!project.git) throw new Error("A fix works in a separate copy of the project, and this folder isn't a git repository.");
   const demo = demoProject(sec, project.id);
   const base = !demo && rec.target?.kind === "pr" && rec.headSha && (await git(sec, project.path, ["cat-file", "-e", `${rec.headSha}^{commit}`], 10_000)).code === 0 ? rec.headSha : undefined;
   const agent = str(p.agent, 200) ?? (demo ? "@demo:demo" : ownDefault(sec, project.id) || undefined);
   const access = sec.store.settings.defaultAccess === "ask" ? "ask" : "edits";
   const name = rec.target ? targetName(rec.target) : "the scan";
-  const t = await sec.host.call("thread.create", { projectId: project.id, ...(agent ? { agent } : {}), access, worktree: true, ...(base ? { base } : {}), title: `Fix ${name}'s findings`, security: { kind: "fix", finding: rest[0].id } });
+  const t = await sec.host.call("thread.create", { projectId: project.id, ...(agent ? { agent } : {}), access, worktree: true, ...(base ? { base } : {}), title: rest.length === 1 ? fixName(rest[0]) : `Fix: ${name}'s problems`, security: { kind: "fix", finding: rest[0].id } });
   const at = Date.now();
-  for (const f of rest) sec.update(f.id, (x) => ({ ...x, fix: { threadId: t.id, state: "working", at }, activity: [...x.activity, { at, kind: "fix-started", text: "A fix started, in a worktree of its own", by: "you" }] }), true);
+  for (const f of rest) sec.update(f.id, (x) => ({ ...x, fix: { threadId: t.id, state: "working", at }, activity: [...x.activity, { at, kind: "fix-started", text: FIX_STARTED, by: "you" }] }), true);
   sec.changed(["findings"], project.id);
   await sec.host.call("thread.send", { id: t.id, text: fixTargetPrompt(project.name, rec, rest, base), shown: { text: `Fix what the scan of ${name} found` } });
   return sec.store.thread(t.id);

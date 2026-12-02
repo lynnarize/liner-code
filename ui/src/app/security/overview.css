@@ -1,6 +1,6 @@
-/* Liner Security's Overview (board A) and Projects (board G), loaded with those pages. Translated from the mockup's
-   sec.css (.figs, .chart, .g2.bxd, .rw, .pcard, .phead, .ptile) onto the app's tokens; the shared boxes, splits and tags
-   are security.css's. Builder U1. */
+/* Liner Security's Overview (board A, and board D for the first visit) and Projects (board G), loaded with those pages.
+   Drawn on the app's tokens from the plain-words boards (2026-12-02): one card that answers first, To do and the right
+   column under it; the shared boxes, tags and the orb are security.css's. Builder U1. */
 
 /* The top row's pickers and its one dark button. */
 .lo-cb {
@@ -41,20 +41,13 @@
   margin: 0 auto;
   padding: 12px 0 24px;
 }
-/* The Overview runs the sheet's width, 20 in from its edges as the top row's title is (board Security). */
-.lo-col.lo-ov {
-  width: auto;
-  max-width: none;
-  margin: 0;
-  padding: 4px 20px 20px;
-}
 .lo-col-g {
   padding-top: 22px;
 }
-.lo-col[data-loading] :is(.lo-figs b, .lo-figs p, .lo-figs small, .lo-chart, .ls-parts, .ls-leg, .lo-ptable) {
+.lo-col[data-loading] .lo-ptable {
   opacity: 0;
 }
-.lo-col :is(.lo-figs b, .lo-figs p, .lo-figs small, .lo-chart, .ls-parts, .ls-leg, .lo-ptable) {
+.lo-col .lo-ptable {
   transition: opacity 160ms ease;
 }
 
@@ -111,236 +104,6 @@
   margin-left: 0;
 }
 
-/* Line and dot (board Security): bordered boxes on a three-column grid, 12 apart. The wide boxes take two columns, a
-   running scan all three; a project's card one. Under 900px of column the grid is two columns, under 620 one. */
-.lo-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.lo-grid > .lo-wide {
-  grid-column: span 2;
-}
-.lo-grid > .lo-run {
-  grid-column: 1 / -1;
-}
-@container lo-col (max-width: 900px) {
-  .lo-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .lo-grid > .lo-wide {
-    grid-column: 1 / -1;
-  }
-}
-@container lo-col (max-width: 620px) {
-  .lo-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.lo-ov .ls-card {
-  position: relative;
-  padding: 14px 16px 16px;
-}
-.lo-ov .ls-card > .ls-blkh:first-child,
-.lo-ov .ls-card > .lc-ht + .ls-blkh {
-  height: 20px;
-  margin-bottom: 10px;
-}
-
-/* The figures: the open count as one large number in Instrument Sans, what it means beside it, four counts at the right,
-   and the day-by-day line under them. The red halftone thins from the top right corner while anything is open. */
-.lo-figs {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.lo-figs-ht {
-  left: auto;
-  bottom: auto;
-  width: 340px;
-  height: 120px;
-}
-.lo-figs-top {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-}
-.lo-big {
-  font: 600 60px/0.9 var(--lc-font-name);
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink);
-}
-.lo-hero {
-  min-width: 0;
-  padding-bottom: 4px;
-}
-.lo-hero > span {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lo-hero p {
-  margin: 2px 0 0;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lo-cts {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(4, auto);
-  gap: 0 28px;
-  padding-bottom: 4px;
-}
-.lo-ct {
-  display: block;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  color: var(--l-ink-3);
-}
-.lo-ct b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: 600 20px/1.2 var(--lc-font-name);
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink);
-}
-.lo-ct-go {
-  border-radius: var(--lc-r-row);
-  cursor: pointer;
-}
-.lo-ct-go:hover {
-  color: var(--l-ink);
-}
-.lo-figs > .lo-chart {
-  flex: 1;
-  min-height: 150px;
-  margin-top: 16px;
-}
-@container lo-col (max-width: 760px) {
-  .lo-figs-top {
-    flex-wrap: wrap;
-  }
-  .lo-figs-top > .lo-grow {
-    display: none;
-  }
-  .lo-cts {
-    flex: 1 0 100%;
-  }
-}
-
-/* The splits: three in one box, each named over its bar. */
-.lo-splits .ls-leg {
-  margin: 7px 0 16px;
-}
-.lo-splits > .ls-leg:last-child,
-.lo-splits > .lo-pad:last-child {
-  margin-bottom: 0;
-}
-.lo-splits > .ls-blkh:not(:first-child) {
-  height: 20px;
-  margin-bottom: 10px;
-}
-.lo-hl-note {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-/* A box's rows (board Security's .se-r): a hairline above each, 46 high with two lines, 34 with one. */
-.lo-list {
-  padding-bottom: 6px !important;
-}
-.lo-list > .ls-blkh:first-child {
-  margin-bottom: 6px !important;
-}
-.lo-wr {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 34px;
-  box-sizing: border-box;
-  padding: 6px 0;
-  border-top: 0.5px solid var(--lc-hair);
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--l-ink);
-}
-.lo-wf {
-  min-height: 46px;
-}
-.lo-wr-go {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-}
-.lo-wr-go:hover .lo-tt b {
-  text-decoration: underline;
-  text-decoration-color: var(--ls-line);
-  text-underline-offset: 3px;
-}
-.lo-tt {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-.lo-tt b {
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-}
-.lo-tt small {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lo-tt small > .lo-mono {
-  flex: 0 1 auto;
-  color: var(--l-ink-3);
-}
-.lo-fixing {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lo-fixing:hover {
-  color: var(--l-ink);
-}
-.lo-wr > .lc-mk,
-.lo-wr > .lc-stepmark {
-  flex: none;
-}
-
 /* The scan that runs: one strip, its progress a track whose fill is solid then dots. */
 .ls-card.lo-run {
   display: flex;
@@ -361,72 +124,6 @@
   background: var(--l-wash-2);
 }
 
-/* A project's card: its tile and name with Scan, a thin bar of what is open, then its facts as rows. */
-.lo-pc-h {
-  color: var(--l-ink);
-}
-.lo-tile {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--lc-act);
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--lc-act-ink);
-}
-.lo-pc-n {
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--l-ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.lo-pc-n:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--ls-line);
-  text-underline-offset: 3px;
-}
-.lo-pc .ls-sevbar {
-  width: 100%;
-}
-.lo-kv {
-  margin: 8px 0 0;
-}
-.lo-kv > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  font-size: 13px;
-}
-.lo-kv dt {
-  flex: 1;
-  color: var(--l-ink-2);
-}
-.lo-kv dd {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  color: var(--l-ink-3);
-}
-.lo-kv dd[data-ink] {
-  color: var(--l-ink);
-  font-variant-numeric: tabular-nums;
-}
-
 /* A count after a bar of severities; quiet at 0. */
 .lo-pf {
   display: flex;
@@ -444,58 +141,7 @@
   color: var(--l-ink-3);
 }
 
-/* The day-by-day line. Text never wears the series colour. */
-.lo-chart {
-  position: relative;
-  margin-top: 6px;
-}
-.lo-chart svg {
-  display: block;
-  overflow: visible;
-}
-.lo-chart text {
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  fill: var(--l-ink-3);
-}
-/* In ink, as board Security draws it: a 1.5px stepped line over a 6% wash, hairlines, grey dots for the scans. */
-.lo-ch-gl {
-  stroke: var(--lc-hair);
-  stroke-width: 0.5;
-}
-.lo-ch-ax {
-  stroke: var(--ls-line);
-  stroke-width: 0.5;
-}
-.lo-ch-ar {
-  fill: var(--l-ink);
-  opacity: 0.06;
-}
-.lo-ch-ln {
-  fill: none;
-  stroke: var(--l-ink);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.lo-ch-end {
-  fill: var(--l-ink);
-  stroke: var(--lc-card-solid, var(--lc-paper));
-  stroke-width: 2;
-}
-.lo-chart .lo-ch-endl {
-  font-size: 12.5px;
-  font-weight: 500;
-  fill: var(--l-ink);
-}
-.lo-chart .lo-ch-note {
-  font-size: 12.5px;
-  fill: var(--l-ink-2);
-}
-.lo-ch-sc {
-  fill: var(--l-ink-3);
-  opacity: 0.7;
-}
+/* The small line's readout (OpenChart): the day pointed at, its dot, and the words beside it. */
 .lo-days {
   position: absolute;
   border-radius: 4px;
@@ -693,6 +339,15 @@
 .lo-tr-wrap[data-open] .lo-td-act > * {
   opacity: 1;
 }
+/* A project never scanned: its Scan always there, filled (lc-btn's wash), since a scan is what it wants. */
+.lo-tr-wrap[data-never] .lo-td-act > .lo-scan {
+  opacity: 1;
+}
+/* What to protect's file, small and grey beside the tile's name. */
+.lo-file {
+  font-size: 11.5px;
+  font-weight: 400;
+}
 .lo-chev {
   display: grid;
   place-items: center;
@@ -785,7 +440,7 @@
 }
 .lo-prow .lo-res {
   flex: none;
-  width: 130px;
+  width: 150px;
   text-align: right;
 }
 .lo-wm {
@@ -834,17 +489,535 @@
   }
 }
 
-/* The Overview's links and its "and N more". */
-.lo-ov .lo-lk {
-  gap: 4px;
+/*
+  The Overview (board A): 24 in from the sheet's edges, its cards 16 apart. The answer's card across the top; under it To
+  do and, at its right, a 384 column of Projects and Quick checks. While the first answer comes the cards stand at their
+  size with their words held back. A narrow sheet stacks the right column under To do, and the counts under the answer.
+*/
+.lo-ov {
+  container: lo-ov / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  padding: 8px 24px 24px;
+}
+.lo-ov[data-loading] :is(.lo-hero-tx, .lo-kvs b, .lo-spark, .lo-spark-cap, .lo-todo > :not(.lo-ch), .lo-qcard .lo-stt) {
+  opacity: 0;
+}
+.lo-ov :is(.lo-hero-tx, .lo-kvs b, .lo-spark, .lo-spark-cap, .lo-todo > :not(.lo-ch), .lo-qcard .lo-stt) {
+  transition: opacity 160ms ease;
+}
+.lo-ov .ls-card {
+  padding: 0;
+}
+.lo-two {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+.lo-todo {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 6px !important;
+}
+.lo-right {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 16px;
+  width: 384px;
+}
+@container lo-ov (max-width: 900px) {
+  .lo-two {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lo-right {
+    width: auto;
+  }
+}
+
+/* The answer: the orb, then who looked last, the one sentence, the problem in plain words and the next step; the four
+   counts and the small line at its right, past a hairline. */
+.ls-card.lo-hero {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 22px 24px 22px 22px;
+}
+.lo-hero-tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lo-hero-by {
+  font-size: 12px;
   color: var(--l-ink-3);
 }
-.lo-ov .lo-lk:hover {
+.lo-hero-h {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--l-ink);
+  text-wrap: balance;
+}
+.lo-hero-p {
+  max-width: 560px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--l-ink-2);
+  text-wrap: pretty;
+}
+.lo-hero-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lo-hero-nums {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 344px;
+  padding-left: 28px;
+  border-left: 0.5px solid var(--lc-line2);
+}
+.lo-kvs {
+  display: flex;
+  justify-content: space-between;
+}
+.lo-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lo-kv b {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
   color: var(--l-ink);
 }
-/* The chart draws at its box's size, so its picture must not push the box: it lies over it. */
-.lo-figs > .lo-chart svg {
+/* What a count covers, under its word: "now", or the period ("in 30 days"). */
+.lo-kv small {
+  font-size: 11.5px;
+  color: var(--l-ink-4);
+}
+.lo-spark-cap {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+@container lo-ov (max-width: 980px) {
+  .ls-card.lo-hero {
+    flex-wrap: wrap;
+    row-gap: 20px;
+  }
+  .lo-hero-tx {
+    flex-basis: calc(100% - 88px);
+  }
+  .lo-hero-nums {
+    width: 100%;
+    padding: 16px 0 0;
+    border-top: 0.5px solid var(--lc-line2);
+    border-left: 0;
+  }
+}
+
+/* The small line of the open count: a stepped line in the second ink over a grey wash, a hairline under it, grey dots for
+   the days a scan ran, its readout laid over it. */
+.lo-spark {
+  position: relative;
+  height: 58px;
+}
+.lo-spark svg {
   position: absolute;
   top: 0;
   left: 0;
+  display: block;
+  overflow: visible;
+}
+.lo-sp-ar {
+  fill: var(--l-wash-2);
+}
+.lo-sp-ln {
+  fill: none;
+  stroke: var(--l-ink-2);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+.lo-sp-ax {
+  stroke: var(--lc-line2);
+  stroke-width: 0.5;
+}
+.lo-sp-end {
+  fill: var(--l-ink);
+}
+.lo-sp-sc {
+  fill: var(--l-ink-4);
+}
+.lo-spark .lo-day-dot {
+  border-color: var(--lc-card);
+}
+
+/* A card's head (board A's .ch): its name, a grey word after it, a link at its end. */
+.lo-ch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lo-ch-sub {
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lo-ch-lk {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 -6px 0 auto;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-weight: 400;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lo-ch-lk:hover {
+  color: var(--l-ink);
+}
+
+/* To do's groups: the name, its count, a note, a hairline to the edge. */
+.lo-grp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin-top: 6px;
+  padding: 0 16px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.lo-ch + .lo-grp-wrap > .lo-grp {
+  margin-top: 0;
+}
+.lo-grp b {
+  font-weight: 500;
+  color: var(--l-ink-2);
+}
+.lo-grp-note {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lo-grp-ln {
+  flex: 1;
+  min-width: 12px;
+  height: 0.5px;
+  background: var(--lc-line2);
+}
+.lo-more {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  border-top: 0.5px solid var(--lc-line2);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lo-more:hover {
+  color: var(--l-ink);
+}
+.lo-none {
+  margin: 0;
+  padding: 4px 16px 14px;
+  font-size: 13px;
+  color: var(--l-ink-3);
+}
+
+/* A row in a card (board A's .pr): a hairline above it; how bad, the words over their second line, the one action. */
+.lo-pr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-top: 0.5px solid var(--lc-line2);
+  font-size: 13px;
+  color: var(--l-ink);
+}
+.lo-pr-go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.lo-pr-go:hover .lo-tt b {
+  text-decoration: underline;
+  text-decoration-color: var(--ls-line);
+  text-underline-offset: 3px;
+}
+.lo-tt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lo-tt b {
+  font-weight: 400;
+  color: var(--l-ink);
+}
+.lo-tt small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lo-tt small > .lo-mono {
+  overflow-wrap: anywhere;
+}
+.lo-dot {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+.lo-ok {
+  color: var(--ls-ok);
+}
+.lo-warn {
+  color: var(--l-warn-text);
+}
+.lo-mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lo-stt[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+
+/* Projects (board A's right column): a project's tile on its own colour, its name and state, a thin bar of what is open, Scan. */
+.lo-pj {
+  gap: 12px;
+}
+.lo-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #fff;
+}
+.lo-pj .ls-sevbar {
+  max-width: 100%;
+  margin-top: 7px;
+}
+.lo-pcard {
+  padding-bottom: 4px !important;
+}
+
+/* Quick checks: a check a row, its mark, its name and what it found; when they ran and Run again at the foot. */
+.lo-chk {
+  gap: 12px;
+  padding: 9px 16px;
+}
+.lo-chk > .lc-mk {
+  flex: none;
+}
+.lo-chk-foot {
+  padding: 10px 16px 12px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lo-ov .ls-card.lo-run {
+  padding: 12px 16px;
+}
+
+/* Board D, the first visit: the grey orb on the paper, the question, what Security does, two ways to start, three steps. */
+.lo-hello {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  box-sizing: border-box;
+  padding: 72px 24px 32px;
+}
+.lo-hello-orb .ls-orb {
+  --ls-orb-ground: var(--lc-paper);
+}
+.lo-hello h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-align: center;
+  color: var(--l-ink);
+  text-wrap: balance;
+}
+.lo-lede {
+  max-width: 600px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+  color: var(--l-ink-3);
+  text-wrap: pretty;
+}
+.lo-starts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  width: min(820px, 100%);
+  margin-top: 6px;
+}
+.lo-starts-one {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(404px, 100%);
+}
+.lo-start {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 186px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lo-start[data-main] {
+  box-shadow: 0 0 0 0.5px var(--lc-line), var(--lc-card-ring);
+}
+.lo-start-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lo-start p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--l-ink-3);
+}
+.lo-start-f {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--l-ink-2);
+}
+/* The cost line beside the button: one sentence that wraps as words do, never squeezed into columns. */
+.lo-start-cost {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.lo-hello-imp {
+  margin: 0;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lo-inline {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--lc-line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.lo-inline:hover {
+  color: var(--l-ink);
+}
+.lo-how {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(820px, 100%);
+  margin: 10px 0 0;
+  padding: 18px 0 0;
+  border-top: 0.5px solid var(--lc-line2);
+  list-style: none;
+}
+.lo-how li {
+  display: flex;
+  gap: 12px;
+  padding-right: 18px;
+}
+.lo-how b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lo-how small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--l-ink-3);
+}
+.lo-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line);
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+@media (max-width: 760px) {
+  .lo-starts,
+  .lo-how {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lo-how {
+    gap: 14px;
+  }
 }

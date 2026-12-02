@@ -2,7 +2,7 @@
   A pull request's or an issue's Liner Security chip, in the Pull requests and Issues lists and their detail (board
   PullRequests). Never scanned: a split chip, "Scan" (or "Check" for an issue) on the left runs with the reader shown, and
   the right half, that reader's tool mark and a ⌄, opens "Who scans #128": your default first, the other models, a
-  Specialist scan where a tool can run one sealed, and whether a second look follows. Scanning: the nine-dot working mark.
+  Specialist scan where a tool can run one on its own, and whether a double-check follows. Scanning: the nine-dot working mark.
   Done: what it found open ("1 high · 1 low", amber), "Clean", or for an issue what it decided ("Real · medium"). A press
   on a scan's state opens its card in the dock (ScanDock.tsx). Every scan only reads.
 */
@@ -27,6 +27,8 @@ export function summaryWords(s: ScanSummary, kind: ScanTarget["kind"]): { words:
   return { words: parts.join(" · "), found: true, worst: s.high ? "high" : s.medium ? "medium" : "low" };
 }
 
+/** A reader's name as Liner Security says tools: "Codex · gpt-5.5", never "Codex CLI · gpt-5.5". */
+const named = (r: ScanReaderChoice) => r.label.replace(/\s+CLI\b/g, "");
 /** The mark of a reader's tool (brands.ts through model.ts), a cube when nobody's list knows it. */
 const markOf = (r?: ScanReaderChoice) => (r ? (r.brand === "other" ? "other" : r.brand === "demo" ? "demo" : toolMarkOf(r.brand)) : "other");
 
@@ -57,7 +59,7 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
   const again = s && (s.state === "failed" || s.state === "stopped");
   return (
     <span className="lst-split" data-again={again || undefined} title={again ? (s!.state === "failed" ? "The last scan didn't finish" : "The last scan was stopped") : undefined}>
-      <button type="button" className="lst-run l-focus" disabled={readers !== null && !reader} onClick={() => void startTargetScan(p.target, reader && !reader.default ? reader.id : undefined)} aria-label={`${verb} ${name}${reader ? ` with ${reader.label}` : ""}`}>
+      <button type="button" className="lst-run l-focus" disabled={readers !== null && !reader} onClick={() => void startTargetScan(p.target, reader && !reader.default ? reader.id : undefined)} aria-label={`${verb} ${name}${reader ? ` with ${named(reader)}` : ""}`}>
         <I.shield size={14} />
         {verb}
       </button>
@@ -80,7 +82,7 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
   );
 }
 
-/** The "Who scans #128" menu: your tools' models, the Specialist scans that can run sealed, and the second look. */
+/** The "Who scans #128" menu: your tools' models, the Specialist scans that can run on their own, and the double-check. */
 function WhoScans({ name, readers, shown, onPick }: { name: string; readers: ScanReaderChoice[] | null; shown?: string; onPick: (id: string) => void }) {
   const own = readers?.filter((r) => !r.specialist && !r.look) ?? [];
   const special = readers?.filter((r) => r.specialist) ?? [];
@@ -91,7 +93,7 @@ function WhoScans({ name, readers, shown, onPick }: { name: string; readers: Sca
       {!readers && <div className="lst-mlab">Looking for your tools…</div>}
       {readers && !own.length && !special.length && <div className="lst-mlab">No tool is signed in. Sign in to one in Settings.</div>}
       {own.map((r) => (
-        <Row key={r.id} icon={<ModelMark kind={markOf(r)} size={14} />} title={r.label} on={r.id === shown || undefined} end={r.default ? "Default" : r.note} onPick={() => onPick(r.id)} />
+        <Row key={r.id} icon={<ModelMark kind={markOf(r)} size={14} />} title={named(r)} on={r.id === shown || undefined} end={r.default ? "Default" : r.note} onPick={() => onPick(r.id)} />
       ))}
       {special.length > 0 && (
         <>
@@ -100,7 +102,7 @@ function WhoScans({ name, readers, shown, onPick }: { name: string; readers: Sca
             Specialist scan<span className="lst-tag">Professional</span>
           </div>
           {special.map((r) => (
-            <Row key={r.id} icon={<ModelMark kind={markOf(r)} size={14} />} title={r.label} on={r.id === shown || undefined} end={r.note} note="Sealed: none of your skills, plugins or add-ons load into it." onPick={() => onPick(r.id)} />
+            <Row key={r.id} icon={<ModelMark kind={markOf(r)} size={14} />} title={named(r)} on={r.id === shown || undefined} end={r.note} note="It runs alone: none of your skills, plugins or add-ons load into it." onPick={() => onPick(r.id)} />
           ))}
         </>
       )}
@@ -115,8 +117,8 @@ function WhoScans({ name, readers, shown, onPick }: { name: string; readers: Sca
   );
 }
 
-/** Whether the scan ends with another maker's model reading what it found: on unless you turn it off here. */
+/** Whether the scan ends with another maker's model double-checking what it found: on unless you turn it off here. */
 function LookRow({ look }: { look: ScanReaderChoice }) {
   const on = lookOn();
-  return <Row icon={<I.eye size={14} />} title="A second look" on={on} end={look.note} note={on ? "Another maker's model reads what it finds. Press to scan without it." : "Off for scans from this window. Press to turn it on."} onPick={() => setLookOn(!on)} />;
+  return <Row icon={<I.eye size={14} />} title="Double-check" on={on} end={look.note} note={on ? "Another maker's model double-checks what it finds. Press to scan without it." : "Off for scans from this window. Press to turn it on."} onPick={() => setLookOn(!on)} />;
 }

@@ -1,6 +1,6 @@
-/* Liner Security's Findings page (board B) and the finding open beside it: `lf-` the list, `lf-x-` the panel.
-   Translated from the mockup's sec.css (.pgc, .pgc.edge, .filt, .rw, .pn, .fd, .ev, .look, .fact) into the app's own
-   tokens; the shared pieces (tabs, chips, severities, tags) are security.css's. */
+/* Liner Security's Problems page (board B) and the problem open beside it: `lf-` the list, `lf-x-` the panel. Drawn after
+   the plain-words board (Problems.dc.html, lsx.css: .tabs, .field, .sevh, .lrow, .chip, .panel, .leadbox, .facts, .code,
+   .frow, .pfoot, .confirm) in the app's own tokens; the shared pieces (tabs, filter chips, severities) are security.css's. */
 
 /* The page and the panel side by side; the panel takes its width, the list the rest. */
 .lf {
@@ -35,34 +35,35 @@
   color: var(--l-ink-3);
 }
 
-/* The column: in the middle with the panel shut; with it open, its text edge is the title's (the top row's 20px). */
+/* The column: in the middle with the panel shut; with it open, it keeps the board's 24px from the page's edge. */
 .lf-col {
+  display: flex;
+  flex-direction: column;
   width: 760px;
   max-width: calc(100% - 64px);
   margin: 0 auto;
-  padding: 8px 0 24px;
+  padding: 4px 0 24px;
 }
 .lf[data-panel] .lf-col {
   width: auto;
   max-width: none;
-  margin: 0 20px;
+  margin: 0 24px;
 }
 .lf-tabs {
   padding-bottom: 10px;
 }
-/* The tabs' pill starts on the column's edge, the title's and the chips' edge, never past it. */
+/* The tabs' pill starts on the column's edge, the rows' text edge, never past it. */
 .lf-tab {
-  margin-right: 6px;
+  margin-right: 2px;
 }
 
-/* The row that narrows the list: chips, then search, sort. */
+/* The find field and the one Filter button, side by side (board B). */
 .lf-filt {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  margin: 0 0 8px;
+  margin: 0 0 6px;
 }
 .lf-filt .lc-pop {
   flex: none;
@@ -70,19 +71,27 @@
 /* The find field: the panel's own (PaneField), taking the row's room left. */
 .lf-search {
   flex: 1 1 160px;
-  min-width: 140px;
-  margin-left: 4px;
+  min-width: 120px;
 }
-/* The picked findings' bar: the sidebar's own (lc-sb-bulk), here over the list. */
+/* Filter: the outlined chip, as tall as the field beside it, its count in grey while it narrows the list. */
+.lf-filter {
+  height: 30px;
+  padding: 0 10px;
+}
+.lf-filter > .ls-num {
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+/* The picked problems' bar: the sidebar's own (lc-sb-bulk), here over the list. */
 .lf-bulk {
-  margin: 0 0 8px;
+  margin: 4px 0 6px;
 }
-/* Bring in, over a list narrowed to GitHub's alerts or report files. */
+/* Import, over a list narrowed to GitHub's alerts or report files. */
 .lf-bring {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 4px 0 8px;
+  margin: 6px 0 4px;
   padding: 8px 8px 8px 12px;
   border-radius: 10px;
   box-shadow: inset 0 0 0 0.5px var(--ls-line);
@@ -92,46 +101,85 @@
   color: var(--l-ink-3);
 }
 
-/* The list: a row per finding, as the sidebar's rows are (44 high, no rule between them), the open one on a plate. Its
-   tick box stands before it, shown on pointing, on focus and while any is picked. */
+/* A severity's heading over its rows (board B's .sevh): its colour as a small square, its word, its count, a hairline to
+   the column's end. Low is grey. */
+.lf-sevh {
+  --lf-sv: var(--ls-sv-l);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.lf-sevh[data-sev="critical"] {
+  --lf-sv: var(--ls-sv-c);
+}
+.lf-sevh[data-sev="high"] {
+  --lf-sv: var(--ls-sv-h);
+}
+.lf-sevh[data-sev="medium"] {
+  --lf-sv: var(--ls-sv-m);
+}
+.lf-sevh > i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--lf-sv);
+}
+.lf-sevh > b {
+  font-weight: 500;
+  color: var(--l-ink-2);
+}
+.lf-sevh-ln {
+  flex: 1;
+  height: 0.5px;
+  background: var(--lc-line2);
+}
+
+/* The list: a row per problem (board B's .lrow), its sentence over where it is, its one chip at the end, the open one on a
+   plate. Its tick box stands before it, shown on pointing, on the keyboard's focus and while any is picked. */
 .lf-li {
   position: relative;
   display: flex;
   align-items: center;
 }
-/* In the column's margin, so the rows keep the title's edge whether it shows or not: 4px clear of the row's plate, which
-   reaches 6px into that margin (at -19px the box lay 3px on it). */
+/* In the column's margin, so the rows keep their edge whether it shows or not: 2px clear of the row's plate, which reaches
+   12px into that margin. Hidden, it takes no press, so a press there is the row's. */
 .lf-li > .lc-pane-check {
   position: absolute;
-  left: -26px;
+  left: -30px;
   z-index: 1;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 140ms ease;
 }
 /* Pointing shows it, and so does the keyboard's focus. A row that was clicked keeps the focus too, which kept the box
-   showing on the open finding with the pointer long gone, so any focus does not. */
+   showing on the open problem with the pointer long gone, so any focus does not. */
 .lf-li:hover > .lc-pane-check,
 .lf-li:has(:focus-visible) > .lc-pane-check,
 .lf[data-picking] .lf-li > .lc-pane-check {
   opacity: 1;
+  pointer-events: auto;
 }
-/* With a finding open the margin is the title's 20px, 14 beside the plate and so too narrow for a 16px box: it was cut
-   by the pane's edge and crowded the severity. There it stands on the severity's tag, and the tag (its square and its
-   word) gives it the place while it shows. The open finding's own row keeps its tag (board Finding): pointing at it, or
-   the focus a click leaves on it, shows no box there; only picking (a box ticked somewhere) or the keyboard does. */
+/* With a problem open the margin is 24px, 12 beside the plate and so too narrow for a 16px box: there it stands at the
+   row's end, in its chip's place, and the chip gives way while it shows. The open problem's own row keeps its chip:
+   pointing at it, or the focus a click leaves on it, shows no box there; only picking (a box ticked somewhere) or the
+   keyboard does. */
 .lf[data-panel] .lf-li > .lc-pane-check {
-  left: -4px;
+  left: auto;
+  right: 12px;
 }
 .lf[data-panel]:not([data-picking]) .lf-li:has(> .lf-rw[data-on]):not(:has(:focus-visible)) > .lc-pane-check {
   opacity: 0;
   pointer-events: none;
 }
-.lf[data-panel] .lf-li:hover:not(:has(> .lf-rw[data-on])) .ls-sev i,
-.lf[data-panel] .lf-li:has(:focus-visible) .ls-sev i,
-.lf[data-panel][data-picking] .lf-li .ls-sev i,
-.lf[data-panel] .lf-li:hover:not(:has(> .lf-rw[data-on])) .ls-sev,
-.lf[data-panel] .lf-li:has(:focus-visible) .ls-sev,
-.lf[data-panel][data-picking] .lf-li .ls-sev {
+.lf[data-panel] .lf-li:hover:not(:has(> .lf-rw[data-on])) .lf-chip,
+.lf[data-panel] .lf-li:has(:focus-visible) .lf-chip,
+.lf[data-panel][data-picking] .lf-li .lf-chip {
   visibility: hidden;
 }
 .lf-rw {
@@ -141,15 +189,14 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 44px;
   box-sizing: border-box;
-  margin: 0 -6px;
-  padding: 7px 6px;
+  margin: 0 -12px;
+  padding: 9px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--l-ink);
   text-align: left;
   cursor: pointer;
@@ -160,51 +207,52 @@
 .lf-rw[data-on] {
   background: var(--l-wash-2);
 }
-/* A row's two lines: its sentence and the line under. */
+/* A row's two lines: its sentence and where it is. */
 .lf-tl2 {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  line-height: 1.35;
+  line-height: 1.4;
 }
-.lf-tl2 b,
-.lf-tl2 small {
+.lf-tl2 > b {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lf-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lf-meta > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lf-tl2 b {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--l-ink);
+.lf-mono {
+  font-family: var(--l-font-mono);
+  font-size: 11.5px;
 }
-/* The first line: the title, and the time since it last changed at its end, small and grey as a sidebar row's (.lc-sl-ago). */
-.lf-l1 {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-.lf-l1 > b {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.lf-ago {
+/* The small dot between the parts of a line under (board B's .dot). */
+.lf-dot {
   flex: none;
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--l-ink-4);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.lf-tl2 small {
-  font-size: 12.5px;
-  color: var(--l-ink-3);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
 }
 .lf-sub {
-  margin: 18px 0 0;
-  font-size: 13px;
+  margin: 14px 0 0;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--l-ink-3);
   text-wrap: pretty;
@@ -214,8 +262,34 @@
   padding: 36px 24px 24px;
 }
 
-/* The finding, open beside the list: in the panel's own frame (Pane.tsx, pane.css), its head, sections and foot. Its width
-   stays its own, and it has no Full canvas (RULING C16); one hairline down its left edge. */
+/* How a problem stands, as one chip (board B's .chip): grey; Double-checked green; a fix ready amber. Its mark or icon first. */
+.lf-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--l-wash-2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+.lf-chip[data-tone="ok"] {
+  background: var(--ls-ok-bg);
+  color: var(--ls-ok);
+}
+.lf-chip[data-tone="warn"] {
+  background: color-mix(in oklab, var(--ls-sv-m) 14%, transparent);
+  color: var(--ls-sv-m);
+}
+
+/* The problem, open beside the list: its head, a body that scrolls, its foot (or Fix it's ask). Its width stays its own,
+   and it has no Full canvas (RULING C16); one hairline down its left edge. */
 .lf-x {
   position: relative;
   display: flex;
@@ -229,42 +303,49 @@
   container: lf-x / inline-size;
   animation: l-swap-in 220ms var(--l-ease-out) backwards;
 }
-/* The head shows how bad and how it stands, in plain words; the place in the list gives way first when narrow. */
-.lf-x-sev {
+/* Its head (board B's .phead): how bad and how it stands, then its place in the list, the arrows and Close. No rule under it. */
+.lf-x > .lc-pane-head {
+  padding: 0 8px 0 24px;
+  border-bottom-color: transparent;
+}
+.lf-x > .lc-pane-head > .lc-pane-shows {
+  gap: 8px;
+  overflow: hidden;
+}
+.lf-x-place {
   display: inline-flex;
-  padding: 0 6px 0 4px;
-}
-.lf-x-state {
-  padding: 0 4px;
-  font-size: 13px;
+  margin-right: 4px;
+  font-size: 12px;
   color: var(--l-ink-3);
-  white-space: nowrap;
 }
-.lf-x-state[data-tone="ok"] {
-  color: var(--ls-ok);
+.lf-x-hmore {
+  display: inline-flex;
+  flex: none;
 }
-@container lf-x (max-width: 420px) {
+/* Narrow, the place in the list gives way first, then the head's third chip (the foot says a fix is at work anyway). */
+@container lf-x (max-width: 500px) {
   .lf-x-place {
     display: none;
   }
 }
+@container lf-x (max-width: 460px) {
+  .lf-x-hmore {
+    display: none;
+  }
+}
 
-/* Its body: the title and where it is, then the sections. Text an agent wrote wraps, whatever its length. */
+/* Its body: the title and where it is, then the story, top to bottom, 18px apart. Text an agent wrote wraps, whatever its length. */
 .lf-x-body {
   overflow-wrap: anywhere;
 }
-.lf-x-top {
-  padding: 14px 16px 2px;
-}
-.lf-x-body > .lc-pane-sec:last-child {
-  padding-bottom: 16px;
-}
-/* A section's words stand on the rows' edge, 16px in. */
-.lf-x-txt {
-  padding: 0 16px;
+.lf-x-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 24px 20px;
 }
 .lf-x-h2 {
-  margin: 0 0 6px;
+  margin: 0;
   font-family: var(--lc-font-name);
   font-size: 18px;
   font-weight: 600;
@@ -273,29 +354,73 @@
   color: var(--l-ink);
   text-wrap: balance;
 }
+/* Where it is and who found it: its parts wrap whole, each with the dot before it; the row is pulled 15px left under a
+   clipping edge, so the dot before whichever part starts a line is cut off and no line starts or ends on a dot. */
 .lf-x-meta {
+  margin-top: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lf-x-meta > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  font-size: 12.5px;
-  color: var(--l-ink-3);
+  row-gap: 4px;
+  margin-left: -15px;
+}
+.lf-x-meta > div > span {
+  position: relative;
+  min-width: 0;
+  padding-left: 15px;
+}
+.lf-x-meta > div > span::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
 }
 .lf-x-mono {
   font-family: var(--l-font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
 }
-/* The one sentence that says what someone can do with it, in a block tinted by how bad it is, the halftone of that
-   colour in its corner (board Finding's .se-lead). Low is grey. */
+/* A part's name over it (board B's .plabel): small, grey, never a heading's weight. */
+.lf-x-lab {
+  position: relative;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--l-ink-3);
+}
+/* A closed problem's one line on how it closed, before the story. */
+.lf-x-said {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.lf-x-said > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--l-ink-3);
+}
+.lf-x-said > div {
+  min-width: 0;
+}
+/* What can happen: the lead sentence, in a block tinted by how bad it is, the halftone of that colour in its corner. Low is grey. */
 .lf-x-leadbox {
   --lf-sv: var(--l-ink-3);
   position: relative;
-  margin: 4px 16px 4px;
   padding: 12px 14px;
   overflow: hidden;
   border-radius: var(--lc-r-field);
-  background: color-mix(in oklab, var(--lf-sv) 9%, var(--lc-well));
-  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--lf-sv) 30%, var(--lc-line2));
+  background: color-mix(in oklab, var(--lf-sv) 9%, var(--lc-card));
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--lf-sv) 22%, transparent);
 }
 .lf-x-leadbox[data-sev="critical"] {
   --lf-sv: var(--ls-sv-c);
@@ -317,18 +442,50 @@
   position: relative;
 }
 .lf-x-body .lf-x-lead {
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--l-ink);
   text-wrap: pretty;
 }
-.lf-x-leadbox > .lf-x-quiet {
-  margin-top: 6px;
+/* Who can do it and What they get (board B's .facts): two cards side by side, or one over the other when either is long. */
+.lf-x-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lf-x-facts[data-stack] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lf-x-fact {
+  padding: 10px 12px;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-card);
+  box-shadow: inset 0 0 0 0.5px var(--ls-line);
+}
+.lf-x-fact .lf-x-txt :is(p, ul, ol) {
+  color: var(--l-ink-2);
+}
+/* Where in the code and How to fix it: a part's words, then its code. */
+.lf-x-sec {
+  display: flex;
+  flex-direction: column;
+}
+.lf-x-sec > .lf-x-lab {
+  margin-bottom: 6px;
+}
+.lf-x-say {
+  margin-bottom: 10px;
+}
+.lf-x-say :is(p, ul, ol) {
+  color: var(--l-ink-2);
+}
+.lf-x-sec > .lf-x-code + .lf-x-code {
+  margin-top: 8px;
 }
 .lf-x-body p {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--l-ink);
   text-wrap: pretty;
 }
@@ -339,8 +496,8 @@
 .lf-x-body ol {
   margin: 0;
   padding-left: 20px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--l-ink);
 }
 .lf-x-body p + ul,
@@ -348,7 +505,7 @@
   margin-top: 6px;
 }
 .lf-x-body li + li {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .lf-x-body li::marker {
   color: var(--l-ink-3);
@@ -361,33 +518,50 @@
   border-radius: 5px;
   background: var(--l-wash-2);
   font-family: var(--l-font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .lf-x-body .lf-x-quiet {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--l-ink-3);
 }
-.lf-x-body .lc-pane-row + .lf-x-txt {
-  margin-top: 2px;
-}
-/* The second look that held: its mark in the ok colour, as a check that passed. */
-.lf-x-ok {
-  display: grid;
-  color: var(--ls-ok);
-}
 
-/* Code: each place under its file's row, its lines flush on the paper, the lines that matter tinted; a command in a well of words. */
-.lf-x-exc + .lf-x-exc {
-  margin-top: 8px;
+/* Code (board B's .code): a box on the well, its file on a row of its own, then its lines, numbered, the ones that matter
+   tinted red; a change's lines taken out red, put in green, with − and + where the numbers stand. */
+.lf-x-code {
+  overflow: hidden;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-well);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.lf-x-cf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px 0 12px;
+  border-bottom: 0.5px solid var(--lc-line2);
+  color: var(--l-ink-3);
+}
+.lf-x-cf > svg {
+  flex: none;
+}
+.lf-x-cf > .lf-x-mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lf-x-ev {
   font-family: var(--l-font-mono);
   /* Code at 13 on a 22px line, as Files, Changes and Compare show it. */
   font-size: 13px;
   line-height: 22px;
-  color: var(--l-ink);
+  color: var(--l-ink-2);
 }
-.lf-x-exc > .lf-x-ev {
+.lf-x-code > .lf-x-ev {
   padding: 6px 0;
 }
 .lf-x-dl {
@@ -398,20 +572,30 @@
 .lf-x-dl > span:nth-child(2) {
   flex: 1;
   min-width: 0;
-  padding-right: 16px;
+  padding-right: 12px;
 }
-.lf-x-dl[data-hit] {
-  background: color-mix(in oklab, var(--l-danger) 12%, transparent);
-  box-shadow: inset 2px 0 0 var(--l-danger);
+.lf-x-dl[data-hit],
+.lf-x-dl[data-op="del"] {
+  background: color-mix(in oklab, var(--l-danger) 14%, transparent);
+}
+.lf-x-dl[data-hit],
+.lf-x-dl[data-op="add"] {
+  color: var(--l-ink);
+}
+.lf-x-dl[data-op="add"] {
+  background: var(--ls-ok-bg);
 }
 .lf-x-n {
   flex: none;
-  width: 44px;
+  width: 42px;
   box-sizing: border-box;
   padding-right: 12px;
   text-align: right;
   color: var(--l-ink-4);
   font-variant-numeric: tabular-nums;
+}
+.lf-x-body .lf-x-nolines {
+  padding: 8px 12px 9px;
 }
 .lf-x-cmd {
   margin: 6px 0;
@@ -423,21 +607,207 @@
   overflow-wrap: anywhere;
 }
 
-/* Activity's triage note: the shared send box, on the rows' edge. */
+/* The folded rows (board B's .frow): How to see it yourself, the double-check, History and notes, ruled above each. */
+.lf-x-folds {
+  display: flex;
+  flex-direction: column;
+}
+.lf-x-frow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-top: 0.5px solid var(--lc-line2);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--l-ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+.lf-x-frow:hover {
+  color: var(--l-ink);
+}
+.lf-x-frow > svg {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: transform 160ms var(--l-ease-out);
+}
+.lf-x-fold[data-open] > .lf-x-frow > svg {
+  transform: rotate(90deg);
+}
+.lf-x-ft {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lf-x-fn {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lf-x-fbody {
+  padding: 0 0 14px 24px;
+}
+.lf-x-fbtn {
+  margin: 8px 0 0 -11px;
+}
+.lf-x-frow.l-focus:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--l-accent) 45%, transparent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+/* History: a row per thing that happened, newest first, who and when at its end; then the note box. */
+.lf-x-hist {
+  display: flex;
+  flex-direction: column;
+}
+.lf-x-hrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--l-ink);
+}
+.lf-x-hrow > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lf-x-ht {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lf-x-hv {
+  flex: none;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
 .lf-x-note {
-  padding: 8px 16px 0;
+  padding: 8px 0 0;
 }
 
-/* The foot's Dismiss opens its menu: its chevron grey, as a picker's. */
+/* Its foot (board B's .pfoot): Not a problem and Ask about it at the left, the one ink action at the right; the frame's
+   words' place is the gap between them. A closed problem's foot keeps the frame's order: how it closed, then Reopen. */
+.lf-x > .lc-pane-foot {
+  height: 60px;
+  padding: 0 16px 0 20px;
+  border-top-color: var(--lc-line2);
+}
+.lf-x-foot > .lc-pane-say {
+  order: 1;
+}
+.lf-x-foot > [data-ink] {
+  order: 2;
+}
+/* The foot's Not a problem opens its menu: its chevron grey, as a picker's. */
 .lf-x-dismiss svg {
   color: var(--l-ink-4);
 }
-/* Dismiss's Other: the note in the menu, between its back row and the rows' edge. */
+/* Not a problem's Other: the note in the menu, between its back row and the rows' edge. */
 .lf-x-other {
   padding: 2px 6px 6px;
 }
 
-/* A narrow page with a finding open: the panel gives the list more room, and below 920px overlays as a drawer so the list stays usable. */
+/* Fix it, asked first (board B's .confirm): on the card, ruled above, where the foot was. Its head names who will fix it;
+   three lines say what it costs; Cancel and Start the fix at its end. */
+.lf-x-ask {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 16px 24px;
+  border-top: 0.5px solid var(--ls-line);
+  background: var(--lc-card);
+  animation: l-swap-in 180ms var(--l-ease-out) backwards;
+}
+.lf-x-ask-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lf-x-ask-h > h3 {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--l-ink);
+}
+/* The keyboard lands on the heading as the ask opens (so a second Enter starts nothing): the ask's card is what shows
+   where it is, so the heading draws no ring of its own. */
+.lf-x-ask-h > h3:focus {
+  outline: none;
+}
+.lf-x-ask-h > .lc-pop {
+  min-width: 0;
+}
+/* Who fixes it: its tool's mark and name on the well, the picker's chevron after. */
+.lf-x-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-well);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  font: inherit;
+  font-size: 13px;
+  color: var(--l-ink);
+  white-space: nowrap;
+}
+.lf-x-agent:hover,
+.lf-x-agent[data-open] {
+  background: var(--l-wash-2);
+}
+.lf-x-agent > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lf-x-agent-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lf-x-crow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--l-ink-2);
+  text-wrap: pretty;
+}
+.lf-x-crow > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--l-ink-3);
+}
+.lf-x-ask-f {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* A narrow page with a problem open: the panel gives the list more room, and below 920px overlays as a drawer so the list stays usable. */
 @container lf-page (max-width: 1228px) {
   .lf-x {
     width: clamp(320px, 44%, 560px);
@@ -459,8 +829,8 @@
     box-shadow: -0.5px 0 0 var(--ls-line), var(--l-shadow-lg);
   }
 }
-/* A row's text sits on the column's edge; its fill reaches 6px past, inside the paper. Its focus ring is the app's
-   own, drawn inside the row and only for the keyboard: a click leaves no ring. */
+/* A row's text sits on the column's edge; its fill reaches 12px past, inside the paper. Its focus ring is the app's own,
+   drawn inside the row and only for the keyboard: a click leaves no ring. */
 .lf-rw.l-focus:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--l-accent) 45%, transparent);
   outline-offset: -2px;

@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import type { BringInResult, FindingExplain, GitHubReach, NewFinding, SecurityFinding, Severity } from "../../contracts/src/index.ts";
 import { normalKey } from "../../contracts/src/index.ts";
 import { outside, run, which } from "./exec.ts";
-import { excerptOf, maskText, SAFE_GIT } from "./security-checks.ts";
+import { excerptOf, maskText, SAFE_GIT, upgradeHow } from "./security-checks.ts";
 import type { Security } from "./security.ts";
 
 /** A SARIF report bigger than this isn't read. */
@@ -165,8 +165,9 @@ export function dependabotFinding(a: Record<string, unknown>): NewFinding | null
     lead: `The package ${name}${text(vuln.vulnerable_version_range) ? ` (${text(vuln.vulnerable_version_range)})` : ""} has a known problem: ${ended(sentence(summary))}`,
     wrong: `${clip(text(adv.description).trim() || summary, 1500)}${patched ? `\n\nFixed in ${patched}.` : ""}${ids.length ? `\n\nAdvisories: ${ids.join(", ")}.` : ""}`,
     see: [`GitHub's Dependabot alert${int(a.number) ? ` #${int(a.number)}` : ""}${text(a.html_url) ? `: ${text(a.html_url)}` : ""}.`],
+    fix: { how: patched ? upgradeHow(name, { name, version: patched }) : `No fixed version of ${name} is out yet: read the advisory for a way round it, or use another package.`, ...(patched ? { update: { name, to: patched } } : {}) },
   };
-  return { title: clip(`The package ${name} has ${summary.replace(/\.$/, "")}`, 300), severity, source: "github", file, rule: `${eco}/${name}`, explain, ...(text(a.html_url) ? { url: text(a.html_url) } : {}) };
+  return { title: clip(`The package ${name} has ${summary.replace(/\.$/, "")}`, 300), short: name, severity, source: "github", file, rule: `${eco}/${name}`, explain, ...(text(a.html_url) ? { url: text(a.html_url) } : {}) };
 }
 
 /**
@@ -271,11 +272,11 @@ export function parseSarif(textIn: string, root: string): { findings: NewFinding
   try {
     j = JSON.parse(textIn.replace(/^﻿/, ""));
   } catch {
-    throw new Error("That file isn't a SARIF report: it isn't JSON.");
+    throw new Error("That file isn't a report file (.sarif): it isn't JSON.");
   }
   const o = obj(j);
   const version = text(o.version);
-  if (!Array.isArray(o.runs) || (version && !version.startsWith("2."))) throw new Error(version && !version.startsWith("2.") ? `That report is SARIF ${version}; only SARIF 2.1.0 can be brought in.` : "That file isn't a SARIF report: it has no runs.");
+  if (!Array.isArray(o.runs) || (version && !version.startsWith("2."))) throw new Error(version && !version.startsWith("2.") ? `That report file is in an older form (${version}); only version 2.1.0 of a .sarif file can be imported.` : "That file isn't a report file (.sarif): it has no runs of a scanner in it.");
   const findings: NewFinding[] = [];
   let skipped = 0;
   let cut = false;
@@ -351,7 +352,7 @@ export async function bringSarif(sec: Security, p: { projectId: string; path?: s
   const root = resolve(proj.path);
   let body = typeof p.text === "string" ? p.text : "";
   if (!body) {
-    if (typeof p.path !== "string" || !p.path.trim()) throw new Error("Pick a SARIF report.");
+    if (typeof p.path !== "string" || !p.path.trim()) throw new Error("Pick a report file (.sarif).");
     const abs = isAbsolute(p.path) ? p.path : join(root, p.path);
     let size: number;
     try {
@@ -361,12 +362,12 @@ export async function bringSarif(sec: Security, p: { projectId: string; path?: s
     } catch {
       throw new Error("That report couldn't be read: it isn't there, or it isn't a file.");
     }
-    if (size > SARIF_CAP) throw new Error(`That report is too big to bring in (over ${SARIF_CAP / 1024 / 1024} MB).`);
+    if (size > SARIF_CAP) throw new Error(`That report is too big to import (over ${SARIF_CAP / 1024 / 1024} MB).`);
     body = readFileSync(abs, "utf8");
-  } else if (body.length > SARIF_CAP) throw new Error(`That report is too big to bring in (over ${SARIF_CAP / 1024 / 1024} MB).`);
+  } else if (body.length > SARIF_CAP) throw new Error(`That report is too big to import (over ${SARIF_CAP / 1024 / 1024} MB).`);
   const parsed = parseSarif(body, root);
   const got = addAll(sec, proj.id, parsed.findings, "SARIF report");
   sec.changed(["findings"], proj.id);
-  const note = parsed.cut ? `Only the first ${RESULTS_CAP} results were brought in.` : !parsed.findings.length ? "The report has no problems in it." : undefined;
+  const note = parsed.cut ? `Only the first ${RESULTS_CAP} problems were imported.` : !parsed.findings.length ? "The report has no problems in it." : undefined;
   return { added: got.added, already: got.already, leftOut: got.leftOut, ...(note ? { note } : {}) };
 }

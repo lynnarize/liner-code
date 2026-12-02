@@ -1,0 +1,123 @@
+/*
+  Liner Security in plain words (2026-12-02), the Overview, the first visit, Projects and the sidebar: the rules of the
+  approved boards A and D that these pages keep, read from their components and stylesheets as written (TSX can't load in
+  Node). Run with `node --test engine/test/security-face-plain-words.test.ts`.
+*/
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const read = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
+const sheet = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(",").map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
+const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim();
+
+test("A project never scanned shows its Scan on Projects without being pointed at, filled, since a scan is what it wants", () => {
+  const tsx = read("security/Projects.tsx");
+  // The row says it was never scanned, and its Scan is the filled button there (ghost on the others).
+  assert.match(tsx, /<div className="lo-tr-wrap" data-open=\{open \|\| undefined\} data-never=\{never \|\| undefined\} role="rowgroup">/, "a never-scanned row doesn't say so");
+  assert.match(tsx, /className="lc-btn lo-scan l-focus" data-kind=\{never \? undefined : "ghost"\}/, "a never-scanned project's Scan is not filled");
+  const css = sheet("security/overview.css");
+  // The actions hide until hover (opacity 0); the never-scanned row's Scan is the exception, after that rule.
+  assert.equal(value(blocks(css, ".lo-tr-wrap[data-never] .lo-td-act > .lo-scan")[0] ?? "", "opacity"), "1", "a never-scanned project's Scan still waits for the pointer");
+  assert.ok(css.indexOf(".lo-tr-wrap[data-never] .lo-td-act > .lo-scan") > css.indexOf(".lo-td-act > * {"), "the hidden-actions rule comes after and wins");
+});
+
+test("The Overview answers first: the orb, one sentence and one next step, then the four counts that agree with To do", () => {
+  const tsx = read("security/Overview.tsx");
+  assert.match(tsx, /<Orb tone=\{tone\} live=\{running\}/, "the answer has no orb, or it doesn't breathe while a scan runs");
+  // Open, Fixing and the three groups come from one list with the contract's rule, so they can't disagree.
+  assert.match(tsx, /const k = problemGroup\(f\);/, "To do isn't grouped by the contract's one rule");
+  assert.match(tsx, /open: loaded \? open\.length : o\.open, fixing: loaded \? g\.fixing\.length : \(o\.fixing \?\? 0\)/, "Open and Fixing aren't counted from To do's own list");
+  for (const words of ["open", "fixing", "fixed", "not a problem"]) assert.match(tsx, new RegExp(`</b>${words}\\n`), `the counts have no "${words}"`);
+  for (const words of ["Needs a fix", "Not sure", "Fixing"]) assert.ok(tsx.includes(`"${words}"`), `To do has no group "${words}"`);
+  // The old sentence about last week is unambiguous now, and the big chart is the small line.
+  assert.doesNotMatch(tsx, /more than a week ago/);
+  assert.match(tsx, /up \$\{diff\} since last week/);
+  // Fix it asks first, in the Problems panel (parts.tsx askToFix), never starting a fix from the Overview.
+  assert.doesNotMatch(tsx, /act\.fix\(|security\.finding\.fix/, "the Overview starts a fix without asking");
+  assert.match(tsx, /askToFix\(f\.id\)/);
+  const orb = blocks(sheet("security/security.css"), ".ls-orb::before")[0] ?? "";
+  assert.match(value(orb, "background") ?? "", /radial-gradient\(circle, currentColor 1\.05px, transparent 1\.35px\) 0 0 \/ 4px 4px/, "the orb is not dots on a 4px grid");
+  assert.match(sheet("security/security.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\.ls-orb\[data-live\]::before \{\s*animation: none;/, "the orb still breathes when less motion is asked for");
+});
+
+test("The first visit offers the quick checks and a full scan with the real default tool, its time and whose plan", () => {
+  const tsx = read("security/Overview.tsx");
+  assert.match(tsx, /Let's find out\./);
+  assert.match(tsx, /useSec\("security\.scan\.options"/, "the full scan's card doesn't read the engine's tool, time and plan");
+  assert.match(tsx, /<ModelMark kind=\{toolMarkOf\(ref\.split\(":"\)\[0\]\)\}/, "the full scan's card has no tool mark from brands.ts");
+  for (const words of ["Run quick checks", "Start a full scan", "Import them", "Read the problems"]) assert.ok(tsx.includes(words), `the first visit has no "${words}"`);
+});
+
+test("Security's sidebar is Scans and fixes, rows named by kind, and no line in it ends in an ellipsis", () => {
+  const tsx = read("security/Side.tsx");
+  assert.match(tsx, /<SideHead title="Scans and fixes"[^>]*onFilter=\{/, "Security's heading isn't Scans and fixes with its Filter");
+  assert.match(tsx, /const name = scanName\(s\);/, "a scan's row is not named by its kind");
+  assert.match(tsx, /const name = f && covers <= 1 \? fixName\(f\)/, "a fix's row is not named by its problem");
+  assert.match(tsx, /<SideLabel name="Import" \/>/);
+  assert.ok(tsx.includes("Nothing yet. Your scans and the fixes you start show up here."), "the empty list's line is not board D's");
+  // Words are picked to fit, and the sheet never draws the ellipsis glyph on a row's title or words.
+  assert.match(tsx, /title=\{<span title=\{name\}>\{fit\.title\(/, "a row's name is not picked to fit");
+  // (Its selector has a comma inside :is(), so it is matched whole rather than through blocks().)
+  assert.match(sheet("security/side.css"), /\.ls-side-list \.lc-sl-row\[data-compact\] :is\(\.lc-sl-title, \.lc-sl-words\) \{\s*text-overflow: clip;/, "a row's words can still end in an ellipsis");
+  for (const old of ["new finding", "Bring in", "Pick a SARIF file"]) assert.ok(!tsx.includes(old), `the sidebar still says "${old}"`);
+});
+
+test("A tool is named as people know it wherever Security says who scanned, double-checked or reads: Codex, not Codex CLI", () => {
+  // parts.tsx is TSX with imports Node can't load: its one-line helper is read out and run as written.
+  const line = read("security/parts.tsx").match(/export const toolName = \(label: string\) => ([^\n]+);/);
+  assert.ok(line, "parts.tsx has no toolName");
+  const toolName = new Function("label", `return ${line![1]};`) as (label: string) => string;
+  assert.equal(toolName("Codex CLI"), "Codex");
+  assert.equal(toolName("Claude Code"), "Claude Code");
+  assert.equal(toolName("Gemini cli"), "Gemini");
+  const overview = read("security/Overview.tsx");
+  assert.match(overview, /double-checked by \$\{toolName\(providerLabel\(/, "the answer's card names the double-check by its CLI's label");
+  assert.match(overview, /` by \$\{toolName\(providerLabel\(readerRef\(agentScan\)/, "the answer's card names the scan's tool by its CLI's label");
+  assert.match(read("security/Projects.tsx"), /const tool = toolName\(providerLabel\(ref, providers\)\);/, "Projects' Who scans it names a tool by its CLI's label");
+});
+
+test("A package problem is named by its short name and nothing is parsed out of a problem's words: npm's 'The package lodash has…' never reads '1, The'", () => {
+  const tsx = read("security/Overview.tsx");
+  assert.match(tsx, /name=\{c === "packages" && pkg\.length === 1 \? shortOf\(pkg\[0\]\) : undefined\}/, "the Quick checks card doesn't name the package by its short name");
+  assert.doesNotMatch(tsx, /\.title\.split\(/, "a package's name is still the first word of its title");
+  assert.doesNotMatch(tsx, /\.how\.match\(|updateTo/, "a row still reads a version out of How to fix it's sentence");
+  // A package row's hint comes from the engine's field (explain.fix.update: lodash, or a transitive one's parent mkdirp), and
+  // without it the row says only where it came from.
+  assert.match(tsx, /const up = f\.explain\?\.fix\?\.update;/, "a package row's hint is not read from explain.fix.update");
+  assert.ok(tsx.includes("{`update ${up.name}${up.to ? ` to ${up.to}` : \"\"}`}"), "a package row doesn't say update <name> to <version>");
+  assert.match(tsx, /\) : \(\s*"quick checks"\s*\);/, "a package row without update doesn't fall back to the source alone");
+});
+
+test("A quick checks scan in the sidebar opens Problems on its Open tab, narrowed to that scan, never on whichever tab was last used", () => {
+  const side = read("security/Side.tsx");
+  assert.match(side, /goSecurity\(\{ kind: "findings", scan: s\.id, state: "open" \}\)/, "a scan with no session opens Problems on the last tab used");
+  assert.doesNotMatch(side, /goSecurity\(\{ kind: "findings", scan: s\.id \}\)/);
+  // The page's state is what puts Problems on that tab (store.ts goSecurity).
+  assert.match(read("security/store.ts"), /if \(next\.state\) patch\.tab = next\.state;/);
+});
+
+test("A fix reads Fix ready, review it only while its problem is open: one marked not a problem or fixed says so instead", () => {
+  const side = read("security/Side.tsx");
+  assert.match(side, /const ready = !said && !merged && !setAside && !t\.pr && \(f \? f\.state === "open" && f\.fix\?\.state === "ready" : t\.status === "done"\);/, "a ready fix stays amber after its problem closed");
+  assert.match(side, /const setAside = f\?\.state === "dismissed";/);
+  assert.match(side, /: setAside \? \{ say: \["Not a problem"\] \}/, "a fix whose problem was marked not a problem doesn't say so");
+  assert.match(side, /f\?\.fix\?\.state === "merged" \|\| f\?\.state === "fixed";/, "a fix whose problem was fixed another way doesn't say Fixed");
+  // A fix of several problems (a pull request's) keeps the title the engine gave it, not its first problem's name.
+  assert.match(side, /const name = f && covers <= 1 \? fixName\(f\)/, "a fix of several problems is named after the first alone");
+});
+
+test("A scan that found nothing new says Nothing new everywhere, and a day's readout says what was new from `fresh`", () => {
+  const side = read("security/Side.tsx");
+  const end = side.slice(side.indexOf("const scanEnd ="), side.indexOf("\n", side.indexOf("const scanEnd =")));
+  assert.match(end, /: "Nothing new"\);$/);
+  assert.doesNotMatch(end, /All clear/, "a scan's row says All clear while its project may have problems open");
+  assert.doesNotMatch(read("security/Projects.tsx"), /"Nothing found"/);
+  const chart = read("security/OpenChart.tsx");
+  assert.match(chart, /: "Nothing new"\}`;/);
+  assert.match(chart, /const fresh = d\.fresh \?\? d\.found;/, "the readout doesn't read the day's new problems");
+  // Security's own time words in the sidebar too ("8 Nov", never "Nov 8").
+  assert.match(side, /import \{ whenShort \} from "\.\/when";/);
+  assert.doesNotMatch(side, /\bago\(/);
+});

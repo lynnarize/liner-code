@@ -244,10 +244,12 @@ test("Liner Design's sidebar rows stand 2px apart, as the shared ones do", () =>
   for (const sel of [".ld-side", ".ld-layers", ".ld-files"]) assert.equal(value(blocks(css, sel)[0], "gap"), "2px", sel + " keeps 1px between rows");
 });
 
-test("a finding's last line ends clear of its foot, with no fade over it", () => {
+test("a problem's last line ends clear of its foot, with no fade over it", () => {
   const css = sheet("security/findings.css");
-  assert.ok(blocks(css, ".lf-x-body").every((b) => !value(b, "mask-image")), "the finding's body still fades its last lines out");
-  assert.equal(value(blocks(css, ".lf-x-body > .lc-pane-sec:last-child")[0], "padding-bottom"), "16px", "the last section ends flush on the foot's rule");
+  // Since the plain-words redesign (board B) the panel's body is one column of parts (.lf-x-col), no pane sections: the
+  // column itself ends 20px over the foot's rule, and nothing fades its last lines.
+  for (const sel of [".lf-x-body", ".lf-x-col"]) assert.ok(blocks(css, sel).every((b) => !value(b, "mask-image")), `${sel} still fades the problem's last lines out`);
+  assert.equal(value(blocks(css, ".lf-x-col")[0], "padding")?.split(/\s+/)[2], "20px", "the problem's last part ends flush on the foot's rule");
 });
 
 test("Liner Design's open chat keeps 4px at its header's right", () => {
@@ -749,23 +751,27 @@ test("The chat's Plan and crew cards have a class of their own, so the message b
   assert.match(tsx("Composer.tsx"), /<div className="lc-card">/, "the message box lost its card");
 });
 
-test("A finding's tick box stands clear of its row's plate, and takes the severity square's place when a finding is open", () => {
+test("A problem's tick box stands clear of its row's plate: in the column's margin with the panel shut, in its chip's place with a problem open", () => {
   const css = sheet("security/findings.css");
   const px = (v: string | undefined) => Number.parseFloat(v ?? "NaN");
   const box = px(value(blocks(sheet("pane.css"), ".lc-pane-check")[0], "width"));
-  // How far a row's plate reaches into the column's margin (.lf-rw: margin 0 -6px).
+  // How far a row's plate reaches into the column's margin (.lf-rw: margin 0 -12px, board B's .lrow).
   const bleed = -px(value(blocks(css, ".lf-rw")[0], "margin")?.split(/\s+/)[1]);
   const left = px(value(blocks(css, ".lf-li > .lc-pane-check")[0], "left"));
-  // With no finding open the column keeps 32px at each side (max-width: calc(100% - 64px)): the box is in it, off the plate.
+  // With no problem open the column keeps 32px at each side (max-width: calc(100% - 64px)): the box is in it, off the plate.
   assert.ok(left + box <= -bleed - 2, `the box (left ${left}px, ${box}px wide) lies on the row's plate, which starts at ${-bleed}px`);
   assert.ok(-left <= 32, "the box runs out of the column's margin");
-  // With a finding open the margin is the title's 20px, less than the box needs beside the plate: it is on the row then.
-  assert.equal(value(blocks(css, ".lf[data-panel] .lf-col")[0], "margin"), "0 20px");
-  const open = px(value(blocks(css, ".lf[data-panel] .lf-li > .lc-pane-check")[0] ?? "", "left"));
-  assert.ok(open >= -bleed, `with a finding open the box (left ${open}px) is cut by the pane's edge or straddles the plate's`);
-  const gives = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes("[data-panel]") && m[1].includes(".ls-sev i") && value(m[2], "visibility") === "hidden");
-  assert.equal(gives.length, 1, "the severity square doesn't give its place to the box");
-  // A row that was clicked keeps the focus, which once kept the box showing on the open finding: only the keyboard's focus shows it.
+  // With a problem open the margin is 24px, too little for the box beside the plate: it stands at the row's end instead,
+  // inside the row (rows carry no severity tag since board B: the headings say it), and the row's chip gives way to it.
+  assert.equal(value(blocks(css, ".lf[data-panel] .lf-col")[0], "margin"), "0 24px");
+  const open = blocks(css, ".lf[data-panel] .lf-li > .lc-pane-check")[0] ?? "";
+  assert.equal(value(open, "left"), "auto", "with a problem open the box still hangs in the margin, where the pane's edge cuts it");
+  assert.ok(px(value(open, "right")) >= 0, "with a problem open the box runs past the row's end");
+  const gives = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes("[data-panel]") && m[1].includes(".lf-chip") && value(m[2], "visibility") === "hidden");
+  assert.equal(gives.length, 1, "the chip doesn't give its place to the box");
+  // Over the row, a box that isn't showing must take no press, or a press on the chip ticks the row instead of opening it.
+  assert.equal(value(blocks(css, ".lf-li > .lc-pane-check")[0], "pointer-events"), "none", "the hidden box still takes the row's presses");
+  // A row that was clicked keeps the focus, which once kept the box showing on the open problem: only the keyboard's focus shows it.
   assert.equal(blocks(css, ".lf-li:focus-within > .lc-pane-check").length, 0, "any focus in a row still shows its box");
   assert.equal(blocks(css, ".lf-li:has(:focus-visible) > .lc-pane-check").length, 1, "the keyboard's focus doesn't show a row's box");
 });

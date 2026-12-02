@@ -11,7 +11,7 @@
   across launches (pinned.ts). It shows whether or not the panel is open, in the chat's column: since the Session surface
   went from the panel (2026-11-27) the card is the one place for the session's details.
 */
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { isPair, isSwarm, makerOf, reviewOn, type Item, type Project, type ProjectScript, type Thread } from "@contracts";
 import { useStickToBottom } from "@liner/pro/agents/agents";
 import { toast } from "@liner/components/toast/toast";
@@ -75,7 +75,17 @@ type Props = {
     while a turn runs (App.tsx).
   */
   wall?: { at: number; of: number; onBack: () => void; onPrev?: () => void; onNext?: () => void };
+  /** Liner Security's fix (security/ScanSession.tsx): what it adds to this view. Left out (every Code session), nothing changes. */
+  slot?: SessionSlot;
 };
+
+/**
+  What Liner Security puts in a fix's session view, which is otherwise this one: the head's title in its words ("Fix: admin
+  role check"), a strip pinned under the head (`pin`), a card after the chat's last turn (`end`, handed a way to open the
+  session's Changes or Pull request), its own drawing of items (`draw`, as the Timeline's), the message box's placeholder, and
+  a class on the view's root for its styles.
+*/
+export type SessionSlot = { title?: string; pin?: ReactNode; end?: (open: (tab: "changes" | "pr") => void) => ReactNode; draw?: (it: Item) => ReactNode | null | undefined; placeholder?: string; className?: string };
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 /** Before the timeline has loaded, nothing has been seen. */
@@ -116,7 +126,7 @@ const openedPreviews = new Set<string>();
   Memoised: App hands it callbacks that keep one identity, so another session's news (its doing
   line, its status) redraws that session's row and not this one.
 */
-export const Session = memo(function Session({ thread, sidebar, onSidebar, onNewAgent, onOpenSession, onRoutine, onBeside, onCloseSide, keys = true, wall }: Props) {
+export const Session = memo(function Session({ thread, sidebar, onSidebar, onNewAgent, onOpenSession, onRoutine, onBeside, onCloseSide, keys = true, wall, slot }: Props) {
   // Beside another session only the side you're in takes the window's keys.
   const keysOn = useRef(keys);
   keysOn.current = keys;
@@ -646,7 +656,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     <MarkdownLinks.Provider value={links}>
     <SideKeys.Provider value={keys}>
     <div
-      className="lc-session"
+      className={slot?.className ? `lc-session ${slot.className}` : "lc-session"}
       data-panel={dock.open || undefined}
       data-wide={(dock.open && dock.full) || undefined}
       data-left-wide={leaving?.full || undefined}
@@ -710,9 +720,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
-                <h1 className="l-sr-only">{thread.title}</h1>
+                <h1 className="l-sr-only">{slot?.title ?? thread.title}</h1>
                 <EnvMenu
-                  thread={thread}
+                  thread={slot?.title ? { ...thread, title: slot.title } : thread}
                   project={project}
                   files={openFiles}
                   lines={lines}
@@ -735,7 +745,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </>
             ) : (
               <h1 className="lc-title" key={thread.title} onDoubleClick={() => setRenaming(true)} title="Double-click to rename">
-                {thread.title}
+                {slot?.title ?? thread.title}
               </h1>
             )}
             <ModeChip thread={thread} />
@@ -760,6 +770,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </button>
             )}
           </header>
+          {slot?.pin}
           <div className="lc-stage" hidden={view !== "chat"}>
             {/*
               The session details card, floating under the top row's right end while its toggle is on, the panel open or
@@ -803,8 +814,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                     {slow && <span className="l-shimmer">Opening the session</span>}
                   </div>
                 ) : (
-                  <Timeline threadId={thread.id} docked teamCard={false} seen={seen.current ?? NONE_SEEN} onReview={review} reviewing={dock.open && dock.panes.some((p) => p.tab === "changes") ? focus : null} onGrow={follow} />
+                  <Timeline threadId={thread.id} docked teamCard={false} seen={seen.current ?? NONE_SEEN} onReview={review} reviewing={dock.open && dock.panes.some((p) => p.tab === "changes") ? focus : null} onGrow={follow} draw={slot?.draw} />
                 )}
+                {loaded && slot?.end?.((tab) => setDock((d) => openTab(d, tab)))}
                 <ShipCard thread={thread} />
               </div>
             </div>
@@ -870,7 +882,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   onStop={() => void rpc("thread.stop", { id: thread.id }).catch(fail)}
                   onNewAgent={onNewAgent}
                   busy={busy}
-                  placeholder={busy ? `Write while it works: it goes when the turn ends` : placeholder}
+                  placeholder={busy ? `Write while it works: it goes when the turn ends` : (slot?.placeholder ?? placeholder)}
                   autoFocus={!wall}
                   ask={asking ?? undefined}
                   // The tray's head: an ask waiting on you, over what's waiting to commit. Who the work waits on is the

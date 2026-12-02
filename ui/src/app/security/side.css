@@ -1,6 +1,7 @@
 /*
   Liner Security's sidebar, beyond security.css: the list on the shared parts (app.css, lc-sl-), the empty list's line,
-  and Bring in close under it.
+  and Import close under it. A row's words are picked to fit (Side.tsx useFit), so nothing here cuts them with "…": a
+  name or a state that still ran long (while the list is first measured) is clipped at the row's edge, never ellipsed.
 */
 .ls-side-list {
   display: flex;
@@ -11,11 +12,15 @@
   display: flex;
   flex-direction: column;
 }
+.ls-side-list .lc-sl-row[data-compact] :is(.lc-sl-title, .lc-sl-words) {
+  text-overflow: clip;
+}
 .ls-side-none {
   margin: 0;
   padding: 4px 10px 6px;
   font-size: 12.5px;
-  color: var(--l-ink-4);
+  line-height: 1.45;
+  color: var(--l-ink-3);
 }
 .ls-side-bring {
   display: flex;

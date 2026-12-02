@@ -49,7 +49,7 @@ test("Every face's sidebar draws sessions and designs as Code's row, one line of
 
 test("Every list heading finds the same way: a Filter beside the ··· at the heading's end opens the one field, in Code, Design and Security", () => {
   const security = read("security/Side.tsx");
-  assert.match(security, /<SideHead title="Sessions"[^>]*onFilter=\{/, "Security's heading has no Filter");
+  assert.match(security, /<SideHead title="Scans and fixes"[^>]*onFilter=\{/, "Security's heading has no Filter");
   assert.doesNotMatch(security, /"Find a session"/, "Find is still a row in Security's menu as well");
   assert.match(security, /<PaneField className="lc-sb-filter"/, "Security's field isn't Code's");
   const home = read("design/DesignHome.tsx");

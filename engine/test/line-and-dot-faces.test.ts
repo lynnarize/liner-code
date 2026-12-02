@@ -48,17 +48,24 @@ test("Security says how bad in the board's colours: High red, Medium amber, Low 
   assert.doesNotMatch(read("security/parts.tsx"), /\{p\.value\}\s*<\/i>/, "a split's part still prints its count inside it");
 });
 
-test("The Overview is boxes on a three-column grid, with the red halftone in the open count's corner and the dither as a running scan's progress", () => {
+test("The Overview answers first in one card, To do and a 384 column of Projects and Quick checks under it, and the dither as a running scan's progress", () => {
+  // Board A in plain words (2026-12-02): the three-column grid of boxes, the corner halftone and the 60px count gave way to one card that answers first.
   const css = sheet("security/overview.css");
-  assert.equal(value(blocks(css, ".lo-grid")[0], "grid-template-columns"), "repeat(3, minmax(0, 1fr))");
+  assert.equal(blocks(css, ".lo-grid").length, 0, "the old three-column grid of boxes is still there");
+  const hero = blocks(css, ".ls-card.lo-hero")[0] ?? "";
+  assert.equal(value(hero, "display"), "flex", "the answer is not one card in a row");
+  assert.equal(value(blocks(css, ".lo-hero-h")[0] ?? "", "font-size"), "22px", "the one sentence is not the board's 22");
+  assert.equal(value(blocks(css, ".lo-hero-nums")[0] ?? "", "width"), "344px", "the counts and the small line are not the board's 344 beside the answer");
+  assert.equal(value(blocks(css, ".lo-right")[0] ?? "", "width"), "384px", "Projects and Quick checks are not the board's 384 column");
   const tsx = read("security/Overview.tsx");
-  assert.match(tsx, /o\.open > 0 && <i className="lc-ht lc-ht-corner lc-ht-bad/, "the open count's box has no red halftone while anything is open");
+  assert.match(tsx, /<section className="ls-card lo-hero" aria-label="How it stands">/, "the Overview doesn't open with the answer's card");
+  assert.match(tsx, /<Hero [^>]*\/>[\s\S]*<ToDo [^>]*\/>[\s\S]*<ProjectsCard [^>]*\/>[\s\S]*<QuickChecks [^>]*\/>/, "the cards are not in the board's order: the answer, To do, Projects, Quick checks");
+  assert.doesNotMatch(tsx, /lc-ht-corner/, "the corner halftone is still drawn");
   assert.match(tsx, /<span className="lc-ht lc-ht-fill lc-ht-prog"/, "a running scan's progress is not the dither of dots");
-  // The free checks' rows say how each stands with the marks: a tick, the amber box, a ring.
+  // The quick checks' rows say how each stands with the marks: a tick, the amber box, a ring.
   assert.match(tsx, /state="needs"/);
   assert.match(tsx, /<StepMark state="done"/);
   assert.match(tsx, /<StepMark state="waiting"/);
-  assert.equal(value(blocks(css, ".lo-big")[0], "font"), "600 60px/0.9 var(--lc-font-name)", "the open count is not the large number in Instrument Sans");
 });
 
 test("A finding open beside the list is 540 wide at most, its title in Instrument Sans, its lead in a tinted block with the halftone", () => {
@@ -198,10 +205,11 @@ test("A scan you stopped rests as a finished one with the word Stopped; only a s
   assert.match(read("security/Projects.tsx"), /s\.state === "stopped" \? "skipped" : s\.state === "failed" \? "failed"/, "a stopped scan in Projects still draws the red cross");
 });
 
-test("With a finding open, its own row keeps its severity tag: the tick box shows there only while picking or for the keyboard", () => {
+test("With a problem open, its own row keeps its chip: the tick box shows there only while picking or for the keyboard", () => {
+  // Since board B a row's end holds its chip (Double-checked, Fix ready…), not a severity tag, and the box takes that place.
   const css = sheet("security/findings.css");
   const kept = blocks(css, ".lf[data-panel]:not([data-picking]) .lf-li:has(> .lf-rw[data-on]):not(:has(:focus-visible)) > .lc-pane-check")[0];
-  assert.equal(value(kept, "opacity"), "0", "pointing at the open finding's row still shows its tick box");
-  assert.match(css, /\.lf\[data-panel\] \.lf-li:hover:not\(:has\(> \.lf-rw\[data-on\]\)\) \.ls-sev[,{\s]/, "pointing at the open finding's row still hides its tag");
-  assert.doesNotMatch(css, /\.lf\[data-panel\] \.lf-li:hover \.ls-sev\b/, "a rule hides every row's tag on hover, the open one's too");
+  assert.equal(value(kept, "opacity"), "0", "pointing at the open problem's row still shows its tick box");
+  assert.match(css, /\.lf\[data-panel\] \.lf-li:hover:not\(:has\(> \.lf-rw\[data-on\]\)\) \.lf-chip[,{\s]/, "pointing at another row doesn't hide its chip for the box");
+  assert.doesNotMatch(css, /\.lf\[data-panel\] \.lf-li:hover \.lf-chip\b/, "a rule hides every row's chip on hover, the open one's too");
 });

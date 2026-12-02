@@ -117,7 +117,7 @@ test("Who scans lists the default first, then its tool's other models and each o
     ["@claude:claude-opus-5-5", "Claude Code · claude-opus-5-5", false, false, false],
     ["@codex:gpt-6.1-sol", "Codex · gpt-6.1-sol", false, false, false],
     ["cli:claude:claude-mythos-1", "Claude Mythos", false, true, false],
-    ["look:codex:gpt-6.1-sol", "A second look", false, false, true],
+    ["look:codex:gpt-6.1-sol", "Double-check", false, false, true],
   ]);
   assert.equal(r[1].note, "Deeper, slower");
   assert.ok(!r.some((x) => /cyber|mythos/i.test(x.id) && !x.specialist), "a security model is never a plain reader");
@@ -127,7 +127,7 @@ test("A security model asked for as a plain reader runs sealed where its tool ca
   const { sec } = rig();
   assert.deepEqual(readerOf(sec, "p", "@claude:claude-mythos-1"), { kind: "specialist", source: "cli:claude:claude-mythos-1", model: "" });
   assert.throws(() => readerOf(sec, "p", "@codex:gpt-cyber-1"), /runs only in a sealed scan, and Codex can't seal/);
-  assert.throws(() => readerOf(sec, "p", "look:codex:gpt-6.1-sol"), /A second look follows a scan/);
+  assert.throws(() => readerOf(sec, "p", "look:codex:gpt-6.1-sol"), /A double-check follows a scan/);
   // The Demo's own project reads with the Demo unless you pick.
   assert.deepEqual(readerOf(sec, "p"), { kind: "own", agent: "@demo:demo" });
 });

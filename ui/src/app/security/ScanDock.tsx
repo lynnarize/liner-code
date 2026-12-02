@@ -3,8 +3,8 @@
   mounted once in App.tsx at the window's bottom right, lifted above the message box when one is there. One scan shows as a
   card: its head (Scanning #131, the title, fold, close), who reads it (Read only), its steps with the live line, a box to
   tell it where to look or ask (sent to the scan's own session, queued or steering as any message is), and Show in Liner
-  Security and Stop. Finished: its sentence, what it found, your questions and its answers, then Show in Liner Security,
-  Comment on #131 (asks first) and Fix them. The others fold into pills above it. Scan new PRs' scans come in as pills.
+  Security and Stop. Finished: its sentence, the problems it found, your questions and its answers, then Show in Liner
+  Security, Comment on #131 (asks first) and Fix them. The others fold into pills above it. Scan new PRs' scans come in as pills.
 
   Its height is written as --lc-scan-dock on the root, so another card at the bottom right (an app asking first, AppAsk)
   can stand above it.
@@ -23,6 +23,11 @@ import { closeScan, foldScan, useDock, watchScans } from "./target-store";
 import "./scans.css";
 
 const GAP = 16;
+/**
+  A tool's name as Liner Security says it ("Codex", never "Codex CLI"): parts.tsx's toolName, written out here so the dock,
+  which the Code face loads, doesn't bring Security's sheet and parts with it.
+*/
+const toolName = (label: string) => label.replace(/\s+CLI$/i, "").trim() || label;
 
 export function ScanDock() {
   const list = useDock();
@@ -127,7 +132,7 @@ function Pill({ scanId }: { scanId: string }) {
   if (!r) return null;
   const open = (found ?? []).filter((f) => f.state === "open");
   const live = liveOf(items).words;
-  const what = running ? `${live ? `${live.charAt(0).toLowerCase()}${live.slice(1)} · ` : ""}${duration(took(r, now))}` : r.target?.kind === "issue" && r.verdict ? (r.verdict === "real" ? "real" : r.verdict === "not-real" ? "not real" : "couldn't tell") : open.length ? plural(open.length, "finding") : r.state === "done" ? "clean" : "";
+  const what = running ? `${live ? `${live.charAt(0).toLowerCase()}${live.slice(1)} · ` : ""}${duration(took(r, now))}` : r.target?.kind === "issue" && r.verdict ? (r.verdict === "real" ? "real" : r.verdict === "not-real" ? "not real" : "couldn't tell") : open.length ? plural(open.length, "problem") : r.state === "done" ? "clean" : "";
   return (
     <div className="lst-pill" data-running={running || undefined}>
       {running ? <StateMark state="working" size={12} /> : <I.shield size={14} />}
@@ -168,14 +173,16 @@ function CardBody({ scanId }: { scanId: string }) {
   const [pid, ...rest] = ref.replace(/^@/, "").split(":");
   const tool = providers.find((p) => p.id === pid);
   const model = tool?.models.find((m) => m.id === rest.join(":"))?.label ?? rest.join(":");
-  const lookBy = r.secondLook ? (providers.find((p) => p.id === r.secondLook!.split(":")[0])?.label ?? r.secondLook) : undefined;
+  // Tools by the name Liner Security gives them (parts.tsx toolName): "Codex", never "Codex CLI".
+  const lookTool = r.secondLook ? providers.find((p) => p.id === r.secondLook!.split(":")[0]) : undefined;
+  const lookBy = r.secondLook ? (lookTool ? toolName(lookTool.label) : r.secondLook) : undefined;
   return (
     // A region, not a dialog: the card floats beside your work, and a dialog would hold every shortcut while it shows (hasOpenModal).
     <div className="lst-card" role="region" aria-label={`Liner Security scan of ${r.target ? targetName(r.target) : r.title}`}>
       <div className="lst-head">
         <I.shield size={14} />
         <b>{headWords(r)}</b>
-        <span className="lst-head-sub">{running ? r.targetTitle : r.state === "done" ? `${issue && r.verdict ? "" : `${plural(open.length, "finding")} · `}${duration(took(r, now))}` : r.error}</span>
+        <span className="lst-head-sub">{running ? r.targetTitle : r.state === "done" ? `${issue && r.verdict ? "" : `${plural(open.length, "problem")} · `}${duration(took(r, now))}` : r.error}</span>
         <button type="button" className="lst-ib l-focus" aria-label="Fold into a pill" onClick={() => foldScan(scanId, true)}>
           <I.chevD size={16} />
         </button>
@@ -188,8 +195,8 @@ function CardBody({ scanId }: { scanId: string }) {
           <>
             <div className="lst-who">
               <ModelMark kind={tool ? toolMarkOf(tool.id) : "other"} size={12} />
-              {tool ? `${tool.label} · ${model}` : ref || "A scan"}
-              {r.reader?.kind === "specialist" && <span className="lst-tag">Sealed</span>}
+              {tool ? `${toolName(tool.label)} · ${model}` : ref || "A scan"}
+              {r.reader?.kind === "specialist" && <span className="lst-tag">Specialist</span>}
               <span className="lst-dot">·</span>
               <I.lock size={12} />
               Read only
@@ -223,7 +230,7 @@ function CardBody({ scanId }: { scanId: string }) {
   );
 }
 
-/** The steps a scan of a target goes through, from its record: what it read, the free checks, its own look, the second look. */
+/** The steps a scan of a target goes through, from its record: what it read, the quick checks, its own look, the double-check. */
 function Steps({ r, found, lookBy }: { r: ScanRecord; found: number; lookBy?: string }) {
   const issue = r.target?.kind === "issue";
   const reading: StepState = r.looking ? "done" : "working";
@@ -234,10 +241,10 @@ function Steps({ r, found, lookBy }: { r: ScanRecord; found: number; lookBy?: st
       ]
     : [
         { state: "done", words: "Read what it changes", ...(r.targetFiles !== undefined ? { num: plural(r.targetFiles, "file") } : {}) },
-        { state: r.changedChecks ? "done" : "working", words: "Free checks: secrets in what it adds", ...(r.changedChecks ? { num: r.changedChecks.state === "found" ? `${r.changedChecks.count} found` : r.changedChecks.state } : {}) },
+        { state: r.changedChecks ? "done" : "working", words: "Quick checks: passwords and keys in what it adds", ...(r.changedChecks ? { num: r.changedChecks.state === "found" ? `${r.changedChecks.count} found` : r.changedChecks.state === "clean" ? "none" : r.changedChecks.state } : {}) },
         { state: r.changedChecks ? reading : "waiting", words: "Look for injection, access and escaping", ...(r.changedChecks ? { num: `${found} so far` } : {}) },
       ];
-  if (lookBy) rows.push({ state: r.looking ? "working" : "waiting", words: `A second look, by ${lookBy}` });
+  if (lookBy) rows.push({ state: r.looking ? "working" : "waiting", words: `Double-check, by ${lookBy}` });
   return (
     <div className="lst-steps">
       {rows.map((s) => (
@@ -261,7 +268,7 @@ function Live({ items, seconds }: { items: Item[]; seconds: number }) {
   );
 }
 
-/** A finished scan: its sentence, its open findings, and the questions you asked it with its answers. */
+/** A finished scan: its sentence, its open problems, and the questions you asked it with its answers. */
 function Done({ r, open, items }: { r: ScanRecord; open: SecurityFinding[]; items: Item[] }) {
   // Your messages after its first one, and what it said after the last of them.
   const asks = items.filter((x): x is Extract<Item, { kind: "user" }> => x.kind === "user").slice(1);
@@ -283,7 +290,7 @@ function Done({ r, open, items }: { r: ScanRecord; open: SecurityFinding[]; item
                 <bdi>{`${f.file}${f.line ? `:${f.line}` : ""}`}</bdi>
               </span>
             )}
-            {f.look.state !== "none" && <span>{f.look.state === "confirmed" ? " · a second look agrees" : " · a second look couldn't confirm it"}</span>}
+            {f.look.state !== "none" && <span>{f.look.state === "confirmed" ? " · double-checked" : " · not sure"}</span>}
           </small>
         </button>
       ))}
@@ -316,7 +323,7 @@ function Ask({ threadId, running }: { threadId: string; running: boolean }) {
   );
 }
 
-/** Comment on #131: posts the scan's sentence and its findings on GitHub with gh, after a second press. */
+/** Comment on #131: posts the scan's sentence and its problems on GitHub with gh, after a second press. */
 function Comment({ r }: { r: ScanRecord }) {
   const [asked, setAsked] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
@@ -334,7 +341,7 @@ function Comment({ r }: { r: ScanRecord }) {
     );
   };
   return (
-    <button type="button" className="lst-btn lst-ghost l-focus" data-asking={asked !== null || undefined} disabled={posting} onClick={press} title="Posts the scan's sentence and its findings, a line each, as a comment" onBlur={() => setAsked(null)}>
+    <button type="button" className="lst-btn lst-ghost l-focus" data-asking={asked !== null || undefined} disabled={posting} onClick={press} title="Posts the scan's sentence and its problems, a line each, as a comment" onBlur={() => setAsked(null)}>
       {posting ? "Posting" : asked !== null ? `Post it on ${name}?` : `Comment on ${name}`}
     </button>
   );

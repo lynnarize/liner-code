@@ -3,19 +3,63 @@
   Translated from the mockup's sheet (sec.css: .sev, .parts, .sevbar, .sevleg, .tag, .card, .segs, .cb.chip, .bx, .pick,
   .sw) into the app's own tokens; the classes are security.css's `ls-` ones. Where the app has the thing already (Pop,
   Row, the Liner Switch, Num), these use it. Empty states and find fields are the panel frame's own (Pane.tsx).
+  Plain words (2026-12-02): the dotted orb that answers "am I okay" (Orb), and the hand-off that opens a problem with its
+  "Fix this problem?" showing (askToFix, takeFixAsk). What counts as Fixing is the contract's one rule (fixingNow, problemGroup).
 */
 import type { ReactNode } from "react";
 import type { Severity, SeverityCounts } from "@contracts";
 import { SEVERITIES, SEVERITY_LABEL } from "@contracts";
 import { Switch } from "@liner/components/switch/switch";
-import { I } from "../icons";
+import { I, N } from "../icons";
 import * as os from "../os";
+import { goSecurity } from "./store";
 import "./security.css";
 
-/** A colour key for a part of a whole: a severity, or the second look's three answers. */
+/**
+  Fix it from another page (the Overview's hero and its To do): Problems opens on that problem with its "Fix this
+  problem?" already showing, so the fix still asks first, in the panel. The panel takes the ask once (takeFixAsk) as it
+  opens that problem; any other way in shows the problem alone.
+*/
+let fixAsk: string | null = null;
+export function askToFix(findingId: string) {
+  fixAsk = findingId;
+  goSecurity({ kind: "findings", finding: findingId });
+}
+/** Whether the panel opening `findingId` was asked to show its "Fix this problem?" (true once, then false). */
+export function takeFixAsk(findingId: string) {
+  if (fixAsk !== findingId) return false;
+  fixAsk = null;
+  return true;
+}
+
+/**
+  A tool's name as Security says it, from its provider label: the plain name people know, without the "CLI" some labels
+  carry ("Codex CLI" says "Codex", "Claude Code" stays). For whoever scans, double-checks or fixes, wherever Security names one.
+*/
+export const toolName = (label: string) => label.replace(/\s+CLI$/i, "").trim() || label;
+
+/** The orb's colour: the worst open problem's (high red, medium amber, low grey), green with nothing open, grey before any scan. */
+export type OrbTone = "bad" | "warn" | "low" | "ok" | "none";
+/** The orb's tone for the worst severity open, or for nothing open. */
+export const orbTone = (worst: Severity | undefined): OrbTone => (!worst ? "ok" : worst === "critical" || worst === "high" ? "bad" : worst === "medium" ? "warn" : "low");
+
+/**
+  The dotted orb (board A's hero, board D's first visit): Liner's circle dither, dots on a 4px grid masked to a round, in
+  the tone's colour, with a shield at its middle (a tick on it when nothing is open). Still, unless `live` (a scan runs):
+  then one slow breath, and none at all when the system asks for less motion.
+*/
+export function Orb({ tone, live, label }: { tone: OrbTone; live?: boolean; label?: string }) {
+  return (
+    <span className="ls-orb" data-tone={tone} data-live={live || undefined} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <span className="ls-orb-core">{tone === "ok" ? <I.shield size={16} /> : <N.shield size={18} />}</span>
+    </span>
+  );
+}
+
+/** A colour key for a part of a whole: a severity, or the double-check's three answers. */
 export type Tone = Severity | "ok" | "no" | "na";
 
-/** How bad: its word on a tag in the severity's colour, drawn this one way everywhere; in a list's fixed column, or as wide as it is (`dot`) where it stands alone (a finding's own top row). */
+/** How bad: its word on a tag in the severity's colour, drawn this one way everywhere; in a list's fixed column, or as wide as it is (`dot`) where it stands alone (a problem's own top row). */
 export function SevMark({ severity, dot, children }: { severity: Severity; dot?: boolean; children?: ReactNode }) {
   return (
     <span className="ls-sev" data-sev={severity} data-dot={dot || undefined}>
@@ -25,7 +69,7 @@ export function SevMark({ severity, dot, children }: { severity: Severity; dot?:
   );
 }
 
-/** How bad, as its round dot alone, with its word for a screen reader: the icon of a finding's row in a pane (PaneRow). */
+/** How bad, as its round dot alone, with its word for a screen reader: the icon of a problem's row in a pane (PaneRow). */
 export const SevSquare = ({ severity }: { severity: Severity }) => (
   <span className="ls-sev ls-sev-sq" data-sev={severity} role="img" aria-label={SEVERITY_LABEL[severity]}>
     <i />
@@ -79,13 +123,13 @@ export function Legend({ parts, count, tight }: { parts: Part[]; count?: (p: Par
 /** Severity counts as parts, worst first. */
 export const sevParts = (c: SeverityCounts): Part[] => SEVERITIES.map((s) => ({ tone: s, value: c[s], label: SEVERITY_LABEL[s] }));
 
-/** The open findings by severity as a split with its key: every part says its count, the bar has none; Critical shows
+/** The open problems by severity as a split with its key: every part says its count, the bar has none; Critical shows
     its count at 0 too, so a 0 there reads as good news. */
 export function SevSplit({ counts }: { counts: SeverityCounts }) {
   const parts = sevParts(counts);
   return (
     <>
-      <Parts parts={parts} label="Open findings by severity" />
+      <Parts parts={parts} label="Open problems by severity" />
       <Legend parts={parts} count={() => true} tight />
     </>
   );
@@ -100,7 +144,7 @@ export function SevBar({ counts, width }: { counts: SeverityCounts; width?: numb
   );
 }
 
-/** A short tag: a source ("npm audit"), the second look ("Confirmed", tone ok), or Professional (tone pro). */
+/** A short tag: a source ("npm audit"), the double-check ("Double-checked", tone ok), or Professional (tone pro). */
 export function Tag({ tone, children }: { tone?: "ok" | "pro"; children: ReactNode }) {
   return (
     <span className="ls-tag" data-tone={tone}>
@@ -152,7 +196,7 @@ export function PickTile({ mark, title, note, action, nil }: { mark: ReactNode; 
   );
 }
 
-/** An optional thing switched on or off (the second look), with the app's own switch. */
+/** An optional thing switched on or off (the double-check), with the app's own switch. */
 export function OnOff({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return <Switch size="sm" checked={on} onCheckedChange={onChange} label={<span className="l-sr-only">{label}</span>} />;
 }

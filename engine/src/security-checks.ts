@@ -3,7 +3,8 @@
   Secrets in tracked files (well-known patterns over `git ls-files`, size-capped), packages with known problems
   (`npm audit --json` where there is a package-lock.json, run on a copy of the lockfile alone with an environment of
   nothing, so the repository's .npmrc can't send anything anywhere: npmAudit; skipped quietly where there isn't), and
-  files that should not be in git (.env, private keys and the like, tracked). Each problem becomes a finding with source "checks", through
+  files that should not be in git (.env, private keys and the like, tracked). Each problem becomes a finding with source
+  "checks", a short name and how to fix it in plain words ("Update lodash to 4.17.21 or later"), through
   Security.add (deduplicated, never raising what you dismissed), and the run is kept as the project's last
   (Security.setChecks). A problem a check raised before and doesn't find now is closed as fixed, with a line saying so.
 
@@ -15,8 +16,8 @@
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, isAbsolute, join, relative, resolve } from "node:path";
-import type { FreeCheckId, FreeCheckResult, FreeCheckRun, FindingExplain, NewFinding, SecurityFinding, SecurityFindingAdded, Severity, CodeExcerpt } from "../../contracts/src/index.ts";
-import { normalKey } from "../../contracts/src/index.ts";
+import type { FreeCheckId, FreeCheckResult, FreeCheckRun, FindingExplain, FindingFixHow, NewFinding, SecurityFinding, SecurityFindingAdded, Severity, CodeExcerpt } from "../../contracts/src/index.ts";
+import { cleanShort, normalKey } from "../../contracts/src/index.ts";
 import { outside, pathOf, run, which } from "./exec.ts";
 import { insideReal, type Security } from "./security.ts";
 
@@ -66,6 +67,22 @@ export function entropy(s: string): number {
   let h = 0;
   for (const n of c.values()) h -= (n / s.length) * Math.log2(n / s.length);
   return h;
+}
+/**
+  A short name with where it is, when the whole fits a short name ("AWS access key in config.js"); else without it ("Anthropic
+  API key"), so it is never cut mid-way and left on "in".
+*/
+export function shortIn(what: string, where: string): string {
+  const whole = `${what} ${where}`;
+  return cleanShort(whole) === whole ? whole : (cleanShort(what) ?? what);
+}
+/** A secret's finding named in a few words: "AWS access key in config.js", or "Anthropic API key" when the file's name is long. */
+export const secretShort = (p: Pick<SecretPattern, "name">, file: string) => shortIn(p.name.replace(/^An? /, ""), `in ${basename(file)}`);
+/** How to fix a secret written in a file, in plain words: out of the file, into the environment, and changed where it was issued. */
+export function secretHow(p: Pick<SecretPattern, "id">): string {
+  const what = p.id === "slack-webhook" ? "webhook address" : /token/.test(p.id) ? "token" : p.id === "generic-secret" ? "secret" : "key";
+  if (p.id === "private-key") return "Take the key out of the file, keep it outside the repository, and make a new one: the old one stays in git's history.";
+  return `Take the ${what} out of the file, put it in an environment variable, and change the ${what}: the old one stays in git's history.`;
 }
 /** What a finding shows of a secret: its first four characters, then dots. Never more. */
 export const masked = (v: string) => `${v.slice(0, 4)}••••••••`;
@@ -253,6 +270,7 @@ export function maskFinding<T extends NewFinding | SecurityFinding>(f: T): T {
     ...(e.gets !== undefined ? { gets: maskText(e.gets) } : {}),
     ...(Array.isArray(e.see) ? { see: e.see.map((x) => maskText(String(x))) } : {}),
     ...(Array.isArray(e.where) ? { where: e.where.map((w) => ({ ...w, lines: maskLines(Array.isArray(w.lines) ? w.lines.map(String) : []) })) } : {}),
+    ...(e.fix && typeof e.fix === "object" ? { fix: maskFix(e.fix) } : {}),
   };
   const title = maskText(f.title);
   const at = typeof f.instance === "string" ? /^t:(.*?)(@\d+)?$/s.exec(f.instance) : null;
@@ -262,10 +280,24 @@ export function maskFinding<T extends NewFinding | SecurityFinding>(f: T): T {
     title,
     ...(instance !== f.instance ? { instance } : {}),
     ...(typeof f.rule === "string" ? { rule: maskLine(f.rule) } : {}),
+    ...(typeof f.short === "string" ? { short: maskLine(f.short) } : {}),
     ...(typeof f.url === "string" ? { url: maskLine(f.url) } : {}),
     ...(explain ? { explain } : {}),
     ...(f.look && typeof f.look.words === "string" ? { look: { ...f.look, words: maskText(f.look.words) } } : {}),
   };
+}
+/**
+  How to fix it, masked as an explanation is: its words, and every line of its change (a key's body across lines too). Only
+  its own parts are kept, so a record stored in another shape can't hand the face a change it can't draw.
+*/
+function maskFix(x: FindingFixHow): FindingFixHow {
+  const c = x.change && typeof x.change === "object" ? x.change : undefined;
+  const lines = c && Array.isArray(c.lines) ? c.lines.filter((l) => l && (l.op === "ctx" || l.op === "del" || l.op === "add")) : [];
+  const masked = maskLines(lines.map((l) => String(l.text ?? "")));
+  const change = c && typeof c.file === "string" && lines.length ? { file: c.file, ...(typeof c.start === "number" ? { start: c.start } : {}), lines: lines.map((l, i) => ({ op: l.op, text: masked[i] })) } : undefined;
+  const u = x.update && typeof x.update === "object" && typeof x.update.name === "string" ? x.update : undefined;
+  const update = u ? { name: u.name, ...(typeof u.to === "string" ? { to: u.to } : {}) } : undefined;
+  return { how: maskText(String(x.how ?? "")), ...(change ? { change } : {}), ...(update ? { update } : {}) };
 }
 /** Every secret masked, then cut at `cap` characters: masked first, so a secret over the cut can't show any of itself. */
 export const shownLine = (line: string, cap = 400) => {
@@ -301,7 +333,9 @@ function badFile(path: string): BadFile | null {
 /* ---------- Packages ---------- */
 
 const NPM_SEVERITY: Record<string, Severity> = { critical: "critical", high: "high", moderate: "medium", medium: "medium", low: "low", info: "low" };
-type Vuln = { name: string; severity: Severity; titles: string[]; ids: string[]; url?: string; range?: string; fix?: string; direct?: boolean; via: string[] };
+type Vuln = { name: string; severity: Severity; titles: string[]; ids: string[]; url?: string; range?: string; fix?: string; /** The package to update, and to what version when the report says, to fix it. */ upgrade?: { name: string; version?: string }; direct?: boolean; via: string[] };
+/** The first fixed version a report's range of patched versions names (">=4.17.21"), when it names one. */
+const patchedFrom = (range: unknown) => (typeof range === "string" ? /^\s*>=\s*v?(\d[\w.+-]*)\s*$/.exec(range)?.[1] : undefined);
 
 /**
   The vulnerable packages in npm audit's JSON, one each: npm 7 and later (`vulnerabilities`, keyed by package, `via` holding
@@ -337,7 +371,9 @@ export function parseAudit(text: string): Vuln[] | null {
       const titles = advisories.map((a) => String(a.title ?? "")).filter(Boolean);
       const ids = advisories.map((a) => /GHSA-[\w-]+/i.exec(String(a.url ?? ""))?.[0] ?? (a.source !== undefined ? `npm-${a.source}` : "")).filter(Boolean);
       const fix = v.fixAvailable === true ? "a fix is available" : v.fixAvailable && typeof v.fixAvailable === "object" ? `fixed by ${(v.fixAvailable as { name?: string }).name ?? "an update"}@${(v.fixAvailable as { version?: string }).version ?? "a later version"}` : undefined;
-      out.set(name, { name, severity: sev(v.severity), titles, ids, url: advisories.map((a) => (typeof a.url === "string" ? a.url : "")).find(Boolean), range: typeof v.range === "string" ? v.range : undefined, fix, direct: v.isDirect === true, via: via.filter((a): a is string => typeof a === "string") });
+      const to = v.fixAvailable && typeof v.fixAvailable === "object" ? (v.fixAvailable as { name?: unknown; version?: unknown }) : undefined;
+      const upgrade = v.fixAvailable === true ? { name } : to ? { name: typeof to.name === "string" && to.name ? to.name : name, ...(typeof to.version === "string" && to.version ? { version: to.version } : {}) } : undefined;
+      out.set(name, { name, severity: sev(v.severity), titles, ids, url: advisories.map((a) => (typeof a.url === "string" ? a.url : "")).find(Boolean), range: typeof v.range === "string" ? v.range : undefined, fix, ...(upgrade ? { upgrade } : {}), direct: v.isDirect === true, via: via.filter((a): a is string => typeof a === "string") });
     }
     return [...out.values()];
   }
@@ -350,13 +386,24 @@ export function parseAudit(text: string): Vuln[] | null {
       const id = /GHSA-[\w-]+/i.exec(String(a.url ?? a.github_advisory_id ?? ""))?.[0] ?? (a.id !== undefined ? `npm-${a.id}` : "");
       const had = out.get(name);
       const title = String(a.title ?? "");
-      out.set(name, had ? { ...had, severity: worse(had.severity, sev(a.severity)), titles: [...had.titles, title].filter(Boolean), ids: [...had.ids, id].filter(Boolean) } : { name, severity: sev(a.severity), titles: title ? [title] : [], ids: id ? [id] : [], url: typeof a.url === "string" ? a.url : undefined, range: typeof a.vulnerable_versions === "string" ? a.vulnerable_versions : undefined, fix: typeof a.patched_versions === "string" ? `patched in ${a.patched_versions}` : undefined, via: [] });
+      const patched = patchedFrom(a.patched_versions);
+      out.set(name, had ? { ...had, severity: worse(had.severity, sev(a.severity)), titles: [...had.titles, title].filter(Boolean), ids: [...had.ids, id].filter(Boolean) } : { name, severity: sev(a.severity), titles: title ? [title] : [], ids: id ? [id] : [], url: typeof a.url === "string" ? a.url : undefined, range: typeof a.vulnerable_versions === "string" ? a.vulnerable_versions : undefined, fix: typeof a.patched_versions === "string" ? `patched in ${a.patched_versions}` : undefined, ...(patched ? { upgrade: { name, version: patched } } : {}), via: [] });
     }
     return [...out.values()];
   }
   // npm audit with nothing to report on, in some versions: only metadata.
   if (o.metadata && typeof o.metadata === "object" && !("error" in o)) return [];
   return null;
+}
+
+/**
+  How to fix a package with a known problem, in plain words: update it (or the package that brings it in) to the first
+  version without it, when the report names one; with npm audit fix when it only says a fix exists; else say none is out.
+*/
+export function upgradeHow(name: string, upgrade?: { name: string; version?: string }): string {
+  if (!upgrade) return `No fixed version of ${name} is out yet: read the advisory for a way round it, or use another package.`;
+  if (!upgrade.version) return `Update ${upgrade.name} to a version without the problem: npm audit fix does it.`;
+  return upgrade.name === name ? `Update ${name} to ${upgrade.version} or later.` : `Update ${upgrade.name} to ${upgrade.version} or later: it brings in a fixed ${name}.`;
 }
 
 /** A package's finding: "package.json" is its file, so GitHub's Dependabot alert for the same package is the same finding. */
@@ -367,8 +414,10 @@ export function packageFinding(v: Vuln, dir = ""): NewFinding {
     lead: `The package ${v.name}${v.range ? ` (${v.range})` : ""} has ${n > 1 ? `${n} known problems` : "a known problem"}: ${n ? v.titles[0] : "see the advisory"}.`,
     wrong: `npm audit reports ${v.name} as ${v.severity === "medium" ? "moderate" : v.severity}${v.direct ? ", a package this project names itself" : v.via.length ? `, brought in by ${v.via.slice(0, 3).join(", ")}` : ""}. ${v.fix ? `npm says ${v.fix}.` : "npm knows no fix yet."}${v.ids.length ? ` Advisories: ${[...new Set(v.ids)].join(", ")}.` : ""}`,
     see: ["Run npm audit in the project's folder.", ...(v.url ? [`Read the advisory at ${v.url}.`] : [])],
+    fix: { how: upgradeHow(v.name, v.upgrade), ...(v.upgrade ? { update: { name: v.upgrade.name, ...(v.upgrade.version ? { to: v.upgrade.version } : {}) } } : {}) },
   };
-  return { title: `The package ${v.name} has ${what}`.slice(0, 300), severity: v.severity, source: "checks", file: `${dir}package.json`, rule: `npm/${v.name}`, explain, ...(v.url ? { url: v.url } : {}) };
+  // Named by the package alone ("lodash"), so a list names it without reading the title or the sentence.
+  return { title: `The package ${v.name} has ${what}`.slice(0, 300), short: v.name, severity: v.severity, source: "checks", file: `${dir}package.json`, rule: `npm/${v.name}`, explain, ...(v.url ? { url: v.url } : {}) };
 }
 
 /* ---------- Code excerpts ---------- */
@@ -499,6 +548,7 @@ async function secretsCheck(root: string, files: string[], skip: Set<string>): P
         check: "secrets",
         finding: {
           title: `${p.name} is written in ${f}`,
+          short: secretShort(p, f),
           severity: p.severity,
           source: "checks",
           file: f,
@@ -511,6 +561,7 @@ async function secretsCheck(root: string, files: string[], skip: Set<string>): P
             who: "Anyone who can read the repository, or any copy of it.",
             gets: "Whatever the secret opens, as whoever it belongs to.",
             see: [`Open ${f} at line ${h.line}.`],
+            fix: { how: secretHow(p) },
           },
         },
       });
@@ -536,9 +587,9 @@ function filesCheck(root: string, files: string[], inGit: boolean): CheckOut & {
       }
     }
     flagged.add(f);
-    if (inGit) found.push({ check: "files", finding: { title: b.title(f), severity: b.severity, source: "checks", file: f, rule: `file/${b.id}`, explain: { lead: `${f} is tracked in git, and a file like it should never be.`, wrong: `${b.wrong} Take it out of git (git rm --cached), add it to .gitignore, and change what it held: it stays in the history.`, who: "Anyone who can read the repository, or any copy of it.", see: [`Run git ls-files ${f} in the project's folder.`] } } });
+    if (inGit) found.push({ check: "files", finding: { title: b.title(f), short: shortIn(basename(f), "in git"), severity: b.severity, source: "checks", file: f, rule: `file/${b.id}`, explain: { lead: `${f} is tracked in git, and a file like it should never be.`, wrong: `${b.wrong} Take it out of git (git rm --cached), add it to .gitignore, and change what it held: it stays in the history.`, who: "Anyone who can read the repository, or any copy of it.", see: [`Run git ls-files ${f} in the project's folder.`], fix: { how: "Remove it from git and add it to .gitignore, then change what it held: it stays in git's history." } } } });
     // Outside git nothing is tracked: the file is still worth knowing about, said as it is, with no git advice for a folder that has none.
-    else found.push({ check: "files", finding: { title: b.title(f).replace(/ is tracked in git$/, " is in the project's folder"), severity: b.severity, source: "checks", file: f, rule: `file/${b.id}`, explain: { lead: `${f} is in the project's folder, which isn't a git repository.`, wrong: `${b.wrong.split(". ")[0].replace(/\.$/, "")}. If this folder is ever shared, zipped or put in git, add it to an ignore file first, and keep it out of copies.`, who: "Anyone who gets a copy of this folder.", see: [`Open ${f} in the project's folder.`] } } });
+    else found.push({ check: "files", finding: { title: b.title(f).replace(/ is tracked in git$/, " is in the project's folder"), short: shortIn(basename(f), "in the folder"), severity: b.severity, source: "checks", file: f, rule: `file/${b.id}`, explain: { lead: `${f} is in the project's folder, which isn't a git repository.`, wrong: `${b.wrong.split(". ")[0].replace(/\.$/, "")}. If this folder is ever shared, zipped or put in git, add it to an ignore file first, and keep it out of copies.`, who: "Anyone who gets a copy of this folder.", see: [`Open ${f} in the project's folder.`], fix: { how: "Add it to an ignore file before this folder is shared, zipped or put in git, and keep it out of copies." } } } });
   }
   return { result: { check: "files", state: found.length ? "found" : "clean", count: found.length, at }, found, flagged };
 }
@@ -601,7 +652,8 @@ function parseAltAudit(stdout: string): Vuln[] | null {
       if (!name) continue;
       const title = String(a.title ?? `Vulnerability in ${name}`);
       const id = a.github_advisory_id ? String(a.github_advisory_id) : a.id ? String(a.id) : "";
-      const cur = out.get(name) ?? { name, severity: sev(a.severity), titles: [], ids: [], url: typeof a.url === "string" ? a.url : undefined, fix: typeof a.patched_versions === "string" ? a.patched_versions : undefined, direct: true, via: [] };
+      const patched = patchedFrom(a.patched_versions);
+      const cur = out.get(name) ?? { name, severity: sev(a.severity), titles: [], ids: [], url: typeof a.url === "string" ? a.url : undefined, fix: typeof a.patched_versions === "string" ? a.patched_versions : undefined, ...(patched ? { upgrade: { name, version: patched } } : {}), direct: true, via: [] };
       if (!cur.titles.includes(title)) cur.titles.push(title);
       if (id && !cur.ids.includes(id)) cur.ids.push(id);
       out.set(name, cur);
@@ -828,7 +880,7 @@ async function checkNow(sec: Security, projectId: string, root: string, scan?: s
     const { target: _, ...rest } = x;
     return rest;
   };
-  sec.updateMany(projectId, (x) => (closing(x) ? { ...x, state: "fixed", activity: [...x.activity, { at: now, kind: "fixed", text: "Fixed: the free checks no longer find it", by: BY, ...(scan ? { scan } : {}) }] } : x.target && x.state === "open" && seen.has(x.key) ? project(x) : null));
+  sec.updateMany(projectId, (x) => (closing(x) ? { ...x, state: "fixed", activity: [...x.activity, { at: now, kind: "fixed", text: "Fixed: the quick checks no longer find it", by: BY, ...(scan ? { scan } : {}) }] } : x.target && x.state === "open" && seen.has(x.key) ? project(x) : null));
   const done: FreeCheckRun = { projectId, results, added, at, ...(scan ? { scan } : {}) };
   sec.setChecks(done);
   sec.changed(["findings"], projectId);

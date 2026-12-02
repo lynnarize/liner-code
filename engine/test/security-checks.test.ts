@@ -18,8 +18,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Security } from "../src/security.ts";
 import { Store } from "../src/store.ts";
-import { entropy, excerptOf, isPlaceholder, masked, parseAudit, runChecks, secretsIn, shownLine } from "../src/security-checks.ts";
+import { entropy, excerptOf, isPlaceholder, masked, packageFinding, parseAudit, runChecks, secretsIn, shownLine } from "../src/security-checks.ts";
 import { secretsAdded } from "../src/security-targets.ts";
+import { dependabotFinding } from "../src/security-bringin.ts";
 
 // Made-up secrets in the shapes the checks know, put together here so this file holds none whole.
 const AWS = ["AK", "IA", "Q7RZ4MBN2XWD5KTE"].join("");
@@ -125,7 +126,7 @@ test("checks: a run finds secrets and bad files, never stores a secret, raises n
   for (const rule of ["secret/aws-access-key", "file/env"]) {
     const f = now.find((x) => x.rule === rule)!;
     assert.equal(f.state, "fixed", rule);
-    assert.equal(f.activity.at(-1)?.text, "Fixed: the free checks no longer find it");
+    assert.equal(f.activity.at(-1)?.text, "Fixed: the quick checks no longer find it");
   }
   assert.equal(now.filter((f) => f.state === "open").length, 3);
   // Put back: open again.
@@ -294,4 +295,44 @@ test("checks: a pull request's secret that reaches the working copy is the proje
   git(path, "add", "-A");
   await runChecks(sec, "p");
   assert.equal(sec.findings("p")[0].state, "fixed");
+});
+
+test("checks: each problem says how to fix it in plain words, and has a short name: update the package, take the key out, take the file out of git", async () => {
+  const how = (out: unknown) => parseAudit(JSON.stringify(out))!.map((v) => [packageFinding(v).short, packageFinding(v).explain?.fix?.how]);
+  const lodash = { name: "lodash", severity: "high", isDirect: true, via: [{ title: "Command Injection in lodash", url: "https://github.com/advisories/GHSA-35jh-r3h4-6jhm", severity: "high" }], range: "<=4.17.20" };
+  assert.deepEqual(how({ auditReportVersion: 2, vulnerabilities: { lodash: { ...lodash, fixAvailable: { name: "lodash", version: "4.17.21", isSemVerMajor: false } }, "body-parser": { name: "body-parser", severity: "high", via: ["qs"], fixAvailable: { name: "express", version: "4.21.2" } }, qs: { name: "qs", severity: "critical", via: [{ title: "qs vulnerable to Prototype Pollution", severity: "critical" }], fixAvailable: false } } }), [
+    ["lodash", "Update lodash to 4.17.21 or later."],
+    ["body-parser", "Update express to 4.21.2 or later: it brings in a fixed body-parser."],
+    ["qs", "No fixed version of qs is out yet: read the advisory for a way round it, or use another package."],
+  ]);
+  // npm says only that `npm audit fix` can; npm 6 names the first fixed version in its range.
+  assert.deepEqual(how({ auditReportVersion: 2, vulnerabilities: { lodash: { ...lodash, fixAvailable: true } } }), [["lodash", "Update lodash to a version without the problem: npm audit fix does it."]]);
+  assert.deepEqual(how({ advisories: { "1": { id: 1, module_name: "minimist", severity: "low", title: "Prototype Pollution", patched_versions: ">=0.2.1" } } }), [["minimist", "Update minimist to 0.2.1 or later."]]);
+
+  // A run: a key written in a file, and an environment file tracked in git.
+  const { sec } = rig({ "src/config.js": `export const aws = "${AWS}";\n`, ".env": "API_KEY=x\n" });
+  await runChecks(sec, "p");
+  const key = sec.findings("p").find((f) => f.rule === "secret/aws-access-key")!;
+  assert.deepEqual([key.short, key.explain?.fix?.how], ["AWS access key in config.js", "Take the key out of the file, put it in an environment variable, and change the key: the old one stays in git's history."]);
+  const env = sec.findings("p").find((f) => f.rule === "file/env")!;
+  assert.deepEqual([env.short, env.explain?.fix?.how], [".env in git", "Remove it from git and add it to .gitignore, then change what it held: it stays in git's history."]);
+  assert.equal(key.activity[0].text, "Found by the quick checks");
+});
+
+test("checks: a package's problem is named by the package alone, and says which package to update to what, the one that brings it in when it is brought in", () => {
+  // minimist is brought in by mkdirp: npm's fix is mkdirp 1.0.4, which the sentence and `update` both name.
+  const [v] = parseAudit(JSON.stringify({ auditReportVersion: 2, vulnerabilities: { minimist: { name: "minimist", severity: "critical", isDirect: false, via: [{ title: "Prototype Pollution in minimist", url: "https://github.com/advisories/GHSA-xvch-5gv4-984h", severity: "critical" }], range: "<=1.2.5", fixAvailable: { name: "mkdirp", version: "1.0.4", isSemVerMajor: true } } } }))!;
+  const f = packageFinding(v);
+  assert.equal(f.short, "minimist");
+  assert.deepEqual(f.explain?.fix?.update, { name: "mkdirp", to: "1.0.4" });
+  assert.equal(f.explain?.fix?.how, "Update mkdirp to 1.0.4 or later: it brings in a fixed minimist.");
+  // The package itself, when it is the one to update.
+  const [own] = parseAudit(JSON.stringify({ auditReportVersion: 2, vulnerabilities: { lodash: { name: "lodash", severity: "high", isDirect: true, via: [{ title: "Command Injection in lodash", severity: "high" }], fixAvailable: { name: "lodash", version: "4.17.21" } } } }))!;
+  assert.deepEqual([packageFinding(own).short, packageFinding(own).explain?.fix?.update], ["lodash", { name: "lodash", to: "4.17.21" }]);
+  // GitHub's Dependabot alert: the package's name, and its first fixed version.
+  const d = dependabotFinding({ number: 3, dependency: { package: { ecosystem: "npm", name: "lodash" }, manifest_path: "package.json" }, security_advisory: { summary: "Command Injection in lodash", ghsa_id: "GHSA-35jh-r3h4-6jhm" }, security_vulnerability: { severity: "high", first_patched_version: { identifier: "4.17.21" } } })!;
+  assert.deepEqual([d.short, d.explain?.fix?.how, d.explain?.fix?.update], ["lodash", "Update lodash to 4.17.21 or later.", { name: "lodash", to: "4.17.21" }]);
+  // Kept as it is when stored: masking leaves the package and its version alone.
+  const { sec } = rig({});
+  assert.deepEqual(sec.add("p", f).finding.explain?.fix?.update, { name: "mkdirp", to: "1.0.4" });
 });

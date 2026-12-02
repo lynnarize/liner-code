@@ -1,30 +1,31 @@
 /*
-  Liner Security: Start a scan (boards C and C2). The project is the page's title and its menu. Two choices, each as boxes
-  side by side, with their cost at the foot: how far (the free checks only, what this branch changed, the whole project)
-  and who reads it (your own tool, with the app's own model panel in its tile; or a Specialist scan, offered only for a
-  security model a CLI you're signed in to lists, or an API endpoint you added, picked from rows in one panel however many
-  there are). With none found (C2) that box can't be picked: a tile says so, with Look again, and the endpoint tile stays
-  as the way in. Then the rest: a second look by
-  another maker's model (a switch and its model), the reader's effort (its tool's own levels), the threat model (Open in your
-  editor), Stops after (or no limit), and Look at first. Start
-  the scan opens the scan's session; the free checks alone run here and land on Findings.
+  Liner Security: Start a scan (board C, plain words). The project is the page's title and its menu ("Scan Sample project ⌄"),
+  with one line under it: a scan only reads. Then two questions. What should it look at: three boxes side by side (what this
+  branch changed, the whole project, quick checks only), each with its cost at the foot. Who scans it: your own tool as one
+  row with its mark, its model and whose plan it is on, changed through the app's own model panel; a Specialist scan is a
+  second row only when a tool you are signed in to lists a security model (or you added an endpoint for one), and otherwise
+  one quiet line says none does, with Look again and Add an API endpoint. Everything else (the double-check by another
+  maker's model, Stop after, effort, Look at first, What to protect) is folded under More options, shut until you open it.
+  Quick checks only hides who scans it and More options: no AI reads anything. A bar at the foot says in one sentence what
+  will happen with the choices made, and Start the scan opens the scan's session; quick checks alone run here and land on
+  Problems.
 
   Everything it offers comes from the engine (security.scan.options): the cost lines, the models found, the defaults.
-  With ?ls-mock (or ?ls-mock=c2) in the dev URL it shows the mockup's words over them (scan-mock.ts).
+  With ?ls-mock (or ?ls-mock=c2) in the dev URL it shows the mockup's data over them (scan-mock.ts).
 */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import type { ScanDepth, ScanOptions, ScanReader, SpecialistSource } from "@contracts";
-import { reviewerOf, sealable, splitModel } from "@contracts";
+import type { ProviderInfo, ScanDepth, ScanOptions, ScanReader, SpecialistSource } from "@contracts";
+import { familyOf, makerOf, reviewerOf, sealable, splitModel } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I, ModelMark } from "../icons";
 import { EffortPick, ModelPicker, ModelPop } from "../Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
-import { agentOf, effortsFor, markOf, modelLabel, plural, toolMarkOf } from "../model";
+import { agentOf, effortIn, effortsFor, levelName, markOf, modelLabel, plural, toolMarkOf } from "../model";
 import { PaneNote } from "../Pane";
 import { LookAgain, Pop, Row, Sep } from "../ui";
-import { OnOff, PageTop, PickTile, Tag } from "./parts";
+import { OnOff, PageTop, toolName } from "./parts";
 import { mockChoices, mockMode } from "./scan-mock";
 import { addSecurityFolder, goSecurity, getSecurityScope, useSecurity, useSecurityProjects } from "./store";
 import "./scan.css";
@@ -36,9 +37,25 @@ const STOPS = [5, 10, 15, 30, 60];
 const SCAN_LEAVES = ["ultracode"];
 /** "12 Nov". */
 const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+/** The boxes in the board's order: the everyday one first, the free one last. */
+const ORDER: ScanDepth[] = ["branch", "project", "checks"];
+
+/**
+  Whose plan a scan costs, in the words the who row and the sentence use: "on your Claude plan", "billed to your API key",
+  "nothing to pay: it's the Demo". `lead` is how it joins the cost before it (" on…" after "About 3 min", ", billed…").
+*/
+function planOf(tool: ProviderInfo | undefined, billing: string | undefined): { words: string; lead: string } {
+  if (!tool) return { words: "on your plan", lead: " " };
+  if (tool.id === "demo") return { words: "nothing to pay: it's the Demo", lead: ", " };
+  if (tool.endpoint) return { words: "billed by its API", lead: ", " };
+  const f = familyOf(tool.id);
+  if (f === "claude") return billing === "key" ? { words: "billed to your API key", lead: ", " } : { words: "on your Claude plan", lead: " " };
+  if (f === "codex") return { words: "on your ChatGPT plan", lead: " " };
+  return { words: `on your ${toolName(tool.label)} account`, lead: " " };
+}
 
 export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean; onSidebar: () => void; /** The project it starts in (Projects' Scan); the scope's, else the first, when unset. */ projectId?: string }) {
-  // Never the Demo's Sample project (store.ts useSecurityProjects): not offered, and not scanned.
+  // Never the Demo's Sample project unless the Demo is shown (store.ts useSecurityProjects).
   const { list: projects, hidden } = useSecurityProjects();
   const providers = useEngine((s) => s.providers);
   const agents = useEngine((s) => s.agents);
@@ -61,6 +78,10 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   // The reader's effort: "" is its tool's own default.
   const [effort, setEffort] = useState("");
   const [first, setFirst] = useState("");
+  // More options: shut until you open it, so the page asks two questions and nothing else.
+  const [more, setMore] = useState(false);
+  // Whether the scan may write What to protect (SECURITY.md) when the project has none: it asks before it does.
+  const [mayWrite, setMayWrite] = useState(true);
   const [looking, setLooking] = useState(false);
   const [lookedAt, setLookedAt] = useState<number | null>(null);
   // Sign in was pressed: the tool's own login runs in Terminal, and Start a scan looks again when you come back to the window.
@@ -88,24 +109,28 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
     if (!choices || readFor === choices.projectId) return;
     setReadFor(choices.projectId);
     const d = choices.defaults;
-    setDepth(choices.branch || d.depth !== "branch" ? d.depth : "project");
+    setDepth(choices.branch?.files || d.depth !== "branch" ? d.depth : "project");
     if (d.reader.kind === "own") setAgent(d.reader.agent);
     setWho("own");
     setSource(undefined);
     setStops(d.stopsAfter ?? 0);
     setFirst(d.lookFirst ?? "");
+    setMayWrite(d.threatModel?.write ?? true);
     if (d.secondLook) setLookBy(d.secondLook);
   }, [choices, readFor]);
 
   const specialist = choices?.specialist ?? [];
   const src = specialist.find((s) => s.id === source) ?? specialist[0];
-  // A second look by another maker than whoever reads it: the Reviewer's choice, unless you pick one.
-  const readerRef = who === "specialist" && src ? src.ref.replace(/^@/, "") : agent.startsWith("@") ? agent.slice(1) : agent ? agentOf(agent, agents, providers).model : "";
+  const special = who === "specialist" && Boolean(src);
+  // A double-check by another maker than whoever reads it: the Reviewer's choice, unless you pick one.
+  const readerRef = special ? src.ref.replace(/^@/, "") : agent.startsWith("@") ? agent.slice(1) : agent ? agentOf(agent, agents, providers).model : "";
   const autoLook = useMemo(() => reviewerOf(readerRef ? [readerRef] : [], providers.filter((p) => p.id !== "demo" || settings.showDemo)), [readerRef, providers, settings.showDemo]);
   const look = lookBy ?? autoLook ?? undefined;
   // The reader's levels as its tool lists them; a level picked for another model isn't sent to this one.
-  const levels = readerRef ? effortsFor(readerRef, providers).list.filter((e) => !SCAN_LEAVES.includes(e.id)) : [];
+  const efforts = readerRef ? effortsFor(readerRef, providers) : { list: [], fallback: undefined };
+  const levels = efforts.list.filter((e) => !SCAN_LEAVES.includes(e.id));
   const level = effort && levels.some((e) => e.id === effort) ? effort : "";
+  const levelRow = levels.find((e) => e.id === effortIn(levels, level, efforts.fallback));
 
   const addFolder = async () => {
     const id = await addSecurityFolder(hidden);
@@ -138,16 +163,26 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   const ownTool = providers.find((p) => p.id === ownProvider);
   // "Claude Code · Opus 5.5"; the tool alone where the model would only say its name again (the Demo).
   const ownModel = ownRef && !ownRef.endsWith(":default") ? modelLabel(ownRef, providers) : "";
-  const ownName = ownTool ? `${ownTool.label}${ownModel && ownModel !== ownTool.label ? ` · ${ownModel}` : ""}` : ownRef ? modelLabel(ownRef, providers) : "Pick a tool";
-  const ownNote = !ownTool ? "" : ownTool.id === "demo" ? "scripted, no model or account" : ownTool.signedIn ? "signed in on this Mac" : (ownTool.detail ?? "on this Mac");
-  const billed = !ownTool ? "" : ownTool.id === "demo" ? "Scripted: nothing to pay" : ownTool.id.startsWith("claude") ? (settings.claudeBilling === "key" ? "Billed to your API key" : "On your Claude plan") : `On your ${ownTool.label} account`;
-  // C's foot: which of the tools looked in list none, as "Codex lists none."
-  const none = (choices?.lookedIn ?? []).filter((n) => !specialist.some((s) => s.via.toLowerCase().includes(n.toLowerCase())));
-  // A CLI signed out lists no security model (Claude Code shows Mythos only to an account signed in): C2 says so, not "none",
+  // Every tool by the name Security gives it (parts.tsx toolName): "Codex", never "Codex CLI".
+  const ownLabel = ownTool ? toolName(ownTool.label) : "";
+  const ownName = ownTool ? `${ownLabel}${ownModel && ownModel !== ownTool.label && ownModel !== ownLabel ? ` · ${ownModel}` : ""}` : ownRef ? modelLabel(ownRef, providers) : "Pick a tool";
+  const ownPlan = planOf(ownTool, settings.claudeBilling);
+  // A security model listed by a CLI is on that tool's plan; one through an endpoint is billed by its API.
+  const srcTool = src ? providers.find((p) => p.id === src.provider) : undefined;
+  const srcPlan = src?.kind === "endpoint" ? { words: "billed by its API", lead: ", " } : planOf(srcTool, settings.claudeBilling);
+  const plan = special ? srcPlan : ownPlan;
+  // Who reads it, by name, for the sentence: "Claude Code", "Claude Mythos".
+  const reader = special ? src.label : ownLabel || "Your tool";
+  // A CLI signed out lists no security model (Claude Code shows Mythos only to an account signed in): the quiet line says so,
   // and offers that tool's own sign-in (ProviderInfo.login, as Setup's Sign in does).
   const signedOut = choices?.signedOut ?? [];
   const loginOf = signedOut.map((name) => providers.find((p) => p.label === name && p.signedIn === false && p.login)).find(Boolean);
   const tm = choices?.threatModel;
+  const lookTool = look ? providers.find((p) => p.id === splitModel(look).provider) : undefined;
+  const lookName = look ? (lookTool ? toolName(lookTool.label) : modelLabel(look, providers)) : undefined;
+  // "another maker, so they don't share blind spots" is only true when it is: the same tool, or one maker's models, aren't.
+  const sameMaker = Boolean(look && readerRef && (splitModel(look).provider === splitModel(readerRef).provider || (makerOf(readerRef) !== "other" && makerOf(readerRef) === makerOf(look))));
+  const checking = depth !== "checks" && lookOn && Boolean(look);
 
   const lookAgain = async () => {
     setLooking(true);
@@ -174,25 +209,25 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
     if (!tm) return;
     const path = `${project.path.replace(/\/$/, "")}/${tm.file}`;
     if (tm.exists) bridge.openIn(path, "editor");
-    else toast("No threat model yet", { description: `The scan proposes ${tm.file} and asks you before it writes it.` });
+    else toast(`No ${tm.file} yet`, { description: `The scan writes one and asks you before it does.` });
   };
 
   // Whether Start the scan can be pressed: Enter in Look at first asks the same, so it never starts what the button wouldn't.
-  const ready = Boolean(choices) && !starting && !(depth !== "checks" && who === "own" && !agent);
+  const ready = Boolean(choices) && !starting && !(depth !== "checks" && who === "own" && !agent) && !(depth === "branch" && !choices?.branch?.files && !mock);
   const start = async () => {
     if (!choices || !ready || going.current) return;
     going.current = true;
     const reader: ScanReader =
-      who === "specialist" && src
-        ? // Your own tool reads for the security model only when it too can run sealed (Claude Code); else the model reads alone.
+      special
+        ? // Your own tool reads for the security model only when it too can run on its own (Claude Code); else the model reads alone.
           { kind: "specialist", source: src.id, model: src.ref, ...(level ? { effort: level } : {}), ...(agent.startsWith("@") && agent !== src.ref && sealable(splitModel(agent.slice(1)).provider) ? { sidekick: agent.slice(1) } : {}) }
         : { kind: "own", agent, ...(level ? { effort: level } : {}) };
     const o: ScanOptions = {
       projectId: project.id,
       depth,
       reader,
-      ...(depth !== "checks" && lookOn && look ? { secondLook: look } : {}),
-      threatModel: { file: tm?.file ?? "SECURITY.md", write: true },
+      ...(checking ? { secondLook: look } : {}),
+      threatModel: { file: tm?.file ?? "SECURITY.md", write: tm?.exists ? true : mayWrite },
       ...(stops ? { stopsAfter: stops } : {}),
       ...(first.trim() ? { lookFirst: first.trim() } : {}),
       ...(choices.branch?.base ? { base: choices.branch.base } : {}),
@@ -206,7 +241,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
       // The dev mock: with no scan runner in the engine yet, a plain tagged session to draw boards D to F in.
       if (import.meta.env.DEV && mock && depth !== "checks") {
         try {
-          const t = await rpc("thread.create", { projectId: project.id, agent: agent || "demo", access: "read", worktree: false, title: `${project.name}, ${depth === "branch" ? "this branch" : "in full"}`, security: { kind: "scan", scan: "mock" } });
+          const t = await rpc("thread.create", { projectId: project.id, agent: agent || "demo", access: "read", worktree: false, title: depth === "branch" ? "Branch scan" : "Full scan", security: { kind: "scan", scan: "mock" } });
           return goSecurity({ kind: "scan", threadId: t.id });
         } catch (e2) {
           return fail(e2);
@@ -219,16 +254,80 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
     }
   };
 
+  // The boxes' words, from what the engine knows of the project: its branch and how many files it changed, its areas, the costs.
+  const branch = choices?.branch;
+  const n = branch?.files ?? 0;
+  const areas = (tm?.areas ?? []).map((a) => a.name.charAt(0).toLowerCase() + a.name.slice(1));
+  const cost = (d: ScanDepth) => choices?.depths.find((x) => x.depth === d);
+  const whole = cost("project");
+  const boxes: Record<ScanDepth, { title: string; note: ReactNode; foot: ReactNode; off?: boolean } | null> = {
+    branch: {
+      title: "What this branch changed",
+      note: !branch ? (
+        "This folder isn't a git repository, so there is no branch to compare."
+      ) : n ? (
+        <>
+          {n === 1 ? "The one file" : `The ${n} files`} on <span className="lsc-mono">{branch.name}</span> and what {n === 1 ? "it calls" : "they call"}.
+        </>
+      ) : (
+        <>
+          <span className="lsc-mono">{branch.name}</span> has no changes against {branch.base ?? "main"} yet.
+        </>
+      ),
+      foot: n ? (
+        <>
+          {cost("branch")?.cost}
+          <span className="lsc-chip">Everyday</span>
+        </>
+      ) : (
+        <i>Nothing to read</i>
+      ),
+      off: !n && !mock,
+    },
+    project: {
+      title: "The whole project",
+      note: areas.length ? `Every part, one after another: ${areas.join(", ")}.` : "Every part, one after another, as SECURITY.md names them. It writes that file first if there is none.",
+      foot: (
+        <>
+          {whole?.cost}
+          {whole?.costNote && <i>· {whole.costNote === "from your last scan" ? "like your last one" : whole.costNote.startsWith("a guess from its size") ? "a guess from its size" : whole.costNote}</i>}
+        </>
+      ),
+    },
+    checks: {
+      title: "Quick checks only",
+      note: "Passwords and keys in files, packages with known problems, files that shouldn't be in git.",
+      foot: (
+        <>
+          Seconds<i>· free, no AI</i>
+        </>
+      ),
+    },
+    pr: null,
+    issue: null,
+  };
+
+  // The bar's one sentence: who reads what, then who double-checks, then how long and on whose plan.
+  const then = checking ? `, then ${lookName} double-checks what it finds` : "";
+  const took = depth === "branch" ? cost("branch")?.cost : whole?.cost;
+  const sentence =
+    depth === "checks"
+      ? "Liner looks for passwords and keys in your files, packages with known problems and files that should not be in git. Seconds, free, no AI. Nothing in your project changes."
+      : `${reader} reads ${depth === "branch" ? `the ${n === 1 ? "one file" : `${n} files`} this branch changed and what ${n === 1 ? "it calls" : "they call"}` : `${project.name} area by area`}${then}. ${took ?? "It takes a while"}${plan.lead}${plan.words}. Nothing in your project changes.`;
+  const askNote = depth === "checks" ? "Quick checks also run at the start of every scan." : tm?.exists ? `It may ask up to 3 questions first, about things ${tm.file} does not say. Answering is optional.` : "It may ask up to 3 questions first. Answering is optional.";
+  // More options, folded: what they are set to, in one grey line.
+  const moreSays = [checking ? `Double-check with ${lookName}` : "No double-check", stops ? `stops after ${stops} min` : "no time limit", levelRow && `effort ${levelName(levelRow.label)}`].filter(Boolean).join(" · ");
+
   const projectMenu = (
     <Pop
-      label="The project to scan"
+      label={`Scan ${project.name}: the project to scan. Change it`}
       menu
       width={280}
       triggerClass="lsc-h1 l-focus"
       trigger={
         <>
-          {project.name}
-          <I.chevD size={14} />
+          Scan {project.name}
+          <I.chevD size={16} />
         </>
       }
     >
@@ -237,18 +336,14 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   );
   const ownPick = (
     <Pop
-      label={`The tool that reads it: ${ownName}. Change it`}
+      label={`Who scans it: ${ownName}. Change it`}
       width={PICKER.width}
       out={pickerOut("start")}
       bare
-      triggerClass="ls-pick lsc-pick-b l-focus"
+      triggerClass="lsc-change l-focus"
       trigger={
         <>
-          <span className="ls-mk">{ownTool ? <ModelMark kind={toolMarkOf(ownTool.id)} size={16} /> : <I.cube size={16} />}</span>
-          <span className="ls-tl2">
-            <b>{ownName}</b>
-            {ownNote && <small>{ownNote}</small>}
-          </span>
+          Change
           <I.chevD size={12} />
         </>
       }
@@ -262,206 +357,173 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
       <PageTop title="Start a scan" sidebar={sidebar} onSidebar={onSidebar} />
       <div className="ls-scroll">
         <div className="lsc-start">
-          <h1 className="lsc-h1-wrap">{projectMenu}</h1>
-          <p className="lsc-sub">A scan only reads. The agent runs at Read only and changes nothing; fixing is a separate step you start per finding.</p>
-
-          <div className="lsc-blk">
-            <div className="ls-blkh">How far</div>
-            <div className="lsc-boxes" role="radiogroup" aria-label="How far" onKeyDown={arrows}>
-              {(choices?.depths ?? []).map((d) => (
-                <Choice
-                  key={d.depth}
-                  on={depth === d.depth}
-                  onPick={() => setDepth(d.depth)}
-                  off={d.depth === "branch" && !choices?.branch && !mock}
-                  title={d.label}
-                  note={d.note}
-                  foot={
-                    <>
-                      {d.cost}
-                      {d.costNote && <i>{d.costNote}</i>}
-                    </>
-                  }
-                />
-              ))}
-              {!choices && <div className="lsc-wait">{asked.error ?? <span className="l-shimmer">Reading the project</span>}</div>}
-            </div>
+          <div>
+            <h1 className="lsc-h1-wrap">{projectMenu}</h1>
+            <p className="lsc-sub">A scan only reads your code. It never changes a file; fixing is a separate step, one problem at a time.</p>
           </div>
 
-          {/* The free checks run on this Mac with no agent: who reads it, and the rows only a reader has, don't apply. */}
+          <section aria-labelledby="lsc-q1">
+            <h2 id="lsc-q1" className="lsc-q">
+              What should it look at?
+            </h2>
+            <div className="lsc-opts" role="radiogroup" aria-labelledby="lsc-q1" onKeyDown={arrows}>
+              {choices ? (
+                ORDER.map((d) => {
+                  const b = boxes[d];
+                  if (!b) return null;
+                  return <Option key={d} on={depth === d} off={b.off} onPick={() => setDepth(d)} title={b.title} note={b.note} foot={b.foot} />;
+                })
+              ) : (
+                <div className="lsc-wait">{asked.error ?? <span className="l-shimmer">Reading the project</span>}</div>
+              )}
+            </div>
+          </section>
+
+          {/* Quick checks run on this Mac with no AI: who scans it, and the options only a reader has, don't apply. */}
           {depth !== "checks" && (
-          <div className="lsc-blk">
-            <div className="ls-blkh">Who reads it</div>
-            <div className="lsc-boxes" role="radiogroup" aria-label="Who reads it" onKeyDown={arrows}>
-              <Choice on={who === "own"} onPick={() => setWho("own")} title="Your own tool" note="The CLI you already use, at Read only. Good for everyday scans of a branch." foot={billed}>
-                {ownPick}
-              </Choice>
-              <Choice
-                wide
-                on={who === "specialist"}
-                off={!specialist.length}
-                onPick={() => setWho("specialist")}
-                title="Specialist scan"
-                tags={
-                  <>
-                    <Tag tone="pro">Professional</Tag>
-                    <Tag>Recommended</Tag>
-                  </>
-                }
-                note="A model made for security work leads, when one of your CLIs lists one. Sealed: no skills or add-ons load, and it stays Read only."
-                foot={
-                  specialist.length ? (
-                    <>
-                      On your plan<i>or billed by an API</i>
-                      <i className="lsc-r">Shows only what your CLIs list.{none.length ? ` ${none.join(" and ")} ${none.length === 1 ? "lists" : "list"} none.` : ""}</i>
-                    </>
+            <section aria-labelledby="lsc-q2">
+              <h2 id="lsc-q2" className="lsc-q">
+                Who scans it?
+              </h2>
+              <div className="lsc-whos" role={specialist.length ? "radiogroup" : undefined} aria-labelledby={specialist.length ? "lsc-q2" : undefined} onKeyDown={specialist.length ? arrows : undefined}>
+                <Who
+                  radio={specialist.length > 0}
+                  on={!special}
+                  onPick={() => setWho("own")}
+                  mark={ownTool ? <ModelMark kind={toolMarkOf(ownTool.id)} size={14} /> : <I.cube size={14} />}
+                  name={ownName}
+                  note={`${ownPlan.words}, read only`}
+                  end={ownPick}
+                />
+                {specialist.length > 0 && src && (
+                  <Who
+                    radio
+                    on={special}
+                    onPick={() => use(src)}
+                    mark={<ModelMark kind={markOf(src.ref)} size={14} />}
+                    name={src.label}
+                    tag="Specialist scan"
+                    note={`${src.via.replace(/\s+CLI\b/g, "")}, ${srcPlan.words}. Runs alone, read only`}
+                    end={
+                      // One panel of rows, as every model is picked, however many security models your tools list.
+                      <Pop label={`The security model: ${src.label}. Change it`} menu align="end" width={340} triggerClass="lsc-change l-focus" trigger={<>Change<I.chevD size={12} /></>}>
+                        {(close) => (
+                          <>
+                            {specialist.map((s) => (
+                              <Row key={s.id} title={s.label} icon={<ModelMark kind={markOf(s.ref)} size={14} />} which={s.via.replace(/\s+CLI\b/g, "")} on={special && src.id === s.id} onPick={() => (use(s), close())} />
+                            ))}
+                            <Sep />
+                            <Row title="Add an API endpoint" note="Settings › Agent tools: add an endpoint, then mark it as a security model" icon={<I.plus size={14} />} onPick={() => (close(), addEndpoint())} />
+                          </>
+                        )}
+                      </Pop>
+                    }
+                  />
+                )}
+              </div>
+              {choices && !specialist.length && (
+                <p className="lsc-quiet-line">
+                  <I.shield size={14} />
+                  <span>{signedOut.length ? `Specialist scan: ${signedOut.map(toolName).join(" and ")} ${signedOut.length === 1 ? "lists" : "list"} a security model only once you sign in.` : "Specialist scan: none of your tools lists a security model yet."}</span>
+                  {signingIn && <span>Finish in Terminal; it looks again when you're back.</span>}
+                  {!signingIn && lookedAt && !looking && <span>Looked just now.</span>}
+                  {/* The app's own small buttons: its one Look again (ui.tsx), and Sign in and Add as its ghost buttons. */}
+                  {loginOf && !signingIn ? (
+                    <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" title={`${loginOf.login}, in Terminal`} onClick={signIn}>
+                      Sign in
+                    </button>
                   ) : (
-                    <>
-                      Nothing to run it with yet
-                      <i className="lsc-r">{lookedAt ? "Looked just now. " : ""}{signedOut.length ? (signingIn ? "Finish in Terminal; it looks again when you're back." : `Sign in runs ${loginOf?.login ?? "its sign-in"} in Terminal.`) : "A model shows here once a CLI lists it."}</i>
-                    </>
-                  )
-                }
-              >
-                <span className="lsc-picks" data-first={specialist.length ? undefined : ""}>
-                  {specialist.length && src ? (
-                    // One panel of rows, as every model is picked, however many security models your CLIs list.
+                    <LookAgain looking={looking} onLook={() => void lookAgain()} />
+                  )}
+                  <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" title="Settings › Agent tools: add an endpoint, then mark it as a security model" onClick={addEndpoint}>
+                    Add an API endpoint
+                  </button>
+                </p>
+              )}
+            </section>
+          )}
+
+          {depth !== "checks" && (
+            <section className="lsc-more" data-open={more || undefined}>
+              <button type="button" className="lsc-more-h l-focus" aria-expanded={more} onClick={() => setMore(!more)}>
+                <I.sliders size={14} />
+                <span className="lsc-more-t">More options</span>
+                <span className="lsc-more-says">{moreSays}</span>
+                <span className="lc-grow" />
+                <I.chevD size={14} className="lsc-more-cv" />
+              </button>
+              {more && (
+                <div className="lsc-more-b">
+                  <div className="lsc-kvr">
+                    <span className="lsc-k">Double-check</span>
+                    {lookOn ? <ModelPop label="Who double-checks" value={look} onPick={setLookBy} align="start" /> : <span className="lsc-v">Off</span>}
+                    <span className="lsc-quiet">{!lookOn ? "problems stay \"Not checked yet\" until you ask for one" : sameMaker ? "the same maker as the scan, so it may share its blind spots" : "another maker, so they don't share blind spots"}</span>
+                    <span className="lc-grow" />
+                    <OnOff on={lookOn} onChange={setLookOn} label="Double-check what it finds" />
+                  </div>
+                  <div className="lsc-kvr">
+                    <span className="lsc-k">Stop after</span>
                     <Pop
-                      label={`The security model: ${src.label}. Change it`}
+                      label={stops ? `Stop after ${stops} minutes. Change it` : "No time limit. Change it"}
                       menu
-                      width={340}
-                      triggerClass="ls-pick lsc-pick-b l-focus"
+                      width={180}
+                      triggerClass="lsc-cb l-focus"
                       trigger={
                         <>
-                          <span className="ls-mk">
-                            <ModelMark kind={markOf(src.ref)} size={16} />
-                          </span>
-                          <span className="ls-tl2">
-                            <b>{src.label}</b>
-                            <small>{src.via}</small>
-                          </span>
+                          {stops ? `${stops} min` : "No limit"}
                           <I.chevD size={12} />
                         </>
                       }
                     >
-                      {(close) => (
-                        // The menu's own rows (rule 8): the model's mark, its name, the tool that lists it grey on its line, the tick at its end.
-                        <>
-                          {specialist.map((s) => (
-                            <Row key={s.id} title={s.label} icon={<ModelMark kind={markOf(s.ref)} size={14} />} which={s.via} on={who === "specialist" && src.id === s.id} onPick={() => (use(s), close())} />
-                          ))}
-                          <Sep />
-                          <Row title="Another API endpoint" note="Settings › Agent tools: add an endpoint, then mark it as a security model" icon={<I.plus size={14} />} which="an unrestricted model" onPick={() => (close(), addEndpoint())} />
-                        </>
-                      )}
+                      {(close) => [...STOPS, 0].map((m) => <Row key={m} title={m ? `${m} min` : "No limit"} on={m === stops} onPick={() => (close(), setStops(m))} />)}
                     </Pop>
-                  ) : (
-                    <>
-                    <PickTile
-                      nil
-                      mark={<I.search size={16} />}
-                      title={signedOut.length ? `${signedOut.join(" and ")} ${signedOut.length === 1 ? "isn't" : "aren't"} signed in` : "No security model"}
-                      note={signedOut.length ? `a security model like Mythos is listed only once you sign in` : `in ${(choices?.lookedIn ?? ["Claude Code", "Codex"]).join(" or ")}`}
-                      action={
-                        loginOf && !signingIn ? (
-                          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" title={`${loginOf.login}, in Terminal`} onClick={(e) => (e.stopPropagation(), signIn())}>
-                            Sign in
-                          </button>
-                        ) : (
-                          // The app's one Look again (ui.tsx); the box's own click leaves a button inside it alone (Choice).
-                          <LookAgain looking={looking} onLook={() => void lookAgain()} />
-                        )
-                      }
-                    />
-                    <PickTile
-                      mark={<I.cube size={16} />}
-                      title="An API endpoint"
-                      note="an unrestricted model"
-                      action={
-                        <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" title="Settings › Agent tools: add an endpoint, then mark it as a security model" onClick={(e) => (e.stopPropagation(), addEndpoint())}>
-                          Add
-                        </button>
-                      }
-                    />
-                    </>
+                    <span className="lsc-quiet">{stops ? "it tells you what it didn't get to" : "it reads till it's done, or you stop it"}</span>
+                  </div>
+                  {/* Only when the model has levels of its own: there is nothing to pick otherwise. */}
+                  {levels.length > 0 && (
+                    <div className="lsc-kvr">
+                      <span className="lsc-k">Effort</span>
+                      <EffortPick modelRef={readerRef || undefined} value={level} label="How hard it reads" onChange={setEffort} triggerClass="lsc-cb l-focus" align="start" leave={SCAN_LEAVES} />
+                      <span className="lsc-quiet">{special ? (srcTool ? toolName(srcTool.label) : src.label) : ownLabel || "its tool"}'s own levels</span>
+                    </div>
                   )}
-                </span>
-              </Choice>
-            </div>
-          </div>
+                  <label className="lsc-kvr">
+                    <span className="lsc-k">Look at first</span>
+                    <input className="lsc-field" value={first} maxLength={400} placeholder="Optional. For example: the new alerts API" onChange={(e) => setFirst(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat && (e.preventDefault(), void start())} />
+                  </label>
+                  <div className="lsc-kvr">
+                    <span className="lsc-k">What to protect</span>
+                    <span className="lsc-mono">{tm?.file ?? "SECURITY.md"}</span>
+                    {tm?.exists ? (
+                      <>
+                        <span className="lsc-quiet">{[plural(tm.areas.length, "area"), tm.written && `written ${dayOf(tm.written)}`].filter(Boolean).join(", ")}</span>
+                        <span className="lc-grow" />
+                        <button type="button" className="lc-btn lsc-end l-focus" data-kind="ghost" data-size="sm" onClick={openModel}>
+                          Open
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="lsc-quiet">{mayWrite ? "none yet: the scan writes one, and asks you first" : "none yet, and the scan won't write one"}</span>
+                        <span className="lc-grow" />
+                        <OnOff on={mayWrite} onChange={setMayWrite} label={`Let the scan write ${tm?.file ?? "SECURITY.md"}`} />
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
           )}
 
-          <div className="lsc-blk">
-            <div className="ls-blkh">And</div>
-            {depth !== "checks" && (
-            <div className="lsc-kvr">
-              <span className="lsc-k">Effort</span>
-              <EffortPick modelRef={readerRef || undefined} value={level} label="How hard it reads" onChange={setEffort} triggerClass="lsc-cb l-focus" align="start" leave={SCAN_LEAVES} />
-              <span className="lc-grow" />
-              <span className="lsc-quiet">{levels.length ? "optional · its tool's own default until you pick" : "this model has no effort levels"}</span>
+          <div>
+            {/* What will happen, in one sentence that follows the choices, and the one action beside it. */}
+            <div className="lsc-go">
+              <p aria-live="polite">{choices ? sentence : ""}</p>
+              <button type="button" className="lc-btn l-focus" data-kind="ink" disabled={!ready} onClick={() => void start()}>
+                {starting ? "Starting" : "Start the scan"}
+              </button>
             </div>
-            )}
-            {depth !== "checks" && (
-            <div className="lsc-kvr">
-              <span className="lsc-k">A second look</span>
-              {lookOn ? <ModelPop label="Who takes the second look" value={look} onPick={setLookBy} align="start" /> : <span className="lsc-v">Off</span>}
-              <span className="lc-grow" />
-              <span className="lsc-quiet">{lookOn ? "optional · another maker, so they don't share blind spots" : "optional · findings stay unconfirmed until you ask for one"}</span>
-              <OnOff on={lookOn} onChange={setLookOn} label="Take a second look" />
-            </div>
-            )}
-            <div className="lsc-kvr">
-              <span className="lsc-k">Threat model</span>
-              {tm?.exists ? (
-                <>
-                  <span className="lsc-mono">{tm.file}</span>
-                  <span className="lsc-quiet">{[plural(tm.areas.length, "area"), tm.written && `written ${dayOf(tm.written)}`].filter(Boolean).join(", ")}</span>
-                </>
-              ) : (
-                <span className="lsc-quiet">None yet, the scan will propose one</span>
-              )}
-              <span className="lc-grow" />
-              {tm?.exists && (
-                <button type="button" className="lc-btn lsc-end" data-kind="ghost" data-size="sm" onClick={openModel}>
-                  Open in your editor
-                </button>
-              )}
-            </div>
-            {depth !== "checks" && (
-            <>
-            <div className="lsc-kvr">
-              <span className="lsc-k">Stops after</span>
-              <Pop
-                label={stops ? `Stops after ${stops} minutes. Change it` : "No time limit. Change it"}
-                menu
-                width={180}
-                triggerClass="lsc-cb l-focus"
-                trigger={
-                  <>
-                    {stops ? `${stops} min` : "No limit"}
-                    <I.chevD size={12} />
-                  </>
-                }
-              >
-                {(close) => [...STOPS, 0].map((m) => <Row key={m} title={m ? `${m} min` : "No limit"} on={m === stops} onPick={() => (close(), setStops(m))} />)}
-              </Pop>
-              <span className="lc-grow" />
-              <span className="lsc-quiet">{stops ? "optional · it says what it did not get to" : "optional · it reads till it's done, or you stop it"}</span>
-            </div>
-            <label className="lsc-kvr">
-              <span className="lsc-k">Look at first</span>
-              <input className="lsc-field" value={first} maxLength={400} placeholder="Optional. For example: the new alerts API, or anything that takes a file from a visitor" onChange={(e) => setFirst(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat && (e.preventDefault(), void start())} />
-            </label>
-            </>
-            )}
-          </div>
-
-          {/* Where things stand on the left, the one action last, as a pane's foot has them. */}
-          <div className="lsc-go">
-            <span className="lsc-quiet">{depth === "checks" ? "On this Mac, in a few seconds. What they find lands on Findings." : "Findings appear as it works. Code and Design stay free to use."}</span>
-            <button type="button" className="lc-btn" data-kind="ink" disabled={!ready} onClick={() => void start()}>
-              {starting ? "Starting" : depth === "checks" ? "Run the free checks" : "Start the scan"}
-            </button>
+            <p className="lsc-note">{askNote}</p>
           </div>
         </div>
       </div>
@@ -469,11 +531,11 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   );
 }
 
-/** Arrow keys move the pick among a group's boxes, as a radio group's do (skipping one that can't be picked). */
+/** Arrow keys move the pick among a group's radios, as a radio group's do (skipping one that can't be picked). */
 function arrows(e: KeyboardEvent<HTMLDivElement>) {
   const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
   if (!step) return;
-  const radios = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".lsc-choice-r:not([aria-disabled])")];
+  const radios = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role='radio']:not([aria-disabled]):not(:disabled)")];
   const at = radios.indexOf(document.activeElement as HTMLButtonElement);
   if (at < 0) return;
   e.preventDefault();
@@ -482,28 +544,50 @@ function arrows(e: KeyboardEvent<HTMLDivElement>) {
   next.click();
 }
 
+/** One answer to "What should it look at?": a box that is a radio, its title, what it reads, and its cost at the foot. `off`: shown, but it can't be picked. */
+function Option({ on, off, onPick, title, note, foot }: { on: boolean; off?: boolean; onPick: () => void; title: string; note: ReactNode; foot: ReactNode }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} aria-disabled={off || undefined} tabIndex={on ? 0 : -1} className="lsc-opt l-focus" data-on={on || undefined} data-off={off || undefined} onClick={() => !off && onPick()}>
+      <span className="lsc-opt-top">
+        <span className="lsc-rad" aria-hidden />
+        {title}
+      </span>
+      <span className="lsc-opt-note">{note}</span>
+      <span className="lsc-opt-cost">{foot}</span>
+    </button>
+  );
+}
+
 /**
-  A choice drawn as a box beside its siblings (How far, Who reads it). The radio is the box's head, a button of its own,
-  so what else the box holds (the model picker, Use, Look again, Add) stays a button of its own too, never inside a
-  disabled radio. A click anywhere else on the box picks it. `off`: shown, but it can't be picked (board C2).
+  One answer to "Who scans it?": the tool's mark on a plate, its name and model, whose plan in grey, and Change at the end.
+  With a Specialist scan to pick too, each row is a radio: its head is the radio button, so Change stays a button of its own,
+  and a click anywhere else on the row picks it. Alone, the row is just the tool, with nothing to pick.
 */
-function Choice({ on, onPick, title, tags, note, foot, off, wide, children }: { on: boolean; onPick: () => void; title: ReactNode; tags?: ReactNode; note?: ReactNode; foot?: ReactNode; off?: boolean; wide?: boolean; children?: ReactNode }) {
+function Who({ radio, on, onPick, mark, name, tag, note, end }: { radio: boolean; on: boolean; onPick: () => void; mark: ReactNode; name: string; tag?: string; note: string; end: ReactNode }) {
   const click = (e: MouseEvent) => {
-    if (off || (e.target instanceof Element && e.target.closest("button:not(.lsc-choice-r), a, input, [role='dialog'], [role='menu'], [role='listbox']"))) return;
+    if (!radio || (e.target instanceof Element && e.target.closest("button:not(.lsc-who-r), a, input, [role='dialog'], [role='menu'], [role='listbox']"))) return;
     onPick();
   };
+  const head = (
+    <>
+      {radio && <span className="lsc-rad" aria-hidden />}
+      <span className="lsc-bmw">{mark}</span>
+      <b>{name}</b>
+      {tag && <span className="lsc-chip">{tag}</span>}
+    </>
+  );
   return (
-    <div className="ls-bx lsc-choice" data-on={on || undefined} data-off={off || undefined} data-wide={wide || undefined} onClick={click}>
-      <span className="ls-bxh">
-        <button type="button" role="radio" aria-checked={on} aria-disabled={off || undefined} tabIndex={on ? 0 : -1} className="lsc-choice-r l-focus">
-          <span className="ls-rad" aria-hidden />
-          {title}
+    <div className="lsc-who" data-radio={radio || undefined} data-on={(radio && on) || undefined} onClick={click}>
+      {radio ? (
+        <button type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} className="lsc-who-r l-focus">
+          {head}
         </button>
-        {tags}
-      </span>
-      {note && <small>{note}</small>}
-      {children}
-      {foot && <span className="ls-bxf">{foot}</span>}
+      ) : (
+        <span className="lsc-who-r">{head}</span>
+      )}
+      <span className="lsc-who-note">{note}</span>
+      <span className="lc-grow" />
+      {end}
     </div>
   );
 }

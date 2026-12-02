@@ -1214,8 +1214,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // commits (or a folder that isn't one any more) has nothing to check out, so the session stays in the folder instead.
         const [head, top] = await Promise.all([git(project.path, ["rev-parse", "--verify", "-q", "HEAD"]), git(project.path, ["rev-parse", "--show-toplevel"])]);
         // A Liner Security fix never works in the folder itself: its brief is words a scan or a report wrote.
-        if (top.code !== 0 && tag?.kind === "fix") throw new Error("A fix works in a worktree of its own, and this folder isn't a git repository.");
-        if (head.code !== 0 && tag?.kind === "fix") throw new Error("A fix works in a worktree of its own, and this repository has no commits yet, so none can be made. Commit once, then try Fix again.");
+        if (top.code !== 0 && tag?.kind === "fix") throw new Error("A fix works in a separate copy of the project, and this folder isn't a git repository.");
+        if (head.code !== 0 && tag?.kind === "fix") throw new Error("A fix works in a separate copy of the project, and this repository has no commits yet, so none can be made. Commit once, then try Fix again.");
         if (top.code !== 0) {
           notice = "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.";
         } else if (head.code !== 0) {

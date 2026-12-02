@@ -114,22 +114,33 @@ async function buildDesign(thread: Thread, d: DesignItem, agentName: string) {
   return rpc("design.built", { threadId: thread.id, design: d.design, version: d.version }).catch(() => null);
 }
 
+/** In-flight Open in Liner Design calls, by thread, design and version, so a double-click doesn't adopt twice. */
+const openingDesign = new Map<string, Promise<void>>();
 /**
   "Open in Liner Design": the design as a frame of the folder's design file named after it (made the
   first time, its frame's HTML replaced after that), shown on the canvas in the same session.
 */
-export async function openInLinerDesign(thread: Thread, d: { design: string; title: string; size: DesignSize; version?: number }) {
-  try {
-    const html = d.version ? await versionHtml(thread.id, d.design, d.version) : (await rpc("design.read", { threadId: thread.id, design: d.design })).html;
-    const cwd = thread.worktree?.path ?? getState().projects.find((p) => p.id === thread.projectId)?.path;
-    if (!cwd) return;
-    // Liner Design's store loads only now, when it's asked for.
-    const { design } = await import("./design/store");
-    const file = await design.adopt(cwd, { title: d.title, html, size: d.size, threadId: thread.id });
-    window.dispatchEvent(new CustomEvent("lc:open-liner-design", { detail: { threadId: thread.id, cwd, file } }));
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
-  }
+export function openInLinerDesign(thread: Thread, d: { design: string; title: string; size: DesignSize; version?: number }) {
+  const key = `${thread.id}:${d.design}:${d.version ?? "live"}`;
+  const inflight = openingDesign.get(key);
+  if (inflight) return inflight;
+  const run = (async () => {
+    try {
+      const html = d.version ? await versionHtml(thread.id, d.design, d.version) : (await rpc("design.read", { threadId: thread.id, design: d.design })).html;
+      const cwd = thread.worktree?.path ?? getState().projects.find((p) => p.id === thread.projectId)?.path;
+      if (!cwd) return;
+      // Liner Design's store loads only now, when it's asked for.
+      const { design } = await import("./design/store");
+      const file = await design.adopt(cwd, { title: d.title, html, size: d.size, threadId: thread.id });
+      window.dispatchEvent(new CustomEvent("lc:open-liner-design", { detail: { threadId: thread.id, cwd, file } }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      openingDesign.delete(key);
+    }
+  })();
+  openingDesign.set(key, run);
+  return run;
 }
 
 /** Designs open beside the chat or in it; a design's own menu changes it for all of them. */
@@ -766,7 +777,7 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
     if (!seen) return;
     let on = true;
     void versionHtml(threadId, it.design, it.version)
-      .then((h) => on && setHtml(h))
+      .then((h) => on && (setBroken(false), setHtml(h)))
       .catch(() => on && setBroken(true));
     return () => {
       on = false;

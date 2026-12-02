@@ -1,5 +1,5 @@
 /* Liner Security's sheet, loaded with the face (parts.tsx imports it). Every class is `ls-`; colours are the app's own
-   tokens, plus the four severities and the second look's fill, which the app had no names for. Translated from the
+   tokens, plus the four severities and the double-check's fill, which the app had no names for. Translated from the
    mockup's sec.css; its layout numbers are kept where they are the design. */
 /* Line and dot: High in the board's red, Medium in its amber, Low in grey; Critical a deeper red than High. */
 [data-theme] {
@@ -462,4 +462,63 @@
 }
 .ls-pick .ls-tl2 b {
   font-weight: 500;
+}
+
+/* The dotted orb (board A's hero, board D's first visit): Liner's circle dither, dots on a 4px grid masked to a round, in
+   the tone's colour; a shield on the ground at its middle. Still, unless a scan runs: then one slow breath, none when the
+   system asks for less motion. --ls-orb-ground is what it sits on (a card's, or the paper on the first visit). */
+.ls-orb {
+  --ls-orb: var(--l-ink-4);
+  --ls-orb-ground: var(--lc-card);
+  position: relative;
+  display: block;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  color: var(--ls-orb);
+}
+.ls-orb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 1.05px, transparent 1.35px) 0 0 / 4px 4px;
+  -webkit-mask: radial-gradient(circle, #000 62%, transparent 72%);
+  mask: radial-gradient(circle, #000 62%, transparent 72%);
+}
+.ls-orb[data-tone="bad"] {
+  --ls-orb: var(--ls-sv-h);
+}
+.ls-orb[data-tone="warn"] {
+  --ls-orb: var(--ls-sv-m);
+}
+.ls-orb[data-tone="ok"] {
+  --ls-orb: var(--ls-ok-fill);
+}
+.ls-orb-core {
+  position: absolute;
+  inset: 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ls-orb-ground);
+}
+.ls-orb[data-tone="ok"] .ls-orb-core {
+  color: var(--ls-ok);
+}
+.ls-orb[data-live]::before {
+  animation: ls-orb-breathe 2.6s ease-in-out infinite alternate;
+}
+@keyframes ls-orb-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ls-orb[data-live]::before {
+    animation: none;
+  }
 }

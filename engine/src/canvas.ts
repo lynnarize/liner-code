@@ -2436,6 +2436,7 @@ async function act(name: string, args: Record<string, unknown>, at: DesignCall):
       const h = side(args.height, "width and height");
       let html = opt(args.html) === undefined ? undefined : String(args.html);
       const path = opt(args.path);
+      let absPath: string | undefined;
       if (html === undefined && !path) throw new Error("Pass the whole page as html, or the path of an HTML file in this folder.");
       if (html === undefined && path) {
         const r = relative(cwd, resolve(cwd, path.replace(/^file:\/\//i, "")));
@@ -2446,18 +2447,26 @@ async function act(name: string, args: Record<string, unknown>, at: DesignCall):
         if (!existsSync(abs) || outside(real)) throw new Error(`There's no ${r} in this folder.`);
         if (statSync(abs).size > MAX_FRAME) throw new Error(`${r} is over 2 MB; keep a frame to one page.`);
         html = readFileSync(abs, "utf8");
+        absPath = abs;
       }
       const slug = designFor(at, cwd, args.design, true);
       const file = readFile(at, cwd, slug);
-      const had = file.frames.find((f) => f.name.toLowerCase() === fname.toLowerCase() || f.id === fname);
+      // A loose frame file the agent wrote first (readFile adopted it under nameFrom(id)) is that same frame, not one to draw beside it.
+      const relInDesign = absPath ? relative(designDir(cwd, slug), absPath).split(sep).join("/") : undefined;
+      const fslug = slugOf(fname).slice(0, 56).replace(/-+$/, "");
+      const had =
+        file.frames.find((f) => f.name.toLowerCase() === fname.toLowerCase() || f.id === fname) ??
+        file.frames.find((f) => f.kind === "drawn" && Boolean(relInDesign) && f.path === relInDesign && (f.name === nameFrom(f.id) || (fslug !== "design" && f.id === fslug))) ??
+        (fslug && fslug !== "design" ? file.frames.find((f) => f.kind === "drawn" && f.id === fslug && f.name === nameFrom(f.id)) : undefined);
       const by = { agent: at.sidekick ? "sidekick" : "lead", name: at.whoIs(at.threadId, at.sidekick) };
       let frame: DesignFrame;
       if (had && had.kind === "drawn") {
+        const rename = had.name === nameFrom(had.id) && had.name.toLowerCase() !== fname.toLowerCase();
         frame = await drawing(at, cwd, slug, had.id, "Drawing", () => {
           writeFrame(at, cwd, slug, had.id, html!, { by: "agent", threadId: at.threadId });
           const screen = args.screen === false ? false : args.screen === true ? true : undefined;
-          if (had.w !== w || had.h !== h || screen !== undefined) saveFile(at, cwd, slug, { frames: [{ id: had.id, w, h, ...(screen !== undefined ? { screen } : {}) }] });
-          return { ...had, w, h };
+          if (had.w !== w || had.h !== h || rename || screen !== undefined) saveFile(at, cwd, slug, { frames: [{ id: had.id, ...(rename ? { name: fname } : {}), w, h, ...(screen !== undefined ? { screen } : {}) }] });
+          return { ...had, ...(rename ? { name: fname } : {}), w, h };
         });
       } else {
         frame = addFrame(at, cwd, slug, { name: fname, w, h, by: { ...by, thread: at.threadId }, ...(args.screen === false ? { screen: false as const } : {}) }, sizedHtml(html!)).frame;

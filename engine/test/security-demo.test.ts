@@ -13,12 +13,14 @@ import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Item, ScanChoices, ScanRecord, SecurityFinding, SecurityOverview, SecurityProject, Thread } from "../../contracts/src/index.ts";
+import type { FileDiff, Item, ScanChoices, ScanRecord, SecurityFinding, SecurityOverview, SecurityProject, Thread } from "../../contracts/src/index.ts";
+import { problemGroup } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import { createApi } from "../src/api.ts";
+import { gitStatus } from "../src/files.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Security } from "../src/security.ts";
-import { demoWanted } from "../src/security-demo.ts";
+import { demoOnUse, demoWanted } from "../src/security-demo.ts";
 import { Store } from "../src/store.ts";
 
 const until = async (ok: () => boolean, ms = 30_000, what = "it") => {
@@ -70,15 +72,15 @@ test("security demo: the sample is put in place once, only in the Demo's own fol
   try {
     assert.equal(demoWanted(e.sec), true);
     await e.call("security.side", {});
-    await until(() => e.sec.projects().length === 4 && e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix"), 30_000, "the sample");
+    await until(() => e.sec.projects().length === 4 && e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix" && t.status === "done"), 30_000, "the sample");
     const projects = await e.call<SecurityProject[]>("security.projects", {});
     assert.deepEqual(projects.map((p) => p.name).sort(), ["Sample project", "harbour-notes", "liner-site", "mine"]);
     const sample = projects.find((p) => p.name === "Sample project")!;
     assert.equal(sample.open, 4);
     assert.deepEqual(sample.bySeverity, { critical: 0, high: 1, medium: 2, low: 1 });
     assert.deepEqual(sample.threatModel.areas.map((a) => [a.name, a.open]), [["The API", 2], ["Sign-in", 1], ["Saved alerts", 0], ["File uploads", 0]]);
-    assert.deepEqual(sample.scans.map((s) => s.title), ["Sample project, in full", "Sample project, this branch", "Sample project, free checks"]);
-    assert.equal(projects.find((p) => p.name === "liner-site")!.lastScan?.title, "liner-site, free checks");
+    assert.deepEqual(sample.scans.map((s) => s.title), ["Full scan", "Branch scan · fix/tide-midnight", "Quick checks"]);
+    assert.equal(projects.find((p) => p.name === "liner-site")!.lastScan?.title, "Quick checks");
     assert.equal(projects.find((p) => p.name === "harbour-notes")!.lastScan, undefined);
     // Nothing of the sample in the person's own project.
     assert.deepEqual(e.sec.findings("mine"), []);
@@ -91,13 +93,19 @@ test("security demo: the sample is put in place once, only in the Demo's own fol
     assert.equal(o.fixed, 1);
     assert.equal(o.dismissed, 1);
     assert.deepEqual(o.dismissReasons, { "accepted-risk": 1 });
-    assert.equal(o.beingFixed, 1);
+    // The admin role check's fix is ready to review (boards A and F): Fixing counts it once.
+    assert.deepEqual([o.fixing, o.beingFixed, o.fixesReady], [1, 0, 1]);
     assert.deepEqual(o.byLook, { confirmed: 2, unconfirmed: 1, none: 1 });
     assert.deepEqual(o.series.map((d) => d.open).slice(-25), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 0, 4]);
     assert.deepEqual(o.worst.map((f) => f.title), ["The station id goes into the database query as text", "The admin page checks your role in the browser only", "lodash 4.17.20 has a known problem", "Error pages show where in the code it failed"].sort((a, b) => o.worst.findIndex((f) => f.title === a) - o.worst.findIndex((f) => f.title === b)));
     assert.equal(o.worst[0].severity, "high");
     assert.equal(o.worst.at(-1)?.severity, "low");
     assert.deepEqual(o.checks.map((c) => [c.check, c.state, c.count]).sort(), [["files", "clean", 0], ["packages", "found", 1], ["secrets", "clean", 0]]);
+    // Every finding has its short name and how to fix it, with the change itself where it is code.
+    assert.deepEqual(e.sec.findings().map((f) => [f.short, Boolean(f.explain?.fix?.how), Boolean(f.explain?.fix?.change)]).sort(), [["API key in config", true, true], ["admin role check", true, true], ["alert limit", true, true], ["error page details", true, true], ["lodash", true, true], ["station id query", true, true]]);
+    // The worst is left for you to fix, as board A's "Fix it" says: the admin role check is the one being fixed.
+    assert.deepEqual(o.worst.map((f) => problemGroup(f)).sort(), ["fix", "fix", "fixing", "unsure"]);
+    assert.deepEqual([o.worst[0].title, problemGroup(o.worst[0])], ["The station id goes into the database query as text", "fix"]);
     // Once only: put in place again would need the marker gone.
     assert.equal(demoWanted(e.sec), false);
   } finally {
@@ -124,7 +132,7 @@ test("security demo: the scripted scan asks and waits, finds two, leaves lodash 
   const e = await engine();
   try {
     await e.call("security.side", {});
-    await until(() => e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix"), 30_000, "the sample");
+    await until(() => e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix" && t.status === "done"), 30_000, "the sample");
     const sample = e.sec.projects().find((p) => p.name === "Sample project")!;
     const c = await e.call<ScanChoices>("security.scan.options", { projectId: sample.id });
     assert.deepEqual(c.branch, { name: "fix/tide-midnight", base: "main", files: 6 });
@@ -167,14 +175,14 @@ test("security demo: the scripted scan asks and waits, finds two, leaves lodash 
     assert.deepEqual(lines.slice(1, 4).map((l) => l.type === "finding" && l.outcome), ["already-open", "new", "new"]);
     const look = lines[4];
     assert.ok(look.type === "look" && look.state === "done" && look.by === c.defaults.secondLook, "named as Start a scan offered it");
-    assert.match(look.type === "look" ? (look.words ?? "") : "", /The first finding holds/);
+    assert.match(look.type === "look" ? (look.words ?? "") : "", /The first problem holds/);
     const end = lines[5];
     assert.ok(end.type === "done" && end.state === "done" && end.confirmed === 1);
     assert.match(readFileSync(join(sample.path, "SECURITY.md"), "utf8"), /## Answers to the scan's questions\n\n- Can anyone sign up, or only people you invite\? The person answered: Anyone can sign up\.[^\n]*\n- Should one person ever see another person's alerts\? The person answered: No, never\./);
     // The plan ticked off, as board F shows it.
     const plan = e.store.timeline(thread.id).findLast((x) => x.kind === "plan");
     assert.ok(plan?.kind === "plan" && plan.entries.length === 5 && plan.entries.every((x) => x.status === "completed"));
-    assert.equal(plan.kind === "plan" && plan.entries[4].title, "Hand what I found to Demo for a second look", "the plan names who really looks again");
+    assert.equal(plan.kind === "plan" && plan.entries[4].title, "Hand what I found to Demo to double-check", "the plan names who really looks again");
     assert.equal(e.store.thread(thread.id).access, "read");
     // Liner's own append to SECURITY.md isn't the scan's change: no checkpoint, nothing to review.
     assert.deepEqual(e.store.timeline(thread.id).filter((x) => x.kind === "checkpoint"), []);
@@ -222,6 +230,133 @@ test("security demo: a question waits however long you take, and Stop ends it as
     assert.equal(e.sec.scan(scan.id).error, "You stopped it.");
     await new Promise((r) => setTimeout(r, 300));
     assert.ok(!e.store.timeline(thread.id).some((x) => x.kind === "security" && x.event.type === "answers"), "no answers line");
+  } finally {
+    await e.close();
+  }
+});
+
+test("security demo: the seeded fix opens with its whole turn (your brief, its work and words, the files it changed) and is ready", async () => {
+  const e = await engine();
+  try {
+    await e.call("security.side", {});
+    await until(() => e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix" && t.status === "done"), 30_000, "the sample");
+    const fix = e.store.threads.find((t) => t.security?.kind === "fix")!;
+    const f = e.sec.finding(fix.security!.finding!);
+    assert.equal(f.title, "The admin page checks your role in the browser only");
+    assert.equal(fix.title, "Fix: admin role check");
+    assert.equal(f.fix?.state, "ready");
+    assert.deepEqual([fix.status, fix.turns], ["done", 1]);
+    const tl = e.store.timeline(fix.id);
+    const you = tl.find((x): x is Extract<Item, { kind: "user" }> => x.kind === "user")!;
+    assert.equal(you.shown?.text, "Fix this: The admin page checks your role in the browser only");
+    assert.match(you.text, /^## Fix a security finding/);
+    assert.deepEqual(tl.filter((x) => x.kind === "turn").map((x) => x.kind === "turn" && x.status), ["done"]);
+    assert.deepEqual(tl.filter((x) => x.kind === "tool").map((x) => x.kind === "tool" && x.title), ["Read src/pages/admin.tsx", "Read src/routes/admin.js", "Edit src/routes/admin.js", "Write src/routes/admin.test.js", "Run npm test"]);
+    assert.match(tl.findLast((x) => x.kind === "text")!.kind === "text" ? (tl.findLast((x) => x.kind === "text") as { text: string }).text : "", /src\/routes\/admin\.test\.js/);
+    // The files it changed: on the timeline, in its copy, and in the diff Review opens.
+    const cp = tl.find((x): x is Extract<Item, { kind: "checkpoint" }> => x.kind === "checkpoint")!;
+    assert.deepEqual(cp.files.map((x) => [x.path, x.status]), [["src/routes/admin.js", "modified"], ["src/routes/admin.test.js", "added"]]);
+    assert.deepEqual(cp.files.map((x) => [x.added > 0, x.removed > 0]), [[true, true], [true, false]]);
+    assert.ok(cp.from && cp.to);
+    const st = await gitStatus(fix.worktree!.path);
+    assert.deepEqual(st.changes.map((x) => [x.path, x.status]).sort(), [["src/routes/admin.js", "modified"], ["src/routes/admin.test.js", "added"]]);
+    const diff = await e.call<{ files: FileDiff[] }>("checkpoint.diff", { threadId: fix.id, itemId: cp.id });
+    assert.match(JSON.stringify(diff.files), /req\.user\?\.role === \\"admin\\"/);
+    assert.equal(e.store.thread(fix.id).toReview, 2);
+    // Nothing of it in the sample's own folder.
+    assert.ok(!existsSync(join(e.store.projects.find((p) => p.agent === "demo")!.path, "src/routes/admin.js")));
+  } finally {
+    await e.close();
+  }
+});
+
+test("security demo: a whole-project scan reads every area and talks of the whole project, never of this branch or of what you didn't ask for", async () => {
+  const e = await engine();
+  try {
+    await e.call("security.side", {});
+    await until(() => e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix" && t.status === "done"), 30_000, "the sample");
+    const sample = e.sec.projects().find((p) => p.name === "Sample project")!;
+    const c = await e.call<ScanChoices>("security.scan.options", { projectId: sample.id });
+    const { scan, thread } = await e.call<{ scan: ScanRecord; thread: Thread }>("security.scan.start", { ...c.defaults, depth: "project", stopsAfter: 10 });
+    const asking = () => e.store.timeline(thread.id).find((x): x is Extract<Item, { kind: "question" }> => x.kind === "question" && x.state === "asking");
+    await until(() => Boolean(asking()), 30_000, "the questions");
+    await e.call("question.answer", { threadId: thread.id, itemId: asking()!.id, answers: { "Can anyone sign up, or only people you invite?": "Anyone can sign up", "Should one person ever see another person's alerts?": "No, never", "May an alert's text hold links or formatting?": "No, plain text only" } });
+    await until(() => ["done", "stopped", "failed"].includes(e.sec.scan(scan.id).state), 60_000, "the scan's end");
+    const done = e.sec.scan(scan.id);
+    assert.equal(done.state, "done", done.error);
+    assert.equal(done.title, "Full scan");
+    assert.deepEqual(done.areasRead?.sort(), ["File uploads", "Saved alerts", "Sign-in", "The API"]);
+    assert.deepEqual(done.areasUntouched ?? [], []);
+    assert.deepEqual([done.counts.found, done.counts.fresh, done.counts.already], [3, 2, 1]);
+    const tl = e.store.timeline(thread.id);
+    const said = [
+      done.summary,
+      ...(done.read ?? []),
+      ...(done.missed ?? []),
+      ...tl.map((x) => (x.kind === "text" || x.kind === "reasoning" ? x.text : x.kind === "plan" ? x.entries.map((p) => p.title).join("\n") : x.kind === "tool" ? x.title : "")),
+    ].join("\n");
+    assert.doesNotMatch(said, /this branch|which you asked for first/i);
+    assert.doesNotMatch(said, /\bfindings?\b|second look|free checks/i, "in the words the person reads");
+    assert.match(done.summary ?? "", /^Anyone who is signed in can read another person's alerts/);
+    // What it found carries its short name and how to fix it, as a real scan's report does.
+    const mine = e.sec.findings(sample.id).filter((f) => f.scan === scan.id).sort((a, b) => a.foundAt - b.foundAt);
+    assert.deepEqual(mine.map((f) => [f.short, Boolean(f.explain?.fix?.how)]), [["alert owner check", true], ["alert text as HTML", true]]);
+  } finally {
+    await e.close();
+  }
+});
+
+test("security demo: a sample seeded by an earlier build gets each finding's short name and how to fix it, and keeps what was done since", async () => {
+  const e = await engine();
+  try {
+    await e.call("security.side", {});
+    await until(() => e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix" && t.status === "done"), 30_000, "the sample");
+    const sample = e.sec.projects().find((p) => p.name === "Sample project")!;
+    // As an earlier build left it: no way to fix anything, and a note of yours since.
+    e.sec.updateMany(sample.id, (f) => (f.explain?.fix ? { ...f, ...(f.short === "lodash" ? { short: "lodash 4.17.20" } : {}), explain: { ...f.explain, fix: undefined } } : null));
+    const station = e.sec.findings(sample.id).find((f) => f.short === "station id query")!;
+    e.sec.note(station.id, { kind: "note", text: "Look at this first", by: "you" });
+    const later = new Security(e.store, {});
+    assert.ok(later.findings(sample.id).every((f) => !f.explain?.fix));
+    demoOnUse(later);
+    assert.ok(later.findings(sample.id).every((f) => f.explain?.fix?.how), "each has how to fix it again");
+    assert.deepEqual(later.findings(sample.id).find((f) => f.short === "lodash")?.explain?.fix?.update, { name: "lodash", to: "4.17.21" }, "a package named by itself, and what to update it to, as a new seed has them");
+    assert.equal(later.finding(station.id).activity.at(-1)?.text, "Look at this first");
+  } finally {
+    await e.close();
+  }
+});
+
+test("security demo: a pull request's scan says what it read in today's words", async () => {
+  const e = await engine();
+  try {
+    await e.call("security.side", {});
+    await until(() => e.sec.findings().length === 6 && e.store.threads.some((t) => t.security?.kind === "fix" && t.status === "done"), 30_000, "the sample");
+    const sample = e.sec.projects().find((p) => p.name === "Sample project")!;
+    const { scanId } = await e.call<{ scanId: string; threadId: string }>("security.scanTarget", { target: { kind: "pr", projectId: sample.id, number: 131 }, look: false });
+    await until(() => ["done", "stopped", "failed"].includes(e.sec.scan(scanId).state), 60_000, "the pull request's scan");
+    const done = e.sec.scan(scanId);
+    assert.equal(done.state, "done", done.error);
+    assert.equal(done.title, "Scan of #131");
+    const said = [done.summary, ...(done.read ?? []), ...(done.missed ?? [])].join("\n");
+    assert.match(said, /The quick checks on the lines it adds/);
+    assert.doesNotMatch(said, /free checks|second look|\bfindings?\b/i);
+  } finally {
+    await e.close();
+  }
+});
+
+test("security: a fix that can't have a separate copy says so in plain words, never 'worktree'", async () => {
+  const e = await engine({ demo: false });
+  try {
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), "lc-secdemo-plain-")));
+    const empty = realpathSync(mkdtempSync(join(tmpdir(), "lc-secdemo-empty-")));
+    execFileSync("git", ["init", "-q"], { cwd: empty });
+    // Marked as a repository, but the folder isn't one (any more); and a repository with no commits.
+    e.store.putProject({ id: "plain", name: "plain", path: plain, git: true, createdAt: 1 });
+    e.store.putProject({ id: "empty", name: "empty", path: empty, git: true, createdAt: 1 });
+    await assert.rejects(e.call("thread.create", { projectId: "plain", worktree: true, security: { kind: "fix", finding: "sf_x" } }), /^Error: A fix works in a separate copy of the project, and this folder isn't a git repository\.$/);
+    await assert.rejects(e.call("thread.create", { projectId: "empty", worktree: true, security: { kind: "fix", finding: "sf_x" } }), /^Error: A fix works in a separate copy of the project, and this repository has no commits yet/);
   } finally {
     await e.close();
   }

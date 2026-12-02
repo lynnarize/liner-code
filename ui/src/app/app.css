@@ -1320,7 +1320,7 @@ svg.lc-mark {
 .lc-sb > .lc-sb-tools + .lc-sb-design {
   margin-top: 8px;
 }
-/* One Search field with New at its end (lines with live sessions): the field takes the row, The Wall 4 after it in Code. */
+/* One full-width Search field with New at its end. */
 .lc-sb-tools {
   display: flex;
   flex: none;
@@ -1328,29 +1328,84 @@ svg.lc-mark {
   gap: 4px;
   margin-top: 2px;
 }
-/* The Wall beside the field: a 32 square, lit while it is open. */
-.lc-sb-wall {
-  position: relative;
+/* Top workspace destinations (The Wall, Add-ons, and Routines while on): compact 28px rows above a hairline. */
+.lc-sb-places {
+  display: flex;
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--lc-r-row);
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  padding-bottom: 8px;
+  border-bottom: 0.5px solid var(--lc-hair);
 }
-.lc-sb-wall[aria-current="page"] {
+.lc-sb-place {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--l-ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.lc-sb-place > svg {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: color 140ms ease;
+}
+.lc-sb-place > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-sb-place[aria-current] {
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
-/* A session needs you: a 6px amber dot at the Wall's top right, ringed in the ground so it stands clear of the drawing (the foot's Pull requests dot is the same). */
-.lc-sb-wdot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-warn);
-  box-shadow: 0 0 0 2px var(--lc-ground);
-  pointer-events: none;
+.lc-sb-place[aria-current] > svg {
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-sb-place:not([aria-current]):hover {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+  .lc-sb-place:hover > svg {
+    color: var(--l-ink);
+  }
+}
+.lc-sb-pill {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.lc-sb-pill[data-k="warn"] {
+  background: color-mix(in oklab, var(--l-warn) 14%, transparent);
+  color: var(--l-warn-text);
+}
+.lc-sb-pcount {
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
 }
 /* The head row's centre sits on the traffic lights' centre, which the shell reports from the
    window's top: the window's gap is above the sidebar already. The lights sit 30 down, on the
@@ -9653,38 +9708,53 @@ span.lc-sb-name {
   --lc-sb-open-ring: 0 0 0 1px color-mix(in oklab, var(--l-ink) 30%, transparent), var(--lc-raise);
 }
 
-/* ---------- The label row: one menu button, or a place's back row ---------- */
+/* ---------- The list header: "Sessions" view switcher and ··· options, or a place's back row ---------- */
 .lc-sb-lrow {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
+  gap: 4px;
   margin-top: 8px;
+  padding: 0 2px;
 }
-/* "Folders" and its small chevron: what the list shows, in the fourth ink until you point at it. */
+/* "Sessions" and its small chevron: switches session scope (Active, Settled, Snoozed, Archive, Carry on). */
 .lc-sb-vw {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   height: 24px;
   box-sizing: border-box;
-  padding: 0 6px 0 8px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: none;
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink-4);
+  font-weight: 600;
+  color: var(--l-ink-3);
   cursor: pointer;
 }
 .lc-sb-vw > svg {
   flex: none;
 }
-.lc-sb-vw[aria-expanded="true"] {
+.lc-sb-vw-note {
+  font-weight: 400;
+  color: var(--l-ink-4);
+}
+.lc-sb-vw[aria-expanded="true"],
+.lc-sb-lopt[aria-expanded="true"] {
   background: var(--l-wash-2);
-  color: var(--l-ink-2);
+  color: var(--l-ink);
+}
+/* Inline ··· display & organization button at the Sessions header's end. */
+.lc-sb-lopt {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--l-ink-4);
 }
 /* A place's back row, "‹ Settled 12": the back button on the label's edge, then its name and count. */
 .lc-sb-lab {
@@ -9715,6 +9785,7 @@ span.lc-sb-name {
 }
 @media (hover: hover) {
   .lc-sb-vw:hover,
+  .lc-sb-lopt:hover,
   .lc-sb-lab .lc-ib:hover {
     background: var(--l-wash-2);
     color: var(--l-ink-2);
@@ -10200,10 +10271,9 @@ span.lc-sb-name {
   }
 }
 /*
-  The foot's group, under the list and never scrolled away: Add-ons, Settled, and Routines while they're switched on
-  (ROUTINES_ON), each a row 36 high, its name at 14 in the third ink, Settled's count at 13 and a chevron at its end. Your
-  add-ons, under "‹ Add-ons" in the list's place: short rows, 32 high, their own icon at 16 in grey and the name at 14; Build
-  an add-on in the fourth ink.
+  Quiet single-line Settled toggle under the list and never scrolled away: 28 high at 12 medium in the third ink,
+  with its count at the right and no chevron. Your add-ons live in the top nav strip (.lc-sb-places), and under
+  "‹ Add-ons" in the list's place: short rows, 32 high, their own icon at 16 in grey and the name at 14.
 */
 .lc-sb-feet {
   display: flex;
@@ -10212,21 +10282,22 @@ span.lc-sb-name {
   gap: 1px;
   /* On the list's edge: the 12 above is the list's own last space (.lc-sb-inner), so an overflowing list's next row shows right down to here. */
   margin-top: 0;
-  padding-bottom: 4px;
+  padding: 4px 0 4px;
 }
 .lc-sb-frow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
-  height: 36px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 12px 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--l-ink-3);
   text-align: left;
   cursor: pointer;
@@ -10243,16 +10314,12 @@ span.lc-sb-name {
 }
 .lc-sb-fcount {
   flex: none;
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
 }
 .lc-sb-frow > svg {
   flex: none;
-}
-/* Add-ons and Settled, the foot's rows: their icon in the fourth ink on the 24 axis, level with a folder's tile, and their name on the words' edge. */
-.lc-sb-fset {
-  gap: 8px;
-  padding-left: calc(var(--lc-sb-axis) - 8px);
 }
 .lc-sb-fset > svg:first-child {
   color: var(--l-ink-4);

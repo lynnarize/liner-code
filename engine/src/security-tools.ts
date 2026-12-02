@@ -20,11 +20,12 @@ export const TOOLS: ToolDef[] = [
     // Short on purpose (agy drops a tool over about a kilobyte, liner-tools.test.ts): a scan's first message (scanPrompt in
     // security-scan.ts, and security-targets.ts for a pull request or an issue) says how to word the parts and rank severity.
     description:
-      "Only in a Liner Security scan. Reports a problem you're sure of, at once, as the scan's message says: lead (what someone can do), wrong, where (excerpts {file, start, lines, hit}), who, gets, see (steps), area (a SECURITY.md heading), why. Plain text: `code`, ``` fences, \"- \" lists. An open finding is merged; a dismissed one stays.",
+      "Only in a Liner Security scan. Reports a problem you're sure of, at once, in plain text as the scan's message says: short (2-4 words), lead (what someone can do), wrong, where ({file, start, lines, hit}), who, gets, see (steps), fix ({how, change}), area (a SECURITY.md heading), why. An open one is merged; a dismissed one stays.",
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string" },
+        short: { type: "string" },
         severity: { type: "string", enum: SEVERITY },
         file: { type: "string" },
         line: { type: "number" },
@@ -37,6 +38,7 @@ export const TOOLS: ToolDef[] = [
         who: { type: "string" },
         gets: { type: "string" },
         see: { type: "array", items: { type: "string" } },
+        fix: { type: "object" },
         why: { type: "string" },
       },
       required: ["title", "severity", "lead", "wrong"],
@@ -44,12 +46,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "security_update_finding",
-    description: "Only in a Liner Security scan. Changes a finding this scan reported, by the id security_report_finding gave: a better title, another severity, more of its parts (as for security_report_finding), its area. Use it when you learn more; never to report a new problem. Changes no file.",
+    description: "Only in a Liner Security scan. Changes a finding this scan reported, by the id security_report_finding gave: a better title or short name, another severity, more of its parts (as for security_report_finding, fix too), its area. Use it when you learn more; never to report a new problem. Changes no file.",
     inputSchema: {
       type: "object",
       properties: {
         id: { type: "string" },
         title: { type: "string" },
+        short: { type: "string" },
         severity: { type: "string", enum: SEVERITY },
         area: { type: "string" },
         lead: { type: "string" },
@@ -58,6 +61,7 @@ export const TOOLS: ToolDef[] = [
         who: { type: "string" },
         gets: { type: "string" },
         see: { type: "array", items: { type: "string" } },
+        fix: { type: "object" },
       },
       required: ["id"],
     },

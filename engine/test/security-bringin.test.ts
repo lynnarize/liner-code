@@ -181,12 +181,12 @@ test("bring in: a SARIF report in odd shapes comes in once, and its keys and Git
 test("bring in: what isn't a SARIF 2 report is an error that says why", async () => {
   const { sec, bin } = rig();
   await assert.rejects(bringSarif(sec, { projectId: "p", text: "not json" }), /isn't JSON/);
-  await assert.rejects(bringSarif(sec, { projectId: "p", text: JSON.stringify({ version: "1.0.0", runs: [] }) }), /only SARIF 2\.1\.0/);
+  await assert.rejects(bringSarif(sec, { projectId: "p", text: JSON.stringify({ version: "1.0.0", runs: [] }) }), /only version 2\.1\.0 of a \.sarif file/);
   await assert.rejects(bringSarif(sec, { projectId: "p", text: JSON.stringify({ version: "2.1.0" }) }), /has no runs/);
   await assert.rejects(bringSarif(sec, { projectId: "p", text: "[]" }), /has no runs/);
   await assert.rejects(bringSarif(sec, { projectId: "p", path: join(bin, "missing.sarif") }), /couldn't be read/);
   await assert.rejects(bringSarif(sec, { projectId: "p", path: bin }), /couldn't be read/);
-  await assert.rejects(bringSarif(sec, { projectId: "p" }), /Pick a SARIF report/);
+  await assert.rejects(bringSarif(sec, { projectId: "p" }), /Pick a report file \(\.sarif\)/);
   assert.deepEqual(await bringSarif(sec, { projectId: "p", text: JSON.stringify({ version: "2.1.0", runs: [] }) }), { added: 0, already: 0, leftOut: 0, note: "The report has no problems in it." });
   // A location outside the project keeps its path, and gets no excerpt.
   const out = parseSarif(JSON.stringify({ runs: [{ tool: { driver: { name: "x" } }, results: [{ ruleId: "r", message: { text: "Hi." }, locations: [{ physicalLocation: { artifactLocation: { uri: "file:///etc/hosts" }, region: { startLine: 1 } } }] }] }] }), "/tmp/nowhere");

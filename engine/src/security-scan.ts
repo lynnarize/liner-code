@@ -18,8 +18,8 @@
 */
 import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import type { CodeExcerpt, Effort, FindingExplain, FreeCheckRun, NewFinding, ProviderInfo, Question, ScanChoices, ScanDepth, ScanOptions, ScanRecord, ScanState, SecondLookState, SecurityFinding, SecurityFindingAdded, SecurityItem, Severity, Thread, ThreatModel } from "../../contracts/src/index.ts";
-import { DISMISS_LABEL, FREE_CHECK_LABEL, familyOf, normalKey, reviewerOf, sealable, SEVERITIES, SEVERITY_LABEL, SPECIALIST_MODELS, splitModel, startOf } from "../../contracts/src/index.ts";
+import type { CodeExcerpt, Effort, FindingChangeLine, FindingExplain, FindingFixHow, FreeCheckRun, NewFinding, ProviderInfo, Question, ScanChoices, ScanDepth, ScanOptions, ScanRecord, ScanState, SecondLookState, SecurityFinding, SecurityFindingAdded, SecurityItem, Severity, Thread, ThreatModel } from "../../contracts/src/index.ts";
+import { askName, cleanShort, DEPTH_LABEL, DISMISS_LABEL, FREE_CHECK_LABEL, familyOf, fixName, normalKey, reviewerOf, scanName, sealable, SEVERITIES, SEVERITY_LABEL, SPECIALIST_MODELS, splitModel, startOf } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { outside, run } from "./exec.ts";
 import { uid } from "./store.ts";
@@ -143,22 +143,22 @@ export async function scanOptions(sec: Security, projectId: string): Promise<Sca
   return {
     projectId: p.id,
     depths: [
-      { depth: "checks", label: "The free checks only", note: "Secrets in tracked files, packages with known problems, files that should not be in git. No agent.", cost: "Free", costNote: "a few seconds" },
+      { depth: "checks", label: DEPTH_LABEL.checks, note: "Passwords and keys in files, packages with known problems, files that shouldn't be in git.", cost: "Seconds", costNote: "free, no AI" },
       {
         depth: "branch",
-        label: "What this branch changed",
-        note: !branch ? "This folder isn't a git repository, so there is no branch to compare." : n ? `The agent reads the ${plural(n, "file")} ${branch.name} changed, and what they call, against the threat model.` : `${branch.name} has no changes${branch.base ? ` against ${branch.base}` : ""} yet.`,
+        label: DEPTH_LABEL.branch,
+        note: !branch ? "This folder isn't a git repository, so there is no branch to compare." : n ? `The ${plural(n, "file")} on ${branch.name} and what they call.` : `${branch.name} has no changes${branch.base ? ` against ${branch.base}` : ""} yet.`,
         cost: n ? `About ${Math.max(2, Math.round(n / 2))} min` : "Nothing to read",
-        costNote: plan,
       },
       {
         depth: "project",
-        label: "The whole project",
-        note: areas.length ? `Each area the threat model names, one after another: ${areas.join(", ")}.` : "Area by area, as the threat model it writes first names them.",
+        label: DEPTH_LABEL.project,
+        note: areas.length ? `Every part, one after another: ${areas.join(", ")}.` : "Every part, one after another, as the SECURITY.md it writes first names them.",
         cost: `About ${last ? minutes(last.finishedAt! - last.startedAt) : Math.min(90, Math.max(5, Math.round(size / 12) || 20))} min`,
-        costNote: last ? "from your last scan" : `a guess from its size, ${plan}`,
+        costNote: last ? "from your last one" : "a guess from its size",
       },
     ],
+    ...(agent ? { plan } : {}),
     specialist: specialists(providers, sec.store.settings),
     lookedIn: ["Claude Code", "Codex"],
     ...signedOutOf(providers),
@@ -232,14 +232,13 @@ How to work:
 2. Call security_list_findings: what is open is known already (don't report it again unless you found something new about it), and what the person dismissed stays dismissed.
 3. Before you read on, ask what the threat model doesn't say and what would change how you rank a finding: can anyone sign up, may one person see another's data, what is private, who are the admins. Ask with security_ask, all at once, three questions at most; give each two to four answers with your own guess from the code first and the reason you guessed it. Don't ask what the code or the threat model already answers, and don't ask at all when nothing would change a ranking. The scan waits until the person answers or skips. Where they skip, go by your guess and say so in the finding.
 4. Keep a plan of the scan with your own plan or to-do tool, the areas in the order you'll read them, and tick them off as you go. Call security_note_area as you start and finish each area of the threat model, and say which areas this scan won't touch.
-5. Report each problem with security_report_finding the moment you are sure of it, not at the end: the person sees it at once. One problem per finding. Give its title as one plain sentence about the code, the one sentence of what someone can do with it, what is wrong (name the functions, routes or values), where (short code excerpts with the lines that matter), who can do it and what they need, what they get, and steps to see it that use the app as an ordinary user would. Name its area in the threat model. The person reads these parts as plain text with three marks only: code names in \`backticks\`, a command inside \`\`\` fences on lines of their own, and a list as lines that start with "- " (write what someone needs to do it that way, one need a line).
+5. Report each problem with security_report_finding the moment you are sure of it, not at the end: the person sees it at once. One problem per finding. Give its title as one plain sentence about the code, a short name of two to four words for it (short: "admin role check", "station id query"), the one sentence of what someone can do with it, what is wrong (name the functions, routes or values), where (short code excerpts with the lines that matter), who can do it and what they need, what they get, steps to see it that use the app as an ordinary user would, and how to fix it: fix.how, a sentence or two someone who isn't a security person can follow ("Hand the id to the database as a value of its own, never as part of the text"), and when the change is small, fix.change: { file, start (the line its first line is at), lines: [{ op: "ctx", "del" or "add", text }] }, a few lines at most. You only say how; you change nothing. Name its area in the threat model. The person reads these parts as plain text with three marks only: code names in \`backticks\`, a command inside \`\`\` fences on lines of their own, and a list as lines that start with "- " (write what someone needs to do it that way, one need a line).
 6. Rank each finding against the threat model and the person's answers, not in general: critical, someone from outside takes over accounts, data or the server; high, someone gets or changes what isn't theirs, at scale; medium, it takes an account or a condition, or reaches one person's data; low, it helps an attack but does little alone. A guess you couldn't check is not a finding; say what you'd need to check it.
 7. ${b.stopsAfter ? `You have about ${plural(b.stopsAfter, "minute")}. Liner stops the scan at the limit, so report as you go and keep the most likely problems first. When you are done, or nearly out of time, call` : "There is no time limit: take the time the code needs, report as you go, and keep the most likely problems first. When you are done, call"} security_finish with one sentence that says what this code lets someone do (or that you found nothing worth acting on), what you read, and what you did not get to and why. Then say the same to the person in a few short paragraphs: that sentence first, then the findings, then "What I read" and "What I did not get to".${b.lookBy ? `\n\nWhen you finish, ${b.lookBy} gives what you found a second look; you don't need to do anything for it.` : ""}${checks}${known}${first}${files}`;
 }
 
 /* ---------- Starting, watching and stopping a scan ---------- */
 
-const titleOf_ = (name: string, depth: ScanDepth) => `${name}, ${depth === "checks" ? "free checks" : depth === "branch" ? "this branch" : "in full"}`;
 /** What the person reads of the first message: their choices in a line, as they'd have said them. */
 export function shownLine(o: Pick<ScanOptions, "depth" | "lookFirst">) {
   const ask = o.depth === "branch" ? "Scan what this branch changed." : "Scan the whole project.";
@@ -264,13 +263,13 @@ export type TargetStart = {
 export async function startScan(sec: Security, o: ScanOptions, target?: TargetStart): Promise<{ scan: ScanRecord; thread?: Thread }> {
   wake(sec);
   const p = sec.project(o.projectId);
-  if (!["checks", "branch", "project"].includes(o.depth) && !(target && (o.depth === "pr" || o.depth === "issue"))) throw new Error("How far is the free checks, this branch's changes or the whole project.");
+  if (!["checks", "branch", "project"].includes(o.depth) && !(target && (o.depth === "pr" || o.depth === "issue"))) throw new Error("Pick what it should look at: quick checks only, this branch's changes or the whole project.");
   // Stops after is optional: unset (or 0) is no limit, and the scan runs till it finishes or you stop it.
   const asked = Number(o.stopsAfter);
   const stopsAfter = asked > 0 ? Math.max(1, Math.min(240, Math.round(asked))) : undefined;
   if (o.threatModel?.file && o.threatModel.file !== sec.modelFile(p.id)) sec.setModelFile(p.id, o.threatModel.file);
   if (o.depth === "checks") {
-    const rec = sec.newScan({ projectId: p.id, depth: "checks", title: titleOf_(p.name, "checks") });
+    const rec = sec.newScan({ projectId: p.id, depth: "checks", title: scanName({ depth: "checks" }) });
     void runChecks(sec, p.id, rec.id).then(
       () => sec.patchScan(rec.id, { state: "done", finishedAt: Date.now() }),
       (e) => sec.patchScan(rec.id, { state: "failed", finishedAt: Date.now(), error: e instanceof Error ? e.message : String(e) }),
@@ -301,9 +300,10 @@ export async function startScan(sec: Security, o: ScanOptions, target?: TargetSt
   if (o.depth === "branch" && !branch!.files.length) throw new Error(`${branch!.name} has no changes${branch!.base ? ` against ${branch!.base}` : ""}. Scan the whole project instead.`);
   const secondLook = str(o.secondLook, 200)?.replace(/^@/, "");
   const lookFirst = str(o.lookFirst, 600);
-  const title = target?.title ?? titleOf_(p.name, o.depth);
+  // Named by what it reads (scanName), never by its project: Security's sidebar groups by project already.
+  const title = target?.title ?? scanName({ depth: o.depth, ...(branch ? { branch: branch.name } : {}) });
   const reader = r.kind === "specialist" ? { kind: r.kind, source: r.source, model: agent, ...(r.effort ? { effort: r.effort } : {}), ...(sidekick ? { sidekick } : {}) } : r;
-  const rec = sec.newScan({ projectId: p.id, depth: o.depth, reader, title, ...(stopsAfter ? { stopsAfter, endsAt: Date.now() + stopsAfter * clock.minuteMs } : {}), ...(secondLook ? { secondLook } : {}), ...(target?.record ?? {}) });
+  const rec = sec.newScan({ projectId: p.id, depth: o.depth, reader, title, ...(branch && o.depth === "branch" ? { branch: branch.name } : {}), ...(stopsAfter ? { stopsAfter, endsAt: Date.now() + stopsAfter * clock.minuteMs } : {}), ...(secondLook ? { secondLook } : {}), ...(target?.record ?? {}) });
   // The Demo reading its own sample: the free checks aren't run for real (no npm audit on the sample).
   const demo = r.kind === "own" && refOf(agent).split(":")[0] === "demo";
   const live = keepLive(sec, rec.id, { asked: 0, write: o.threatModel?.write !== false, pending: [], tries: 0 });
@@ -570,6 +570,9 @@ Answer in a few plain sentences for the person: what you read, which findings ho
 Say "confirmed" only when you read the code and the problem is there as described. When it isn't, or you couldn't tell, say "unconfirmed".`;
 }
 
+/** A finding's history line for the double-check's verdict, in the words the person reads. */
+export const lookedText = (state: SecondLookState) => (state === "confirmed" ? "Double-checked: it holds" : "Double-checked: not sure it holds");
+
 /** The second look's verdicts, by finding id: the last well-formed block wins; anything missing or unreadable is "unconfirmed", never confirmed. */
 export function parseLook(out: string, ids: string[]): { words?: string; results: Map<string, { state: Exclude<SecondLookState, "none">; why?: string }>; parsed: boolean } {
   const results = new Map<string, { state: Exclude<SecondLookState, "none">; why?: string }>();
@@ -623,14 +626,14 @@ async function secondLook(sec: Security, scanId: string, threadId: string, live:
   const looks = new Map<string, SecurityFinding["look"]>();
   for (const f of fresh) {
     const r = v.results.get(f.id)!;
-    const words = error ? `Couldn't confirm: the second look didn't finish (${error}).` : r.why && maskText(r.why);
+    const words = error ? `Not sure: the double-check didn't finish (${error}).` : r.why && maskText(r.why);
     looks.set(f.id, { state: r.state, by, ...(words ? { words } : {}), at });
     results.push({ finding: f.id, title: f.title, state: r.state, ...(words ? { words } : {}) });
   }
   // Every verdict in one write of the project's record, not a write of the whole file per finding.
   sec.updateMany(rec.projectId, (x) => {
     const look = looks.get(x.id);
-    return look ? { ...x, look, activity: [...x.activity, { at, kind: "looked", text: look.state === "confirmed" ? "Confirmed by a second look" : "A second look couldn't confirm it", by, scan: scanId }] } : null;
+    return look ? { ...x, look, activity: [...x.activity, { at, kind: "looked", text: lookedText(look.state), by, scan: scanId }] } : null;
   });
   put(sec, threadId, { type: "look", scan: scanId, by, state: error ? "failed" : "done", ...(v.words && !error ? { words: maskText(v.words) } : {}), seconds: Math.round((at - started) / 1000), results, ...(error ? { error } : {}) }, id, started);
   sec.patchScan(scanId, { looking: false });
@@ -644,7 +647,7 @@ export async function lookFinding(sec: Security, id: string, model?: string): Pr
   const opts = await scanOptions(sec, p.id);
   const fallback = opts.defaults.reader.kind === "own" ? opts.defaults.reader.agent : opts.defaults.reader.model;
   const ref = (model?.trim() || opts.defaults.secondLook || fallback)?.replace(/^@/, "");
-  if (!ref) throw new Error("No model is ready for a second look. Sign in to a tool first.");
+  if (!ref) throw new Error("No model is ready to double-check it. Sign in to a tool first.");
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), LOOK_MS);
   let out = "";
@@ -659,8 +662,8 @@ export async function lookFinding(sec: Security, id: string, model?: string): Pr
   const v = parseLook(out, [f.id]);
   const r = v.results.get(f.id) ?? { state: "unconfirmed" as const, why: error };
   const at = Date.now();
-  const words = error ? `Couldn't confirm: the second look didn't finish (${error}).` : r.why && maskText(r.why);
-  const next = sec.update(f.id, (x) => ({ ...x, look: { state: r.state, by: ref, ...(words ? { words } : {}), at }, activity: [...x.activity, { at, kind: "looked", text: r.state === "confirmed" ? "Confirmed by a second look" : "A second look couldn't confirm it", by: ref }] }));
+  const words = error ? `Not sure: the double-check didn't finish (${error}).` : r.why && maskText(r.why);
+  const next = sec.update(f.id, (x) => ({ ...x, look: { state: r.state, by: ref, ...(words ? { words } : {}), at }, activity: [...x.activity, { at, kind: "looked", text: lookedText(r.state), by: ref }] }));
   return next;
 }
 
@@ -685,6 +688,7 @@ function briefText(f: SecurityFinding): string {
     e?.gets && `What they get: ${e.gets}`,
     e?.see?.length && `How to see it:\n${e.see.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
     ...(e?.where ?? []).map((w) => `${w.file}, from line ${w.start}:\n\`\`\`\n${w.lines.join("\n")}\n\`\`\``),
+    e?.fix?.how && `How it could be fixed, as the scan saw it: ${e.fix.how}${e.fix.change?.lines.length ? `\n${e.fix.change.file}${e.fix.change.start ? `, from line ${e.fix.change.start}` : ""}:\n\`\`\`diff\n${e.fix.change.lines.map((l) => `${l.op === "add" ? "+" : l.op === "del" ? "-" : " "}${l.text}`).join("\n")}\n\`\`\`` : ""}`,
     f.look.state !== "none" && f.look.words && `A second look (${f.look.by ?? "another model"}) ${f.look.state === "confirmed" ? "confirmed it" : "couldn't confirm it"}: ${f.look.words}`,
     // An address only by its host: the link itself is the person's to open from the finding, never one to follow from here.
     f.url && hostOf(f.url) && `Also on: ${hostOf(f.url)}`,
@@ -723,6 +727,9 @@ ${briefOf(f)}
 What done looks like: the problem is closed where it starts (on the server, not only in the page), what everyone else relies on works as before, and ${tests ? "a test beside the project's own tests fails without your fix and passes with it" : "you say how to check it, since the project has no tests of its own"}. Keep the change small and in the code named above. Don't run anything against a live service. End by saying what you changed and why it closes the problem.`;
 }
 
+/** A finding's history line as a fix starts. */
+export const FIX_STARTED = "A fix started, in a separate copy";
+
 /** Who a fix or a question starts with: what you picked, else the project's own tool, else the one Home starts with. */
 function whoStarts(sec: Security, projectId: string, agent?: string) {
   return str(agent, 200) ?? (ownDefault(sec, projectId) || undefined);
@@ -746,24 +753,23 @@ export function fixFinding(sec: Security, p: { id: string; agent?: string; model
 async function startFix(sec: Security, p: { id: string; agent?: string; model?: string; effort?: Effort }): Promise<Thread> {
   wake(sec);
   const f = sec.finding(p.id);
-  if (f.state !== "open") throw new Error(f.state === "fixed" ? "That finding is fixed already." : "That finding is dismissed: open it again to fix it.");
+  if (f.state !== "open") throw new Error(f.state === "fixed" ? "That problem is fixed already." : "That one is marked as not a problem: open it again to fix it.");
   const had = f.fix && (f.fix.state === "working" || f.fix.state === "ready") ? sec.store.threads.find((t) => t.id === f.fix!.threadId && !t.archived) : undefined;
   if (had) return had;
   const project = sec.project(f.projectId);
-  if (!project.git) throw new Error("A fix works in a worktree of its own, and this folder isn't a git repository.");
+  if (!project.git) throw new Error("A fix works in a separate copy of the project, and this folder isn't a git repository.");
   // A folder that isn't a repository (any more), or one with no commits, has nothing to check out, so no worktree can be
   // made: a fix never works in the folder itself. Each is said as it is.
-  if ((await git(project.path, ["rev-parse", "--show-toplevel"], sec.env)).code !== 0) throw new Error("A fix works in a worktree of its own, and this folder isn't a git repository.");
-  if ((await git(project.path, ["rev-parse", "--verify", "-q", "HEAD"], sec.env)).code !== 0) throw new Error("A fix works in a worktree of its own, and this repository has no commits yet, so none can be made. Commit once, then try Fix again.");
+  if ((await git(project.path, ["rev-parse", "--show-toplevel"], sec.env)).code !== 0) throw new Error("A fix works in a separate copy of the project, and this folder isn't a git repository.");
+  if ((await git(project.path, ["rev-parse", "--verify", "-q", "HEAD"], sec.env)).code !== 0) throw new Error("A fix works in a separate copy of the project, and this repository has no commits yet, so none can be made. Commit once, then try Fix again.");
   const agent = whoStarts(sec, project.id, p.agent);
   // Its brief carries words a scan or a report wrote, so it starts where it asks before any command: Edits on its own, or
   // Manual when that is what you start sessions at. You can raise it in the session.
   const access = sec.store.settings.defaultAccess === "ask" ? "ask" : "edits";
-  // Short enough for the sidebar, which already says it's a fix (its Fixes group).
-  const title = f.title.length > 60 ? `${f.title.slice(0, 59).replace(/\s+\S*$/, "")}…` : f.title;
-  const t = await sec.host.call("thread.create", { projectId: project.id, ...(agent ? { agent } : {}), ...(p.model ? { model: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}), access, worktree: true, title, security: { kind: "fix", finding: f.id } });
+  // Named by the finding's short name ("Fix: admin role check"): short enough for the sidebar, and never cut with "…".
+  const t = await sec.host.call("thread.create", { projectId: project.id, ...(agent ? { agent } : {}), ...(p.model ? { model: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}), access, worktree: true, title: fixName(f), security: { kind: "fix", finding: f.id } });
   const at = Date.now();
-  sec.update(f.id, (x) => ({ ...x, fix: { threadId: t.id, state: "working", at }, activity: [...x.activity, { at, kind: "fix-started", text: "A fix started, in a worktree of its own", by: "you" }] }));
+  sec.update(f.id, (x) => ({ ...x, fix: { threadId: t.id, state: "working", at }, activity: [...x.activity, { at, kind: "fix-started", text: FIX_STARTED, by: "you" }] }));
   await sec.host.call("thread.send", { id: t.id, text: fixPrompt(project.name, f, await hasTests(project.path, sec.env)), shown: { text: `Fix this: ${f.title}` } });
   return sec.store.thread(t.id);
 }
@@ -774,7 +780,7 @@ export async function askAbout(sec: Security, p: { id: string; agent?: string; m
   const project = sec.project(f.projectId);
   const agent = whoStarts(sec, project.id, p.agent);
   const asked = str(p.text, 4000);
-  const t = await sec.host.call("thread.create", { projectId: project.id, ...(agent ? { agent } : {}), ...(p.model ? { model: p.model } : {}), access: "read", worktree: false, title: `About: ${f.title}`.slice(0, 90), security: { kind: "ask", finding: f.id } });
+  const t = await sec.host.call("thread.create", { projectId: project.id, ...(agent ? { agent } : {}), ...(p.model ? { model: p.model } : {}), access: "read", worktree: false, title: askName(f), security: { kind: "ask", finding: f.id } });
   const prompt = `## About a security finding
 
 The person wants to talk about this finding in ${project.name}. Read the code it names before you answer; you only read here, so change nothing and run nothing that changes state.
@@ -814,6 +820,29 @@ function excerptsOf(root: string, v: unknown): CodeExcerpt[] | undefined {
   }
   return out.length ? out : undefined;
 }
+/** The most lines a fix's change shows (each cut at 500 characters). */
+const CHANGE_LINES = 30;
+/**
+  How to fix it, as the agent gave it, checked and cut to size: `how` in plain words (a string alone is taken as that), and a
+  small change when it gave one: a file inside the project, the line it starts at, and up to thirty lines, each { op, text } or
+  a diff's line ("-old", "+new", " same"). A change with no line taken out or put in, or outside the project, is left off.
+*/
+export function fixOf(root: string, v: unknown): FindingFixHow | undefined {
+  const x = typeof v === "string" ? { how: v } : v && typeof v === "object" ? (v as Record<string, unknown>) : undefined;
+  const how = x && str(x.how, 800);
+  if (!how) return undefined;
+  const c = x.change && typeof x.change === "object" ? (x.change as Record<string, unknown>) : undefined;
+  const file = c && typeof c.file === "string" ? relFile(root, c.file.trim()) : undefined;
+  const raw = c && Array.isArray(c.lines) ? c.lines : c && typeof c.lines === "string" ? c.lines.split(/\r?\n/) : [];
+  const lines: FindingChangeLine[] = [];
+  for (const l of raw.slice(0, CHANGE_LINES)) {
+    if (typeof l === "string") lines.push(/^[-+]/.test(l) ? { op: l[0] === "-" ? "del" : "add", text: l.slice(1, 501) } : { op: "ctx", text: l.replace(/^ /, "").slice(0, 500) });
+    else if (l && typeof l === "object" && ["ctx", "del", "add"].includes(String((l as { op?: unknown }).op)) && typeof (l as { text?: unknown }).text === "string") lines.push({ op: (l as FindingChangeLine).op, text: (l as FindingChangeLine).text.slice(0, 500) });
+  }
+  const start = c ? int(c.start) : undefined;
+  const change = file && lines.some((l) => l.op !== "ctx") ? { file, ...(start ? { start } : {}), lines } : undefined;
+  return { how, ...(change ? { change } : {}) };
+}
 /** The explanation's parts from a call, merged over what a finding had. */
 function explainOf(root: string, a: Record<string, unknown>, had?: FindingExplain): FindingExplain | undefined {
   const lead = str(a.lead, 500) ?? had?.lead;
@@ -823,7 +852,8 @@ function explainOf(root: string, a: Record<string, unknown>, had?: FindingExplai
   const where = excerptsOf(root, a.where) ?? had?.where;
   const who = str(a.who, 1500) ?? had?.who;
   const gets = str(a.gets, 1500) ?? had?.gets;
-  return { lead, wrong, ...(where ? { where } : {}), ...(who ? { who } : {}), ...(gets ? { gets } : {}), ...((see?.length ? see : had?.see) ? { see: see?.length ? see : had!.see } : {}) };
+  const fix = fixOf(root, a.fix) ?? had?.fix;
+  return { lead, wrong, ...(where ? { where } : {}), ...(who ? { who } : {}), ...(gets ? { gets } : {}), ...((see?.length ? see : had?.see) ? { see: see?.length ? see : had!.see } : {}), ...(fix ? { fix } : {}) };
 }
 /** An area by the threat model's own spelling of it, when it names one like it. */
 function areaOf(sec: Security, projectId: string, v: unknown) {
@@ -958,7 +988,8 @@ export async function call(sec: Security, name: string, args: Record<string, unk
         if (!explain) return fail("Give its lead (one sentence: what someone can do with it) and what is wrong.");
         const line = int(args.line);
         const endLine = int(args.end_line);
-        const n: NewFinding = { title, severity, source: "agent", ...(file ? { file } : {}), ...(line ? { line } : {}), ...(endLine && line && endLine >= line ? { endLine } : {}), ...(str(args.rule, 80) ? { rule: str(args.rule, 80), instance: `t:${normalKey(title)}` } : {}), ...(areaOf(sec, projectId, args.area) ? { area: areaOf(sec, projectId, args.area) } : {}), scan: scan!.id, ...(scan!.target ? { target: scan!.target } : {}), explain };
+        const short = cleanShort(args.short);
+        const n: NewFinding = { title, ...(short ? { short } : {}), severity, source: "agent", ...(file ? { file } : {}), ...(line ? { line } : {}), ...(endLine && line && endLine >= line ? { endLine } : {}), ...(str(args.rule, 80) ? { rule: str(args.rule, 80), instance: `t:${normalKey(title)}` } : {}), ...(areaOf(sec, projectId, args.area) ? { area: areaOf(sec, projectId, args.area) } : {}), scan: scan!.id, ...(scan!.target ? { target: scan!.target } : {}), explain };
         // Counted on its scan in the same write as the finding (a scan's record that went between: the finding stays, uncounted).
         const added: SecurityFindingAdded = sec.add(projectId, n, byOf(t, at.sidekick), scan!.id);
         sec.changed(["findings"], projectId);
@@ -983,7 +1014,8 @@ export async function call(sec: Security, name: string, args: Record<string, unk
         const severity = args.severity === undefined ? undefined : (String(args.severity).toLowerCase() as Severity);
         if (severity !== undefined && !SEVERITIES.includes(severity)) return fail("severity is critical, high, medium or low.");
         const root = sec.project(projectId).path;
-        const next = sec.update(f.id, (x) => ({ ...x, title: str(args.title, 300) ?? x.title, ...(severity ? { severity } : {}), area: areaOf(sec, projectId, args.area) ?? x.area, explain: explainOf(root, args, x.explain) ?? x.explain, activity: [...x.activity, { at: Date.now(), kind: "note", text: "The scan added to it", by: byOf(t, at.sidekick), scan: scan!.id }] }));
+        const short = cleanShort(args.short);
+        const next = sec.update(f.id, (x) => ({ ...x, title: str(args.title, 300) ?? x.title, ...(short ? { short } : {}), ...(severity ? { severity } : {}), area: areaOf(sec, projectId, args.area) ?? x.area, explain: explainOf(root, args, x.explain) ?? x.explain, activity: [...x.activity, { at: Date.now(), kind: "note", text: "The scan added to it", by: byOf(t, at.sidekick), scan: scan!.id }] }));
         return text(`Changed ${next.id}: ${next.title} (${SEVERITY_LABEL[next.severity]}).`);
       }
       case "security_note_area": {
@@ -1144,7 +1176,7 @@ async function propose(sec: Security, t: Thread, scan: ScanRecord, args: Record<
   const card = sec.host.runtime.askLiner(t.id, {
     tool: "security_propose_model",
     title: `Write ${m.file}`,
-    description: `The scan proposes a threat model for this project, with ${plural(areas.length, "area")}. On your yes Liner writes it as ${m.file} in the project's folder: the only file a scan writes. You can edit it after.`,
+    description: `The scan proposes what to protect in this project, ${plural(areas.length, "part")} in all. On your yes Liner writes it as ${m.file} in the project's folder: the only file a scan writes. You can edit it after.`,
     risk: "low",
     fields: [
       { label: "File", value: m.file },
@@ -1173,19 +1205,19 @@ export function titleOf(tool: string, input: Record<string, unknown>): string | 
   };
   switch (tool) {
     case "security_report_finding":
-      return `Report a finding: ${s(input.title)}`;
+      return `Report a problem: ${s(input.title)}`;
     case "security_update_finding":
-      return "Add to a finding";
+      return "Add to a problem";
     case "security_list_findings":
       return "List what's known already";
     case "security_read_model":
-      return "Read the threat model";
+      return "Read what to protect";
     case "security_note_area":
       return input.state === "untouched" ? `${s(input.area, 40)}: not touched` : `${input.state === "read" ? "Read" : "Reading"} ${s(input.area, 40)}`;
     case "security_ask":
       return `Ask ${plural(Array.isArray(input.questions) ? input.questions.length : 1, "question")}`;
     case "security_propose_model":
-      return "Propose a threat model";
+      return "Propose what to protect";
     case "security_finish":
       return "Say how the scan ended";
     default:

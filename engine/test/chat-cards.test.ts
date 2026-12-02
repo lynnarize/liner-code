@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Item, PlanEntry, SwarmMember } from "../../contracts/src/index.ts";
-import { crewCounts, firstSentence, lineCount, planCard, planCount, planLine, reportHead, teamCounts, teamLine, teamTree } from "../../ui/src/app/chat-cards.ts";
+import { crewCounts, firstSentence, lineCount, planCard, planCount, planLine, reportHead, teamCounts, teamLine, teamTree, turnDesigns } from "../../ui/src/app/chat-cards.ts";
 import { agentsWorked } from "../../ui/src/app/session-pop.ts";
 
 const turn = (n: number, status = "done"): Item => ({ kind: "turn", id: `t${n}`, turn: n, at: n, agent: "demo", model: "demo:demo", status }) as unknown as Item;
@@ -92,4 +92,16 @@ test("A plain crew folded to one line counts who works and who finished, and say
   assert.equal(crewCounts(2, 1), "2 working, 1 finished");
   assert.equal(crewCounts(1, 0), "1 working", "a crew with nothing finished still said how many finished");
   assert.equal(crewCounts(0, 3), "", "a crew with no one at work still had a line, though its card is gone");
+});
+
+test("A turn shows one card per design when the same design is updated several times in that turn", () => {
+  const dz = (id: string, design: string, version: number, note?: string): Item => ({ kind: "design", id, turn: 1, at: version, design, title: "Sidebar", path: ".liner/designs/sidebar.html", version, size: "desktop", ...(note ? { note } : {}) });
+  const items = [turn(1), dz("d1", "dz_1", 1, "first"), dz("d2", "dz_2", 1, "other"), dz("d3", "dz_1", 2, "taller")];
+  const { latest, first } = turnDesigns(items);
+  assert.equal(latest.size, 2);
+  assert.equal(latest.get("dz_1")?.id, "d3", "only the newest version of dz_1 shows as a card in the turn");
+  assert.equal(latest.get("dz_1")?.version, 2);
+  assert.equal(first.get("dz_1"), "d1", "keeps the first item's id so the card updates in place");
+  assert.equal(latest.get("dz_2")?.id, "d2", "another design in the same turn keeps its own card");
+  assert.equal(turnDesigns([turn(1)]).latest.size, 0);
 });

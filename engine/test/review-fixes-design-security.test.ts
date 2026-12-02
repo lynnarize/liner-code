@@ -44,9 +44,10 @@ test("A scan's questions offer Skip the rest beside Skip while two or more are l
   assert.ok(rest, "no quiet Skip the rest, shown while two or more questions are left, that sends the answers given so far");
 });
 
-test("Liner Security's Projects and Findings have one find field that is always there, so no toggle can open an empty search again", () => {
+test("Liner Security's Projects and Problems have one find field that is always there, so no toggle can open an empty search again", () => {
   // A toggle once got out of step with its field (a blur emptied it before the toggle's click opened it again): the field is always there now.
-  for (const [file, words] of [["security/Projects.tsx", "Find a project"], ["security/Findings.tsx", "Find a finding"]]) {
+  // Problems is the page Findings.tsx draws (the plain-words redesign, board B), so its field says "Find a problem".
+  for (const [file, words] of [["security/Projects.tsx", "Find a project"], ["security/Findings.tsx", "Find a problem"]]) {
     const src = app(file);
     const field = span(src, "<PaneField", "</PaneField>");
     assert.match(field, new RegExp(`placeholder="${words}"`), `${file}'s field does not say ${words}`);
@@ -82,7 +83,8 @@ test("A running scan says its count, step and time once: under the live line the
   const scan = app("security/ScanSession.tsx");
   assert.match(scan, /const liveShown = useMemo\(\(\) => Boolean\(turnsOf\(items\)\.at\(-1\)\?\.items\.some\(\(x\) => x\.kind === "turn" && x\.status === "running"\)\), \[items\]\);/, "the scan does not judge when the live line shows as LiveLine does");
   assert.match(scan, /isScan && scan && !finished && \(!liveShown \|\| scan\.looking\) \? \(/, "the status row still shows under the live line, repeating it");
-  const row = span(scan, "isScan && scan && !finished && (!liveShown || scan.looking) ? (", ") : isScan && scan && finished ? (");
+  // The row ends the tray's choices: a scan that has ended says how it went in the result card in the chat, not here.
+  const row = span(scan, "isScan && scan && !finished && (!liveShown || scan.looking) ? (", ") : null;");
   assert.match(row, /<StepMark state="working"/, "the status row's mark is not a step's");
   // The Plan card in the chat says "N of M done" (Timeline's cards): the row no longer counts again.
   assert.doesNotMatch(row, /of \$\{total\} done/, "the status row repeats the Plan card's count");

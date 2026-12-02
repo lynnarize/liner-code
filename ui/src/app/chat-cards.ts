@@ -4,7 +4,7 @@
   its finished steps fold, each card's folded line, a team's counts, the agents popup's tree, and a hand-over said in one
   row. No React and no alias imports here.
 */
-import type { PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
+import type { Item, PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
 
 // The Plan card's own rule is in contracts, where the engine counts the same plan for the sidebar's card (Thread.steps).
 export { planCard } from "../../../contracts/src/plan-steps.ts";
@@ -104,3 +104,21 @@ export function firstSentence(text: string) {
 
 /** "41 lines": how long the whole report is, as the folded row says it. */
 export const lineCount = (r: Report) => r.lines ?? r.text.split("\n").length;
+
+type Design = Extract<Item, { kind: "design" }>;
+/**
+  One card per design in a turn: when an agent shows a design, sees the picture and fixes it in the same turn,
+  only the latest version of each design shows on the timeline (earlier versions stay in the Design panel's version
+  list). `first` keeps the first item's id for each design so a newer version updates the card in place without
+  re-running its entry motion.
+*/
+export function turnDesigns(items: readonly Item[]): { latest: Map<string, Design>; first: Map<string, string> } {
+  const latest = new Map<string, Design>();
+  const first = new Map<string, string>();
+  for (const it of items) {
+    if (it.kind !== "design") continue;
+    if (!first.has(it.design)) first.set(it.design, it.id);
+    latest.set(it.design, it);
+  }
+  return { latest, first };
+}

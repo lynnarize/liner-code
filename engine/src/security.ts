@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { EngineEvent, Project, ProviderInfo, RpcMethod, RpcParams, RpcResult, Settings } from "../../contracts/src/index.ts";
-import { CodedError, findingKey, FRAME_CHANGED, noSeverities, sealable, SEVERITIES, SPECIALIST_MODELS } from "../../contracts/src/index.ts";
+import { cleanShort, CodedError, DISMISS_LABEL, findingKey, fixingNow, FRAME_CHANGED, noSeverities, sealable, SEVERITIES, shortFrom, SPECIALIST_MODELS } from "../../contracts/src/index.ts";
 import type { DismissReason, SecurityFinding, SecurityFindingAdded, FindingEvent, FindingState, FreeCheckRun, NewFinding, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, Severity, SeverityCounts, SecondLookState, SpecialistSource, ThreatArea, ThreatModel } from "../../contracts/src/index.ts";
 import type { Runtime } from "./runtime.ts";
 import { uid, writeAtomic, type Store } from "./store.ts";
@@ -131,6 +131,7 @@ function mergedByKey(list: SecurityFinding[]): SecurityFinding[] {
       sources: [...new Set(group.flatMap((f) => f.sources))],
       severity: group.reduce((s, f) => (rank(f.severity) < rank(s) ? f.severity : s), lead.severity),
       line: lead.line ?? rest.find((f) => f.line)?.line,
+      short: lead.short ?? rest.find((f) => f.short)?.short,
       explain: lead.explain ?? rest.find((f) => f.explain)?.explain,
       activity: group.flatMap((f) => f.activity).sort((a, b) => a.at - b.at),
       foundAt: Math.min(...group.map((f) => f.foundAt)),
@@ -186,6 +187,25 @@ function stepState(s: FindingState | null, e: FindingEvent): FindingState | null
   if (e.kind === "dismissed") return "dismissed";
   if (e.kind === "fixed") return "fixed";
   return s;
+}
+
+/**
+  When a finding became a new problem: when it was found (its "found" line, or foundAt for a record with none), and each time
+  it was found again after it was fixed. What a scan counts as `fresh` (outcome new or reopened), so the Overview's new
+  problems on a day (OverviewDay.fresh) and a scan's "new" never disagree.
+*/
+export function newAt(f: SecurityFinding): number[] {
+  const out: number[] = [];
+  let s: FindingState | null = null;
+  let found = false;
+  for (const e of [...f.activity].sort((a, b) => a.at - b.at)) {
+    if (e.kind === "found" && !found) {
+      found = true;
+      out.push(e.at);
+    } else if (e.kind === "raised-again" && s === "fixed") out.push(e.at);
+    s = stepState(s, e);
+  }
+  return found ? out : [f.foundAt, ...out];
 }
 
 /**
@@ -313,7 +333,8 @@ export class Security {
           const now = bareKey(m);
           for (const was of [bareKey(f), bareKey(migrated(f))]) if (was !== now && !renamed.has(was)) renamed.set(was, now);
           if (JSON.stringify(maskFinding(f)) !== JSON.stringify(f)) dirty = true;
-          return { ...m, key: findingKey(projectId, m) };
+          // One saved before short names were kept gets the one its title makes, as a new one would (written at the next change).
+          return { ...m, short: cleanShort(m.short) ?? shortFrom(m.title), key: findingKey(projectId, m) };
         });
         const kept = (Array.isArray(v.dismissed) ? v.dismissed : []).filter((x) => x && str(x.key) && str(x.reason) && num(x.at)).map((x) => {
           const to = renamed.get(x.key);
@@ -379,7 +400,7 @@ export class Security {
     if (known && this.store.projects.some((p) => p.id === known)) return known;
     for (const p of this.projects()) this.load(p.id);
     const now = this.where.get(id);
-    if (!now) throw new Error("There's no finding or scan by that id.");
+    if (!now) throw new Error("There's no problem or scan by that id.");
     return now;
   }
 
@@ -391,7 +412,7 @@ export class Security {
   }
   finding(id: string): SecurityFinding {
     const f = this.load(this.ownerOf(id)).findings.find((x) => x.id === id);
-    if (!f) throw new Error("There's no finding by that id.");
+    if (!f) throw new Error("There's no problem by that id.");
     return f;
   }
   /** Changes a finding and saves; tells the face unless `quiet`. */
@@ -399,9 +420,12 @@ export class Security {
     const projectId = this.ownerOf(id);
     const d = this.load(projectId);
     const i = d.findings.findIndex((x) => x.id === id);
-    if (i < 0) throw new Error("There's no finding by that id.");
-    // Whatever changed it (a scan's words, a second look's), it is stored masked.
-    const changed = maskFinding(fn(d.findings[i]));
+    if (i < 0) throw new Error("There's no problem by that id.");
+    // Whatever changed it (a scan's words, a second look's), it is stored masked. A short name made from the old title follows
+    // a new one; one the scan gave stays.
+    const was = d.findings[i];
+    const raw = fn(was);
+    const changed = maskFinding(raw.title !== was.title && (!raw.short || raw.short === shortFrom(was.title)) ? { ...raw, short: shortFrom(raw.title) } : raw);
     // The key follows what it is made of (a retitle), as load would make it after a restart; unless another finding has
     // that key already, when it keeps its own, so no two findings ever share one.
     const next = { ...changed, id, projectId, key: this.keyFree(d, id, findingKey(projectId, changed), d.findings[i].key), updatedAt: Date.now() };
@@ -501,7 +525,9 @@ export class Security {
         ...had,
         sources: had.sources.includes(n.source) ? had.sources : [...had.sources, n.source],
         severity: rank(n.severity) < rank(had.severity) ? n.severity : had.severity,
-        explain: had.explain ?? n.explain,
+        // What it knew stays; how to fix it is taken from what comes in when it had none.
+        explain: had.explain ? (!had.explain.fix && n.explain?.fix ? { ...had.explain, fix: n.explain.fix } : had.explain) : n.explain,
+        short: had.short ?? cleanShort(n.short) ?? shortFrom(had.title),
         line: had.line ?? n.line,
         area: had.area ?? n.area,
         url: had.url ?? n.url,
@@ -509,7 +535,7 @@ export class Security {
         fix: reopen ? undefined : had.fix,
         // A line when it says something: found again after a fix, raised by another source, or met by a scan (once a scan, for
         // its "already open" list). The same source finding it again on its next run adds nothing, or the list would grow for good.
-        activity: reopen || !had.sources.includes(n.source) || (n.scan && !had.activity.some((e) => e.scan === n.scan)) ? [...had.activity, { at: now, kind: "raised-again", text: reopen ? "Found again after it was fixed" : `Raised again by ${n.source === "agent" ? "a scan" : n.source === "checks" ? "the free checks" : n.source === "github" ? "GitHub" : "a SARIF report"}`, ...(by ? { by } : {}), ...(n.scan ? { scan: n.scan } : {}) }] : had.activity,
+        activity: reopen || !had.sources.includes(n.source) || (n.scan && !had.activity.some((e) => e.scan === n.scan)) ? [...had.activity, { at: now, kind: "raised-again", text: reopen ? "Found again after it was fixed" : `Raised again by ${n.source === "agent" ? "a scan" : n.source === "checks" ? "the quick checks" : n.source === "github" ? "GitHub" : "a report file (.sarif)"}`, ...(by ? { by } : {}), ...(n.scan ? { scan: n.scan } : {}) }] : had.activity,
         updatedAt: now,
       };
       const i = ix.at.get(had)!;
@@ -525,6 +551,7 @@ export class Security {
       id: uid("sf"),
       projectId,
       title: n.title.trim().slice(0, 300),
+      short: cleanShort(n.short) ?? shortFrom(n.title.trim().slice(0, 300)),
       severity: n.severity,
       file: n.file?.replace(/^\.\//, ""),
       line: n.line,
@@ -537,7 +564,7 @@ export class Security {
       state: "open",
       explain: n.explain,
       look: n.look ?? { state: "none" },
-      activity: [{ at: now, kind: "found", text: n.source === "agent" ? "Found by a scan" : n.source === "checks" ? "Found by the free checks" : n.source === "github" ? "Brought in from GitHub" : "Brought in from a SARIF report", ...(by ? { by } : {}), ...(n.scan ? { scan: n.scan } : {}) }],
+      activity: [{ at: now, kind: "found", text: n.source === "agent" ? "Found by a scan" : n.source === "checks" ? "Found by the quick checks" : n.source === "github" ? "Imported from GitHub" : "Imported from a report file (.sarif)", ...(by ? { by } : {}), ...(n.scan ? { scan: n.scan } : {}) }],
       area: n.area,
       scan: n.scan,
       url: n.url,
@@ -565,7 +592,7 @@ export class Security {
     if (!["duplicate", "false-positive", "not-actionable", "accepted-risk", "mitigated", "other"].includes(reason)) throw new Error("That isn't a reason Security knows.");
     const at = Date.now();
     const words = note?.trim().slice(0, 500) || undefined;
-    const f = this.update(id, (x) => ({ ...x, state: "dismissed", dismissed: { reason, note: words, at }, activity: [...x.activity, { at, kind: "dismissed", text: words ? `Dismissed: ${words}` : "Dismissed", by: "you" }] }), true);
+    const f = this.update(id, (x) => ({ ...x, state: "dismissed", dismissed: { reason, note: words, at }, activity: [...x.activity, { at, kind: "dismissed", text: words ? `Not a problem: ${words}` : `Not a problem (${DISMISS_LABEL[reason].toLowerCase()})`, by: "you" }] }), true);
     const d = this.load(f.projectId);
     d.dismissed = [...d.dismissed.filter((x) => x.key !== bareKey(f)), { key: bareKey(f), reason, note: words, at }];
     this.save(f.projectId);
@@ -654,7 +681,7 @@ export class Security {
     const root = resolve(this.project(projectId).path);
     const abs = resolve(root, file);
     const rel = relative(root, abs);
-    if (!rel || outside(rel)) throw new Error("The threat model is a file inside the project's folder.");
+    if (!rel || outside(rel)) throw new Error("What to protect is kept in a file inside the project's folder.");
     this.load(projectId).modelFile = rel === MODEL_FILE ? undefined : rel;
     this.save(projectId);
   }
@@ -686,13 +713,13 @@ export class Security {
     if (base !== undefined && base !== this.modelText(projectId).rev) throw new CodedError("FRAME_CHANGED", `${FRAME_CHANGED} ${file} changed since it was read, so nothing was written.`);
     const abs = join(p.path, file);
     const rel = relative(p.path, abs);
-    if (!rel || outside(rel)) throw new Error("The threat model must live inside the project folder.");
+    if (!rel || outside(rel)) throw new Error("What to protect is kept in a file inside the project's folder.");
     const dir = resolve(abs, "..");
     let up = dir;
     while (!lstatSync(up, { throwIfNoEntry: false }) && up !== dirname(up)) up = dirname(up);
-    if (!insideReal(p.path, up)) throw new Error("The threat model folder points outside the project.");
+    if (!insideReal(p.path, up)) throw new Error("The folder for what to protect points outside the project.");
     mkdirSync(dir, { recursive: true });
-    if (!insideReal(p.path, dir)) throw new Error("The threat model folder points outside the project.");
+    if (!insideReal(p.path, dir)) throw new Error("The folder for what to protect points outside the project.");
     writeAtomic(abs, `${text.replace(/\r\n/g, "\n").trimEnd()}\n`);
     const next = this.model(projectId);
     this.changed(["projects"], projectId);
@@ -733,6 +760,9 @@ export class Security {
     const inPeriod = (t: number) => t >= first && t <= now;
     const events = all.flatMap((f) => f.activity.map((e) => ({ f, e })));
     const fixedEvents = events.filter(({ e }) => e.kind === "fixed" && inPeriod(e.at));
+    // Fixed in the period: problems fixed now whose last fix is in it, each once however often it was fixed, as dismissed is counted.
+    const lastFix = (f: SecurityFinding) => f.activity.reduce((t, e) => (e.kind === "fixed" && e.at > t ? e.at : t), -Infinity);
+    const fixedNow = all.filter((f) => f.state === "fixed" && inPeriod(lastFix(f)));
     // Dismissed in the period: findings dismissed now, the last time in the period (one opened again isn't; one dismissed six times is one).
     const dismissedNow = all.filter((f) => f.state === "dismissed" && f.dismissed && inPeriod(f.dismissed.at));
     const dismissReasons: SecurityOverview["dismissReasons"] = {};
@@ -744,10 +774,13 @@ export class Security {
       return i >= 0 && i < span && t <= Math.min(first + i * DAY + DAY - 1, now) ? i : -1;
     };
     const tally = () => new Array<number>(span).fill(0);
-    const [foundBy, fixedBy, dismissedBy, openBy] = [tally(), tally(), tally(), tally()];
+    const [foundBy, freshBy, fixedBy, dismissedBy, openBy] = [tally(), tally(), tally(), tally(), tally()];
     const scansBy = Array.from({ length: span }, (): string[] => []);
     for (const s of scans) if (dayOf(s.startedAt) >= 0) scansBy[dayOf(s.startedAt)].push(s.id);
     for (const f of all) if (dayOf(f.foundAt) >= 0) foundBy[dayOf(f.foundAt)]++;
+    // New problems, as a scan's `fresh` counts them: found for the first time, or found again after a fix.
+    const fresh = all.flatMap(newAt);
+    for (const t of fresh) if (dayOf(t) >= 0) freshBy[dayOf(t)]++;
     for (const { e } of events) if ((e.kind === "fixed" || e.kind === "dismissed") && dayOf(e.at) >= 0) (e.kind === "fixed" ? fixedBy : dismissedBy)[dayOf(e.at)]++;
     for (const f of all) {
       const sorted = [...f.activity].sort((a, b) => a.at - b.at);
@@ -761,7 +794,7 @@ export class Security {
     }
     const series = Array.from({ length: span }, (_, i) => {
       const at = first + i * DAY;
-      return { day: dayName(at), at, open: openBy[i], scans: scansBy[i], found: foundBy[i], fixed: fixedBy[i], dismissed: dismissedBy[i] };
+      return { day: dayName(at), at, open: openBy[i], scans: scansBy[i], found: foundBy[i], fresh: freshBy[i], fixed: fixedBy[i], dismissed: dismissedBy[i] };
     });
     const bySeverity = (list: SecurityFinding[]): SeverityCounts => {
       const c = noSeverities();
@@ -770,7 +803,8 @@ export class Security {
     };
     const byLook: Record<SecondLookState, number> = { confirmed: 0, unconfirmed: 0, none: 0 };
     for (const f of open) byLook[f.look?.state ?? "none"]++;
-    // Being fixed: a fix session still at work. One finished and waiting for you is fixesReady.
+    // Fixing: a fix at work or ready to review, each finding once (fixingNow, as To do and Problems count it). Being fixed and
+    // fixes ready are its two halves, kept for older readers.
     const fixing = open.filter((f) => f.fix?.state === "working");
     const ready = open.filter((f) => f.fix?.state === "ready");
     const latest = new Map<string, FreeCheckRun["results"][number]>();
@@ -785,11 +819,13 @@ export class Security {
       open: open.length,
       openWeekAgo: all.filter((f) => stateAt(f, weekAgo) === "open").length,
       found: all.filter((f) => inPeriod(f.foundAt)).length,
+      fresh: fresh.filter(inPeriod).length,
       scans: scans.filter((s) => inPeriod(s.startedAt)).length,
-      fixed: fixedEvents.length,
+      fixed: fixedNow.length,
       ...(fixedEvents.length ? { lastFixedAt: Math.max(...fixedEvents.map(({ e }) => e.at)) } : {}),
       dismissed: dismissedNow.length,
       dismissReasons,
+      fixing: open.filter(fixingNow).length,
       beingFixed: fixing.length,
       fixThreads: fixing.map((f) => f.fix!.threadId),
       fixesReady: ready.length,

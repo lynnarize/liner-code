@@ -26,7 +26,7 @@ import { Dialog } from "@liner/components/dialog/dialog";
 import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, Disc, EnvLine, Lines, ModelTag, Num, Pop, Row as PickRow, usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
 import { agentName, CrewCard, Fanout, isSidekick, useCardFold } from "./Crew";
-import { firstSentence, lineCount, planCard, planCount, planLine, reportHead, type Report } from "./chat-cards";
+import { firstSentence, lineCount, planCard, planCount, planLine, reportHead, turnDesigns, type Report } from "./chat-cards";
 import { toast } from "@liner/components/toast/toast";
 import { Boundary } from "./Boundary";
 import { EtaLeft } from "./EtaLeft";
@@ -282,7 +282,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   // The PR card's own test run and its request sit with the card, not in the trail.
   const prRun = items.findLast((x): x is Tool => x.kind === "tool" && x.tool === PR_TEST_TOOL);
   const prAsk = items.find((x): x is Extract<Item, { kind: "approval" }> => x.kind === "approval" && x.tool === PR_TEST_TOOL && x.state === "asking");
-  const designed = items.some((x) => x.kind === "design");
+  const designs = useMemo(() => turnDesigns(items), [items]);
+  const designed = designs.latest.size > 0;
   const cp = items.find((x): x is Checkpoint => x.kind === "checkpoint");
   const review = items.findLast((x): x is Review => x.kind === "review");
   // A plan still being written (a lead's <plan>, or Claude Code's plan mode filling in its call) is one quiet line until its card comes.
@@ -337,6 +338,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     }
     // Answered, it's a word on its step's result, and the steps either side stay one trail.
     if (it.kind === "approval" && folded.has(it.id)) continue;
+    // Earlier versions of a design shown again in the same turn stay in the Design panel; the turn shows one card per design.
+    if (it.kind === "design" && designs.latest.get(it.design)?.id !== it.id) continue;
     // Asking you and handing over a plan show as their own cards, not as steps too.
     if (isCard(it, designed) && it.kind === "tool") {
       if (it.tool === "ExitPlanMode" && it.status === "running" && unplanned(i)) {
@@ -385,7 +388,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
         if (it.id !== hidePlan) blocks.push({ key: it.id, node: <Todo it={it} end={planEnd(planStatus(items, it.turn))} /> });
       }
       else if (it.kind === "page") blocks.push({ key: it.id, node: <PageCard threadId={threadId} it={it} /> });
-      else if (it.kind === "design") blocks.push({ key: it.id, node: <DesignCard threadId={threadId} it={it} /> });
+      else if (it.kind === "design") blocks.push({ key: `dz-${it.design}`, id: designs.first.get(it.design) ?? it.id, node: <DesignCard threadId={threadId} it={it} /> });
       else if (it.kind === "pr") blocks.push({ key: it.id, node: <PrChatCard threadId={threadId} it={it} fresh={fresh(it.id)} run={prRun} ask={prAsk && ((w) => <Approval key={prAsk.id} threadId={threadId} it={prAsk} who={w} />)} /> });
       else if (it.kind === "question") blocks.push({ key: it.id, node: <QuestionCard threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> });
       else if (it.kind === "proposal") blocks.push({ key: it.id, node: <Proposal threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> });

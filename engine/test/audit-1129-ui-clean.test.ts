@@ -29,9 +29,9 @@ test("The Standard mode's guide names the composer's current choice and Settings
   for (const mode of BUILTIN_MODES) for (const d of mode.details) assert.doesNotMatch(d.p, /Solo, Plan or Auto/, `${mode.name}'s "${d.h}" names the composer's old choice`);
   const settings = app("Settings.tsx");
   assert.doesNotMatch(settings, /More menu/, "Settings sends you to a More menu the sidebar no longer has");
-  assert.match(span(settings, "function CarryOnField()", "\n}\n"), /the sidebar's Folders menu/);
-  // The menu is still called Folders (Sessions while grouped by status), and Carry on is a row in it.
-  assert.match(app("Sidebar.tsx"), /\{groupBy === "status" \? "Sessions" : "Folders"\}/);
+  assert.match(span(settings, "function CarryOnField()", "\n}\n"), /the sidebar's Sessions menu/);
+  // The menu is called Sessions, and Carry on is a row in it.
+  assert.match(app("Sidebar.tsx"), /<span>Sessions<\/span>/);
 });
 
 test("Changes on the full canvas leaves j, k, Esc and ⌘F to Settings while it is open over it", () => {

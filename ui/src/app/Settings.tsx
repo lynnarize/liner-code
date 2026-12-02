@@ -705,7 +705,7 @@ const MOTION_NOTES: Record<Motion, string> = {
 function CarryOnField() {
   const on = useEngine((x) => carryOnOn(x.settings));
   return (
-    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's Folders menu too.">
+    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's Sessions menu too.">
       <NamedSwitch name="Show Carry on on Home" checked={on} onCheckedChange={(carryOn) => save({ carryOn })} />
     </Field>
   );

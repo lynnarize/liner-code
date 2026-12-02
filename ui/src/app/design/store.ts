@@ -999,53 +999,21 @@ export const design = {
     as it is; one that holds another page is never written over: the page comes in as a new frame
     beside it ("… 2"), and the toast says so. Adding is a step to undo. Returns the design file's id.
   */
-  async adopt(cwd: string, d: { title: string; html: string; size: DesignSize; threadId?: string }) {
-    if (state.mock) {
-      await openMock(cwd);
-      return state.file?.id;
-    }
-    const files = await rpc("canvas.list", { cwd });
-    const was = files.find((f) => f.title === d.title);
-    const df = was ? (await rpc("canvas.open", { cwd, file: was.id })).file : await rpc("canvas.create", { cwd, title: d.title });
-    if (d.threadId) {
-      try {
-        const all = readAdopted();
-        all[`${cwd}::${df.id}`] = { threadId: d.threadId, title: d.title };
-        sessionStorage.setItem(ADOPTED_KEY, JSON.stringify(all));
-      } catch {
-        // sessionStorage unavailable
-      }
-    }
-    // The tab shown before (Open in Liner Design runs from the Code face, not through show()) is parked first, so its view and steps wait for it.
-    parkShown(cwd, df.id);
-    // Opened first, so the step below belongs to this file's undo.
-    await design.open(cwd, df.id);
-    const base = `${d.size[0].toUpperCase()}${d.size.slice(1)} / ${d.title}`;
-    const same = df.frames.filter((f) => f.kind === "drawn" && (f.name === base || f.name.startsWith(`${base} `)));
-    for (const f of same) {
-      const r = await rpc("canvas.frame.read", { cwd, file: df.id, frame: f.id }).catch(() => undefined);
-      // Stamps aside, the same page is already there: nothing to do.
-      if (r && r.html.replace(/\sdata-l="[^"]*"/g, "") === d.html.replace(/\sdata-l="[^"]*"/g, "")) {
-        quiet(`${f.name} is already on the canvas as it is now.`);
-        return df.id;
-      }
-    }
-    const taken = new Set(df.frames.map((f) => f.name));
-    let name = base;
-    for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
-    const there = df.frames.find((f) => f.name === base);
-    const at = there ? { x: Math.max(...df.frames.map((f) => f.x + f.w)) + 160, y: there.y } : {};
-    const next = await rpc("canvas.frame.add", { cwd, file: df.id, frame: { name, ...FRAME_SIZES[d.size], ...at }, html: d.html });
-    const added = next.frames.find((f) => !df.frames.some((g) => g.id === f.id));
-    if (state.file?.id === df.id) await reloadFile();
-    if (!added) return df.id;
-    const step = design.record({
-      label: "Open in Liner Design",
-      undo: async () => void (await design.removeFrames([added.id], { record: false })),
-      redo: () => design.unremoveFrames([added.id]),
+  adopt(cwd: string, d: { title: string; html: string; size: DesignSize; threadId?: string }): Promise<string | undefined> {
+    if (state.mock) return openMock(cwd).then(() => state.file?.id);
+    const sameKey = `${cwd}\0${d.title}\0${d.size}\0${d.html}`;
+    const inflight = adoptingSame.get(sameKey);
+    if (inflight) return inflight;
+    // Serialised per folder so two rapid adopts don't both read an empty file list and add the same frame twice.
+    const prev = adoptQueue.get(cwd) ?? Promise.resolve();
+    const run = prev.catch(() => undefined).then(() => adoptOne(cwd, d));
+    adoptingSame.set(sameKey, run);
+    const tail = run.then(() => undefined, () => undefined).finally(() => {
+      if (adoptingSame.get(sameKey) === run) adoptingSame.delete(sameKey);
+      if (adoptQueue.get(cwd) === tail) adoptQueue.delete(cwd);
     });
-    if (there) toast(`Added as ${name}, beside ${base}`, { description: `${base} has changes of its own, so it was kept as it is.`, duration: 6000, action: { label: "Undo", onClick: () => step.undo() } });
-    return df.id;
+    adoptQueue.set(cwd, tail);
+    return run;
   },
   /** The design file's lean: its skills and where its rules come from (E's Lean page and skills), shown at once and saved. */
   setLean(lean: DesignFile["lean"]) {
@@ -1297,6 +1265,54 @@ const readAdopted = (): Record<string, { threadId: string; title: string }> => {
   }
 };
 export const adoptedOriginOf = (cwd?: string, fileId?: string) => (cwd && fileId ? readAdopted()[`${cwd}::${fileId}`] : undefined);
+
+/** In-flight adopt calls per folder (serialised) and identical concurrent calls (shared). */
+const adoptQueue = new Map<string, Promise<void>>();
+const adoptingSame = new Map<string, Promise<string | undefined>>();
+async function adoptOne(cwd: string, d: { title: string; html: string; size: DesignSize; threadId?: string }) {
+  const files = await rpc("canvas.list", { cwd });
+  const was = files.find((f) => f.title === d.title);
+  const df = was ? (await rpc("canvas.open", { cwd, file: was.id })).file : await rpc("canvas.create", { cwd, title: d.title });
+  if (d.threadId) {
+    try {
+      const all = readAdopted();
+      all[`${cwd}::${df.id}`] = { threadId: d.threadId, title: d.title };
+      sessionStorage.setItem(ADOPTED_KEY, JSON.stringify(all));
+    } catch {
+      // sessionStorage unavailable
+    }
+  }
+  // The tab shown before (Open in Liner Design runs from the Code face, not through show()) is parked first, so its view and steps wait for it.
+  parkShown(cwd, df.id);
+  // Opened first, so the step below belongs to this file's undo.
+  await design.open(cwd, df.id);
+  const base = `${d.size[0].toUpperCase()}${d.size.slice(1)} / ${d.title}`;
+  const same = df.frames.filter((f) => f.kind === "drawn" && (f.name === base || f.name.startsWith(`${base} `)));
+  for (const f of same) {
+    const r = await rpc("canvas.frame.read", { cwd, file: df.id, frame: f.id }).catch(() => undefined);
+    // Stamps aside, the same page is already there: nothing to do.
+    if (r && r.html.replace(/\sdata-l="[^"]*"/g, "") === d.html.replace(/\sdata-l="[^"]*"/g, "")) {
+      quiet(`${f.name} is already on the canvas as it is now.`);
+      return df.id;
+    }
+  }
+  const taken = new Set(df.frames.map((f) => f.name));
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+  const there = df.frames.find((f) => f.name === base);
+  const at = there ? { x: Math.max(...df.frames.map((f) => f.x + f.w)) + 160, y: there.y } : {};
+  const next = await rpc("canvas.frame.add", { cwd, file: df.id, frame: { name, ...FRAME_SIZES[d.size], ...at }, html: d.html });
+  const added = next.frames.find((f) => !df.frames.some((g) => g.id === f.id));
+  if (state.file?.id === df.id) await reloadFile();
+  if (!added) return df.id;
+  const step = design.record({
+    label: "Open in Liner Design",
+    undo: async () => void (await design.removeFrames([added.id], { record: false })),
+    redo: () => design.unremoveFrames([added.id]),
+  });
+  if (there) toast(`Added as ${name}, beside ${base}`, { description: `${base} has changes of its own, so it was kept as it is.`, duration: 6000, action: { label: "Undo", onClick: () => step.undo() } });
+  return df.id;
+}
 
 /** Copies a drawn frame's clean HTML to the clipboard or triggers a download. */
 export async function exportFrameHtml(frameId: string, mode: "copy" | "download") {

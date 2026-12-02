@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInfo, SecurityFinding, Thread } from "../../contracts/src/index.ts";
-import { emptyUsage, findingKey, normalKey } from "../../contracts/src/index.ts";
+import { emptyUsage, findingKey, normalKey, problemGroup } from "../../contracts/src/index.ts";
 import { parseAreas, Security, specialists, stateAt } from "../src/security.ts";
 import { Store } from "../src/store.ts";
 import { claude, sdk } from "../src/providers/claude.ts";
@@ -333,4 +333,103 @@ test("security: the Overview's dismissed counts what is dismissed now, its reaso
   sec.update(three.id, (x) => ({ ...x, fix: { threadId: "t3", state: "ready", at: 1 } }));
   o = sec.overview(30, "p");
   assert.deepEqual([o.beingFixed, o.fixThreads, o.fixesReady], [1, ["t1"], 1]);
+});
+
+test("security: a problem found again after its fix is a new problem on that day, as the scan that found it counts it", () => {
+  const { sec } = rig();
+  const DAY = 86_400_000;
+  const now = Date.now();
+  const title = "The station id goes into the query as text";
+  const f = sec.add("p", { title, severity: "high", source: "agent", file: "src/station.js" }).finding;
+  // Found five days ago, fixed three days ago.
+  sec.update(f.id, (x) => ({ ...x, foundAt: now - 5 * DAY, activity: [{ at: now - 5 * DAY, kind: "found", text: "Found by a scan" }] }));
+  sec.update(f.id, (x) => ({ ...x, state: "fixed", activity: [...x.activity, { at: now - 3 * DAY, kind: "fixed", text: "Fixed: the fix was merged" }] }));
+  // Today's scan meets it again: open again, and a new problem to the scan.
+  const s = sec.newScan({ projectId: "p", depth: "project", title: "Full scan" });
+  assert.equal(sec.add("p", { title, severity: "high", source: "agent", file: "src/station.js", scan: s.id }, "claude:opus", s.id).outcome, "reopened");
+  assert.equal(sec.scan(s.id).counts.fresh, 1);
+  const o = sec.overview(30, "p");
+  const today = o.series.at(-1)!;
+  assert.deepEqual(today.scans, [s.id]);
+  assert.equal(today.fresh, 1, "the day's new problems count it, as its scan does");
+  assert.equal(today.found, 0, "first found days ago");
+  assert.equal(o.series.reduce((n, d) => n + (d.fresh ?? 0), 0), 2, "the day it was first found, and today");
+  assert.deepEqual([o.found, o.fresh], [1, 2]);
+  // Met again while it's open: not new to either.
+  const t = sec.newScan({ projectId: "p", depth: "project", title: "Full scan" });
+  assert.equal(sec.add("p", { title, severity: "high", source: "agent", file: "src/station.js", scan: t.id }, "claude:opus", t.id).outcome, "already-open");
+  assert.equal(sec.scan(t.id).counts.fresh, 0);
+  assert.equal(sec.overview(30, "p").series.at(-1)!.fresh, 1);
+});
+
+test("security: Fixing counts each open problem with a fix at work or ready once, as To do and Problems group them", () => {
+  const { sec } = rig();
+  const add = (title: string) => sec.add("p", { title, severity: "medium", source: "agent", file: `${title}.js` }).finding;
+  const [working, ready, plain, unsure, merged, stopped] = ["working", "ready", "plain", "unsure", "merged", "stopped"].map(add);
+  sec.update(working.id, (x) => ({ ...x, fix: { threadId: "t1", state: "working", at: 1 } }));
+  // Ready and also not sure: it is being fixed, so it is Fixing, not Not sure.
+  sec.update(ready.id, (x) => ({ ...x, look: { state: "unconfirmed" }, fix: { threadId: "t2", state: "ready", at: 1 } }));
+  sec.update(unsure.id, (x) => ({ ...x, look: { state: "unconfirmed" } }));
+  sec.update(stopped.id, (x) => ({ ...x, fix: { threadId: "t4", state: "stopped", at: 1 } }));
+  sec.update(merged.id, (x) => ({ ...x, fix: { threadId: "t3", state: "working", at: 1 } }));
+  sec.fixed(merged.id);
+  const o = sec.overview(30, "p");
+  assert.equal(o.fixing, 2);
+  assert.deepEqual([o.beingFixed, o.fixesReady], [1, 1], "its two halves, as before");
+  assert.deepEqual([working, ready, plain, unsure, merged, stopped].map((f) => problemGroup(sec.finding(f.id))), ["fixing", "fixing", "fix", "unsure", undefined, "fix"]);
+  assert.equal(o.fixing, sec.findings("p").filter((f) => problemGroup(f) === "fixing").length);
+});
+
+test("security: a problem's short name is its scan's own, or made from its title, never cut with an ellipsis, and follows a new title", () => {
+  const { store, sec } = rig();
+  const own = sec.add("p", { title: "The admin page checks your role in the browser only", short: " admin role check… ", severity: "medium", source: "agent", file: "a.js" }).finding;
+  assert.equal(own.short, "admin role check");
+  const made = sec.add("p", { title: "The station id goes into the database query as text", severity: "high", source: "agent", file: "b.js" }).finding;
+  assert.equal(made.short, "station id goes");
+  // A new title: one made from the old title is made again; the scan's own stays.
+  assert.equal(sec.update(made.id, (x) => ({ ...x, title: "Station ids reach the query as text" })).short, "station ids reach");
+  assert.equal(sec.update(own.id, (x) => ({ ...x, title: "Admin routes trust the page" })).short, "admin role check");
+  // Saved by an earlier build with none: it has one as it's read back.
+  sec.update(made.id, (x) => {
+    const { short: _, ...rest } = x;
+    return rest;
+  });
+  assert.equal(new Security(store, {}).finding(made.id).short, "station ids reach");
+});
+
+test("security: how to fix it is stored masked, and an open problem met again gains the one it lacked", () => {
+  const { sec } = rig();
+  const key = ["sk_live_", "4eC39HqLyjWDarjtT1zdp7dc"].join("");
+  const f = sec.add("p", { title: "A key is written in config.js", severity: "high", source: "agent", file: "config.js", explain: { lead: "Anyone can use it.", wrong: "It is in the file." } }).finding;
+  assert.equal(f.explain?.fix, undefined);
+  const fix = { how: `Change ${key}, then read it from the environment.`, change: { file: "config.js", start: 1, lines: [{ op: "del" as const, text: `const key = "${key}";` }, { op: "add" as const, text: "const key = process.env.KEY;" }] } };
+  const again = sec.add("p", { title: "A key is written in config.js", severity: "high", source: "sarif", file: "config.js", explain: { lead: "Other words.", wrong: "Other words.", fix } });
+  assert.equal(again.outcome, "already-open");
+  assert.equal(again.finding.explain?.lead, "Anyone can use it.", "what it knew stays");
+  assert.match(again.finding.explain?.fix?.how ?? "", /^Change sk_l•+, then/);
+  assert.match(again.finding.explain?.fix?.change?.lines[0].text ?? "", /^const key = "sk_l•+";$/);
+  assert.equal(again.finding.explain?.fix?.change?.lines[1].text, "const key = process.env.KEY;");
+  assert.ok(!JSON.stringify(sec.findings("p")).includes(key), "no secret in what is stored");
+  // One that has a way to fix it keeps it.
+  const other = { how: "Something else." };
+  assert.equal(sec.add("p", { title: "A key is written in config.js", severity: "high", source: "github", file: "config.js", explain: { lead: "x", wrong: "y", fix: other } }).finding.explain?.fix?.how, again.finding.explain?.fix?.how);
+});
+
+test("security: the Overview's fixed counts each problem once, however often it was fixed in the period, and only one fixed now", () => {
+  const { sec } = rig();
+  const title = "The station id goes into the query as text";
+  const f = sec.add("p", { title, severity: "high", source: "checks", file: "a.js", rule: "secret/x" }).finding;
+  sec.fixed(f.id);
+  // Found again, and fixed again: one problem fixed.
+  assert.equal(sec.add("p", { title, severity: "high", source: "checks", file: "a.js", rule: "secret/x" }).outcome, "reopened");
+  sec.fixed(f.id);
+  // Another fixed, then found again: open now, so not counted as fixed.
+  const g = sec.add("p", { title: "Another", severity: "low", source: "checks", file: "b.js", rule: "secret/y" }).finding;
+  sec.fixed(g.id);
+  sec.add("p", { title: "Another", severity: "low", source: "checks", file: "b.js", rule: "secret/y" });
+  const o = sec.overview(30, "p");
+  assert.equal(o.fixed, 1);
+  assert.equal(o.lastFixedAt, sec.finding(g.id).activity.findLast((e) => e.kind === "fixed")!.at);
+  // The day line still counts each fix where it happened.
+  assert.equal(o.series.at(-1)!.fixed, 3);
 });

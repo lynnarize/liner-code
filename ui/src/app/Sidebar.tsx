@@ -21,7 +21,7 @@
   Snoozed, Settled and Archive take the folders' place as one flat list under "‹ Settled 12", each row three lines
   (SideList.tsx, shape "flat"): the project's tile and name with the time, the title, the state line; your add-ons under
   "‹ Add-ons". Carry on opens a panel beside the sidebar with the work begun elsewhere (changes not committed in the project
-  you were last in, sessions in Claude Code and Codex not brought in yet). The list takes all the room down to the foot and
+  you were last in, sessions in your other agent tools not brought in yet). The list takes all the room down to the foot and
   dissolves where it runs on past an edge, so nothing draws a line.
   Pointing at a row shows its ··· alone at its title's end (Pin and Settle are in that menu, and on P and D); on a folder's
   label, its ··· and + before the chevron. The ··· opens the row's menu (the right-click's: pin, settle, the snoozes and the

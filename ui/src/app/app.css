@@ -8275,7 +8275,7 @@ body,
   box-shadow: inset 0 0 0 0.5px var(--l-line);
   color: var(--l-ink);
 }
-.lc-imp-tile > .lc-mark {
+.lc-imp-tile .lc-mark {
   fill: var(--lc-tint, currentColor);
 }
 /* The dotted line between them: four dots in the fourth ink. */
@@ -8326,58 +8326,135 @@ body,
     color: var(--l-ink);
   }
 }
-/* The pop-up: the two tiles in the middle over a centred title and line, the grey box of sessions, one wide button. */
+/* Several tools in one tile: their marks overlap a little as small rounds, each with a hairline edge. */
+.lc-imp-tile[data-many] {
+  gap: 0;
+  padding: 0 5px;
+}
+.lc-imp-round {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--l-surface);
+  box-shadow: 0 0 0 0.5px var(--l-line);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--l-ink-3);
+}
+.lc-imp-round + .lc-imp-round {
+  margin-left: -4px;
+}
+/*
+  The pop-up: the tiles in the middle over a centred title and line; the tools' chips, only when there are several;
+  one quiet list of single-line rows; and one wide button inside the card, not on the strip under it.
+*/
 .lc-imp-dlg .l-dialog__icon {
   justify-self: center;
   width: auto;
   height: auto;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   background: none;
   box-shadow: none;
 }
 .lc-imp-dlg .lc-imp-tile {
-  min-width: 52px;
-  height: 52px;
-  padding: 0 13px;
-  gap: 6px;
+  min-width: 48px;
+  height: 48px;
+  padding: 0 12px;
   border-radius: var(--lc-r-sheet);
 }
-.lc-imp-dlg .lc-imp-tile svg {
-  width: 22px;
-  height: 22px;
+.lc-imp-dlg .lc-imp-tile[data-many] {
+  padding: 0 9px;
+}
+.lc-imp-dlg .lc-imp-round {
+  width: 28px;
+  height: 28px;
+  margin-left: 0;
+  font-size: 11px;
+}
+.lc-imp-dlg .lc-imp-round + .lc-imp-round {
+  margin-left: -5px;
 }
 .lc-imp-dlg .lc-imp-dots {
   width: 22px;
 }
 .lc-imp-dlg .l-dialog__title,
 .lc-imp-dlg .l-dialog__desc {
-  padding: 0 12px;
+  padding: 0 16px;
   text-align: center;
   text-wrap: balance;
 }
+.lc-imp-dlg .l-dialog__body {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.lc-imp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lc-imp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--l-ink-3);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.lc-imp-chip[aria-pressed="true"] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-imp-chip:not([aria-pressed="true"]):hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
+}
+.lc-imp-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
+}
 .lc-imp-box {
   border-radius: var(--lc-r-card);
-  background: var(--l-wash);
   box-shadow: inset 0 0 0 0.5px var(--l-line);
   overflow: hidden;
 }
 .lc-imp-list {
-  max-height: 264px;
+  max-height: 252px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .lc-imp-box .lc-imp-row {
   display: flex;
-  flex-direction: row-reverse;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 12px;
-  --c-size: 18px;
+  min-height: 36px;
+  padding: 7px 12px;
+  --c-size: 16px;
+  transition: background 140ms ease;
 }
-.lc-imp-box .lc-imp-row + .lc-imp-row,
-.lc-imp-all + .lc-imp-list > .lc-imp-row:first-child {
-  box-shadow: inset 0 0.5px 0 var(--l-line);
+@media (hover: hover) {
+  .lc-imp-box .lc-imp-row:not([data-disabled]):hover {
+    background: var(--l-wash);
+  }
+}
+.lc-imp-all {
+  box-shadow: inset 0 -0.5px 0 var(--l-line);
+}
+.lc-imp-row .l-check__box {
+  border-radius: 5px;
 }
 .lc-imp-row .l-check__text {
   display: flex;
@@ -8388,49 +8465,57 @@ body,
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  color: var(--l-ink-3);
 }
 .lc-imp-row .l-check__label > svg {
   flex: none;
-}
-.lc-imp-t {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.lc-imp-t > b {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-  color: var(--l-ink);
-}
-.lc-imp-t > span {
-  font-size: 12px;
-  line-height: 16px;
   color: var(--l-ink-3);
 }
-.lc-imp-t > b,
-.lc-imp-t > span {
+.lc-imp-t {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--l-ink-2);
+}
+.lc-imp-t > b {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 400;
+  color: var(--l-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-imp-all .lc-imp-t > b {
-  font-weight: 400;
-  color: var(--l-ink-2);
+/* The project, only where the list spans several: a grey word after the title, given up first when room runs out. */
+.lc-imp-t > span {
+  flex: 0 10 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--l-ink-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-imp-n {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
 }
 .lc-imp-none {
   margin: 0;
   padding: 14px 12px;
-  box-shadow: inset 0 0.5px 0 var(--l-line);
   font-size: 12.5px;
   color: var(--l-ink-3);
 }
-.lc-imp-dlg .l-dialog__actions > .lc-imp-go {
-  flex: 1;
+.lc-imp-dlg .lc-imp-go {
   justify-content: center;
+  width: 100%;
+  margin-top: 4px;
 }
 
 /* ---------- 2026-11-25: the panel is a flush column of the paper (SPEC rule 2, board Main) ---------- */

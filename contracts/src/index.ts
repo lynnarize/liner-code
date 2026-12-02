@@ -1882,7 +1882,7 @@ export type Rpc = {
   "thread.export": [{ id: string; format?: "md" | "json" }, { path: string }];
   /** Past Claude Code, Codex, OpenCode and Hermes sessions in the project's folder, newest first. */
   /** The newest of them across your code projects (`limit`, 6 by default), each with its project: Claude Code's folders and Codex's sessions read once for them all. */
-  "sessions.recent": [{ limit?: number }, RecentSession[]];
+  "sessions.recent": [{ limit?: number; each?: boolean }, RecentSession[]];
   /** Brings one in as a session here: its timeline, and its own id, so the next turn carries it on. */
   "sessions.import": [{ projectId: string; tool: ImportableSession["tool"]; id: string }, Thread];
   /** A project's rules for agents, as its CLAUDE.md and AGENTS.md say them. */

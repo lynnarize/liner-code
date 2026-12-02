@@ -745,7 +745,7 @@ const MOTION_NOTES: Record<Motion, string> = {
 function CarryOnField() {
   const on = useEngine((x) => carryOnOn(x.settings));
   return (
-    <Field title="Carry on" note="An offer at the foot of Home to import your Claude Code and Codex sessions. Off, it leaves the sidebar's Sessions menu too.">
+    <Field title="Carry on" note="An offer at the foot of Home to import sessions from your other agent tools. Off, it leaves the sidebar's Sessions menu too.">
       <NamedSwitch name="Show Carry on on Home" checked={on} onCheckedChange={(carryOn) => save({ carryOn })} />
     </Field>
   );

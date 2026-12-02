@@ -37,14 +37,14 @@ test("Carry on shows on Home as one import banner at its foot, only while it is 
   const compose = home.indexOf('className="lc-home-compose"');
   const foot = home.indexOf('className="lc-home-foot"');
   assert.ok(compose > 0 && foot > compose, "Carry on isn't under the box");
-  assert.match(home.slice(foot, foot + 200), /\{carryOn && <HomeImport onOpen=\{onStarted\} \/>\}/, "the banner doesn't wait on the switch");
+  assert.match(home.slice(foot, foot + 200), /\{carryOn && <HomeImport projectId=\{project\.id\} onOpen=\{onStarted\} \/>\}/, "the banner doesn't wait on the switch");
   assert.match(home, /const carryOn = useEngine\(\(s\) => carryOnOn\(s\.settings\)\)/);
   const carry = app("CarryOn.tsx");
   assert.doesNotMatch(carry, /lc-hc-card|HOME_CARDS|export function HomeCarry/, "Home still draws Carry on's cards");
   const banner = span(carry, "export function HomeImport(", "\n}\n");
   // The sessions only: the work not committed stays in the sidebar's panel, and no Git is asked for Home.
   assert.match(banner, /useCarry\(undefined, false, onOpen\)/);
-  assert.match(banner, /Import your \{namesOf\(tools\)\} sessions/);
+  assert.match(banner, /<b>\{offerOf\(tools\)\}<\/b>/);
   assert.match(banner, /onClick=\{\(\) => setOpen\(true\)\}/, "pressing the banner doesn't open the pop-up");
   assert.match(banner, /\{open && <ImportDialog /);
   const css = app("app.css");
@@ -61,10 +61,28 @@ test("Closing Home's import banner keeps it away until a session it hasn't offer
   assert.match(banner, /localStorage\.setItem\(SHUT, JSON\.stringify\(ones\)\)/, "closing doesn't keep the sessions it offered");
 });
 
-test("The import pop-up reads the longer list, comes with the banner's sessions ticked, and brings in only the ticked ones", () => {
+test("The import is for every agent tool, not Claude Code alone: its words name none in the pop-up, and the banner names at most two", () => {
   const carry = app("CarryOn.tsx");
   const dlg = span(carry, "function ImportDialog(", "\n}\n");
-  assert.match(dlg, /rpc\("sessions\.recent", \{ limit: IMPORT_MAX \}\)/);
+  assert.match(dlg, /title="Import sessions"/);
+  assert.doesNotMatch(dlg, /Claude Code|Codex/, "the pop-up names a tool in its words");
+  const offer = span(carry, "const offerOf =", "};");
+  assert.match(offer, /return "Import your sessions from other tools";/, "three tools or more are each named in the banner");
+  for (const t of ["opencode", "hermes"]) assert.match(span(carry, "const TOOLS:", ";\n"), new RegExp(`${t}: \\{ name: `), `${t} is shown by its id`);
+  // A row says only what differs: the tool's mark where tools are mixed, the project when it isn't the one open on Home.
+  assert.match(dlg, /\{mixed && <ModelMark /);
+  assert.match(dlg, /\{x\.projectId !== here && <span>\{c\.nameOf\(x\.projectId\)\}<\/span>\}/);
+  // Three tools or more, the chips keep to one line: a mark and a count, the name in the tooltip.
+  assert.match(dlg, /const named = from\.length <= 2;/);
+  // Chips to show one tool's sessions only when more than one tool has any.
+  assert.match(dlg, /\{from\.length > 1 && \(\s*<div className="lc-imp-chips"/);
+});
+
+test("The import pop-up reads every tool's sessions, comes with the banner's sessions ticked, and brings in only the ticked ones", () => {
+  const carry = app("CarryOn.tsx");
+  const dlg = span(carry, "function ImportDialog(", "\n}\n");
+  // From each tool, so a busy one doesn't crowd the others out.
+  assert.match(dlg, /rpc\("sessions\.recent", \{ limit: IMPORT_MAX, each: true \}\)/);
   assert.match(carry, /const IMPORT_MAX = 50;/, "it asks for more than the engine gives");
   assert.match(dlg, /useState\(\(\) => new Set\(picked\.map\(keyOf\)\)\)/, "the banner's sessions don't come ticked");
   assert.match(dlg, /c\.bringAll\(on\)/);

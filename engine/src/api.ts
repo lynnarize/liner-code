@@ -1008,7 +1008,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return addProject(abs, undefined, agent);
     },
     // An empty agent clears it: new sessions there start with whoever Home would pick.
-    "sessions.recent": ({ limit }) => recentSessions(store.projects.filter((p) => p.kind !== "design"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6))),
+    "sessions.recent": ({ limit, each }) => recentSessions(store.projects.filter((p) => p.kind !== "design"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6)), each),
     "sessions.import": async ({ projectId, tool, id }) => {
       const project = store.project(projectId);
       const taken = store.threads.find((t) => t.providerSession === `${tool}:${id}`);

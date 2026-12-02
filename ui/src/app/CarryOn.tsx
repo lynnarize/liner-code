@@ -39,7 +39,7 @@ const RECENT_FOR = 60_000;
 const RECENT_MAX = 6;
 const fresh = (x: { at: number } | null | undefined) => Boolean(x && Date.now() - x.at < RECENT_FOR);
 /** The tools Carry on knows by name, in the order their groups come; any other is named after its id and comes after them. */
-const TOOLS: Record<string, { name: string; mark: MarkKind }> = { claude: { name: "Claude Code", mark: "claudecode" }, codex: { name: "Codex", mark: "codex" } };
+const TOOLS: Record<string, { name: string; mark: MarkKind }> = { claude: { name: "Claude Code", mark: "claudecode" }, codex: { name: "Codex", mark: "codex" }, opencode: { name: "OpenCode", mark: "opencode" }, hermes: { name: "Hermes", mark: "hermes" } };
 const toolOf = (tool: string) => TOOLS[tool] ?? { name: tool.charAt(0).toUpperCase() + tool.slice(1), mark: "other" as const };
 const toolOrder = (tool: string) => (tool in TOOLS ? Object.keys(TOOLS).indexOf(tool) : 99);
 
@@ -259,7 +259,7 @@ function CarryList({ c, now, intro, close, onCarryOn }: { c: Carry; now: number;
       {/* Its title is the panel's label already; the line under it is its description (aria-describedby). */}
       <div className="lc-carry-h">
         <b aria-hidden>Carry on</b>
-        <span id={intro}>Work you can pick up here: changes not committed, and sessions in Claude Code and Codex.</span>
+        <span id={intro}>Work you can pick up here: changes not committed, and sessions in your other agent tools.</span>
       </div>
       {/* The row the keyboard was on went with the rest: it lands here, so Escape and Tab still start from the panel. */}
       {!count && (
@@ -407,15 +407,24 @@ function Ribbon({ size = 16 }: { size?: number }) {
   );
 }
 
-/** Where the sessions come from and where they go: the tools' marks in one tile, a dotted line, Liner Code's mark in the other. */
+/**
+  Where the sessions come from and where they go: the tools' marks in one tile (one mark alone; several overlap as small
+  rounds, three at most and the count of the rest), a dotted line, and Liner Code's mark in the other.
+*/
 function ImportPair({ tools, size }: { tools: string[]; size: "sm" | "lg" }) {
-  const mark = size === "sm" ? 14 : 22;
+  const mark = size === "sm" ? 14 : 20;
+  const shown = tools.slice(0, 3);
   return (
     <span className="lc-imp-pair" data-size={size} aria-hidden>
-      <span className="lc-imp-tile">
-        {tools.map((t) => (
-          <ModelMark key={t} kind={toolOf(t).mark} size={mark} />
-        ))}
+      <span className="lc-imp-tile" data-many={tools.length > 1 || undefined}>
+        {tools.length > 1
+          ? shown.map((t) => (
+              <span key={t} className="lc-imp-round">
+                <ModelMark kind={toolOf(t).mark} size={mark - 2} />
+              </span>
+            ))
+          : shown.map((t) => <ModelMark key={t} kind={toolOf(t).mark} size={mark} />)}
+        {tools.length > 3 && <span className="lc-imp-round lc-imp-more">+{tools.length - 3}</span>}
       </span>
       <span className="lc-imp-dots" />
       <span className="lc-imp-tile">
@@ -425,16 +434,18 @@ function ImportPair({ tools, size }: { tools: string[]; size: "sm" | "lg" }) {
   );
 }
 
-/** "Claude Code", "Claude Code and Codex". */
-const namesOf = (tools: string[]) => {
+/** What the banner says, by how many tools have sessions: one or two by name, more as "other tools". */
+const offerOf = (tools: string[]) => {
   const names = tools.map((t) => toolOf(t).name);
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "your tools");
+  if (names.length === 1) return `Import your ${names[0]} sessions`;
+  if (names.length === 2) return `Import your ${names[0]} and ${names[1]} sessions`;
+  return "Import your sessions from other tools";
 };
-const toolsIn = (xs: RecentSession[]) => [...new Set(xs.map((x) => x.tool))].sort((a, b) => toolOrder(a) - toolOrder(b));
+const toolsIn = (xs: RecentSession[]): string[] => [...new Set(xs.map((x) => x.tool))].sort((a, b) => toolOrder(a) - toolOrder(b));
 
 /**
   Closing the banner keeps which sessions it offered: it comes back only once a session it hasn't offered turns up in
-  Claude Code or Codex. Not by time, as a session still going on in Claude Code moves on every turn and would bring it
+  one of your agent tools. Not by time, as a session still going on in Claude Code moves on every turn and would bring it
   straight back. Kept on this computer, as it's only about what Home offers.
 */
 const SHUT = "lc.import.shut";
@@ -448,17 +459,17 @@ const shutOnes = (): ReadonlySet<string> => {
   }
 };
 
-/** Sessions the import's list holds at most: the engine reads no more than this many in one go. */
+/** Sessions the import's list holds at most from each tool: the engine reads no more than this many in one go. */
 const IMPORT_MAX = 50;
 
 /**
   Carry on on Home (the owner's ruling of 2026-12-03, after another app's import offer): no cards under the box, one
-  quiet banner at the foot of Home while Claude Code or Codex has sessions not brought in yet: the tools' marks, a dotted
-  line, Liner Code's mark, "Import your Claude Code sessions", and a close at its end. Pressing it opens the import as a
+  quiet banner at the foot of Home while an agent tool (Claude Code, Codex, OpenCode, Hermes) has sessions not brought in
+  yet: the tools' marks, a dotted line, Liner Code's mark, what it offers, and a close at its end. Pressing it opens the import as a
   pop-up (ImportDialog). Closed, it stays away until a newer session turns up. The work not committed stays in the
   sidebar's Carry on panel, where it always was.
 */
-export function HomeImport({ onOpen }: { onOpen: (id: string) => void }) {
+export function HomeImport({ projectId, onOpen }: { projectId?: string; onOpen: (id: string) => void }) {
   const c = useCarry(undefined, false, onOpen);
   const [shut, setShut] = useState(shutOnes);
   const [open, setOpen] = useState(false);
@@ -481,8 +492,8 @@ export function HomeImport({ onOpen }: { onOpen: (id: string) => void }) {
           <button type="button" className="lc-imp-open l-focus" onClick={() => setOpen(true)}>
             <ImportPair tools={tools} size="sm" />
             <span className="lc-imp-words">
-              <b>Import your {namesOf(tools)} sessions</b>
-              <span>Bring them over and carry on where you left off</span>
+              <b>{offerOf(tools)}</b>
+              <span>Bring them into Liner Code and carry on where you left off</span>
             </span>
           </button>
           <button type="button" className="lc-imp-x l-focus" aria-label="Not now" title="Not now: it comes back when there's a newer session" onClick={close}>
@@ -490,26 +501,29 @@ export function HomeImport({ onOpen }: { onOpen: (id: string) => void }) {
           </button>
         </section>
       )}
-      {open && <ImportDialog c={c} tools={tools} picked={fresh_} onClose={() => setOpen(false)} />}
+      {open && <ImportDialog c={c} here={projectId} tools={tools} picked={fresh_} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 /**
-  The import's pop-up: where the sessions come from and go, the title, a line on what bringing one in does, then a grey
-  box of the tools' sessions newest first (up to fifty, read when it opens), each with its box to tick; the first row
-  ticks them all. The ones the banner offered come ticked. "Bring in" brings the ticked ones into Liner Code: one opens,
-  several land in the sidebar.
+  The import's pop-up, for any number of tools: where the sessions come from and go, "Import sessions" and one line, then
+  (only when more than one tool has sessions) a row of chips to show one tool's sessions or all of them. Under it, one
+  quiet list, newest first, up to fifty from each tool (read when it opens, so a busy tool doesn't crowd the others out).
+  A row is a box to tick, the title and its age; the tool's mark shows only where tools are mixed, and the project only
+  when it isn't the one open on Home. The first row ticks what's shown. The ones the banner offered come ticked. The button under the
+  list brings the ticked ones in: one opens, several land in the sidebar.
 */
-function ImportDialog({ c, tools, picked, onClose }: { c: Carry; tools: string[]; picked: RecentSession[]; onClose: () => void }) {
+function ImportDialog({ c, here, tools, picked, onClose }: { c: Carry; here?: string; tools: string[]; picked: RecentSession[]; onClose: () => void }) {
   const now = useMinute();
   const keyOf = (x: RecentSession) => `${x.tool}:${x.id}`;
   const [list, setList] = useState<RecentSession[] | null>(null);
   const [ticked, setTicked] = useState(() => new Set(picked.map(keyOf)));
+  const [only, setOnly] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    rpc("sessions.recent", { limit: IMPORT_MAX }).then(
+    rpc("sessions.recent", { limit: IMPORT_MAX, each: true }).then(
       (xs) => live && setList(xs),
       (e: Error) => live && (toast.error(e.message), setList([])),
     );
@@ -519,14 +533,19 @@ function ImportDialog({ c, tools, picked, onClose }: { c: Carry; tools: string[]
   }, []);
   // Until the whole list is read, the sessions the banner had stand in for it.
   const rows = (list ?? c.theirs).filter((x) => !c.brought.has(keyOf(x)));
-  const on = rows.filter((x) => ticked.has(keyOf(x)));
-  const all = rows.length > 0 && on.length === rows.length;
   const from = toolsIn(rows.length ? rows : c.theirs);
-  const tick = (k: string, yes: boolean) =>
+  // A chip whose tool has nothing left shows all again.
+  const tool = from.includes(only) ? only : "";
+  const shown = tool ? rows.filter((x) => x.tool === tool) : rows;
+  const on = rows.filter((x) => ticked.has(keyOf(x)));
+  const onHere = shown.filter((x) => ticked.has(keyOf(x)));
+  const mixed = !tool && from.length > 1;
+  // Three tools or more, a chip is the tool's mark and its count, its name in the tooltip, so the row stays one line.
+  const named = from.length <= 2;
+  const tick = (ks: string[], yes: boolean) =>
     setTicked((t) => {
       const n = new Set(t);
-      if (yes) n.add(k);
-      else n.delete(k);
+      for (const k of ks) yes ? n.add(k) : n.delete(k);
       return n;
     });
   const go = async () => {
@@ -535,41 +554,53 @@ function ImportDialog({ c, tools, picked, onClose }: { c: Carry; tools: string[]
     setBusy(false);
     if (done) onClose();
   };
+  const chip = (id: string, label: ReactNode, n: number, name?: string) => (
+    <button key={id || "all"} type="button" className="lc-imp-chip l-focus" aria-pressed={tool === id} aria-label={name && `${name}, ${n}`} title={name} onClick={() => setOnly(id)}>
+      {label}
+      <span className="lc-imp-count">{n}</span>
+    </button>
+  );
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && !busy && onClose()}
-      size="sm"
       className="lc-imp-dlg"
       icon={<ImportPair tools={from.length ? from : tools} size="lg" />}
-      title={`Import from ${namesOf(from.length ? from : tools)}`}
-      description="Bring your sessions over, then send a follow-up to carry on with the conversation so far."
-      actions={
-        <button type="button" className="lc-btn lc-imp-go" data-kind="ink" disabled={!on.length || busy} onClick={() => void go()}>
-          {busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in"}
-        </button>
-      }
+      title="Import sessions"
+      description="Bring sessions in from your other agent tools, then send a follow-up to carry on with the conversation so far."
     >
+      {from.length > 1 && (
+        <div className="lc-imp-chips" role="group" aria-label="Show sessions from">
+          {chip("", "All", rows.length)}
+          {from.map((t) =>
+            chip(
+              t,
+              <>
+                <ModelMark kind={toolOf(t).mark} size={14} />
+                {named && toolOf(t).name}
+              </>,
+              rows.filter((x) => x.tool === t).length,
+              toolOf(t).name,
+            ),
+          )}
+        </div>
+      )}
       <div className="lc-imp-box">
-        {/* The whole row is the box's label, so pressing anywhere on it ticks; the box sits at its end. */}
         <Checkbox
           className="lc-imp-row lc-imp-all"
-          checked={all ? true : on.length ? "mixed" : false}
-          disabled={!rows.length || busy}
-          onCheckedChange={(yes) => setTicked(yes ? new Set(rows.map(keyOf)) : new Set())}
+          checked={shown.length > 0 && onHere.length === shown.length ? true : onHere.length ? "mixed" : false}
+          disabled={!shown.length || busy}
+          onCheckedChange={(yes) => tick(shown.map(keyOf), yes)}
           label={
             <>
-              <I.think size={14} />
-              <span className="lc-imp-t">
-                <b>Sessions ({list ? rows.length : "…"})</b>
-              </span>
+              <span className="lc-imp-t">Select all</span>
+              <span className="lc-imp-n">{on.length ? `${on.length} selected` : list ? plural(shown.length, "session") : ""}</span>
             </>
           }
         />
         <div className="lc-imp-list">
-          {!rows.length && list && <p className="lc-imp-none">Nothing left to bring in</p>}
-          {rows.map((x) => {
-            const { name, mark } = toolOf(x.tool);
+          {!shown.length && list && <p className="lc-imp-none">Nothing left to bring in</p>}
+          {shown.map((x) => {
             const k = keyOf(x);
             return (
               <Checkbox
@@ -577,16 +608,15 @@ function ImportDialog({ c, tools, picked, onClose }: { c: Carry; tools: string[]
                 className="lc-imp-row"
                 checked={ticked.has(k)}
                 disabled={busy}
-                onCheckedChange={(yes) => tick(k, yes)}
+                onCheckedChange={(yes) => tick([k], yes)}
                 label={
                   <>
-                    <ModelMark kind={mark} size={14} />
-                    <span className="lc-imp-t" title={`${name} · ${c.nameOf(x.projectId)} · ${agoLong(x.at, now)}`}>
+                    {mixed && <ModelMark kind={toolOf(x.tool).mark} size={14} />}
+                    <span className="lc-imp-t">
                       <b>{x.title}</b>
-                      <span>
-                        {name} · {c.nameOf(x.projectId)} · {ago(x.at, now)}
-                      </span>
+                      {x.projectId !== here && <span>{c.nameOf(x.projectId)}</span>}
                     </span>
+                    <span className="lc-imp-n">{ago(x.at, now)}</span>
                   </>
                 }
               />
@@ -594,6 +624,9 @@ function ImportDialog({ c, tools, picked, onClose }: { c: Carry; tools: string[]
           })}
         </div>
       </div>
+      <button type="button" className="lc-btn lc-imp-go" data-kind="ink" disabled={!on.length || busy} onClick={() => void go()}>
+        {busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in"}
+      </button>
     </Dialog>
   );
 }

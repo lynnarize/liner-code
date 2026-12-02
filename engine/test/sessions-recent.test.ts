@@ -71,6 +71,26 @@ test("sessions.recent: both tools across two projects, newest first, with their 
   assert.deepEqual(((await api.call("sessions.recent", { limit: 2 })) as RecentSession[]).map((s) => s.id), ["c2", "c1"], "the newest `limit`");
 });
 
+test("sessions.recent with each gives the newest `limit` from every tool, so one busy tool doesn't crowd the others out", async () => {
+  const w = world("each");
+  const api = w.api();
+  // Codex's one session an hour old, and three Claude Code sessions newer than it.
+  const hour = new Date(Date.now() - 3_600_000);
+  utimesSync(join(w.rdir, "rollout-2026-11-17-g1.jsonl"), hour, hour);
+  utimesSync(join(w.cdir, "good.jsonl"), hour, hour);
+  for (let i = 0; i < 3; i++) {
+    const f = join(w.cdir, `n${i}.jsonl`);
+    writeFileSync(f, w.user(`Newer ${i}`));
+    const t = new Date(Date.now() - i * 1000);
+    utimesSync(f, t, t);
+  }
+  const tools = (xs: RecentSession[]) => [...new Set(xs.map((s) => s.tool))].sort();
+  assert.deepEqual(tools((await api.call("sessions.recent", { limit: 2 })) as RecentSession[]), ["claude"], "without each the busy tool fills the list");
+  const each = (await api.call("sessions.recent", { limit: 2, each: true })) as RecentSession[];
+  assert.deepEqual(tools(each), ["claude", "codex"], "a tool is crowded out");
+  assert.equal(each.filter((s) => s.tool === "claude").length, 2, "more than `limit` from one tool");
+});
+
 /** A project folder, Claude Code's and Codex's homes, each with one good session for it, and an api over them. */
 function world(name: string, folder?: (root: string) => string) {
   const root = temp(name);

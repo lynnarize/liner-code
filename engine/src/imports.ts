@@ -367,7 +367,11 @@ export function importable(cwd: string, env: NodeJS.ProcessEnv, have: Set<string
   them all, off the engine's thread (newestRollouts). Ones already here are left out. For the
   sidebar's Recent, which asks again each time the window comes back.
 */
-export async function recentSessions(projects: { id: string; path: string }[], env: NodeJS.ProcessEnv, have: Set<string>, n: number): Promise<RecentSession[]> {
+/**
+  The newest sessions in the tools' folders for your projects, newest first: `n` in all, or with `each`, `n` from each
+  tool, so a tool used all day doesn't crowd the others out of an import list.
+*/
+export async function recentSessions(projects: { id: string; path: string }[], env: NodeJS.ProcessEnv, have: Set<string>, n: number, each = false): Promise<RecentSession[]> {
   const byPath = new Map<string, string>();
   for (const p of projects) {
     const here = real(p.path);
@@ -381,7 +385,14 @@ export async function recentSessions(projects: { id: string; path: string }[], e
   for (const { cwd, ...x } of codex) out.push({ ...x, projectId: byPath.get(cwd)! });
   for (const { cwd, ...x } of opencodeSessions(heres, env, have, n)) out.push({ ...x, projectId: byPath.get(cwd)! });
   for (const { cwd, ...x } of hermesSessions(heres, env, have, n)) out.push({ ...x, projectId: byPath.get(cwd)! });
-  return out.sort((a, b) => b.at - a.at).slice(0, n);
+  out.sort((a, b) => b.at - a.at);
+  if (!each) return out.slice(0, n);
+  const taken = new Map<string, number>();
+  return out.filter((x) => {
+    const k = (taken.get(x.tool) ?? 0) + 1;
+    taken.set(x.tool, k);
+    return k <= n;
+  });
 }
 
 /** What a tool call did, in words, from Claude Code's tool and its input. */

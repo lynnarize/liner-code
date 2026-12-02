@@ -261,7 +261,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               checkOff={mode_ === "creator"}
             />
           </div>
-          <div className="lc-home-foot">{carryOn && <HomeImport onOpen={onStarted} />}</div>
+          <div className="lc-home-foot">{carryOn && <HomeImport projectId={project.id} onOpen={onStarted} />}</div>
         </>
       ) : (
         <div className="lc-noproj">

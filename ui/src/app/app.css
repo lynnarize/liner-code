@@ -8281,22 +8281,6 @@ body,
   min-width: 0;
   padding-bottom: 24px;
 }
-/* With "none" behind Home, the paper carries a faint halftone in its top right corner (Sea.tsx). */
-.lc-home > .lc-home-ht {
-  inset: 0 0 auto auto;
-  width: min(980px, 80%);
-  height: 520px;
-  z-index: 0;
-  border-radius: 0;
-}
-/* The same corner drawn live (homeTide.ts): its colour is the ink the shader reads. */
-.lc-home > .lc-home-tide {
-  position: absolute;
-  display: block;
-  pointer-events: none;
-  color: var(--lc-act);
-}
-
 /* Carry on on Home (CarryOn.tsx HomeCarry): a grey label with "All N" at its end, then three cards. */
 .lc-hc {
   margin-top: 34px;
@@ -10033,7 +10017,7 @@ span.lc-sb-name {
   color: var(--l-ink-2);
 }
 /*
-  A quiet row's facts in its words' place (Sidebar.tsx RowFacts, after T3 Code): the tool with its mark, where it runs and
+  A quiet row's facts in its words' place (Sidebar.tsx RowFacts): the tool with its mark, where it runs and
   the pull request's number, each a 12px icon and a word in the third ink. A long branch name gives way first, then the tool's.
 */
 .lc-sb-ln-f {

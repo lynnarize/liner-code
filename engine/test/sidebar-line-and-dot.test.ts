@@ -76,11 +76,12 @@ test("A session's row has a rich state line: what it does on the left, blue whil
   assert.match(row, /ago=\{ago\(t\.updatedAt, now\)\}/);
 });
 
-test("The open session's row is a raised card in both looks: the card fill and a half-pixel ring, not the deep black of before", () => {
+test("The open session's row is a flat tint of the ink in both looks, with no ring or lift that reads as glass", () => {
   const plate = block(css, ".lc-sb-plate");
-  assert.match(plate, /background: var\(--lc-well\);/);
-  assert.match(plate, /box-shadow: var\(--lc-card-ring\);/);
-  assert.match(block(css, ".lc-sl-row[data-current]"), /background: var\(--lc-well\);/);
+  assert.match(plate, /background: var\(--l-wash-2\);/);
+  assert.doesNotMatch(plate, /box-shadow/);
+  assert.match(block(css, ".lc-sl-row[data-current]"), /background: var\(--l-wash-2\);/);
+  assert.doesNotMatch(block(css, ".lc-sl-row[data-current]"), /box-shadow/);
   assert.doesNotMatch(css, /\[data-theme="dark"\] \.lc-sb-plate/, "the dark look still paints the open row its own colour");
 });
 

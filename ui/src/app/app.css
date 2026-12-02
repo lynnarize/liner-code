@@ -102,13 +102,15 @@ html[data-action="ink"] {
   The light look (the owner, 2026-11-27: the text and background read cleaner this way): grounds
   nearly one tone (the sidebar #fafafa, the sheet #fcfcfc, cards, menus and the message box #fff), so the sheet's 0.5px
   ring alone parts it from the sidebar; zinc inks, softer than the near-black they were.
+  Softer again (the owner, 2026-12-03: the text burnt the eyes in both looks): the ink is about 12:1 on the sheet, not
+  17, and the second ink about 7.5:1, not 10. The greys stay where they were, the floor for small words.
 */
 :root,
 [data-theme="light"] {
   --l-bg: #fafafa;
   --l-surface: #fcfcfc;
-  --l-ink: #18181b;
-  --l-ink-2: #3f3f46;
+  --l-ink: #333338;
+  --l-ink-2: #55555d;
   --l-ink-3: #71717b;
   --l-ink-5: #9f9fa9;
   --l-line: rgba(24, 24, 27, 0.09);
@@ -166,12 +168,12 @@ html[data-action="ink"] {
   /* What floats (a menu, a pop-up, ⌘K, a dialog): a 0.5px edge and a very soft overlay shadow, three short layers that
      lift it without a dark pool under it (the owner, 2026-11-27: leaner). */
   --lc-float-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05);
-  /* Inside a menu: the row under the pointer (black 4%), an icon in a muted grey (3.5:1 on the menu;
-     #919193 is 3.2), a › fainter still (3.1:1), and icons drawn at 0.8 of the family's stroke (icons.tsx), so a 14px icon's
+  /* Inside a menu: the row under the pointer (black 4%), an icon in a muted grey (3.3:1 on the menu;
+     #919193 is 3.2), a › fainter still (3.1:1), the shares raised with the softer ink of 2026-12-03, and icons drawn at 0.8 of the family's stroke (icons.tsx), so a 14px icon's
      line is 1.2px. */
   --lc-menu-hl: color-mix(in oklab, var(--l-ink) 4%, transparent);
-  --lc-icon: color-mix(in oklab, var(--l-ink) 47%, var(--lc-float));
-  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 43%, var(--lc-float));
+  --lc-icon: color-mix(in oklab, var(--l-ink) 52%, var(--lc-float));
+  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 50%, var(--lc-float));
   --lc-menu-stroke: 0.8;
   /* What sits a step above the sheet without floating (the message box): an edge and a short soft shadow. */
   --lc-raise: 0 0 0 0.5px var(--lc-line2), 0 10px 28px -16px rgba(12, 12, 24, 0.2);
@@ -185,10 +187,11 @@ html[data-action="ink"] {
 [data-theme="dark"] {
   --l-bg: #070708;
   --l-surface: #101012;
-  --l-ink: #f4f4f5;
-  /* Neutral greys, a dark muted #a1a1a1 for the third: the cool #8d8d95 it was read murky on the near-black. */
-  --l-ink-2: #c4c4c6;
-  --l-ink-3: #a1a1a3;
+  /* Softer since 2026-12-03 (the owner: white on the near-black burnt the eyes): the ink about 13:1 on the sheet, not
+     17, and each grey a step down with it. Neutral greys: a cool one read murky on the near-black. */
+  --l-ink: #d0d0d4;
+  --l-ink-2: #aaaaaf;
+  --l-ink-3: #8e8e93;
   --l-ink-5: #616166;
   --l-line: rgba(255, 255, 255, 0.07);
   --l-line-2: rgba(255, 255, 255, 0.115);
@@ -218,11 +221,11 @@ html[data-action="ink"] {
   --lc-blue: oklch(0.77 0.11 264);
   --lc-merged: oklch(0.74 0.14 300);
   --lc-progress: oklch(0.85 0.14 95);
-  --l-ink-4: #8f8f92;
+  --l-ink-4: #848489;
   --lc-float-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.13), 0 2px 5px rgba(0, 0, 0, 0.13), 0 1px 1px rgba(0, 0, 0, 0.13);
   --lc-menu-hl: color-mix(in oklab, var(--l-ink) 6.5%, transparent);
-  --lc-icon: color-mix(in oklab, var(--l-ink) 46%, var(--lc-float));
-  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 41%, var(--lc-float));
+  --lc-icon: color-mix(in oklab, var(--l-ink) 50%, var(--lc-float));
+  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 46%, var(--lc-float));
   --lc-raise: 0 0 0 0.5px var(--lc-line2), 0 10px 28px -14px rgba(0, 0, 0, 0.7);
 }
 /*
@@ -515,6 +518,17 @@ html[data-bg] .lc-panel {
 html[data-bg="desktop"] {
   --lc-see-most: 0.25;
   --l-ink-4: var(--l-ink-3);
+}
+/* The desktop already takes contrast away, so here the inks stay as firm as they were before the softer ones of 2026-12-03:
+   over a black wallpaper the softer second ink fell to 3.2:1 in the light look. */
+html[data-bg="desktop"]:not([data-theme="dark"]) {
+  --l-ink: #18181b;
+  --l-ink-2: #3f3f46;
+}
+html[data-bg="desktop"][data-theme="dark"] {
+  --l-ink: #f4f4f5;
+  --l-ink-2: #c4c4c6;
+  --l-ink-3: #a1a1a3;
 }
 html[data-bg="desktop"],
 html[data-bg="desktop"] body {
@@ -1617,9 +1631,8 @@ html[data-native="mac"] .lc-sb-head {
   top: 0;
   left: 0;
   right: 0;
-  /* The open session's row is a raised card (line and dot, board Main): the card fill with a half-pixel ring, in both themes (.lc-sl-row[data-current]). */
-  background: var(--lc-well);
-  box-shadow: var(--lc-card-ring);
+  /* The open session's row is a flat tint of the ink, no ring or lift (the owner, 2026-12-03: the raised card read as glass), in both themes (.lc-sl-row[data-current]). */
+  background: var(--l-wash-2);
   pointer-events: none;
   /* It's on the open session as you get there: no glide or spring between rows, only a fade in and out. */
   transition: opacity 160ms ease;
@@ -6437,6 +6450,20 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   color: var(--l-accent-ink, #fff);
   animation: l-swap-in 240ms var(--l-ease-out) backwards;
 }
+/* Text contrast: a slider 280 wide, so a step of 5 is a few pixels of drag, with Reset beside it once it is moved off 100%. */
+.lc-st-contrast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 280px;
+  max-width: 100%;
+}
+.lc-st-contrast > .l-slider {
+  flex: 1;
+}
+.lc-st-contrast > .lc-btn {
+  flex: none;
+}
 /* A colour of your own: the system's picker behind a button. */
 .lc-st-colour {
   position: relative;
@@ -9087,10 +9114,9 @@ span.lc-sb-name {
   border-radius: 10px;
   animation: lc-row-in 180ms ease-out backwards;
 }
-/* The open one is a raised card (line and dot): the card fill and its half-pixel ring, in both themes. No other row has an edge. */
+/* The open one is a flat tint of the ink (2026-12-03: the raised card read as glass), in both themes. No row has an edge. */
 .lc-sl-row[data-current] {
-  background: var(--lc-well);
-  box-shadow: var(--lc-card-ring);
+  background: var(--l-wash-2);
 }
 @media (hover: hover) {
   .lc-sl-row:not([data-current]):hover,
@@ -9779,7 +9805,8 @@ span.lc-sb-name {
   on one line drawn down the 24 axis (16 in from the list's edge, which sits 8 in from the sidebar's). Every row's stop sits on
   that axis level with its title, and its words start 32 in. A live session is a card where it stands: on the sidebar's ground a
   step up, white in the light look with the line's ring, a 4% wash of the ink in the dark with the hairline. The open session
-  is a raised card where it stands, the well with a 1px ring of the ink, and nothing of it reaches the sheet. No times, no
+  is a flat tint of the ink where it stands, with no ring, edge or lift (the owner, 2026-12-03: the raised card read as
+  glass), and nothing of it reaches the sheet. No times, no
   counts, one moving mark a session.
   The axis, the words' edge, a row's top padding and the line's colour are custom properties here and nowhere else.
 */
@@ -9787,9 +9814,8 @@ span.lc-sb-name {
   --lc-sb-card: var(--l-raised);
   --lc-sb-card-hover: var(--l-raised);
   --lc-sb-card-ring: var(--lc-line2);
-  /* White on white has no fill to change, so a card you point at shows it by a firmer ring (the open card is the lifted one). */
+  /* White on white has no fill to change, so a card you point at shows it by a firmer ring. */
   --lc-sb-card-ring-hover: color-mix(in oklab, var(--l-ink) 26%, transparent);
-  --lc-sb-open-ring: 0 0 0 1px color-mix(in oklab, var(--l-ink) 34%, transparent), var(--lc-raise);
   /* The line and its stops, 16 in from the list's edge; a row's words, 32 in. */
   --lc-sb-axis: 16px;
   --lc-sb-words: 32px;
@@ -9800,7 +9826,6 @@ span.lc-sb-name {
   --lc-sb-card-hover: color-mix(in oklab, var(--l-ink) 6.5%, transparent);
   --lc-sb-card-ring: var(--lc-hair);
   --lc-sb-card-ring-hover: var(--lc-hair);
-  --lc-sb-open-ring: 0 0 0 1px color-mix(in oklab, var(--l-ink) 30%, transparent), var(--lc-raise);
 }
 
 /* ---------- The list header: "Sessions" view switcher and ··· options, or a place's back row ---------- */
@@ -10043,11 +10068,11 @@ span.lc-sb-name {
     box-shadow: inset 0 0 0 0.5px var(--lc-sb-card-ring-hover);
   }
 }
-/* The open session, whichever shape: a raised card where it stands, never joined to the sheet. */
+/* The open session, whichever shape: a flat tint where it stands, never joined to the sheet. */
 .lc-sb-ln[data-current] {
   border-radius: 10px;
-  background: var(--lc-well);
-  box-shadow: var(--lc-sb-open-ring);
+  background: var(--l-wash-2);
+  box-shadow: none;
 }
 /* A fork sits 16 further in (--lc-sb-in, set on its branch by Sidebar.tsx). */
 .lc-sb-ln-p {
@@ -10539,10 +10564,9 @@ span.lc-sb-name {
 .lc-sb-app[data-make] > svg {
   color: var(--l-ink-4);
 }
-/* The app on screen: the open session's raised card. */
+/* The app on screen: the open session's flat tint. */
 .lc-sb-app[aria-current] {
-  background: var(--lc-well);
-  box-shadow: var(--lc-card-ring);
+  background: var(--l-wash-2);
   color: var(--l-ink);
 }
 @media (hover: hover) {

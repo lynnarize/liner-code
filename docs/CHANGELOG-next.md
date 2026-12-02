@@ -3,6 +3,11 @@
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
 
+- Text is softer on the eyes in both looks: the darkest ink in the light look and the brightest in the dark one
+  are toned down, and the greys with them, while small words still read clearly. The open session in the sidebar
+  is a flat tint now, not a raised card with a ring.
+- Settings › Appearance has a Text contrast slider, from 60% to 150%, for softer or firmer words in both looks,
+  with Reset to go back to Liner's own.
 - Home no longer shows Carry on's three cards. While Claude Code, Codex, OpenCode or Hermes has sessions not
   brought in yet, one quiet banner at the foot of Home offers to import them. It opens a pop-up listing them
   newest first, with a chip for each tool when there are several, so you can bring in one or many at once. Closing it keeps it away until a new session turns up. Work

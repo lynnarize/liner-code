@@ -34,7 +34,17 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   assert.equal(value(light, "--l-bg"), "#fafafa");
   assert.equal(value(light, "--l-surface"), "#fcfcfc");
   assert.equal(value(light, "--l-line"), "rgba(24, 24, 27, 0.09)");
-  assert.equal(value(light, "--l-ink"), "#18181b");
+  // Softer inks since 2026-12-03 (the owner: the text burnt the eyes): the ink is no more than 13:1 on the sheet in either look.
+  assert.equal(value(light, "--l-ink"), "#333338");
+  assert.equal(value(dark, "--l-ink"), "#d0d0d4");
+  assert.ok(contrast(value(light, "--l-ink")!, value(light, "--l-surface")!) <= 13, "the light ink is brighter than 13:1 on the sheet");
+  assert.ok(contrast(value(dark, "--l-ink")!, value(dark, "--l-surface")!) <= 13, "the dark ink is brighter than 13:1 on the sheet");
+  // Small words still read on the dark grounds after the softening.
+  const darkInk4 = value(blocks(css, '[data-theme="dark"]').find((b) => value(b, "--l-ink-4")) ?? "", "--l-ink-4")!;
+  for (const g of ["#070708", "#101012"]) assert.ok(contrast(darkInk4, g) >= 4.5, `the dark fourth ink is ${contrast(darkInk4, g).toFixed(2)}:1 on ${g}`);
+  // Over the desktop the wallpaper already takes contrast away, so the window seen through keeps the firmer inks.
+  assert.ok(has(css, 'html[data-bg="desktop"]:not([data-theme="dark"])', "--l-ink-2", "#3f3f46"), "the light see-through window has the softer second ink");
+  assert.ok(has(css, 'html[data-bg="desktop"][data-theme="dark"]', "--l-ink-2", "#c4c4c6"), "the dark see-through window has the softer second ink");
   // The default action colour is Liner red, a lighter one in the dark; Appearance's choice still wins (html[data-action]).
   assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-act") === "oklch(0.6 0.215 29)"), "the light action colour is not Liner red");
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-act") === "oklch(0.66 0.205 31)"), "the dark action colour is not Liner red");

@@ -145,12 +145,12 @@ test("Icons in menus, pop-ups and the details card are 14px in a muted grey draw
   assert.match(css, /\.lc-row:is\(\[data-danger\], \[data-for-good\]\) \.lc-row-tick,[^{]*\{\s*color: var\(--l-danger-text\);/);
   // Every icon grey reads at 3:1 or more on the menu's fill, in both looks (the light ink on white; the dark on the float).
   const pct = (name: string) => [...css.matchAll(new RegExp(`${name}: color-mix\\(in oklab, var\\(--l-ink\\) ([\\d.]+)%, var\\(--lc-float\\)\\);`, "g"))].map((m) => Number(m[1]) / 100);
-  const darkFloat = hex(mix("#f4f4f5", "#101012", 0.065));
+  const darkFloat = hex(mix("#d0d0d4", "#101012", 0.065));
   for (const name of ["--lc-icon", "--lc-icon-faint"]) {
     const [l, d] = pct(name);
     assert.ok(l && d, `${name} is not set in both looks`);
-    assert.ok(contrast(mix("#18181b", "#ffffff", l), rgb("#ffffff")) >= 3, `${name} is under 3:1 on the light menu`);
-    assert.ok(contrast(mix("#f4f4f5", darkFloat, d), rgb(darkFloat)) >= 3, `${name} is under 3:1 on the dark menu`);
+    assert.ok(contrast(mix("#333338", "#ffffff", l), rgb("#ffffff")) >= 3, `${name} is under 3:1 on the light menu`);
+    assert.ok(contrast(mix("#d0d0d4", darkFloat, d), rgb(darkFloat)) >= 3, `${name} is under 3:1 on the dark menu`);
   }
   // The details card hands its icons 14, so the lighter stroke lands at 1.2px.
   const env = read("Env.tsx");

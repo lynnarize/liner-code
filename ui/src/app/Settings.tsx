@@ -37,7 +37,7 @@ import { bindingsOf, commandOn, COMMANDS, FIXED, glyphs, onBindings, readBinding
 import { current, fromVSCode, readThemes, saveThemes, type Theme } from "./themes";
 import { appHasNews, sizeOf, updates } from "./Updates";
 import * as os from "./os";
-import { applyLook, DESK_MAX, deskShow, entering, homeInOf, homeOf, lessGlass, LOOK_DEFAULT, LOOK_KEY, readLook, seeThrough, type ActionColour, type BehindHome, type DesignsWhere, type Glass, type Look, type Motion } from "./look";
+import { applyLook, CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, entering, homeInOf, homeOf, lessGlass, LOOK_DEFAULT, LOOK_KEY, readLook, seeThrough, type ActionColour, type BehindHome, type DesignsWhere, type Glass, type Look, type Motion } from "./look";
 import { openBehindHome } from "./Dots";
 import { keptWrite, wordRead, wordWrite } from "./kept.ts";
 import { jsonFault } from "./json-words";
@@ -299,7 +299,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
       wordWrite(localStorage, "lc:enter", "queue");
     },
     // The parts LOOK_DEFAULT has no word for (your own theme, colours and picture) go too, or they'd stay on.
-    appearance: () => setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, sea: undefined, home: "sea", homeIn: undefined, dots: undefined }),
+    appearance: () => setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "sea", homeIn: undefined, dots: undefined }),
     fusion: () => save({ review: true, reviewRounds: 2, reviewSmall: false, maxActiveSubagents: 4 }),
     permissions: () => save({ defaultAccess: "auto", guardDestructive: true }),
   };
@@ -770,6 +770,16 @@ function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) => void
             ]}
             aria-label="Mode"
           />
+        </Field>
+        <Field title="Text contrast" note="How strongly words stand out from the page, in both looks. 100% is Liner's own; less is softer on the eyes.">
+          <span className="lc-st-contrast">
+            <Slider label="Text contrast" min={CONTRAST_MIN} max={CONTRAST_MAX} step={5} unit="%" marks={false} value={contrastOf(look)} onValueChange={(contrast) => set({ contrast: contrast === 100 ? undefined : contrast })} />
+            {contrastOf(look) !== 100 && (
+              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => set({ contrast: undefined })}>
+                Reset
+              </button>
+            )}
+          </span>
         </Field>
         <Field title="Accent" note={held ?? "One colour, spent on selection and focus."}>
           <span className="lc-swatches" role="radiogroup" aria-label="Accent">

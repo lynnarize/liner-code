@@ -218,13 +218,11 @@ test("A card is on the line with the card fill and a 0.5px ring, radius 10, padd
   assert.match(block(".lc-sb-nd-s"), /top: calc\(var\(--lc-sb-pad\) \+ 3px\);/);
 });
 
-test("The open session is a raised card where it stands, joined to nothing, and its working mark keeps moving", () => {
-  assert.match(block(".lc-sb-ln[data-current]"), /border-radius: 10px;\s*background: var\(--lc-well\);\s*box-shadow: var\(--lc-sb-open-ring\);/);
-  // No raw shadow colour: the lift is the --lc-raise the message box uses.
-  for (const m of css.matchAll(/--lc-sb-open-ring: ([^;]+);/g)) {
-    assert.match(m[1], /var\(--lc-raise\)$/);
-    assert.doesNotMatch(m[1], /rgba\(/);
-  }
+test("The open session is a flat tint where it stands, with no ring or lift, joined to nothing, and its working mark keeps moving", () => {
+  assert.match(block(".lc-sb-ln[data-current]"), /border-radius: 10px;\s*background: var\(--l-wash-2\);\s*box-shadow: none;/);
+  assert.match(block(".lc-sb-app[aria-current]"), /background: var\(--l-wash-2\);/);
+  assert.doesNotMatch(block(".lc-sb-app[aria-current]"), /box-shadow/);
+  assert.doesNotMatch(css, /--lc-sb-open-ring/, "the open row still has a ring and a lift");
   // Nothing of the sidebar reaches the sheet: no right overhang, no join, no plate behind a row on the line.
   assert.doesNotMatch(bare, /\.lc-sb-ln[^{]*\{[^}]*right: -\d/);
   // A card's mark moves, the open session's too (held, it read as the work paused: the owner, 2026-12-02); a quiet row's is held

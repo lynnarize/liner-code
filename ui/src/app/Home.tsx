@@ -2,8 +2,8 @@
   Home: start a session (board Home of "line and dot", 2026-11-27). In one column in the middle of the paper: the
   headline in the name's face, with no mark above it; a row of chips over the box (the project with its small tile,
   press it for your projects, the last used first; where it works, this checkout or a new worktree; and at the right
-  end the branch, or the branch a new worktree starts from); the box; and under it Carry on, three cards of work to
-  pick up (CarryOn.tsx), unless Settings turned it off. No row of tools sits under them. The tool is in the box's who panel
+  end the branch, or the branch a new worktree starts from); the box; and at the foot of Home, Carry on's banner to
+  import sessions from Claude Code and Codex (CarryOn.tsx HomeImport), unless Settings turned it off. No row of tools sits under them. The tool is in the box's who panel
   and the mode in its + menu (a chip after the + while it isn't Standard). In the corner, what's new.
 */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -22,7 +22,7 @@ import { ProjectQuickPick } from "./Projects";
 import { ModeIcon, ModeRows } from "./Modes";
 import { HomeUpdates } from "./Updates";
 import { Sea } from "./Sea";
-import { HomeCarry } from "./CarryOn";
+import { HomeImport } from "./CarryOn";
 import * as os from "./os";
 
 type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number } };
@@ -37,11 +37,10 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const access = useEngine((s) => s.settings.defaultAccess);
   const worktrees = useEngine((s) => s.settings.worktrees);
   const project = projects.find((p) => p.id === projectId) ?? projects[0];
-  // Carry on's cards under the box, unless Settings turned them off ("Show Carry on on Home").
+  // Carry on's import banner at Home's foot, unless Settings turned it off ("Show Carry on on Home").
   const carryOn = useEngine((s) => carryOnOn(s.settings));
-  // The ask a Carry on card writes into the box (the work not committed here), as the sidebar's panel does through App.
-  const [carried, setCarried] = useState<{ text: string; at: number } | undefined>();
-  const seed = carried && (!startPrompt || carried.at > startPrompt.at) ? carried : startPrompt;
+  // The ask the sidebar's Carry on panel writes into the box (the work not committed here) comes through App.
+  const seed = startPrompt;
 
   // What's ready, as a key that changes only when a tool or its models come or go, so your picks here aren't reset by a refresh.
   const readyKey = providers.map((p) => `${p.id}:${p.available && p.adapter ? p.models.length : 0}`).join();
@@ -262,7 +261,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               checkOff={mode_ === "creator"}
             />
           </div>
-          <div className="lc-home-foot">{carryOn && <HomeCarry projectId={project.id} onOpen={onStarted} onCarryOn={(id, text) => (id !== project.id && onProject(id), setCarried({ text, at: Date.now() }))} />}</div>
+          <div className="lc-home-foot">{carryOn && <HomeImport onOpen={onStarted} />}</div>
         </>
       ) : (
         <div className="lc-noproj">

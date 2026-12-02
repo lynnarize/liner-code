@@ -8212,156 +8212,225 @@ body,
   color: var(--l-ink);
   white-space: nowrap;
 }
+/* Home's foot: Carry on's import banner rests at its bottom, in the middle (CarryOn.tsx HomeImport). */
 .lc-home-foot {
-  align-self: start;
-  min-width: 0;
-  padding-bottom: 24px;
-}
-/* Carry on on Home (CarryOn.tsx HomeCarry): a grey label with "All N" at its end, then three cards. */
-.lc-hc {
-  margin-top: 34px;
-  animation: lc-focus-in 520ms 200ms var(--l-ease-enter) backwards;
-}
-.lc-hc-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink-4);
-}
-.lc-hc-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-hc-all[data-open] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-hc-all:hover {
-    background: var(--l-wash);
-    color: var(--l-ink);
-  }
-}
-.lc-hc-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.lc-hc-card {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  justify-content: flex-end;
+  align-items: center;
+  align-self: stretch;
   min-width: 0;
-  padding: 11px 12px 12px;
-  border: 0;
+  padding: 24px 0;
+}
+/*
+  The import banner (the owner's ruling, 2026-12-03): one quiet card, the tools' marks and Liner Code's in two tiles with
+  a dotted line between, two lines of words, and a close at its end. The boards' faint card fill and its edge, no slab.
+*/
+.lc-imp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
   border-radius: var(--lc-r-card);
-  /* The boards' faint card fill and its 0.5px edge (the owner's ruling, 2026-11-27: no white slab over a backdrop). */
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-  font: inherit;
-  text-align: left;
-  overflow: hidden;
-  cursor: pointer;
+  animation: lc-focus-in 520ms 200ms var(--l-ease-enter) backwards;
   transition: background 140ms ease;
 }
 @media (hover: hover) {
-  .lc-hc-card:hover {
+  .lc-imp:has(.lc-imp-open:hover) {
     background: color-mix(in oklab, var(--lc-card), var(--l-ink) 3%);
   }
 }
-/* The dots keep to the card's top right corner, the size of its head. */
-.lc-hc-card > .lc-ht {
-  inset: 0 0 auto auto;
-  width: 150px;
-  height: 56px;
-  border-radius: 0;
-}
-.lc-hc-top,
-.lc-hc-card > b,
-.lc-hc-card > p,
-.lc-hc-foot {
-  position: relative;
-}
-.lc-hc-top {
+.lc-imp-open {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-hc-top > svg,
-.lc-hc-top > .l-brand,
-.lc-hc-top > img {
-  flex: none;
-}
-.lc-hc-proj {
-  flex: 1;
+  gap: 14px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 10px 6px 10px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
 }
-.lc-hc-card > b {
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 19px;
+.lc-imp-pair {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.lc-imp-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--l-line);
   color: var(--l-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.lc-hc-card > p {
-  display: -webkit-box;
-  margin: 0;
+.lc-imp-tile > .lc-mark {
+  fill: var(--lc-tint, currentColor);
+}
+/* The dotted line between them: four dots in the fourth ink. */
+.lc-imp-dots {
+  width: 16px;
+  height: 2px;
+  background: radial-gradient(circle, var(--l-ink-4) 0.9px, transparent 1.1px) 0 50% / 4px 2px repeat-x;
+}
+.lc-imp-words {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.lc-imp-words > b {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--l-ink);
+}
+.lc-imp-words > span {
   font-size: 12.5px;
   line-height: 18px;
   color: var(--l-ink-3);
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-height: 36px;
 }
-.lc-hc-foot {
+.lc-imp-words > b,
+.lc-imp-words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-imp-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 10px 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-wash);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-imp-x:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
+}
+/* The pop-up: the two tiles in the middle over a centred title and line, the grey box of sessions, one wide button. */
+.lc-imp-dlg .l-dialog__icon {
+  justify-self: center;
+  width: auto;
+  height: auto;
+  margin-bottom: 10px;
+  background: none;
+  box-shadow: none;
+}
+.lc-imp-dlg .lc-imp-tile {
+  min-width: 52px;
+  height: 52px;
+  padding: 0 13px;
+  gap: 6px;
+  border-radius: var(--lc-r-sheet);
+}
+.lc-imp-dlg .lc-imp-tile svg {
+  width: 22px;
+  height: 22px;
+}
+.lc-imp-dlg .lc-imp-dots {
+  width: 22px;
+}
+.lc-imp-dlg .l-dialog__title,
+.lc-imp-dlg .l-dialog__desc {
+  padding: 0 12px;
+  text-align: center;
+  text-wrap: balance;
+}
+.lc-imp-box {
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--l-line);
+  overflow: hidden;
+}
+.lc-imp-list {
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lc-imp-box .lc-imp-row {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
-  gap: 8px;
-  margin-top: 7px;
-  font-size: 12px;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  --c-size: 18px;
+}
+.lc-imp-box .lc-imp-row + .lc-imp-row,
+.lc-imp-all + .lc-imp-list > .lc-imp-row:first-child {
+  box-shadow: inset 0 0.5px 0 var(--l-line);
+}
+.lc-imp-row .l-check__text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.lc-imp-row .l-check__label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   color: var(--l-ink-3);
 }
-.lc-hc-lines {
-  display: inline-flex;
-  gap: 7px;
-  font: 500 12px/1 var(--l-font-mono);
+.lc-imp-row .l-check__label > svg {
+  flex: none;
 }
-.lc-hc-add {
-  color: var(--l-ok-text, var(--l-ok));
+.lc-imp-t {
+  display: grid;
+  flex: 1;
+  min-width: 0;
 }
-.lc-hc-del {
-  color: var(--l-danger-text, var(--l-danger));
+.lc-imp-t > b {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--l-ink);
 }
-.lc-hc-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.lc-imp-t > span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
 }
-@media (max-width: 860px) {
-  .lc-hc-cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.lc-imp-t > b,
+.lc-imp-t > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-imp-all .lc-imp-t > b {
+  font-weight: 400;
+  color: var(--l-ink-2);
+}
+.lc-imp-none {
+  margin: 0;
+  padding: 14px 12px;
+  box-shadow: inset 0 0.5px 0 var(--l-line);
+  font-size: 12.5px;
+  color: var(--l-ink-3);
+}
+.lc-imp-dlg .l-dialog__actions > .lc-imp-go {
+  flex: 1;
+  justify-content: center;
 }
 
 /* ---------- 2026-11-25: the panel is a flush column of the paper (SPEC rule 2, board Main) ---------- */

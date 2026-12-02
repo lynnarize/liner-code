@@ -1,7 +1,7 @@
 /*
   Home as the owner ruled it for "line and dot" (2026-11-27, board Home): the headline with no two-stroke mark above it,
-  no "Runs on" row, Carry on as three cards under the box, and one switch in Settings ("Show Carry on on Home", on by
-  default) that takes Carry on away everywhere: the cards, the sidebar's panel and the reads behind them. These read the
+  no "Runs on" row, Carry on as an import banner at Home's foot (2026-12-03, it was three cards), and one switch in Settings ("Show Carry on on Home", on by
+  default) that takes Carry on away everywhere: the banner, the sidebar's panel and the reads behind them. These read the
   app's source as text. Run with `node --test engine/test/home-carry-on.test.ts`.
 */
 import { test } from "node:test";
@@ -32,18 +32,45 @@ test("Home has no Runs on row", () => {
   for (const f of ["Home.tsx", "CarryOn.tsx"]) assert.doesNotMatch(app(f), /Runs on/i, `${f} has a Runs on row`);
 });
 
-test("Carry on shows as three cards under Home's box, and only while it is on", () => {
+test("Carry on shows on Home as one import banner at its foot, only while it is on, and no longer as cards", () => {
   const home = app("Home.tsx");
   const compose = home.indexOf('className="lc-home-compose"');
   const foot = home.indexOf('className="lc-home-foot"');
   assert.ok(compose > 0 && foot > compose, "Carry on isn't under the box");
-  assert.match(home.slice(foot, foot + 300), /\{carryOn && <HomeCarry /, "the cards don't wait on the switch");
+  assert.match(home.slice(foot, foot + 200), /\{carryOn && <HomeImport onOpen=\{onStarted\} \/>\}/, "the banner doesn't wait on the switch");
   assert.match(home, /const carryOn = useEngine\(\(s\) => carryOnOn\(s\.settings\)\)/);
   const carry = app("CarryOn.tsx");
-  assert.match(carry, /export const HOME_CARDS = 3;/);
-  assert.match(carry, /if \(cards\.length >= HOME_CARDS\) break;/, "Home shows more than three cards");
-  // Each card carries the dots in its top right corner, in its state's colour.
-  assert.equal((carry.match(/className="lc-ht lc-ht-corner lc-ht-soft lc-ht-(ok|blue)"/g) ?? []).length, 2);
+  assert.doesNotMatch(carry, /lc-hc-card|HOME_CARDS|export function HomeCarry/, "Home still draws Carry on's cards");
+  const banner = span(carry, "export function HomeImport(", "\n}\n");
+  // The sessions only: the work not committed stays in the sidebar's panel, and no Git is asked for Home.
+  assert.match(banner, /useCarry\(undefined, false, onOpen\)/);
+  assert.match(banner, /Import your \{namesOf\(tools\)\} sessions/);
+  assert.match(banner, /onClick=\{\(\) => setOpen\(true\)\}/, "pressing the banner doesn't open the pop-up");
+  assert.match(banner, /\{open && <ImportDialog /);
+  const css = app("app.css");
+  assert.match(rule(css, ".lc-imp"), /background: var\(--lc-card\);\s*box-shadow: var\(--lc-card-ring\);/, "the banner isn't the boards' faint card");
+  assert.match(rule(css, ".lc-home-foot"), /justify-content: flex-end;/, "the banner doesn't rest at Home's foot");
+});
+
+test("Closing Home's import banner keeps it away until a session it hasn't offered turns up, not when one it offered moves on", () => {
+  const banner = span(app("CarryOn.tsx"), "export function HomeImport(", "\n}\n");
+  // By which sessions it offered, never by time: a Claude Code session still going on moves on every turn.
+  assert.match(banner, /const fresh_ = c\.theirs\.filter\(\(x\) => !shut\.has\(keyOf\(x\)\)\);/, "the banner isn't kept away by the sessions it offered");
+  assert.doesNotMatch(banner, /x\.at > shut/, "a session that moves on brings the closed banner back");
+  assert.match(banner, /if \(!fresh_\.length && !open\) return null;/);
+  assert.match(banner, /localStorage\.setItem\(SHUT, JSON\.stringify\(ones\)\)/, "closing doesn't keep the sessions it offered");
+});
+
+test("The import pop-up reads the longer list, comes with the banner's sessions ticked, and brings in only the ticked ones", () => {
+  const carry = app("CarryOn.tsx");
+  const dlg = span(carry, "function ImportDialog(", "\n}\n");
+  assert.match(dlg, /rpc\("sessions\.recent", \{ limit: IMPORT_MAX \}\)/);
+  assert.match(carry, /const IMPORT_MAX = 50;/, "it asks for more than the engine gives");
+  assert.match(dlg, /useState\(\(\) => new Set\(picked\.map\(keyOf\)\)\)/, "the banner's sessions don't come ticked");
+  assert.match(dlg, /c\.bringAll\(on\)/);
+  assert.match(dlg, /disabled=\{!on\.length \|\| busy\}/, "Bring in can be pressed with nothing ticked");
+  // One brought in opens; several land in the sidebar.
+  assert.match(span(carry, "const bringAll = async", "\n  };"), /if \(ids\.length === 1 && !failed\) onOpen\(ids\[0\]\);/);
 });
 
 test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and its menu rows count none", () => {
@@ -52,8 +79,8 @@ test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and
   assert.match(outer, /const on = useEngine\(\(s\) => carryOnOn\(s\.settings\)\);\s*return on \? <CarryOnPanel \{\.\.\.props\} \/> : null;/);
   // Going away, it says there is nothing, so the menus' rows go with it.
   assert.match(span(carry, "function CarryOnPanel(", "\n}\n"), /onCount\(0\);\s*opener\.current = null;/);
-  // sessions.recent and git.status are asked only from the hook both places mount.
-  assert.equal((carry.match(/rpc\("sessions\.recent"/g) ?? []).length, 1);
+  // sessions.recent is asked from the hook both places mount, and from the import's pop-up, which only Home's banner mounts.
+  assert.equal((carry.match(/rpc\("sessions\.recent"/g) ?? []).length, 2);
   assert.doesNotMatch(app("Sidebar.tsx"), /rpc\("sessions\.recent"/, "the sidebar still reads the tools' sessions itself");
 });
 
@@ -63,14 +90,6 @@ test("Settings has one switch for Carry on, on by default, where Home's other ch
   assert.match(field, /const on = useEngine\(\(x\) => carryOnOn\(x\.settings\)\);/);
   assert.match(field, /<NamedSwitch name="Show Carry on on Home" checked=\{on\} onCheckedChange=\{\(carryOn\) => save\(\{ carryOn \}\)\} \/>/);
   assert.match(span(settings, '<Group title="Home"', "</Group>"), /<CarryOnField \/>/, "the switch isn't in Appearance's Home group");
-});
-
-test("Home's card for work not committed shows the age of the last session that left it, or no age at all, never a made-up now", () => {
-  const carry = app("CarryOn.tsx");
-  const home = span(carry, "export function HomeCarry(", "\n}\n");
-  assert.doesNotMatch(home, /<span>now<\/span>/, "the card still says now whatever its age");
-  assert.match(home, /const touched = useEngine\(\(s\) => s\.threads\.reduce\(/, "the age isn't read from the sessions the app already holds");
-  assert.match(home, /\{touched > 0 && <span>\{ago\(touched, now\)\}<\/span>\}/);
 });
 
 test("On The Wall a session not started yet has no dots: blue is for one finished and not seen yet", () => {
@@ -91,18 +110,14 @@ test("Everything Home shows sits above whatever is behind it, its words straight
   const css = app("app.css");
   assert.match(rule(css, ".lc-home > .lc-top,\n.lc-home > .lc-home-in"), /position: relative;\s*z-index: 1;/, "Home's content is not lifted over the backdrop");
   assert.match(rule(css, ".lc-sea"), /z-index: 0;/, "the backdrop is not on the lower layer");
-  // The owner's ruling ("remove the white"): no fill, fade, mask or pseudo-element sheet behind the headline, the chips row or Carry on's label.
-  const words = /\.lc-home-(head|h|top|chip|cap|tile|branch|direct|name)\b|\.lc-hc-(head|all)\b/;
+  // The owner's ruling ("remove the white"): no fill, fade, mask or pseudo-element sheet behind the headline, the chips row.
+  const words = /\.lc-home-(head|h|top|chip|cap|tile|branch|direct|name)\b/;
   for (const [sel, body] of [...css.matchAll(/(^|\n)([^{}\n][^{}]*)\{([^{}]*)\}/g)].map((m) => [m[2].trim(), m[3]] as const)) {
     if (!words.test(sel)) continue;
     assert.doesNotMatch(sel, /::?(before|after)\b/, `${sel} draws a sheet behind Home's words`);
     assert.doesNotMatch(body, /mask-image|backdrop-filter/, `${sel} fades or blurs the backdrop behind Home's words`);
     if (!/\[data-open\]|:hover/.test(sel) && !/lc-home-tile/.test(sel)) assert.doesNotMatch(body, /(^|\n)\s*background(-color)?: (?!none)/, `${sel} puts a fill behind Home's words`);
   }
-  // The cards keep the boards' faint card fill and its edge, not a slab.
-  const card = rule(css, ".lc-hc-card");
-  assert.match(card, /background: var\(--lc-card\);/);
-  assert.match(card, /box-shadow: var\(--lc-card-ring\);/);
 });
 
 test("Settings' column of places is wide enough for Source control & issues with its New tag", () => {

@@ -3,6 +3,10 @@
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
 
+- Home no longer shows Carry on's three cards. While Claude Code or Codex has sessions not brought in yet, one
+  quiet banner at the foot of Home offers to import them. It opens a pop-up with the sessions ticked, newest
+  first, so you can bring in one or many at once. Closing it keeps it away until a new session turns up. Work
+  not committed is still in the sidebar's Carry on panel.
 - Experiential Labs is a service you can pick when you add an API endpoint. It runs through Claude Code,
   and its unrestricted models (DeepSeek V4.1 Flash and GLM 5.3 Flash, uncensored) fill in as you pick it.
 - Settings reads more plainly. Agent tools says at the top how many tools are ready and how many need you,

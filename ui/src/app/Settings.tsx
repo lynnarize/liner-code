@@ -738,14 +738,14 @@ const MOTION_NOTES: Record<Motion, string> = {
 };
 
 /**
-  Carry on's one switch (the owner's ruling, 2026-11-27): on by default; off, Home has no cards, the sidebar's Folders menu
+  Carry on's one switch (the owner's ruling, 2026-11-27): on by default; off, Home has no import banner, the sidebar's Folders menu
   no Carry on row, and nothing looks for work to carry on (CarryOn.tsx is not mounted). It is the engine's, so it holds
   in every window.
 */
 function CarryOnField() {
   const on = useEngine((x) => carryOnOn(x.settings));
   return (
-    <Field title="Carry on" note="Work to pick up, as three cards under the box. Off, it leaves the sidebar's Sessions menu too.">
+    <Field title="Carry on" note="An offer at the foot of Home to import your Claude Code and Codex sessions. Off, it leaves the sidebar's Sessions menu too.">
       <NamedSwitch name="Show Carry on on Home" checked={on} onCheckedChange={(carryOn) => save({ carryOn })} />
     </Field>
   );

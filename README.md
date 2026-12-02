@@ -484,6 +484,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/store.ts             state.json plus an append-only log per thread
   src/providers/claude.ts  Claude Code through the Claude Agent SDK (canUseTool, resume, fork)
   src/providers/codex.ts   Codex through `codex app-server` (`codex exec --json` for an older Codex), models from its own catalog
+  src/providers/codex-keys.ts  the permission profiles that close Codex's sandbox to your keys and sign-ins on a Mac
   src/providers/acp.ts     any Agent Client Protocol agent: Hermes, Cursor, Grok Build and Antigravity (those three in beta), the ACP registry
   src/providers/opencode-server.ts  OpenCode through one shared `opencode serve` on 127.0.0.1 (HTTP + SSE); acp.ts for an older OpenCode
   src/providers/demo.ts    a scripted agent that leads a pair or works a brief, and the sample project it edits
@@ -581,7 +582,7 @@ npm run release -- 0.2.0 --publish   # …and creates the release v0.2.0 with gh
 | Provider | How | Approvals | Resume | Notes |
 | --- | --- | --- | --- | --- |
 | Claude Code | Claude Agent SDK, your installed `claude` | yes, every access level | yes, and real forks | plans with ExitPlanMode, asks with AskUserQuestion |
-| Codex CLI | `codex app-server` | yes: commands, edits and MCP tools (an older Codex's `exec` maps access to its sandbox) | yes | models come from `codex debug models` |
+| Codex CLI | `codex app-server` | yes: commands, edits and MCP tools (an older Codex's `exec` maps access to its sandbox); on a Mac, below Full access, its sandbox can't read your keys and sign-ins (see `SECURITY_MODEL.md`) | yes | models come from `codex debug models` |
 | OpenCode | `opencode serve` on 127.0.0.1 (HTTP + SSE), one process shared; ACP for an OpenCode before 2 or with `LINER_OPENCODE_ACP=1` | yes | when the agent can | any model OpenCode is set up with; each model's effort levels and price from its own list (its local server's `GET /api/model`, read once the models are loaded and again when OpenCode says they changed; asked only of OpenCode 2 or later, which has it), else its ACP session's |
 | Hermes | ACP over stdio | yes | yes | depends on Hermes's own provider being up |
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |

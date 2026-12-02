@@ -182,6 +182,11 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
   outside that holds no key (one file anywhere, a folder outside home) and write in a temporary folder (`acp.ts`
   `tempPlace`, `readableOutside`). Keys and git's own folder are never among those, and an ask to reach them, or to
   write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says.
+- Codex runs a command it judges read-only inside its own sandbox without asking. On a Mac, below Full access, the engine
+  hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`) and picks one on every turn
+  (`permissions`): they read and write as Codex's read-only and workspace-write sandboxes did, with the places that hold keys
+  and sign-ins closed to reading, so such a read fails in Codex's sandbox, or comes to you when Codex asks to step out of
+  it. Codex on Windows or Linux, or one that doesn't take profiles, keeps the old sandbox.
 - Snapshots go through a **throwaway git index**: your staging area is never touched, and undo
   writes files back without changing what's staged.
 

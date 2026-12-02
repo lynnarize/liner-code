@@ -23,6 +23,14 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   pinned on top, Found, Fixing, Review and Fixed, and one card when it is ready.
 - Security's sidebar names scans and fixes by what they are (Full scan, Branch scan, Quick checks,
   Fix: admin role check), never the project twice and never cut off with "…".
+- Liner Design's sidebar lists only your designs, as Code lists sessions: Home, The Wall and Add-ons on
+  top, designs on their folder's line, a design being drawn or asking as a card you can answer in
+  place, and the rest with a small picture of their first frame.
+- A design's pages, layers and lean are a column on the sheet beside its canvas. Build is one button in
+  the top row, the inspector comes in when something is picked, and the canvas has the room otherwise.
+- The checks run on this Mac are optional: one chip in the top row says how they stand, their numbered
+  marks show only when you ask, and Turn checks off hides them at any time, fixed or not.
+- ⌘W, or Close in the design's title menu, closes a design's tab.
 
 ### Fixed
 

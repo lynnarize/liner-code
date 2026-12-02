@@ -1,8 +1,9 @@
 /*
   What Liner Code shows of Liner Design before the Design face loads: the agents' colours and the
   composer's "Watch on the canvas" row. The rest is in design/design-face.css, which loads with
-  the face. Line and dot (board Design): the canvas is the window's ground, the lead draws in the
-  one accent and the sidekick in the blue.
+  the face. Line and dot (board Design): a small picture of a canvas (the Design panel, the intro)
+  is a well of the window's ground, the face's own canvas is the sheet (design-face.css), the lead
+  draws in the one accent and the sidekick in the blue.
 */
 :root {
   --ld-cv: var(--lc-ground);

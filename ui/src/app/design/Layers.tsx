@@ -1,7 +1,8 @@
 /*
-  The Design face's sidebar body: the lean (the project's DESIGN.md, a press away from its page),
-  the skills it loads, the design file's pages, and Layers: the page's frames as top rows, the
-  picked frame's outline under it from the bridge. A frame's row reads as a row in the list does: its
+  The design's own column, on the sheet before the canvas (DesignFace.tsx; it was the sidebar's body
+  until the sidebar became the list of your designs): the design file's pages, Layers, and at its
+  foot the lean (the project's DESIGN.md, a press away from its page) with the skills it loads.
+  Layers is the page's frames as top rows, the picked frame's outline under it from the bridge. A frame's row reads as a row in the list does: its
   mark (the frame, or the working mark while an agent draws it), its name, its facts at the end (its
   checks, its build state, or that nothing is drawn or its file is gone), and while you point at it
   one ··· with Rename, Duplicate and Delete (the canvas's label, ⌘D and Delete). A press
@@ -21,7 +22,7 @@ import { D } from "./Rail";
 import { design, exportFrameHtml, getDesign, isBlank, isGone, useDesign, type DesignState } from "./store";
 
 /**
-  What other builders put in the sidebar: E's skills rows under the lean (in place of the plain
+  What other builders put in the column: E's skills rows under the lean (in place of the plain
   list here), and what pressing the lean row does (E's lean page). Each is set once, from the
   module that has it.
 */
@@ -81,9 +82,9 @@ function SkillRows() {
 }
 
 /*
-  What the sidebar shows of the open file: its pages, and each frame's id, name, kind, page, place in the order and whether
+  What the column shows of the open file: its pages, and each frame's id, name, kind, page, place in the order and whether
   its file is there; never where a frame sits or how big it is. Handed back as the very same object while only places and
-  sizes change (a frame dragged on the canvas makes a new file on every move), so the sidebar draws nothing then; a rename,
+  sizes change (a frame dragged on the canvas makes a new file on every move), so the column draws nothing then; a rename,
   a frame added, taken away or reordered, or a page changed gives a new one at once. A frame kept from before may carry an
   older place or size: nothing here reads those.
 */
@@ -350,7 +351,10 @@ function addDesignMd() {
   window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".ld-lp-md textarea")?.focus(), 80);
 }
 
-/** The sidebar's body in Design, for the design open in its tab (its folder, `cwd`). */
+/**
+  The design's column, for the design open in its tab (its folder, `cwd`): Pages and Layers scroll, and the lean stays at
+  the foot, as board A has it, so what the design is drawn by is in sight however many layers there are.
+*/
 export function DesignSide({ cwd }: { cwd: string }) {
   const file = useDesign(layersOf);
   const page = useDesign((s) => s.page ?? s.file?.pages[0]?.id);
@@ -361,87 +365,91 @@ export function DesignSide({ cwd }: { cwd: string }) {
   const count = (id: string) => file?.frames.filter((f) => f.page === id).length ?? 0;
   return (
     <div className="ld-side">
-      <SideLabel name={<>Lean<span className="ld-lab-opt">optional</span></>} />
-      <LeanRow cwd={cwd} />
-      {Skills ? <Skills cwd={cwd} /> : <SkillRows />}
-      {!lean && file && (
-        <button type="button" className="ld-tr ld-tr-add l-focus" onClick={addDesignMd}>
-          <I.plus size={14} />
-          <span className="ld-ell">Add DESIGN.md</span>
-        </button>
-      )}
-      {file && (
-        <>
-          <SideLabel
-            name="Pages"
-            count={file.pages.length}
-            end={
-              <button type="button" className="lc-ib l-focus ld-lab-b" aria-label="Add a page" title="Add a page" onClick={() => design.addPage(`Page ${file.pages.length + 1}`)}>
-                <I.plus size={16} />
-              </button>
-            }
-          />
-          {file.pages.map((p) => (
-            // A row that holds its own ··· and rename field, so not a button itself; it takes the focus and Enter or Space as
-            // the page's button did before, and F2 renames it as a design's row does.
-            <div
-              key={p.id}
-              className="ld-tr l-focus"
-              role="button"
-              tabIndex={0}
-              aria-current={p.id === page ? "page" : undefined}
-              data-on={p.id === page || undefined}
-              onClick={() => design.setPage(p.id)}
-              onDoubleClick={() => !old && setRenamingPage(p.id)}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === "Enter" || e.key === " ") (e.preventDefault(), design.setPage(p.id));
-                else if (e.key === "F2" && !old) (e.preventDefault(), setRenamingPage(p.id));
-              }}
-            >
-              <I.file size={14} />
-              {renamingPage === p.id ? (
-                <input
-                  className="ld-name-in"
-                  autoFocus
-                  defaultValue={p.name}
-                  aria-label="Rename page"
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
-                    if (e.key === "Escape") setRenamingPage(null);
-                  }}
-                  onBlur={(e) => {
-                    const v = e.currentTarget.value.trim();
-                    if (v && v !== p.name) design.renamePage(p.id, v);
-                    setRenamingPage(null);
-                  }}
-                />
-              ) : (
-                <span className="ld-ell">{p.name}</span>
-              )}
-              {count(p.id) > 0 && <span className="ld-m">{count(p.id)}</span>}
-              {!old && renamingPage !== p.id && (
-                <span className="ld-ly-acts" onClick={(e) => e.stopPropagation()}>
-                  <Pop label={`${p.name}: page actions`} menu align="end" width={200} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: "Rename or delete page" }} trigger={<I.more size={16} />}>
-                    {(close) => (
-                      <>
-                        <Row title="Rename page" icon={<I.edit size={16} />} onPick={() => (close(), setRenamingPage(p.id))} />
-                        {/* It can't be undone, so it asks once more, in the danger colour. */}
-                        {file.pages.length > 1 && (
-                          <ConfirmRow title="Delete page" sure="Delete it" note={count(p.id) > 0 ? "Its frames move to another page" : undefined} sureNote={count(p.id) > 0 ? "Its frames move to another page. This can't be undone" : "This can't be undone"} icon={<I.trash size={16} />} forGood onConfirm={() => (close(), design.removePage(p.id))} />
-                        )}
-                      </>
-                    )}
-                  </Pop>
-                </span>
-              )}
-            </div>
-          ))}
-          <SideLabel name="Layers" />
-          <LayerList />
-        </>
-      )}
+      <div className="ld-side-list">
+        {file && (
+          <>
+            <SideLabel
+              name="Pages"
+              count={file.pages.length}
+              end={
+                <button type="button" className="lc-ib l-focus ld-lab-b" aria-label="Add a page" title="Add a page" onClick={() => design.addPage(`Page ${file.pages.length + 1}`)}>
+                  <I.plus size={16} />
+                </button>
+              }
+            />
+            {file.pages.map((p) => (
+              // A row that holds its own ··· and rename field, so not a button itself; it takes the focus and Enter or Space as
+              // the page's button did before, and F2 renames it as a design's row does.
+              <div
+                key={p.id}
+                className="ld-tr l-focus"
+                role="button"
+                tabIndex={0}
+                aria-current={p.id === page ? "page" : undefined}
+                data-on={p.id === page || undefined}
+                onClick={() => design.setPage(p.id)}
+                onDoubleClick={() => !old && setRenamingPage(p.id)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === "Enter" || e.key === " ") (e.preventDefault(), design.setPage(p.id));
+                  else if (e.key === "F2" && !old) (e.preventDefault(), setRenamingPage(p.id));
+                }}
+              >
+                <I.file size={14} />
+                {renamingPage === p.id ? (
+                  <input
+                    className="ld-name-in"
+                    autoFocus
+                    defaultValue={p.name}
+                    aria-label="Rename page"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+                      if (e.key === "Escape") setRenamingPage(null);
+                    }}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      if (v && v !== p.name) design.renamePage(p.id, v);
+                      setRenamingPage(null);
+                    }}
+                  />
+                ) : (
+                  <span className="ld-ell">{p.name}</span>
+                )}
+                {count(p.id) > 0 && <span className="ld-m">{count(p.id)}</span>}
+                {!old && renamingPage !== p.id && (
+                  <span className="ld-ly-acts" onClick={(e) => e.stopPropagation()}>
+                    <Pop label={`${p.name}: page actions`} menu align="end" width={200} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: "Rename or delete page" }} trigger={<I.more size={16} />}>
+                      {(close) => (
+                        <>
+                          <Row title="Rename page" icon={<I.edit size={16} />} onPick={() => (close(), setRenamingPage(p.id))} />
+                          {/* It can't be undone, so it asks once more, in the danger colour. */}
+                          {file.pages.length > 1 && (
+                            <ConfirmRow title="Delete page" sure="Delete it" note={count(p.id) > 0 ? "Its frames move to another page" : undefined} sureNote={count(p.id) > 0 ? "Its frames move to another page. This can't be undone" : "This can't be undone"} icon={<I.trash size={16} />} forGood onConfirm={() => (close(), design.removePage(p.id))} />
+                          )}
+                        </>
+                      )}
+                    </Pop>
+                  </span>
+                )}
+              </div>
+            ))}
+            <SideLabel name="Layers" />
+            <LayerList />
+          </>
+        )}
+      </div>
+      <div className="ld-side-lean">
+        <SideLabel name={<>Lean<span className="ld-lab-opt">optional</span></>} />
+        <LeanRow cwd={cwd} />
+        {Skills ? <Skills cwd={cwd} /> : <SkillRows />}
+        {!lean && file && (
+          <button type="button" className="ld-tr ld-tr-add l-focus" onClick={addDesignMd}>
+            <I.plus size={14} />
+            <span className="ld-ell">Add DESIGN.md</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

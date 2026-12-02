@@ -3,9 +3,10 @@
   each frame's state against its file (build.state: in step, design ahead with what changed, code
   ahead, not built); this file reads it while a design file is open, again after every change on
   the canvas and every few seconds (a project file changing says nothing to the canvas), and shows
-  it in four places: the inspector's Build tab, its foot (the ink Build, where Commit is in Liner
-  Code), a mark beside each frame's name on the canvas and in Layers, and the dock's head row when
-  something waits to go to code.
+  it in three places: the top row's Build (said once in the face), whose popover holds every frame
+  and its state, the changes waiting, and the one ink action (where Commit is in Liner Code); a mark
+  beside each frame's name on the canvas and in Layers; and the dock's head row when something
+  waits to go to code.
 
   Every action is an ask to the session's agent, sent as a design turn so the engine's "## Design"
   note goes with it: Build names the frames and their paths and asks for design_built for each;
@@ -17,16 +18,16 @@ import { toast } from "@liner/components/toast/toast";
 import { onStream, rpc, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
 import { agentOf } from "../model";
-import { PANE_ROW, PaneButton, PaneFoot, PaneNote, PaneRowIn, PaneSection } from "../Pane";
-import { Pop, Row } from "../ui";
+import { PaneButton, PaneFoot, PaneNote, PaneSection } from "../Pane";
+import { Pop, Row, SubMenu } from "../ui";
 import { footButtons } from "./build-foot";
-import { toFix, useChecks } from "./checks";
 import { compareOn, openCompare } from "./Compare";
 import { pendingCount, sendToCode } from "./Live";
 import { blankHtml, design, getDesign, isGone, subscribeDesign, useDesign } from "./store";
-import { FOOT } from "./inspect/slots";
 import { useInkClaim, useTrayInk } from "./tray-ink";
 import "./build.css";
+// Asking for an inspector tab is slots.ts's now (Build is no tab any more); said here too for what imported it from here.
+export { showInspectorTab } from "./inspect/slots";
 
 // The builds of the open design file, by frame id.
 let builds: Record<string, FrameBuild> = {};
@@ -234,7 +235,7 @@ export function LayerMark({ frame }: { frame: DesignFrame }) {
   );
 }
 
-/** One built frame in the Build tab: its name and state, its file, what changed, and what to do. */
+/** One built frame in the Build popover: its name and state, its file, what changed, and what to do. */
 function Built({ f, b }: { f: DesignFrame; b: FrameBuild }) {
   const lines = linesOf(b);
   const comparing = useSyncExternalStore(compareOn.sub, () => compareOn.frame() === f.id);
@@ -277,23 +278,25 @@ function Built({ f, b }: { f: DesignFrame; b: FrameBuild }) {
 }
 
 /**
-  Whether a frame is a screen of the app or not for code, as a setting is in the panel: a row with its value and a ›,
-  its menu the two choices. `name` is the row's words (the frame's name where several are listed).
+  Whether a frame is a screen of the app or not for code, as a setting is: a row with its value and a ›, its menu the two
+  choices beside the Build popover. A side menu (SubMenu), not a Pop of its own: a press in a Pop opened from the popover
+  would count as outside it and close both before the pick landed. `name` is the row's words (the frame's name where
+  several are listed).
 */
 function ScreenRow({ f, screen, name }: { f: DesignFrame; screen: boolean; name: string }) {
   return (
-    <Pop label={`${f.name}: a screen of the app, or not for code`} menu width={240} triggerClass={PANE_ROW} trigger={<PaneRowIn value={screen ? "Screen" : "Not for code"} quiet opens>{name}</PaneRowIn>}>
-      {(close) => (
+    <SubMenu title={name} value={screen ? "Screen" : "Not for code"} label={`${f.name}: a screen of the app, or not for code`} width={240}>
+      {(done) => (
         <>
-          <Row title="A screen of the app" note="Build makes it into code" on={screen} onPick={() => (close(), screen || void setScreen(f, true))} />
-          <Row title="Not for code" note="A reference: Build leaves it out" on={!screen} onPick={() => (close(), screen && void setScreen(f, false))} />
+          <Row title="A screen of the app" note="Build makes it into code" on={screen} onPick={() => (done(), screen || void setScreen(f, true))} />
+          <Row title="Not for code" note="A reference: Build leaves it out" on={!screen} onPick={() => (done(), screen && void setScreen(f, false))} />
         </>
       )}
-    </Pop>
+    </SubMenu>
   );
 }
 
-/** The Build tab: every drawn frame of the file against its file, built ones first. */
+/** The Build popover's body (once the inspector's Build tab): every drawn frame of the file against its file, built ones first. */
 export function BuildTab() {
   const file = useDesign((s) => s.file);
   const mock = useDesign((s) => s.mock);
@@ -322,7 +325,7 @@ export function BuildTab() {
         {built.map((f) => (
           <Built key={f.id} f={f} b={builds[f.id]} />
         ))}
-        {/* Build is the foot's (its ink action, or a quiet button beside Send or Update, build-foot.ts), so the card only says which frames wait and lets one be marked not for code. */}
+        {/* Build is the popover's foot's (its ink action, or a quiet button beside Send or Update, build-foot.ts), so the card only says which frames wait and lets one be marked not for code. */}
         {rest.length > 0 && (
           <section className="ld-bt" data-state="none">
             <div className="ld-bt-h">
@@ -362,17 +365,14 @@ export function BuildTab() {
   );
 }
 
-/** The inspector's foot: what waits to go to code, and the one ink action for it; on Checks with something to fix, Fix all has the foot instead. */
-function BuildFoot({ tab }: { tab: string }) {
+/** The Build popover's foot: what waits to go to code, and the one ink action for it. */
+function BuildFoot() {
   const file = useDesign((s) => s.file);
   const sel = useDesign((s) => s.sel);
   const waiting = useDesign(pendingCount);
   const builds = useBuilds();
   // Read so a frame drawn into for the first time joins the counts.
   useDesign((s) => s.html);
-  // Read so the foot comes back here once Checks has nothing left to fix (its Fix all has the foot until then).
-  useChecks((s) => s.byFrame);
-  const fixing = tab === "checks" && toFix().length > 0;
   // A frame whose file is gone, or with nothing in it yet, has nothing to build.
   const drawn = (file?.frames ?? []).filter((f) => f.kind === "drawn" && !isGone(f) && !blankHtml(getDesign().html[f.id]));
   const ahead = drawn.filter((f) => builds[f.id]?.state === "design-ahead").map((f) => ({ f, b: builds[f.id] }));
@@ -381,8 +381,8 @@ function BuildFoot({ tab }: { tab: string }) {
   const picked = screens.filter((f) => sel.some((x) => x.frame === f.id));
   const offer = footButtons({ waiting, ahead: ahead.length, screens: screens.length, notBuilt: none.length });
   // While this foot shows Send to code or Update code in ink, the dock's row for the same thing stays quiet (tray-ink.ts).
-  useInkClaim("foot", !file || fixing ? undefined : offer.ink === "send" || offer.ink === "update" ? offer.ink : undefined);
-  if (!file || fixing) return null;
+  useInkClaim("foot", !file ? undefined : offer.ink === "send" || offer.ink === "update" ? offer.ink : undefined);
+  if (!file) return null;
   // Send or Update has the ink; frames not built yet keep a quiet Build before it, or nothing would build them.
   const quietBuild = offer.quietBuild && (
     <PaneButton title={`Build ${none.map((f) => f.name).join(", ")}`} onClick={() => void askAgent(buildAsk(none), "Sent: build", buildShown(none))}>
@@ -411,9 +411,9 @@ function BuildFoot({ tab }: { tab: string }) {
     );
   }
   // Nothing to send: every screen built and none ahead. The foot says so in words and has no button; the button comes back
-  // as soon as a frame is ahead or not built. Code ahead is the Build tab's (bring it into the frame).
+  // as soon as a frame is ahead or not built. Code ahead is its frame's card's, above (bring it into the frame).
   const codeAhead = screens.filter((f) => builds[f.id]?.state === "code-ahead").length;
-  if (!offer.ink) return <PaneFoot say={codeAhead ? `Code is ahead in ${plural(codeAhead, "frame")}: see Build` : "Every frame is in step"} />;
+  if (!offer.ink) return <PaneFoot say={codeAhead ? `Code is ahead in ${plural(codeAhead, "frame")}` : "Every frame is in step"} />;
   const which = none.length ? none : picked.length ? picked : screens;
   const note = !screens.length ? "No screens to build yet" : none.length === screens.length ? `${plural(screens.length, "frame")}, none built yet` : `${plural(none.length, "frame")} not built`;
   return (
@@ -425,16 +425,14 @@ function BuildFoot({ tab }: { tab: string }) {
   );
 }
 
-/** Asks the inspector to show one of its tabs (Inspector.tsx hears it), for the top row's Build. */
-export const showInspectorTab = (id: string) => window.dispatchEvent(new CustomEvent("ld:insp-tab", { detail: id }));
-
 /**
-  The design's top row's end, as board Design draws it: Compare as an outlined chip and Build as the one white button.
-  Compare lays the running app over the picked frame, or over the first built one, as the Build tab's own Compare does;
-  Build opens the inspector on its Build tab, where its foot has the one action that sends (so nothing goes to the agent
-  from two places), with how many frames are ahead of their code or not built yet beside its word.
+  The design's top row's end, as board A draws it: Compare as an outlined chip and Build as the one white button, the
+  only place Build is said. Compare lays the running app over the picked frame, or over the first built one, as a built
+  frame's own Compare does. Build opens a popover holding everything the inspector's Build tab held: each frame and its
+  state, what changed, the live changes waiting, and the foot with the one action that sends (so nothing goes to the
+  agent from two places), with how many frames are ahead of their code or not built yet beside its word.
 */
-export function TopBuild({ onShow }: { onShow: () => void }) {
+export function TopBuild() {
   const file = useDesign((s) => s.file);
   const sel = useDesign((s) => s.sel);
   const builds = useBuilds();
@@ -456,27 +454,39 @@ export function TopBuild({ onShow }: { onShow: () => void }) {
         data-kind="outline"
         data-size="sm"
         aria-pressed={Boolean(comparing)}
+        aria-label={comparing ? "Stop comparing" : "Compare"}
         disabled={!comparing && !target}
         title={comparing ? "Stop comparing" : target ? `Compare ${target.name} with the running app` : "Build a frame first: Compare lays the running app over a built one"}
         onClick={() => void openCompare(comparing ? undefined : target?.id)}
       >
         <I.eye size={14} />
-        {comparing ? "Stop comparing" : "Compare"}
+        {/* Its word gives way in a narrow top row (design-face.css, ld-bar); the label keeps it. */}
+        <span className="ld-top-w">{comparing ? "Stop comparing" : "Compare"}</span>
       </button>
-      <button type="button" className="lc-btn ld-top-build l-focus" data-kind="ink" data-size="sm" title="Build: the frames into the project's code" onClick={() => (onShow(), showInspectorTab("build"))}>
-        Build
-        {note && <span className="ld-top-n">{note}</span>}
-      </button>
+      <Pop
+        label="Build: the frames into the project's code"
+        width={360}
+        align="end"
+        triggerClass="lc-btn ld-top-build"
+        triggerAttrs={{ "data-kind": "ink", "data-size": "sm", title: "Build: the frames into the project's code" }}
+        trigger={
+          <>
+            Build
+            {note && <span className="ld-top-n">{note}</span>}
+          </>
+        }
+      >
+        {() => (
+          <div className="ld-bpop">
+            <div className="ld-bpop-b">
+              <BuildTab />
+            </div>
+            <BuildFoot />
+          </div>
+        )}
+      </Pop>
     </>
   );
-}
-
-// The foot is the inspector's slot: one entry, kept once across reloads of this module.
-{
-  const i = FOOT.findIndex((x) => x.id === "build");
-  const entry = { id: "build", render: (tab: string) => <BuildFoot tab={tab} /> };
-  if (i >= 0) FOOT[i] = entry;
-  else FOOT.push(entry);
 }
 
 /**

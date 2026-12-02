@@ -2,8 +2,8 @@
   The Code face's own parts of its left tab since lines with live sessions (2026-11-29, the owner's "ok this are good. build
   it"): a folder's label, which folds and, folded, shows one mark for what waits inside; a session on its folder's line, as a
   card while it is live (answered and watched in place) or as a quiet row, its stop on the line in the gutter; and a working
-  card's plan as one small square a step. Liner Design and Liner Security keep the shared rows (SideList.tsx), so nothing here
-  is theirs. Which sessions and folders show, in what order, open or folded, and what a row's stop is, is side-folders.ts;
+  card's plan as one small square a step. Liner Security keeps the shared rows (SideList.tsx); Liner Design's list of designs
+  (design/Drawer.tsx, since 2026-12-02) is drawn with these same parts. Which sessions and folders show, in what order, open or folded, and what a row's stop is, is side-folders.ts;
   what a session's row says is SessionRow's (Sidebar.tsx), which hands its words, stop and buttons to these.
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
   Styles: app.css, the block headed "Left tab: lines with live sessions" (class prefix lc-sb-).
@@ -162,9 +162,9 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
   A folder's label: its 16px tile on the 24 axis, its name, and folded, the one mark for what waits inside (side-folders.ts
   foldedMark); a chevron at its end that shows while you point at it or the keyboard is on it, and always while it is folded.
   Pointed at or focused, its buttons (··· and +, a group's remove) take the room before the chevron, and they stay in the tab
-  order while hidden. Open, its sessions follow on the line (`children`).
+  order while hidden. Open, its sessions follow on the line (`children`); `what` names them in its tip (Liner Design's are designs).
 */
-export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, onContextMenu, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "children" | "onToggle" | "onContextMenu"> & {
+export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, onContextMenu, what = "sessions", children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "children" | "onToggle" | "onContextMenu"> & {
   name: string;
   /** What a screen reader hears for the label: its name, how many sessions it holds and what waits in it. */
   label: string;
@@ -175,12 +175,13 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
   onToggle: () => void;
   actions?: ReactNode;
   onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
+  what?: string;
   children?: ReactNode;
 }) {
   return (
     <section {...rest} className="lc-sb-fd" aria-label={name} data-open={open || undefined}>
       <div className="lc-sb-fd-h" onContextMenu={onContextMenu}>
-        <button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded={open} aria-label={label} title={open ? "Fold its sessions" : "Show its sessions"} onClick={onToggle} onKeyDown={listArrows}>
+        <button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded={open} aria-label={label} title={open ? `Fold its ${what}` : `Show its ${what}`} onClick={onToggle} onKeyDown={listArrows}>
           <span className="lc-sb-fd-tile">{tile}</span>
           <span className="lc-sb-fd-n">{name}</span>
           {!open && mark && <span className="lc-sb-fd-mk">{mark}</span>}

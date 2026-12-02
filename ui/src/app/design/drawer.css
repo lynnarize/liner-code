@@ -1,0 +1,90 @@
+/*
+  Liner Design's sidebar body (Drawer.tsx), board A of 2026-12-02: your designs drawn with Code's own parts (app.css, the block
+  "Left tab: lines with live sessions", class prefix lc-sb-), and here only what a design adds to them: the body taking the
+  sidebar's height so its list scrolls and Settled stays at the foot, a thumbnail of the first frame at a quiet row's stop, and
+  one quiet sign at a row's end. The app's tokens only.
+*/
+/* The body fills the sidebar under the places: its header, the list that scrolls, and the foot. */
+.ld-dr {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* With thumbnails a row's words start 40 in, clear of the 26 wide thumbnail centred on the line; cards keep in step with them. */
+.ld-dr[data-thumbs] {
+  --lc-sb-words: 40px;
+}
+/* On its own's folder: the folder icon, plain, in the tile's place. */
+.ld-dr-own {
+  display: grid;
+  place-items: center;
+  color: var(--l-ink-3);
+}
+/*
+  A design's first frame at its stop, 26 by 18 (Drawer.tsx TW), centred on the line. Clipped square, never round: a
+  rounded clip round a page costs a pass a frame. The line stops short of it by its half height and 2 more.
+*/
+.lc-sb-ln[data-thumb] {
+  --lc-sb-gap: 11px;
+}
+/* The stop's box is 16 wide on the axis; for a thumbnail it is 26, still centred on the axis. */
+.lc-sb-ln[data-thumb] .lc-sb-nd-s {
+  left: -5px;
+  width: 26px;
+}
+.ld-dr-th {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 26px;
+  height: 18px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--l-ink) 8%, transparent);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+/* The page at its own size, made small by CSS zoom (inline, from Drawer.tsx): no transform, so no full-size layer is kept. A page that sets no background is white, as in a browser. */
+.ld-dr-thf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  background: #fff;
+  pointer-events: none;
+}
+/* One quiet sign at the row's end, on its title's line: it gives way to the row's ··· while you point at the row. */
+.ld-dr-end {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--lc-sb-pad) + 4px);
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--l-ok-text);
+  pointer-events: none;
+}
+.lc-sb-ln:has(> .ld-dr-end) .lc-sb-ln-t {
+  padding-right: 18px;
+}
+.lc-sb-ln:is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) > .ld-dr-end {
+  visibility: hidden;
+}
+/* Checks to fix on the open design, while the checks are on. */
+.ld-dr-warn {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--l-warn);
+}
+/* What the list says when it has nothing to show, or can't be read: in the place of its rows. */
+.ld-dr-none {
+  margin: 6px 0 0;
+  padding: 0 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-4);
+}

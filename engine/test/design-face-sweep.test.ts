@@ -26,20 +26,24 @@ test("The inspector is drawn in the panel's frame: its head, its sections, its f
   assert.doesNotMatch(app("design/ChecksTab.tsx"), /Segmented/, "Checks still splits To fix and Passed with a segmented control");
 });
 
-test("Checks' Fix all has the inspector's foot while there is something to fix, and Build's foot gives way to it there", () => {
+test("Checks' Fix all has the inspector's foot while there is something to fix, and Build's foot is its popover's, never the inspector's", () => {
   const checks = app("design/ChecksTab.tsx");
   assert.match(checks, /render: \(tab: string\) => \(tab === "checks" \? <ChecksFoot \/> : null\)/, "Fix all does not take the foot on Checks");
   assert.match(span(checks, "function ChecksFoot(", "\n}\n"), /if \(!all\.length\) return null;/, "an empty Fix all foot is drawn with nothing to fix");
-  const build = span(app("design/BuildTab.tsx"), "function BuildFoot(", "\n}\n");
-  assert.match(build, /const fixing = tab === "checks" && toFix\(\)\.length > 0;/, "Build's foot does not know Checks has the foot");
-  assert.match(build, /if \(!file \|\| fixing\) return null;/, "Build's ink button still shows beside Fix all, two ink buttons at once");
+  const tsx = app("design/BuildTab.tsx");
+  // Build is said once, in the top row: its foot is no inspector slot, so Build's ink never sits beside Fix all.
+  assert.doesNotMatch(tsx, /\bFOOT\b/, "Build's foot is still put in the inspector");
+  const build = span(tsx, "function BuildFoot(", "\n}\n");
+  assert.match(build, /function BuildFoot\(\) \{/, "Build's foot still takes the inspector's tab");
+  assert.match(build, /if \(!file\) return null;/);
   // Nothing to send: the words alone, no grey button holding the action's place.
   assert.match(build, /return <PaneFoot say=\{codeAhead \?.*"Every frame is in step"\} \/>;/, "in step, the foot still holds a dead All in step button");
   assert.doesNotMatch(build, /All in step/, "the dead All in step button is back");
 });
 
 test("A design's row menu has Stop it while its session works, Rename with F2, and its deletes in red", () => {
-  const files = span(app("design/DesignHome.tsx"), "export function DesignFiles(", "\n}\n");
+  // The menu moved with the list of every design into the sidebar's body (Drawer.tsx, 2026-12-02), every action kept.
+  const files = span(app("design/Drawer.tsx"), "export function DesignDrawer(", "\n}\n");
   assert.match(files, /t\?\.status === "running" \? <Row title="Stop it"[^\n]*red[^\n]*thread\.stop/, "Stop it is missing, or shows when nothing runs, or is not red");
   assert.match(files, /<Row title="Rename"[^\n]*end="F2"/, "Rename does not show its key");
   assert.match(files, /e\.key === "F2" \? \(e\.preventDefault\(\), setRenaming\(k\)\)/, "F2 on a design's row does not rename it");

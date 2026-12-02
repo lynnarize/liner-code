@@ -20,7 +20,7 @@ type On = { frame: string; port: number; path: string; src: string; split: numbe
 let on: On | undefined;
 const fns = new Set<() => void>();
 const tell = () => fns.forEach((f) => f());
-/** Which frame is being compared now, for the Build tab's button. */
+/** Which frame is being compared now, for the top row's Compare (BuildTab.tsx TopBuild) and a built frame's own Compare in the Build popover. */
 export const compareOn = { sub: (f: () => void) => (fns.add(f), () => void fns.delete(f)), frame: () => on?.frame };
 const useOn = () => useSyncExternalStore(compareOn.sub, () => on);
 

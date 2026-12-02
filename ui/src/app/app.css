@@ -1313,11 +1313,13 @@ svg.lc-mark {
   box-sizing: border-box;
   padding: calc(var(--lc-head) / 2 - 16px) 8px 0;
 }
-/* The tools row 8 under the head row, then another face's body 8 under it (Code's list starts with its own label). */
+/* The tools row 8 under the head row, then Liner Security's body 8 under it. Code's list and Liner Design's designs sit under
+   the places instead, each starting with its own header row 8 under them (.lc-sb-lrow, "Sessions" and "Designs"), so the
+   two faces' sidebars read the same; with no places, Design's header is that 8 under the tools as Code's is. */
 .lc-sb > .lc-sb-head + * {
   margin-top: 8px;
 }
-.lc-sb > .lc-sb-tools + .lc-sb-design {
+.lc-sb > .lc-sb-tools + .lc-sb-design:not([data-face="design"]) {
   margin-top: 8px;
 }
 /* One full-width Search field with New at its end. */

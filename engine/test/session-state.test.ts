@@ -105,10 +105,11 @@ test("A session that waits on your answer is amber until you have seen it, then 
   assert.match(read("Sidebar.tsx"), /rowWords\(t, \{ busy, agents: agentsNow, seenQ, snoozed/);
   assert.match(read("Wall.tsx"), /rowWords\(t, \{[^}]*seenQ: seenAsk\(t\)/);
   assert.match(read("security/Side.tsx"), /tone: seenAsk\(t, looking\(t\.id\)\) \? undefined : "warn"/);
-  assert.match(read("design/Tabs.tsx"), /tone: \(state === "needs" && !seen\) \|\| state === "limited" \? "warn"/);
+  // Liner Design's cards say Code's words (Drawer.tsx, since 2026-12-02), a seen question among them.
+  assert.match(read("design/Drawer.tsx"), /rowWords\(s, \{ busy: busyNow, seenQ: mark === "seen", now \}\)/);
   // No caller turns a seen question into done, the green tick: not the state, Code's rows, The Wall, Security's or Design's.
   assert.doesNotMatch(read("session-state.ts"), /seenAsk\(t, o\.looking\) \? "done"/);
-  for (const file of ["Sidebar.tsx", "Wall.tsx", "App.tsx", "security/Side.tsx", "design/Tabs.tsx"]) assert.doesNotMatch(read(file), /seen(Q|Ask\([^)]*\))? \? "done"/, `${file} draws a seen question as done`);
+  for (const file of ["Sidebar.tsx", "Wall.tsx", "App.tsx", "security/Side.tsx", "design/Tabs.tsx", "design/Drawer.tsx"]) assert.doesNotMatch(read(file), /seen(Q|Ask\([^)]*\))? \? "done"/, `${file} draws a seen question as done`);
   assert.match(read("security/Side.tsx"), /state=\{seen \? "seen" : state\}/, "Security's seen question isn't drawn as nothing");
   // Home's Carry on card for work not committed draws no done tick: that work isn't finished.
   assert.doesNotMatch(read("CarryOn.tsx"), /<StateMark state="done"/, "the card for work not committed shows a finished tick");

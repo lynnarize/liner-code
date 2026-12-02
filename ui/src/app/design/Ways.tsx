@@ -9,7 +9,7 @@
   Each take's name says who drew it and, once that session's turn is done and its tool said so,
   what it cost and how long it took (a take by this session's agent shares one turn with the
   others, so only the total is known: it shows in the dock's row). Under it: whether its colours
-  keep to the lean, and how many checks it fails. Keep this one puts its page into the original
+  keep to the lean, and how many checks it fails (while the checks are on). Keep this one puts its page into the original
   (which keeps its place, name, file and build link) and drops the takes; Mix two picks two and
   starts the ask in the dock; Drop the others keeps the picked take beside the original.
 */
@@ -20,7 +20,7 @@ import { getState, loadItems, rpc, useEngine, useHoldItems } from "../engine";
 import { I, MARK_WORD, ModelMark, StateMark } from "../icons";
 import { duration, markOf, modelLabel, money, plural } from "../model";
 import { ContextMenu, PanelHead, Row } from "../ui";
-import { countFor, fixerName, leanSeen } from "./checks";
+import { countFor, fixerName, leanSeen, useChecksOn } from "./checks";
 import { sayBar, useInCanvas } from "./SayBar";
 import { design, getDesign, onCanvasEvent, selectionOf, useDesign } from "./store";
 import { useTrayInk } from "./tray-ink";
@@ -405,6 +405,8 @@ export function WaysOver({ frames, boxOf }: { frames: DesignFrame[]; boxOf: BoxO
   useDesign((s) => s.file);
   const ways = useMemo(() => waysOf(frames), [frames]);
   const t = leanSeen();
+  // Off, a take says nothing about checks: "Checks passed" would be untrue.
+  const checking = useChecksOn();
   return (
     <>
       <MoreMenu />
@@ -428,7 +430,7 @@ export function WaysOver({ frames, boxOf }: { frames: DesignFrame[]; boxOf: BoxO
                   ) : (
                     <span>{plural(off, "colour")} off the lean</span>
                   ))}
-                  <span>{n ? `${plural(n, "check")} to fix` : "Checks passed"}</span>
+                  {checking && <span>{n ? `${plural(n, "check")} to fix` : "Checks passed"}</span>}
                 </div>
               );
             })}

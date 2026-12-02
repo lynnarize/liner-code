@@ -72,6 +72,8 @@ export const FIXED: { group: string; label: string; keys: string[] }[] = [
   { group: "In the sessions list", label: "Pin, snooze, settle", keys: ["P", "S", "D"] },
   { group: "In the sessions list", label: "Rename", keys: ["F2"] },
   { group: "In Settings", label: "Back to sessions", keys: ["Esc"] },
+  // The Mac app's File › Close Design, only while a design shows (desktop main.ts); Close Window is ⇧⌘W there.
+  { group: "In Liner Design", label: "Close the design that shows: it stays in the sidebar", keys: [MOD, "W"] },
   { group: "On the Wall", label: "Open the session on that tile", keys: ["1–9"] },
   { group: "On the Wall", label: "Pick a tile", keys: ["←", "↑", "→", "↓"] },
   { group: "On the Wall", label: "Open the picked tile", keys: ["Enter"] },

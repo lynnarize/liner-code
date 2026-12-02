@@ -18,7 +18,8 @@ const span = (src: string, from: string, to: string) => {
 };
 
 test("A design's Remove asks through the confirm row, so a double-click on Remove can't remove it", () => {
-  const files = span(app("design/DesignHome.tsx"), "export function DesignFiles(", "\n}\n");
+  // Since 2026-12-02 the design's menu is the sidebar's (Drawer.tsx), with the same Remove.
+  const files = span(app("design/Drawer.tsx"), "export function DesignDrawer(", "\n}\n");
   assert.ok(!/if \(!sure\) return setSure\(true\)/.test(files), "Remove still keeps its own ask, which the second click of a double-click confirms at once");
   assert.ok(/<ConfirmRow\s+key=\{mk\}\s+title="Remove"\s+sure="Remove it"/.test(files), "Remove is not the confirm row keyed by the design");
   assert.ok(/onConfirm=\{\(\) => \{\s+close\(\);\s+void rpc\("design\.remove"/.test(files), "the confirm row doesn't remove the design");

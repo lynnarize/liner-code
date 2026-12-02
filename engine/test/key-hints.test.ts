@@ -31,7 +31,8 @@ test("The panel toggles keep their keys in their tips", () => {
   assert.match(sw, /title=\{tip\(details\.on \? "Hide session details" : "Show session details", "surface\.session"\)\}/, "session details lost its key");
   assert.match(sw, /title=\{tip\(below \? "Hide the terminal" : "Show the terminal", "surface\.terminal"\)\}/, "the terminal's toggle lost its key");
   assert.match(read("ui.tsx"), /title=\{key \? `Show the sidebar \(\$\{key\}\)` : "Show the sidebar"\}/, "Show the sidebar lost its key");
-  assert.match(read("design/DesignFace.tsx"), /title=\{`Show inspector \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the inspector's toggle lost its key");
+  // Shown, on with nothing picked, and off each say so, and each names the key.
+  assert.match(read("design/DesignFace.tsx"), /title=\{inspShown \? `Hide inspector: it stays away until you show it \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : inspOff \? `Inspector off: show it, and on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : `Show inspector: it comes in on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the inspector's toggle lost its key");
 });
 
 test("⌘ held alone counts for the sidebar's jump badges, and any other key with it is a shortcut that hides them", () => {

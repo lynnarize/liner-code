@@ -10,16 +10,20 @@
   a frame changes. A frame named "Brand", or whose page says it is not a screen
   (<html data-screen="no">), is left out.
 
+  They are a help, not a gate: one switch for the app turns them off whatever they found, and off
+  they don't run and nothing about them shows (no counts, no marks, no tab). The numbered marks on
+  the canvas show only while asked for (the top row's chip, or while the Checks tab is up).
+
   Fixing what the frame can't fix by itself is an ask: it goes to the session's agent, one finding
   or all of them in one message.
 */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { CheckFinding, DesignFrame, FrameOp, LeanTokens, Rect, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc } from "../engine";
 import { agentOf } from "../model";
 import { pairOf } from "../Crew";
-import { attach, frames, onReady, reloading } from "./bridge";
+import { attach, detach, frames, onReady, reloading } from "./bridge";
 import { srcDocOf } from "./Frame";
 import { leanNow } from "./lean";
 import { blankHtml, design, getDesign, isGone, selectionOf, subscribeDesign, type DesignState } from "./store";
@@ -34,9 +38,10 @@ type State = { byFrame: Record<string, FrameChecks>; running: number; file?: str
 
 let state: State = { byFrame: {}, running: 0 };
 const fns = new Set<() => void>();
+const tell = () => fns.forEach((f) => f());
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
-  fns.forEach((f) => f());
+  tell();
   // The inspector's tab counts and Layers read the Design store: they look again too.
   design.touch();
 };
@@ -46,12 +51,13 @@ export function useChecks<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));
 }
 
-/** Every finding to fix, frames in canvas order (top to bottom, then left to right), numbered from 1. */
+/** Every finding to fix, frames in canvas order (top to bottom, then left to right), numbered from 1. None while the checks are off. */
 export function toFix(s: State = state, ds: DesignState = getDesign()): Finding[] {
+  if (!on) return [];
   const order = [...(ds.file?.frames ?? [])].sort((a, b) => a.y - b.y || a.x - b.x);
   return order.flatMap((f) => s.byFrame[f.id]?.findings ?? []);
 }
-export const countFor = (frame: string) => state.byFrame[frame]?.findings.length ?? 0;
+export const countFor = (frame: string) => (on ? (state.byFrame[frame]?.findings.length ?? 0) : 0);
 
 /** The widths a frame is laid out at, the frame's own among them. */
 export function widthsOf(w: number) {
@@ -150,8 +156,11 @@ function fitFinding(frame: DesignFrame, runs: { w: number; found: CheckFinding[]
 
 // ---------- Running them in hidden frames
 
+/** Off, the checks lay nothing out: a run still under way when they were turned off can't make the hidden frames again. */
+const offNow = () => new Error("The checks are off");
 let host: HTMLDivElement | null = null;
 function hostEl() {
+  if (!on) throw offNow();
   if (host && host.isConnected) return host;
   host = document.createElement("div");
   host.className = "ld-chk-host";
@@ -169,6 +178,7 @@ const TALL = 12000;
 type Slot = { el: HTMLIFrameElement; key: string; busy: Promise<unknown> };
 const slots = new Map<number, Slot>();
 function slotFor(w: number): Slot {
+  if (!on) throw offNow();
   let sl = slots.get(w);
   if (sl && sl.el.isConnected) return sl;
   const el = document.createElement("iframe");
@@ -183,23 +193,31 @@ function slotFor(w: number): Slot {
   slots.set(w, sl);
   return sl;
 }
+/** The waits for a hidden frame's page, each settled at once when the checks are turned off (setChecksOn), so no run waits 8 s on a frame that went. */
+const waits = new Set<() => void>();
 /** The next time this hidden frame says it's ready (its page loaded). */
 const readyOnce = (key: string) =>
   new Promise<{ w: number; h: number }>((done) => {
-    const stop = onReady((k, size) => k === key && (stop(), done(size)));
-    setTimeout(() => (stop(), done({ w: 0, h: 0 })), 8000);
+    const settle = (size: { w: number; h: number }) => (stop(), clearTimeout(t), waits.delete(off), done(size));
+    const off = () => settle({ w: 0, h: 0 });
+    const stop = onReady((k, size) => k === key && settle(size));
+    const t = setTimeout(off, 8000);
+    waits.add(off);
   });
 
 /** The frame's page laid out at one width, in that width's hidden frame. `whole`: as tall as the page, for every check. Answers what it found, and whether the whole page was in view. */
 function runAt(frame: DesignFrame, html: string, base: string | undefined, w: number, whole: boolean): Promise<{ found: CheckFinding[]; all: boolean }> {
   const sl = slotFor(w);
   const run = sl.busy.then(async () => {
+    // Turned off while this waited its turn: the frame is gone, nothing is laid out.
+    if (!on) throw offNow();
     sl.el.height = String(frame.h);
     sl.el.style.height = `${frame.h}px`;
     reloading(sl.key);
     const ready = readyOnce(sl.key);
     sl.el.srcdoc = srcDocOf(html, base);
     const size = await ready;
+    if (!on) throw offNow();
     let all = true;
     if (whole && size.h > frame.h) {
       const h = Math.min(size.h, TALL);
@@ -327,23 +345,28 @@ let gen = 0;
 /** Checks these frames (every frame of the file when none are named), three at a time. */
 export async function runChecks(ids?: string[]) {
   const s = getDesign();
-  if (!s.file) return;
+  if (!on || !s.file) return;
   const my = ++gen;
+  // Turning the checks off (or off and on again) while this runs: what it finds lands nowhere.
+  const era = epoch;
   const file = s.file.id;
   // A frame whose file is gone has nothing to check.
   const want = s.file.frames.filter((f) => (!ids || ids.includes(f.id)) && !isGone(f));
   const started = performance.now();
   set({ running: state.running + 1, ...(state.file !== file ? { byFrame: {}, file } : {}) });
   const queue = [...want];
+  // Each worker stops at its next frame once the checks are turned off (or off and on again: a run of its own starts then).
   const next = async (): Promise<void> => {
+    if (era !== epoch || !on) return;
     const f = queue.shift();
     if (!f) return;
     const r = await checkFrame(f);
     const now = getDesign();
-    if (now.file?.id === file && state.file === file && now.scrub === undefined && now.file.frames.some((g) => g.id === f.id)) set({ byFrame: { ...state.byFrame, [f.id]: r } });
+    if (era === epoch && now.file?.id === file && state.file === file && now.scrub === undefined && now.file.frames.some((g) => g.id === f.id)) set({ byFrame: { ...state.byFrame, [f.id]: r } });
     return next();
   };
   await Promise.all([next(), next(), next()]);
+  if (era !== epoch) return;
   // A frame gone from the file, or whose own file is gone, takes its findings with it.
   const there = new Set((getDesign().file?.frames ?? []).filter((f) => !isGone(f)).map((f) => f.id));
   const byFrame = Object.fromEntries(Object.entries(state.byFrame).filter(([k]) => there.has(k)));
@@ -399,6 +422,8 @@ export function watchChecks() {
   if (started) return;
   started = true;
   const look = () => {
+    // Off, nothing is checked; turning them on starts the open file's checks afresh (setChecksOn).
+    if (!on) return;
     const s = getDesign();
     // Only while Liner Design shows: in another face nothing is checked, and coming back starts the file's checks afresh.
     const file = s.file && s.face === "design" ? `${s.cwd}:${s.file.id}` : undefined;
@@ -409,6 +434,9 @@ export function watchChecks() {
       clearTimeout(timer);
       dirty.clear();
       state = { byFrame: {}, running: 0, file: file ? s.file?.id : undefined };
+      // Another design opens without its marks: they show only while asked for.
+      pins = false;
+      tell();
       // The file's first run, a moment after it opens: what arrives meanwhile (its revisions) is part of that run, not a second one.
       clearTimeout(opening);
       opening = 0;
@@ -453,6 +481,7 @@ export function watchChecks() {
     if (changed) flush();
   };
   subscribeDesign(look);
+  lookNow = look;
   // The pointer held: a control is being dragged. Checks wait for it to be let go.
   window.addEventListener("pointerdown", () => (held = true), true);
   const let_go = () => {
@@ -463,6 +492,80 @@ export function watchChecks() {
   window.addEventListener("pointercancel", let_go, true);
   window.addEventListener("blur", let_go);
   look();
+}
+
+// ---------- On or off, and the marks
+
+/*
+  One switch for the app, kept on this Mac: on unless turned off. Off, the checks stop at once
+  (a run under way lands nowhere, the hidden frames go) and nothing about them shows anywhere;
+  turning them off never waits for anything to be fixed. On again, the open file is checked afresh.
+*/
+const ON_KEY = "liner.ld.checks";
+let on = (() => {
+  try {
+    return localStorage.getItem(ON_KEY) !== "0";
+  } catch {
+    return true;
+  }
+})();
+let epoch = 0;
+let lookNow: (() => void) | undefined;
+/** Whether the checks are on (the switch), for code outside a component. */
+export const checksOn = () => on;
+export const useChecksOn = (): boolean => useSyncExternalStore(subscribe, () => on);
+export function setChecksOn(next: boolean) {
+  if (next === on) return;
+  on = next;
+  epoch++;
+  try {
+    localStorage.setItem(ON_KEY, next ? "1" : "0");
+  } catch {
+    // kept for this run of the app only
+  }
+  clearTimeout(timer);
+  clearTimeout(opening);
+  opening = 0;
+  dirty.clear();
+  pins = false;
+  if (!next) {
+    // The hidden frames the checks lay pages out in go too, and a run waiting on one stops waiting: off costs nothing.
+    for (const off of [...waits]) off();
+    for (const sl of slots.values()) detach(sl.key, sl.el);
+    slots.clear();
+    host?.remove();
+    host = null;
+    return set({ byFrame: {}, running: 0, ms: undefined });
+  }
+  seenFile = undefined;
+  set({ byFrame: {}, running: 0, ms: undefined });
+  lookNow?.();
+}
+
+/*
+  The numbered marks on the canvas show only while asked for: the chip's Show on the canvas (until
+  another design opens), or while the inspector's Checks tab is up. Never by default: they cover
+  the frames.
+*/
+let pins = false;
+let tabsUp = 0;
+export const usePinsAsked = (): boolean => useSyncExternalStore(subscribe, () => pins);
+export function setPins(v: boolean) {
+  pins = v;
+  tell();
+}
+/** Whether the canvas shows the marks now. */
+export const usePins = (): boolean => useSyncExternalStore(subscribe, () => on && (pins || tabsUp > 0));
+/** Held by the Checks tab while it is up: its marks show on the canvas for as long. */
+export function useChecksTabUp() {
+  useEffect(() => {
+    tabsUp++;
+    tell();
+    return () => {
+      tabsUp--;
+      tell();
+    };
+  }, []);
 }
 
 // ---------- Fixing

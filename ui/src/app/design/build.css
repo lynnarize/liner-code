@@ -33,7 +33,28 @@
   color: var(--l-ink-2);
 }
 
-/* The Build tab: the panel's section, each frame a card set 16 in, an inset rule between one and the next. */
+/* The top row's Build popover (TopBuild): what the inspector's Build tab held, its frames scrolling over a foot that stays,
+   so the one ink action is in reach however many frames there are. The popover's own 4px inset is taken back, so the
+   sections and the foot run to its edges as they did in the column. */
+.ld-bpop {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(560px, calc(var(--lc-pop-room, 70vh) - 8px));
+  margin: -4px;
+}
+.ld-bpop-b {
+  flex: 1;
+  min-height: 0;
+  padding-top: 4px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+/* The body's empty state (no file, no frames) stands in a popover, not a column: it needs no column's height round it. */
+.ld-bpop-b > .lc-panel-empty {
+  padding: 20px 24px;
+}
+/* The popover's body: the panel's section, each frame a card set 16 in, an inset rule between one and the next. */
 .ld-build {
   padding-bottom: 12px;
 }

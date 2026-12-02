@@ -805,6 +805,15 @@ const isDir = (path: string) => {
   }
 };
 const FILES: Files = { real: (path) => realpathSync.native(path), lstat: lstatSync, exists: existsSync, dir: isDir, list: (path) => readdirSync(path) };
+/** Whether a path is there as the shell matches it: a link to nothing too, which a pattern matches. */
+const there = (path: string, files: Files) => {
+  try {
+    files.lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const pathsOf = (platform: NodeJS.Platform) => (platform === "win32" ? win32 : posix);
 /** Whether a path from a folder stays in it. */
 const stays = (rel: string, paths: PlatformPath) => rel !== ".." && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
@@ -1139,7 +1148,8 @@ export function reachWhy(away: string, word: string | undefined, cwd: string, ho
   const at = word.replace(/^~(?=$|\/)/, home);
   const found: string[] = [];
   for (const each of braces(at) ?? []) {
-    const named = globbed(each) ? (patternMatches(each, cwd, platform, files) ?? []) : [unescaped(each)];
+    // A part after the last wildcard is joined as written (patternMatches), so a match may not be there: the shell doesn't match it.
+    const named = globbed(each) ? (patternMatches(each, cwd, platform, files) ?? []).filter((m) => there(m, files)) : [unescaped(each)];
     for (const m of named) {
       const to = walked(m, cwd, paths, files);
       if (!inFolder(cwd, to, platform, files)) found.push(to);
@@ -1217,8 +1227,9 @@ export function leaves(word: string, cwd: string, dirs: string[] = [], platform 
   if ([cwd, ...dirs].some((d) => inFolder(d, full, platform, files))) return false;
   // A key's place leaves even before it's there (`cat ~/.ssh/id_rsa` on a machine with no ~/.ssh yet): a word that names nothing
   // is no place, but one in a key folder or file is always asked about. Only by CREDENTIAL, not secretFile, whose patterns would
-  // take a quoted search (`grep "/api/.*"`) for a .env file.
-  return windows || files.exists(full) || CREDENTIAL.test(full) || linerKey(full, pathsOf(platform));
+  // take a quoted search (`grep "/api/.*"`) for a .env file. Only under home, where the person's keys and sign-ins are: elsewhere
+  // a name that isn't there is a search's text (`grep -rn "/.ssh/" .`) or a name read from where a cd didn't go (`/usr/server.key`).
+  return windows || files.exists(full) || (CREDENTIAL.test(full) && inFolder(homedir(), full, platform, files)) || linerKey(full, pathsOf(platform));
 }
 
 /** The words that change a command's folder on the way, as OpenCode 2.4.2's own shell scanner reads them (popd takes none). */
@@ -1258,7 +1269,7 @@ export function runWords(cwd: string, workdir: unknown, words: string[], home: s
   const asWord = (folder: string) => (process.platform === "win32" ? folder : folder.replace(/[\\*?[\]{}]/g, "\\$&"));
   const under = (folder: string, word: string) => (folder.endsWith(sep) ? folder : folder + sep) + word;
   const from = [...folders].slice(0, FOLDERS_MAX);
-  const each = words.flatMap((w) => (plain(w) ? [{ at: w, as: w }] : from.map((f) => (process.platform === "win32" ? { at: resolve(f, w), as: resolve(f, w) } : { at: walked(unescaped(w), f, posix, FILES), as: under(asWord(f), w) }))));
+  const each = words.flatMap((w) => (plain(w) ? [{ at: w, as: w, word: w }] : from.map((f) => (process.platform === "win32" ? { at: resolve(f, w), as: resolve(f, w), word: w } : { at: walked(unescaped(w), f, posix, FILES), as: under(asWord(f), w), word: w }))));
   return { words: [...new Map(each.map((w) => [w.as, w] as const)).values()], beyond: all ? undefined : words.findLast((w) => !plain(w)), folders: from };
 }
 
@@ -1270,8 +1281,10 @@ export function runWords(cwd: string, workdir: unknown, words: string[], home: s
 */
 export function outsideWord(from: ReturnType<typeof runWords>, cwd: string, dirs: string[] | undefined, auto: boolean, allowed = (_path: string) => false, follows = false, names = false) {
   const out = from.words.filter((w) => !allowed(w.at) && leaves(w.as, cwd, dirs) && !(auto && autoReadWord(w.as, cwd, process.platform, names)));
-  // A key's place leaves before it's there (leaves), so one word judged from several folders may name it twice: the card says the one that is.
-  const word = (out.find((w) => FILES.exists(w.at)) ?? out[0])?.at ?? from.beyond;
+  // A key's place leaves before it's there (leaves), so one word judged from several folders may name it twice: the card says the one
+  // that is, else the one read from the last folder a cd takes it to, where the command means to read it.
+  const same = out.filter((w) => w.word === out[0]?.word);
+  const word = (out.find((w) => FILES.exists(w.at)) ?? same.at(-1))?.at ?? from.beyond;
   return word ?? (follows ? followedOut(from, cwd, dirs ?? [], auto, allowed) : undefined);
 }
 
@@ -1432,15 +1445,18 @@ function doubleStar(part: string, from: string[], files: Files, under: (dir: str
   Whether a pattern can reach outside the project (`~/.s?h/id_*`, `../h?me/.aws/cred*`): by where it starts, gone up as it goes
   (patternRoot), and by each place it matches, since a match may be a link out of the project (`key?` for a link keys -> ~/.ssh),
   and a `..` after it goes up from where that link leads (walked). A folder that isn't there makes the pattern match nothing, as
-  `grep /api/.*` doesn't. From the project, only a link leads a match out, so up to LEAVES_MAX of them are each followed: a
+  `grep /api/.*` doesn't, unless it's under home. From the project, only a link leads a match out, so up to LEAVES_MAX of them are each followed: a
   pattern over a big node_modules (`ls node_modules/*`) still stays in it.
 */
 function patternLeaves(word: string, cwd: string, dirs: string[], platform: NodeJS.Platform, files: Files) {
   const paths = pathsOf(platform);
   const { at, up } = patternRoot(word, cwd, platform, files);
-  if (!files.exists(at)) return false;
   const inside = (path: string) => [cwd, ...dirs].some((d) => inFolder(d, path, platform, files));
-  if (!inside(paths.resolve(at, ...Array<string>(up).fill("..")))) return true;
+  const top = paths.resolve(at, ...Array<string>(up).fill(".."));
+  // A folder under home that isn't there yet still leaves (`~/.config/*/hosts.yml` on a machine with no ~/.config): the next run
+  // may have it, and the shell fills it in with a sign-in then. Elsewhere it's likely a search's text (`grep /api/.*`).
+  if (!files.exists(at)) return !inside(top) && inFolder(homedir(), at, platform, files);
+  if (!inside(top)) return true;
   const matches = patternMatches(word, cwd, platform, files, LEAVES_MAX);
   if (!matches) return true;
   // As inFolder, with the folders' own real paths found once rather than for each of thousands of matches.

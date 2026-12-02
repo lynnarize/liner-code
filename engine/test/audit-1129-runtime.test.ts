@@ -4,12 +4,12 @@
   reader's rule), a message queued behind a card asked outside a turn, and the other sessions' timelines a message reads.
   Fake agents, a scratch home. Run with `npm test -w engine`.
 */
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Access, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { run } from "../src/exec.ts";
@@ -24,6 +24,29 @@ const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, what: string, ms = 3000) {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await tick();
   assert.ok(ok(), what);
+}
+
+/**
+  A home folder with nothing in it, set as HOME (os.homedir reads it) until the test ends, so what's asked doesn't hang on
+  the keys this machine has: a CI runner has no ~/.ssh/id_rsa. Beside the temporary folder rather than in it, as a home in
+  it would make it no temporary folder (acp.ts, tempRoots).
+*/
+function scratchHome(t: TestContext) {
+  const saved = process.env.HOME;
+  const temp = realpathSync(tmpdir());
+  let home: string;
+  try {
+    home = mkdtempSync(join(dirname(temp), "lc-home-"));
+  } catch {
+    home = mkdtempSync(join(temp, "lc-home-"));
+  }
+  process.env.HOME = home;
+  t.after(() => {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+    rmSync(home, { recursive: true, force: true });
+  });
+  return home;
 }
 
 /** A session on a fake Claude Code whose turn is `work`, in a project folder of its own (its real path). */
@@ -118,7 +141,8 @@ test("a worker in its own worktree that writes through a link out of it has stra
   }
 });
 
-test("at Auto a command that only reads still asks when it searches home or / as a whole or reaches outside the project through a pattern, and a plain read of a place with no key still goes ahead", async () => {
+test("at Auto a command that only reads still asks when it searches home or / as a whole or reaches outside the project through a pattern, and a plain read of a place with no key still goes ahead", async (t) => {
+  scratchHome(t);
   const ask = [`grep -rn "" ~`, `grep -rn "" ${homedir()}`, `grep -rn "" /`, "cat ~/.config/*/hosts.yml", `cat ${homedir()}/.config/*/hosts.yml`, "cat ~/.a?s/credentials", "find / -name hosts.yml", "cat ../*/secrets.txt"];
   // In the project, a pattern goes as it always did, written whole from / or quoted for the tool (where it's no pattern at all).
   const go = (cwd: string) => ["cat /etc/hosts", "ls src", "cat README.md", "ls src/*.ts", `ls ${cwd}/src/*.ts`, `grep -n foo ${cwd}/src/*.ts`, `grep -rn "/api/.*" src`, `rg '/users/{id}' src`, `grep -rn "/posts/[0-9]+" src`, `rg '../.*utils' src`, "rg foo src | head", "git log --oneline -n 5"];
@@ -380,7 +404,8 @@ test("a usage report during a turn is sent to the app but does not rewrite state
 
 /* Auto's read-only rule, judged word by word as the ACP and OpenCode drivers judge it (acp.ts, outsideWord). */
 
-test("at Auto a cd before a read-only command doesn't hide a pattern outside the project from it, and a quoted search's backslash or $ is the search's own", async () => {
+test("at Auto a cd before a read-only command doesn't hide a pattern outside the project from it, and a quoted search's backslash or $ is the search's own", async (t) => {
+  scratchHome(t);
   const ups = String.raw`\.\./`.repeat(16);
   // From /usr, ../../<home> is the home folder, which the shell then fills in with a key folder.
   const ask = [`cd /usr && cat ../..${homedir()}/.config/*/hosts.yml`, `cd /usr; cat ../..${homedir()}/.a?s/credentials`, `cat "$HOME/.ssh/id_rsa"`];
@@ -400,6 +425,32 @@ test("at Auto a cd before a read-only command doesn't hide a pattern outside the
       assert.deepEqual(cards.map((x) => x.fields[0].value), ask, `unjudged ${unjudged}`);
     } finally {
       restore();
+    }
+  }
+});
+
+test("at Auto a read of a key or a sign-in asks by its name, on a machine with none of them and the project in the home folder, as a CI runner is", async (t) => {
+  const home = scratchHome(t);
+  // Nothing is made in the home folder but the project: no ~/.ssh, no ~/.config.
+  const ask = [`cat ${home}/.ssh/id_rsa`, `cat ${home}/.config/*/hosts.yml`, `cat ${home}/.config/gh/hosts.yml`, `cd /usr && cat ../..${home}/.config/*/hosts.yml`, "cat ../../.ssh/id_rsa", `ls ${home}/.ss?/`];
+  const go = ["cat src/a.ts", "ls src/*.ts", `grep -rn "/api/.*" src`];
+  for (const unjudged of [true, false]) {
+    const ran: Record<string, boolean> = {};
+    const { store, runtime, restore } = session("auto", async (sink, signal) => {
+      for (const c of [...ask, ...go]) ran[c] = (await sink.approve(command(c, unjudged), signal).catch(() => ({ allow: false }))).allow;
+    });
+    const project = join(home, "work", "project");
+    mkdirSync(join(project, "src"), { recursive: true });
+    writeFileSync(join(project, "src", "a.ts"), "foo\n");
+    store.putProject({ id: "p", name: "p", path: project, git: false, createdAt: Date.now() });
+    try {
+      const cards = await turn(store, runtime, () => ({ allow: false }));
+      for (const c of ask) assert.equal(ran[c], false, `${c}, unjudged ${unjudged}`);
+      for (const c of go) assert.equal(ran[c], true, `${c}, unjudged ${unjudged}`);
+      assert.deepEqual(cards.map((x) => x.fields[0].value), ask, `unjudged ${unjudged}`);
+    } finally {
+      restore();
+      rmSync(project, { recursive: true, force: true });
     }
   }
 });

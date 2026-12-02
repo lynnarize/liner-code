@@ -29,3 +29,10 @@ ads/**/*.webm
 ads/**/*.mp3
 ads/**/*.wav
 ads/**/*.m4a
+# Working notes stay on this Mac: audits, the plans written from them, a scanner's scope and design-skill captures
+/audit*.md
+/SECURITY-scope.md
+plans/
+docs/AUDIT-*.md
+docs/audit-*/
+.taste-skill/

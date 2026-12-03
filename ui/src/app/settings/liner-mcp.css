@@ -295,6 +295,8 @@
 }
 .lc-mcp-msg {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   margin: 0;
   padding: 12px 14px;
   border-radius: 10px;

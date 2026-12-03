@@ -68,7 +68,7 @@
   flex-direction: column;
   min-width: 0;
   border-radius: var(--lc-r-card);
-  background: var(--l-surface);
+  background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
 }
 /* The default for new sessions is filled grey; the rest are white. */

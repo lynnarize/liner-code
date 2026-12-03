@@ -374,20 +374,24 @@ button.lsc-who-r {
   min-width: 0;
   height: 30px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lc-r-field);
   outline: none;
-  background: var(--lc-well);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
   font-size: 13px;
   color: var(--l-ink);
+  transition: box-shadow 160ms ease;
 }
 .lsc-field::placeholder {
   color: var(--l-ink-3);
 }
 .lsc-field:focus-visible {
-  box-shadow: 0 0 0 1.5px var(--l-accent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 /* The bar at the foot: the sentence of what will happen, then Start the scan at the large button's 36. */
 .lsc-go {
@@ -410,8 +414,8 @@ button.lsc-who-r {
 }
 .lsc-go .lc-btn {
   flex: none;
-  height: 36px;
-  padding: 0 16px;
+  height: 32px;
+  padding: 0 14px;
 }
 .lsc-note {
   margin: 10px 0 0;
@@ -439,12 +443,14 @@ button.lsc-who-r {
 .lsc-scan[data-narrow] .lsc-found {
   position: absolute;
   z-index: 30;
-  top: 0;
+  top: var(--lc-head);
   right: 0;
   /* Ends above the composer, so its Send stays in reach. */
   bottom: calc(var(--lsc-dock-h, 132px) + 8px);
   width: min(420px, 100%);
   border-left: 0;
+  border-bottom: 0.5px solid var(--lc-line2);
+  border-radius: 0 0 0 var(--lc-r-card);
   background: var(--lc-paper);
   box-shadow:
     -0.5px 0 0 var(--lc-hair, var(--ls-line)),
@@ -788,7 +794,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
    problem over a hairline, what was already known, what it read, and its foot of buttons. */
 .lsr-card {
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
 }
@@ -896,7 +902,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
   color: var(--ls-ok);
 }
 .lsr-meta-w[data-tone="warn"] {
-  color: var(--l-warn);
+  color: var(--l-warn-text);
 }
 .lsr-meta-w[data-tone] .lsc-dot {
   color: var(--l-ink-3);
@@ -1074,7 +1080,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 .lsf-stp[data-s="now"] {
   font-weight: 500;
-  color: var(--l-warn);
+  color: var(--l-warn-text);
 }
 /* Fixing while it works is the working mark's, in the ink: amber is for Review, where it waits on you. */
 .lsf-stp[data-s="now"]:has(.lc-mk[data-s="working"]) {

@@ -192,7 +192,10 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, height = 
       setHl((h) => Math.max(0, Math.min(rows.length - 1, h + (e.key === "ArrowDown" ? 1 : -1))));
     } else if (e.key === "Enter" && rows[hl]) {
       e.preventDefault();
-      onPick(rows[hl].pick.ref, { shiftKey: e.shiftKey, key: true, again: isOn(rows[hl]) });
+      const r = rows[hl];
+      const refused = refuse ? r.offers.map((x) => refuse(x.ref)).find(Boolean) : undefined;
+      if (refused) return;
+      onPick(r.pick.ref, { shiftKey: e.shiftKey, key: true, again: isOn(r) });
     }
   };
   const live = useRef(keys);

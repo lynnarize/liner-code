@@ -156,7 +156,7 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
     return (
       <>
         <PaneHead />
-        <SurfaceNote icon={<I.device size={20} />} title="Looking for simulators" />
+        <SurfaceNote icon={<I.device size={20} />} loading title="Looking for simulators" />
       </>
     );
   if (!list.ready)

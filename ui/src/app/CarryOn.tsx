@@ -172,11 +172,13 @@ function useCarry(projectId: string | undefined, canCarry: boolean, onOpen: (id:
       window.clearTimeout(t);
     };
   }, [asked, gitHere, stale]);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const bring = (x: RecentSession) => {
     // A second press while it is still coming in (a double click on Home's card, which stays until it lands) sends nothing.
     const key = `${x.tool}:${x.id}`;
     if (bringing.has(key)) return;
     bringing.add(key);
+    setBusyKeys((s) => new Set(s).add(key));
     void rpc("sessions.import", { projectId: x.projectId, tool: x.tool, id: x.id })
       .then(
         (t) => {
@@ -188,14 +190,21 @@ function useCarry(projectId: string | undefined, canCarry: boolean, onOpen: (id:
         },
         (e: Error) => toast.error(e.message),
       )
-      .finally(() => bringing.delete(key));
+      .finally(() => {
+        bringing.delete(key);
+        setBusyKeys((s) => {
+          const n = new Set(s);
+          n.delete(key);
+          return n;
+        });
+      });
   };
   const carry = canCarry && project ? (changed?.n ?? 0) : 0;
   const theirs = found ? found.slice(0, RECENT_MAX - (carry ? 1 : 0)) : [];
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "a project";
   // Known once the sessions are; until then, or with nothing to carry on, it counts none.
   const count = found ? theirs.length + (carry ? 1 : 0) : 0;
-  return { project, carry, changed, theirs, count, nameOf, bring, again: () => setAsked((a) => a + 1) };
+  return { project, carry, changed, theirs, count, nameOf, bring, busyKeys, again: () => setAsked((a) => a + 1) };
 }
 type Carry = ReturnType<typeof useCarry>;
 
@@ -374,7 +383,7 @@ export function HomeCarry({ projectId, onOpen, onCarryOn }: { projectId?: string
   const intro = useId();
   // The uncommitted work's age, from what the app already holds: the last session in the project still leaving files to review. None known, no age.
   const touched = useEngine((s) => s.threads.reduce((at, t) => (t.projectId === projectId && (t.toReview ?? 0) > 0 ? Math.max(at, t.updatedAt) : at), 0));
-  const { project, carry, changed, theirs, count, nameOf, bring } = c;
+  const { project, carry, changed, theirs, count, nameOf, bring, busyKeys } = c;
   if (!count) return null;
   const files = plural(carry, "file");
   const cards: ReactNode[] = [];
@@ -411,8 +420,10 @@ export function HomeCarry({ projectId, onOpen, onCarryOn }: { projectId?: string
   for (const x of theirs) {
     if (cards.length >= HOME_CARDS) break;
     const { name, mark } = toolOf(x.tool);
+    const key = `${x.tool}:${x.id}`;
+    const loading = busyKeys.has(key);
     cards.push(
-      <button key={`${x.tool}:${x.id}`} type="button" className="lc-hc-card l-focus" title={`Bring it in from ${name} · ${nameOf(x.projectId)} · ${agoLong(x.at, now)}`} onClick={() => bring(x)}>
+      <button key={key} type="button" className="lc-hc-card l-focus" disabled={loading} aria-busy={loading || undefined} title={`Bring it in from ${name} · ${nameOf(x.projectId)} · ${agoLong(x.at, now)}`} onClick={() => bring(x)}>
         <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-blue" aria-hidden />
         <span className="lc-hc-top">
           <ModelMark kind={mark} size={12} />

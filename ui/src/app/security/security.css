@@ -14,6 +14,7 @@
   --ls-line: color-mix(in oklab, var(--l-ink) 13%, transparent);
 }
 [data-theme="dark"] {
+  --ls-sv-c: oklch(0.68 0.22 22);
   --ls-ok-fill: var(--l-ok);
   --ls-hit: rgb(240 180 80 / 0.14);
   --ls-line: rgb(255 255 255 / 0.14);
@@ -28,10 +29,10 @@
   animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
 }
 .ls-top .lc-title {
-  color: var(--l-ink-2);
-  font-size: 14.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  color: var(--l-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .ls-scroll {
   flex: 1;
@@ -108,6 +109,9 @@
 .ls-sev:is([data-sev="critical"], [data-sev="high"], [data-sev="medium"]) {
   background: color-mix(in oklab, var(--ls-sv) 15%, transparent);
   color: var(--ls-sv);
+}
+.ls-sev[data-sev="medium"] {
+  color: var(--l-warn-text);
 }
 .ls-sev[data-sev="critical"] {
   background: color-mix(in oklab, var(--ls-sv) 24%, transparent);

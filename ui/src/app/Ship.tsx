@@ -265,10 +265,11 @@ export function ShipCard({ thread }: { thread: Thread }) {
                 </span>
               </span>
             )}
+            {s.error && <span className="lc-ship-err">{s.error}</span>}
           </div>
         </div>
         {s.error ? (
-          <PaneButton className="lc-ship-next" inert={!live.next || undefined} title={s.error} onClick={() => dismiss(thread.id)}>
+          <PaneButton className="lc-ship-next" inert={!live.next || undefined} onClick={() => dismiss(thread.id)}>
             Dismiss
           </PaneButton>
         ) : (

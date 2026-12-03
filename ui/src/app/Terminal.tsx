@@ -523,7 +523,7 @@ export function TerminalSurface({ thread, visible, below, lead }: { thread: Thre
                 {p.title}
               </button>
               <button type="button" className="lc-terms-x l-focus" aria-label={`Close ${p.title}`} onClick={() => close(p)}>
-                <I.close size={14} />
+                <I.close size={12} />
               </button>
             </span>
           ))}

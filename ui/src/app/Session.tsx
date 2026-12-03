@@ -209,7 +209,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const d = foot.current;
     if (!d) return;
-    const ro = new ResizeObserver(() => threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`));
+    // Ignore 0 height while hidden on another view so --lc-dock-h never collapses timeline padding.
+    const ro = new ResizeObserver(() => {
+      if (d.offsetHeight > 0) threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
+    });
     ro.observe(d);
     return () => ro.disconnect();
   }, []);
@@ -464,8 +467,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
         const node = sel?.anchorNode?.parentElement;
         if (!text || !sel?.rangeCount || !node?.closest(".lc-tl .lc-md") || !scroller.current?.contains(node)) return setCite(null);
         const r = sel.getRangeAt(0).getBoundingClientRect();
-        // Kept in the window, for a selection that runs past its edge.
-        setCite({ text, x: Math.min(Math.max(r.left + r.width / 2, 90), window.innerWidth - 90), y: Math.max(r.top, 48) });
+        // Kept below the 44px top bar and inside the window, for selections near any edge.
+        setCite({ text, x: Math.min(Math.max(r.left + r.width / 2, 90), window.innerWidth - 90), y: Math.max(r.top, 88) });
       });
     // The button sits where the selection was; once the timeline moves or the selection goes, it's in the wrong place.
     // Only a scroll that moves the selection: a terminal or a panel printing beside it leaves it be.
@@ -477,11 +480,13 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       if (window.getSelection()?.isCollapsed ?? true) setCite(null);
     };
     document.addEventListener("mouseup", onUp);
+    document.addEventListener("keyup", onUp);
     // In capture, as the thread's own scroller's scroll doesn't bubble.
     document.addEventListener("scroll", onScroll, true);
     document.addEventListener("selectionchange", onSel);
     return () => {
       document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("keyup", onUp);
       document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("selectionchange", onSel);
     };
@@ -1257,15 +1262,16 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
     <>
       <PanelHead>Run in the Terminal</PanelHead>
       {scripts.map((x) => (
-        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
+        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={14} />} onPick={() => onRun(x)} />
       ))}
-      {scripts.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
+      {scripts.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">Reading package.json scripts</p>}
+      {scripts.length === 0 && npm !== null && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
       {fresh.length > 0 && (
         <>
           <Sep />
           <PanelHead>From package.json</PanelHead>
           {fresh.slice(0, 6).map((n) => (
-            <Row key={n} title={`npm run ${n}`} note="Add it as a script" icon={<I.plus size={16} />} onPick={() => onAdd(n)} />
+            <Row key={n} title={`npm run ${n}`} note="Add it as a script" icon={<I.plus size={14} />} onPick={() => onAdd(n)} />
           ))}
         </>
       )}

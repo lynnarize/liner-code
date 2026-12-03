@@ -467,13 +467,13 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
         {empty ? (
           // The one empty state (Pane.tsx PaneNote), in the grid's whole row.
           <div className="lc-wall-empty">
-            <PaneNote icon={<I.wall size={20} />} title="Nothing on the Wall yet" action={<PaneButton onClick={onNew}>New session</PaneButton>}>
+            <PaneNote icon={<I.wall size={20} />} title="Nothing on the Wall yet" action={<PaneButton ink onClick={onNew}>New session</PaneButton>}>
               Sessions come here while they work, wait on you, or wait for you to settle them.
             </PaneNote>
           </div>
         ) : !shown.length ? (
           <div className="lc-wall-empty">
-            <PaneNote icon={<I.wall size={20} />} title={filter === "all" ? "Nothing here" : none[filter]} action={<PaneButton onClick={() => setFilter("all")}>Show them all</PaneButton>} />
+            <PaneNote icon={<I.wall size={20} />} title={filter === "all" ? "Nothing here" : none[filter]} action={<PaneButton ink onClick={() => setFilter("all")}>Show them all</PaneButton>} />
           </div>
         ) : (
           shown.map((t, i) => <Tile key={t.id} t={t} n={i + 1} picked={t.id === pick} now={now} project={projectOf.get(t.projectId) ?? ""} roomy={rowH >= ROOMY} onPick={choose} onOpen={open} field={field} />)

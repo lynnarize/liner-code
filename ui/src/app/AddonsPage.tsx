@@ -260,8 +260,8 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [onClose]);
-  // The keyboard starts on Close, as it did when the sheet drew its own head.
-  useEffect(() => sheet.current?.querySelector<HTMLElement>(".lc-pane-end button")?.focus({ preventScroll: true }), [a.id]);
+  // The keyboard starts on Close (not the More button that precedes it in .lc-pane-end).
+  useEffect(() => (sheet.current?.querySelector<HTMLElement>('.lc-pane-end button[aria-label="Close"]') ?? sheet.current?.querySelector<HTMLElement>(".lc-pane-end > button"))?.focus({ preventScroll: true }), [a.id]);
   // Another version has other files: the list shown was the old one's.
   useEffect(() => setFiles(null), [a.id, a.version]);
   const update = (p: { version?: number; removed?: boolean }) => rpc("addons.update", { id: a.id, ...p });
@@ -313,7 +313,7 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
   const page = a.panel?.place === "page" && a.enabled;
   return (
     <div className="lc-ao-sheet" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside ref={sheet} aria-label={a.name}>
+      <aside ref={sheet} role="dialog" aria-modal="true" aria-label={a.name}>
         <PaneHead
           name={a.name}
           shows={<PaneWords>{a.panel ? KIND[a.panel.place] : "Connection"}</PaneWords>}

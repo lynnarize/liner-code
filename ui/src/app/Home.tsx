@@ -351,9 +351,26 @@ const branchesFor = (projectId: string) => {
 /** The branches a new worktree can start from, the one picked ticked; this checkout's is the default (undefined). */
 function BaseRows({ projectId, current, onPick }: { projectId: string; current?: string; onPick: (b: string | undefined) => void }) {
   // Kept with the project it was read for: another project's branches never show (or get picked) for this one.
-  const [gitOf, setGitOf] = useState<{ projectId: string; git: RpcResult<"git.branches"> } | null>(null);
-  useEffect(() => void branchesFor(projectId).then((git) => setGitOf({ projectId, git }), () => {}), [projectId]);
-  const git = gitOf?.projectId === projectId ? gitOf.git : null;
+  const [gitOf, setGitOf] = useState<{ projectId: string; git?: RpcResult<"git.branches">; error?: string } | null>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let live = true;
+    branchesFor(projectId).then(
+      (git) => live && setGitOf({ projectId, git }),
+      (e: unknown) => live && setGitOf({ projectId, error: e instanceof Error ? e.message : "Could not read branches" }),
+    );
+    return () => { live = false; };
+  }, [projectId, tries]);
+  const state = gitOf?.projectId === projectId ? gitOf : null;
+  if (state?.error) {
+    return (
+      <>
+        <p className="lc-pop-note">{state.error}</p>
+        <Row title="Try again" icon={<I.refresh size={14} />} onPick={() => (gitCache.delete(projectId), setGitOf(null), setTries((n) => n + 1))} />
+      </>
+    );
+  }
+  const git = state?.git ?? null;
   if (!git) return <p className="l-shimmer lc-pop-note">Reading the branches</p>;
   return (
     <>

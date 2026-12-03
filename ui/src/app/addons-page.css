@@ -76,12 +76,12 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 36px;
+  height: 32px;
   padding: 0 14px;
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   color: inherit;
   cursor: pointer;
@@ -225,7 +225,9 @@ button.lc-ao-open {
   overflow: hidden;
   border-radius: var(--lc-r-card);
   background: var(--lc-paper);
-  box-shadow: -20px 0 48px -24px oklch(0.3 0.04 265 / 0.35);
+  box-shadow:
+    0 0 0 0.5px var(--lc-line2),
+    -20px 0 48px -24px oklch(0 0 0 / 0.35);
   animation: lc-ao-in 420ms var(--l-spring-smooth, ease-out) backwards;
 }
 @keyframes lc-ao-fade {
@@ -359,9 +361,9 @@ button.lc-ao-open {
   display: flex;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: color-mix(in oklab, var(--l-warn) 10%, transparent);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 20px;
   color: var(--l-warn-text);
 }
@@ -372,15 +374,13 @@ button.lc-ao-open {
 }
 .lc-btn.lc-ao-go {
   justify-content: center;
-  height: 36px;
-  border-radius: var(--lc-r-field);
-  font-size: 14px;
+  height: 32px;
+  border-radius: var(--lc-r-row);
+  font-size: 13px;
   font-weight: 500;
 }
 .lc-btn.lc-ao-go:disabled {
-  opacity: 1;
-  background: color-mix(in oklab, var(--l-ink) 28%, var(--lc-paper));
-  color: var(--lc-paper);
+  opacity: 0.45;
 }
 .lc-ao-make {
   align-self: center;

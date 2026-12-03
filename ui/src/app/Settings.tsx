@@ -186,7 +186,11 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
       }
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
+        t.blur();
+        return;
+      }
       closing.current();
     };
     window.addEventListener("keydown", onKey);
@@ -1353,7 +1357,10 @@ function Models() {
                   <I.lock size={12} />
                   <input autoFocus type="password" value={keyVal} onChange={(e) => setKeyVal(e.target.value)} onKeyDown={(e) => (e.key === "Enter" && keyVal.trim() ? void saveKey(id, keyVal.trim()) : e.key === "Escape" && setKeyFor(null))} placeholder="Paste the key" aria-label="Key" />
                 </span>
-                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
+                <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setKeyFor(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!keyVal.trim()} onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
                   Save
                 </button>
               </span>
@@ -1536,6 +1543,9 @@ function Voucher() {
             <I.lock size={12} />
             <input autoFocus value={code} disabled={busy} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => (e.key === "Enter" && code.trim() ? void redeem(code.trim()) : e.key === "Escape" && setOpen(false))} placeholder="Type the code" aria-label="Voucher" autoComplete="off" spellCheck={false} />
           </span>
+          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => setOpen(false)}>
+            Cancel
+          </button>
           <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy || !code.trim()} onClick={() => void redeem(code.trim())}>
             Redeem
           </button>
@@ -2289,7 +2299,7 @@ function AddonsPlace() {
   const gone = addons.filter((a) => a.removed && a.panel);
   const versions = (a: AddonInfo) => (
     <Pop label={`Versions of ${a.name}`} align="end" width={220} triggerClass="lc-st-ver lc-mono" disabled={a.versions.length < 2} trigger={<>v{a.version}{a.versions.length > 1 && <I.chevD size={12} />}</>}>
-      {(close) => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={[v === a.version ? "In use" : "", a.dates?.[v] ? dayOf(a.dates[v]) : ""].filter(Boolean).join(" · ") || undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (update(a.id, { version: v }), close())} />)}
+      {(close) => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (update(a.id, { version: v }), close())} />)}
     </Pop>
   );
   const where = (a: AddonInfo) => (a.project ? `${projects.find((p) => p.id === a.project)?.name ?? "One project"} only` : "Every project");
@@ -2727,7 +2737,7 @@ function MemoryEditor({ project }: { project: Project }) {
         </form>
         <div style={{ marginTop: 10 }}>
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setMemOpen((o) => !o)}>
-            <I.notes size={13} />
+            <I.notes size={14} />
             {memOpen ? "Hide MEMORY.md" : memFile?.exists ? "Edit MEMORY.md" : "Create MEMORY.md"}
           </button>
           {memOpen && (
@@ -2741,7 +2751,10 @@ function MemoryEditor({ project }: { project: Project }) {
                 aria-label={`MEMORY.md for ${project.name}`}
               />
               <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={memSaving} onClick={saveFile}>
+                <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={memSaving} onClick={() => (setMemDraft(memFile?.text ?? ""), setMemOpen(false))}>
+                  Cancel
+                </button>
+                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={memSaving || memDraft === (memFile?.text ?? "")} onClick={saveFile}>
                   {memSaving ? "Saving…" : "Save MEMORY.md"}
                 </button>
               </div>
@@ -2780,7 +2793,7 @@ function RulesEditor({ project }: { project: Project }) {
   const start = linked || !claude ? (agents ?? "") : !agents || same ? claude : `${agents.trim()}\n\n<!-- From CLAUDE.md -->\n${claude.trim()}\n`;
   return (
     <Field title="Rules for every agent" note={note}>
-      <Pop label={`Rules for ${project.name}`} align="end" width={520} triggerClass="lc-btn" trigger={<>{claude || agents ? "Edit" : "Write them"}</>}>
+      <Pop label={`Rules for ${project.name}`} align="end" width={520} triggerClass="lc-btn" triggerAttrs={{ "data-size": "sm" }} trigger={<>{claude || agents ? "Edit" : "Write them"}</>}>
         {(close) => <RulesForm project={project} start={draft.current ?? start} merging={!same && Boolean(claude && agents)} onDraft={(t) => (draft.current = t)} onSaved={(r) => ((draft.current = null), setRules(r), close())} />}
       </Pop>
     </Field>

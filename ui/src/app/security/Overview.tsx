@@ -102,7 +102,7 @@ export function Overview({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: 
           )}
         </Pop>
         {!firstVisit && (
-          <button type="button" className="lc-btn lo-go l-focus" data-kind="ink" data-size="sm" onClick={() => goSecurity({ kind: "start", ...only })}>
+          <button type="button" className="lc-btn lo-go l-focus" data-kind="ink" onClick={() => goSecurity({ kind: "start", ...only })}>
             <I.shield size={14} />
             Start a scan
           </button>

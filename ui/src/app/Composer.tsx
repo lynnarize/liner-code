@@ -1142,7 +1142,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
   const sendTitle = editing || comparing || !turning ? `${sendSay} (Enter)` : mode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
-  const sendButton = <SendButton ready={ready} disabled={Boolean(editing) && !ready} stop={turning && !editing ? { title: "Stop (Esc)", onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send()} />;
+  const sendButton = <SendButton ready={ready} disabled={!ready && !(turning && !editing)} stop={turning && !editing ? { title: "Stop (Esc)", onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send()} />;
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
   const steerNote = !editing && turning && (
     <span className="lc-seg" role="group" aria-label="Mid-turn delivery">
@@ -1426,8 +1426,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                   }
                 }
               }
-              // A list still showing (commands on their way, nothing matching, stashed drafts) closes first; Escape stops the turn only after.
-              if (e.key === "Escape" && ((mention && mention.kind !== "@") || stashOpen)) {
+              // A list still showing (files, PRs, commands, skills, stashed drafts) closes first; Escape stops the turn only after.
+              if (e.key === "Escape" && (mention || stashOpen)) {
                 e.preventDefault();
                 setMention(null);
                 setStashOpen(false);
@@ -1491,7 +1491,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               ))}
             </div>
           )}
-          {mention && (found.length > 0 || (mention.kind !== "@" && mention.kind !== "#" && !tools)) && (
+          {mention && (found.length > 0 || mention.query.length > 0 || (mention.kind !== "@" && mention.kind !== "#" && !tools)) && (
             <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={mention.kind === "@" ? "Files" : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills"} onMouseDown={(e) => e.preventDefault()}>
               {/* How the list stands is its grey foot line, as a menu's is: still asking, or nothing matching. */}
               {mention.kind !== "@" && mention.kind !== "#" && !tools && (
@@ -1520,7 +1520,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                   </button>
                 ),
               )}
-              {mention.kind !== "@" && tools && found.length === 0 && <MenuFoot>No {mention.kind === "/" ? "command" : "skill"} matches that.</MenuFoot>}
+              {found.length === 0 && (mention.kind === "@" || mention.kind === "#" || tools) && (
+                <MenuFoot>No {mention.kind === "@" ? "file" : mention.kind === "#" ? "pull request" : mention.kind === "/" ? "command" : "skill"} matches that.</MenuFoot>
+              )}
             </div>
           )}
           {/*
@@ -2085,6 +2087,15 @@ export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, o
       role="radiogroup"
       aria-label="Permissions"
       onKeyDown={(e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+          const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[role='radio']:not(:disabled)")];
+          if (!rows.length) return;
+          const i = rows.indexOf(document.activeElement as HTMLElement);
+          const to = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+          rows[to]?.focus();
+          e.preventDefault();
+          return;
+        }
         const l = levels[Number(e.key) - 1];
         if (!l || e.metaKey || e.ctrlKey || e.altKey || (off(l) && value !== l.id)) return;
         e.preventDefault();

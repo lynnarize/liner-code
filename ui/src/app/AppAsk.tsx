@@ -31,17 +31,24 @@ function usePlace(any: boolean) {
   const [at, setAt] = useState<Place>({ bottom: GAP, right: GAP });
   useEffect(() => {
     if (!any) return;
+    const target = () => {
+      const foots = [...document.querySelectorAll<HTMLElement>(".lc-thread-foot, .lc-composer")];
+      return foots.find((x) => x.getBoundingClientRect().width > 0 && x.offsetHeight > 0);
+    };
     const place = () => {
-      const c = [...document.querySelectorAll<HTMLElement>(".lc-composer")].find((x) => x.getBoundingClientRect().width > 0);
+      const c = target();
       const r = c?.getBoundingClientRect();
       if (!r || r.top >= window.innerHeight) return setAt((was) => (was.bottom === GAP && was.right === GAP && !was.width ? was : { bottom: GAP, right: GAP }));
       const next = { bottom: Math.max(GAP, Math.round(window.innerHeight - r.top + 10)), right: Math.max(GAP, Math.round(window.innerWidth - r.right)), width: Math.round(Math.min(420, r.width)) };
       setAt((was) => (was.bottom === next.bottom && was.right === next.right && was.width === next.width ? was : next));
     };
     place();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    const c = target();
+    if (c) ro?.observe(c);
     window.addEventListener("resize", place);
     const t = window.setInterval(place, 1000);
-    return () => (window.removeEventListener("resize", place), clearInterval(t));
+    return () => (ro?.disconnect(), window.removeEventListener("resize", place), clearInterval(t));
   }, [any]);
   return at;
 }
@@ -112,16 +119,16 @@ function AskCard({ a }: { a: McpAsk }) {
         </label>
       </div>
       <footer>
-        <button type="button" className="lc-btn lc-appask-deny" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+        <button type="button" className="lc-btn lc-appask-deny" data-kind="ghost" disabled={busy} onClick={() => answer(false)}>
           Deny
         </button>
         <span />
         {a.threadId && (
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: a.threadId } }))}>
+          <button type="button" className="lc-btn" data-kind="ghost" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: a.threadId } }))}>
             Open it first
           </button>
         )}
-        <button type="button" className="lc-btn" data-kind="primary" data-size="sm" disabled={busy} onClick={() => answer(true)}>
+        <button type="button" className="lc-btn" data-kind="primary" disabled={busy} onClick={() => answer(true)}>
           Allow
         </button>
       </footer>
@@ -171,11 +178,11 @@ function SignInCard({ s }: { s: McpSignIn }) {
         </div>
       </div>
       <footer>
-        <button type="button" className="lc-btn lc-appask-deny" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+        <button type="button" className="lc-btn lc-appask-deny" data-kind="ghost" disabled={busy} onClick={() => answer(false)}>
           Deny
         </button>
         <span />
-        <button type="button" className="lc-btn" data-kind="primary" data-size="sm" disabled={busy} onClick={() => answer(true)}>
+        <button type="button" className="lc-btn" data-kind="primary" disabled={busy} onClick={() => answer(true)}>
           Allow
         </button>
       </footer>

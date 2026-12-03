@@ -1955,7 +1955,7 @@ function QuestionCard({ threadId, it, who }: { threadId: string; it: Extract<Ite
           </span>
           Question {at + 1} of {it.questions.length}
           <span className="lc-grow" />
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => void rpc("question.answer", { threadId, itemId: it.id }).catch(fail)}>
+          <button type="button" className="lc-btn" data-kind="ghost" onClick={() => void rpc("question.answer", { threadId, itemId: it.id }).catch(fail)}>
             {it.questions.length > 1 ? "Skip all" : "Skip"}
           </button>
         </div>
@@ -2005,11 +2005,11 @@ function QuestionCard({ threadId, it, who }: { threadId: string; it: Extract<Ite
           <span className="lc-quiet">Nothing runs until you answer</span>
           <span className="lc-grow" />
           {at > 0 && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAt(at - 1)}>
+            <button type="button" className="lc-btn" data-kind="ghost" onClick={() => setAt(at - 1)}>
               Back
             </button>
           )}
-          <button type="button" className="lc-btn" data-kind="primary" data-size="sm" disabled={!currentAnswer || (last && !allAnswered)} title={!currentAnswer ? (chosenList.includes(OTHER) ? "Write your answer first" : "Pick an option first") : undefined} onClick={() => (last ? void submit() : setAt(at + 1))}>
+          <button type="button" className="lc-btn" data-kind="primary" disabled={!currentAnswer || (last && !allAnswered)} title={!currentAnswer ? (chosenList.includes(OTHER) ? "Write your answer first" : "Pick an option first") : undefined} onClick={() => (last ? void submit() : setAt(at + 1))}>
             {last ? "Send answer" : "Next question"}
           </button>
         </div>
@@ -2563,19 +2563,19 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       {!it.steer && it.turn > 0 && (
         <span className="lc-you-more">
           <button type="button" className="lc-you-btn l-focus" disabled={running || busy} title={running ? "Stop the turn to edit from here" : "Edit this message and go back to it"} onClick={() => (setRewinding(false), setEdit(part ? said : it.text))}>
-            <I.edit size={12} />
+            <I.edit size={14} />
             Edit from here
           </button>
           <button type="button" className="lc-you-btn l-focus" disabled={running || busy} title={running ? "Stop the turn to undo to here" : "Rewind back to before this message without resending"} onClick={() => setRewinding((x) => !x)}>
-            <I.undo size={12} />
+            <I.undo size={14} />
             Undo to here
           </button>
           <button type="button" className="lc-you-btn l-focus" disabled={busy} title="Start a new forked session from this turn" onClick={() => void forkHere()}>
-            <I.branch size={12} />
+            <I.branch size={14} />
             Fork from here
           </button>
           <button type="button" className="lc-you-btn l-focus" title="Copy" aria-label="Copy the message" onClick={() => void navigator.clipboard?.writeText(it.shown?.text || said).then(() => toast("Copied"), fail)}>
-            <I.copy size={16} />
+            <I.copy size={14} />
           </button>
         </span>
       )}

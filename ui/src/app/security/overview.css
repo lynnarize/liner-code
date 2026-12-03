@@ -8,13 +8,13 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--l-ink-3);
   white-space: nowrap;
@@ -208,7 +208,7 @@
 /* Projects: the title, its line, the tabs. */
 .lo-h1 {
   margin: 0;
-  font-family: var(--lc-font-name);
+  font-family: var(--l-font-display);
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -920,12 +920,12 @@
   box-sizing: border-box;
   min-height: 186px;
   padding: 18px;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
 }
 .lo-start[data-main] {
-  box-shadow: 0 0 0 0.5px var(--lc-line), var(--lc-card-ring);
+  box-shadow: 0 0 0 1px var(--lc-line2);
 }
 .lo-start-h {
   display: flex;

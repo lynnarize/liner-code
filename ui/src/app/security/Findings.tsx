@@ -240,8 +240,8 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
     if (page.kind === "findings" && page.state) setFindingsFilter(tabFilter(page.state));
   }, [page]);
   useEffect(() => {
-    if (source) setSources([source]);
-  }, [source]);
+    if (page.kind === "findings") setSources(source ? [source] : []);
+  }, [page, source]);
   useEffect(() => setPickedIds(new Set()), [tab, scope.projectId, scan]);
 
   const bulkAction = async (kind: "dismiss" | "reopen", reason?: DismissReason) => {

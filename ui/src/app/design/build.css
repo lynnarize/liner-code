@@ -270,11 +270,11 @@ button.ld-bt-n {
 }
 .l-pop.ld-lpick-float {
   position: fixed;
-  top: 52px;
+  top: var(--lc-head);
   right: auto;
   bottom: auto;
   left: 50%;
-  z-index: 40;
+  z-index: 55;
   width: 340px;
   translate: -50% 0;
 }
@@ -341,7 +341,7 @@ button.ld-bt-n {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-r-row);
   font-size: 13px;

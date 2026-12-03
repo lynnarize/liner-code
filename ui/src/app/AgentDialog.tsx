@@ -14,7 +14,7 @@ import { accessOf, AGENT_LEVELS, allModels, effortsFor, markOf, modelLabel, onCl
 import { ACCESS_ICONS, PermissionRows } from "./Composer";
 import { EffortPick, ModelPicker } from "./Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "./picker";
-import { PanelHead, Pop, Row, Sep } from "./ui";
+import { PanelHead, Pop, Row, Sep, SureButton } from "./ui";
 import * as os from "./os";
 import { closeSheet, openSheet } from "./sheet";
 
@@ -138,26 +138,33 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
   };
   const glyph = agent?.glyph && spec === agent.specialty ? agent.glyph : preset.glyph;
 
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    if (busy) return;
     const n = name.trim();
     if (!n) return setError("Give it a name first.");
     const id = agent?.id ?? (n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `agent-${Date.now().toString(36)}`);
     if (!agent && agents.some((a) => a.id === id)) return setError(`There's already an agent called ${n}.`);
     const knows = { prompt: prompt.trim() || undefined, skills: skills.length ? skills : undefined, contextFiles: contextFiles.length ? contextFiles : undefined };
     const next: AgentProfile = { id, name: n, role: role.trim() || preset.role, glyph, specialty: spec, model, effort: levelOf(model), access, soul, ...knows, ...(claude ? { runMode, subagents: subs } : {}) };
+    setBusy(true);
     try {
       await rpc("agents.save", { agents: agent ? agents.map((a) => (a.id === agent.id ? next : a)) : [...agents, next] });
       toast.success(agent ? `${n} is updated` : `${n} joined the team`);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   };
   const remove = async () => {
-    if (!agent) return;
+    if (!agent || busy) return;
+    setBusy(true);
     try {
       await rpc("agents.save", { agents: agents.filter((a) => a.id !== agent.id) });
     } catch (e) {
+      setBusy(false);
       return setError(e instanceof Error ? e.message : String(e));
     }
     toast(`${agent.name} left the team`);
@@ -365,16 +372,16 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
           )}
           <span className="lc-grow" />
           {agent && (
-            <button type="button" className="lc-btn" data-kind="ghost" onClick={() => void remove()}>
+            <SureButton className="lc-btn" attrs={{ "data-kind": "ghost" }} sure={`Remove ${agent.name}?`} onConfirm={() => void remove()}>
               Remove
-            </button>
+            </SureButton>
           )}
-          <button type="button" className="lc-btn" data-kind="ghost" onClick={onClose}>
+          <button type="button" className="lc-btn" data-kind="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </button>
           {/* The dialog's one action is ink and last (RULING 1); Remove and Cancel stay quiet before it. */}
-          <button type="button" className="lc-btn" data-kind="ink" onClick={() => void save()}>
-            {agent ? "Save" : "Add to the team"}
+          <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void save()}>
+            {busy ? "Saving…" : agent ? "Save" : "Add to the team"}
           </button>
         </div>
       </div>
@@ -481,7 +488,7 @@ function Paths({ list, onChange, kind }: { list: string[]; onChange: (l: string[
                 }}
               >
                 <input className="lc-ad-in" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={kind === "skill" ? "A path to a skill.md, ~/… or in the project" : "docs/architecture.md, or ~/notes/…"} aria-label="A path" />
-                <button type="submit" className="lc-btn" data-kind="accent" data-size="sm" disabled={!typed.trim()}>
+                <button type="submit" className="lc-btn" data-kind="ink" disabled={!typed.trim()}>
                   Add
                 </button>
               </form>

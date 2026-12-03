@@ -36,31 +36,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The toolbar: the search field takes the room, the two chips and the two icons after it. */
+/* The toolbar: wraps cleanly when the detail column narrows the list. */
 .lc-wl-tools {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  height: 52px;
-  padding: 0 20px 0 24px;
+  min-height: 48px;
+  padding: 8px 20px 8px 24px;
+  box-sizing: border-box;
 }
 .lc-wl-field {
   display: flex;
-  flex: 1;
+  flex: 1 1 160px;
   align-items: center;
   gap: 8px;
   min-width: 120px;
-  height: 34px;
+  height: 30px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: var(--lc-r-field);
   background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-4);
   transition: box-shadow 140ms ease;
 }
 .lc-wl-field:focus-within {
-  box-shadow: 0 0 0 0.5px var(--l-line-2);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-wl-field > svg {
   flex: none;
@@ -119,8 +124,8 @@
   background: var(--l-wash-2);
 }
 .lc-wl-ib {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
 .lc-wl-spin {
   animation: lc-wl-spin 900ms linear infinite;
@@ -221,12 +226,14 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
+  overflow: hidden;
+  font-size: 13px;
   font-weight: 500;
   line-height: 20px;
 }
 .lc-wl-cut {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 80px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -310,6 +317,9 @@
   font-weight: 600;
   line-height: 1;
   color: oklch(0.22 0.01 265);
+}
+[data-theme="dark"] .lc-wl-av {
+  filter: brightness(0.84) saturate(0.9);
 }
 .lc-wl-who[data-small] .lc-wl-av {
   width: 16px;
@@ -417,7 +427,7 @@
   width: min(520px, 48%);
   min-width: 340px;
   min-height: 0;
-  box-shadow: inset 0.5px 0 0 var(--lc-hair), inset 0.5px 0 0 var(--lc-hair);
+  box-shadow: inset 0.5px 0 0 var(--lc-hair);
   animation: lc-wl-in 220ms var(--l-ease-out) backwards;
 }
 @keyframes lc-wl-in {
@@ -461,7 +471,7 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  min-height: 60px;
+  min-height: var(--lc-foot, 48px);
   box-sizing: border-box;
   padding: 0 14px 0 20px;
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
@@ -669,6 +679,7 @@
   }
   .lc-wl-det {
     position: absolute;
+    z-index: 20;
     inset: 0 0 0 auto;
     width: min(520px, 100%);
     min-width: 0;

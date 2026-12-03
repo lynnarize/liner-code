@@ -194,11 +194,11 @@ test("A row's stop is a card's mark or a calm grey dot, and a quiet row's mark, 
   assert.match(lineRow, /const two = facts !== undefined \|\| words !== undefined;[\s\S]*data-two=\{two \|\| undefined\}/);
 });
 
-test("A card is on the line with the card fill and a 0.5px ring, radius 10, padding 8 10 9 32, its mark as its stop and what it can answer or watch under its words", () => {
-  const card = block('.lc-sb-ln[data-shape="card"]');
-  assert.match(card, /--lc-sb-pad: 8px;\s*padding-bottom: 9px;\s*border-radius: 10px;\s*background: var\(--lc-sb-card\);\s*box-shadow: inset 0 0 0 0\.5px var\(--lc-sb-card-ring\);/);
+test("A live session is a row like any other on the line, with no fill, ring or border of its own, its mark as its stop and what it can answer or watch under its words", () => {
+  // The owner, 2026-12-03: the same two lines whether a session is live or not, and no border even when it ran into a problem.
+  assert.doesNotMatch(bare, /\.lc-sb-ln\[data-shape[^{]*\{/, "a row on the line has a look of its own by its shape");
+  assert.doesNotMatch(bare, /--lc-sb-card/);
   assert.match(block(".lc-sb-ln-p"), /padding: var\(--lc-sb-pad\) 8px 0 calc\(var\(--lc-sb-words\) \+ var\(--lc-sb-in, 0px\)\);/);
-  assert.match(block('.lc-sb-ln[data-shape="card"] > .lc-sb-ln-p'), /padding-right: 10px;/);
   // The words in the card's state colour, the same words and tone the top card showed; no tile, project name or time.
   assert.match(row, /tone=\{card \? tone : undefined\}/);
   assert.doesNotMatch(row.slice(row.indexOf("<LineRow"), row.indexOf("</LineRow>")), /ago=/, "a row on the line shows a time");
@@ -390,7 +390,7 @@ test("A folder's icon is its initials, the usual folder icon or nothing, and a p
 });
 
 test("No text in the left tab's block uses the fifth ink, which is for marks and rules only", () => {
-  const part = bare.slice(bare.indexOf(".lc-sb {\n  --lc-sb-card"), bare.indexOf(".lc-sb-feet {"));
+  const part = bare.slice(bare.search(/\.lc-sb \{\s*--lc-sb-axis/), bare.indexOf(".lc-sb-feet {"));
   assert.ok(part.length > 1000, "the left tab's block isn't found");
   for (const m of part.matchAll(/(^|\n)([^{}\n][^{}]*?) \{([^}]*)\}/g)) assert.doesNotMatch(m[3], /(^|\s)color: var\(--l-ink-5\)/, `"${m[2].trim()}" sets text in the fifth ink`);
 });
@@ -451,10 +451,8 @@ test("A folded folder builds none of its rows", () => {
   assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : f\.empty\}/);
 });
 
-test("A card you point at shows it in the light look too, by a firmer ring", () => {
-  const light = block(".lc-sb");
-  assert.match(light, /--lc-sb-card-ring-hover: color-mix\(in oklab, var\(--l-ink\) 26%, transparent\);/);
-  assert.match(bare, /\.lc-sb-ln\[data-shape="card"\]:not\(\[data-current\]\):hover \{\s*background: var\(--lc-sb-card-hover\);\s*box-shadow: inset 0 0 0 0\.5px var\(--lc-sb-card-ring-hover\);/);
+test("Any row you point at, live or quiet, shows it by the same wash and no ring", () => {
+  assert.match(bare, /@media \(hover: hover\) \{\s*\.lc-sb-ln:not\(\[data-current\]\):hover \{\s*background: var\(--l-wash\);\s*\}/);
 });
 
 test("A press beside a card's buttons opens the session, a press on a button never does, and the menu button's spoken name starts with its word", () => {

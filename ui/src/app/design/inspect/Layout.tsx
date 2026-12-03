@@ -100,11 +100,14 @@ export function Layout({ t }: { t: Target }) {
               <Toggle prefix="Clip" name="Clip what overflows" on={/hidden|clip/.test(t.value("overflow") ?? "")} onChange={(on) => t.set({ overflow: on ? "hidden" : null }, "clip")} />
             </div>
           </Row>
-          <Row>
-            {SIDES.map(([p, k, name], i) => (
-              <Num key={p} prefix={k} name={name} value={pads[i]} mixed={t.mixed(p)} min={0} onChange={setSide(p)} />
-            ))}
-          </Row>
+          {/* Two sides to a row: four number fields in the inspector's width were too cramped to read. */}
+          {[0, 2].map((from) => (
+            <Row key={from}>
+              {SIDES.slice(from, from + 2).map(([p, k, name], i) => (
+                <Num key={p} prefix={k} name={name} value={pads[from + i]} mixed={t.mixed(p)} min={0} onChange={setSide(p)} />
+              ))}
+            </Row>
+          ))}
         </>
       }
     >

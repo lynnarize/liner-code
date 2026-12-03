@@ -123,7 +123,7 @@
 }
 @media (hover: hover) {
   .ld-ib:hover {
-    background: var(--lc-well);
+    background: var(--l-wash-2);
     color: var(--l-ink);
   }
 }
@@ -178,7 +178,7 @@
   min-width: 0;
 }
 
-/* ---------- Choices: a well, the picked one raised (the Segmented's look) */
+/* ---------- Choices: a well, the picked one raised (the Segmented's look); the well is the recess, so the raised one shows on light paper */
 .ld-stops {
   display: flex;
   flex: 1;
@@ -186,7 +186,7 @@
   min-width: 0;
   padding: 2px;
   border-radius: 8px;
-  background: var(--lc-well);
+  background: var(--lc-recess);
 }
 .ld-stops > button {
   display: grid;
@@ -246,7 +246,7 @@
   --sg-pad: 2px;
   flex: 1;
   min-width: 0;
-  background: var(--lc-well);
+  background: var(--lc-recess);
 }
 .ld-insp .ld-seg .l-seg__track {
   gap: 2px;
@@ -431,7 +431,7 @@ span.ld-swt {
   width: 62px;
   height: 62px;
   border-radius: 8px;
-  background: var(--lc-well);
+  background: var(--lc-recess);
 }
 .ld-g9 > button {
   display: grid;

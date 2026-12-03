@@ -439,7 +439,8 @@ button.lsc-who-r {
 .lsc-scan[data-narrow] .lsc-found {
   position: absolute;
   z-index: 30;
-  top: 0;
+  /* Starts under the top row, so the row's buttons and its drag area stay in reach. */
+  top: var(--lc-head);
   right: 0;
   /* Ends above the composer, so its Send stays in reach. */
   bottom: calc(var(--lsc-dock-h, 132px) + 8px);

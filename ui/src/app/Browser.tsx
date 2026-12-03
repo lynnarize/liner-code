@@ -842,7 +842,7 @@ function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; 
   return (
     <ApprovalCard
       key={ask.key}
-      className="lc-br-ask"
+      className="lc-br-run-ask"
       ask="From .claude/launch.json"
       title={`Run ${name}?`}
       description="Liner Code hasn't run this entry as it is now."

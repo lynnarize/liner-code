@@ -39,7 +39,9 @@
 }
 
 /* ---------- Terminal ---------- */
+/* Placed, so its find bar (models.css .lc-find) sits at the terminal's own top right, not some ancestor's. */
 .lc-term {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -373,14 +375,15 @@
   overflow: auto;
   background: color-mix(in oklab, var(--lc-paper) 86%, transparent);
 }
-.lc-br-ask {
+/* Its own class: the element ask's .lc-br-ask (above) would make it a 320px card floating out of the page's flow. */
+.lc-br-run-ask {
   width: min(460px, 100%);
   text-align: start;
 }
-.lc-br-ask .l-appr__fields > div {
+.lc-br-run-ask .l-appr__fields > div {
   align-items: start;
 }
-.lc-br-ask .l-appr__fields dd {
+.lc-br-run-ask .l-appr__fields dd {
   overflow: visible;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -624,8 +627,9 @@
   overflow: hidden;
   border-radius: 34px;
   background: var(--l-surface);
+  /* The bezel is the phone's dark glass in both looks: drawn in the ink it turned white in the dark one. */
   box-shadow:
-    0 0 0 6px color-mix(in oklab, var(--l-ink) 88%, transparent),
+    0 0 0 6px #18181b,
     0 0 0 7px var(--l-line-2),
     0 18px 40px -16px var(--l-drop);
   font-size: 13px;
@@ -2553,6 +2557,16 @@
   background: none;
   color: var(--l-ink-4);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+/* Pointed at, it shows its wash as the panel tabs' × does, so it reads as a button and not as a mark. */
+@media (hover: hover) {
+  .lc-terms-x:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
 }
 .lc-pop-note {
   margin: 4px 9px 8px;

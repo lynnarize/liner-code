@@ -313,7 +313,8 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
   const page = a.panel?.place === "page" && a.enabled;
   return (
     <div className="lc-ao-sheet" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside ref={sheet} aria-label={a.name}>
+      {/* A dialog to a screen reader, as it is to the eye; not a modal one, as the keyboard can still leave it. */}
+      <aside ref={sheet} role="dialog" aria-label={a.name}>
         <PaneHead
           name={a.name}
           shows={<PaneWords>{a.panel ? KIND[a.panel.place] : "Connection"}</PaneWords>}

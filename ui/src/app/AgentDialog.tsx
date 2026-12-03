@@ -14,7 +14,8 @@ import { accessOf, AGENT_LEVELS, allModels, effortsFor, markOf, modelLabel, onCl
 import { ACCESS_ICONS, PermissionRows } from "./Composer";
 import { EffortPick, ModelPicker } from "./Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "./picker";
-import { PanelHead, Pop, Row, Sep } from "./ui";
+import { PanelHead, Pop, Row, Sep, SureButton } from "./ui";
+import { whileBusy } from "./busy";
 import * as os from "./os";
 import { closeSheet, openSheet } from "./sheet";
 
@@ -54,6 +55,9 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
   const [prompt, setPrompt] = useState("");
   const [skills, setSkills] = useState<string[]>([]);
   const [contextFiles, setContextFiles] = useState<string[]>([]);
+  // A save or a remove on its way (busy.ts): its buttons wait, and a second press sends nothing.
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
 
   // Opening fills the form: the agent being edited, or the Coder preset.
   useEffect(() => {
@@ -74,6 +78,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
     setContextFiles(agent?.contextFiles ?? []);
     setTouched(Boolean(agent));
     setError("");
+    setBusy(running.current);
     openSheet(ref.current);
   }, [open, agent?.id]);
   useEffect(() => {
@@ -138,31 +143,33 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
   };
   const glyph = agent?.glyph && spec === agent.specialty ? agent.glyph : preset.glyph;
 
-  const save = async () => {
-    const n = name.trim();
-    if (!n) return setError("Give it a name first.");
-    const id = agent?.id ?? (n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `agent-${Date.now().toString(36)}`);
-    if (!agent && agents.some((a) => a.id === id)) return setError(`There's already an agent called ${n}.`);
-    const knows = { prompt: prompt.trim() || undefined, skills: skills.length ? skills : undefined, contextFiles: contextFiles.length ? contextFiles : undefined };
-    const next: AgentProfile = { id, name: n, role: role.trim() || preset.role, glyph, specialty: spec, model, effort: levelOf(model), access, soul, ...knows, ...(claude ? { runMode, subagents: subs } : {}) };
-    try {
-      await rpc("agents.save", { agents: agent ? agents.map((a) => (a.id === agent.id ? next : a)) : [...agents, next] });
-      toast.success(agent ? `${n} is updated` : `${n} joined the team`);
+  const save = () =>
+    whileBusy(running, setBusy, async () => {
+      const n = name.trim();
+      if (!n) return setError("Give it a name first.");
+      const id = agent?.id ?? (n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `agent-${Date.now().toString(36)}`);
+      if (!agent && agents.some((a) => a.id === id)) return setError(`There's already an agent called ${n}.`);
+      const knows = { prompt: prompt.trim() || undefined, skills: skills.length ? skills : undefined, contextFiles: contextFiles.length ? contextFiles : undefined };
+      const next: AgentProfile = { id, name: n, role: role.trim() || preset.role, glyph, specialty: spec, model, effort: levelOf(model), access, soul, ...knows, ...(claude ? { runMode, subagents: subs } : {}) };
+      try {
+        await rpc("agents.save", { agents: agent ? agents.map((a) => (a.id === agent.id ? next : a)) : [...agents, next] });
+        toast.success(agent ? `${n} is updated` : `${n} joined the team`);
+        onClose();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
+  const remove = () =>
+    whileBusy(running, setBusy, async () => {
+      if (!agent) return;
+      try {
+        await rpc("agents.save", { agents: agents.filter((a) => a.id !== agent.id) });
+      } catch (e) {
+        return setError(e instanceof Error ? e.message : String(e));
+      }
+      toast(`${agent.name} left the team`);
       onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const remove = async () => {
-    if (!agent) return;
-    try {
-      await rpc("agents.save", { agents: agents.filter((a) => a.id !== agent.id) });
-    } catch (e) {
-      return setError(e instanceof Error ? e.message : String(e));
-    }
-    toast(`${agent.name} left the team`);
-    onClose();
-  };
+    });
 
   const RUNS = [
     { id: "helpers", t: "With cheap helpers", n: "Explorers and the test runner do the reading, so its context stays on the work" },
@@ -364,17 +371,18 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
             </span>
           )}
           <span className="lc-grow" />
+          {/* Asked twice, as every Remove is: one stray press took an agent off the team with nothing to bring it back. */}
           {agent && (
-            <button type="button" className="lc-btn" data-kind="ghost" onClick={() => void remove()}>
+            <SureButton className="lc-btn" attrs={{ "data-kind": "ghost" }} sure={`Remove ${agent.name}?`} onConfirm={() => void remove()}>
               Remove
-            </button>
+            </SureButton>
           )}
-          <button type="button" className="lc-btn" data-kind="ghost" onClick={onClose}>
+          <button type="button" className="lc-btn" data-kind="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </button>
           {/* The dialog's one action is ink and last (RULING 1); Remove and Cancel stay quiet before it. */}
-          <button type="button" className="lc-btn" data-kind="ink" onClick={() => void save()}>
-            {agent ? "Save" : "Add to the team"}
+          <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void save()}>
+            {busy ? "Saving…" : agent ? "Save" : "Add to the team"}
           </button>
         </div>
       </div>

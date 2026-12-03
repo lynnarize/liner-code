@@ -847,7 +847,11 @@ function BillingAndKeys() {
                 <I.lock size={12} />
                 <input autoFocus type="password" value={keyVal} onChange={(e) => setKeyVal(e.target.value)} onKeyDown={(e) => (e.key === "Enter" && keyVal.trim() ? void saveKey(id, keyVal.trim()) : e.key === "Escape" && setKeyFor(null))} placeholder="Paste the key" aria-label="Key" />
               </span>
-              <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
+              {/* A way out you can see, beside the Escape that does the same. */}
+              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setKeyFor(null)}>
+                Cancel
+              </button>
+              <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!keyVal.trim()} onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
                 Save
               </button>
             </span>
@@ -899,6 +903,9 @@ function Voucher() {
             <I.lock size={12} />
             <input autoFocus value={code} disabled={busy} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => (e.key === "Enter" && code.trim() ? void redeem(code.trim()) : e.key === "Escape" && setOpen(false))} placeholder="Type the code" aria-label="Voucher" autoComplete="off" spellCheck={false} />
           </span>
+          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => setOpen(false)}>
+            Cancel
+          </button>
           <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy || !code.trim()} onClick={() => void redeem(code.trim())}>
             Redeem
           </button>

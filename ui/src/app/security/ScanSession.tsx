@@ -235,7 +235,12 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
     const d = foot.current;
     if (!d) return;
     // The composer's height, for the text to scroll clear of it and for the narrow panel to end above it.
-    const ro = new ResizeObserver(() => (threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`), root.current?.style.setProperty("--lsc-dock-h", `${d.offsetHeight}px`)));
+    // Hidden while another page shows it measures 0; the last real height stands until it shows again.
+    const ro = new ResizeObserver(() => {
+      if (d.offsetHeight <= 0) return;
+      threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
+      root.current?.style.setProperty("--lsc-dock-h", `${d.offsetHeight}px`);
+    });
     ro.observe(d);
     return () => ro.disconnect();
   }, []);

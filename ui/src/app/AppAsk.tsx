@@ -39,9 +39,12 @@ function usePlace(any: boolean) {
       setAt((was) => (was.bottom === next.bottom && was.right === next.right && was.width === next.width ? was : next));
     };
     place();
+    // A message box that grows as you write would run up under the card until the next second's look: it moves with it.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    for (const el of document.querySelectorAll<HTMLElement>(".lc-composer")) ro?.observe(el);
     window.addEventListener("resize", place);
     const t = window.setInterval(place, 1000);
-    return () => (window.removeEventListener("resize", place), clearInterval(t));
+    return () => (ro?.disconnect(), window.removeEventListener("resize", place), clearInterval(t));
   }, [any]);
   return at;
 }

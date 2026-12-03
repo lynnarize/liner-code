@@ -536,7 +536,7 @@ html[data-motion="quick"] .ld-face {
     z-index: 20;
     width: min(292px, 88%);
     background: var(--lc-paper);
-    box-shadow: -0.5px 0 0 var(--lc-hair), var(--l-shadow-lg);
+    box-shadow: var(--lc-float-shadow);
   }
   /* Narrow, the column folds away behind the top row's button and, asked for, lies over the canvas as the inspector does. */
   .ld-bar > .ld-col-b {
@@ -554,7 +554,7 @@ html[data-motion="quick"] .ld-face {
     display: flex;
     width: min(236px, 88%);
     background: var(--lc-paper);
-    box-shadow: 0.5px 0 0 var(--lc-hair), var(--l-shadow-lg);
+    box-shadow: var(--lc-float-shadow);
   }
 }
 .ld-empty {
@@ -919,11 +919,18 @@ html[data-motion="quick"] .ld-face {
 /* Here the card holds its rows (the chat, the plan, what is to fix) at its own width over the box: the message box's tab
    (app.css .lc-tray-head) is a part of this card, not a tab of its own, so it takes no inset, fill, ring or corner. */
 .ld-dock .lc-tray-head {
+  position: static;
+  isolation: auto;
   margin: 0;
   overflow: visible;
   border-radius: 0;
   background: none;
   box-shadow: none;
+  clip-path: none;
+}
+/* The card's own fill is behind its rows: the tab's paper (app.css) has nothing to cover here. */
+.ld-dock .lc-tray-head::before {
+  display: none;
 }
 .ld-q {
   flex: none;

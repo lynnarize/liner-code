@@ -765,7 +765,7 @@
   box-sizing: border-box;
   padding: 0 10px;
   border-radius: var(--lc-r-row);
-  background: var(--lc-well);
+  background: var(--lc-recess);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
   font-size: 13px;
@@ -826,7 +826,7 @@
     width: min(440px, 92%);
     /* A drawer over the list is the paper itself, or the rows and the page's project picker show through its words. */
     background: var(--lc-paper);
-    box-shadow: -0.5px 0 0 var(--ls-line), var(--l-shadow-lg);
+    box-shadow: var(--lc-float-shadow);
   }
 }
 /* A row's text sits on the column's edge; its fill reaches 12px past, inside the paper. Its focus ring is the app's own,

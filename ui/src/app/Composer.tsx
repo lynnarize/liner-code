@@ -2085,6 +2085,16 @@ export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, o
       role="radiogroup"
       aria-label="Permissions"
       onKeyDown={(e) => {
+        // The levels are radios, not a menu's rows, so the menu's own arrow keys pass them by: they move between them here.
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+          const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[role='radio']:not(:disabled)")];
+          if (!rows.length) return;
+          const i = rows.indexOf(document.activeElement as HTMLElement);
+          const to = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+          rows[to]?.focus();
+          e.preventDefault();
+          return;
+        }
         const l = levels[Number(e.key) - 1];
         if (!l || e.metaKey || e.ctrlKey || e.altKey || (off(l) && value !== l.id)) return;
         e.preventDefault();

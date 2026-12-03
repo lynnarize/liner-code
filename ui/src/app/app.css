@@ -136,6 +136,8 @@ html[data-action="ink"] {
   --lc-paper: var(--l-surface);
   /* In the light look the message box, a card, a menu and the open session's row are white, a step above the sheet. */
   --lc-well: var(--l-raised);
+  /* A track, a segmented well or a field sunk into the page: on light paper the white well would vanish (white on white), so it takes the wash. */
+  --lc-recess: var(--l-wash);
   --lc-plate: color-mix(in oklab, var(--l-ink) 3.5%, var(--lc-paper));
   --lc-field: var(--lc-well);
   --lc-float: var(--l-raised);
@@ -207,6 +209,7 @@ html[data-action="ink"] {
 [data-theme="dark"] {
   --lc-act: oklch(0.66 0.205 31);
   --lc-well: color-mix(in oklab, var(--l-ink) 3.5%, var(--lc-paper));
+  --lc-recess: var(--l-wash);
   --lc-plate: color-mix(in oklab, var(--l-ink) 8%, var(--lc-paper));
   --lc-field: var(--lc-well);
   --lc-float: color-mix(in oklab, var(--l-ink) 6.5%, var(--lc-paper));
@@ -904,6 +907,16 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
     0 0 0 3px var(--l-accent-soft);
+}
+/* A text box of several lines (SECURITY.md drafted in place) is one, not a 30px field: it starts a few lines tall and drags
+   taller. Its :where keeps it a step below a box's own class, so one that sets its own height (Rules, a pull request's body)
+   keeps it. */
+:where(textarea).lc-input {
+  height: auto;
+  min-height: 76px;
+  padding: 8px 10px;
+  line-height: 1.45;
+  resize: vertical;
 }
 .lc-radio {
   display: inline-block;
@@ -3811,18 +3824,22 @@ html[data-theme="light"] .lc-md .l-md-code {
   outline: none;
   resize: vertical;
   background: var(--l-surface);
-  box-shadow:
-    0 0 0 1.5px var(--l-accent),
-    0 0 0 4px var(--l-accent-soft);
+  box-shadow: 0 0 0 0.5px var(--l-line-2);
   color: var(--l-ink);
   font: inherit;
   font-size: 14px;
   line-height: 20px;
+  transition: box-shadow 160ms ease;
 }
 .lc-else {
   width: 100%;
   margin-top: 8px;
-  box-shadow: 0 0 0 0.5px var(--l-line-2);
+}
+/* Its accent ring only while you type in it: a second .lc-else's hairline came after the ring and it never showed. */
+.lc-else:focus-visible {
+  box-shadow:
+    0 0 0 1.5px var(--l-accent),
+    0 0 0 4px var(--l-accent-soft);
 }
 /* An answered ask reads as the chat's folded rows (a hand-over, crew.css .lc-hand): 36 high at a 10px corner on the wash. */
 .lc-answered {
@@ -4011,6 +4028,8 @@ html[data-theme="light"] .lc-md .l-md-code {
 /* The tab (board Details' .tray): 12 in from the box's sides, its top corners round, the card fill at 55% with a 0.5px ring
    in the line colour, resting on the box with no gap; its rows parted by a 0.5px rule. */
 .lc-tray-head {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -4019,6 +4038,18 @@ html[data-theme="light"] .lc-md .l-md-code {
   border-radius: 10px 10px 0 0;
   background: color-mix(in oklab, var(--lc-well) 55%, transparent);
   box-shadow: inset 0 0 0 0.5px var(--lc-hair);
+  /* Its ring's foot would lie on the box's own edge and draw that seam twice: the half pixel where they meet is the box's. */
+  clip-path: inset(0 0 0.5px);
+}
+/* The paper under the tint, so the chat scrolled behind the tab never shows through its words; over the paper it looks as it did. */
+.lc-tray-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--lc-paper);
+  pointer-events: none;
 }
 .lc-tray-head > * + * {
   border-top: 0.5px solid var(--lc-hair);
@@ -4027,13 +4058,23 @@ html[data-theme="light"] .lc-md .l-md-code {
   display: none;
 }
 /* An ask docked at the box (Ask.tsx AskDock) stands over it on its own, the box's width, 8 above it; the tab's rows step
-   aside until it is answered, so it reads ask, then box. */
-.lc-tray-head[data-ask] {
+   aside until it is answered, so it reads ask, then box. A scan's question (security/Questions.tsx) is the same card and
+   comes without the ask, so the card itself says so. */
+.lc-tray-head[data-ask],
+.lc-tray-head:has(> .lc-dask) {
+  position: static;
+  isolation: auto;
   margin: 0 0 8px;
   overflow: visible;
   border-radius: 0;
   background: none;
   box-shadow: none;
+  clip-path: none;
+}
+/* The ask is a card of its own with its own fill: no paper behind it, and nothing cuts its shadow or its menus. */
+.lc-tray-head[data-ask]::before,
+.lc-tray-head:has(> .lc-dask)::before {
+  display: none;
 }
 /* Only the tab's own rows step aside (what is to commit, the prompt check, a drawing on the canvas), never anything else a
    box carries in its head: Liner Design's dock keeps its chat and its rows there, as a card, and they stay (design-face.css). */
@@ -4412,6 +4453,26 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
+/* Queue or Steer while a turn runs: the two sit in a recessed track and the one in force is a raised pill, so which way a
+   message goes reads at a glance. The track keeps the row's 28; the pills are 24 inside its 2px. */
+.lc-seg:has(> .lc-seg-b[aria-pressed]) {
+  box-sizing: border-box;
+  padding: 2px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-recess);
+}
+.lc-seg > .lc-seg-b[aria-pressed] {
+  height: 24px;
+  border-radius: 6px;
+  color: var(--l-ink-3);
+}
+.lc-seg > .lc-seg-b[aria-pressed="true"],
+.lc-seg > .lc-seg-b[aria-pressed="true"]:hover {
+  background: var(--l-raised);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  font-weight: 500;
+  color: var(--l-ink);
+}
 @media (hover: hover) {
   .lc-seg-b:hover,
   .lc-plus-b:hover {
@@ -4508,6 +4569,10 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   justify-content: center;
   width: 30px;
   padding: 0;
+}
+/* Queue and Steer close in with the note: their pills keep their words and give up a little room round them. */
+.lc-card-row[data-give~="note"] .lc-seg > .lc-seg-b[aria-pressed] {
+  padding: 0 6px;
 }
 .lc-card-row[data-give~="access"] .lc-access .lc-ctl-label,
 .lc-card-row[data-give~="effort"] .lc-who-eff,
@@ -4956,8 +5021,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-weight: 400;
   line-height: 18px;
   color: var(--l-ink-2);
-  background: var(--l-raised);
-  box-shadow: var(--l-shadow-float);
+  /* The app's own float fill and edge, as every menu and pop-up has them, not the library's heavier 1px ring and shadow. */
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow);
   white-space: normal;
   pointer-events: none;
   animation: lc-hnote-in 160ms var(--l-ease-out) backwards;
@@ -5557,7 +5623,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   align-content: start;
   gap: 14px;
   min-height: 0;
-  padding: 16px;
+  /* On a wide window the cards stop at 1040 in the page's middle; the room either side is padding, so the whole width still
+     scrolls and the scrollbar stays at the window's edge. */
+  padding: 16px max(16px, calc((100% - 1040px) / 2));
   overflow: auto;
 }
 .lc-usage-top {
@@ -5647,6 +5715,18 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-bar-row small {
   font-size: 12px;
   color: var(--l-ink-3);
+}
+/* A long name, or its role and turns, end in an ellipsis in their column rather than push the bar along. */
+.lc-bar-row > span:first-child {
+  min-width: 0;
+}
+.lc-bar-n,
+.lc-bar-row small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lc-bar-row .lc-mono {
   text-align: right;
@@ -7107,6 +7187,16 @@ html[data-shell="electron"] .lc-boot-bar,
 .lc-ship-diff .minus {
   color: var(--l-danger-text);
 }
+/* What went wrong, on the status line after it: one line in the danger colour, cut short, the whole of it on hover. */
+.lc-ship-err {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  color: var(--l-danger-text);
+}
 .lc-ship-bars {
   display: inline-flex;
   gap: 2px;
@@ -8206,7 +8296,9 @@ body,
   grid-template-columns: minmax(0, 752px);
   grid-template-rows: minmax(0, 0.72fr) auto minmax(0, 1.28fr);
   gap: 0;
-  padding: 0 24px;
+  /* A window too short for the headline, the box and the import banner scrolls the column, with room under its last line. */
+  padding: 0 24px 48px;
+  overflow-y: auto;
 }
 /*
   Home's words stand straight on whatever the person chose behind Home (the owner's ruling, 2026-11-27: no sheet, no fade):

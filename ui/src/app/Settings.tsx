@@ -1454,7 +1454,7 @@ function AddonsPlace() {
   const gone = addons.filter((a) => a.removed && a.panel);
   const versions = (a: AddonInfo) => (
     <Pop label={`Versions of ${a.name}`} align="end" width={220} triggerClass="lc-st-ver lc-mono" disabled={a.versions.length < 2} trigger={<>v{a.version}{a.versions.length > 1 && <I.chevD size={12} />}</>}>
-      {(close) => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={[v === a.version ? "In use" : "", a.dates?.[v] ? dayOf(a.dates[v]) : ""].filter(Boolean).join(" · ") || undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (update(a.id, { version: v }), close())} />)}
+      {(close) => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (update(a.id, { version: v }), close())} />)}
     </Pop>
   );
   const where = (a: AddonInfo) => (a.project ? `${projects.find((p) => p.id === a.project)?.name ?? "One project"} only` : "Every project");
@@ -1906,6 +1906,10 @@ function MemoryEditor({ project }: { project: Project }) {
                 aria-label={`MEMORY.md for ${project.name}`}
               />
               <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                {/* Cancel puts back the file as it is and closes, so a half-written draft isn't there the next time it opens. */}
+                <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={memSaving} onClick={() => (setMemDraft(memFile?.text ?? ""), setMemOpen(false))}>
+                  Cancel
+                </button>
                 <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={memSaving} onClick={saveFile}>
                   {memSaving ? "Saving…" : "Save MEMORY.md"}
                 </button>

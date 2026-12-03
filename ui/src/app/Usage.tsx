@@ -122,7 +122,7 @@ export function Usage({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: () 
                       {/* Who, by its model's mark and its name, as every list of models and agents shows it. */}
                       <b>
                         <ModelMark kind={markOf(ag.model)} size={14} />
-                        {ag.name}
+                        <span className="lc-bar-n">{ag.name}</span>
                       </b>
                       <small>{[ag.role, plural(a.turns, "turn")].filter(Boolean).join(" · ")}</small>
                     </span>
@@ -227,6 +227,9 @@ function Budget({ spent, budget, editing, onEdit }: { spent: number | null; budg
             No budget
           </button>
         )}
+        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => onEdit(false)}>
+          Cancel
+        </button>
         <button type="submit" className="lc-btn" data-kind="ink" data-size="sm">
           Set it
         </button>

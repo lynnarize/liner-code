@@ -145,9 +145,10 @@
   font-weight: 400;
   color: var(--l-ink-3);
 }
-/* The ×: in the tab's own room at its right end, shown with the tab; the tab's words make room for it then. */
+/* The ×: in the tab's own room at its right end, shown with the open tab or the one you point at. It keeps its room while
+   hidden, so pointing at a tab never pushes the tabs after it along. */
 .lc-ptab-x {
-  display: none;
+  display: inline-grid;
   place-items: center;
   width: 18px;
   height: 18px;
@@ -157,11 +158,19 @@
   border-radius: 5px;
   background: none;
   color: var(--l-ink-3);
+  opacity: 0;
+  pointer-events: none;
   cursor: pointer;
+  transition:
+    opacity 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
 }
 .lc-ptab:hover .lc-ptab-x,
-.lc-ptab:focus-within .lc-ptab-x {
-  display: inline-grid;
+.lc-ptab:focus-within .lc-ptab-x,
+.lc-ptab[data-on] .lc-ptab-x {
+  opacity: 1;
+  pointer-events: auto;
 }
 @media (hover: hover) {
   .lc-ptab:not([data-on]):hover {

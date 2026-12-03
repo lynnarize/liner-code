@@ -36,14 +36,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The toolbar: the search field takes the room, the two chips and the two icons after it. */
+/* The toolbar: the search field takes the room, the two chips and the two icons after it. With the detail open beside a
+   narrow list they wrap onto a second line rather than run out past its edge. */
 .lc-wl-tools {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  height: 52px;
-  padding: 0 20px 0 24px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 8px 20px 8px 24px;
 }
 .lc-wl-field {
   display: flex;
@@ -417,7 +420,7 @@
   width: min(520px, 48%);
   min-width: 340px;
   min-height: 0;
-  box-shadow: inset 0.5px 0 0 var(--lc-hair), inset 0.5px 0 0 var(--lc-hair);
+  box-shadow: inset 0.5px 0 0 var(--lc-hair);
   animation: lc-wl-in 220ms var(--l-ease-out) backwards;
 }
 @keyframes lc-wl-in {
@@ -667,8 +670,10 @@
   .lc-wl {
     position: relative;
   }
+  /* Over the list's rows, whatever of theirs is placed. */
   .lc-wl-det {
     position: absolute;
+    z-index: 20;
     inset: 0 0 0 auto;
     width: min(520px, 100%);
     min-width: 0;

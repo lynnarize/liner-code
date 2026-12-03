@@ -457,7 +457,8 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
     const below = fr.top - sr.top + st.scrollTop + (picked.rect.y + picked.rect.h) * scale + 8;
     const top = below + 150 > st.scrollTop + st.clientHeight ? Math.max(st.scrollTop + 8, fr.top - sr.top + st.scrollTop + picked.rect.y * scale - 158) : below;
     return { left, top };
-  }, [picked]);
+    // The zoom and the stage's size move the part, so the card goes with them, not only with the pick.
+  }, [picked, scale, box]);
 
   const send = async (text: string, said: string) => {
     try {

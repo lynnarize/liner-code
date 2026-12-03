@@ -82,6 +82,8 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
       // Past the rows drawn this time: "Show more" brings them.
       if (!shown.has(n.id)) return null;
       const has = !!n.children?.length;
+      // A folder is one by having a list of children, even an empty one: it keeps the folder's icon, not a file's.
+      const isDir = Array.isArray(n.children);
       const isOpen = open.has(n.id);
       return (
         <li key={n.id} role="treeitem" aria-level={level} aria-setsize={list.length} aria-posinset={i + 1} aria-expanded={has ? isOpen : undefined} aria-selected={selected === n.id} className="l-tree__item" data-open={isOpen || undefined}>
@@ -103,7 +105,7 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
                 <path d="M6.25 4.5 9.75 8l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
-            <span className="l-tree__icon">{has ? FOLDER : FILE}</span>
+            <span className="l-tree__icon">{isDir ? FOLDER : FILE}</span>
             <span className="l-tree__label">{n.label}</span>
             {n.meta && <span className="l-tree__meta">{n.meta}</span>}
           </div>

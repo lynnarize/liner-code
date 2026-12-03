@@ -476,7 +476,7 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
         <div className="lc-addon-menu">
           <PanelHead>Versions</PanelHead>
           {[...a.versions].reverse().map((v) => (
-            <Row key={v} title={`v${v}`} note={[v === a.version ? "In use" : "", a.dates?.[v] ? dayOf(a.dates[v]) : ""].filter(Boolean).join(" · ")} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />
+            <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />
           ))}
           <Sep />
           {!page && <Row title={pinned ? "Unpin" : "Pin"} note="Pinned apps come first in Your apps" icon={<I.pin size={16} />} onPick={() => (close(), pin(a.id, !pinned))} />}

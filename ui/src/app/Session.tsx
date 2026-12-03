@@ -209,7 +209,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const d = foot.current;
     if (!d) return;
-    const ro = new ResizeObserver(() => threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`));
+    // A session kept on the page while another shows (display: none) measures 0: that would take the text's room under the
+    // box away, so the last real height stands until it shows again.
+    const ro = new ResizeObserver(() => {
+      if (d.offsetHeight > 0) threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
+    });
     ro.observe(d);
     return () => ro.disconnect();
   }, []);
@@ -1259,7 +1263,9 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
       {scripts.map((x) => (
         <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
       ))}
-      {scripts.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
+      {/* Until package.json has been read there may be scripts to offer: it says it is reading, not that there are none. */}
+      {scripts.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">Reading package.json</p>}
+      {scripts.length === 0 && npm !== null && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
       {fresh.length > 0 && (
         <>
           <Sep />

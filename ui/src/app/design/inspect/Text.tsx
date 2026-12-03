@@ -4,7 +4,7 @@
   the text's colour. On a stack it sets what its texts inherit.
 */
 import { colourToken, typeToken, written } from "../lean";
-import { Num, OffLean, Row, Section, Select, Stops, Swatches } from "./controls";
+import { Num, OffLean, Row, Section, Select, Stops, Swatches, Text } from "./controls";
 import { colour, familyOf, px, splitTop } from "./css";
 import { nearestSize } from "./values";
 import type { Style, Target } from "./target";
@@ -71,7 +71,15 @@ export function TextInside({ t }: { t: Target }) {
             <Row>
               <Swatches label="Text colour" colours={lean.colours} value={ink?.name} end={ink?.name ?? colour(t.value("color"))?.hex ?? ""} onPick={(k) => t.set({ color: written(k.value, "colour", t.vars, k.name) }, "text-colour")} />
             </Row>
-          ) : null}
+          ) : (
+            // With no lean's colours to pick from, the colour is typed as hex, so a design without a lean can still change it.
+            <Row>
+              <Text prefix="#" name="Text colour, hex" mono value={colour(t.value("color"))?.hex.slice(1) ?? ""} onChange={(v) => {
+                const h = colour(v.startsWith("#") ? v : `#${v}`);
+                if (h) t.set({ color: h.hex }, "text-colour");
+              }} />
+            </Row>
+          )}
         </>
       }
     >

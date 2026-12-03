@@ -39,7 +39,7 @@ import { revealFile } from "./reveal";
 import { onBrowserWanted } from "./agentBrowser";
 import { is, matches } from "./keymap";
 import { entering, readLook } from "./look";
-import { keepDock, keptDock, PANE_MIN, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
+import { keepDock, keptDock, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
 import { useSeen } from "./launch";
 import { useReadWhileShown } from "./unread";
 import { closeTab, closeWhere, openTab, paneOf, replaceTab, showDock, toggleTab, type DockState } from "./dock";
@@ -90,11 +90,6 @@ export type SessionSlot = { title?: string; pin?: ReactNode; end?: (open: (tab: 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 /** Before the timeline has loaded, nothing has been seen. */
 const NONE_SEEN = new Set<string>();
-/** Where Changes' own width is kept, and what the chat keeps beside it. */
-const CHANGES_W = "lc:panel-w-changes";
-const CHANGES_CHAT_MIN = 480;
-/** The panel's width until you drag it, the same 500 as app.css's default (board Main), Changes included. */
-const PANEL_DEFAULT_W = 500;
 /** How long a shut dock stays while its column closes (the body's shutting transition, app.css). */
 const PANEL_EXIT_MS = 400;
 
@@ -187,19 +182,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
-  // The panel's width, while you drag its edge and after.
+  // The panel's width, while you drag its edge and after: one width for every surface (the one you dragged it to, else 500),
+  // so going from one surface to another never moves the edge. Changes once kept a width of its own, and the panel jumped each
+  // time you went to it or from it.
   const body = useRef<HTMLDivElement>(null);
   const [panelW, setPanelW] = usePanelWidth();
-  // Changes keeps a width of its own (CHANGES_W) once you drag it: until then the panel's 500, as every surface's (board Main).
-  const [changesW, setChangesW] = usePanelWidth(CHANGES_W);
-  const [bodyW, setBodyW] = useState(0);
-  useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBodyW(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const [resizing, setResizing] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const { ref: scroller, contentRef, away, jump, stick, follow } = useStickToBottom();
@@ -592,33 +579,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // The details toggle is lit while the card shows, and the card shows beside the panel too, in the chat's column.
   const detailsOn = sessionOpen;
   const cardShown = sessionOpen;
-  /*
-    Beside the thread, Changes shows at its own width: the one you dragged it to, else the panel's 500 (line and dot:
-    no wider default for Changes), never leaving the chat under CHANGES_CHAT_MIN. A window too narrow for that has the usual width.
-    The grip, while Changes shows, moves and keeps Changes' width; while another surface shows, the usual one.
-    Two panes show the panel 1.6 times the kept width (dock.css), so the kept width is worked out in those terms.
-  */
-  const paneK = dock.panes.length > 1 ? 1.6 : 1;
-  const changesFit = bodyW > 0 ? Math.floor(Math.min(changesW ?? panelW ?? PANEL_DEFAULT_W, (bodyW - CHANGES_CHAT_MIN) / paneK)) : 0;
-  const changesOwn = beside && dock.panes[dock.at]?.tab === "changes" && changesFit >= PANE_MIN;
-  const widthNow = changesOwn ? changesFit : panelW;
-  /*
-    Going between Changes and another surface with the panel open, the width changes at once, as a drag of the grip does
-    (no glide of the thread across the paper). Set in the render that changes the width, so the attribute and the width
-    land in one commit: set from an effect, a style read in between (the panel's strip measures its tabs) could start the
-    glide first. It comes off two frames later.
-  */
-  const [shownOwn, setShownOwn] = useState({ own: changesOwn, beside });
-  const [snap, setSnap] = useState(false);
-  if (shownOwn.own !== changesOwn || shownOwn.beside !== beside) {
-    setShownOwn({ own: changesOwn, beside });
-    if (shownOwn.own !== changesOwn && shownOwn.beside && beside) setSnap(true);
-  }
-  useEffect(() => {
-    if (!snap) return;
-    let f = requestAnimationFrame(() => (f = requestAnimationFrame(() => setSnap(false))));
-    return () => cancelAnimationFrame(f);
-  }, [snap]);
   // A pair is spoken to through its lead, which hands its sidekick the work.
   const placeholder = `Ask ${pair?.lead ?? coder.name} for changes, or point at a file with @`;
   // An ask waiting on you sits at the composer, over the rest of the tray's head (Ask.tsx).
@@ -667,8 +627,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       data-panes={dock.open && dock.panes.length > 1 ? 2 : undefined}
       data-beside={beside || undefined}
       data-resizing={resizing || undefined}
-      data-snap={snap || undefined}
-      style={widthNow ? ({ "--lc-panel-w": `${widthNow}px` } as CSSProperties) : undefined}
+      style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
         <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
@@ -915,7 +874,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             </div>
           )}
         </section>
-        {beside && (changesOwn ? <PanelGrip key="changes" body={body} width={widthNow} onWidth={setChangesW} onDrag={setResizing} store={CHANGES_W} threadMin={CHANGES_CHAT_MIN} /> : <PanelGrip key="usual" body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />)}
+        {beside && <PanelGrip body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />}
         {(dock.open || leaving) && (
           <SessionPanel
             thread={thread}

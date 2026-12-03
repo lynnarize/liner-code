@@ -2461,8 +2461,7 @@ html[data-native="mac"] .lc-sb-head {
   cursor: col-resize;
   user-select: none;
 }
-.lc-session[data-resizing] .lc-body,
-.lc-session[data-snap] .lc-body {
+.lc-session[data-resizing] .lc-body {
   transition: none;
 }
 /* A page in the Browser would take the pointer while it crosses. */
@@ -7956,18 +7955,16 @@ html[data-shell="electron"] .lc-boot-bar,
    watch: entering() in look.ts ends what a view starts as it opens, before its first frame. That is
    done from script, not from a rule here, because a rule on the view's root has to come off again,
    and both putting it on and taking it off restyle everything in the view (about twice what Full
-   costs a switch, measured). What you open by pressing keeps its move, shorter: the panel (and its
-   column) and the sidebar's column (with the header's room for the traffic lights, which moves with
-   it) take 180ms. Each frame of the sidebar's move lays the paper out again, so the shorter it is
+   costs a switch, measured). What you open by pressing keeps its move, shorter: the sidebar's column
+   (with the header's room for the traffic lights, which moves with it) takes 180ms, and so does the
+   panel's as it shuts. The panel opens as it does at Full (300ms on the settling curve, its content
+   fading in 60ms after): at 180 on the spring it covered half its way in the first 30ms and read as a
+   jump (2026-12-03). Each frame of the sidebar's move lays the paper out again, so the shorter it is
    the fewer there are. Menus, tips, dialogs, hover cards and folds are short already and move the
    same at both levels (since 2026-11-27).
    The system's Reduce motion turns all of it off at either level (foundation.css, at the end), but
    for the 100ms fade what appears and goes keeps (Reduce motion, at the end of this sheet).
    Neither level stops the state mark (.lc-mk): its light and its change of state are how state is read. */
-html[data-motion="quick"] .lc-panel:not([data-leaving]) {
-  animation-duration: 180ms;
-  animation-delay: 0ms;
-}
 html[data-motion="quick"] .lc-panel[data-leaving] {
   animation-duration: 220ms;
 }
@@ -7977,6 +7974,11 @@ html[data-motion="quick"] .lc-app,
 html[data-motion="quick"][data-native="mac"] .lc-top {
   transition-duration: 180ms;
   transition-timing-function: var(--l-spring-smooth);
+}
+/* But the panel's column opens as at Full, gliding in over 300ms on the settling curve (the block above says why). */
+html[data-motion="quick"] .lc-session[data-panel] .lc-body {
+  transition-duration: var(--lc-side-open);
+  transition-timing-function: var(--lc-ease-settle);
 }
 
 /* ---------- 0.2.7: the sidebar ---------- */
@@ -9948,29 +9950,18 @@ span.lc-sb-name {
 /*
   Code's list (Sidebar.tsx, SideCards.tsx): one menu button over the list, then a label for each folder and, open, its sessions
   on one line drawn down the 24 axis (16 in from the list's edge, which sits 8 in from the sidebar's). Every row's stop sits on
-  that axis level with its title, and its words start 32 in. A live session is a card where it stands: on the sidebar's ground a
-  step up, white in the light look with the line's ring, a 4% wash of the ink in the dark with the hairline. The open session
+  that axis level with its title, and its words start 32 in. A live session is a row like any other, two lines and no fill,
+  ring or border, its mark on the line and its words in its state's colour saying it is live (the owner, 2026-12-03). The open session
   is a flat tint of the ink where it stands, with no ring, edge or lift (the owner, 2026-12-03: the raised card read as
   glass), and nothing of it reaches the sheet. No times, no
   counts, one moving mark a session.
   The axis, the words' edge, a row's top padding and the line's colour are custom properties here and nowhere else.
 */
 .lc-sb {
-  --lc-sb-card: var(--l-raised);
-  --lc-sb-card-hover: var(--l-raised);
-  --lc-sb-card-ring: var(--lc-line2);
-  /* White on white has no fill to change, so a card you point at shows it by a firmer ring. */
-  --lc-sb-card-ring-hover: color-mix(in oklab, var(--l-ink) 26%, transparent);
   /* The line and its stops, 16 in from the list's edge; a row's words, 32 in. */
   --lc-sb-axis: 16px;
   --lc-sb-words: 32px;
   --lc-sb-rail: color-mix(in oklab, var(--l-ink) 16%, transparent);
-}
-[data-theme="dark"] .lc-sb {
-  --lc-sb-card: color-mix(in oklab, var(--l-ink) 4%, transparent);
-  --lc-sb-card-hover: color-mix(in oklab, var(--l-ink) 6.5%, transparent);
-  --lc-sb-card-ring: var(--lc-hair);
-  --lc-sb-card-ring-hover: var(--lc-hair);
 }
 
 /* ---------- The list header: "Sessions" view switcher and ··· options, or a place's back row ---------- */
@@ -10186,7 +10177,7 @@ span.lc-sb-name {
   margin: 2px 6px 4px var(--lc-sb-words);
 }
 
-/* ---------- A session on the line: a card while it is live, else a quiet row ---------- */
+/* ---------- A session on the line: live or quiet, one shape ---------- */
 /* Its top padding sets where its stop sits (level with the title's middle, 11 under it), so the line can meet it at any height. */
 .lc-sb-ln {
   --lc-sb-pad: 6px;
@@ -10197,20 +10188,9 @@ span.lc-sb-name {
   border-radius: var(--lc-r-row);
   cursor: pointer;
 }
-.lc-sb-ln[data-shape="card"] {
-  --lc-sb-pad: 8px;
-  padding-bottom: 9px;
-  border-radius: 10px;
-  background: var(--lc-sb-card);
-  box-shadow: inset 0 0 0 0.5px var(--lc-sb-card-ring);
-}
 @media (hover: hover) {
-  .lc-sb-ln[data-shape="quiet"]:not([data-current]):hover {
+  .lc-sb-ln:not([data-current]):hover {
     background: var(--l-wash);
-  }
-  .lc-sb-ln[data-shape="card"]:not([data-current]):hover {
-    background: var(--lc-sb-card-hover);
-    box-shadow: inset 0 0 0 0.5px var(--lc-sb-card-ring-hover);
   }
 }
 /* The open session, whichever shape: a flat tint where it stands, never joined to the sheet. */
@@ -10225,9 +10205,6 @@ span.lc-sb-name {
   padding: var(--lc-sb-pad) 8px 0 calc(var(--lc-sb-words) + var(--lc-sb-in, 0px));
   border-radius: inherit;
 }
-.lc-sb-ln[data-shape="card"] > .lc-sb-ln-p {
-  padding-right: 10px;
-}
 .lc-sb-ln-t {
   display: block;
   overflow: hidden;
@@ -10238,7 +10215,7 @@ span.lc-sb-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-sb-ln:is([data-shape="card"], [data-current]) .lc-sb-ln-t {
+.lc-sb-ln[data-current] .lc-sb-ln-t {
   color: var(--l-ink);
 }
 .lc-sb-ln-t:has(.lc-sb-rename) {
@@ -10348,8 +10325,8 @@ span.lc-sb-name {
 /*
   A row's stop column runs its whole height on the axis: the stop sits in it level with the title, and the line is drawn in
   it a row at a time, from 4 above the row (under the folder's tile, or the row before) to its foot, the last row's ending
-  at its stop. Each segment stops short of the stop by its halo (--lc-sb-gap), so the line passes over a card's fill and
-  never through a mark, whatever the fill under it.
+  at its stop. Each segment stops short of the stop by its halo (--lc-sb-gap), so the line passes over a row's tint and
+  never through a mark, whatever the tint under it.
 */
 .lc-sb-nd {
   position: absolute;
@@ -10419,9 +10396,6 @@ span.lc-sb-name {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.lc-sb-kids:has(> .lc-sb-ln:first-child[data-shape="card"]) {
-  --lc-sb-kid-y: 19px;
 }
 .lc-sb-kids::before {
   content: "";

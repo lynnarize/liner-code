@@ -361,7 +361,7 @@ test("A fold opens and shuts over 240ms on the settling curve, its content fadin
 
 /* ---------- 7. Sidebar and panel ---------- */
 
-test("With Full the sidebar and panel open over 300ms and shut over 240 on the settling curve, and Quick keeps its 180ms", () => {
+test("With Full the sidebar and panel open over 300ms and shut over 240 on the settling curve, and Quick keeps its 180ms but for the panel opening", () => {
   assert.equal(first(app, ".lc-app", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle)");
   assert.equal(one(app, ".lc-app[data-sidebar]", "transition-duration"), "var(--lc-side-open)");
   assert.equal(first(app, ".lc-body", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle), grid-template-rows var(--lc-side-shut) var(--lc-ease-settle)");
@@ -375,13 +375,15 @@ test("With Full the sidebar and panel open over 300ms and shut over 240 on the s
   assert.equal(first(app, ".lc-panel", "animation"), "lc-panel-in var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after) backwards");
   assert.equal(one(app, ".lc-panel[data-leaving]", "animation"), "lc-panel-out var(--lc-panel-hide) var(--l-ease-out) forwards");
   assert.doesNotMatch(keyframes(app, "lc-panel-in") + keyframes(app, "lc-panel-out"), /transform|translate/, "the panel slides");
-  // Quick as it was: widths 180ms on Liner's smooth spring, the panel 180 in with no wait and 220 out, the sidebar fading whole 320 / 260.
+  // Quick as it was: widths 180ms on Liner's smooth spring, the panel 220 out, the sidebar fading whole 320 / 260.
   const quick = blocks(app, 'html[data-motion="quick"] .lc-app')[0] ?? "";
   assert.equal(value(quick, "transition-duration"), "180ms");
   assert.equal(value(quick, "transition-timing-function"), "var(--l-spring-smooth)");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])', "animation-duration"), "180ms");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])', "animation-delay"), "0ms");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-panel[data-leaving]', "animation-duration"), "220ms");
+  // But the panel opens at Quick as at Full: its column glides 300ms on the settling curve (180 on the spring read as a jump), and its content keeps Full's fade.
+  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-duration"), "var(--lc-side-open)");
+  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-timing-function"), "var(--lc-ease-settle)");
+  assert.equal(blocks(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])').length, 0, "Quick still cuts the panel's fade in short");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-side', "transition"), "opacity 320ms var(--l-ease-out)");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-app:not([data-sidebar]) .lc-side', "transition-duration"), "260ms");
   assert.doesNotMatch(app, /grid-template-columns 520ms/, "the sidebar still takes 520ms at Full");

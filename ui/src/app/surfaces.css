@@ -40,6 +40,7 @@
 
 /* ---------- Terminal ---------- */
 .lc-term {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -272,6 +273,10 @@
   text-align: left;
   cursor: pointer;
 }
+.lc-br-console-h:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .lc-br-console-h b {
   flex: none;
   font-weight: 500;
@@ -373,14 +378,14 @@
   overflow: auto;
   background: color-mix(in oklab, var(--lc-paper) 86%, transparent);
 }
-.lc-br-ask {
+.lc-br-run-ask {
   width: min(460px, 100%);
   text-align: start;
 }
-.lc-br-ask .l-appr__fields > div {
+.lc-br-run-ask .l-appr__fields > div {
   align-items: start;
 }
-.lc-br-ask .l-appr__fields dd {
+.lc-br-run-ask .l-appr__fields dd {
   overflow: visible;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -624,8 +629,9 @@
   overflow: hidden;
   border-radius: 34px;
   background: var(--l-surface);
+  /* Anodized dark hardware bezel in both light and dark modes (never flips white via --l-ink). */
   box-shadow:
-    0 0 0 6px color-mix(in oklab, var(--l-ink) 88%, transparent),
+    0 0 0 6px #18181b,
     0 0 0 7px var(--l-line-2),
     0 18px 40px -16px var(--l-drop);
   font-size: 13px;
@@ -673,19 +679,22 @@
 }
 .lc-dev-filter {
   width: 46%;
-  height: 26px;
+  height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lc-r-field);
   outline: none;
-  background: var(--lc-well);
-  box-shadow: none;
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
   font-size: 12px;
+  color: var(--l-ink);
+  transition: box-shadow 160ms ease;
 }
 .lc-dev-filter:focus-visible {
-  outline: 2px solid var(--l-accent);
-  outline-offset: 1px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 
 /* ---------- Pull request and runs ---------- */
@@ -2540,19 +2549,28 @@
   color: var(--l-ink-2);
   cursor: pointer;
 }
-/* A shell tab's close is the panel tabs' (.lc-stab-x): 16px with its 12px cross. */
+/* A shell tab's close matches panel tabs: 20px target with a 12px cross and hover wash. */
 .lc-terms-x {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-right: 3px;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
   color: var(--l-ink-4);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+@media (hover: hover) {
+  .lc-terms-x:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
 }
 .lc-pop-note {
   margin: 4px 9px 8px;
@@ -3353,16 +3371,23 @@
   display: grid;
 }
 .lc-pr-find {
-  height: 28px;
-  margin: 0 4px 2px;
-  padding: 0 8px;
+  height: 30px;
+  margin: 0 4px 4px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-field);
   outline: none;
-  background: none;
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
   font-size: 13px;
   color: var(--l-ink);
+  transition: box-shadow 160ms ease;
+}
+.lc-pr-find:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-pr-find::placeholder {
   color: var(--l-ink-4);
@@ -3877,16 +3902,17 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
+  max-height: min(48vh, 420px);
+  overflow: hidden auto;
   border-radius: var(--lc-r-sheet);
   background: var(--lc-well);
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2)), var(--lc-raise, none);
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2)), 0 10px 28px -16px rgba(12, 12, 24, 0.2);
   outline: 0;
   container: lc-dask / inline-size;
   animation: lc-row-in 180ms ease-out backwards;
 }
 .lc-dask[data-high] {
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2)), var(--lc-raise, none);
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2)), 0 10px 28px -16px rgba(12, 12, 24, 0.2);
 }
 /* The halftone, behind the card's top right corner only, as the board draws it. */
 .lc-dask-ht {
@@ -4668,14 +4694,8 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
   align-items: center;
   gap: 2px;
   height: 40px;
-  margin-right: 34px;
-  padding: 0 4px 0 12px;
+  padding: 0 8px 0 12px;
   overflow: auto hidden;
-}
-.lc-terms[data-below] > .lc-terms-tabs > .lc-ib:last-child {
-  position: absolute;
-  top: 7px;
-  right: 8px;
 }
 .lc-terms[data-below] .lc-terms-tab {
   flex: 0 1 auto;

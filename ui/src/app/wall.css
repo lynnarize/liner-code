@@ -16,21 +16,26 @@
 /* The filter: tabs as Liner Security draws them (security.css .ls-sg), 28 high, the picked one on a wash, its count grey after its name. */
 .lc-wall-tabs {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .lc-wall-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--l-r-sm);
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   color: var(--l-ink-3);
   cursor: pointer;
 }
@@ -202,6 +207,10 @@
   min-height: 0;
   padding-top: 4px;
   overflow: hidden;
+}
+.lc-wt[data-picked] .lc-wt-body {
+  justify-content: safe flex-end;
+  overflow-y: auto;
 }
 .lc-wt-body::before {
   content: "";

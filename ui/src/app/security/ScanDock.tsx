@@ -39,9 +39,10 @@ export function ScanDock() {
   // buttons (as the boards place it, about 78px up). Looked at as the window moves, and once a second.
   useEffect(() => {
     if (!list.length) return;
+    const selector = ".lc-composer, .lc-wl-dfoot, .lc-pane-foot, .lc-dz-zoom";
     const place = () => {
       let up = GAP;
-      for (const el of document.querySelectorAll<HTMLElement>(".lc-composer, .lc-wl-dfoot")) {
+      for (const el of document.querySelectorAll<HTMLElement>(selector)) {
         const r = el.getBoundingClientRect();
         // Only one at the window's foot: Home's message box, in the middle of the page, leaves the dock where it is.
         if (r.width > 0 && r.right > window.innerWidth - 420 - GAP && r.top < window.innerHeight && r.bottom > window.innerHeight - 140) up = Math.max(up, Math.round(window.innerHeight - r.top + 10));
@@ -49,9 +50,11 @@ export function ScanDock() {
       setLift(up);
     };
     place();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    for (const el of document.querySelectorAll<HTMLElement>(selector)) ro?.observe(el);
     window.addEventListener("resize", place);
     const t = window.setInterval(place, 1000);
-    return () => (window.removeEventListener("resize", place), clearInterval(t));
+    return () => (ro?.disconnect(), window.removeEventListener("resize", place), clearInterval(t));
   }, [list.length]);
   useLayoutEffect(() => {
     const el = box.current;

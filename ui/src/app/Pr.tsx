@@ -475,7 +475,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
     return (
       <>
         <PaneHead tools={lookAgain} />
-        {!st ? <SurfaceNote icon={<I.pr size={20} />} title="Asking GitHub" /> : <GhNote gh={st.gh} detail={st.detail} />}
+        {!st ? <SurfaceNote icon={<I.pr size={20} />} loading title="Asking GitHub" /> : <GhNote gh={st.gh} detail={st.detail} />}
       </>
     );
   // One closed without merging is over: the branch reads as having none, so another can open.

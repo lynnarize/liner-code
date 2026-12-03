@@ -664,7 +664,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
                 {/* The row wraps onto a line it hides: with too little room, whole chips drop from the right (size, then the build state, then the checks); the name keeps its place and ends in an ellipsis. */}
                 {p && (
                   <span className="ld-ptag" data-lead={p.lead || undefined}>
-                    <StateMark state="working" size={12} tint="#fff" />
+                    <StateMark state="working" size={12} tint="currentColor" />
                     {p.name}
                   </span>
                 )}

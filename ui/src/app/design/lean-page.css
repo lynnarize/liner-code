@@ -110,8 +110,8 @@ html[data-motion="quick"] .ld-lp {
   transition: background 160ms ease;
 }
 .ld-lp-tile[data-on] {
-  background: var(--lc-well);
-  box-shadow: none;
+  background: var(--lc-card);
+  box-shadow: inset 0 0 0 1px var(--lc-line2), 0 1px 2px var(--l-drop);
 }
 .ld-lp-tile-h {
   display: flex;
@@ -283,7 +283,7 @@ html[data-motion="quick"] .ld-lp {
 }
 .ld-lp-chip:hover,
 .ld-lp-chip[data-open] {
-  background: var(--lc-well);
+  background: var(--l-wash-2);
 }
 .ld-lp-chip[aria-pressed="true"] {
   background: var(--lc-plate);

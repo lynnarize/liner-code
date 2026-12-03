@@ -61,11 +61,6 @@
     background: transparent;
   }
 }
-@media (max-width: 760px) {
-  .lc-st-sheet {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-}
 
 /* The column of places. Its rows are 32px at 14, as the sidebar's places are; the open one wears the plate. */
 .lc-st-side {
@@ -658,13 +653,15 @@ b > .lc-st-code {
   border-radius: var(--lc-r-sheet);
   box-shadow: var(--lc-float-shadow);
 }
+@media (max-width: 760px) {
+  .lc-st-sheet {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
 .lc-st-side {
   padding: 10px 8px;
   background: var(--lc-ground);
   box-shadow: inset -0.5px 0 0 var(--lc-line2);
-}
-[data-theme="light"] .lc-st-side {
-  background: var(--lc-well);
 }
 .lc-sb-find.lc-st-find {
   height: 30px;

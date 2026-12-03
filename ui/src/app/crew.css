@@ -395,6 +395,10 @@
   width: calc(100% + 16px);
   margin: 0 -8px;
 }
+.lc-cr .lc-sw-form .lc-pane-row {
+  width: 100%;
+  margin: 0;
+}
 .lc-cr-row,
 .lc-cr-bg {
   display: flex;
@@ -764,17 +768,19 @@ button.lc-cr-bg:hover {
   min-height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
   text-align: left;
   color: var(--l-ink-2);
-  cursor: pointer;
   transition: background 140ms ease;
 }
+button.lc-cr-file {
+  cursor: pointer;
+}
 @media (hover: hover) {
-  .lc-cr-file:hover {
+  button.lc-cr-file:hover {
     background: var(--l-wash);
   }
 }
@@ -848,12 +854,19 @@ button.lc-cr-bg:hover {
   box-sizing: border-box;
   padding: 6px 8px;
   border: 0.5px solid var(--lc-line2);
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-field);
+  outline: none;
   background: var(--lc-paper);
   font: inherit;
   font-size: 13px;
   color: var(--l-ink);
   resize: vertical;
+  transition: box-shadow 160ms ease;
+}
+.lc-sw-in:focus-visible {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-sw-formfoot {
   display: flex;

@@ -60,7 +60,7 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
         <PaneField className="lo-find" icon={<I.search size={14} />}>
           <input ref={find} value={query ?? ""} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setQuery(e.target.value || null)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(null))} />
         </PaneField>
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" onClick={() => void add()}>
+        <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => void add()}>
           Add a project
         </button>
       </PageTop>

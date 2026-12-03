@@ -452,7 +452,6 @@ export function TopBuild() {
         type="button"
         className="lc-btn ld-top-cmp l-focus"
         data-kind="outline"
-        data-size="sm"
         aria-pressed={Boolean(comparing)}
         aria-label={comparing ? "Stop comparing" : "Compare"}
         disabled={!comparing && !target}
@@ -468,7 +467,7 @@ export function TopBuild() {
         width={360}
         align="end"
         triggerClass="lc-btn ld-top-build"
-        triggerAttrs={{ "data-kind": "ink", "data-size": "sm", title: "Build: the frames into the project's code" }}
+        triggerAttrs={{ "data-kind": "ink", title: "Build: the frames into the project's code" }}
         trigger={
           <>
             Build

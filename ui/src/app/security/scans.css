@@ -172,7 +172,7 @@
 .lst-pill {
   /* Solid, with no backdrop blur: the menus' own float and edge, so the words under it never show through. */
   background: var(--lc-float);
-  box-shadow: 0 0 0 0.5px var(--lc-line2), var(--lc-float-shadow);
+  box-shadow: var(--lc-float-shadow);
   color: var(--l-ink);
   animation: l-pop-up 220ms var(--l-ease-enter) backwards;
 }

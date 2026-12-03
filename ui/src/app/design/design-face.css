@@ -293,7 +293,8 @@ html[data-motion="quick"] .ld-face {
   align-items: center;
   gap: 6px;
   min-height: var(--lc-head);
-  padding: 6px 10px 6px 20px;
+  box-sizing: border-box;
+  padding: 6px 10px 6px 16px;
   container: ld-bar / inline-size;
 }
 .ld-bar .lc-pop {
@@ -352,15 +353,15 @@ html[data-motion="quick"] .ld-face {
   gap: 6px;
   min-width: 0;
   max-width: 420px;
-  height: 30px;
+  height: 28px;
   margin-left: -10px;
   padding: 0 8px 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   color: var(--l-ink);
   cursor: pointer;
@@ -472,7 +473,7 @@ html[data-motion="quick"] .ld-face {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-r-row);
   font-size: 13px;
@@ -536,7 +537,7 @@ html[data-motion="quick"] .ld-face {
     z-index: 20;
     width: min(292px, 88%);
     background: var(--lc-paper);
-    box-shadow: -0.5px 0 0 var(--lc-hair), var(--l-shadow-lg);
+    box-shadow: var(--lc-float-shadow);
   }
   /* Narrow, the column folds away behind the top row's button and, asked for, lies over the canvas as the inspector does. */
   .ld-bar > .ld-col-b {
@@ -554,7 +555,7 @@ html[data-motion="quick"] .ld-face {
     display: flex;
     width: min(236px, 88%);
     background: var(--lc-paper);
-    box-shadow: 0.5px 0 0 var(--lc-hair), var(--l-shadow-lg);
+    box-shadow: var(--lc-float-shadow);
   }
 }
 .ld-empty {
@@ -656,9 +657,10 @@ html[data-motion="quick"] .ld-face {
   align-content: flex-start;
   align-items: center;
   gap: 0 8px;
-  height: 18px;
+  height: 20px;
   overflow: hidden;
   font-size: 11px;
+  line-height: 20px;
   color: var(--l-ink-3);
   white-space: nowrap;
   pointer-events: auto;
@@ -667,7 +669,7 @@ html[data-motion="quick"] .ld-face {
 /* Every chip keeps its words whole; only the name shrinks (to an ellipsis) when it alone is too wide. */
 .ld-label > * {
   flex: none;
-  height: 18px;
+  height: 20px;
   line-height: 18px;
 }
 .ld-label > b {
@@ -908,22 +910,37 @@ html[data-motion="quick"] .ld-face {
 .ld-dock-in {
   width: min(560px, calc(100% - 96px));
 }
-/* Solid, not glass: a blur over the frames would redraw with each of theirs. The message box's own card and lift
-   (board Design), over the canvas's ground. */
+/* Solid, not glass: a blur over the frames would redraw with each of theirs. The dock holds its chat/rows
+   and the composer box as one single card without double-boxing .lc-card inside .lc-tray. */
 .ld-dock .lc-tray {
   padding: 4px;
-  border-radius: calc(var(--lc-r-sheet) + 4px);
+  border-radius: var(--lc-r-sheet);
   background: var(--lc-well);
   box-shadow: var(--lc-raise);
+}
+.ld-dock .lc-card {
+  border-radius: calc(var(--lc-r-sheet) - 4px);
+  background: transparent;
+  box-shadow: none;
 }
 /* Here the card holds its rows (the chat, the plan, what is to fix) at its own width over the box: the message box's tab
    (app.css .lc-tray-head) is a part of this card, not a tab of its own, so it takes no inset, fill, ring or corner. */
 .ld-dock .lc-tray-head {
   margin: 0;
   overflow: visible;
+  border: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ld-dock .lc-tray-head[data-ask],
+.ld-dock .lc-tray-head:has(> .lc-dask) {
+  margin: 0 0 8px;
+}
+.ld-dock .lc-tray-head > * + *:is(.lc-dask, .ldc-live) {
+  border-top: 0;
 }
 .ld-q {
   flex: none;
@@ -1080,7 +1097,7 @@ html[data-motion="quick"] .ld-face {
   box-sizing: border-box;
   margin-bottom: -12px;
 }
-.lc-home-in:has(.ld-home-head > .ld-fit) .lc-home-compose .lc-tray {
+.lc-home-in:has(.ld-home-head > .ld-fit) .lc-home-compose :is(.lc-tray, .lc-card) {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
@@ -1093,7 +1110,7 @@ html[data-motion="quick"] .ld-face {
   the row keeps its own 16px.
 */
 html[data-native="mac"] .ld-bar {
-  transition: padding 520ms var(--l-spring-smooth);
+  transition: padding var(--lc-side-shut) var(--lc-ease-settle);
 }
 /* Quick motion: in step with the sidebar's column (app.css, "Motion: Full and Quick"). */
 html[data-motion="quick"][data-native="mac"] .ld-bar {

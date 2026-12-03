@@ -246,7 +246,11 @@ export function Text({ prefix, name, value, onChange, mono, placeholder, wide }:
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") setText(value), setEditing(false);
+          if (e.key === "Escape") {
+            setText(value);
+            setEditing(false);
+            e.currentTarget.blur();
+          }
         }}
       />
     </label>

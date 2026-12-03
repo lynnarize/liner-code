@@ -80,15 +80,17 @@ export function Shadow({ t }: { t: Target }) {
           <Row>
             <Num prefix="X" name="Shadow across" value={s.x} onChange={(v, k) => write({ x: v }, k)} />
             <Num prefix="Y" name="Shadow down" value={s.y} onChange={(v, k) => write({ y: v }, k)} />
-            <Num prefix="Blur" name="Shadow blur" value={s.blur} min={0} onChange={(v, k) => write({ blur: v }, k)} />
           </Row>
           <Row>
+            <Num prefix="Blur" name="Shadow blur" value={s.blur} min={0} onChange={(v, k) => write({ blur: v }, k)} />
             <Num prefix="Spread" name="Shadow spread" value={s.spread} onChange={(v, k) => write({ spread: v }, k)} />
+          </Row>
+          <Row>
             <Text prefix="#" name="Shadow colour, hex" mono value={c ? c.hex.slice(1) : ""} onChange={(v) => {
               const h = colour(v.startsWith("#") ? v : `#${v}`);
               if (h) write({ colour: withAlpha(h.hex, c?.a ?? 1) }, "shadow-colour");
             }} />
-            <Num prefix="%" name="Shadow opacity" value={c ? Math.round(c.a * 100) : undefined} min={0} max={100} wide={64} onChange={(v, k) => c && write({ colour: withAlpha(c.hex, v / 100) }, k)} />
+            <Num prefix="%" name="Shadow opacity" value={c ? Math.round(c.a * 100) : undefined} min={0} max={100} wide={72} onChange={(v, k) => c && write({ colour: withAlpha(c.hex, v / 100) }, k)} />
           </Row>
           {rule && <OffLean why="The lean draws no shadows." act="Take it off" onAct={remove} />}
         </>

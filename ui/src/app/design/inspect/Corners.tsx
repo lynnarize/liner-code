@@ -34,11 +34,18 @@ export function Corners({ t }: { t: Target }) {
       title="Corners"
       plain={!t.lean}
       more={
-        <Row>
-          {CORNERS.map(([p, k, name], i) => (
-            <Num key={p} prefix={k} name={name} value={each[i]} mixed={t.mixed(p)} min={0} onChange={(v, key) => t.set({ [p]: written(`${v}px`, "corner", t.vars) }, key)} />
-          ))}
-        </Row>
+        <>
+          <Row>
+            {CORNERS.slice(0, 2).map(([p, k, name], i) => (
+              <Num key={p} prefix={k} name={name} value={each[i]} mixed={t.mixed(p)} min={0} onChange={(v, key) => t.set({ [p]: written(`${v}px`, "corner", t.vars) }, key)} />
+            ))}
+          </Row>
+          <Row>
+            {CORNERS.slice(2).map(([p, k, name], i) => (
+              <Num key={p} prefix={k} name={name} value={each[i + 2]} mixed={t.mixed(p)} min={0} onChange={(v, key) => t.set({ [p]: written(`${v}px`, "corner", t.vars) }, key)} />
+            ))}
+          </Row>
+        </>
       }
     >
       {t.lean && (

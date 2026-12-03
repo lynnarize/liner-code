@@ -123,7 +123,7 @@
 }
 @media (hover: hover) {
   .ld-ib:hover {
-    background: var(--lc-well);
+    background: var(--l-wash-2);
     color: var(--l-ink);
   }
 }
@@ -178,25 +178,25 @@
   min-width: 0;
 }
 
-/* ---------- Choices: a well, the picked one raised (the Segmented's look) */
+/* ---------- Choices: a recessed track, the picked one raised (matches .l-seg at 28px total) */
 .ld-stops {
   display: flex;
   flex: 1;
   gap: 2px;
   min-width: 0;
   padding: 2px;
-  border-radius: 8px;
-  background: var(--lc-well);
+  border-radius: var(--lc-r-row);
+  background: var(--lc-recess);
 }
 .ld-stops > button {
   display: grid;
   flex: 1;
   place-items: center;
   min-width: 0;
-  height: 28px;
+  height: 24px;
   padding: 0 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: none;
   color: var(--l-ink-3);
   font: inherit;
@@ -246,7 +246,7 @@
   --sg-pad: 2px;
   flex: 1;
   min-width: 0;
-  background: var(--lc-well);
+  background: var(--lc-recess);
 }
 .ld-insp .ld-seg .l-seg__track {
   gap: 2px;
@@ -350,6 +350,7 @@
 .ld-sws {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   min-width: 0;
@@ -430,8 +431,8 @@ span.ld-swt {
   grid-template-columns: repeat(3, 1fr);
   width: 62px;
   height: 62px;
-  border-radius: 8px;
-  background: var(--lc-well);
+  border-radius: var(--lc-r-row);
+  background: var(--lc-recess);
 }
 .ld-g9 > button {
   display: grid;

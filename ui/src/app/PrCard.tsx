@@ -26,7 +26,7 @@ const SAYS: Record<PrStage, string> = { idle: "Not opened", creating: "Opening",
 
 type Act = "open" | "resolve" | "merge" | "resume" | "view";
 /** What the panel's head is told: the pull request's number and address once there is one, and the state as one word in its tone. */
-export type PrHeadOf = { number?: number; url?: string; word: string; tone?: "ok" | "warn" };
+export type PrHeadOf = { number?: number; url?: string; word: string; tone?: "ok" | "warn" | "danger" };
 
 /**
   In the panel (`variant="panel"`) the card draws the whole surface: `head` draws the head with the state it
@@ -90,7 +90,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
   const line = stage === "idle" ? `Opens ${branch} into ${base}` : paused ? "Stopped. Continue when you're ready." : status || SAYS[stage];
   // Ready with a check failed is yours to decide, not a green tick: the note says you can merge anyway.
   const failing = stage === "ready" && checks.some((k) => k.state === "failed");
-  const tone = stage === "conflicts" || failing ? "warn" : stage === "ready" || merged ? "ok" : undefined;
+  const tone = failing ? "danger" : stage === "conflicts" ? "warn" : stage === "ready" || merged ? "ok" : undefined;
   const stop = () => {
     abort.current?.abort();
     setPaused(true);
@@ -103,7 +103,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
       want === "open" ? { say: "Open a pull request", go: begin } : want === "resolve" ? { say: "Resolve conflicts", go: () => void run("resolve") } : want === "merge" ? { say: "Squash and merge", go: () => void run("merge") } : want === "resume" ? { say: "Continue", go: () => void run(step.current) } : null;
     return (
       <section ref={ref} className="lc-pr-card" data-stage={stage} data-busy={busy || undefined} aria-label={`Pull request: ${title}`}>
-        {head?.({ number: pr?.number, url: pr?.url, word: merged ? "Merged" : stage === "ready" ? "Open" : SAYS[stage], tone: stage === "conflicts" || failing ? "warn" : stage === "ready" || merged || (pr && !busy) ? "ok" : undefined })}
+        {head?.({ number: pr?.number, url: pr?.url, word: merged ? "Merged" : stage === "ready" ? "Open" : SAYS[stage], tone: failing ? "danger" : stage === "conflicts" ? "warn" : stage === "ready" || merged || (pr && !busy) ? "ok" : undefined })}
         <PaneBody>
           <div className="lc-pr-top">
             <b className="lc-pr-name">{title}</b>

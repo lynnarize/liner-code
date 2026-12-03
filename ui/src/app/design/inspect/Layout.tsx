@@ -101,8 +101,13 @@ export function Layout({ t }: { t: Target }) {
             </div>
           </Row>
           <Row>
-            {SIDES.map(([p, k, name], i) => (
+            {SIDES.slice(0, 2).map(([p, k, name], i) => (
               <Num key={p} prefix={k} name={name} value={pads[i]} mixed={t.mixed(p)} min={0} onChange={setSide(p)} />
+            ))}
+          </Row>
+          <Row>
+            {SIDES.slice(2).map(([p, k, name], i) => (
+              <Num key={p} prefix={k} name={name} value={pads[i + 2]} mixed={t.mixed(p)} min={0} onChange={setSide(p)} />
             ))}
           </Row>
         </>

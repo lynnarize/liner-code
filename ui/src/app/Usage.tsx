@@ -227,6 +227,9 @@ function Budget({ spent, budget, editing, onEdit }: { spent: number | null; budg
             No budget
           </button>
         )}
+        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => onEdit(false)}>
+          Cancel
+        </button>
         <button type="submit" className="lc-btn" data-kind="ink" data-size="sm">
           Set it
         </button>

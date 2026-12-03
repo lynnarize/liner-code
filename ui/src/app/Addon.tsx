@@ -476,18 +476,18 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
         <div className="lc-addon-menu">
           <PanelHead>Versions</PanelHead>
           {[...a.versions].reverse().map((v) => (
-            <Row key={v} title={`v${v}`} note={[v === a.version ? "In use" : "", a.dates?.[v] ? dayOf(a.dates[v]) : ""].filter(Boolean).join(" · ")} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />
+            <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />
           ))}
           <Sep />
-          {!page && <Row title={pinned ? "Unpin" : "Pin"} note="Pinned apps come first in Your apps" icon={<I.pin size={16} />} onPick={() => (close(), pin(a.id, !pinned))} />}
-          {thread && !a.panel?.dsh && <Row title={`Change it with ${agentName}`} icon={<I.edit size={16} />} onPick={() => (close(), toComposer(thread.id, `Change the ${a.name} ${page ? "app" : "panel"} so `))} />}
-          <Row title={`Show in ${os.fileManager}`} note="Its files" icon={<I.folder size={16} />} onPick={() => (close(), void rpc("addons.read", { id: a.id }).then((r) => bridge.reveal(`${r.dir}/v${a.version}`)).catch(fail))} />
-          {onOpenElsewhere && <Row title={page ? "Open it in the dock" : "Open it on its own"} icon={<I.panel size={16} />} onPick={() => (close(), onOpenElsewhere())} />}
-          {!page && (a.project ? <Row title="Show it in every project" icon={<I.globe size={16} />} onPick={() => (close(), set({ project: null }))} /> : here && <Row title={`Show it only in ${here.name}`} icon={<I.folder size={16} />} onPick={() => (close(), set({ project: here.id }))} />)}
+          {!page && <Row title={pinned ? "Unpin" : "Pin"} note="Pinned apps come first in Your apps" icon={<I.pin size={14} />} onPick={() => (close(), pin(a.id, !pinned))} />}
+          {thread && !a.panel?.dsh && <Row title={`Change it with ${agentName}`} icon={<I.edit size={14} />} onPick={() => (close(), toComposer(thread.id, `Change the ${a.name} ${page ? "app" : "panel"} so `))} />}
+          <Row title={`Show in ${os.fileManager}`} note="Its files" icon={<I.folder size={14} />} onPick={() => (close(), void rpc("addons.read", { id: a.id }).then((r) => bridge.reveal(`${r.dir}/v${a.version}`)).catch(fail))} />
+          {onOpenElsewhere && <Row title={page ? "Open it in the dock" : "Open it on its own"} icon={<I.panel size={14} />} onPick={() => (close(), onOpenElsewhere())} />}
+          {!page && (a.project ? <Row title="Show it in every project" icon={<I.globe size={14} />} onPick={() => (close(), set({ project: null }))} /> : here && <Row title={`Show it only in ${here.name}`} icon={<I.folder size={14} />} onPick={() => (close(), set({ project: here.id }))} />)}
           <Sep />
-          <Row title={a.enabled ? "Turn it off" : "Turn it on"} icon={<I.shieldOff size={16} />} onPick={() => (close(), set({ enabled: !a.enabled }))} />
+          <Row title={a.enabled ? "Turn it off" : "Turn it on"} icon={<I.shieldOff size={14} />} onPick={() => (close(), set({ enabled: !a.enabled }))} />
           {/* Remove, asked twice; its yes goes with the menu, and a double-click can't give it (ConfirmRow). */}
-          <ConfirmRow title="Remove…" sure={`Remove ${a.name}`} sureNote="Its files, versions and storage are kept" icon={<I.trash size={16} />} onConfirm={() => (close(), set({ removed: true }))} />
+          <ConfirmRow title="Remove…" sure={`Remove ${a.name}`} sureNote="Its files, versions and storage are kept" icon={<I.trash size={14} />} onConfirm={() => (close(), set({ removed: true }))} />
         </div>
       )}
     </Pop>
@@ -675,7 +675,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
                 Hold to create
               </HoldToConfirm>
             ) : (
-              <button type="button" className="lc-btn" disabled={busy || (place === "custom" && !custom.trim())} onClick={() => void act("create")}>
+              <button type="button" className="lc-btn" data-kind="ink" disabled={busy || (place === "custom" && !custom.trim())} onClick={() => void act("create")}>
                 {busy ? "Starting…" : "Create"}
               </button>
             )}
@@ -738,7 +738,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
               <button type="button" className="lc-btn" data-kind="ghost" disabled={busy} onClick={() => void act("undo")}>
                 Undo
               </button>
-              <button type="button" className="lc-btn" disabled={busy} onClick={() => void act("keep")}>
+              <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void act("keep")}>
                 Keep
               </button>
             </span>
@@ -749,7 +749,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
             </button>
           )}
           {it.state === "removed" && (
-            <button type="button" className="lc-btn" disabled={busy} onClick={() => void act("restore")}>
+            <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void act("restore")}>
               {busy ? "Bringing it back…" : "Bring it back"}
             </button>
           )}
@@ -759,7 +759,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
                 Hold to create again
               </HoldToConfirm>
             ) : (
-              <button type="button" className="lc-btn" disabled={busy} onClick={() => void act("create")}>
+              <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void act("create")}>
                 Create again
               </button>
             ))}

@@ -720,6 +720,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         {head}
         <SurfaceNote
           icon={<I.globe size={20} />}
+          loading={ports === null}
           title={ports === null ? "Looking for a dev server" : "Nothing of this session's is running yet"}
           action={ports === null ? undefined : <PaneButton ink onClick={() => setListOpen(true)}>{servers.length ? "Run a dev server" : "Open a page"}</PaneButton>}
         >
@@ -842,7 +843,7 @@ function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; 
   return (
     <ApprovalCard
       key={ask.key}
-      className="lc-br-ask"
+      className="lc-br-run-ask"
       ask="From .claude/launch.json"
       title={`Run ${name}?`}
       description="Liner Code hasn't run this entry as it is now."
@@ -978,8 +979,8 @@ function ServerDown({ server: s, pressing, onRun }: { server: LaunchServer; pres
       <p>{why}</p>
       {s.ended?.failed && s.ended.tail?.length ? <pre className="lc-br-tail lc-mono">{s.ended.tail.slice(-8).join("\n")}</pre> : null}
       {!s.asleep && (
-        <button type="button" className="lc-btn" data-kind="primary" data-size="sm" title={s.ask ? FIRST : undefined} disabled={pressing || Boolean(s.problem)} onClick={onRun}>
-          <I.play size={12} />
+        <button type="button" className="lc-btn" data-kind="ink" title={s.ask ? FIRST : undefined} disabled={pressing || Boolean(s.problem)} onClick={onRun}>
+          <I.play size={14} />
           Run {s.name}
         </button>
       )}

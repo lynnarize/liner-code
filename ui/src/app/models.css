@@ -178,9 +178,6 @@
 .lc-mp-star[data-on] {
   color: var(--l-warn);
 }
-.lc-mp-star[data-on] svg path {
-  fill: currentColor;
-}
 .lc-mp-none {
   margin: 10px;
   font-size: 13px;
@@ -945,9 +942,6 @@
 }
 .lc-pk-ib[aria-pressed="true"] {
   color: var(--l-warn);
-}
-.lc-pk-ib[aria-pressed="true"] svg path {
-  fill: currentColor;
 }
 /* A Fusion line's name (Lead, Effort, Sidekick) before its pick: 58 wide as the pair's card had it, 12px grey. */
 .lc-pk-k {

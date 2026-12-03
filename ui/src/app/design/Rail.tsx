@@ -7,7 +7,8 @@
 */
 import { toast } from "@liner/components/toast/toast";
 import type { DesignSize } from "@contracts";
-import { I, wt } from "../icons";
+import { AlignBottomIcon, AlignCenterHorizontalIcon, AlignCenterVerticalIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, ArrowsHorizontalIcon, ArrowsVerticalIcon, HashIcon, ImageIcon, NavigationArrowIcon, RowsIcon, SquareIcon, TextTIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { I, WEIGHT } from "../icons";
 import { Pop, Row } from "../ui";
 import { editText } from "./bridge";
 import { openLivePicker } from "./Live";
@@ -16,29 +17,27 @@ import { parentIn } from "./Canvas";
 import { design, getDesign, useDesign, type Tool } from "./store";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
 
-type P = { size?: number };
-const G = ({ size = 16, children }: P & { children: React.ReactNode }) => (
-  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={wt(size, 16)} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {children}
-  </svg>
-);
-/** The rail's own glyphs, drawn as icons.tsx draws: a 16 grid, round ends, and its weight rule (a real 1.5px from 14 up, 1.25 below). */
+/** The rail's glyphs, from the app's one icon family (Phosphor, see icons.tsx) at its one weight. */
+const g = (Glyph: PhosphorIcon) => {
+  const Icon = ({ size = 16 }: { size?: number }) => <Glyph size={size} weight={WEIGHT} aria-hidden focusable={false} />;
+  return Icon;
+};
 export const D = {
-  move: (p: P) => <G {...p}><path d="M3.75 2.75 12.25 7l-3.9 1.15-1.6 3.85Z" /></G>,
-  frame: (p: P) => <G {...p}><path d="M5.25 2.25v11.5M10.75 2.25v11.5M2.25 5.25h11.5M2.25 10.75h11.5" /></G>,
-  box: (p: P) => <G {...p}><rect x="2.75" y="2.75" width="10.5" height="10.5" rx="1.5" /></G>,
-  text: (p: P) => <G {...p}><path d="M3.25 3.75h9.5M8 3.75v9" /></G>,
-  picture: (p: P) => <G {...p}><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.75" /><path d="m2.75 11 3.25-3.25 2.5 2.5 1.75-1.75 3 3" /><circle cx="10.5" cy="5.75" r="1" /></G>,
-  stack: (p: P) => <G {...p}><rect x="2.75" y="2.75" width="10.5" height="4" rx="1" /><rect x="2.75" y="9.25" width="10.5" height="4" rx="1" /></G>,
+  move: g(NavigationArrowIcon),
+  frame: g(HashIcon),
+  box: g(SquareIcon),
+  text: g(TextTIcon),
+  picture: g(ImageIcon),
+  stack: g(RowsIcon),
   /** Lining up and spacing several frames (Style's row for them): an edge or a middle line, and the frames against it. */
-  alignLeft: (p: P) => <G {...p}><path d="M2.75 2.25v11.5" /><rect x="5.25" y="3.75" width="8" height="3" rx="1" /><rect x="5.25" y="9.25" width="5" height="3" rx="1" /></G>,
-  alignCentreH: (p: P) => <G {...p}><path d="M8 2.25v11.5" /><rect x="3.75" y="3.75" width="8.5" height="3" rx="1" /><rect x="5.25" y="9.25" width="5.5" height="3" rx="1" /></G>,
-  alignRight: (p: P) => <G {...p}><path d="M13.25 2.25v11.5" /><rect x="2.75" y="3.75" width="8" height="3" rx="1" /><rect x="5.75" y="9.25" width="5" height="3" rx="1" /></G>,
-  alignTop: (p: P) => <G {...p}><path d="M2.25 2.75h11.5" /><rect x="3.75" y="5.25" width="3" height="8" rx="1" /><rect x="9.25" y="5.25" width="3" height="5" rx="1" /></G>,
-  alignCentreV: (p: P) => <G {...p}><path d="M2.25 8h11.5" /><rect x="3.75" y="3.75" width="3" height="8.5" rx="1" /><rect x="9.25" y="5.25" width="3" height="5.5" rx="1" /></G>,
-  alignBottom: (p: P) => <G {...p}><path d="M2.25 13.25h11.5" /><rect x="3.75" y="2.75" width="3" height="8" rx="1" /><rect x="9.25" y="5.75" width="3" height="5" rx="1" /></G>,
-  spreadH: (p: P) => <G {...p}><path d="M2.75 2.25v11.5M13.25 2.25v11.5" /><rect x="6.5" y="4.25" width="3" height="7.5" rx="1" /></G>,
-  spreadV: (p: P) => <G {...p}><path d="M2.25 2.75h11.5M2.25 13.25h11.5" /><rect x="4.25" y="6.5" width="7.5" height="3" rx="1" /></G>,
+  alignLeft: g(AlignLeftIcon),
+  alignCentreH: g(AlignCenterHorizontalIcon),
+  alignRight: g(AlignRightIcon),
+  alignTop: g(AlignTopIcon),
+  alignCentreV: g(AlignCenterVerticalIcon),
+  alignBottom: g(AlignBottomIcon),
+  spreadH: g(ArrowsHorizontalIcon),
+  spreadV: g(ArrowsVerticalIcon),
 };
 
 const SNIPPETS = {

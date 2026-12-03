@@ -12,6 +12,7 @@ The app as built also contains the software below, each under its own terms.
 | [Instrument Sans](https://github.com/Instrument/instrument-sans) (via Fontsource) | 5.x | SIL Open Font License 1.1 | The app's text face |
 | [Geist Mono](https://github.com/vercel/geist-font) (via Fontsource) | 5.x | SIL Open Font License 1.1, © Vercel | Code and numbers |
 | [Inter](https://github.com/rsms/inter) (via Fontsource) | 5.x | SIL Open Font License 1.1 | Text in the app |
+| [Phosphor Icons](https://github.com/phosphor-icons/react) (@phosphor-icons/react) | 2.1.10 | MIT, © 2023 Phosphor Icons | Every icon in the app, set in `ui/src/app/icons.tsx` and Liner Design's tool row |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) (@lobehub/icons-static-svg) | 1.101.0 | MIT, © LobeHub | The drawings of the makers' and tools' logos, one colour, in `ui/src/app/brands.ts` |
 | [OpenCode](https://github.com/anomalyco/opencode) | – | MIT, © 2025 opencode | The OpenCode Zen and OpenCode Go marks in `ui/src/app/brands.ts`, drawn from OpenCode's own. Its licence is below |
 

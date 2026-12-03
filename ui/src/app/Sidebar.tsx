@@ -38,7 +38,7 @@ import { bridge } from "./bridge";
 import { isSubagent, itemsWhere, rpc, useEngine } from "./engine";
 import { useMcpCards } from "./mcp-cards";
 import { appIcon } from "./Addon";
-import { I, MARK_WORD, ModelMark, N, wt, type MarkKind } from "./icons";
+import { I, MARK_WORD, ModelMark, N, type MarkKind } from "./icons";
 import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWall, plural, providerLabel, since, toolMarkOf, type Bucket } from "./model";
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
@@ -1987,10 +1987,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
 /** Issues at the foot: a ringed dot drawn on the navigation grid (icons.tsx N), so it weighs what Pull requests beside it does. */
 function IssuesNav({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={wt(size, 20)} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="10" cy="10" r="7" />
-      <circle cx="10" cy="10" r="1.5" />
-    </svg>
+    <N.issue size={size} />
   );
 }
 

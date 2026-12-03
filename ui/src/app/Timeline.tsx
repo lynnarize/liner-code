@@ -1002,11 +1002,7 @@ function PlanDraft({ text, title }: { text?: string; title?: string }) {
 }
 
 /** A folded row's small triangle (Claude Code's): it points at the words shut and down open. */
-const Chev = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 16 16" aria-hidden className={className}>
-    <path d="M4.75 6.25h6.5L8 10.25Z" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
-  </svg>
-);
+const Chev = ({ className }: { className?: string }) => <I.twist className={className} />;
 
 const lastLine = (s?: string) =>
   s

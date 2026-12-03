@@ -12,7 +12,7 @@ import { targetKey } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
 import { getState, onStream, rpc, subscribe, useEngine } from "./engine";
-import { I, wt } from "./icons";
+import { I } from "./icons";
 import { codeProjects, since } from "./model";
 import { PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 import { openSession } from "./Addon";
@@ -32,10 +32,7 @@ export function PrMark({ state, size = 16 }: { state: PrItem["state"]; size?: nu
 /** An issue's mark, a ringed dot: open green, closed purple (GitHub's own). */
 export function IssueMark({ state, size = 16 }: { state: IssueItem["state"]; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={wt(size, 16)} aria-hidden style={{ color: state === "open" ? "var(--l-ok-text)" : "var(--lc-merged)", flex: "none" }}>
-      <circle cx="8" cy="8" r="5.75" />
-      <circle cx="8" cy="8" r="1.25" fill="currentColor" stroke="none" />
-    </svg>
+    <I.issue size={size} style={{ color: state === "open" ? "var(--l-ok-text)" : "var(--lc-merged)", flex: "none" }} />
   );
 }
 /** Someone's initial on a soft disc of their own colour, then their name. */

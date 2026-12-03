@@ -7,19 +7,11 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { feedback } from "@liner/lib/feedback";
 import "@liner/components/tree-view/tree-view.css";
+import { I } from "./icons";
 import { focusOf, TREE_ROWS, treeRows, type TreeNode } from "./treeRows";
 
-const FOLDER = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
-    <path d="M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5Z" />
-  </svg>
-);
-const FILE = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
-    <path d="M4 2.5h5l3 3v8H4v-11Z" />
-    <path d="M9 2.5v3h3" />
-  </svg>
-);
+const FOLDER = <I.folder size={16} />;
+const FILE = <I.file size={16} />;
 
 export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelect }: { nodes: TreeNode[]; label: string; defaultExpanded?: string[]; selected: string | null; onSelect: (node: TreeNode) => void }) {
   const [open, setOpen] = useState(new Set(defaultExpanded));
@@ -101,9 +93,7 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
             }}
           >
             <span className="l-tree__chev" aria-hidden data-hidden={!has || undefined}>
-              <svg viewBox="0 0 16 16" fill="none">
-                <path d="M6.25 4.5 9.75 8l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <I.chevR size={16} />
             </span>
             <span className="l-tree__icon">{isDir ? FOLDER : FILE}</span>
             <span className="l-tree__label">{n.label}</span>

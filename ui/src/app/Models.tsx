@@ -234,7 +234,7 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, height = 
                 <span className="lc-mp-from">{refused ?? r.pick.provider}</span>
               </button>
               <button type="button" className="lc-mp-star l-focus" data-on={fav || undefined} aria-label={fav ? `Unstar ${m.label}` : `Star ${m.label}`} aria-pressed={fav} onClick={() => star(r.offers.map((x) => x.ref))}>
-                <I.star size={14} />
+                {fav ? <I.starOn size={14} /> : <I.star size={14} />}
               </button>
             </div>
           );
@@ -286,7 +286,7 @@ export function ModelRow({ model: id, label, on, also, old, effortWord, favNo, s
     <div className="lc-who-mrow">
       {pick}
       <button type="button" className="lc-mp-star l-focus" data-on={star.on || undefined} aria-label={star.on ? `Unstar ${label}` : `Star ${label}`} aria-pressed={star.on} onClick={star.toggle}>
-        <I.star size={14} />
+        {star.on ? <I.starOn size={14} /> : <I.star size={14} />}
       </button>
     </div>
   );
@@ -556,7 +556,7 @@ export function StarButton({ refs }: { refs: string[] }) {
   const say = fav ? "Starred" : "Star this model";
   return (
     <button type="button" className="lc-pk-ib l-focus" data-rove aria-pressed={fav} aria-label={say} title={say} onClick={() => star(refs)}>
-      <I.star size={14} />
+      {fav ? <I.starOn size={14} /> : <I.star size={14} />}
     </button>
   );
 }

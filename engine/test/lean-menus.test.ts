@@ -120,12 +120,13 @@ const lum = (c: number[]) => {
 const contrast = (x: number[], y: number[]) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
 const hex = (c: number[]) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
 
-test("Icons in menus, pop-ups and the details card are 14px in a muted grey drawn at 0.8 of the stroke, from one rule, and still read at 3:1", () => {
-  // One rule: the wrappers scale their stroke by --lc-stroke, and the menu surface, ⌘K, the picker's cards and the details card set it.
+test("Icons in menus, pop-ups and the details card are 14px in a muted grey, a mark drawn by hand there takes 0.8 of the stroke from one rule, and they still read at 3:1", () => {
+  // One rule: the hand-drawn wrapper scales its stroke by --lc-stroke, and the menu surface, ⌘K, the picker's cards and the details card set it.
+  // The icons themselves are Phosphor's filled outlines, already lighter than the old menu stroke, so the rule no longer reaches them.
   const icons = read("icons.tsx");
   assert.match(icons, /export const lean = \(sw: number, style\?: CSSProperties\): CSSProperties => \(\{ strokeWidth: `calc\(\$\{sw\}px \* var\(--lc-stroke, 1\)\)`, \.\.\.style \}\);/);
   assert.match(icons, /const S = [^\n]*\n[^\n]*style=\{w === 1\.5 \? lean\(wt\(size, 16\), style\) : style\}/, "the 16 grid's icons don't take the place's stroke, or a mark drawn heavier does");
-  assert.match(icons, /const L = [^\n]*\n[^\n]*style=\{lean\(wt\(size, 20\), style\)\}/, "the 20 grid's icons don't take the place's stroke");
+  assert.match(icons, /const n = \(Glyph: PhosphorIcon[^\n]*=> ph\(Glyph, \{ \.\.\.o, fallback: 20 \}\);/, "the navigation icons aren't the same Phosphor glyphs as the rest");
   const css = read("app.css");
   assert.match(css, /--lc-menu-stroke: 0\.8;/);
   const panel = blocks(css, ".l-pop.lc-pop-panel").find((b) => value(b, "padding") === "4px") ?? "";

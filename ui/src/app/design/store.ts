@@ -522,7 +522,7 @@ async function runSteps(from: Step[], to: Step[], back: boolean) {
   if (!file) return;
   const byId = new Map(list.map((f) => [f.id, f]));
   setNow({ file: { ...file, frames: file.frames.map((f) => byId.get(f.id) ?? f) } });
-  saveFrames(list.map((f) => ({ id: f.id, x: f.x, y: f.y, w: f.w, h: f.h })));
+  saveFrames(list.map((f) => ({ id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, ...(f.fit ? { fit: true } : {}) })));
 }
 
 /**
@@ -985,7 +985,10 @@ export const design = {
     patchFrames((f) => {
       const c = byId.get(f.id);
       if (!c) return f;
-      return { ...f, x: Math.round(c.x ?? f.x), y: Math.round(c.y ?? f.y), w: Math.max(40, Math.round(c.w ?? f.w)), h: Math.max(40, Math.round(c.h ?? f.h)) };
+      const h = Math.max(40, Math.round(c.h ?? f.h));
+      // A height of the person's own: the frame no longer follows its page's (the engine drops it the same way).
+      const { fit: _fit, ...rest } = f;
+      return { ...(h === f.h ? f : rest), x: Math.round(c.x ?? f.x), y: Math.round(c.y ?? f.y), w: Math.max(40, Math.round(c.w ?? f.w)), h };
     }, dragging && !done);
     if (done) {
       const after = (state.file?.frames ?? []).filter((f) => byId.has(f.id));

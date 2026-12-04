@@ -26,7 +26,7 @@ import { constants as fsc, copyFileSync, cpSync, createReadStream, existsSync, l
 import { copyFile, cp, link, lstat, mkdir, readdir, utimes } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CodedError, type DesignSize, type EngineEvent, type Item, type RpcMethod, type RpcParams, type RpcResult } from "../../contracts/src/index.ts";
-import { DESIGN_UNREADABLE, FRAME_CHANGED, FRAME_SIZES, type CanvasVersion, type FrameOp, type FramePlaced, type DesignFile, type DesignFileInfo, type DesignFrame, type DesignPatch, type DesignPresence, type DesignSelection, type DesignSkill, type FrameBuild, type NewFrame } from "../../contracts/src/design.ts";
+import { DESIGN_UNREADABLE, FRAME_CHANGED, FRAME_SIZES, fitFloor, type CanvasVersion, type FrameOp, type FramePlaced, type DesignFile, type DesignFileInfo, type DesignFrame, type DesignPatch, type DesignPresence, type DesignSelection, type DesignSkill, type FrameBuild, type NewFrame } from "../../contracts/src/design.ts";
 import type { AddonHost, McpResult } from "./agent-tools.ts";
 import { applyOps, attr, byId, elements, outer, outline, parse, replaceNode, stamp, type Outline } from "./canvas-html.ts";
 import { keepOutOfGit, slugOf, type Designs } from "./designs.ts";
@@ -362,6 +362,7 @@ function normal(raw: unknown, slug: string): DesignFile {
         ...(byOf(f.by) ? { by: byOf(f.by)! } : {}),
         ...(f.built && typeof f.built === "object" ? { built: f.built as DesignFrame["built"] } : {}),
         ...(f.screen === false ? { screen: false as const } : {}),
+        ...(f.fit === true ? { fit: true as const } : {}),
       });
     } catch {
       // A frame with sizes that can't be: left out of what the canvas shows; its file stays.
@@ -426,7 +427,7 @@ function sizeFrom(html: string) {
   const meta = elements(parse(html)).find((e) => e.tag === "meta" && attr(e, "name")?.value.toLowerCase() === "viewport");
   const w = Number(/width\s*=\s*(\d+)/i.exec(meta ? (attr(meta, "content")?.value ?? "") : "")?.[1]);
   if (!w || w < MIN_SIDE || w > MAX_SIDE) return FRAME_SIZES.desktop;
-  return { w, h: w <= 500 ? FRAME_SIZES.phone.h : w <= 1000 ? FRAME_SIZES.tablet.h : FRAME_SIZES.desktop.h };
+  return { w, h: fitFloor(w) };
 }
 
 const nameFrom = (id: string) => id.replace(/-+/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -746,7 +747,11 @@ export function saveFile(ctx: DesignCtx, cwd: string, slug: string, patch: Desig
     if (c.x !== undefined) f.x = num(c.x, "x");
     if (c.y !== undefined) f.y = num(c.y, "y");
     if (c.w !== undefined) f.w = side(c.w);
-    if (c.h !== undefined) f.h = side(c.h);
+    const h = c.h !== undefined ? side(c.h) : f.h;
+    // A height of its own (the person's drag, the agent's number) ends fitting the page; a move that sends the same height doesn't.
+    if (c.fit === true) f.fit = true;
+    else if (c.fit === false || h !== f.h) delete f.fit;
+    f.h = h;
     if (c.name !== undefined) f.name = words(c.name) || f.name;
     if (c.screen === false) f.screen = false;
     else if (c.screen === true) delete f.screen;
@@ -862,11 +867,11 @@ export function addFrame(ctx: DesignCtx, cwd: string, slug: string, nf: NewFrame
   if (a.kind === "live") {
     const url = String(a.url ?? "").trim();
     if (!isLocal(url)) throw new Error("A live frame is a page of the app running on this Mac: localhost:5173/today.");
-    frame = { id, page, name, kind: "live", url, ...at, w, h, ...(by ? { by } : {}), ...(a.screen === false ? { screen: false as const } : {}) };
+    frame = { id, page, name, kind: "live", url, ...at, w, h, ...(by ? { by } : {}), ...(a.screen === false ? { screen: false as const } : {}), ...(a.fit === true ? { fit: true as const } : {}) };
   } else {
     const path = `frames/${id}.html`;
     writeOwn(st, inDesign(dir, path), stamp(html === undefined ? blankPage(name, w) : sizedHtml(html)).html);
-    frame = { id, page, name, kind: "drawn", path, ...at, w, h, ...(by ? { by } : {}), ...(a.screen === false ? { screen: false as const } : {}) };
+    frame = { id, page, name, kind: "drawn", path, ...at, w, h, ...(by ? { by } : {}), ...(a.screen === false ? { screen: false as const } : {}), ...(a.fit === true ? { fit: true as const } : {}) };
   }
   file.frames.push(frame);
   writeIndex(st, cwd, file);
@@ -2354,7 +2359,7 @@ function filesSaid(ctx: DesignCtx, cwd: string, only?: string) {
         const b = builds.find((x) => x.frame === f.id);
         const built = b && b.state !== "none" ? ` · built as ${b.file} (${b.state === "step" ? "in step" : b.state === "design-ahead" ? "the frame changed since" : "the code changed since"})` : f.built ? ` · built as ${f.built.file}` : "";
         const page = file.pages.length > 1 ? ` · page “${file.pages.find((p) => p.id === f.page)?.name}”` : "";
-        return f.kind === "live" ? `- ${f.id} · “${f.name}” · ${f.w} × ${f.h} · live: ${f.url}${page}${built}` : `- ${f.id} · “${f.name}” · ${f.w} × ${f.h} · ${rel(file.id, f)}${f.missing ? " · its file is gone (moved or being saved): the frame stays, and is itself again when the file is back" : ""}${page}${built}`;
+        return f.kind === "live" ? `- ${f.id} · “${f.name}” · ${f.w} × ${f.h} · live: ${f.url}${page}${built}` : `- ${f.id} · “${f.name}” · ${f.w} × ${f.h}${f.fit ? " (fits its page)" : ""} · ${rel(file.id, f)}${f.missing ? " · its file is gone (moved or being saved): the frame stays, and is itself again when the file is back" : ""}${page}${built}`;
       });
       return [
         `“${file.title}” (design ${file.id}, ${CANVAS_DIR}/${file.id}/)${open === file.id ? " · the person has this one open" : ""}`,
@@ -2381,9 +2386,18 @@ async function look(at: DesignCall, cwd: string, slug: string, f: DesignFrame): 
   const root = f.kind === "live" ? "" : await at.filesUrl(cwd);
   const url = f.kind === "live" ? (/^https?:\/\//i.test(f.url ?? "") ? f.url! : `http://${f.url}`) : root ? `${root}/${rel(slug, f).split("/").map(encodeURIComponent).join("/")}` : "";
   if (!url) throw new Error("its folder isn't served");
-  const shot = await at.shot(at.threadId, { url, width: f.w, height: f.h });
+  // A frame that fits its page is drawn at a screen's height, so a page that has grown shorter brings it back down too.
+  const shot = await at.shot(at.threadId, { url, width: f.w, height: f.fit ? fitFloor(f.w) : f.h });
   const errors = shot.errors?.length ? `Console errors while it loaded:\n${shot.errors.slice(-10).join("\n")}` : "No console errors.";
-  const tall = shot.height ? ` It is ${shot.height} px tall at ${f.w} px wide${shot.height > f.h ? ` (the frame is ${f.h} px: the rest scrolls)` : ""}.` : "";
+  let tall = shot.height ? ` It is ${shot.height} px tall at ${f.w} px wide${shot.height > f.h ? ` (the frame is ${f.h} px, so the canvas cuts off the rest: unless it's a screen meant to scroll, call design_frame with its name and no height, and the frame fits its page)` : ""}.` : "";
+  if (f.fit && shot.height) {
+    const h = Math.min(MAX_SIDE, Math.max(fitFloor(f.w), Math.ceil(shot.height)));
+    if (h !== f.h) {
+      saveFile(at, cwd, slug, { frames: [{ id: f.id, h, fit: true }] });
+      at.emit({ type: "canvas.changed", cwd, file: slug, by: "agent", threadId: at.threadId, at: Date.now() });
+    }
+    tall = ` The frame fits its page: ${f.w} × ${h}${shot.height > MAX_SIDE ? ` (the page is ${shot.height} px; a frame is ${MAX_SIDE} at most)` : ""}.`;
+  }
   // A model that takes only text (an endpoint OpenCode runs as text-only) gets no picture: the outline says what's there in words. Read only, never written.
   let words = "";
   if (f.kind === "drawn") {
@@ -2432,12 +2446,13 @@ async function act(name: string, args: Record<string, unknown>, at: DesignCall):
       noWrite(at);
       const fname = words(args.name);
       if (!fname) throw new Error("Give the frame a name: “Phone / Today”.");
-      const w = side(args.width, "width and height");
-      const h = side(args.height, "width and height");
+      const givenW = opt(args.width) === undefined ? undefined : side(args.width, "width and height");
+      // No height (or "fit"): the frame takes its page's full height, measured as it's looked at below.
+      const fit = opt(args.height) === undefined || /^(?:fit|auto)$/i.test(String(args.height).trim());
+      const givenH = fit ? undefined : side(args.height, "width and height");
       let html = opt(args.html) === undefined ? undefined : String(args.html);
       const path = opt(args.path);
       let absPath: string | undefined;
-      if (html === undefined && !path) throw new Error("Pass the whole page as html, or the path of an HTML file in this folder.");
       if (html === undefined && path) {
         const r = relative(cwd, resolve(cwd, path.replace(/^file:\/\//i, "")));
         if (!r || outside(r)) throw new Error("path must be an HTML file inside this session's folder.");
@@ -2449,7 +2464,9 @@ async function act(name: string, args: Record<string, unknown>, at: DesignCall):
         html = readFileSync(abs, "utf8");
         absPath = abs;
       }
-      const slug = designFor(at, cwd, args.design, true);
+      const onlyPage = "Pass the whole page as html, or the path of an HTML file in this folder.";
+      // Only a new size makes no design file: there'd be no frame in it to resize.
+      const slug = html === undefined ? (() => { try { return designFor(at, cwd, args.design, false); } catch { throw new Error(onlyPage); } })() : designFor(at, cwd, args.design, true);
       const file = readFile(at, cwd, slug);
       // A loose frame file the agent wrote first (readFile adopted it under nameFrom(id)) is that same frame, not one to draw beside it.
       const relInDesign = absPath ? relative(designDir(cwd, slug), absPath).split(sep).join("/") : undefined;
@@ -2458,21 +2475,36 @@ async function act(name: string, args: Record<string, unknown>, at: DesignCall):
         file.frames.find((f) => f.name.toLowerCase() === fname.toLowerCase() || f.id === fname) ??
         file.frames.find((f) => f.kind === "drawn" && Boolean(relInDesign) && f.path === relInDesign && (f.name === nameFrom(f.id) || (fslug !== "design" && f.id === fslug))) ??
         (fslug && fslug !== "design" ? file.frames.find((f) => f.kind === "drawn" && f.id === fslug && f.name === nameFrom(f.id)) : undefined);
+      // Neither html nor path: only a new size for a frame that's there.
+      const resize = html === undefined;
+      if (resize && !had) throw new Error(file.frames.length ? `${onlyPage} To only resize a frame, name one that's there: ${file.frames.slice(0, 20).map((f) => `“${f.name}”`).join(", ")}.` : onlyPage);
+      if (resize && had?.kind !== "drawn") throw new Error(`“${had!.name}” is a live page: it can't be drawn over.`);
+      const w = givenW ?? had?.w;
+      if (w === undefined) throw new Error("Give the frame a width: 390 for a phone screen, 1280 for a desktop one, or as wide as a board needs.");
+      // A frame that fits starts at a screen's height for its width; looking at it below sets it to the page's.
+      const h = givenH ?? (had?.fit && had.w === w ? had.h : fitFloor(w));
       const by = { agent: at.sidekick ? "sidekick" : "lead", name: at.whoIs(at.threadId, at.sidekick) };
       let frame: DesignFrame;
       if (had && had.kind === "drawn") {
         const rename = had.name === nameFrom(had.id) && had.name.toLowerCase() !== fname.toLowerCase();
-        frame = await drawing(at, cwd, slug, had.id, "Drawing", () => {
-          writeFrame(at, cwd, slug, had.id, html!, { by: "agent", threadId: at.threadId });
+        frame = await drawing(at, cwd, slug, had.id, resize ? "Resizing" : "Drawing", () => {
+          if (!resize) writeFrame(at, cwd, slug, had.id, html!, { by: "agent", threadId: at.threadId });
           const screen = args.screen === false ? false : args.screen === true ? true : undefined;
-          if (had.w !== w || had.h !== h || rename || screen !== undefined) saveFile(at, cwd, slug, { frames: [{ id: had.id, ...(rename ? { name: fname } : {}), w, h, ...(screen !== undefined ? { screen } : {}) }] });
-          return { ...had, ...(rename ? { name: fname } : {}), w, h };
+          if (had.w !== w || had.h !== h || rename || screen !== undefined || Boolean(had.fit) !== fit) {
+            saveFile(at, cwd, slug, { frames: [{ id: had.id, ...(rename ? { name: fname } : {}), w, h, fit, ...(screen !== undefined ? { screen } : {}) }] });
+            if (resize) at.emit({ type: "canvas.changed", cwd, file: slug, by: "agent", threadId: at.threadId, at: Date.now() });
+          }
+          const { fit: _was, ...rest } = had;
+          return { ...rest, ...(rename ? { name: fname } : {}), w, h, ...(fit ? { fit: true as const } : {}) };
         });
       } else {
-        frame = addFrame(at, cwd, slug, { name: fname, w, h, by: { ...by, thread: at.threadId }, ...(args.screen === false ? { screen: false as const } : {}) }, sizedHtml(html!)).frame;
+        frame = addFrame(at, cwd, slug, { name: fname, w, h, by: { ...by, thread: at.threadId }, ...(args.screen === false ? { screen: false as const } : {}), ...(fit ? { fit: true as const } : {}) }, sizedHtml(html!)).frame;
         at.emit({ type: "canvas.changed", cwd, file: slug, frame: frame.id, by: "agent", threadId: at.threadId, at: Date.now() });
       }
-      const said = `${had ? "Replaced" : "Drew"} the frame “${frame.name}” (id ${frame.id}, ${frame.w} × ${frame.h}) in the design file ${slug}${had ? "" : `, placed at ${frame.x}, ${frame.y}${file.frames.some((f) => f.page === frame.page) ? " beside the others" : ""}`}. Its file is ${rel(slug, frame)}: to change a part, edit that file with your own tools or use design_node, keeping the data-l ids.`;
+      const size = `${frame.w} × ${frame.h}${fit ? ", its height fitting its page" : ""}`;
+      const said = resize
+        ? `Resized the frame “${frame.name}” (id ${frame.id}) to ${size}.`
+        : `${had ? "Replaced" : "Drew"} the frame “${frame.name}” (id ${frame.id}, ${size}) in the design file ${slug}${had ? "" : `, placed at ${frame.x}, ${frame.y}${file.frames.some((f) => f.page === frame.page) ? " beside the others" : ""}`}. Its file is ${rel(slug, frame)}: to change a part, edit that file with your own tools or use design_node, keeping the data-l ids.`;
       try {
         const pic = await look(at, cwd, slug, frame);
         return { content: [{ type: "text", text: `${said}\n\n${(pic.content[0] as { text: string }).text} Look at it and fix what's off before you say it's done.` }, ...pic.content.slice(1)] };

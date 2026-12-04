@@ -411,7 +411,7 @@ export function designNote(cwd: string, mark: DesignMark, env: NodeJS.ProcessEnv
     `This message comes from Liner Design, the canvas beside this session. The design file is “${file?.title ?? slug}”, ${dir} in this folder (design.json, frames/, assets/).`,
     "A frame is one whole HTML file at its size. Change it with your own file tools or with design_frame and design_node; make a new one with design_frame. Every element keeps its data-l id: never remove or reuse one (new elements get theirs when the file is read).",
   ];
-  const frameLines = frames.map((f) => `- ${f.name}, ${f.w} × ${f.h}: ${f.kind === "live" ? `live, ${f.url ?? ""}` : `${dir}${f.path ?? `frames/${f.id}.html`}`}`);
+  const frameLines = frames.map((f) => `- ${f.name}, ${f.w} × ${f.h}${f.fit ? " (fits its page)" : ""}: ${f.kind === "live" ? `live, ${f.url ?? ""}` : `${dir}${f.path ?? `frames/${f.id}.html`}`}`);
   const read = [lean.path ? `the lean, ${lean.path} (its rules win)` : "", ...skills.map((s) => s.path)].filter(Boolean);
   const sel = mark.sel;
   const picked = sel ? [...sel.frames.map((f) => nameOf(f)), ...sel.nodes.map((n) => `${nameOf(n.frame)} › ${n.id} ${short(n.html)}`)] : [];

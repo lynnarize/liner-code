@@ -1311,3 +1311,66 @@ test("canvas: design_frame updates a loose frame file in place instead of drawin
   frames = (await api["canvas.open"]({ cwd: root, file: "no-dup" })).file.frames;
   assert.deepEqual(frames.map((f) => f.id), ["phone-today", "sidebar", "phone-today-dark"]);
 });
+
+test("canvas tools: a frame drawn with no height fits its page, drawn at a screen's height and then as tall as the page, up or down", async () => {
+  const shots: { width: number; height: number }[] = [];
+  let tall = 1630;
+  const { root, at, api, changed } = setup({ filesUrl: async () => "http://127.0.0.1:9/files", shot: async (_t, p) => (shots.push({ width: p.width, height: p.height }), { png: "UE5H", height: Math.max(p.height, tall) }) });
+  const drawn = said(await canvas.call("design_frame", { name: "Board / Directions", width: 1280, html: page("<main>three directions</main>") }, at()));
+  assert.deepEqual(shots[0], { width: 1280, height: 800 }, "looked at a desktop screen's height, so a page laid out to the window still reads as one");
+  assert.match(drawn, /its height fitting its page/);
+  assert.match(drawn, /The frame fits its page: 1280 × 1630\./);
+  const frameOf = async () => (await api["canvas.open"]({ cwd: root, file: "design" })).file.frames[0];
+  assert.deepEqual(await frameOf().then((f) => [f.w, f.h, f.fit]), [1280, 1630, true]);
+  assert.ok(changed().some((e) => e.frame === undefined && e.by === "agent"), "the canvas hears the new height");
+  assert.match(readFileSync(join(root, ".liner/designs/design/design.json"), "utf8"), /"fit": true/);
+  assert.match(said(await canvas.call("design_files", {}, at())), /1280 × 1630 \(fits its page\)/);
+
+  // The page grows shorter: looking again brings the frame down, never below a screen's height.
+  tall = 500;
+  assert.match(said(await canvas.call("design_shot", { frame: "Board / Directions" }, at())), /The frame fits its page: 1280 × 800\./);
+  assert.equal(shots.at(-1)!.height, 800, "a fitting frame is looked at from a screen's height, not the height it had grown to");
+  assert.deepEqual(await frameOf().then((f) => [f.h, f.fit]), [800, true]);
+
+  // A page taller than any frame may be: as tall as a frame goes.
+  tall = 12000;
+  assert.match(said(await canvas.call("design_shot", { frame: "Board / Directions" }, at())), /1280 × 8000 \(the page is 12000 px; a frame is 8000 at most\)/);
+});
+
+test("canvas tools: design_frame with only a name resizes a cut-off frame to fit, and a height of its own takes fitting off", async () => {
+  const { root, at, api } = setup({ filesUrl: async () => "http://127.0.0.1:9/files", shot: async (_t, p) => ({ png: "UE5H", height: Math.max(p.height, 1630) }) });
+  // Asked for 1280 × 800, a taller page is cut, and the agent is told how to fit it.
+  const cut = said(await canvas.call("design_frame", { name: "Sidebar redesign", width: 1280, height: 800, html: page("<main>long</main>") }, at()));
+  assert.match(cut, /It is 1630 px tall at 1280 px wide \(the frame is 800 px, so the canvas cuts off the rest: .*no height, and the frame fits its page\)/);
+  const before = readFileSync(join(root, ".liner/designs/design/frames/sidebar-redesign.html"), "utf8");
+  const frameOf = async () => (await api["canvas.open"]({ cwd: root, file: "design" })).file.frames[0];
+  assert.equal((await frameOf()).fit, undefined);
+
+  const resized = said(await canvas.call("design_frame", { name: "Sidebar redesign" }, at()));
+  assert.match(resized, /^Resized the frame “Sidebar redesign” \(id sidebar-redesign\)/);
+  assert.match(resized, /The frame fits its page: 1280 × 1630\./);
+  assert.deepEqual(await frameOf().then((f) => [f.w, f.h, f.fit]), [1280, 1630, true]);
+  assert.equal(readFileSync(join(root, ".liner/designs/design/frames/sidebar-redesign.html"), "utf8"), before, "only the size changes, never the page");
+
+  // A move that sends the height it has keeps it fitting; a height of the person's own ends it.
+  await api["canvas.save"]({ cwd: root, file: "design", patch: { frames: [{ id: "sidebar-redesign", x: 40, y: 40, w: 1280, h: 1630 }] } });
+  assert.equal((await frameOf()).fit, true);
+  await api["canvas.save"]({ cwd: root, file: "design", patch: { frames: [{ id: "sidebar-redesign", h: 1200 }] } });
+  assert.deepEqual(await frameOf().then((f) => [f.h, f.fit]), [1200, undefined]);
+  // The canvas growing it keeps it fitting.
+  await canvas.call("design_frame", { name: "Sidebar redesign" }, at());
+  await api["canvas.save"]({ cwd: root, file: "design", patch: { frames: [{ id: "sidebar-redesign", h: 1700, fit: true }] } });
+  assert.deepEqual(await frameOf().then((f) => [f.h, f.fit]), [1700, true]);
+  // So does an explicit height from the agent.
+  await canvas.call("design_frame", { name: "Sidebar redesign", height: 900 }, at());
+  assert.deepEqual(await frameOf().then((f) => [f.w, f.h, f.fit]), [1280, 900, undefined]);
+});
+
+test("canvas tools: design_frame with neither a page nor a frame to resize makes nothing", async () => {
+  const { root, at } = setup({ filesUrl: async () => "http://127.0.0.1:9/files", shot: async () => ({ png: "" }) });
+  await assert.rejects(canvas.call("design_frame", { name: "Nothing", width: 400 }, at()), /Pass the whole page as html/);
+  assert.equal(existsSync(join(root, ".liner/designs")), false, "no design file was made for it");
+  await canvas.call("design_frame", { name: "There", width: 400, height: 400, html: page("<p>x</p>") }, at());
+  await assert.rejects(canvas.call("design_frame", { name: "Nothing" }, at()), /To only resize a frame, name one that's there: “There”/);
+  await assert.rejects(canvas.call("design_frame", { name: "New", html: page("<p>y</p>") }, at()), /Give the frame a width/);
+});

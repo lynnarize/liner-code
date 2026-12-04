@@ -24,3 +24,12 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A model you reach through OpenCode Go is briefed as a sidekick the way the same model is through any other
   tool, so Fusion's lists show it once, in one class. It still never leads.
 - Tool versions no longer show stray terminal colour codes (OpenCode's, when FORCE_COLOR is set).
+- A session that needs you, works or ran into a problem is a plain two-line row in the sidebar like every
+  other, with no card or border, and a row's model mark sits at its right end.
+- Liner Security's sidebar looks like Code's and Design's: the same place rows, a "Scans and fixes" header with
+  its filter and Archived, Code's rows and folder lines, and one list per session by default (Group by Folder
+  or Kind in its ··· menu). Importing GitHub alerts or a report file is at its foot.
+
+### Liner Design
+
+- A frame the agent draws without a height fits its page, so the canvas no longer cuts a tall board or long page off at 800 px. The agent picks each frame's size for what it holds, and can resize a cut-off frame to fit without drawing it again.

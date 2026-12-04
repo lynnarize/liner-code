@@ -39,20 +39,6 @@
   overflow: hidden auto;
 }
 
-/* The sidebar's body in Security: the app's own nav rows (lc-sb-nav), then its list and Bring in on the shared list parts (side.css). */
-.ls-side {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 8px;
-}
-.ls-side .lc-sb-nav .ls-num {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Two lines in one row: a name and what it says under it. */
 .ls-tl2 {
   display: flex;

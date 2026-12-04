@@ -40,14 +40,12 @@ import { useMcpCards } from "./mcp-cards";
 import { appIcon } from "./Addon";
 import { I, MARK_WORD, ModelMark, N, type MarkKind } from "./icons";
 import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWall, plural, providerLabel, since, toolMarkOf, type Bucket } from "./model";
-import { tileLetters } from "./letters";
-import { projectTint } from "./project-tint";
 import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import type { Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
 import { asksYou, liveRow, markLabelOf, markStateOf, needsYou, newsForYou, prLine, prSaid, seenAsk, waitsOnYou, worksNow, type PrTone } from "./session-state";
-import { CardLive, FolderLabel, LineRow, takeAnswered } from "./SideCards";
+import { CardLive, FolderLabel, LineRow, ProjectTile, takeAnswered } from "./SideCards";
 import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysFacts, seedFromBefore, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
@@ -1999,9 +1997,9 @@ function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"
 }
 
 /**
-  A quiet row's second line as facts (side-folders.ts saysFacts): the mark of its model's maker alone, a step dimmer than
-  the words, with the model's name ("Opus 5.5", "DeepSeek V4") and the tool only in its tip; where it runs as a plain word (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot);
-  and its pull request's number at the row's end, in the pull request's colour. One mark, then words (the owner, 2026-12-02: three icons of
+  A quiet row's second line as facts (side-folders.ts saysFacts): where it runs, its pull request's number, and at the
+  row's end the mark of its model's maker alone, a step dimmer than the words, with the model's name ("Opus 5.5", "DeepSeek V4") and the tool only in its tip; where it runs as a plain word (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot);
+  and its pull request's number, in the pull request's colour. One mark, then words (the owner, 2026-12-02: three icons of
   different weights side by side were not beautiful, and the mark says the model without its name). Small and grey; each says the rest in its tip.
 */
 function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: string; tool: string }) {
@@ -2009,9 +2007,6 @@ function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: 
   const pr = t.pr && prSaid(t.pr);
   return (
     <>
-      <span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label={model} title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
-        <ModelMark kind={mark} size={12} />
-      </span>
       <span className="lc-sb-ln-fact" data-k={place.kind} title={place.kind === "app" ? `Started by ${place.name}` : place.kind === "branch" ? `In its own worktree, on ${place.name}` : `On ${os.here}, in the project's folder`}>
         <span>{place.name}</span>
       </span>
@@ -2020,6 +2015,10 @@ function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: 
           <span>#{t.pr.number}</span>
         </span>
       )}
+      {/* The model's mark last, at the row's very end (the owner, 2026-12-04), after the pull request's number when it has one. */}
+      <span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label={model} title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
+        <ModelMark kind={mark} size={12} />
+      </span>
     </>
   );
 }
@@ -2044,20 +2043,6 @@ function toolOn(ref: string, providers: ProviderInfo[]): { mark: MarkKind; name:
   return { mark: /\.api-/.test(provider) ? markOf(ref) : toolMarkOf(provider), name: `Runs through ${name}` };
 }
 
-/**
-  A project's tile in the sidebar and its hover card, as the session's header and Home draw it (.lc-crumb-tile): its letters
-  (letters.ts tileLetters) in white on the project's own colour (project-tint.ts projectTint, from its id), so one project
-  never shows two colours; a grey one with its letters for a design, and with a dash for no project.
-*/
-function ProjectTile({ id, name, neutral }: { id?: string; name: string; neutral?: boolean }) {
-  return (
-    <span className="lc-crumb-tile" data-neutral={neutral || !id || undefined} style={id && !neutral ? ({ "--lc-tile": projectTint(id) } as CSSProperties) : undefined} aria-hidden>
-      <span className="lc-tile-l">{id ? tileLetters(name) : "–"}</span>
-      {/* The usual folder icon, shown in the letters' place where the sidebar asks for it (app.css, .lc-sb[data-tile="folder"]). */}
-      <I.folder size={16} className="lc-tile-f" />
-    </span>
-  );
-}
 
 /** "just now", "4 min ago", "2 hours ago", "yesterday". */
 const agoLong = (at: number, now: number) => {

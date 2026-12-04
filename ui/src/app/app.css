@@ -1359,14 +1359,14 @@ svg.lc-mark {
   box-sizing: border-box;
   padding: calc(var(--lc-head) / 2 - 16px) 8px 0;
 }
-/* The tools row 8 under the head row, then Liner Security's body 8 under it. Code's list and Liner Design's designs sit under
-   the places instead, each starting with its own header row 8 under them (.lc-sb-lrow, "Sessions" and "Designs"), so the
-   two faces' sidebars read the same; with no places, Design's header is that 8 under the tools as Code's is. */
+/* The tools row 8 under the head row. Code's list, Liner Design's designs and Liner Security's scans sit under the places,
+   each starting with its own header row 8 under them (.lc-sb-lrow, "Sessions", "Designs" and "Scans and fixes"), so the
+   three faces' sidebars read the same; Security's body brings its own places, 1 under the tools (security/side.css). */
 .lc-sb > .lc-sb-head + * {
   margin-top: 8px;
 }
 .lc-sb > .lc-sb-tools + .lc-sb-design:not([data-face="design"]) {
-  margin-top: 8px;
+  margin-top: 0;
 }
 /* The face's New as one row in the places' shape (Search is an icon in the head row since 2026-12-03); in Code and Liner
    Design the places follow it 1 under, as their own rows stand, so New reads as the first of them. */
@@ -10254,9 +10254,10 @@ span.lc-sb-name {
   color: var(--l-ink-2);
 }
 /*
-  A quiet row's facts in its words' place (Sidebar.tsx RowFacts): the 12px mark of the model's maker, a step dimmer than the
-  words so it weighs no more than they do, then where it runs as a word in the third ink, and the pull request's number at the
-  row's end. A long branch name is cut short; the mark and the number never are.
+  A quiet row's facts in its words' place (Sidebar.tsx RowFacts): where it runs as a word in the third ink, then at the row's
+  end the pull request's number and last the 12px mark of the model's maker, a step dimmer than the words so it weighs no more
+  than they do (the owner, 2026-12-04: the mark at the right, not the left). A long branch name is cut short; the mark and the
+  number never are.
 */
 .lc-sb-ln-f {
   display: flex;
@@ -10280,6 +10281,7 @@ span.lc-sb-name {
 }
 .lc-sb-ln-who {
   flex: none;
+  margin-left: auto;
   color: color-mix(in oklab, var(--l-ink-3), var(--l-ink-5));
 }
 .lc-sb-ln-fact[data-k="branch"] {
@@ -10289,6 +10291,9 @@ span.lc-sb-name {
   flex: none;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+.lc-sb-ln-pr + .lc-sb-ln-who {
+  margin-left: 0;
 }
 .lc-sb-ln-pr[data-tone="ok"] {
   color: var(--l-ok-text);

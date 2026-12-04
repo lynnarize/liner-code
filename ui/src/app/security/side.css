@@ -1,33 +1,38 @@
 /*
-  Liner Security's sidebar, beyond security.css: the list on the shared parts (app.css, lc-sl-), the empty list's line,
-  and Import close under it. A row's words are picked to fit (Side.tsx useFit), so nothing here cuts them with "…": a
-  name or a state that still ran long (while the list is first measured) is clipped at the row's edge, never ellipsed.
+  Liner Security's sidebar body (Side.tsx), drawn with Code's own parts since 2026-12-04 (app.css, the blocks "Left tab: lines
+  with live sessions" and the places, class prefix lc-sb-), as Liner Design's is: here only what Security adds to them. The
+  body takes the sidebar's height so its list scrolls and Import stays at the foot. A row's words are picked to fit (Side.tsx
+  useFit), so nothing here cuts them with "…": a name or a state that still ran long (while the list is first measured) is
+  clipped at the row's edge, never ellipsed.
 */
-.ls-side-list {
+.ls-side {
   display: flex;
-  flex: none;
+  flex: 1;
   flex-direction: column;
+  min-height: 0;
 }
-.ls-side-list > section {
-  display: flex;
-  flex-direction: column;
+/* The places follow Start a scan 1 under, as Code's and Design's follow their New row (app.css .lc-sb-places). */
+.ls-side > .lc-sb-places {
+  margin-top: 1px;
 }
-.ls-side-list .lc-sl-row[data-compact] :is(.lc-sl-title, .lc-sl-words) {
+.ls-side .lc-sb-ln :is(.lc-sb-ln-t, .lc-sb-ln-w) {
   text-overflow: clip;
 }
 .ls-side-none {
   margin: 0;
-  padding: 4px 10px 6px;
+  padding: 4px 8px 6px;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--l-ink-3);
 }
-.ls-side-bring {
+/* Grouped by kind: each kind's name over its flat list, 12 under the kind before. */
+.ls-side-kind {
   display: flex;
-  flex: none;
   flex-direction: column;
 }
-.ls-side-bring > .lc-sl-label {
-  margin-top: 4px;
-  padding-top: 0;
+.ls-side-kind + .ls-side-kind {
+  margin-top: 12px;
+}
+.ls-side-kind > .lc-sb-lab {
+  padding-left: 8px;
 }

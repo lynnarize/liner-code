@@ -34,22 +34,21 @@ test("The Code, Design and Security menu fits the sidebar: an option may not gro
   assert.match(block(read("app.css"), ".lc-face-opt"), /min-width: 0;/);
 });
 
-test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's compact row, Design's the line Code's folders use", () => {
+test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's scans and fixes and Design's designs on the line Code's folders use", () => {
+  // Since 2026-12-04 a scan, a fix and a question are Code's row on the line too (SideCards.tsx LineRow), never the older shared row.
   const security = read("security/Side.tsx");
-  for (const key of ["key={`scan:${s.id}`}", "key={`fix:${t.id}`}", "key={`ask:${t.id}`}"]) {
-    const row = security.slice(security.indexOf(key), security.indexOf(key) + 300);
-    assert.match(row, /\n\s*compact\n/, `${key} isn't in Code's layout`);
-    assert.doesNotMatch(row, /\n\s*wrap\n/, `${key} still wraps`);
-  }
+  for (const key of ["key: `scan:${s.id}`", "key: `fix:${t.id}`", "key: `ask:${t.id}`"]) assert.ok(security.includes(key), `${key} has no row`);
+  assert.match(security, /<LineRow\s+key=\{o\.key\}\s+className="lc-sb-row"/, "a scan or a fix in the sidebar isn't Code's row on the line");
+  assert.doesNotMatch(security, /<SideRow\b|<SideFolder\b|<SideHead\b|<SideLabel\b/, "Security still draws the older shared rows");
   // Since 2026-12-02 a design is a stop on its folder's line, the part Code's sessions are drawn with (SideCards.tsx LineRow).
   const drawer = read("design/Drawer.tsx");
   assert.match(drawer, /<LineRow\s+key=\{k\}\s+className="lc-sb-row"/, "a design in the sidebar isn't Code's row on the line");
   assert.doesNotMatch(drawer, /<SideRow\b[\s\S]*?\bwrap\b/, "a design's row still wraps");
 });
 
-test("Every list heading finds the same way: Security's Filter beside its ··· and Design's in its Designs menu open the one field Code draws", () => {
+test("Every list heading finds the same way: Security's Filter in its Scans and fixes menu and Design's in its Designs menu open the one field Code draws", () => {
   const security = read("security/Side.tsx");
-  assert.match(security, /<SideHead title="Scans and fixes"[^>]*onFilter=\{/, "Security's heading has no Filter");
+  assert.match(security, /<Row title="Filter scans and fixes"[^\n]*onPick=\{\(\) => \(close\(\), setSearch\(/, "Security's heading has no Filter");
   assert.doesNotMatch(security, /"Find a session"/, "Find is still a row in Security's menu as well");
   assert.match(security, /<PaneField className="lc-sb-filter"/, "Security's field isn't Code's");
   // Design's heading is Code's shape since 2026-12-02 ("Designs ⌄", ··· and +): the filter is a row of its Designs menu, the only way to find a design by name.

@@ -8,11 +8,13 @@
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
   Styles: app.css, the block headed "Left tab: lines with live sessions" (class prefix lc-sb-).
 */
-import { forwardRef, useRef, useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { forwardRef, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { McpAsk, Thread } from "@contracts";
 import { cx } from "@liner/lib/hooks";
 import { I } from "./icons";
 import { listArrows } from "./SideList";
+import { tileLetters } from "./letters";
+import { projectTint } from "./project-tint";
 import { stepWords, type Stop } from "./side-folders.ts";
 import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
 import { keyPressTooSoon } from "./ask-text";
@@ -200,5 +202,20 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
       </div>
       {open && <div className="lc-sb-rows">{children}</div>}
     </section>
+  );
+}
+
+/**
+  A project's tile in the sidebar and its hover card, as the session's header and Home draw it (.lc-crumb-tile): its letters
+  (letters.ts tileLetters) in white on the project's own colour (project-tint.ts projectTint, from its id), so one project
+  never shows two colours; a grey one with its letters for a design, and with a dash for no project.
+*/
+export function ProjectTile({ id, name, neutral }: { id?: string; name: string; neutral?: boolean }) {
+  return (
+    <span className="lc-crumb-tile" data-neutral={neutral || !id || undefined} style={id && !neutral ? ({ "--lc-tile": projectTint(id) } as CSSProperties) : undefined} aria-hidden>
+      <span className="lc-tile-l">{id ? tileLetters(name) : "–"}</span>
+      {/* The usual folder icon, shown in the letters' place where the sidebar asks for it (app.css, .lc-sb[data-tile="folder"]). */}
+      <I.folder size={16} className="lc-tile-f" />
+    </span>
   );
 }

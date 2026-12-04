@@ -380,7 +380,7 @@ test("A folder's icon is its initials, the usual folder icon or nothing, and a p
   assert.match(side, /data-tile=\{tiles === "letters" \? undefined : tiles\}/);
   for (const [title, v] of [["Initials", "letters"], ["Folder icon", "folder"], ["No icon", "none"]]) assert.ok(side.includes(`<Row title="${title}" keepIcon on={tiles === "${v}"} onPick={() => (close(), setTiles("${v}"))} />`), `the menu has no ${title}`);
   assert.match(css, /\.lc-sb\[data-tile="none"\] \.lc-sb-fd-tile,\s*\.lc-sb\[data-tile="none"\] \.lc-sl-place > \.lc-crumb-tile \{\s*display: none;/);
-  assert.match(side, /<span className="lc-tile-l">\{id \? tileLetters\(name\) : "–"\}<\/span>[\s\S]{0,220}<I\.folder size=\{16\} className="lc-tile-f" \/>/);
+  assert.match(parts, /<span className="lc-tile-l">\{id \? tileLetters\(name\) : "–"\}<\/span>[\s\S]{0,220}<I\.folder size=\{16\} className="lc-tile-f" \/>/);
   assert.match(side, /tile: <ProjectTile id=\{`group:\$\{g\.id\}`\} name=\{g\.name\} neutral \/>,/);
   for (const id of ["p1", "foreshore", "liner-code"]) {
     assert.ok((TINT_HUES as readonly number[]).includes(projectHue(id)));
@@ -467,7 +467,7 @@ test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark
 });
 
 
-test("A quiet row with files left to review or a pull request shows its model's mark alone, where it runs as a word and the pull request's number at its end, not how many files or the tool", () => {
+test("A quiet row with files left to review or a pull request shows where it runs as a word, the pull request's number and its model's mark alone at its right end, not how many files or the tool", () => {
   // The words a row had: files to review (strong) and an open pull request's become facts; a question, a block, Finished stay words.
   assert.equal(saysFacts({ text: "5 files to review", tone: "strong" }), true);
   assert.equal(saysFacts({ text: "Open, checks passed", tone: "ok", pr: true }), true);
@@ -483,6 +483,10 @@ test("A quiet row with files left to review or a pull request shows its model's 
   assert.match(row, /const facts = !card && second !== undefined && saysFacts\(said\) \? <RowFacts t=\{t\} mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
   const facts = side.slice(side.indexOf("function RowFacts("), side.indexOf("\n}\n", side.indexOf("function RowFacts(")));
   assert.match(facts, /<span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label=\{model\}[^>]*>\s*<ModelMark kind=\{mark\} size=\{12\} \/>\s*<\/span>/);
+  // The mark is the row's last fact, at its right end, after where it runs and the pull request's number (the owner, 2026-12-04).
+  assert.ok(facts.indexOf("lc-sb-ln-who") > facts.indexOf("data-k={place.kind}") && facts.indexOf("lc-sb-ln-who") > facts.indexOf("lc-sb-ln-pr"), "the model's mark isn't the row's last fact");
+  assert.match(css, /\.lc-sb-ln-who \{[^}]*margin-left: auto;/, "the model's mark isn't pushed to the row's end");
+  assert.match(css, /\.lc-sb-ln-pr \+ \.lc-sb-ln-who \{\s*margin-left: 0;/, "the mark doesn't sit beside the pull request's number");
   assert.doesNotMatch(facts, /<span>\{(model|tool)\}<\/span>/, "the row writes the model's or the tool's name beside the mark");
   // One mark on the line: where it runs and the pull request are words, with no icon of their own, and the number stands at the row's end.
   assert.doesNotMatch(facts, /<I\.|<N\.|<AppLogo/, "a fact other than the model draws an icon");

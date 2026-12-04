@@ -178,7 +178,7 @@ test("A project's tile letters follow one rule wherever they are drawn: two word
   assert.equal(tileLetters(""), "?");
   assert.equal(tileLetters(" - "), "?");
   // Home's chip, the session's top row and the sidebar's card all take it, and none keeps a rule of its own.
-  for (const file of ["Home.tsx", "Session.tsx", "Sidebar.tsx"]) {
+  for (const file of ["Home.tsx", "Session.tsx", "SideCards.tsx"]) {
     const src = read(file);
     assert.match(src, /import \{ tileLetters \} from "\.\/letters";/, `${file} doesn't use the shared letters`);
     assert.doesNotMatch(src, /function (tileOf|badgeLetters)\(|const tileLetters = /, `${file} keeps letters of its own`);

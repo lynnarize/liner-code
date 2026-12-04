@@ -11,15 +11,15 @@
   and a design's menu in the sidebar offer: the tab carries on in the project.
 */
 import { useEffect, useState } from "react";
+import { HashIcon } from "@phosphor-icons/react";
 import type { Project, Thread } from "@contracts";
 import { DESIGNS_FOLDER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { getState, rpc, useEngine } from "../engine";
+import { getState, rpc } from "../engine";
 import { closeTab, getTabs, HOME_TAB, moveTab, showTab, subscribeTabs, tabKey, useTabs, type DesignTab } from "../face";
-import { I } from "../icons";
-import { markOf, threadModel } from "../model";
-import { SideMark, type SideState } from "../SideList";
-import { markStateOf, sideStateOf, type MarkState } from "../session-state";
+import { I, WEIGHT } from "../icons";
+import { type SideState } from "../SideList";
+import { sideStateOf } from "../session-state";
 import * as os from "../os";
 import { Pop, Row, Sep } from "../ui";
 import { dropIfUntouched, newDesign, sessionOf } from "./session";
@@ -84,11 +84,6 @@ const standOf = (t: DesignTab, threads: Thread[]) => {
   // As Code's rows mark it (session-state.ts), but a design's row has no "not started" mark.
   return { s, state: sideStateOfDesign(s) };
 };
-/** A design's state mark as Code's rows draw it (markStateOf): fresh until you open what finished while you were elsewhere; never "not started", which a design's row doesn't say. */
-export const markOfTab = (s: Thread | undefined, looking: boolean): MarkState => {
-  const m = s ? markStateOf(s, { looking }) : "done";
-  return m === "new" ? "done" : m;
-};
 /** How a design's session stands, for a row that has the session (or none). */
 export const sideStateOfDesign = (s: Thread | undefined): SideState => {
   const mark = s ? sideStateOf(s) : "done";
@@ -129,26 +124,22 @@ function laidOut(list: DesignTab[], view: View, threads: Thread[], projects: Pro
 */
 export function TabTitle() {
   const { list, at } = useTabs();
-  const threads = useEngine((s) => s.threads);
-  const agents = useEngine((s) => s.agents);
-  const providers = useEngine((s) => s.providers);
   const here = list.find((t) => tabKey(t) === at);
   const name = here ? nameOf(here) : "Home";
+  // The Code face's title pick (app.css .lc-tt, .lc-title): one title style in every face.
   return (
-    <Pop label={`${name}: the open designs`} width={300} triggerClass="ld-tt" trigger={<><span className="ld-ell">{name}</span><I.chevD size={12} /></>} menu>
+    <Pop label={`${name}: the open designs`} width={300} className="lc-tt-pop" triggerClass="lc-tt ld-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
       {(done) => (
         <>
           <Row title="Home" icon={<I.home size={16} />} on={!here} keepIcon onPick={() => (done(), showTab(HOME_TAB))} />
           {list.map((t) => {
             const k = tabKey(t);
-            // Each design's mark in the icon place, as its row in the sidebar has it.
-            const s = sessionOf(t, threads);
-            const ref = s ? threadModel(s, agents, providers) : undefined;
             return (
               // Its × beside the row, not in it (a row is a button): for the pointer, as a browser tab's is; the keyboard has ⌘W and Close below.
               // A middle-click closes it too, as the sidebar's open designs once did.
               <div key={k} className="ld-tt-r" onMouseDown={(e) => e.button === 1 && e.preventDefault()} onAuxClick={(e) => e.button === 1 && (e.preventDefault(), close(k))}>
-                <Row title={nameOf(t)} icon={<SideMark state={markOfTab(s, false)} brand={ref ? markOf(ref) : undefined} />} on={k === at} keepIcon onPick={() => (done(), showTab(k))} />
+                {/* A neutral frame in the icon place: the tick at the row's end alone says which shows; how each design stands is the sidebar's to say. */}
+                <Row title={nameOf(t)} icon={<HashIcon size={16} weight={WEIGHT} aria-hidden focusable={false} />} on={k === at} keepIcon onPick={() => (done(), showTab(k))} />
                 <button type="button" className="ld-tt-x" tabIndex={-1} aria-label={`Close ${nameOf(t)}`} title="Close: the design stays" onClick={() => close(k)}>
                   <I.close size={16} />
                 </button>

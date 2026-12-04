@@ -189,7 +189,7 @@ test("+ for a session with nothing on lists Changes, Files and Browser, then Mor
   const shells = sw.slice(sw.indexOf("function Shells("));
   assert.match(shells, /<PanelHead end=\{shells \? <span className="lc-ptab-live">\{plural\(shells, "shell"\)\}<\/span> : undefined\}>Terminals<\/PanelHead>/, "the Terminals label has no live count with its dot");
   assert.match(shells, /title="New terminal"/);
-  assert.match(shells, /<Sep \/>\s*<MenuFoot>\{ports\.length === 0 \? "Nothing of this session's listens yet"/, "the foot line is gone");
+  assert.match(shells, /<Sep \/>\s*<MenuFoot>\{ports\.length === 0 \? "No server listening yet"/, "the foot line is gone");
   // The title is one line: the label cuts it (lean-menus' label test), and no rule follows it.
   assert.doesNotMatch(list, /<PanelHead>\{thread\.title\}<\/PanelHead>\s*<Sep \/>/, "a rule still follows the title");
   // More also holds Your apps, with New add-on.

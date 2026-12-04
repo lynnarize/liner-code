@@ -34,13 +34,13 @@ test("While the details card shows, the chat stays centred in the sheet and move
   const shift = "clamp(0px, calc(var(--lc-measure) + 60px + 2 * var(--lc-pin-gutter) - 100cqi), var(--lc-pin-gutter))";
   const at = css.indexOf("@container lc-thread (min-width: 640px)");
   const block = css.slice(at, css.indexOf("\n}\n", at));
-  assert.match(block, /\.lc-thread:has\(\.lc-pin > \*\) > \* \{\s*--lc-pin-gutter: calc\(var\(--lc-pin-w\) \+ 34px\);/, "the gutter is not the card's width and 34");
+  assert.match(block, /\.lc-thread\[data-pinned\] > \* \{\s*--lc-pin-gutter: calc\(var\(--lc-pin-w\) \+ 34px\);/, "the gutter is not the card's width and 34");
   assert.ok(block.includes(`--lc-pin-shift: ${shift};`), "the shift is not the card's need and no more, so the chat sits too far left in a wide window");
   // The chat's box always ends one gutter short, so its scrollbar is beside the card and never comes out from under it (the
   // owner's picture, 2026-11-29: a wide window showed the thumb under the card's foot); its inside is set back to the same centre.
-  assert.ok(block.includes(`.lc-thread:has(.lc-pin > *) .lc-scroll {\n    margin-right: var(--lc-pin-gutter);`), "the chat's scrollbar can run under the card");
-  assert.ok(block.includes(`.lc-thread:has(.lc-pin > *) .lc-scroll-in {\n    position: relative;\n    left: calc((var(--lc-pin-gutter) - var(--lc-pin-shift)) / 2);`), "the chat's inside is not set back to the sheet's centre");
-  assert.ok(block.includes(`.lc-thread:has(.lc-pin > *) .lc-thread-foot {\n    right: var(--lc-pin-shift);`), "the message box doesn't move with the chat");
+  assert.ok(block.includes(`.lc-thread[data-pinned] .lc-scroll {\n    margin-right: var(--lc-pin-gutter);`), "the chat's scrollbar can run under the card");
+  assert.ok(block.includes(`.lc-thread[data-pinned] .lc-scroll-in {\n    position: relative;\n    left: calc((var(--lc-pin-gutter) - var(--lc-pin-shift)) / 2);`), "the chat's inside is not set back to the sheet's centre");
+  assert.ok(block.includes(`.lc-thread[data-pinned] .lc-thread-foot {\n    right: var(--lc-pin-shift);`), "the message box doesn't move with the chat");
   // In numbers: the inside's centre is where it was when the box itself moved by the shift.
   const centre = (thread: number, measure: number) => (thread - 318) / 2 + (318 - Math.min(318, Math.max(0, measure + 60 + 636 - thread))) / 2;
   assert.equal(centre(1700, 840), 850, "a wide sheet's chat is off the sheet's centre");
@@ -52,7 +52,7 @@ test("While the details card shows, the chat stays centred in the sheet and move
   assert.equal(right(1300, 754), 1300 - 318, "the box's edge is not one gutter from the card");
   assert.equal(moved(1000, 720), 318, "a narrow sheet gives the card less than its gutter");
   // The chat's own box narrows, so what is in it (margin: 0 auto) centres in what is left; a padding would leave its scrollbar under the card.
-  assert.doesNotMatch(css, /\.lc-thread:has\(\.lc-pin > \*\) \.lc-scroll \{\s*padding-right/, "the chat is padded, so its scrollbar runs under the card");
+  assert.doesNotMatch(css, /\.lc-thread\[data-pinned\] \.lc-scroll \{\s*padding-right/, "the chat is padded, so its scrollbar runs under the card");
   assert.match(css, /\n\.lc-thread \{\s*--lc-pin-w: 284px;/, "the card is not the board's 284 wide");
   assert.match(rule(css, ".lc-pin"), /z-index: 4;/, "the column isn't under the message box's 5");
 });

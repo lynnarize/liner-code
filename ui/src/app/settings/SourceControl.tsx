@@ -32,6 +32,18 @@ function Hint({ text }: { text?: string }) {
   );
 }
 
+/** What a host's line says: how to get it, without the "Not found." its tag at the row's end already says. */
+const said = (t?: ScmTool) => (t && !t.found ? t.how?.replace(/^Not found\.\s*/, "") : t?.how);
+
+/**
+  A host's switch, or, once the look finds it isn't on this Mac, a quiet "Not found" where the switch was: a switch that
+  can't move read as a stray grey dot. Its line says how to get it, as Agent tools reads for a tool that isn't there.
+*/
+function HostSwitch({ t, name, checked, onChange }: { t?: ScmTool; name: string; checked: boolean; onChange: (on: boolean) => void }) {
+  if (t && !t.found) return <Tag>Not found</Tag>;
+  return <NamedSwitch name={name} disabled={!t?.found} checked={Boolean(t?.found) && checked} onCheckedChange={onChange} />;
+}
+
 /** A small menu in a row's end: the choice shown on its button, the others in a menu under it. */
 function Choice<T extends string | number>({ label, value, options, onPick, quiet }: { label: string; value: T; options: { value: T; label: string; note?: string }[]; onPick: (v: T) => void; quiet?: boolean }) {
   const shown = options.find((o) => o.value === value) ?? options[0];
@@ -213,16 +225,16 @@ export function SourceControlPlace() {
       </Section>
 
       <Section title="Where your code lives" end={<LookAgain looking={looking} onLook={() => look(true)} title="Ask each tool again" />}>
-        <Row lead={tile("git", git)} title={head("git", "git", git)} note={wait ?? (git?.found ? "Snapshots, worktrees and branches. Liner Code needs it, so it stays on." : <Hint text={git?.how} />)}>
+        <Row lead={tile("git", git)} title={head("git", "git", git)} note={wait ?? (git?.found ? "Snapshots, worktrees and branches. Liner Code needs it, so it stays on." : <Hint text={said(git)} />)}>
           {git && (git.found ? <Tag tone="ok">In use</Tag> : <Tag tone="warn">Missing</Tag>)}
         </Row>
-        <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={gh?.how} />)}>
+        <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={said(gh)} />)}>
           {gh?.found && (
             <button type="button" className="lc-ib l-focus" aria-label={openGh ? "Hide GitHub's details" : "Show GitHub's details"} aria-expanded={openGh} onClick={() => setOpenGh(!openGh)}>
               {openGh ? <I.chevU size={16} /> : <I.chevD size={16} />}
             </button>
           )}
-          <NamedSwitch name="Use GitHub" disabled={!gh?.found} checked={Boolean(gh?.found) && hostOn(s, "github")} onCheckedChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
+          <HostSwitch t={gh} name="Use GitHub" checked={hostOn(s, "github")} onChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
         </Row>
         {openGh && gh?.found && (
           <RowMore>
@@ -238,8 +250,8 @@ export function SourceControlPlace() {
         {OTHERS.slice(0, 1).map(({ id, cmds }) => {
           const t = tool(id);
           return (
-            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={t?.how} />)}>
-              <NamedSwitch name={`Use ${SCM_NAME[id]}`} disabled={!t?.found} checked={Boolean(t?.found) && hostOn(s, id)} onCheckedChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
+            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={said(t)} />)}>
+              <HostSwitch t={t} name={`Use ${SCM_NAME[id]}`} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
             </Row>
           );
         })}
@@ -259,8 +271,8 @@ export function SourceControlPlace() {
         {OTHERS.slice(1).map(({ id, cmds }) => {
           const t = tool(id);
           return (
-            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={t?.how} />)}>
-              <NamedSwitch name={`Use ${SCM_NAME[id]}`} disabled={!t?.found} checked={Boolean(t?.found) && hostOn(s, id)} onCheckedChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
+            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={said(t)} />)}>
+              <HostSwitch t={t} name={`Use ${SCM_NAME[id]}`} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
             </Row>
           );
         })}
@@ -268,7 +280,8 @@ export function SourceControlPlace() {
 
       <Section title="Issues">
         <Row lead={tile("github", gh)} title="GitHub Issues" note={ghUsable ? `Through the same gh sign-in, for the ${onGithub === 1 ? "1 project" : `${onGithub} projects`} on GitHub.` : "Through gh, once it's signed in."}>
-          <NamedSwitch name="Use GitHub Issues" disabled={!ghUsable} checked={ghUsable && trackerOn(s, "github")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />
+          {/* Without a signed-in gh there's nothing to switch on: a quiet word says what it waits for, as a host that isn't found does. */}
+          {gh && !ghUsable ? <Tag>{gh.found ? "Needs sign-in" : "Needs gh"}</Tag> : <NamedSwitch name="Use GitHub Issues" disabled={!ghUsable} checked={ghUsable && trackerOn(s, "github")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />}
         </Row>
         <Row lead={tile("linear", lin)} title={<>Linear {lin?.signedIn ? <Mono>{lin.account ?? ""}</Mono> : <Tag tone="new">New</Tag>}</>} note={keyFor === "linear" ? undefined : lin?.signedIn ? "Your teams' issues, through the key you added. It goes to linear.app and nowhere else." : "A Linear team's issues, with a key you make in Linear. The key goes to linear.app and nowhere else."} below={keyFor === "linear"}>
           {keyFor === "linear" ? (

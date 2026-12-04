@@ -20,7 +20,8 @@ const span = (s: string, from: string, to: string) => {
 test("Home's headline is the board's words in the name's face, with nothing drawn above it", () => {
   const home = app("Home.tsx");
   const head = span(home, '<div className="lc-home-head">', "</h1>");
-  assert.match(head, /What are we making\? <span>Pick a folder, say it plainly\.<\/span>/);
+  // It asks for a folder only while there is none (No project): the chip under it names the one picked (polish, SHELL-17).
+  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/);
   // Nothing before the headline in its block: no icon, no mark, no picture.
   const before = head.slice(0, head.indexOf("<h1"));
   assert.doesNotMatch(before, /<I\.|<svg|Mark|<img|lc-ht/, "something is drawn above the headline");
@@ -110,11 +111,10 @@ test("Settings has one switch for Carry on, on by default, where Home's other ch
   assert.match(span(settings, '<Group title="Home"', "</Group>"), /<CarryOnField \/>/, "the switch isn't in Appearance's Home group");
 });
 
-test("On The Wall a session not started yet has no dots: blue is for one finished and not seen yet", () => {
+test("On The Wall no tile carries dots in its corner, whatever state it is in", () => {
   const wall = app("Wall.tsx");
-  const dots = span(wall, "const DOTS_OF", "};");
-  assert.match(dots, /fresh: "lc-ht-blue"/);
-  assert.doesNotMatch(dots, /\bnew:/, "a session not started yet is drawn as news");
+  assert.doesNotMatch(wall, /lc-ht|DOTS_OF/, "a tile carries dots again");
+  assert.doesNotMatch(app("wall.css"), /\.lc-ht\b/, "the tile's dots keep a rule");
 });
 
 /** The body of the first rule whose selector list is exactly `selector`. */

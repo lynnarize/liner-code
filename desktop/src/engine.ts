@@ -32,8 +32,14 @@ export class Engine {
   private retry?: NodeJS.Timeout;
   private log?: WriteStream;
   private keys: Record<string, string> = {};
+  private keysRead: Promise<void> = Promise.resolve();
 
-  start(paths: Paths, env: NodeJS.ProcessEnv, keys: Record<string, string>) {
+  /**
+    `keys` may still be on their way: the shell starts the engine before Electron is ready, and the keys need Electron
+    (safeStorage). The engine reads its code meanwhile and waits for its first stdin line, the token and the keys,
+    which goes as soon as they are read. A key saved before then (setKey) is kept over what was read.
+  */
+  start(paths: Paths, env: NodeJS.ProcessEnv, keys: Record<string, string> | Promise<Record<string, string>>) {
     mkdirSync(logDir, { recursive: true });
     try {
       renameSync(logFile, previousLogFile);
@@ -47,7 +53,8 @@ export class Engine {
       for (const line of envNotices) this.log.write(`${line}\n`);
       envNotices.length = 0;
     }
-    this.keys = { ...keys };
+    // Keys that can't be read start the engine without them, as a file sealed by another build's key does.
+    this.keysRead = Promise.resolve(keys).then((k) => void (this.keys = { ...k, ...this.keys }), () => {});
     this.launch(paths, env);
   }
 
@@ -69,7 +76,7 @@ export class Engine {
     this.child = child;
     // An engine that fell over as it started: its exit below brings it back. Unheard, this EPIPE would stop the shell with an error box.
     child.stdin.on("error", (e) => console.error("[shell] the engine's stdin:", e.message));
-    child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys })}\n`);
+    void this.keysRead.then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys })}\n`));
     let buffer = "";
     child.stdout.on("data", (data: Buffer) => {
       this.log?.write(data);

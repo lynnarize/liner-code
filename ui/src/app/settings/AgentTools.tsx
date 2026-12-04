@@ -1,5 +1,5 @@
 /*
-  Settings › Agent tools, made plain: the list says first how the tools stand (a line of pills, and Check again), then one
+  Settings › Agent tools, made plain: the list says first how the tools stand (a line of pills, and Look again), then one
   row per tool with its mark, its name, one line on its models, one state and at most one button, and each row opens the
   tool as a page of its own. There the tool's models (with the pictures switch each), whether it works (Check my tools,
   this tool's part of it), and, folded, what only a technical reader wants: its version, path, commands and ids.
@@ -20,6 +20,7 @@ import * as os from "../os";
 import { groupOf, SERVICES } from "../services";
 import { LookAgain, NamedSwitch, Pop, Row as MenuRow } from "../ui";
 import { Fold, HostTile, Mono, Pill, Row, Section, Status, Tag, type Tone } from "./parts";
+import { inToolOrder, toolName } from "./tools";
 import "./agent-tools.css";
 
 // Liner Design's picture model settings load when their page is shown.
@@ -87,12 +88,14 @@ function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined): Said
   // A check that failed last time it ran: its own plain sentence says what to do.
   const bad = row?.checks.find((c) => c.state === "failed");
   if (bad) return { tone: "warn", pill: "Needs a look", line: bad.detail ?? bad.label, needs: true };
+  // The Demo's one model is called Demo too, so its models line would only say its name again: it says what it is.
+  if (p.id === "demo") return { tone: "ok", pill: "Ready", line: "Scripted, no account", ready: true };
   return { tone: "ok", pill: "Ready", line: modelsLine(p), ready: true };
 }
 
 /*
   Check my tools (engine/src/doctor.ts): is each tool there, does it work, and does it still do what Liner Code tells it.
-  Tier 1 runs when Agent tools opens and on Check again; tier 2 (does it obey Read only and Manual) on its button, a few
+  Tier 1 runs when Agent tools opens and on Look again; tier 2 (does it obey Read only and Manual) on its button, a few
   seconds a tool, free; tier 3 only from a tool's own button, which says what it spends. Results live in the engine's
   memory, so they're still here when you come back to the page in this run. Held by the place, so a tool's page and the
   list read the same results and the same running state.
@@ -177,7 +180,8 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
   const needs = said.filter((s) => s.needs).length;
   const unsupported = here.filter((p) => !p.adapter).length;
   const busyOn = (t: CheckTier) => Object.values(checks.busy).includes(t);
-  // Check again: look for the tools again (a new install, a sign-in made in the Terminal), then check every one of them.
+  // Look again: look for the tools again (a new install, a sign-in made in the Terminal), then check every one of them. It is
+  // named as every other place's look is (Source control, About, Setup); "Check" is a tool page's test of its levels.
   const again = async () => {
     setLooking(true);
     try {
@@ -202,10 +206,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
         ]}
         end={
           <>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={looking || busyOn(1)} title="Look for the tools again and check each one, for free" onClick={() => void again()}>
-              <I.refresh size={14} />
-              {looking || busyOn(1) ? "Checking" : "Check again"}
-            </button>
+            <LookAgain looking={looking || busyOn(1)} onLook={() => void again()} title="Look for the tools again and check each one, for free" />
             <Pop label="More checks" menu align="end" width={300} triggerClass="lc-ib" triggerAttrs={{ title: "More checks" }} trigger={<I.more size={16} />}>
               {(close) => (
                 <MenuRow
@@ -225,7 +226,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
         {here.map((p) => (
           <ToolRow key={p.id} p={p} label={p.label} tag={UNTRIED.has(p.id) && p.adapter ? <Tag>Beta</Tag> : undefined} said={sayOf(p, rowOf(p.id))} onOpen={() => onOpen(p.id)} />
         ))}
-        {!here.length && <p className="lc-st-none lc-quiet">No agent tool is on {os.here} yet. Install one below, then press Check again.</p>}
+        {!here.length && <p className="lc-st-none lc-quiet">No agent tool is on {os.here} yet. Install one below, then press Look again.</p>}
         {missing.length > 0 && <NotInstalled tools={missing} />}
       </Section>
       {yours.length > 0 && (
@@ -329,8 +330,9 @@ function ToolRow({ p, id, label, tag, said, noSignIn, onOpen }: { p?: ProviderIn
   );
 }
 
-/** The tools that aren't installed, in one quiet line at the card's foot, and Install… with one item a tool. */
-function NotInstalled({ tools }: { tools: ProviderInfo[] }) {
+/** The tools that aren't installed, in one quiet line at the card's foot, and Install… with one item a tool: in the order and by the names every list of them uses (tools.ts). */
+function NotInstalled({ tools: found }: { tools: ProviderInfo[] }) {
+  const tools = inToolOrder(found);
   return (
     <div className="lc-at-foot">
       <span className="lc-at-marks" aria-hidden>
@@ -339,13 +341,13 @@ function NotInstalled({ tools }: { tools: ProviderInfo[] }) {
         ))}
       </span>
       <span className="lc-at-foot-t">
-        {andList(tools.map((p) => p.label))} {tools.length === 1 ? "isn't" : "aren't"} installed
+        {andList(tools.map((p) => toolName(p.id, p.label)))} {tools.length === 1 ? "isn't" : "aren't"} installed
       </span>
       <Pop label="Install a tool" menu align="end" width={260} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger="Install…">
         {(close) => (
           <>
             {tools.map((p) => (
-              <MenuRow key={p.id} title={p.label} note={p.install ? "In the Terminal" : (p.detail ?? "Install it yourself")} keepNote icon={<ModelMark kind={markOf(`${p.id}:`)} size={16} />} disabled={!p.install} onPick={() => (close(), p.install && bridge.runInTerminal(p.install))} />
+              <MenuRow key={p.id} title={toolName(p.id, p.label)} note={p.install ? "In the Terminal" : (p.detail ?? "Install it yourself")} keepNote icon={<ModelMark kind={markOf(`${p.id}:`)} size={16} />} disabled={!p.install} onPick={() => (close(), p.install && bridge.runInTerminal(p.install))} />
             ))}
           </>
         )}
@@ -715,7 +717,7 @@ function Working({ p, id, row, busy, onCheck }: { p?: ProviderInfo; id: string; 
   return (
     <Section title="Is it working?" aside={aside}>
       {tierRows(1)}
-      {!checks.length && busy !== 1 && <p className="lc-st-none lc-quiet">Not checked yet: press Check again on Agent tools.</p>}
+      {!checks.length && busy !== 1 && <p className="lc-st-none lc-quiet">Not checked yet: press Look again on Agent tools.</p>}
       <Row lead={<span className="lc-st-mark"><I.shield size={16} /></span>} title={`Keeps to Read only and ${accessOf("ask").label}`} note={`Free: tried against a test model on ${os.here} with a dummy key. Your sign-ins, settings and sessions aren't touched.`}>
         <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={Boolean(busy) || !p?.available || id === "demo"} onClick={onCheck}>
           {busy === 2 ? "Checking" : of(2).length ? "Check again" : "Check"}
@@ -794,7 +796,6 @@ function PicturesPage({ heading }: { heading: RefObject<HTMLHeadingElement | nul
               AI pictures
             </h1>
           </span>
-          <p>Optional. A model that draws the pictures a design needs, for Liner Design.</p>
         </span>
       </header>
       <Suspense fallback={null}>

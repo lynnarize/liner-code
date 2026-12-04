@@ -123,8 +123,8 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
   */
   const pictures = usePicturesNow();
   const choices: PlusChoice[] = [
-    { key: "skills", label: "Design skills", icon: <I.sparkle size={16} />, value: <SkillsValue cwd={cwd} />, body: (done) => <SkillRows cwd={cwd} done={done} />, chip: <SkillsChip cwd={cwd} /> },
-    { key: "pictures", label: "AI pictures", icon: <D.picture size={16} />, value: pictures.name, say: pictures.name, body: () => <PicturesPanel threadId={thread?.id} lead={coder.name} />, chip: pictures.own ? <PicturesChip threadId={thread?.id} lead={coder.name} /> : undefined },
+    { key: "skills", label: "Design skills", icon: <I.sparkle size={14} />, value: <SkillsValue cwd={cwd} />, body: (done) => <SkillRows cwd={cwd} done={done} />, chip: <SkillsChip cwd={cwd} /> },
+    { key: "pictures", label: "AI pictures", icon: <D.picture size={14} />, value: pictures.name, say: pictures.name, body: () => <PicturesPanel threadId={thread?.id} lead={coder.name} />, chip: pictures.own ? <PicturesChip threadId={thread?.id} lead={coder.name} /> : undefined },
   ];
   const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
   const update = (patch: Partial<RunSettings>) => {

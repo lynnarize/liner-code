@@ -341,7 +341,7 @@ button.ld-bt-n {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-r-row);
   font-size: 13px;
@@ -369,7 +369,8 @@ button.ld-bt-n {
   padding: 0 6px 0 14px;
   border-radius: var(--lc-r-card);
   background: var(--lc-paper);
-  box-shadow: 0 0 0 0.5px var(--lc-hair, var(--l-line)), 0 12px 32px -16px oklch(0 0 0 / 0.3);
+  /* It floats over the canvas, so it is lifted as the app's other floating parts are. */
+  box-shadow: var(--lc-float-shadow);
   font-size: 13px;
   color: var(--l-ink-2);
   transform: translateX(-50%);

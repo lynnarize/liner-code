@@ -22,6 +22,7 @@ import { cssVar, hexOf, takeScripts, onScript } from "./Surfaces";
 import { FindBar, toComposer, type FindSearch } from "./Find";
 import { Pop, Row } from "./ui";
 import { PANE_TOOL, PaneButton, PaneNote, PaneTool } from "./Pane";
+import { keys } from "./Switcher";
 
 function themeNow() {
   const ink = hexOf(cssVar("--l-ink"), "#1d1f24");
@@ -256,7 +257,21 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
       if (e.type === "term.exit" && e.id === idRef.current) setSt((s) => ({ ...s, exited: e.code }));
     });
     const p = latest.current;
-    void (p.id ? Promise.resolve(p.id) : start(thread.id, p, t.cols || 80, t.rows || 24))
+    /*
+      A new shell starts at the size it is drawn at: once the mono font is in (it sets a cell's width), the box is fitted again
+      and only then is the shell opened. Started at another width than the one drawn, zsh marked its first prompt's line for
+      that width, and the mark showed as a stray "%" once the view was fitted to its own.
+    */
+    const sized = () =>
+      document.fonts.ready.then(() => {
+        if (!live || !el.offsetWidth || !el.offsetHeight) return;
+        try {
+          f.fit();
+        } catch {
+          // not laid out yet
+        }
+      });
+    void (p.id ? Promise.resolve(p.id) : sized().then(() => start(thread.id, p, t.cols || 80, t.rows || 24)))
       .then(async (id) => {
         if (!live) return;
         idRef.current = id;
@@ -439,12 +454,12 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
 
 /**
   The session's shells. In the dock they're a surface; in the bottom panel (`below`) they're the
-  panel itself: its strip is their tabs, a + for a new shell, and the open one's folder and tools.
-  The right edge's lit Terminal icon puts the panel away, as it does every surface, so the strip
-  has no Hide of its own.
+  panel itself: its strip is their tabs, a + for a new shell, and the open one's folder and tools,
+  then at its right end Hide the terminal (`onHide`), with the header toggle's key, as the right
+  panel's head ends in Hide the panel.
 */
 /** `lead` starts the bottom panel's row of shells: the project's scripts, which open as tabs of this row. */
-export function TerminalSurface({ thread, visible, below, lead }: { thread: Thread; visible: boolean; below?: boolean; lead?: ReactNode }) {
+export function TerminalSurface({ thread, visible, below, lead, onHide }: { thread: Thread; visible: boolean; below?: boolean; lead?: ReactNode; onHide?: () => void }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const tabs = useTabs(thread.id);
   // The engine's list is the truth: the tabs come back after a reload, and ones whose shells it
@@ -523,7 +538,7 @@ export function TerminalSurface({ thread, visible, below, lead }: { thread: Thre
                 {p.title}
               </button>
               <button type="button" className="lc-terms-x l-focus" aria-label={`Close ${p.title}`} onClick={() => close(p)}>
-                <I.close size={14} />
+                <I.close size={12} />
               </button>
             </span>
           ))}
@@ -532,6 +547,11 @@ export function TerminalSurface({ thread, visible, below, lead }: { thread: Thre
               <PaneTool label="A new shell" icon={<I.plus size={16} />} onClick={() => put(thread.id, (k) => { const n = shellPane(); return { panes: [...k.panes, n], on: n.key }; })} />
               <span className="lc-grow" />
               <span ref={setSlot} className="lc-below-tools" />
+              {onHide && (
+                <button type="button" className="lc-sw-b lc-below-hide l-focus" aria-pressed aria-label="Hide the terminal" title={keys("surface.terminal") ? `Hide the terminal (${keys("surface.terminal")})` : "Hide the terminal"} onClick={onHide}>
+                  <I.panelBottom size={16} />
+                </button>
+              )}
             </>
           )}
         </div>

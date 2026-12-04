@@ -142,20 +142,16 @@
   color: var(--l-ok);
 }
 
-/* The chip in the design's top row: quiet when nothing is to fix, amber on its wash when something is. */
+/* The checks in the design's top row, a pick as "Now" and the zoom are (design-face.css .ld-zoom): no fill of its own,
+   quiet when nothing is to fix, its icon and words amber when something is. */
 .ld-ck-chip-pop {
   flex: none;
 }
-.lc-btn.ld-ck-chip {
+.ld-zoom.ld-ck-chip {
   gap: 6px;
-  font-variant-numeric: tabular-nums;
 }
-.lc-btn.ld-ck-chip[data-warn],
-.lc-btn.ld-ck-chip[data-warn]:hover:not(:disabled) {
+.ld-zoom.ld-ck-chip[data-warn] {
   color: var(--l-warn-text);
-}
-.lc-btn.ld-ck-chip[data-open] {
-  background: var(--l-wash-3);
 }
 
 /* On the canvas: the word after a frame's name, and the numbered marks. */
@@ -232,14 +228,20 @@
   cursor: pointer;
 }
 
-/* Layers: the count beside a frame. */
-/* A frame's checks among its facts in Layers: how many to fix, grey as a count is (amber is for what needs you). */
+/* A frame's checks among its facts in Layers, as its label on the canvas says them (.ld-ck-lab): the warn glyph and the
+   count in amber, so a number at a row's end is never a count of frames on one row and of fixes on the next. */
 .ld-ck-ly {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 3px;
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-3);
+}
+.ld-ck-ly[data-bad] {
+  color: var(--l-warn-text, var(--l-warn));
 }
 .ld-ck-ly[data-ok] {
   display: inline-flex;

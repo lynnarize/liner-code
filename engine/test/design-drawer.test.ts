@@ -80,13 +80,15 @@ test("A design is drawn with Code's parts: folders on a line, a live design a ca
   assert.match(app, /if \(row\.dataset\.designTab\) \(row\.querySelector<HTMLElement>\("\.lc-sb-ln-p"\) \?\? row\)\.click\(\);/);
 });
 
-test("The list header is the shape of Code's Sessions: Designs with its menu, ··· with Group by, sort and Thumbnails, and + for a new design in a folder", () => {
+test("The list header is the shape of Code's Sessions: Designs with its menu, and ··· with Group by, sort, Thumbnails and a new design in a folder", () => {
   const head = span(drawer, '<div className="lc-sb-lrow">', "{filtering && (");
   assert.match(head, /triggerClass="lc-sb-vw"/);
   assert.match(head, /<span>Designs<\/span>/);
   for (const r of ["Active designs", "Settled", "Filter designs", "Folder", "Status", "Last changed", "Name", "Thumbnails", "On its own"]) assert.ok(head.includes(`title="${r}"`), `the header menus have no ${r}`);
-  assert.equal((head.match(/triggerClass="lc-ib lc-sb-lopt"/g) ?? []).length, 2, "the header hasn't ··· and + at its end");
-  assert.match(head, /newDesign\(\{ projectId: p\.id \}\)/, "+ can't make a design in a project");
+  // One New design control in the list (the polish build, 2026-12-04): the head keeps only ···, which holds "in a folder".
+  assert.equal((head.match(/triggerClass="lc-ib lc-sb-lopt"/g) ?? []).length, 1, "the header has more than ··· at its end");
+  assert.match(head, /<SubMenu title="New design in a folder"/, "··· has no way to start a design in a folder");
+  assert.match(head, /newDesign\(\{ projectId: p\.id \}\)/, "··· can't make a design in a project");
 });
 
 test("Thumbnails are cheap: no origin and no scripts, CSS zoom and never a transform, only rows in view, twelve at most, none while hidden", () => {

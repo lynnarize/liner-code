@@ -22,7 +22,7 @@ import { baseOf, langOf, linesOf, marksOf, tokensOf, Toks } from "./code";
 import { FileTree } from "./FileTree";
 import type { TreeNode } from "./treeRows";
 import { SurfaceNote, useCwd } from "./Surfaces";
-import { PANE_TOOL, PaneButton, PaneField, PaneFile, PaneFoot, PaneHead, PaneTool } from "./Pane";
+import { PANE_TOOL, PaneButton, PaneField, PaneFile, PaneFoot, PaneHead, PaneNote, PaneTool } from "./Pane";
 import { Pop, Row, Sep } from "./ui";
 import { takers, takeWaiting, type Reveal } from "./reveal";
 
@@ -295,8 +295,11 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
               <span className="l-shimmer lc-files-wait">Reading the folder</span>
             ) : nodes.length ? (
               <FileTree key={`${filter}:${query.trim().toLowerCase()}:${asked}`} nodes={nodes} label="Files" defaultExpanded={openDirs} selected={sel} onSelect={(n) => !n.children && (setSel(n.id), setGoto(null))} />
+            ) : query.trim() && !err && !(filter === "changed" && !changed.size) ? (
+              // A find with nothing found is the panel's one empty note, with the way out of it.
+              <PaneNote icon={<I.search size={16} />} title="No file matches" action={<PaneButton onClick={() => setQuery("")}>Clear</PaneButton>} />
             ) : (
-              <p className="lc-quiet lc-files-none">{err ?? (filter === "changed" ? "No turn has changed a file yet." : query ? "No file matches that." : "This folder is empty.")}</p>
+              <p className="lc-quiet lc-files-none">{err ?? (filter === "changed" ? "No turn has changed a file yet." : "This folder is empty.")}</p>
             )}
           </div>
         </div>

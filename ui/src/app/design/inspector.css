@@ -36,19 +36,19 @@
   min-width: 0;
   margin-left: -8px;
 }
-/* The tabs are chips, as the panel's tabs are (board Design): 26 high at 12.5/500, the one that shows on a washed plate. */
+/* The tabs are the one tab part Security's pages use too (security.css .ls-sg): 28 high at 13/500, the one that shows on a washed plate. */
 .ld-itab {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 8px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--l-ink-3);
   white-space: nowrap;
@@ -59,15 +59,17 @@
   color: var(--l-ink);
 }
 @media (hover: hover) {
-  .ld-itab:hover {
+  .ld-itab:hover:not([aria-selected="true"]) {
     background: var(--l-wash);
     color: var(--l-ink);
   }
 }
 .ld-itab-n {
-  font-size: 12px;
   font-weight: 400;
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
+}
+.ld-itab[aria-selected="true"] > .ld-itab-n {
+  color: var(--l-ink-2);
 }
 .ld-insp-pane {
   display: flex;

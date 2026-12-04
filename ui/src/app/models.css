@@ -335,8 +335,9 @@
 }
 
 /* Attachments before they go, and stashed drafts. */
+/* A picture's thumb sits 2 in on every side: 24 in the chip's 28, its corner the chip's 8 less that. */
 .lc-file-chip[data-image] {
-  padding-left: 3px;
+  padding-left: 2px;
 }
 .lc-file-thumb {
   width: 24px;
@@ -398,12 +399,13 @@
   the foot about the model picked, and the foot row (Older versions, Fusion's switch). Inside a menu or a dialog (no
   `data-side`) the same parts are drawn flat, the list as wide as the place, with no foot. Its rows, labels, search line,
   chips and corners are the app's lean menu's (app.css .lc-row, .lc-pop-head, .l-pop.lc-pop-panel): 28px rows 8 in, 8
-  between their parts, a 6 corner, the app's text size at 400, so the picker reads as every other menu.
+  between their parts, the row corner, the app's text size at 400, so the picker reads as every other menu. Its icons are
+  14 throughout, the rail's marks and Find's too. The list is as tall as its rows, up to 440; the rail sets its least.
 */
 /* The card's one height: 440, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
 .lc-pk {
-  /* A row's corner, everywhere in the picker: the lean menu row's 6 (app.css .lc-row), 4 in from the card's 8. */
-  --lc-pk-r: 6px;
+  /* A row's corner, everywhere in the picker: the lean menu row's (app.css .lc-row), 4 in from the card's 8. */
+  --lc-pk-r: var(--lc-r-row);
   --lc-pk-tall: min(var(--lc-pk-h, 440px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
   display: grid;
   grid-template-columns: 37px minmax(0, 1fr);
@@ -425,7 +427,8 @@
 .lc-pk-under {
   grid-column: 1 / -1;
 }
-/* The rail: one 28px button a tool, its 16px mark bare; the tool whose models show has the app's one pressed look. */
+/* The rail: one 28px square button a tool, its 14px mark bare; the tool whose models show is on the second wash with its
+   mark in ink (as a pressed icon button, app.css .lc-ib[aria-pressed]), which a hover's first wash stays under. */
 .lc-pk-rail {
   display: flex;
   flex-direction: column;
@@ -437,9 +440,10 @@
   overflow: hidden auto;
   scrollbar-width: none;
 }
-/* In the card the rail runs its whole height, the hairline at its right parting it from the list. */
+/* In the card the rail runs its whole height, the hairline at its right parting it from the list: as tall as the list, or
+   as its own tools where the list is shorter, so a short list never leaves an empty column under it. */
 .lc-pk[data-side] .lc-pk-rail {
-  height: var(--lc-pk-tall);
+  align-self: stretch;
   border-right: 0.5px solid var(--lc-line2);
 }
 .lc-pk:not([data-side]) .lc-pk-rail {
@@ -449,18 +453,18 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 29px;
+  width: 28px;
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--lc-pk-r);
+  border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-2);
   cursor: pointer;
   transition: background 140ms ease;
 }
 .lc-pk-tool[aria-pressed="true"] {
-  background: var(--lc-plate);
+  background: var(--l-wash-2);
   color: var(--l-ink);
 }
 /* The hairline between the tools and the places under them (your agents). */
@@ -496,15 +500,15 @@
 }
 @media (hover: hover) {
   .lc-pk-tool:hover:not([aria-pressed="true"]) {
-    background: var(--l-wash-2);
+    background: var(--l-wash);
   }
 }
-/* The list: one height, its parts in a column, only its middle scrolling. */
+/* The list: as tall as its rows, up to the card's height, its parts in a column, only its middle scrolling. */
 .lc-pk-mid {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: var(--lc-pk-tall);
+  max-height: var(--lc-pk-tall);
   min-width: 0;
   overflow: hidden;
 }
@@ -544,6 +548,10 @@
 /* A list of a caller's in the list's place: the back arrow first, then its Find or its title. */
 .lc-pk .lc-pk-top[data-in] {
   gap: 4px;
+}
+/* A place's list (your agents): its name alone, over its rows' icons (the list's 4 and a row's 8 in). */
+.lc-pk-top[data-place] {
+  padding: 0 12px;
 }
 .lc-pk-top-t {
   flex: 1;
@@ -635,7 +643,7 @@
 .lc-pk-scroll {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   flex-direction: column;
   /* Three 28px rows at least, and the 4 it stands in from each edge, whatever the foot under it holds. */
   min-height: 92px;
@@ -943,13 +951,25 @@
 .lc-pk-ib[aria-pressed="true"] {
   color: var(--l-warn);
 }
-/* A Fusion line's name (Lead, Effort, Sidekick) before its pick: 58 wide as the pair's card had it, 12px grey. */
+/* A Fusion line's name (Lead, Effort, Sidekick) before its pick: 58 wide as the pair's card had it, 12px grey. How it works
+   is one of these names too, at its own width, its note at the row's end. */
 .lc-pk-k {
   flex: none;
   width: 58px;
   font-size: 12px;
   font-weight: 400;
   color: var(--l-ink-3);
+}
+.lc-pk-k.lc-pk-how {
+  width: auto;
+}
+/* Fusion's two models read alike: the sidekick's name at the lead's 500. */
+.lc-who-row-t.lc-pk-name {
+  font-weight: 500;
+}
+/* Every line of Fusion's card is a menu row's 28, its Effort lines too (a single model's foot keeps its 24 lines). */
+.lc-pk-det[data-pair] .lc-pk-fl {
+  min-height: 28px;
 }
 /* The foot's Effort line and the extras' lines, 24 apart, their labels 12px grey as the app's card facts: the label, the track, the level at the right (grey and plain for the tool's own default). */
 .lc-pk-fl {
@@ -1130,9 +1150,8 @@
 }
 /*
   Effort's track (board Menus, `.eff`): one round track 24 high, a stop a level of the model's own, the lowest at its start
-  and the highest at its end. The round white knob (20, 2 in) stands on the level it runs at; the fill is halftone.css's
-  `.lc-dither`, solid accent with light round dots that come in sparse and end as a checkerboard at the knob, and it runs
-  2px past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
+  and the highest at its end. The round white knob (20, 2 in) stands on the level it runs at; the fill is solid accent (no
+  dots since 2026-12-04, the owner's ask), and it runs 2px past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
   The fill is as wide as the track and the knob is its child at its right end, so the two move as one by transform alone:
   for a level at share f of the travel the fill is moved left by (1 - f) of the travel (the track less 24), and the track
   clips what goes off its start. Nothing is resized or cut while it moves, so it can't jitter. With no level picked the
@@ -1153,6 +1172,12 @@
   user-select: none;
 }
 .lc-pk-slide-fill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 999px;
+  background: var(--lc-act);
+  pointer-events: none;
   transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 24px)));
   transition: transform 320ms var(--l-ease-out);
   will-change: transform;

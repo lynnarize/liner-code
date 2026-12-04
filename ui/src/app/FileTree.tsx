@@ -8,6 +8,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "r
 import { feedback } from "@liner/lib/feedback";
 import "@liner/components/tree-view/tree-view.css";
 import { I } from "./icons";
+import { PaneStatus } from "./Pane";
 import { focusOf, TREE_ROWS, treeRows, type TreeNode } from "./treeRows";
 
 const FOLDER = <I.folder size={16} />;
@@ -97,7 +98,8 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
             </span>
             <span className="l-tree__icon">{isDir ? FOLDER : FILE}</span>
             <span className="l-tree__label">{n.label}</span>
-            {n.meta && <span className="l-tree__meta">{n.meta}</span>}
+            {/* A changed file's letter in its strip's tones (M amber, A green, D red), as Changes and Files' own strip show it. */}
+            {n.meta && <PaneStatus status={n.meta} />}
           </div>
           {/* What a folder holds is on the page only while it is open. */}
           {has && isOpen && (

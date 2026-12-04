@@ -24,6 +24,7 @@ import { AskDock, useDockAsk } from "./Ask";
 import { DetailsCard, EnvMenu } from "./Env";
 import { ShipCard } from "./Ship";
 import { heldMessage } from "./commit-held";
+import { askCommit } from "./commit-ask";
 import { I, ModelMark } from "./icons";
 import { agentOf, checkpointsOf, markOf, modelLabel, plural, sumLines, threadModel } from "./model";
 import { tileLetters } from "./letters";
@@ -323,11 +324,13 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const lines = sumLines(open.flatMap((c) => c.files));
   const openFiles = new Set(open.flatMap((c) => c.files.map((f) => f.path))).size;
   const [wtChanges, setWtChanges] = useState(0);
+  // The working tree's lines too, which Changes shows on each file, so the panel's start page says them as well ("2 files +4 −2").
+  const [wtLines, setWtLines] = useState({ added: 0, removed: 0 });
   useEffect(() => {
     if (!project?.git || openFiles > 0) return void setWtChanges(0);
     let live = true;
     void rpc("git.status", { projectId: project.id, threadId: thread.id })
-      .then((st) => live && setWtChanges(st.changes.length))
+      .then((st) => live && (setWtChanges(st.changes.length), setWtLines(sumLines(st.changes))))
       .catch(() => live && setWtChanges(0));
     return () => {
       live = false;
@@ -630,7 +633,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        {/* data-pinned: the details card is up (.lc-pin below), so the chat keeps a gutter clear of it (app.css). Said here rather than found by :has(), which the browser looked at again for every line an answer added. */}
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} data-pinned={(cardShown && Boolean(project)) || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -759,7 +763,14 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
                   <div className="lc-fresh">
-                    <Disc agent={coder} size={34} />
+                    {/* A model picked by itself, or leading a pair, shows its maker's mark as the picker draws it; one of your agents its own glyph. */}
+                    {thread.agent.startsWith("@") ? (
+                      <span className="lc-disc" style={{ width: 34, height: 34 }} aria-hidden>
+                        <ModelMark kind={markOf(coder.model)} size={20} />
+                      </span>
+                    ) : (
+                      <Disc agent={coder} size={34} />
+                    )}
                     <b>A new session with {pair?.name ?? coder.name}</b>
                     <span>{pair ? `${pair.lead} leads and hands ${pair.side} the work it can spell out. ` : ""}Say what you need below. Anything that needs you will wait here as a card.</span>
                   </div>
@@ -856,7 +867,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   top={
                     <>
                       {asking && <AskDock dock={asking} />}
-                      {openFiles > 0 && !(dock.open && dock.panes[dock.at]?.tab === "changes") && <ToCommit files={openFiles} lines={lines} held={heldMessage(thread.id, cps, openFiles)} onView={() => setDock((d) => openTab(d, "changes"))} />}
+                      {openFiles > 0 && !(dock.open && dock.panes[dock.at]?.tab === "changes") && <ToCommit files={openFiles} lines={lines} held={heldMessage(thread.id, cps, openFiles)} onView={() => setDock((d) => openTab(d, "changes"))} onCommit={() => (askCommit(thread.id, "commit"), setDock((d) => openTab(d, "changes")))} />}
                     </>
                   }
                 />
@@ -868,7 +879,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               <TerminalGrip thread={threadRef} height={belowH} onHeight={setBelowH} onDrag={setResizing} />
               <Boundary label="Terminal" quiet>
                 <Suspense fallback={null}>
-                  <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} />
+                  <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} onHide={() => setBelow(false)} />
                 </Suspense>
               </Boundary>
             </div>
@@ -881,8 +892,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             dock={dock.open ? dock : leaving!}
             onDock={fromPanel}
             counts={{ changes: openFiles || wtChanges || undefined }}
-            // The same numbers as the commit tab: the lines only when they are the checkpoints' own.
-            changes={{ files: openFiles || wtChanges, added: openFiles > 0 ? lines.added : 0, removed: openFiles > 0 ? lines.removed : 0 }}
+            // The checkpoints' lines when the session's turns made the changes, else the working tree's, as Changes shows them.
+            changes={{ files: openFiles || wtChanges, added: openFiles > 0 ? lines.added : wtLines.added, removed: openFiles > 0 ? lines.removed : wtLines.removed }}
             onBelow={setBelow}
             onMake={() => putInComposer(thread.id, "Make me a panel that ")}
             focus={focus}
@@ -902,10 +913,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 
 /**
   What this session's turns changed and nobody committed or undid yet, as a row of the composer
-  tray's head, so it stays in sight with the panel closed (the rail's dot said it before). Its words open the Changes surface, and its small
-  Commit does too. The session leaves it out while Changes shows: Changes' foot commits.
+  tray's head, so it stays in sight with the panel closed (the rail's dot said it before). Its words open the Changes surface to
+  review; its small Commit opens Changes with the commit form already open on the message the app holds (commit-ask.ts), so
+  the words and the button never do the same thing. The session leaves it out while Changes shows: Changes' foot commits.
 */
-function ToCommit({ files, lines, held, onView }: { files: number; lines: { added: number; removed: number }; held?: string; onView: () => void }) {
+function ToCommit({ files, lines, held, onView, onCommit }: { files: number; lines: { added: number; removed: number }; held?: string; onView: () => void; onCommit: () => void }) {
   return (
     <div className="lc-trow">
       <I.commit size={16} />
@@ -921,7 +933,7 @@ function ToCommit({ files, lines, held, onView }: { files: number; lines: { adde
         </span>
       )}
       {/* A small soft button, as the board draws it: the send button stays the box's one filled control. */}
-      <button type="button" className="lc-btn lc-trow-commit l-focus" data-size="sm" onClick={onView}>
+      <button type="button" className="lc-btn lc-trow-commit l-focus" data-size="sm" onClick={onCommit}>
         Commit
       </button>
     </div>
@@ -1078,19 +1090,24 @@ function Announcer({ status, turns, who, held }: { status: Thread["status"]; tur
   and its shield after, else "Reviewer", or "Reviewer off" when it doesn't read here; it stays in
   sight either way. Pressed, its own menu: read each change or not, for this session
   (thread.update's review), who reads (your pick for every session, or Automatic), what it does,
-  and the way to its settings. Its findings stay on each turn's last line.
+  and the way to its settings. Its findings stay on each turn's last line. On, with nobody ready to
+  read (the menu's "Nobody ready", reviewerNow), it says so as "Reviewer: nobody ready", without its
+  shield, rather than promise a reading that won't come.
 */
 function ReviewerSwitch({ thread }: { thread: Thread }) {
   const settings = useEngine((s) => s.settings);
+  const providers = useEngine((s) => s.providers);
+  const agents = useEngine((s) => s.agents);
   const on = reviewOn(thread, settings);
   const v = thread.verdict;
-  const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state;
-  const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Reviewer off" : "Reviewer";
-  const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
+  const nobody = on && !reviewerNow(thread, myPicks(settings), agents, providers).now;
+  const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state ?? (nobody ? "nobody" : undefined);
+  const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Reviewer off" : state === "nobody" ? "Reviewer: nobody ready" : "Reviewer";
+  const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : state === "nobody" ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
   return (
     <Pop
       // Its name carries the word in sight (Verified, Reviewer off), which a bare "Reviewer" would hide.
-      label={state === "off" ? "Reviewer off. Change it" : `Reviewer: ${word === "Reviewer" ? "on" : word.toLowerCase()}. Change it`}
+      label={state === "off" ? "Reviewer off. Change it" : state === "nobody" ? "Reviewer: nobody ready. Change it" : `Reviewer: ${word === "Reviewer" ? "on" : word.toLowerCase()}. Change it`}
       align="end"
       width={330}
       className="lc-rvw-pop"
@@ -1099,7 +1116,7 @@ function ReviewerSwitch({ thread }: { thread: Thread }) {
       trigger={
         <>
           {/* Its shield and its word, also while it reads ("Reading"): the Reviewer's chip at the chat's foot is the one that moves. */}
-          {state !== "off" && <I.shield size={14} />}
+          {state !== "off" && state !== "nobody" && <I.shield size={14} />}
           <span key={state ?? "on"}>{word}</span>
           <I.chevD size={12} />
         </>
@@ -1108,6 +1125,14 @@ function ReviewerSwitch({ thread }: { thread: Thread }) {
       {() => <ReviewerMenu thread={thread} on={on} />}
     </Pop>
   );
+}
+
+/** Who reads this session's changes now: your pick, else the one Automatic finds; null when nobody is ready. The bar's word and its menu read it alike. */
+function reviewerNow(thread: Thread, picks: ReturnType<typeof myPicks>, agents: Parameters<typeof threadModel>[1], providers: Parameters<typeof threadModel>[2]) {
+  // The lead writes the change, and in a pair its sidekick too: the Reviewer is chosen against both, the lead first.
+  const lead = threadModel(thread, agents, providers);
+  const writers = lead ? [lead, ...(isPair(thread) ? [thread.sidekick!] : [])] : [];
+  return { lead, writers, now: writers.length ? reviewerFor(writers, providers, picks) : null };
 }
 
 function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
@@ -1126,10 +1151,7 @@ function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
   // The list closing takes the focus it had back to Who reads (a pick unmounts the row that had it).
   const shut = () => (setChoosing(false), requestAnimationFrame(() => who.current?.focus({ preventScroll: true })));
   const picks = myPicks(settings);
-  // The lead writes the change, and in a pair its sidekick too: the Reviewer is chosen against both, the lead first.
-  const lead = threadModel(thread, agents, providers);
-  const writers = lead ? [lead, ...(isPair(thread) ? [thread.sidekick!] : [])] : [];
-  const now = writers.length ? reviewerFor(writers, providers, picks) : null;
+  const { lead, writers, now } = reviewerNow(thread, picks, agents, providers);
   const auto = writers.length ? reviewerFor(writers, providers, picks, true) : null;
   const mine = picks.checker && now === picks.checker ? picks.checker : undefined;
   const label = (ref: string) => modelLabel(ref, providers);
@@ -1185,10 +1207,11 @@ function ScriptsPick({ project, onRun }: { project: Project; onRun: (s: { name: 
   const [npm, setNpm] = useState<string[] | null>(null);
   const scripts = project.scripts ?? [];
   const add = (name: string) => void rpc("project.update", { id: project.id, scripts: [...scripts, { id: `s${Date.now().toString(36)}`, name, command: `npm run ${name}` }] }).catch((e) => toast.error(String(e?.message ?? e)));
+  // Run is the first thing in the bottom panel's row, at its left end, so its menu opens from there rightwards.
   return (
     <Pop
       label="Run a script"
-      align="end"
+      align="start"
       width={300}
       triggerClass="lc-ib lc-terms-run"
       trigger={
@@ -1218,16 +1241,18 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
   const fresh = (npm ?? []).filter((n) => !scripts.some((x) => x.command === `npm run ${n}`));
   return (
     <>
-      <PanelHead>Run in the Terminal</PanelHead>
+      {/* With none pinned yet, package.json's own head says what the rows are; two heads would stand over one list. */}
+      {(scripts.length > 0 || fresh.length === 0) && <PanelHead>Run in the Terminal</PanelHead>}
       {scripts.map((x) => (
         <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
       ))}
       {/* Until package.json has been read there may be scripts to offer: it says it is reading, not that there are none. */}
       {scripts.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">Reading package.json</p>}
-      {scripts.length === 0 && npm !== null && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
+      {/* "No scripts yet" only when there are none to run and none to add: over package.json's own scripts it said the opposite of the rows under it. */}
+      {scripts.length === 0 && npm !== null && fresh.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
       {fresh.length > 0 && (
         <>
-          <Sep />
+          {scripts.length > 0 && <Sep />}
           <PanelHead>From package.json</PanelHead>
           {fresh.slice(0, 6).map((n) => (
             <Row key={n} title={`npm run ${n}`} note="Add it as a script" icon={<I.plus size={16} />} onPick={() => onAdd(n)} />

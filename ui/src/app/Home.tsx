@@ -75,7 +75,8 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const modeChoice: PlusChoice = {
     key: "mode",
     label: "Mode",
-    icon: <I.code size={16} />,
+    // The + menu's rows draw their icons at 14, as every menu's do.
+    icon: <I.code size={14} />,
     value: modeName(mode_, agents),
     say: modeName(mode_, agents),
     body: (done) => <ModeRows value={mode_} onPick={pick} done={done} />,
@@ -219,9 +220,9 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       {project ? (
         <>
           <div className="lc-home-head">
-            {/* No mark above it (the owner's ruling): the headline alone, ink then grey. */}
+            {/* No mark above it (the owner's ruling): the headline alone, ink then grey. It asks for a folder only while there is none (No project): the chip under it already names one. */}
             <h1 className="lc-home-h">
-              What are we making? <span>Pick a folder, say it plainly.</span>
+              What are we making?{project.name === NO_PROJECT && <> <span>Pick a folder, say it plainly.</span></>}
             </h1>
             <div className="lc-home-top">
               <ProjectName project={project} projects={projects} onPick={onProject} onSample={() => void add("@sample")} onScratch={() => void scratch()} />

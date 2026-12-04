@@ -51,6 +51,6 @@ test("A project's folder in the sidebar has a + beside its ··· that starts a 
   // chevron, where an open folder keeps it showing on its own (the left tab's mockup).
   const acts = side.slice(side.indexOf("actions: (", side.indexOf("const projectFolder = ")));
   assert.ok(acts.indexOf('aria-haspopup="menu"') > 0 && acts.indexOf("data-new") > acts.indexOf('aria-haspopup="menu"'), "the + isn't after the ···, by the chevron");
-  // The menu's New chat here stays for a right-click, and starts the same way.
-  assert.match(side, /<Row title="New chat here" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), onNew\(projMenu\.id\)\)\} \/>/);
+  // The menu has no New chat here any more (2026-12-04): the + beside it does that, one purpose, one control.
+  assert.doesNotMatch(side, /<Row title="New chat here"/);
 });

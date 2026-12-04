@@ -93,8 +93,8 @@ test("A Start here row ends in a live fact when the app holds one: changed files
   assert.equal(busy[1].end, undefined, "Files ends in something with no fact to say");
   const others = startPage(input({ servers: [{ port: 3000, owner: "project" }, { port: 8080, owner: null }] })).here;
   assert.equal(others[2].end, undefined, "a server another session or tool started is shown as this session's");
-  // The numbers are the commit tab's, handed down from the session.
-  assert.match(read("Session.tsx"), /changes=\{\{ files: openFiles \|\| wtChanges, added: openFiles > 0 \? lines\.added : 0, removed: openFiles > 0 \? lines\.removed : 0 \}\}/);
+  // The numbers are the commit tab's, handed down from the session; with no checkpoint of the session's own, the working tree's lines, as Changes shows them on each file.
+  assert.match(read("Session.tsx"), /changes=\{\{ files: openFiles \|\| wtChanges, added: openFiles > 0 \? lines\.added : wtLines\.added, removed: openFiles > 0 \? lines\.removed : wtLines\.removed \}\}/);
   assert.deepEqual(startPage(input({ changes: { files: 2, added: 0, removed: 0 } })).here[0].end, { kind: "changes", files: 2, added: 0, removed: 0 });
 });
 

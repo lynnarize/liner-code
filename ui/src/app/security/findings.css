@@ -14,16 +14,16 @@
   min-width: 0;
 }
 
-/* The project picker at the top row's end. */
+/* The project picker at the top row's end: 28 high at 13/500, as Overview's (.lo-cb) and Code's top-row picks. */
 .lf-proj {
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--lc-r-row);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
-  color: var(--l-ink-2);
+  color: var(--l-ink-3);
   white-space: nowrap;
 }
 .lf-proj:hover,
@@ -262,17 +262,13 @@
   padding: 36px 24px 24px;
 }
 
-/* How a problem stands, as one chip (board B's .chip): grey; Double-checked green; a fix ready amber. Its mark or icon first. */
+/* How a problem stands, in words with their mark before them as Overview says it (overview.css .lo-ok, .lo-warn, .lo-mk):
+   no chip, so the severity's tag is the row's one chip. Grey; Double-checked green; a fix ready amber. */
 .lf-chip {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 5px;
-  height: 22px;
-  box-sizing: border-box;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--l-wash-2);
   font-size: 12px;
   font-weight: 400;
   line-height: 1;
@@ -280,12 +276,10 @@
   white-space: nowrap;
 }
 .lf-chip[data-tone="ok"] {
-  background: var(--ls-ok-bg);
   color: var(--ls-ok);
 }
 .lf-chip[data-tone="warn"] {
-  background: color-mix(in oklab, var(--ls-sv-m) 14%, transparent);
-  color: var(--ls-sv-m);
+  color: var(--l-warn-text);
 }
 
 /* The problem, open beside the list: its head, a body that scrolls, its foot (or Fix it's ask). Its width stays its own,
@@ -430,13 +424,6 @@
 }
 .lf-x-leadbox[data-sev="medium"] {
   --lf-sv: var(--ls-sv-m);
-}
-.lf-x-leadbox > .lc-ht {
-  --lc-ht-c: var(--lf-sv);
-  left: auto;
-  bottom: auto;
-  width: 180px;
-  height: 64px;
 }
 .lf-x-leadbox > p {
   position: relative;

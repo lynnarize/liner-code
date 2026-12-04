@@ -35,8 +35,8 @@ export const waitsOnYou = (t: Thread, now = Date.now()) => bucketOf(t.pinned ? {
 /** Asks you something: it waits on your answer, ran into a problem, or hit its plan's limit. A Reviewer block isn't asking (reviewHeld). */
 export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited";
 /**
-  Needs you, the same everywhere: the sidebar's Needs you and its top pill, the Dock's count, the menu
-  bar item and Next session that needs you. It asks you something, or it finished and you haven't
+  Needs you, the same everywhere: the sidebar's live cards and Next session that needs you (the pill, the status headings,
+  the Dock's count and the menu bar item count only what asks: statusKind). It asks you something, or it finished and you haven't
   read it. Not one that hasn't started, nor one put away (archived, snoozed, settled); a pinned one or
   one in your groups does. One answered while you were away whose agents still work is working until they're done.
 */
@@ -65,11 +65,13 @@ export type WallKind = "needs" | "working" | "done";
 /** Works now, as By status, a folder and the top pill count it: its turn runs, or agents it sent still work and it asks you nothing. */
 export const worksNow = (t: Thread) => t.status === "running" || (!asksYou(t) && Boolean(t.agentsAtWork));
 /**
-  Which of By status's three a session sits under: Needs you (needsYou: it asks you something, or finished and you haven't
-  read it), else Working (worksNow), else Finished. The sidebar's groups and The Wall's filter and its counts all take this,
-  so the same sessions are counted the same in both. A tile's own buttons still follow wallKind.
+  Which of By status's three a session sits under: Needs you (needsYou and it asks you something: a question, an approval,
+  a problem or its plan's limit), else Working (worksNow), else Finished, where a finished session you haven't read leads
+  (its fresh mark says it is new). The sidebar's status headings, The Wall row's pill ("2 need you"), The Wall's filter
+  and its counts, the Dock's count and the menu bar item all take this, so the same sessions are counted the same everywhere: news is not a need (the owner,
+  2026-12-04, after the pill said "7 waiting" over two questions). A tile's own buttons still follow wallKind.
 */
-export const statusKind = (t: Thread, now = Date.now()): WallKind => (needsYou(t, now) ? "needs" : worksNow(t) ? "working" : "done");
+export const statusKind = (t: Thread, now = Date.now()): WallKind => (needsYou(t, now) && asksYou(t) ? "needs" : worksNow(t) ? "working" : "done");
 
 /** Where a session stands on the Wall, from the session alone: the order and the counts need no timelines. One whose turn is over while agents it sent still work is working, not done. */
 export const wallKind = (t: Thread): WallKind => (t.status === "running" ? "working" : (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited" ? "needs" : t.agentsAtWork ? "working" : "done");

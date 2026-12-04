@@ -61,8 +61,9 @@ test("A step through history the trail can't place in the way it went is still r
 });
 
 test("The head's Back and Forward say which way they asked the page to go, and the trail is told", () => {
-  assert.match(browser, /aria-label="Back"[^\n]*onClick=\{\(\) => \(\(stepped\.current = \{ at: Date\.now\(\), step: -1 \}\), cmd\("back"\)\)\}/);
-  assert.match(browser, /aria-label="Forward"[^\n]*onClick=\{\(\) => \(\(stepped\.current = \{ at: Date\.now\(\), step: 1 \}\), cmd\("forward"\)\)\}/);
+  // Back and Forward are the bar's own tools (PaneTool) since the polish build's panel pass (PANEL-14).
+  assert.match(browser, /label="Back"[^\n]*onClick=\{\(\) => \(\(stepped\.current = \{ at: Date\.now\(\), step: -1 \}\), cmd\("back"\)\)\}/);
+  assert.match(browser, /label="Forward"[^\n]*onClick=\{\(\) => \(\(stepped\.current = \{ at: Date\.now\(\), step: 1 \}\), cmd\("forward"\)\)\}/);
   assert.match(browser, /setTrail\(\(t\) => landed\(t, path, how, step\)\);/);
 });
 

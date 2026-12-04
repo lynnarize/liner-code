@@ -476,9 +476,9 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
       )}
     </Pop>
   );
-  // How the diff is drawn, under one options button (board Menus): a choice among several is "Label  Value ›".
+  // How the diff is drawn, under the ··· every surface's bar ends in (board Menus): a choice among several is "Label  Value ›".
   const options = (
-    <Pop label="How it's shown" menu align="end" width={260} triggerClass={PANE_TOOL} trigger={<I.sliders size={16} />}>
+    <Pop label="How it's shown" menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
       {(close) => (
         <>
           {/* One column or side by side, and Wrap, are on the bar itself (line and dot, board Main); both remembered.

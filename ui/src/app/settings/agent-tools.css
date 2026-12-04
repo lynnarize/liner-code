@@ -169,13 +169,26 @@
 }
 /* A check tier's results under its row, a step in. */
 .lc-st-paper .lc-st-card > .lc-at-sub {
-  border-top: 0;
-  border-image: none;
   padding-left: 36px;
 }
+.lc-st-paper .lc-st-card > .lc-at-sub::before {
+  content: none;
+}
+/* Its rules are the card's (settings.css): a 1px line scaled to half, which a 1x screen still draws. */
 .lc-at-sub > .lc-st-row + .lc-st-row {
-  border-top: 1px solid transparent;
-  border-image: linear-gradient(var(--lc-hair) 0.5px, transparent 0.5px) 1 / 1 / 0 16px 0 0;
+  position: relative;
+}
+.lc-at-sub > .lc-st-row + .lc-st-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -16px;
+  left: 0;
+  height: 1px;
+  background: var(--lc-hair);
+  transform: scaleY(0.5);
+  transform-origin: top;
+  pointer-events: none;
 }
 /* Technical details: its own card, the page's last. */
 .lc-st-paper .lc-st-card.lc-at-tech {
@@ -186,9 +199,8 @@
   font-size: 12px;
 }
 /* Antigravity's two lines read as one note: no rule between them. */
-.lc-st-paper .lc-st-card.lc-at-note > p + p {
-  border-top: 0;
-  border-image: none;
+.lc-st-paper .lc-st-card.lc-at-note > p + p::before {
+  content: none;
 }
 /* A row's line stays one line: a long one (a failed check's whole sentence) ends in an ellipsis, and its page has it all. */
 .lc-st-paper .lc-st-row:has(> .lc-st-t .lc-at-open) > .lc-st-t > small {

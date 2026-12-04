@@ -15,9 +15,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Toks, tokensOf } from "../code";
 import { rpc } from "../engine";
 import { I } from "../icons";
-import { PANE_PICK, PaneFile } from "../Pane";
+import { PANE_PICK, PaneButton, PaneFile, PaneNote } from "../Pane";
 import { Pop, Row } from "../ui";
-import { design, frameOf, useDesign } from "./store";
+import { design, exportFrameHtml, frameOf, useDesign } from "./store";
 import { backToHtml, htmlAndCss, toJsx } from "./inspect/convert";
 import { Empty } from "./inspect/Empty";
 import { useLastChange } from "./inspect/target";
@@ -59,6 +59,9 @@ export function CodeTab() {
     }
   };
   const source = useSource(frame, node?.id);
+  // One whole frame picked: it is selected, so the tab never says nothing is. Its file is too big to edit here; what's in it is.
+  const whole = sel.length === 1 && !sel[0].node ? sel[0].frame : undefined;
+  if (whole && !frame) return <WholeFrame id={whole} />;
   if (!node || !frame) return sel.length ? <Empty several={sel.length > 1} /> : <Empty />;
   const html = source.from === "page" ? node.html : source.html;
   return (
@@ -91,6 +94,22 @@ export function CodeTab() {
       )}
       {several > 1 && <p className="ld-note">The first of {several} selected layers.</p>}
     </div>
+  );
+}
+
+/** A whole frame picked: its HTML is its file, so the tab says how to reach a part of it, and copies the whole when asked. */
+function WholeFrame({ id }: { id: string }) {
+  const f = useDesign((s) => frameOf(s, id));
+  const mock = useDesign((s) => s.mock);
+  const name = f?.name ?? "this frame";
+  return (
+    <PaneNote
+      icon={<I.code size={20} />}
+      title={`Pick something inside ${name} to see its HTML`}
+      action={f?.kind === "drawn" && !mock ? <PaneButton onClick={() => void exportFrameHtml(id, "copy")}>Copy frame HTML</PaneButton> : undefined}
+    >
+      The frame is one HTML file of the design. Double-click into it, or pick a layer under it in Layers, and its HTML shows here to read and change.
+    </PaneNote>
   );
 }
 

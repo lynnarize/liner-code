@@ -13,7 +13,7 @@
 */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DismissReason, FindingSource, SecondLookState, SecurityFinding, Severity } from "@contracts";
-import { DISMISS_LABEL, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL, SOURCE_LABEL, fixingNow } from "@contracts";
+import { DISMISS_LABEL, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL, SOURCE_LABEL, fixingNow, scanName } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { plural } from "../model";
@@ -275,15 +275,24 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
   const q = query?.trim().toLowerCase() ?? "";
   const filters = sources.length + sevs.length + looks.length;
   const narrowed = Boolean(scan) || filters > 0 || q !== "";
+  // What Filter and the find field keep, on top of the scan. The tabs count these, so a tab's number is the rows it shows
+  // ("Open 2" with two rows, never "Open 6"); `counts` stays what the scan alone holds, for what the filter leaves out.
+  const kept = (f: SecurityFinding) =>
+    (!sources.length || f.sources.some((s) => sources.includes(s))) &&
+    (!sevs.length || sevs.includes(f.severity)) &&
+    (!looks.length || looks.includes(f.look.state)) &&
+    (!q || `${f.title}\n${f.file ?? ""}\n${f.rule ?? ""}\n${f.area ?? ""}`.toLowerCase().includes(q));
+  const tabCounts = useMemo(() => {
+    const c: Record<ProblemsTab, number> = { open: 0, fixing: 0, fixed: 0, dismissed: 0 };
+    for (const f of list ?? []) {
+      if (!kept(f)) continue;
+      c[f.state]++;
+      if (fixingNow(f)) c.fixing++;
+    }
+    return c;
+  }, [list, sources, sevs, looks, q]);
   const shown = useMemo(() => {
-    const out = (list ?? []).filter(
-      (f) =>
-        inTab(f, tab) &&
-        (!sources.length || f.sources.some((s) => sources.includes(s))) &&
-        (!sevs.length || sevs.includes(f.severity)) &&
-        (!looks.length || looks.includes(f.look.state)) &&
-        (!q || `${f.title}\n${f.file ?? ""}\n${f.rule ?? ""}\n${f.area ?? ""}`.toLowerCase().includes(q)),
-    );
+    const out = (list ?? []).filter((f) => inTab(f, tab) && kept(f));
     // Worst first, always (the headings); inside a heading, the newest (for a closed problem, the one closed last), or by file.
     const newest = (a: SecurityFinding, b: SecurityFinding) => (tab === "fixed" || tab === "dismissed" ? b.updatedAt - a.updatedAt : b.foundAt - a.foundAt);
     const byFile = (a: SecurityFinding, b: SecurityFinding) => (a.file ?? "~").localeCompare(b.file ?? "~") || (a.line ?? 0) - (b.line ?? 0);
@@ -353,7 +362,8 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
   return (
     <div className="lf" data-panel={open ? "open" : undefined} data-picking={pickedShown > 0 || undefined}>
       <div className="ls-page lf-main">
-        <PageTop title="Problems" sidebar={sidebar} onSidebar={onSidebar}>
+        {/* Only one scan's problems: the title names it ("Full scan · Problems"), as its row in the sidebar is lit. */}
+        <PageTop title={scan && scanRec ? `${scanName(scanRec)} · Problems` : "Problems"} sidebar={sidebar} onSidebar={onSidebar}>
           <Pop
             label={`Project: ${picked?.name ?? "All projects"}. Pick another`}
             menu
@@ -384,7 +394,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
               {TABS.map((t) => (
                 <button key={t.value} type="button" role="tab" aria-selected={t.value === tab} className="ls-sg lf-tab l-focus" onClick={() => (setTab(t.value), open && !inTab(open, t.value) && show(undefined))}>
                   {t.label}
-                  <span className="ls-num">{counts[t.value]}</span>
+                  <span className="ls-num">{tabCounts[t.value]}</span>
                 </button>
               ))}
             </div>

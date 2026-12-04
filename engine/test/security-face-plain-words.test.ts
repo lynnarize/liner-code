@@ -12,11 +12,13 @@ const sheet = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(",").map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
 const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim();
 
-test("A project never scanned shows its Scan on Projects without being pointed at, filled, since a scan is what it wants", () => {
+test("A project never scanned shows its Scan on Projects without being pointed at, since a scan is what it wants", () => {
   const tsx = read("security/Projects.tsx");
-  // The row says it was never scanned, and its Scan is the filled button there (ghost on the others).
+  // The row says it was never scanned. Its Scan has the one look every row's action has (the polish build, 2026-12-04,
+  // FACES-25): never filled on one row and plain on the next; the row's words say it was never scanned.
   assert.match(tsx, /<div className="lo-tr-wrap" data-open=\{open \|\| undefined\} data-never=\{never \|\| undefined\} role="rowgroup">/, "a never-scanned row doesn't say so");
-  assert.match(tsx, /className="lc-btn lo-scan l-focus" data-kind=\{never \? undefined : "ghost"\}/, "a never-scanned project's Scan is not filled");
+  assert.match(tsx, /className="lc-btn lo-scan l-focus" data-size="sm"/, "a project's Scan is not the one row action look");
+  assert.doesNotMatch(tsx, /lo-scan l-focus" data-kind=/, "a project's Scan changes its look by the row");
   const css = sheet("security/overview.css");
   // The actions hide until hover (opacity 0); the never-scanned row's Scan is the exception, after that rule.
   assert.equal(value(blocks(css, ".lo-tr-wrap[data-never] .lo-td-act > .lo-scan")[0] ?? "", "opacity"), "1", "a never-scanned project's Scan still waits for the pointer");

@@ -38,6 +38,8 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
   const readers = useReaders(p.target.projectId);
   const name = targetName(p.target);
   const ing = verb === "Check" ? "Checking" : "Scanning";
+  // Its split half and menu say the same verb: "Who checks #42" on the lists, "Who scans" where a scan is the word.
+  const who = `Who ${verb === "Check" ? "checks" : "scans"} ${name}`;
   if (s && s.state === "running")
     return (
       <button type="button" className="lst-chip l-focus" data-state="running" onClick={() => dockScan(s.scanId)} aria-label={`${ing} ${name}: open its card`}>
@@ -65,7 +67,7 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
       </button>
       <Pop
         menu
-        label={`Who scans ${name}`}
+        label={who}
         align="end"
         width={316}
         triggerClass="lst-who"
@@ -76,20 +78,20 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
           </>
         }
       >
-        {(close) => <WhoScans name={name} readers={readers} shown={reader?.id} onPick={(id) => (close(), void startTargetScan(p.target, id))} />}
+        {(close) => <WhoScans who={who} readers={readers} shown={reader?.id} onPick={(id) => (close(), void startTargetScan(p.target, id))} />}
       </Pop>
     </span>
   );
 }
 
 /** The "Who scans #128" menu: your tools' models, the Specialist scans that can run on their own, and the double-check. */
-function WhoScans({ name, readers, shown, onPick }: { name: string; readers: ScanReaderChoice[] | null; shown?: string; onPick: (id: string) => void }) {
+function WhoScans({ who, readers, shown, onPick }: { who: string; readers: ScanReaderChoice[] | null; shown?: string; onPick: (id: string) => void }) {
   const own = readers?.filter((r) => !r.specialist && !r.look) ?? [];
   const special = readers?.filter((r) => r.specialist) ?? [];
   const look = readers?.find((r) => r.look);
   return (
     <>
-      <div className="lst-mlab">Who scans {name}</div>
+      <div className="lst-mlab">{who}</div>
       {!readers && <div className="lst-mlab">Looking for your tools…</div>}
       {readers && !own.length && !special.length && <div className="lst-mlab">No tool is signed in. Sign in to one in Settings.</div>}
       {own.map((r) => (

@@ -22,7 +22,7 @@
   problem reads like a scan, with that problem beside it.
   With ?ls-mock=d, e or f in the dev URL, a scan session shows the mockup's data from scan-mock.ts instead of its timeline.
 */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { Item, ScanRecord, SecurityFinding, SecurityItem, Severity, Thread } from "@contracts";
 import { askName, DEPTH_LABEL, DISMISS_LABEL, fixName, lookText, scanName, SECOND_LOOK_LABEL, SEVERITIES, splitModel, targetName } from "@contracts";
 import { useStickToBottom } from "@liner/pro/agents/agents";
@@ -42,6 +42,8 @@ import { guessOf, onward, ScanQuestions, type QState, type QuestionItem } from "
 import { mockMode, mockScan, type MockScan } from "./scan-mock";
 import { goSecurity, useScan, useSecurity } from "./store";
 import { useReadWhileShown } from "../unread";
+import { projectTint } from "../project-tint";
+import { tileLetters } from "../letters";
 import { when } from "./when";
 import "./scan.css";
 
@@ -371,27 +373,35 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
           <section ref={threadRef} className="lc-thread" aria-label={isScan ? "The scan" : "Session"}>
             <header className="lc-top" data-drag>
               {!sidebar && <ShowSidebar onShow={onSidebar} />}
-              {/* Where you are, as a session's head has it: the project in grey, a slash, then what this is ("Full scan"). */}
+              {/* Where you are, as a Code session's head has it: the project's tile and name in grey, a slash, then what this is
+                  ("Full scan") as the title pick, whose menu holds what to do with it (Code's EnvMenu shape). */}
               {project && (
-                <span className="lc-crumb lsc-crumb" aria-hidden>
+                <span className="lc-crumb" aria-hidden>
+                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
               )}
-              <h1 className="lc-title">{name}</h1>
+              <h1 className="l-sr-only">{name}</h1>
+              <Pop label={`${name}: what to do with it`} align="start" width={260} className="lc-tt-pop" triggerClass="lc-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
+                {(close) => (
+                  <>
+                    {/* What was found, as the toggle at the row's end shows it (as Code's title menu starts with its details). */}
+                    <Row title={panel ? "Hide what was found" : "Show what was found"} icon={<N.findings size={16} />} onPick={() => (close(), setPanel(!panel))} />
+                    {isScan && scan && <Row title="Problems from this scan" icon={<I.list size={16} />} onPick={() => (close(), goSecurity({ kind: "findings", scan: scan.id, state: "open" }))} />}
+                    {about && <Row title="Open the problem" icon={<I.list size={16} />} onPick={() => (close(), goSecurity({ kind: "findings", finding: about.id }))} />}
+                    {isScan && finished && <Row title="Scan again" icon={<I.refresh size={16} />} onPick={() => (close(), goSecurity({ kind: "start", projectId: thread.projectId }))} />}
+                  </>
+                )}
+              </Pop>
               {/* That it only reads is the message box's Permissions, locked at Read only: said once, there. */}
               <span className="lc-grow" data-drag />
               {/* The panel's toggle in the switcher's shape (Code's session header): its 20px icon in a 32px button, lit while
-                  the Found panel shows. Scan again, once a scan finished, stopped or ran into a problem, is the ··· beside it. */}
+                  the Found panel shows. Scan again, once a scan finished, stopped or ran into a problem, is in the title's menu. */}
               <div className="lc-sw" role="toolbar" aria-label="Panels">
                 <button type="button" className="lc-sw-b l-focus" aria-pressed={panel} aria-label={panel ? "What was found: showing. Press to hide the panel" : "Show what the scan found"} title={panel ? "Hide what the scan found" : "Show what the scan found"} onClick={() => setPanel(!panel)}>
                   <N.findings size={16} />
                 </button>
-                {isScan && finished && (
-                  <Pop label="More for this scan" menu align="end" width={220} triggerClass="lc-sw-b" triggerAttrs={{ title: "More for this scan" }} trigger={<N.more size={16} />}>
-                    {(close) => <Row title="Scan again" icon={<I.refresh size={14} />} onPick={() => (close(), goSecurity({ kind: "start", projectId: thread.projectId }))} />}
-                  </Pop>
-                )}
               </div>
             </header>
             <div className="lc-stage">
@@ -614,7 +624,8 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
                 Review
               </button>
             ) : (
-              <button type="button" className="lc-btn l-focus" data-size="sm" data-kind={fixIt ? undefined : "ghost"} onClick={() => (fixIt ? askToFix(r.id, r.f?.projectId ?? scan.projectId) : open(r))}>
+              // One look for every row's action (the wash button), Look as Fix: the row's words say which it needs.
+              <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => (fixIt ? askToFix(r.id, r.f?.projectId ?? scan.projectId) : open(r))}>
                 {fixIt ? "Fix" : "Look"}
               </button>
             )}
@@ -925,7 +936,8 @@ function FixPin({ f, thread }: { f: SecurityFinding; thread: Thread }) {
 /** A card at the end of a fix's chat: its round mark, its head and its line, and what to press, if anything. */
 function FixState({ tone, mark, head, says, children }: { tone: "ok" | "warn" | "quiet"; mark: ReactNode; head: string; says: string; children?: ReactNode }) {
   return (
-    <section className="lsr-card lsf-card" aria-label="Fix status">
+    // Marked while it says the fix is ready, so the session's other ways to commit step aside for its one next step (scan.css).
+    <section className="lsr-card lsf-card" aria-label="Fix status" data-ready={tone === "warn" || undefined}>
       <div className="lsr-head">
         <span className="lsr-ic" data-tone={tone} aria-hidden>
           {mark}

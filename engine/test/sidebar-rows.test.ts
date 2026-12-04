@@ -266,7 +266,7 @@ test("The Sessions header holds the view switcher on the left and ··· options
   assert.doesNotMatch(side, /lc-sb-view|VIEW_WORDS|"By status"|"By folder"/, "the old view menu or By status is still in the sidebar");
   assert.equal(css.includes(".lc-sb-view"), false, "the old view menu's styles are still in the stylesheet");
   const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("<CarryOn "));
-  for (const r of ["Active sessions", "Settled", "Snoozed", "Archive", "Carry on", "Folder", "Status", "Last activity", "Date started", "Initials", "Folder icon", "No icon", "Session line", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
+  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Folder", "Status", "Needs you first", "Last activity", "Date started", "Initials", "None", "Line down each folder", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
   assert.doesNotMatch(lrow, /Filter the list/);
   assert.match(lrow, /\{putAwayAll\.snoozed > 0 && <Row title="Snoozed"/);
   assert.doesNotMatch(side, /lc-sb-ladd|lc-sb-lmore|lc-sb-filter/);
@@ -298,7 +298,9 @@ test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or th
   assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Code's list still has a foot row");
   const frow = block(".lc-sb-frow");
   assert.match(frow, /height: 28px;/);
-  assert.match(frow, /font-size: 12px;/);
+  // At 13 with 8 between icon and words, as the place rows over the list (.lc-sb-place).
+  assert.match(frow, /font-size: 13px;/);
+  assert.match(frow, /gap: 8px;/);
   assert.match(frow, /color: var\(--l-ink-3\);/);
   assert.match(block(".lc-sb-feet"), /flex: none;/);
 });

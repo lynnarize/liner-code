@@ -132,6 +132,19 @@ export function flatOrder(ts: Thread[], now = Date.now()): Thread[] {
   return [...needs, ...working, ...rest.filter((t) => t.pinned), ...rest.filter((t) => !t.pinned)];
 }
 
+/**
+  The list's order held while the pointer is on it, or just after you acted on a row (the owner, 2026-12-04: rows don't move
+  under the pointer). What is on screen already (`before`, top to bottom, by id) keeps its order among itself, in the places
+  the new order gives that set; anything new to the list takes its own place in the new order. With nothing on screen it is the
+  new order as it is.
+*/
+export function heldOrder<T>(next: readonly T[], before: readonly string[], id: (x: T) => string): T[] {
+  const at = new Map(before.map((x, i) => [x, i]));
+  const known = next.filter((x) => at.has(id(x))).sort((a, b) => at.get(id(a))! - at.get(id(b))!);
+  let k = 0;
+  return next.map((x) => (at.has(id(x)) ? known[k++] : x));
+}
+
 /** Inside a folder: what needs you first, then what works, then the rest, each part in the order given. */
 export function folderSort(ts: Thread[], now = Date.now()): Thread[] {
   const rank = (t: Thread) => (needsYou(t, now) ? 0 : worksNow(t) ? 1 : 2);

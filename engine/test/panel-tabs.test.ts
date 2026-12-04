@@ -49,8 +49,9 @@ test("The panel's head row names the open surfaces as tabs, then +, Fill the win
   assert.match(tabs, /"Fill the window"[\s\S]*?aria-label="Hide the panel"/, "the head row doesn't end in Fill the window and Hide the panel");
   const css = read("dock.css");
   assert.match(rule(css, ".lc-ptabs"), /height: var\(--lc-head\);[\s\S]*border-bottom: 0\.5px solid var\(--lc-hair\);/, "the head row is not on the top row's line with a hairline under it");
-  assert.match(rule(css, ".lc-ptab"), /height: 26px;/);
-  assert.match(rule(css, ".lc-ptab-b"), /font-size: 12\.5px;\s*font-weight: 500;/);
+  // The app's one tab chip (the review round of 2026-12-04): 28 high at 13/500, as Security's and the inspector's tabs.
+  assert.match(rule(css, ".lc-ptab"), /height: 28px;/);
+  assert.match(rule(css, ".lc-ptab-b"), /font-size: 13px;\s*font-weight: 500;/);
   // The chat's top row keeps only its three toggles: no icon there opens a surface any more.
   assert.doesNotMatch(read("Session.tsx"), /<Switcher\b/, "the top row still has the row of surface icons");
 });
@@ -181,11 +182,15 @@ test("While Changes shows, the commit tab over the message box steps aside and C
   assert.match(read("Commit.tsx"), /triggerClass="lc-pane-btn" triggerAttrs=\{\{ "data-ink": true \}\}/, "Commit isn't the white button");
 });
 
-test("Changes opens at the panel's 500 like every surface, until you drag it", () => {
+test("Changes opens at the one width every surface in the panel shares, the stylesheet's 500 until you drag it, and keeps no width of its own", () => {
   const session = read("Session.tsx");
-  assert.match(session, /const PANEL_DEFAULT_W = 500;/);
-  assert.match(session, /Math\.min\(changesW \?\? panelW \?\? PANEL_DEFAULT_W, /, "Changes has a wider default of its own again");
-  assert.doesNotMatch(session, /bodyW \/ 2/, "Changes opens at half the body again");
+  // One width for every surface: the one you dragged the panel to, through its one grip.
+  assert.match(session, /const \[panelW, setPanelW\] = usePanelWidth\(\);/);
+  assert.match(session, /style=\{panelW \? \(\{ "--lc-panel-w": `\$\{panelW\}px` \} as CSSProperties\) : undefined\}/, "the panel's width isn't the one you dragged it to");
+  assert.doesNotMatch(session, /changesW|CHANGES_W|lc:panel-w-changes|changesOwn/, "Changes keeps a width of its own again");
+  assert.doesNotMatch(session, /PANEL_DEFAULT_W|bodyW \/ 2/, "Changes has a default of its own again");
+  // Until you drag it, every surface opens at 500.
+  assert.match(rule(read("app.css"), ".lc-session[data-panel] .lc-body"), /grid-template-columns: minmax\(420px, 1fr\) min\(var\(--lc-panel-w, 500px\), /);
 });
 
 test("Inside the panel a surface's own head is a 40px bar under the tabs, and draws nothing when it has nothing to show", () => {

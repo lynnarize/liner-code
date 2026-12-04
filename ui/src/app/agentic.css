@@ -79,9 +79,21 @@
   that turns as it opens) and, opened, your models in it as chips over its four ways. "Not placed yet" has its name in
   amber and opens on its Place them.
 */
+/* Its rules are a fold's (settings.css): a 1px line scaled to half, which a 1x screen still draws. */
 .lc-ag-classes > * + * {
-  border-top: 1px solid transparent;
-  border-image: linear-gradient(var(--lc-hair) 0.5px, transparent 0.5px) 1 / 1 / 0 16px 0 28px;
+  position: relative;
+}
+.lc-ag-classes > * + *::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -16px;
+  left: -28px;
+  height: 1px;
+  background: var(--lc-hair);
+  transform: scaleY(0.5);
+  transform-origin: top;
+  pointer-events: none;
 }
 .lc-ag-cls-h {
   display: flex;

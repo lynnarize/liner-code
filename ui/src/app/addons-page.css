@@ -63,48 +63,35 @@
     color: var(--l-ink);
   }
 }
-/* "+ Add one" and, past a hairline, the other ways to add one: the page's one action, so in ink. */
+/* Look again and Add one, centred on one line level with the title's, whatever the line under the title does: the row is the
+   buttons' own 28. */
+.lc-ao-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+/* "+ Add one" and, past a pixel's gap, the other ways to add one: the page's one action, the app's primary button (.lc-btn, 28
+   high), split as the ask's Run it and its arrow are (surfaces.css .lc-dask-split). */
 .lc-ao-split {
   display: inline-flex;
   flex: none;
-  border-radius: var(--lc-r-field);
-  background: var(--l-ink);
-  color: var(--lc-paper);
-}
-.lc-ao-split > button,
-.lc-ao-split-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  color: inherit;
-  cursor: pointer;
+  gap: 1px;
 }
 /* The pair keeps its round ends without clipping, so a focus ring shows whole. */
 .lc-ao-split > button:first-child {
-  border-radius: var(--lc-r-field) 0 0 var(--lc-r-field);
+  padding: 0 10px;
+  border-radius: var(--lc-r-row) 0 0 var(--lc-r-row);
 }
-.lc-ao-split-more {
-  border-radius: 0 var(--lc-r-field) var(--lc-r-field) 0;
+.lc-btn.lc-ao-split-more {
+  border-radius: 0 var(--lc-r-row) var(--lc-r-row) 0;
   justify-content: center;
-  width: 34px;
+  width: 26px;
   padding: 0;
-  box-shadow: inset 1px 0 0 color-mix(in oklab, var(--lc-paper) 18%, transparent);
 }
-@media (hover: hover) {
-  .lc-ao-split > button:hover,
-  .lc-ao-split-more:hover {
-    background: color-mix(in oklab, var(--l-ink) 84%, var(--lc-paper));
-  }
-}
-.lc-ao-split-more[data-open] {
-  background: color-mix(in oklab, var(--l-ink) 84%, var(--lc-paper));
+.lc-btn.lc-ao-split-more[data-open] {
+  background: color-mix(in oklab, var(--l-ink) 86%, var(--lc-paper));
 }
 .lc-ao-banner {
   margin: -12px 0 0;
@@ -183,16 +170,14 @@ button.lc-ao-open {
   opacity: 0.55;
   filter: grayscale(1);
 }
-/* A white tile holding the add-on's coloured mark. */
+/* A white tile holding the add-on's coloured mark: flat on the page with the card's ring, no drop under it. */
 .lc-ao-tile {
   display: grid;
   flex: none;
   place-items: center;
   border-radius: var(--lc-r-card);
   background: var(--lc-paper);
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--l-ink) 10%, transparent),
-    0 1px 2px var(--l-drop);
+  box-shadow: var(--lc-card-ring);
 }
 .lc-ao-tile > span {
   display: grid;

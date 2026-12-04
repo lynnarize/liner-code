@@ -25,6 +25,7 @@ import { STOPPED_REASON, useStoppedPanels } from "./panelLife";
 import { ConfirmRow, HoverNote, LookAgain, NamedSwitch, Pop, Row, Sep, ShowSidebar } from "./ui";
 import { PANE_TOOL, PaneBody, PaneButton, PaneFoot, PaneHead, PaneNote, PaneRow, PaneSection, PaneWords } from "./Pane";
 import * as os from "./os";
+import { ALL_TOOLS } from "./settings/tools";
 import "./addons-page.css";
 
 // The by-hand form for a connection lives with Settings, which loads only when it's needed.
@@ -142,22 +143,25 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
                 </HoverNote>
               </p>
             </div>
-            <LookAgain looking={looking} onLook={refresh} />
-            <span className="lc-ao-split">
-              <button type="button" className="l-focus" onClick={() => setAdding("source")}>
-                <I.plus size={14} />
-                Add one
-              </button>
-              {/* The other ways, in the one menu shape: each way's note is its row's tooltip. */}
-              <Pop label="More ways to add one" menu align="end" width={260} triggerClass="lc-ao-split-more" trigger={<I.chevD size={12} />}>
-                {(close) => (
-                  <>
-                    <Row title="Make one with an agent" note="Describe it, and Workshop builds it" icon={<I.mark size={14} />} onPick={() => (close(), onMake())} />
-                    <Row title="From GitHub, npm or a folder" note="One someone else made, or a DeepSeek Harness plugin" icon={<I.link size={14} />} onPick={() => (close(), setAdding("source"))} />
-                    <Row title="Connect a service" note="Linear, Sentry and others, with a key" icon={<I.plug size={14} />} onPick={() => (close(), setAdding("connect"))} />
-                  </>
-                )}
-              </Pop>
+            {/* The two actions on one line, centred on the title's: Look again, then Add one as the app's 28px primary button. */}
+            <span className="lc-ao-acts">
+              <LookAgain looking={looking} onLook={refresh} />
+              <span className="lc-ao-split">
+                <button type="button" className="lc-btn l-focus" data-kind="primary" onClick={() => setAdding("source")}>
+                  <I.plus size={14} />
+                  Add one
+                </button>
+                {/* The other ways, in the one menu shape: each way's note is its row's tooltip. */}
+                <Pop label="More ways to add one" menu align="end" width={260} triggerClass="lc-btn lc-ao-split-more" triggerAttrs={{ "data-kind": "primary" }} trigger={<I.chevD size={12} />}>
+                  {(close) => (
+                    <>
+                      <Row title="Make one with an agent" note="Describe it, and Workshop builds it" icon={<I.mark size={14} />} onPick={() => (close(), onMake())} />
+                      <Row title="From GitHub, npm or a folder" note="One someone else made, or a DeepSeek Harness plugin" icon={<I.link size={14} />} onPick={() => (close(), setAdding("source"))} />
+                      <Row title="Connect a service" note="Linear, Sentry and others, with a key" icon={<I.plug size={14} />} onPick={() => (close(), setAdding("connect"))} />
+                    </>
+                  )}
+                </Pop>
+              </span>
             </span>
           </header>
           {off && <p className="lc-ao-banner">Add-ons are off until Liner Code starts again: none reach any tool.</p>}
@@ -281,7 +285,7 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
         ["Projects", a.panel.place === "page" ? "Every project" : where],
       ]
     : [
-        ["Works with", "Claude Code, Codex, OpenCode and Hermes"],
+        ["Works with", ALL_TOOLS],
         ...(a.dsh
           ? ([
               ["Runs", "Its own program on this Mac: your files and the internet, as its card said"],
@@ -529,7 +533,7 @@ function DshCard({ o, p: a, more, aside, yes, no }: { o: Opened; p: PanelAsk | C
       : []),
     ...(d.left.length ? [{ label: "Left out", value: <span className="lc-addon-wrap">{d.left.map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}</span> }] : []),
     ...(a.replaces ? [{ label: "Replaces", value: `v${a.replaces}, which stays kept` }] : []),
-    { label: "Where", value: !p ? "Every agent tool (Claude Code, Codex, OpenCode and Hermes), in every project" : p.place === "page" ? "Under Add-ons, in the left sidebar" : "In the panel, under ··· › Your apps, in every project" },
+    { label: "Where", value: !p ? `Every agent tool (${ALL_TOOLS}), in every project` : p.place === "page" ? "Under Add-ons, in the left sidebar" : "In the panel, under ··· › Your apps, in every project" },
     ...(more
       ? [
           ...(a.description ? [{ label: "About", value: <span className="lc-addon-wrap">{a.description}</span> }] : []),

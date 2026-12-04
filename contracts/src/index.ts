@@ -413,10 +413,21 @@ export type Thread = {
   toReview?: number;
   /** A turn finished while you were looking elsewhere. */
   unread?: boolean;
+  /**
+    Its last turn was stopped before it finished (Stop, or Liner Code stopping it): the rows say "Stopped", not "Finished".
+    A stop you made isn't news, so it leaves `unread` as it was; one you didn't (the spending cap, an app through Liner MCP,
+    Liner Security) is. Cleared as the next turn starts.
+  */
+  stopped?: boolean;
   /** Agents it sent that still work, also in the background after the turn that sent them: the Wall, the sidebar and quitting read it here, not from the timeline. None once the engine stops. */
   agentsAtWork?: number;
   /** What it is doing right now, in a few plain words, while a turn runs: the sidebar's second line. Unset when no turn runs. */
   doing?: { text: string };
+  /**
+    While a turn runs: its tool takes a message mid-turn (a steer, read at its next step), so the message box offers Steer.
+    Set once the turn's tool has opened; unset when it can't, when no turn runs, and when the engine starts.
+  */
+  steers?: boolean;
   /**
     What it waits on you for, in a few plain words, while it does: a question's own words, or what an approval would let it do
     ("Run npm test?", "Edit tides.js?"), from the newest ask still open (doing.ts, askingOf). The rows' second line, in amber.
@@ -523,8 +534,12 @@ export type ShownChip = { kind: "check" | "frame" | "layer" | "compare" | "build
 export type UserShown = { text: string; chips?: ShownChip[]; reports?: { from: string; to: string; text: string; lines: number }[] };
 /** How much of one report a message keeps for the person to read in the chat; the whole post stays on the team's board. */
 export const REPORT_SHOWN_MAX = 4000;
-/** files: what you attached, saved on disk, which go with the message when it's sent. `shown`: what the person reads of it (UserShown). */
-export type QueuedMessage = { id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown };
+/**
+  files: what you attached, saved on disk, which go with the message when it's sent. `shown`: what the person reads of it (UserShown).
+  `unsteered`: sent to steer the running turn, which its tool couldn't take mid-turn, so it waits here instead and its row says
+  so; dropped once that turn has ended, when it only waits like any other.
+*/
+export type QueuedMessage = { id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean };
 /**
   `guess`: why the asker guessed this answer (Liner Security's security_ask: the first option is the scan's own guess, and
   this is its reason, "every alert is saved with its owner"); the card marks it "My guess". Set on one option at most.
@@ -1706,7 +1721,8 @@ export type Rpc = {
   /** The project's branches and worktrees, for starting a session from one. */
   "git.branches": [{ projectId: string }, { current?: string; base?: string; branches: { name: string; lastCommitAt?: number; sha?: string }[]; worktrees: { path: string; branch?: string; threadId?: string; sha?: string }[]; npmScripts: string[] }];
   /** Removes worktrees whose sessions are archived or gone. */
-  "worktrees.clean": [{ projectId?: string }, { removed: number; kept: number; reasons?: { path: string; reason: string }[] }];
+  /** `dry`: only count what a clean-up would take and keep, touching nothing, so Settings' confirm can name it. */
+  "worktrees.clean": [{ projectId?: string; dry?: boolean }, { removed: number; kept: number; reasons?: { path: string; reason: string }[] }];
   "project.remove": [{ id: string }, null];
   "thread.create": [{ projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
   "thread.update": [{ id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
@@ -1770,7 +1786,8 @@ export type Rpc = {
   "thread.remove": [{ id: string }, { kept?: string } | null];
   /** The session's side chat, started now if it has none; `fresh` starts it again from where the session is. */
   "thread.side": [{ id: string; fresh?: boolean }, Thread];
-  "thread.stop": [{ id: string }, null];
+  /** `app`: an app outside Liner Code stopped it (Liner MCP's liner_stop), not you, so its turn is news (Thread.stopped). */
+  "thread.stop": [{ id: string; app?: boolean }, null];
   /** Stops one agent a model sent off (`item`: its row), leaving the turn running. False when the tool can't stop it alone. */
   "thread.stopAgent": [{ id: string; item: string }, boolean];
   /** A word for one agent at work, read at its next step without stopping it. False when it couldn't take it (it had ended). */

@@ -39,7 +39,8 @@ test("Security says how bad in the board's colours: High red, Medium amber, Low 
   assert.equal(value(tokens, "--ls-sv-l"), "var(--l-ink-5)", "Low is not grey");
   const tag = blocks(css, ".ls-sev")[0];
   assert.equal(value(tag, "width"), "58px", "the tag is not the list's fixed 58px column");
-  assert.equal(value(tag, "height"), "20px");
+  // The one chip of the face (the polish build, 2026-12-04, FACES-27): 22 high.
+  assert.equal(value(tag, "height"), "22px");
   // (Its selector has commas inside :is(), so it is matched whole rather than through blocks().)
   assert.match(css, /\.ls-sev:is\(\[data-sev="critical"\], \[data-sev="high"\], \[data-sev="medium"\]\) \{\s*background: color-mix\(in oklab, var\(--ls-sv\) 15%, transparent\);\s*color: var\(--ls-sv\);/, "a severity's tag is not its colour on its own tint");
   // A split's key is round dots, and the split itself carries no numbers: they are in the key.
@@ -68,11 +69,11 @@ test("The Overview answers first in one card, To do and a 384 column of Projects
   assert.match(tsx, /<StepMark state="waiting"/);
 });
 
-test("A finding open beside the list is 540 wide at most, its title in Instrument Sans, its lead in a tinted block with the halftone", () => {
+test("A finding open beside the list is 540 wide at most, its title in Instrument Sans, its lead in a tinted block without dots", () => {
   const css = sheet("security/findings.css");
   assert.match(value(blocks(css, ".lf-x")[0], "width") ?? "", /540px\)$/);
   assert.equal(value(blocks(css, ".lf-x-h2")[0], "font-family"), "var(--lc-font-name)");
-  assert.match(read("security/FindingPanel.tsx"), /<div className="lf-x-leadbox" data-sev=\{f\.severity\}>\s*<i className="lc-ht lc-ht-corner/, "the lead sentence is not in its block with the halftone");
+  assert.match(read("security/FindingPanel.tsx"), /<div className="lf-x-leadbox" data-sev=\{f\.severity\}>\s*<div className="lf-x-lab">What can happen<\/div>/, "the lead's block carries dots again, or lost its label");
   assert.ok(blocks(css, ".lf-x-leadbox").some((b) => /color-mix\(in oklab, var\(--lf-sv\) 9%/.test(value(b, "background") ?? "")), "the lead's block is not tinted by how bad it is");
 });
 
@@ -114,7 +115,7 @@ test("The inspector's Asked for box keeps its Send inside the panel, and a switc
   }
 });
 
-test("Design's top row says where you are as Code's does, then Compare outlined and Build as the one white button, which opens its popover", () => {
+test("Design's top row says where you are as Code's does, then Compare as a ghost and Build as the one white button, which opens its popover", () => {
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
   assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileOf\(project\.name\)\}<\/span>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project tile, name and slash before the design's name");
@@ -122,7 +123,8 @@ test("Design's top row says where you are as Code's does, then Compare outlined 
   assert.ok(row.includes("<TopBuild />"), "Compare and Build are not in the row");
   const build = read("design/BuildTab.tsx");
   const top = build.slice(build.indexOf("export function TopBuild("), build.indexOf("export function WaitRow("));
-  assert.match(top, /className="lc-btn ld-top-cmp l-focus"\s+data-kind="outline"/, "Compare is not the outlined chip");
+  // Compare is a ghost, so Build is the row's one filled button (the polish build, 2026-12-04, FACES-23).
+  assert.match(top, /className="lc-btn ld-top-cmp l-focus"\s+data-kind="ghost"/, "Compare is not a ghost");
   assert.match(top, /triggerClass="lc-btn ld-top-build"\s+triggerAttrs=\{\{ "data-kind": "ink"/, "Build is not the white ink button");
   // Build opens its popover, whose foot has the one action that sends: nothing goes to the agent from two places.
   assert.match(top, /<BuildTab \/>\s*<\/div>\s*<BuildFoot \/>/, "Build's popover does not hold the frames and the foot");
@@ -145,7 +147,9 @@ test("Design's sidebar rows are the Code sidebar's place rows, the lean is a row
   const row = blocks(css, ".ld-tr")[0];
   assert.equal(value(row, "height"), "28px");
   assert.equal(value(row, "border-radius"), "var(--lc-r-row)");
-  assert.equal(value(row, "padding"), "0 9px");
+  // The Page row and the layer rows are one row (the polish build, 2026-12-04, FACES-35): the same 8px in.
+  assert.equal(value(row, "padding"), "0 8px");
+  assert.equal(value(blocks(css, ".ld-ly")[0], "padding"), "0 8px");
   assert.equal(value(blocks(css, ".ld-ly")[0], "border-radius"), "var(--lc-r-row)");
   assert.match(read("design/Layers.tsx"), /className="ld-tr ld-lean l-focus"/, "the lean is still a card of its own");
   const skills = read("design/Skills.tsx");
@@ -168,9 +172,10 @@ test("A session's row in the Design and Security sidebars is the shared compact 
 test("The faces' other pages keep the look: Design's Lean page and a scan's question sit in their frames, and the Found panel and Projects are drawn as the Finding board", () => {
   assert.equal(value(blocks(sheet("design/lean-page.css"), ".ld-lp")[0], "border-radius"), "var(--lc-paper-r, 12px)", "the Lean page's square corners show past the sheet's round ones");
   const scan = sheet("security/scan.css");
-  // With no mark at the ask's head (the owner's ruling), the question and its answers start at the card's own 14 inset.
-  assert.equal(value(blocks(scan, ".lsc-ask > .lc-dask-h")[0], "padding"), "2px 14px 6px", "the scan's question runs to the card's edge");
-  assert.equal(value(blocks(scan, ".lsc-ask-opts")[0], "margin"), "0 10px 6px 6px", "the answers' keys don't line up with the question");
+  // With no mark at the ask's head (the owner's ruling), the question and its answers start at the card's own inset: 16 since
+  // the 2026-12-04 polish (CHAT-31), the message box's text edge.
+  assert.equal(value(blocks(scan, ".lsc-ask > .lc-dask-h")[0], "padding"), "2px 16px 6px", "the scan's question runs to the card's edge");
+  assert.equal(value(blocks(scan, ".lsc-ask-opts")[0], "margin"), "0 10px 6px 8px", "the answers' keys don't line up with the question");
   assert.equal(value(blocks(scan, ".lsc-found")[0], "border-left"), "0.5px solid var(--lc-line2)");
   const ov = sheet("security/overview.css");
   assert.equal(value(blocks(ov, ".lo-ptile")[0], "background"), "var(--lc-card)", "a project's open tiles are not cards");

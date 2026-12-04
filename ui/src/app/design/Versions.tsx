@@ -25,11 +25,17 @@ import "./build.css";
 const when = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 
+/**
+  A turn's copy by its number, as people count turns: from 1. The copy kept before any turn ran (turn 0, the frames New
+  design made) is "Before the first turn", never "Turn 0".
+*/
+export const turnName = (turn: number) => (turn > 0 ? `Turn ${turn}` : "Before the first turn");
+
 /** What a kept copy is, in words: a turn, your own edits between turns, or what was there before a turn was brought back. */
 export function nameOf(v: CanvasVersion) {
   // backKind: what was being brought back when the copy was taken; "before" means it was the undo of a bring-back, and "yours"
   // is your edits between turns, kept as the next turn began.
-  return v.kind === "before" ? (v.backKind === "yours" ? `Your changes before turn ${v.back}` : v.backKind === "before" ? "Before an undo" : v.back !== undefined ? `Before bringing back turn ${v.back}` : "Before a bring-back") : `Turn ${v.turn}`;
+  return v.kind === "before" ? (v.backKind === "yours" ? (v.back ? `Your changes before turn ${v.back}` : "Your changes before the first turn") : v.backKind === "before" ? "Before an undo" : v.back ? `Before bringing back turn ${v.back}` : v.back === 0 ? "Before bringing back the first copy" : "Before a bring-back") : turnName(v.turn);
 }
 
 // The list is read again after a bring-back or its undo, without waiting for the event.
@@ -68,14 +74,14 @@ async function bringBack(threadId: string, file: string, v: CanvasVersion) {
       before = await restoreKey(threadId, file, v.key);
     },
   });
-  toast(v.kind === "before" ? "What was there is back" : `Turn ${v.turn} is back`, {
+  toast(v.kind === "before" ? "What was there is back" : `${turnName(v.turn)} is back`, {
     description: `What was here before is kept too. ${os.mod}Z takes it back.`,
     duration: 8000,
     ...(before ? { action: { label: "Undo", onClick: () => step.undo() } } : {}),
   });
 }
 
-/** The top row's control: one menu of the kept copies, by key, with a copy back and a copy forward at its top. */
+/** The top row's control: one menu of the kept copies, by key, with the older and the newer copy at its top. */
 export function Versions() {
   const threadId = useDesign((s) => s.threadId);
   const file = useDesign((s) => s.file?.id);
@@ -139,8 +145,8 @@ export function Versions() {
       <Pop label={now ? `${nameOf(now)}: the kept copies` : "The design now: its kept copies"} width={280} align="end" triggerClass="ld-ver-t" trigger={<><I.clock size={14} /><span className="ld-num ld-ell">{now ? nameOf(now) : "Now"}</span><I.chevD size={12} /></>} menu>
         {(close) => (
           <>
-            <Row title="A copy back" icon={<I.chevL size={16} />} disabled={at <= 0 || busy} onPick={() => (close(), void look(at - 1))} />
-            <Row title="A copy forward" icon={<I.chevR size={16} />} disabled={!now} onPick={() => (close(), void look(at + 1))} />
+            <Row title="Older copy" icon={<I.chevL size={16} />} disabled={at <= 0 || busy} onPick={() => (close(), void look(at - 1))} />
+            <Row title="Newer copy" icon={<I.chevR size={16} />} disabled={!now} onPick={() => (close(), void look(at + 1))} />
             <Sep />
             <Row title="Now" note="As it is" on={!now} onPick={() => (close(), design.scrub(undefined))} />
             <Sep />

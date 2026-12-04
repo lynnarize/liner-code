@@ -25,7 +25,7 @@
   PaneHead is then the 44px head it always was, with no Full canvas and no Close unless it is handed
   `onClose`, so the same surface can be drawn in the panel, the full canvas and a popup.
 */
-import { createContext, forwardRef, useContext, useLayoutEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, useLayoutEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { cx } from "@liner/lib/hooks";
 import { I } from "./icons";
 import { Lines } from "./ui";
@@ -122,9 +122,12 @@ export const PaneWords = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
-/** A field in the head (Files' find, the Browser's address): 30px on a wash, a 10px corner, its icon then what it holds; it takes the room left. */
-export const PaneField = ({ icon, children, className }: { icon?: ReactNode; children: ReactNode; className?: string }) => (
-  <div className={cx("lc-pane-field", className)}>
+/**
+  A field in the head (Files' find, the Browser's address): 30px on a wash, a 10px corner, its icon then what it holds; it
+  takes the room left. `boxRef` is the field itself, for a list that opens under it at its width (the Browser's addresses).
+*/
+export const PaneField = ({ icon, children, className, boxRef }: { icon?: ReactNode; children: ReactNode; className?: string; boxRef?: Ref<HTMLDivElement> }) => (
+  <div ref={boxRef} className={cx("lc-pane-field", className)}>
     {icon}
     {children}
   </div>
@@ -252,7 +255,7 @@ export function PaneCheck({ checked, label, onChange }: { checked: boolean; labe
 }
 
 /**
-  A surface's foot, 56px with a hairline over it, only when there is something to do: where things stand on
+  A surface's foot, 48px with a hairline over it, only when there is something to do: where things stand on
   the left (`say`), the buttons on the right (`children`, PaneButton), at most one of them ink, and last.
 */
 export function PaneFoot({ say, children, className }: { say?: ReactNode; children?: ReactNode; className?: string }) {
@@ -264,7 +267,7 @@ export function PaneFoot({ say, children, className }: { say?: ReactNode; childr
   );
 }
 
-/** A foot's button, 30 high: quiet, or `ink` for the one action of the surface (white on dark, dark on light). */
+/** A foot's button, 28 high: quiet, or `ink` for the one action of the surface (white on dark, dark on light). */
 export function PaneButton({ ink, icon, children, className, ...rest }: { ink?: boolean; icon?: ReactNode; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...rest} className={cx("lc-pane-btn l-focus", className)} data-ink={ink || undefined}>

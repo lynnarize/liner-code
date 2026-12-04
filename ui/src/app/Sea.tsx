@@ -19,16 +19,17 @@
 
   It's cheap on purpose (memory, browser-panel-perf: measure frames): 30 frames a second at most,
   the dots filled as one path per size, the middle of the paper dimmed in the drawing itself rather
-  than with a mask, and nothing drawn while the window is hidden. Reduce motion gets one still
+  than with a mask, and nothing drawn while the window is hidden or not the one in use. Reduce motion gets one still
   frame. Settings, Appearance chooses what's behind Home (look.ts, `home`): the sea, your own dots
-  (Dots.tsx), or nothing; the first time the sea shows, a small card says so, and offers to make
-  your own.
+  (Dots.tsx), or nothing; the first time the sea shows, a small card says so, and opens Behind Home
+  to change it. Under Home's words the water is kept down in the drawing too: inside the rectangle
+  round them (Dots.tsx keepOffWords) each dot is drawn at 15% of itself, all of itself again 24px
+  past the rectangle, so nothing is laid over the moving canvas as a mask.
 */
 import { useEffect, useRef, useState } from "react";
-import { toast } from "@liner/components/toast/toast";
-import { BehindHome, Dots, DotsHello, onWater, useBehindHome } from "./Dots";
+import { BehindHome, Dots, DotsHello, keepOffWords, onWater, useBehindHome } from "./Dots";
 import { I } from "./icons";
-import { homeShown, updateLook, useLook } from "./look";
+import { homeShown, useLook } from "./look";
 
 /** The small card on the sea stays, visit after visit, until its × closes it for good. */
 const HELLO_KEY = "liner-code:sea-hello";
@@ -36,12 +37,14 @@ const HELLO_KEY = "liner-code:sea-hello";
 const CELL = 4;
 /**
   How often it draws: 24 a second while the whale is in sight (up close it moves about one 4px
-  cell a frame at that, so more would draw the same dots again), 15 while the water is empty (snow
-  and light move a cell or two a second), and 10 while the window isn't the one in use. Measured
-  2026-11-25 at 1440 by 900 at 2x on an M5: about 14% of one core in all with the whale in sight
-  (page 9%, graphics 5%), against 25% before the per-point work was cut.
+  cell a frame at that, so more would draw the same dots again), and 15 while the water is empty (snow
+  and light move a cell or two a second). Measured 2026-11-25 at 1440 by 900 at 2x on an M5: about
+  14% of one core in all with the whale in sight (page 9%, graphics 5%), against 25% before the
+  per-point work was cut. While the window isn't the one in use it draws nothing at all: the last
+  frame stays on the paper, still, until the window is used again (at 10 a second it still cost
+  about 5% of a core for a window nobody was looking at).
 */
-const FRAME_MS = { seen: 1000 / 24, empty: 1000 / 15, away: 1000 / 10 };
+const FRAME_MS = { seen: 1000 / 24, empty: 1000 / 15 };
 /** A sine table for the points' shimmer: one lookup a point instead of a Math.sin. */
 const SINE = Float32Array.from({ length: 256 }, (_, i) => Math.sin((i / 256) * Math.PI * 2));
 /** The body's wave is worked out at this many places along it each frame, and each point takes the nearest: not two sines and two powers a point. */
@@ -51,6 +54,12 @@ const POINTS = 14000;
 const STEPS = [0.14, 0.32, 0.56, 0.9, 1.35, 1.95];
 const SIZES = [0.8, 1.1, 1.5, 1.9, 2.4, 2.9];
 const ALPHAS = [0.38, 0.52, 0.66, 0.78, 0.9, 1];
+/** Under Home's words the water shows at this much of itself, and all of it again this many pixels past the rectangle round them. */
+const CALM = 0.15;
+const CALM_EDGE = 24;
+/** The shades a dot can take there, the last its whole self: each is drawn at the nearest, so the soft edge costs a few fills, not one a dot. */
+const SHADES = 8;
+const SHADE = Float32Array.from({ length: SHADES }, (_, b) => CALM + (1 - CALM) * (b / (SHADES - 1)));
 
 const BODY = 0;
 const FLIPPER = 1;
@@ -206,8 +215,13 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
   let rayCells = new Int32Array(0);
   let nRays = 0;
   let raysAt = -1;
-  // Each lit cell's dot size, for drawing them size by size.
+  // Each lit cell's dot size and shade (one number, size by shade), for drawing them a kind at a time, and the order they're drawn in.
   let level = new Uint8Array(0);
+  let order = new Int32Array(0);
+  const kinds = new Int32Array(STEPS.length * SHADES);
+  // The rectangle round Home's words (Dots.tsx keepOffWords), and each cell's shade under it (SHADE's index).
+  let calmBox: number[] | null = null;
+  let shade = new Uint8Array(0);
   const motes: Mote[] = [];
   let snow: { x: number; y: number; d: number }[] = [];
   let t = still ? 30 : 0;
@@ -267,6 +281,25 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
     mono = s.getPropertyValue("--l-font-mono").trim() || mono;
   };
 
+  /** Each cell's shade under Home's words: 1 − (1 − CALM) × across × down, each of the two rising from 0 to 1 over the CALM_EDGE outside the rectangle. */
+  const workOutCalm = () => {
+    shade = new Uint8Array(cols * rows).fill(SHADES - 1);
+    if (!calmBox) return;
+    const [x0, y0, x1, y1] = calmBox;
+    const ramp = (v: number, a: number, b: number) => (v <= a - CALM_EDGE || v >= b + CALM_EDGE ? 0 : v < a ? (v - a + CALM_EDGE) / CALM_EDGE : v > b ? (b + CALM_EDGE - v) / CALM_EDGE : 1);
+    const c0 = Math.max(0, Math.floor((x0 - CALM_EDGE) / CELL));
+    const c1 = Math.min(cols, Math.ceil((x1 + CALM_EDGE) / CELL));
+    const r0 = Math.max(0, Math.floor((y0 - CALM_EDGE) / CELL));
+    const r1 = Math.min(rows, Math.ceil((y1 + CALM_EDGE) / CELL));
+    for (let r = r0; r < r1; r++) {
+      const down = ramp((r + 0.5) * CELL, y0, y1);
+      if (!down) continue;
+      for (let c = c0; c < c1; c++) shade[r * cols + c] = Math.round((1 - down * ramp((c + 0.5) * CELL, x0, x1)) * (SHADES - 1));
+    }
+  };
+  /** A point's shade under Home's words, for what isn't a dot (the bracket and its words). */
+  const shadeAt = (x: number, y: number) => SHADE[shade[clamp(((y / CELL) | 0) * cols + ((x / CELL) | 0), 0, shade.length - 1)] ?? SHADES - 1];
+
   const resize = () => {
     const r = canvas.getBoundingClientRect();
     W = r.width;
@@ -280,6 +313,8 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
     acc = new Float32Array(cols * rows);
     touched = new Int32Array(cols * rows);
     level = new Uint8Array(cols * rows);
+    order = new Int32Array(cols * rows);
+    workOutCalm();
     nTouched = 0;
     rays = new Float32Array(cols + rows);
     rayCells = new Int32Array(cols * rows);
@@ -645,7 +680,7 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
     ctx.lineWidth = 1;
     const [hx, hy] = marks.head;
     const at = marks.seen ? fade[clamp(((hy / CELL) | 0) * cols + ((hx / CELL) | 0), 0, fade.length - 1)] ?? 1 : 0;
-    const a = 0.7 * strength * at * clamp((marks.scale - 0.5) / 0.3);
+    const a = 0.7 * strength * at * clamp((marks.scale - 0.5) / 0.3) * shadeAt(hx, hy);
     if (a > 0.05) {
       const half = 26 * marks.scale;
       const x0 = Math.round(hx - half) + 0.5;
@@ -672,12 +707,13 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
       ctx.textAlign = ahead < 0 ? "right" : "left";
       ctx.fillText("SPECIMEN 01", ex + 34 * ahead, y0 - 18);
     }
-    ctx.globalAlpha = 0.55 * strength;
+    const corner = shadeAt(W - 22, 64);
+    ctx.globalAlpha = 0.55 * strength * corner;
     ctx.font = `10px ${mono}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
     ctx.fillText("MEGAPTERA NOVAEANGLIAE", W - 22, 56);
-    ctx.globalAlpha = 0.38 * strength;
+    ctx.globalAlpha = 0.38 * strength * corner;
     ctx.fillText(marks.seen ? `DEPTH ${marks.depth.toFixed(1)} M  ·  HDG ${String(Math.round(marks.heading)).padStart(3, "0")}°  ·  ${(1.4 * lead.speed).toFixed(1)} KN` : `NO CONTACT  ·  LISTENING${".".repeat(1 + (Math.floor(t * 1.5) % 3))}`, W - 22, 72);
     ctx.globalAlpha = 1;
   };
@@ -741,8 +777,10 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
       // The nearest flakes are two dots across, a little out of focus.
       if (s.d > 0.85) add(s.x + CELL, s.y, w * 0.7), add(s.x, s.y + CELL, w * 0.7);
     }
-    // Each touched cell to its dot size once (255: too faint to draw), then the dots drawn size by size.
+    // Each touched cell to its dot size once (255: too faint to draw) and its shade under Home's words, as one kind; the
+    // cells put in order of kind (a counting sort); then the dots drawn a kind at a time, one path and one fill each.
     const sizes = STEPS.length;
+    kinds.fill(0);
     for (let k = 0; k < nTouched; k++) {
       const i = touched[k];
       const f = acc[i] * fade[i];
@@ -750,24 +788,33 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
       if (f >= STEPS[0]) {
         lv = 0;
         while (lv < sizes - 1 && f >= STEPS[lv + 1]) lv++;
+        lv = lv * SHADES + shade[i];
+        kinds[lv]++;
       }
       level[k] = lv;
     }
+    for (let j = 0, at = 0; j < kinds.length; j++) {
+      const n = kinds[j];
+      kinds[j] = at;
+      at += n;
+    }
+    for (let k = 0; k < nTouched; k++) if (level[k] !== 255) order[kinds[level[k]]++] = touched[k];
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = life;
-    for (let lv = 0; lv < sizes; lv++) {
+    for (let j = 0, from = 0; j < kinds.length; j++) {
+      const to = kinds[j];
+      if (to === from) continue;
+      const lv = (j / SHADES) | 0;
       const size = SIZES[lv];
       const off = (CELL - size) / 2;
-      ctx.globalAlpha = Math.min(1, ALPHAS[lv] * strength);
+      ctx.globalAlpha = Math.min(1, ALPHAS[lv] * strength) * SHADE[j % SHADES];
       ctx.beginPath();
-      let any = false;
-      for (let k = 0; k < nTouched; k++) {
-        if (level[k] !== lv) continue;
-        const i = touched[k];
+      for (let q = from; q < to; q++) {
+        const i = order[q];
         ctx.rect((i % cols) * CELL + off, ((i / cols) | 0) * CELL + off, size, size);
-        any = true;
       }
-      if (any) ctx.fill();
+      ctx.fill();
+      from = to;
     }
     ctx.globalAlpha = 1;
     drawLabels();
@@ -784,15 +831,19 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
     stir += ((pointer && t - pointer.at < 1.2 ? 1 : 0) - stir) * 0.08;
     step(dt);
     paint();
-    const gap = !document.hasFocus() ? FRAME_MS.away : marks.seen || motes.length > 40 || stir > 0.01 ? FRAME_MS.seen : FRAME_MS.empty;
+    // The window let go (a blur that went unheard): this frame is the one that stays, and the next waits for focus.
+    if (!awake()) return;
+    const gap = marks.seen || motes.length > 40 || stir > 0.01 ? FRAME_MS.seen : FRAME_MS.empty;
     timer = window.setTimeout(() => {
       timer = 0;
       raf = requestAnimationFrame(frame);
     }, Math.max(0, gap - (performance.now() - now) - 1));
   };
 
+  /** Whether the window is shown and the one in use: only then does the water move. A frame inside the page (a panel's page) that has the keys still counts as in use. */
+  const awake = () => !document.hidden && document.hasFocus();
   const play = () => {
-    if (still || raf || timer || document.hidden) return;
+    if (still || raf || timer || !awake()) return;
     last = 0;
     raf = requestAnimationFrame(frame);
   };
@@ -802,13 +853,27 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
     raf = 0;
     timer = 0;
   };
-  const onVisible = () => (document.hidden ? pause() : play());
+  // Asked a turn later: a blur that only moved the keys into a frame on the page leaves the document focused by then.
+  let asked = 0;
+  const onFocus = () => {
+    clearTimeout(asked);
+    asked = window.setTimeout(() => (awake() ? play() : pause()));
+  };
+  // A theme changed while it rests (the system's at sunset) is drawn in the new inks at once, not when the window is used again.
+  const theme = new MutationObserver(() => {
+    if (raf || timer) return;
+    readInks();
+    paint();
+  });
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   const ro = new ResizeObserver(() => {
     resize();
     if (still || !raf) paint();
   });
   ro.observe(canvas);
-  document.addEventListener("visibilitychange", onVisible);
+  document.addEventListener("visibilitychange", onFocus);
+  window.addEventListener("focus", onFocus);
+  window.addEventListener("blur", onFocus);
   resize();
   // The first time, it's already in sight, a quarter of the way into a pass across the water.
   lead.pass = newPass(lead, true);
@@ -819,10 +884,20 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
   play();
 
   return {
+    /** The rectangle round Home's words, or none (Dots.tsx keepOffWords): the water under it is drawn kept down from the next frame, or at once while it rests. */
+    calm(z: number[] | null) {
+      calmBox = z;
+      workOutCalm();
+      if (!raf && !timer) paint();
+    },
     stop() {
       pause();
+      clearTimeout(asked);
       ro.disconnect();
-      document.removeEventListener("visibilitychange", onVisible);
+      theme.disconnect();
+      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onFocus);
     },
     /** The pointer over the water: it stirs the points, and lets a little dust go behind it. */
     move(x: number, y: number) {
@@ -856,7 +931,7 @@ export function Sea() {
   return (
     <>
       {/* Nothing chosen behind Home is the plain paper: no dots in its corner (the owner, 2026-12-02). */}
-      {home === "sea" && <Whale card={!open} onMake={() => (updateLook({ home: "dots" }), setOpen(true))} />}
+      {home === "sea" && <Whale card={!open} onChange={() => setOpen(true)} />}
       {home === "dots" && <Dots look={look} />}
       {home === "dots" && !open && <DotsHello onChange={() => setOpen(true)} />}
       {open && <BehindHome look={look} onClose={() => setOpen(false)} />}
@@ -865,7 +940,7 @@ export function Sea() {
 }
 
 /** The sea, filling Home's paper behind everything on it, and the card that introduces it the first time (not while Behind Home is open). */
-function Whale({ card, onMake }: { card: boolean; onMake: () => void }) {
+function Whale({ card, onChange }: { card: boolean; onChange: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [hello, setHello] = useState(() => {
     try {
@@ -893,8 +968,11 @@ function Whale({ card, onMake }: { card: boolean; onMake: () => void }) {
     const down = (e: PointerEvent) => e.button === 0 && onWater(e.target) && sea.poke(...at(e));
     home.addEventListener("pointermove", move);
     home.addEventListener("pointerdown", down);
+    // The water kept down under the headline, the chips and the box, in the drawing (Dots.tsx keepOffWords measures where).
+    const unmask = keepOffWords(canvas, (z) => sea.calm(z));
     return () => {
       sea.stop();
+      unmask();
       home.removeEventListener("pointermove", move);
       home.removeEventListener("pointerdown", down);
     };
@@ -916,17 +994,11 @@ function Whale({ card, onMake }: { card: boolean; onMake: () => void }) {
           <span className="lc-sea-hello-words" title="Move through the water to stir it, click for bubbles, or click the whale to make it blow.">
             A whale swims here
           </span>
-          {/* None of these closes the card: only its × does. Turned off, the sea and the card go together, and come back together. */}
-          <button type="button" className="lc-sea-hello-act" onClick={onMake}>
-            Make your own
+          {/* Change… opens Behind Home, which changes nothing until its Done (its Nothing turns the sea off); only the × closes the card, and keeps the whale. */}
+          <button type="button" className="lc-sea-hello-act" onClick={onChange}>
+            Change…
           </button>
-          <button type="button" className="lc-sea-hello-act" onClick={() => (updateLook({ home: "none" }), toast("The whale is off", { description: "Settings, Appearance brings it back." }))}>
-            Turn off
-          </button>
-          <button type="button" className="lc-sea-hello-act" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "appearance" }))}>
-            Settings
-          </button>
-          <button type="button" className="lc-sea-hello-x" aria-label="Close this for good, and keep the whale" title="Close" onClick={seen}>
+          <button type="button" className="lc-sea-hello-x" aria-label="Close this card for good, and keep the whale" title="Close this card for good" onClick={seen}>
             <I.close size={16} />
           </button>
         </div>

@@ -10,14 +10,14 @@
   2026-12-02), drawn with Code's own parts; Liner Security's body is all there is under its field. The name is at the foot,
   "Liner Code", "Liner Design" or "Liner Security", and it is the switch between the three, with Settings at the foot's end.
   The list, in Code: one menu button, "Folders" (or "Sessions" while grouped by status), which opens what the list shows
-  (Snoozed, Archive, the Filter, Carry on, Group by, the sort, the Folder icon, the Session line, a new group, a new project).
+  (Snoozed, Archived, Carry on, Group by, the sort with Needs you first, the Project mark, the line down each folder, a new group, a new project).
   Under it, grouped by folder (the default): Pinned and your groups, then a folder for each project with a session to show
   (or the open session), live ones first and then by when you last used them, every one (side-folders.ts). A folder's label is its
   tile on the 24 axis and its name; open, its sessions follow on one line drawn down that axis, each with its stop on it: a
   live session is a card where it stands (answered and watched in place, SideCards.tsx), any other a quiet row. Folded, the
   label shows one mark for what waits inside. A folder you never toggled is open while it holds a live session or the open
-  session. Grouped by status there are no folders and no line: one flat list of every open session, live ones first, each
-  naming its project. Settled is a row at the list's foot.
+  session. Grouped by status there are no folders and no line: one flat list of every open session under The Wall's headings
+  (Needs you, Working, Done), each naming its project. Rows hold still under the pointer, and settle once it leaves.
   Snoozed, Settled and Archive take the folders' place as one flat list under "‹ Settled 12", each row three lines
   (SideList.tsx, shape "flat"): the project's tile and name with the time, the title, the state line; your add-ons under
   "‹ Add-ons". Carry on opens a panel beside the sidebar with the work begun elsewhere (changes not committed in the project
@@ -42,11 +42,11 @@ import { I, MARK_WORD, ModelMark, N, type MarkKind } from "./icons";
 import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWall, plural, providerLabel, since, toolMarkOf, type Bucket } from "./model";
 import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
-import type { Box } from "./menu-place";
+import { EDGE as MENU_EDGE, type Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
-import { asksYou, liveRow, markLabelOf, markStateOf, needsYou, newsForYou, prLine, prSaid, seenAsk, waitsOnYou, worksNow, type PrTone } from "./session-state";
+import { asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, takeAnswered } from "./SideCards";
-import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysFacts, seedFromBefore, stopOf } from "./side-folders.ts";
+import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysFacts, seedFromBefore, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
@@ -58,6 +58,8 @@ import { MOTION } from "./motion";
 import { usePrDot, usePrWatch } from "./worklists-store";
 import "./sidebar-foot.css";
 import { toast } from "@liner/components/toast/toast";
+// Stop drawn in outline, as the menu's other icons are (I.stop is the message box's filled square).
+import { StopIcon } from "@phosphor-icons/react";
 // Carry on's panel (CarryOn.tsx): nothing of it is mounted while Settings has it off.
 import { CarryOn } from "./CarryOn";
 
@@ -120,7 +122,7 @@ const DESIGNS = "designs";
 /** Pinned's open state, kept with the folders' (lc:sb-open) under a name no project's id takes; a group's is "group:" and its id. */
 const PINNED = "@pinned";
 /** A place's name over its list ("‹ Settled 12", "‹ Add-ons") and in the list's menu. */
-const PUT_AWAY: Record<PutAway | "addons", string> = { snoozed: "Snoozed", settled: "Settled", archive: "Archive", addons: "Add-ons" };
+const PUT_AWAY: Record<PutAway | "addons", string> = { snoozed: "Snoozed", settled: "Settled", archive: "Archived", addons: "Add-ons" };
 type Order = "activity" | "started";
 
 /** A choice kept in localStorage, for how you like the list. */
@@ -203,7 +205,15 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const routines = useEngine((s) => s.routines);
   const runs = useEngine((s) => s.runs);
   // Where a session's menu opens: the pointer for a right-click, or under the row's ··· (`under`, and the row's box, `row`): menu-place.ts.
-  const [menu, setMenu] = useState<{ t: Thread; x: number; y: number; under?: Box; row?: Box } | null>(null);
+  const [menu, setMenu] = useState<{ t: Thread; x: number; y: number; under?: Box; row?: Box; w?: number } | null>(null);
+  /*
+    A menu hung from a ··· in the list: right-aligned to it and inside the sidebar, never past its edge onto the page. Its
+    width gives way to fit between the sidebar's left inset and the ···'s right edge (menu-place.ts keeps it off the window's).
+  */
+  const menuWidth = (most: number, under: Box) => {
+    const left = Math.max(MENU_EDGE, (nav.current?.getBoundingClientRect().left ?? 0) + 8);
+    return Math.max(160, Math.min(most, Math.floor(under.right - left)));
+  };
   const [naming, setNaming] = useState<{ forThread?: string } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const projects = useEngine((s) => s.projects);
@@ -237,6 +247,11 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [tiles, setTiles] = useStored<"letters" | "folder" | "none">("lc:sb-tile", "letters", ["letters", "folder", "none"]);
   // The line down a folder's sessions, on by default; off, the rows keep their marks and filled dots where they are and lose the line and the hollow rings (app.css, the nav's data-line).
   const [line, setLine] = useStored<"on" | "off">("lc:sb-line", "on", ["on", "off"]);
+  // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
+  // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
+  // status its headings are that order. The sort menu ticks it beside the time order, so it says the order it draws.
+  const [needsFirst, setNeedsFirst] = useStored<"on" | "off">("lc:sb-bands", "on", ["on", "off"]);
+  const first = needsFirst === "on";
   // A folder you never toggled is open while it holds a live session or the open session; a press flips it and that sticks, in
   // the folders you opened (lc:sb-open, kept from before) or those you folded (side-folders.ts folderShown).
   const [openFolders, setOpenFolders] = useIds("lc:sb-open");
@@ -248,6 +263,30 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [now, setNow] = useState(Date.now());
   const scroller = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
+  /*
+    Rows don't move under the pointer (the owner's ruling, 2026-12-04): while it is over the list, and for HOLD_MS after you
+    act on a row (open it, answer it, anything from its menu), every row, folder and status heading holds the place it has on
+    screen; then the list settles, gliding as rows always move. `shown` is that order as last drawn (read after each draw, below).
+  */
+  const [held, setHeld] = useState(false);
+  const over = useRef(false);
+  const actedAt = useRef(0);
+  const holdTimer = useRef(0);
+  const shown = useRef<{ rows: string[]; folders: string[]; bands: Map<string, WallKind> }>({ rows: [], folders: [], bands: new Map() });
+  const settle = () => {
+    window.clearTimeout(holdTimer.current);
+    const left = actedAt.current + HOLD_MS - Date.now();
+    if (left > 0) holdTimer.current = window.setTimeout(settle, left);
+    setHeld(over.current || left > 0);
+  };
+  const acted = () => ((actedAt.current = Date.now()), settle());
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
+  // The list goes while another face's body shows, and its pointerleave goes with it: the pointer is no longer over it, so the order settles.
+  useEffect(() => {
+    over.current = false;
+    settle();
+  }, [Boolean(faceBody)]);
+  const hold = <T,>(xs: T[], id: (x: T) => string, of: "rows" | "folders") => (held ? heldOrder(xs, shown.current[of], id) : xs);
   const [plate, setPlate] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   // Rows drawn before: drawn again (in another place) they skip their entry fade, as does one first drawn already open (SessionRow and app.css, data-fresh).
   const seenRows = useRef(new Set<string>());
@@ -311,20 +350,22 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const handed = runs.filter((r) => r.status === "handed" && !r.test).length;
   const routinesNote = handed ? `${handed} waiting` : routines.length ? `${routines.filter((r) => r.on).length} on` : "";
   /*
-    Needs you, in this panel, is needsYou (above), as the Dock counts it: one asking you something, or
+    Needs you, in this panel, is needsYou (above), as Next session that needs you takes it: one asking you something, or
     finished and not read. bucketOf (Settle the project) also counts one not started; here that is
     under Finished, with its own words.
   */
   const needs = (t: Thread) => needsYou(t, now);
   // Working, in this panel: its turn runs, or agents it sent still work and it doesn't need you. One answered while you were away whose agents still work is working; it reads as answered once they're done. The cards, a folder's lights and order and the pill all take this one test.
   const works = worksNow;
-  // The top row's counts: the sessions on The Wall that work (as it sorts them: a turn running, or agents it sent still at work) and those that need you
-  // and are news (a question you've opened and left isn't: seenAsk). Liner Security's too: The Wall, the Dock and the tray count them.
+  // The top row's counts: the sessions on The Wall that work (as it sorts them: a turn running, or agents it sent still at work) and those that need you.
+  // Read from every session, but The Wall leaves Liner Security's out (onTheWall); the Dock and the menu bar item count those too, by the pill's test (statusKind).
   const onWallNow = everyThread.filter((t) => onTheWall(t, now));
-  // The open session in a focused window is being looked at: never news, so its row, its folder and the pill show no amber for it (newsForYou).
+  // The open session in a focused window is being looked at: never news, so its row and its folder show no amber for it (seenAsk).
   const focused = useWindowFocused();
   const looking = (t: Thread) => focused && t.id === current;
-  const wallWaits = onWallNow.filter((t) => newsForYou(t, now, looking(t))).length;
+  // The pill counts what The Wall's Needs you counts (statusKind): every session on it that asks you something, a question you have
+  // opened too. A finished one you haven't read is news, not a need: its fresh mark says so, and the pill leaves it out.
+  const wallWaits = onWallNow.filter((t) => statusKind(t, now) === "needs").length;
   // The sessions on The Wall at work now, as The Wall sorts them (a turn running, or agents it sent still at work): its button's label says how many.
   const wallLive = onWallNow.filter(worksNow).length;
   const machine = window.__LINER__?.machine ?? "This computer";
@@ -349,16 +390,17 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   }, [list, now, groups]);
   /** What a folder's label reads of its sessions, worked out once per change rather than on every draw: whether one is live, whether it holds the open session, and its one folded mark (side-folders.ts). */
   const sums = (ts: Thread[]) => ({ live: ts.some((t) => liveNow(t, now)), holdsCurrent: ts.some((t) => t.id === current), mark: foldedMark(ts, looking) });
-  // Each group's sessions, needs you first, then working, then the rest.
+  // Each group's sessions, needs you first, then working, then the rest (Needs you first off, the time order alone); held while you point at the list.
   const allGroups = useMemo(
     () =>
       groups.map((g) => {
-        const ts = folderSort(list.filter((t) => t.group === g.id && inGroup(t, place(t))), now);
+        const mine = list.filter((t) => t.group === g.id && inGroup(t, place(t)));
+        const ts = hold(first ? folderSort(mine, now) : mine, (t) => t.id, "rows");
         return { g, list: ts, sum: sums(ts) };
       }),
-    [groups, list, now, current, focused],
+    [groups, list, now, current, focused, first, held],
   );
-  const pinnedList = useMemo(() => folderSort(byBucket.pinned, now), [byBucket, now]);
+  const pinnedList = useMemo(() => hold(first ? folderSort(byBucket.pinned, now) : byBucket.pinned, (t) => t.id, "rows"), [byBucket, now, first, held]);
   const pinnedSum = useMemo(() => sums(pinnedList), [pinnedList, now, current, focused]);
   const byGroup = allGroups;
   // How many each put-away place holds: the menu's counts and the foot's.
@@ -372,8 +414,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   // what works, then the rest in the sort you picked. A fork sits under the session it came from
   // while that one is here too, in the order they were made.
   const tree = useMemo(() => {
-    const rank = (t: Thread) => (needs(t) ? 0 : works(t) ? 1 : 2);
-    const here = [...byBucket.needs, ...byBucket.working, ...byBucket.open].sort((a, b) => rank(a) - rank(b) || newest(a, b));
+    const rank = (t: Thread) => (!first ? 0 : needs(t) ? 0 : works(t) ? 1 : 2);
+    const here = hold([...byBucket.needs, ...byBucket.working, ...byBucket.open].sort((a, b) => rank(a) - rank(b) || newest(a, b)), (t) => t.id, "rows");
     const ids = new Set(here.map((t) => t.id));
     const forks = new Map<string, Thread[]>();
     for (const t of [...here].sort((a, b) => a.createdAt - b.createdAt)) if (t.forkOf && ids.has(t.forkOf)) forks.set(t.forkOf, [...(forks.get(t.forkOf) ?? []), t]);
@@ -392,7 +434,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     const last = new Map<string, number>();
     for (const t of threads) if (!t.archived && t.updatedAt > (last.get(t.projectId) ?? -Infinity)) last.set(t.projectId, t.updatedAt);
     return { sections, forks, last };
-  }, [byBucket, projects, order, now, current, focused, threads]);
+  }, [byBucket, projects, order, now, current, focused, threads, first, held]);
 
   /*
     The folders: one for each project with a session to show here or the open session, and no other (side-folders.ts
@@ -408,10 +450,18 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     });
     // Only a project with something to show (side-folders.ts listedProjects), all of them, live first then last used.
     const listed = new Set(listedProjects(own.map((p) => p.id), threads, { now, current, groups: new Set(groups.map((g) => g.id)) }));
-    return { shown: folderOrder(facts.filter((f) => listed.has(f.id))), none: sec.get("") };
-  }, [projects, tree, current, threads, groups, now]);
-  // Grouped by status: one flat list of every open session, live ones first, then the pinned, then the rest (side-folders.ts).
-  const flat = useMemo(() => flatOrder(list, now), [list, now]);
+    // Needs you first off: by when each was last used alone, live or not. Held where they stand while you point at the list.
+    const order = folderOrder(facts.filter((f) => listed.has(f.id)).map((f) => (first ? f : { ...f, live: false })));
+    return { shown: hold(order, (f) => f.id, "folders"), none: sec.get("") };
+  }, [projects, tree, current, threads, groups, now, first, held]);
+  // Grouped by status: one flat list of every open session, live ones first, then the pinned, then the rest (side-folders.ts),
+  // under The Wall's headings (statusKind): Needs you, Working, then Done for the rest. Held while you point at the list, each
+  // row under the heading it stood under.
+  const flat = useMemo(() => hold(flatOrder(list, now), (t) => t.id, "rows"), [list, now, held]);
+  const bands = useMemo(() => {
+    const kind = (t: Thread) => (held && shown.current.bands.get(t.id)) || statusKind(t, now);
+    return BANDS.map((b) => ({ ...b, list: flat.filter((t) => kind(t) === b.kind) })).filter((b) => b.list.length > 0);
+  }, [flat, now, held]);
 
   useEffect(() => {
     const sc = scroller.current;
@@ -434,6 +484,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   }, [Boolean(faceBody)]);
 
   const act = async (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => {
+    acted();
     const settled = bucketOf(t, now) === "settled";
     // A snooze for a time, or waking it now, ends one that waited on a pull request (else that one still wakes it, and the row reads it).
     const patch =
@@ -447,6 +498,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   };
 
   const moveTo = async (t: Thread, groupId: string | null) => {
+    acted();
     const before = t.group ?? null;
     await rpc("thread.update", { id: t.id, group: groupId });
     const name = groupId ? groups.find((g) => g.id === groupId)?.name : null;
@@ -454,6 +506,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   };
   const wake = async (t: Thread, kind: "checks" | "reply") => {
     if (!t.pr) return;
+    acted();
     const before = { wake: t.wake ?? null, snoozedUntil: t.snoozedUntil ?? null };
     await rpc("thread.update", { id: t.id, wake: { kind, pr: t.pr.number }, snoozedUntil: Date.now() + 30 * 86400000 });
     toast(`Moved ${t.title} to Snoozed`, { description: kind === "checks" ? `Back when the checks on #${t.pr.number} finish` : `Back when someone replies on #${t.pr.number}`, action: { label: "Undo", onClick: () => void rpc("thread.update", { id: t.id, ...before }) }, duration: 5000 });
@@ -531,6 +584,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const bulk = async (what: string, patch: Omit<Parameters<typeof rpc<"thread.update">>[1], "id">, note?: string) => {
     const ts = pickedThreads;
     if (!ts.length) return;
+    acted();
     const before = ts.map((t) => ({ id: t.id, pinned: t.pinned ?? false, done: t.done ?? false, snoozedUntil: t.snoozedUntil ?? null, unread: t.unread ?? false, archived: t.archived ?? false, group: t.group ?? null, wake: t.wake ?? null }));
     clearPicked();
     try {
@@ -544,12 +598,14 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   };
 
   const archive = async (t: Thread) => {
+    acted();
     await rpc("thread.update", { id: t.id, archived: true });
     onPutAway?.(t.id);
     toast(`Archived ${t.title}`, { action: { label: "Undo", onClick: () => void rpc("thread.update", { id: t.id, archived: false }) } });
   };
   /** Out of Archive, back where it stood before. */
   const unarchive = async (t: Thread) => {
+    acted();
     await rpc("thread.update", { id: t.id, archived: false });
     toast(`Brought ${t.title} back`, { description: "Out of Archive, back in the list.", action: { label: "Undo", onClick: () => void rpc("thread.update", { id: t.id, archived: true }) } });
   };
@@ -576,6 +632,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     const stay = [busy ? `${plural(busy, "session")} still working` : "", waiting ? `${busy ? waiting : plural(waiting, "session")} waiting on you` : ""].filter(Boolean).join(" and ");
     const still = stay ? `${stay} ${busy + waiting === 1 ? "stays" : "stay"} in the list.` : undefined;
     if (!go.length) return void toast(`Nothing to settle in ${name}`, { description: still });
+    acted();
     const before = go.map((t) => ({ id: t.id, done: t.done ?? false, unread: t.unread ?? false, pinned: t.pinned ?? false }));
     try {
       await Promise.all(go.map((t) => rpc("thread.update", { id: t.id, done: true, unread: false, pinned: false })));
@@ -585,7 +642,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     }
     toast(`Settled ${plural(go.length, "session")} in ${name}`, { description: still ?? "It comes back to the list with its next session.", action: { label: "Undo", onClick: () => void Promise.all(before.map((b) => rpc("thread.update", b))) }, duration: 6000 });
   };
-  const [projMenu, setProjMenu] = useState<{ id: string; name: string; x: number; y: number; under?: Box; row?: Box } | null>(null);
+  const [projMenu, setProjMenu] = useState<{ id: string; name: string; x: number; y: number; under?: Box; row?: Box; w?: number } | null>(null);
 
   const rowKeys = (e: KeyboardEvent, t: Thread) => {
     // ⌘, ⌃ and ⌥ keys are the app's (⌘⇧D opens Changes), not Pin, Snooze or Settle.
@@ -897,24 +954,24 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       menu: (e) => (e.preventDefault(), setProjMenu({ id: x.id, name: x.name, x: e.clientX, y: e.clientY })),
       actions: (
         <>
-          {/* One ··· opening the folder's menu, the right-click's: New chat here, Settle the project, Fold. First, so the + sits by the chevron. */}
+          {/* One ··· opening the folder's menu, the right-click's: Settle the project (the + and the label itself start and fold). First, so the + sits by the chevron. */}
           <button
             type="button"
             className="lc-sb-a l-focus"
-            aria-label={`New chat, settle and more for ${x.name}`}
-            title="New chat, settle and more"
+            aria-label={`Settle and more for ${x.name}`}
+            title="Settle the project and more"
             aria-haspopup="menu"
             aria-expanded={projMenu?.id === x.id}
             data-open={projMenu?.id === x.id || undefined}
             onClick={(e) => {
               // Hung under the ···, right edges on one line (menu-place.ts), or from the folder's left edge with no room for that.
               const r = e.currentTarget.getBoundingClientRect();
-              setProjMenu({ id: x.id, name: x.name, x: r.right, y: r.bottom, under: r, row: e.currentTarget.closest(".lc-sb-fd-h")?.getBoundingClientRect() });
+              setProjMenu({ id: x.id, name: x.name, x: r.right, y: r.bottom, under: r, row: e.currentTarget.closest(".lc-sb-fd-h")?.getBoundingClientRect(), w: menuWidth(PROJ_MENU_W, r) });
             }}
           >
             <I.more size={16} />
           </button>
-          {/* A + that starts a session in this project, as the menu's New chat here does; not on Designs or on sessions of no project. */}
+          {/* A + that starts a session in this project; not on Designs or on sessions of no project. */}
           {x.id && x.id !== DESIGNS && (
             <button type="button" className="lc-sb-a l-focus" data-new aria-label={`New chat in ${x.name}`} title={`New chat in ${x.name}`} onClick={() => onNew(x.id)}>
               <I.plus size={16} />
@@ -996,7 +1053,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         >
           <N.wall size={14} />
           <span>The Wall</span>
-          {wallWaits > 0 ? <span className="lc-sb-pill" data-k="warn">{wallWaits} waiting</span> : wallLive > 0 && <span className="lc-sb-pcount">{wallLive} live</span>}
+          {wallWaits > 0 ? <span className="lc-sb-pill" data-k="warn">{wallWaits} {wallWaits === 1 ? "needs" : "need"} you</span> : wallLive > 0 && <span className="lc-sb-pcount">{wallLive} live</span>}
         </button>
       )}
       {onAddons && (
@@ -1020,9 +1077,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       ref={nav}
       className="lc-sb"
       aria-label={face === "design" ? "Designs" : face === "security" ? "Security" : "Sessions"}
-      // A folder's tile as the usual folder icon in place of its initials, or none at all (the list menu's Folder icon).
+      // A folder's tile as the usual folder icon in place of its initials, or none at all (the list menu's Project mark).
       data-tile={tiles === "letters" ? undefined : tiles}
-      // The Session line switched off in the list's menu: no line and no hollow rings (app.css).
+      // The line down each folder switched off in the list's menu: no line and no hollow rings (app.css).
       data-line={line === "off" ? "off" : undefined}
     >
       {/*
@@ -1053,7 +1110,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       {fresh && (
         <div className="lc-sb-tools">
           <button type="button" className="lc-sb-place l-focus" aria-current={fresh.on ? "page" : undefined} title={fresh.title ?? fresh.label} onClick={fresh.onClick}>
-            <I.compose size={14} />
+            {/* Each face's own: compose for New chat, the pen for New design, the shield for Start a scan, as that action shows elsewhere. */}
+            {fresh.icon ?? NEW_ICON[face]}
             <span>{fresh.label}</span>
           </button>
         </div>
@@ -1104,16 +1162,17 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
                 const pick = (v: PutAway) => () => (close(), (focusNext.current = ".lc-sb-backb"), setView(v));
                 return (
                   <div className="lc-sb-menu lc-sl-menu">
-                    <Row title="Active sessions" keepIcon on={view === "folder"} onPick={() => (close(), setView("folder"))} />
+                    <Row title="Active sessions" icon={<I.list size={16} />} keepIcon on={view === "folder"} onPick={() => (close(), setView("folder"))} />
                     {putAwayAll.settled > 0 && <Row title="Settled" icon={<I.settle size={16} />} keepIcon end={putAwayAll.settled} onPick={pick("settled")} />}
                     {putAwayAll.snoozed > 0 && <Row title="Snoozed" icon={<I.snooze size={16} />} keepIcon end={putAwayAll.snoozed} onPick={pick("snoozed")} />}
-                    <Row title="Archive" icon={<I.box size={16} />} keepIcon end={putAwayAll.archive || undefined} onPick={pick("archive")} />
+                    <Row title="Archived" icon={<I.box size={16} />} keepIcon end={putAwayAll.archive || undefined} onPick={pick("archive")} />
                     {carryOn && (
                       <>
                         <Sep />
                         <Row
                           title="Carry on"
                           icon={<I.carry size={16} />}
+                          keepIcon
                           end={carryCount > 0 ? <Num value={carryCount} /> : undefined}
                           opens="carry"
                           onPick={() => {
@@ -1145,17 +1204,19 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
                   <Row title="Status" keepIcon on={groupBy === "status"} onPick={() => (close(), setGroupBy("status"))} />
                   <Sep />
                   <PanelHead>Sort by</PanelHead>
+                  {/* Ticked beside the time order while what needs you leads; grouped by status its headings do that. */}
+                  {groupBy === "folder" && <Row title="Needs you first" keepIcon on={first} onPick={() => (close(), setNeedsFirst(first ? "off" : "on"))} />}
                   <Row title="Last activity" keepIcon on={order === "activity"} onPick={() => (close(), setOrder("activity"))} />
                   <Row title="Date started" keepIcon on={order === "started"} onPick={() => (close(), setOrder("started"))} />
                   <Sep />
-                  {/* What stands before a folder's name: its initials on its own colour, the usual folder icon, or nothing. */}
-                  <PanelHead>Folder icon</PanelHead>
+                  {/* What stands before a project's name: its initials on its own colour, the usual folder icon, or nothing. */}
+                  <PanelHead>Project mark</PanelHead>
                   <Row title="Initials" keepIcon on={tiles === "letters"} onPick={() => (close(), setTiles("letters"))} />
-                  <Row title="Folder icon" keepIcon on={tiles === "folder"} onPick={() => (close(), setTiles("folder"))} />
-                  <Row title="No icon" keepIcon on={tiles === "none"} onPick={() => (close(), setTiles("none"))} />
+                  <Row title="Folder" keepIcon on={tiles === "folder"} onPick={() => (close(), setTiles("folder"))} />
+                  <Row title="None" keepIcon on={tiles === "none"} onPick={() => (close(), setTiles("none"))} />
                   <Sep />
                   {/* The line down a folder's sessions, on or off; its marks and filled dots stay where they are either way. */}
-                  <Row title="Session line" keepIcon on={line === "on"} onPick={() => (close(), setLine(line === "on" ? "off" : "on"))} />
+                  <Row title="Line down each folder" keepIcon on={line === "on"} onPick={() => (close(), setLine(line === "on" ? "off" : "on"))} />
                   <Sep />
                   {/* Your groups are folders: by status nothing would show a new one. */}
                   {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
@@ -1183,15 +1244,31 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       )}
 
       {/* One list, scrolling as one: the folders and their lines, the flat list by status, your add-ons or one put-away place. Its end dissolves at the foot. */}
-      <div ref={scroller} className="lc-sb-scroll" data-up={edges.up || undefined} data-down={edges.down || undefined}>
+      <div
+        ref={scroller}
+        className="lc-sb-scroll"
+        data-up={edges.up || undefined}
+        data-down={edges.down || undefined}
+        // The order holds while the pointer is over the list, and a moment after a press or a key acts on a row in it.
+        onPointerEnter={() => ((over.current = true), settle())}
+        onPointerLeave={() => ((over.current = false), settle())}
+        onClickCapture={acted}
+        onKeyDownCapture={(e) => (e.key === "Enter" || e.key === " ") && acted()}
+      >
         <div className="lc-sb-inner lc-sl-list">
           <span className="lc-sb-plate" aria-hidden style={plate ? { transform: `translate(${plate.x}px, ${plate.y}px)`, width: plate.w, height: plate.h, opacity: 1 } : { opacity: 0 }} />
-          {/* By status: no folders and no line, every open session in one flat list, live ones first, each naming its project. */}
-          {view === "folder" && groupBy === "status" && flat.length > 0 && drawn.push("§status") > 0 && (
-            <section className="lc-sb-rows" data-flat aria-label="Sessions">
-              {flat.map((t) => row(t, place(t), "loose"))}
-            </section>
-          )}
+          {/* By status: no folders and no line, every open session under The Wall's headings (Needs you, Working, Done), live ones first, each naming its project. */}
+          {view === "folder" &&
+            groupBy === "status" &&
+            bands.map(
+              (b) =>
+                drawn.push(`§${b.kind}`) > 0 && (
+                  <section key={b.kind} className="lc-sb-rows" data-flat data-band={b.kind} aria-label={b.name}>
+                    <h3 className="lc-sb-bh">{b.name}</h3>
+                    {b.list.map((t) => row(t, place(t), "loose"))}
+                  </section>
+                ),
+            )}
           {view === "folder" && groupBy === "folder" && (
             <>
               {pinned()}
@@ -1262,7 +1339,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
           </button>
           <Pop label="Move them to a group" side="top" align="center" width={230} triggerClass="lc-sb-a" trigger={<I.label size={16} />}>
             {(close) => (
-              <>
+              <div className="lc-sb-menu">
                 <PanelHead>Group</PanelHead>
                 {groups.map((g) => (
                   <Row key={g.id} title={g.name} onPick={() => (close(), void bulk("Moved", { group: g.id }, `To ${g.name}`))} />
@@ -1274,7 +1351,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
                     <Row title="Take them out of their group" icon={<I.minus size={16} />} onPick={() => (close(), void bulk("Moved", { group: null }, "Out of their groups"))} />
                   </>
                 )}
-              </>
+              </div>
             )}
           </Pop>
           <span className="lc-grow" />
@@ -1289,19 +1366,18 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         return t && createPortal(<SessionCard el={card!.el} side={nav.current} fading={Boolean(card!.fading)}>{cardBody(t)}</SessionCard>, document.body);
       })()}
 
-      <ContextMenu at={projMenu} label={projMenu ? `Actions for ${projMenu.name}` : "A project"} onClose={() => setProjMenu(null)} width={PROJ_MENU_W}>
+      {/* A folder's menu holds what its label's own buttons don't do: the + starts a chat in it and the label folds it (one purpose, one control). */}
+      <ContextMenu at={projMenu} label={projMenu ? `Actions for ${projMenu.name}` : "A project"} onClose={() => setProjMenu(null)} width={projMenu?.w ?? PROJ_MENU_W}>
         {(close) =>
           projMenu && (
             <>
-              {projMenu.id && projMenu.id !== DESIGNS && <Row title="New chat here" icon={<I.plus size={16} />} onPick={() => (close(), onNew(projMenu.id))} />}
               <Row title="Settle the project" note="Its finished sessions go to Settled" icon={<I.settle size={16} />} onPick={() => (close(), void settleProject(projMenu.id, projMenu.name))} />
-              <Row title={shownNow(projMenu.id) ? "Fold its sessions" : "Show its sessions"} icon={<I.chevD size={16} />} onPick={() => (close(), foldProject(projMenu.id, tree.sections.find((x) => x.id === projMenu.id)?.ids ?? [], shownNow(projMenu.id)))} />
             </>
           )
         }
       </ContextMenu>
 
-      <ContextMenu at={menu} label={menu ? `Actions for ${menu.t.title}` : "Actions"} onClose={() => setMenu(null)} width={ROW_MENU_W}>
+      <ContextMenu at={menu} label={menu ? `Actions for ${menu.t.title}` : "Actions"} onClose={() => setMenu(null)} width={menu?.w ?? ROW_MENU_W}>
         {(close) =>
           menu && (
             <SessionMenu
@@ -1518,6 +1594,10 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     for (const a of inner.getAnimations({ subtree: true })) if (a.id === GLIDE) a.finish();
     const at = new Map<string, number>();
     for (const el of inner.querySelectorAll<HTMLElement>("[data-row]")) at.set(el.dataset.row ?? "", boxIn(el, inner).y);
+    // What is on screen now, top to bottom, and the heading each row is under: the order a hold keeps (above).
+    const bands = new Map<string, WallKind>();
+    for (const sec of inner.querySelectorAll<HTMLElement>("[data-band]")) for (const el of sec.querySelectorAll<HTMLElement>("[data-row]")) bands.set(el.dataset.row ?? "", sec.dataset.band as WallKind);
+    shown.current = { rows: [...at.keys()], folders: [...inner.querySelectorAll<HTMLElement>("[data-fd]")].map((el) => el.dataset.fd ?? ""), bands };
     const key = `${view}:${Boolean(faceBody)}`;
     const was = tops.current;
     tops.current = { key, at };
@@ -1544,12 +1624,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     setOpenFolders(next.opened);
     setFoldedFolders(next.folded);
   };
-  /** Whether a folder shows open now, as its label draws it: for the folder's menu, which flips it as the label does. */
-  const shownNow = (id: string) => {
-    const sec = id === PINNED ? { all: pinnedList } : id.startsWith("group:") ? { all: allGroups.find((x) => `group:${x.g.id}` === id)?.list ?? [] } : tree.sections.find((x) => x.id === id);
-    const all = sec?.all ?? [];
-    return isOpen(id, { live: all.some((t) => liveNow(t, now)), holdsCurrent: all.some((t) => t.id === current) });
-  };
   ctl.current = {
     act,
     unarchive,
@@ -1558,11 +1632,11 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     hideCard,
     pointAt,
     leaveRow,
-    menuAt: (t, x, y, under, row) => setMenu({ t, x, y, under, row }),
+    menuAt: (t, x, y, under, row) => setMenu({ t, x, y, under, row, w: under ? menuWidth(ROW_MENU_W, under) : undefined }),
     togglePick,
     pickRun,
     clearPicked,
-    open: onOpen,
+    open: (id) => (acted(), onOpen(id)),
     keys: rowKeys,
     rename: setRenaming,
     toggleForks: (id) => {
@@ -1577,6 +1651,16 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
 /** A session's menu and a folder's: their widths, so a row's or a folder's ··· can hang it from its right edge. */
 const ROW_MENU_W = 250;
 const PROJ_MENU_W = 250;
+/** How long the list holds its order after you act on a row, so the row you pressed doesn't leave from under the pointer. */
+const HOLD_MS = 2000;
+/** The face's New row's icon when its body gives none (SideList.tsx FieldNew). */
+const NEW_ICON: Record<Face, ReactNode> = { code: <I.compose size={14} />, design: <I.design size={14} />, security: <I.shield size={14} /> };
+/** Grouped by status, its headings in their order: The Wall's names (statusKind), and the rest under a plain word. No counts. */
+const BANDS: readonly { kind: WallKind; name: string }[] = [
+  { kind: "needs", name: "Needs you" },
+  { kind: "working", name: "Working" },
+  { kind: "done", name: "Done" },
+];
 /** The rows' glide (WAAPI's id for it), so a new one finishes the last first. */
 const GLIDE = "lc-sb-glide";
 /** Where an element sits in `root` by the layout (offsets, which a glide's translate doesn't move), with its size. */
@@ -1626,7 +1710,8 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
           <Row title={settled ? "Bring it back" : "Settle"} note={settled ? "Back to its project" : "Out of the way until it's busy again"} icon={settled ? <I.undo size={14} /> : <I.settle size={14} />} end="D" onPick={() => (close(), void act(t, "settle"))} />
           <SubMenu title="Snooze until" icon={<I.snooze size={14} />} label="Snooze until" width={250}>
             {() => (
-              <>
+              // In the sidebar's menu wrapper, so its times keep the icons' column beside Wake it now (app.css).
+              <div className="lc-sb-menu">
                 {snoozeTimes().map((s, i) => (
                   // The hour's key is the row's own S (rowKeys), said before its clock time; the others say their day and time.
                   <Row key={s.label} title={s.label} end={i === 0 ? `S  ${s.note}` : `${day(s.at)} ${s.note}`} onPick={() => (close(), void act(t, "snooze", s.at))} />
@@ -1645,19 +1730,19 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
                     <Row title="Wake it now" icon={<I.undo size={14} />} onPick={() => (close(), void act(t, "wake"))} />
                   </>
                 )}
-              </>
+              </div>
             )}
           </SubMenu>
           <SubMenu title="Group" icon={<I.label size={14} />} value={groupValue(t, groups)} label="Group" width={240}>
             {() => (
-              <>
+              <div className="lc-sb-menu">
                 {groups.map((g) => (
                   <Row key={g.id} title={g.name} on={t.group === g.id} onPick={() => (close(), void moveTo(t, t.group === g.id ? null : g.id))} />
                 ))}
                 {groups.length > 0 && <Sep />}
                 <Row title="New group" icon={<I.plus size={14} />} onPick={() => (close(), newGroup())} />
                 {t.group && <Row title="Take it out of its group" icon={<I.minus size={14} />} onPick={() => (close(), void moveTo(t, null))} />}
-              </>
+              </div>
             )}
           </SubMenu>
           <Sep />
@@ -1667,7 +1752,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
       <Row title="Rename" icon={<I.edit size={14} />} end="F2" onPick={() => (close(), rename())} />
       <Row title="Export as Markdown" note="Asks, plans, answers and diffs, saved in Downloads" icon={<I.download size={14} />} onPick={() => (close(), exportSession(t.id))} />
       <Sep />
-      {stopShows(t) && <Row title="Stop it" icon={<I.stop size={14} />} red onPick={() => (close(), void rpc("thread.stop", { id: t.id }).catch((e: Error) => toast.error(e.message)))} />}
+      {stopShows(t) && <Row title="Stop it" icon={<StopIcon size={14} weight="regular" aria-hidden focusable={false} />} red onPick={() => (close(), void rpc("thread.stop", { id: t.id }).catch((e: Error) => toast.error(e.message)))} />}
       {t.archived ? <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={14} />} onPick={() => (close(), void unarchive(t))} /> : <Row title="Archive" icon={<I.box size={14} />} onPick={() => (close(), void archive(t))} />}
     </div>
   );
@@ -1766,6 +1851,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
         aria-label={`Rename ${t.title || "New session"}`}
         defaultValue={t.title}
         autoFocus
+        // All of it picked, its start in view: the caret at the start, so a long title doesn't open scrolled to its end.
+        onFocus={(e) => (e.currentTarget.setSelectionRange(0, e.currentTarget.value.length, "backward"), (e.currentTarget.scrollLeft = 0))}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();

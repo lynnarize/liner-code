@@ -29,34 +29,32 @@ const span = (s: string, from: string, to: string) => {
   return s.slice(i, s.indexOf(to, i + from.length));
 };
 
-test("The tab over the message box has the paper under its tint, so the chat scrolled behind it never shows through its words", () => {
+test("The tab over the message box is the card's own solid fill, so the chat scrolled behind it never shows through its words", () => {
   const css = sheet("app.css");
   const tab = one(css, ".lc-tray-head");
-  assert.equal(value(tab, "position"), "relative", "the paper under the tab has nothing to sit in");
-  assert.equal(value(tab, "isolation"), "isolate", "the paper under the tab drops behind the tab's own ground");
-  const paper = one(css, ".lc-tray-head::before");
-  assert.equal(value(paper, "background"), "var(--lc-paper)");
-  assert.equal(value(paper, "position"), "absolute");
-  assert.equal(value(paper, "z-index"), "-1", "the paper covers the tab's rows");
-  assert.equal(value(paper, "border-radius"), "inherit", "the paper's corners stick out of the tab's");
-  for (const b of [tab, paper]) assert.doesNotMatch(b, /backdrop-filter|blur\(/, "the tab blurs what is behind it");
+  assert.equal(value(tab, "background"), "var(--lc-card)");
+  // The card's fill is solid in both looks, so the paper layer once laid under it showed nothing and is gone (the review round of 2026-12-04).
+  const cards = blocks(css, ":root").concat(blocks(css, '[data-theme="dark"]')).map((b) => value(b, "--lc-card")).filter(Boolean);
+  assert.deepEqual(cards, ["var(--l-raised)", "color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper))"], "the tab's fill can be seen through");
+  assert.equal(blocks(css, ".lc-tray-head::before").length, 0, "a paper layer is still laid under the solid tab");
+  assert.doesNotMatch(tab, /backdrop-filter|blur\(/, "the tab blurs what is behind it");
 });
 
 test("The tab's ring stops short of the box, so the seam where they meet is drawn once, by the box", () => {
   const css = sheet("app.css");
-  assert.equal(value(one(css, ".lc-tray-head"), "clip-path"), "inset(0 0 0.5px)", "the tab's ring and the box's edge both draw the seam");
+  // Its ring is the card's outer one since the 2026-12-04 polish (CHAT-33): the clip lets it out at the top and sides and stops at its foot.
+  assert.equal(value(one(css, ".lc-tray-head"), "clip-path"), "inset(-1px -1px 0)", "the tab's ring and the box's edge both draw the seam");
   // A docked ask is a card of its own: nothing cuts its shadow or its menus, and no paper sits behind it.
   const asked = one(css, ".lc-tray-head[data-ask]");
   assert.equal(value(asked, "clip-path"), "none");
   assert.equal(value(asked, "isolation"), "auto", "a docked ask's menus are held under the box");
   assert.equal(value(asked, "position"), "static");
-  assert.equal(value(one(css, ".lc-tray-head[data-ask]::before"), "display"), "none");
   // Liner Design's dock paints the head as a part of its card: none of the tab's paper, clip or layer there.
   const design = sheet("design/design-face.css");
   const dock = one(design, ".ld-dock .lc-tray-head");
   assert.equal(value(dock, "clip-path"), "none");
   assert.equal(value(dock, "isolation"), "auto");
-  assert.equal(value(one(design, ".ld-dock .lc-tray-head::before"), "display"), "none");
+  assert.equal(blocks(design, ".ld-dock .lc-tray-head::before").length, 0, "the dock still hides a paper layer the tab no longer has");
 });
 
 test("A scan's question docked at the box steps out of the tab as an ask does, though no ask is passed with it", () => {
@@ -65,10 +63,9 @@ test("A scan's question docked at the box steps out of the tab as an ask does, t
   assert.match(code("security/Questions.tsx"), /className="lc-dask lsc-ask"/);
   const css = sheet("app.css");
   assert.equal(one(css, ".lc-tray-head:has(> .lc-dask)"), one(css, ".lc-tray-head[data-ask]"), "a docked question stays in the tab, 12 in and clipped");
-  assert.equal(one(css, ".lc-tray-head:has(> .lc-dask)::before"), one(css, ".lc-tray-head[data-ask]::before"));
 });
 
-test("Queue and Steer sit in a recessed track and the one in force is a raised pill, inside the row's 28", () => {
+test("Queue and Steer sit in a recessed track and the one in force is flat on the second wash, inside the row's 28", () => {
   const composer = code("Composer.tsx");
   assert.match(composer, /aria-pressed=\{mode === "queue"\}/);
   assert.match(composer, /aria-pressed=\{mode === "steer"\}/);
@@ -80,7 +77,9 @@ test("Queue and Steer sit in a recessed track and the one in force is a raised p
   assert.equal(value(one(css, ".lc-seg > .lc-seg-b[aria-pressed]"), "height"), "24px", "the pills don't fit the track's 28 with its 2px");
   const on = one(css, '.lc-seg > .lc-seg-b[aria-pressed="true"]');
   assert.equal(on, one(css, '.lc-seg > .lc-seg-b[aria-pressed="true"]:hover'), "pointing at the one in force washes its pill away");
-  assert.equal(value(on, "background"), "var(--l-raised)");
+  // Flat on the second wash since the review round of 2026-12-04, as every picked thing of the sheet: no raised pill.
+  assert.equal(value(on, "background"), "var(--l-wash-2)");
+  assert.equal(value(on, "box-shadow"), "none");
   assert.equal(value(on, "color"), "var(--l-ink)");
   assert.equal(value(one(css, '.lc-card-row[data-give~="note"] .lc-seg > .lc-seg-b[aria-pressed]'), "padding"), "0 6px", "the pills don't give way with the note");
 });
@@ -105,10 +104,10 @@ test("A panel tab's close keeps its room while hidden, so pointing at a tab move
   assert.equal(shown, one(css, ".lc-ptab:hover .lc-ptab-x"));
   assert.equal(value(shown, "opacity"), "1");
   assert.equal(value(shown, "pointer-events"), "auto");
-  // A shell tab's close shows its wash when pointed at, and stays the 16 it is.
+  // A shell tab's close shows its wash when pointed at, and is the panel tabs' 18 (the polish build's panel pass, PANEL-19).
   const surfaces = sheet("surfaces.css");
   assert.equal(value(one(surfaces, ".lc-terms-x:hover"), "background"), "var(--l-wash-2)");
-  assert.equal(value(one(surfaces, ".lc-terms-x"), "width"), "16px");
+  assert.equal(value(one(surfaces, ".lc-terms-x"), "width"), "18px");
 });
 
 test("Home scrolls when the window is too short for its headline, the box and the import banner", () => {
@@ -275,7 +274,8 @@ test("An add-on's sheet is a dialog to a screen reader and claims no modal it do
 test("The scripts menu says it is reading package.json before it says there are none", () => {
   const menu = span(code("Session.tsx"), "function ScriptsMenu(", "\n}\n");
   assert.match(menu, /scripts\.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">/);
-  assert.match(menu, /scripts\.length === 0 && npm !== null && <p className="lc-quiet lc-pop-note">No scripts yet/, "No scripts yet shows while package.json is read");
+  // And only with none to add from it either (the polish build's panel pass, PANEL-34).
+  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet/, "No scripts yet shows while package.json is read");
 });
 
 test("whileBusy runs one thing at a time and is free again after one that went through and after one that failed", async () => {

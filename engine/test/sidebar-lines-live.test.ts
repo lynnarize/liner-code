@@ -38,13 +38,13 @@ const label = parts.slice(parts.indexOf("export function FolderLabel("), parts.i
 
 test("The face's New is a row of its own under the lights, with The Wall and Add-ons in the top nav strip below it, and no key cap is drawn", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? ("));
-  assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>\s*<I\.compose size=\{14\} \/>\s*<span>\{fresh\.label\}<\/span>/);
+  assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/);
   // Search is an icon in the lights' row since 2026-12-03, not a field here.
   assert.doesNotMatch(tools, /aria-label="Search"|lc-sb-field/, "Search is still a field under the lights");
   assert.doesNotMatch(tools, /lc-sb-wall/, "The Wall is still squeezed into the New row");
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"\s+aria-current=\{wallOn \? "page" : undefined\}/);
-  assert.match(places, /\{wallWaits > 0 \? <span className="lc-sb-pill" data-k="warn">\{wallWaits\} waiting<\/span>/);
+  assert.match(places, /\{wallWaits > 0 \? <span className="lc-sb-pill" data-k="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/span>/);
   assert.match(places, /\{onAddons && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.doesNotMatch(side, /lc-sb-kcap|lc-sb-new\b/, "the key cap or the solid New is still drawn");
   assert.doesNotMatch(css, /\.lc-sb-kcap|\.lc-sb-new\b/, "the key cap's or the solid New's style is left over");
@@ -71,11 +71,11 @@ test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry
   assert.match(lrow, /triggerClass="lc-sb-vw"/);
   assert.match(lrow, /trigger=\{\s*<>\s*<span>Sessions<\/span>\s*\{groupBy === "status" && <span className="lc-sb-vw-note">· Status<\/span>\}\s*<I\.chevD size=\{12\} \/>/);
   assert.match(lrow, /triggerClass="lc-ib lc-sb-lopt"/);
-  const order = ['<Row title="Active sessions"', '<Row title="Settled"', '<Row title="Snoozed"', '<Row title="Archive"', 'title="Carry on"', "<PanelHead>Group by</PanelHead>", '<Row title="Folder"', '<Row title="Status"', "<PanelHead>Sort by</PanelHead>", "<PanelHead>Folder icon</PanelHead>", '<Row title="Session line"', '<Row title="New group"', '<Row title="Add a project"'];
+  const order = ['<Row title="Active sessions"', '<Row title="Settled"', '<Row title="Snoozed"', '<Row title="Archived"', 'title="Carry on"', "<PanelHead>Group by</PanelHead>", '<Row title="Folder"', '<Row title="Status"', "<PanelHead>Sort by</PanelHead>", '<Row title="Needs you first"', "<PanelHead>Project mark</PanelHead>", '<Row title="Line down each folder"', '<Row title="New group"', '<Row title="Add a project"'];
   for (let i = 1; i < order.length; i++) assert.ok(lrow.indexOf(order[i - 1]) >= 0 && lrow.indexOf(order[i - 1]) < lrow.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
   assert.doesNotMatch(lrow, /Filter the list/, "a duplicate session filter is still in the Sessions header");
   assert.doesNotMatch(side, /lc-sb-filter/, "a separate session filter field is still drawn in Code's sidebar");
-  assert.match(lrow, /<Row title="Session line" keepIcon on=\{line === "on"\} onPick=\{\(\) => \(close\(\), setLine\(line === "on" \? "off" : "on"\)\)\} \/>/);
+  assert.match(lrow, /<Row title="Line down each folder" keepIcon on=\{line === "on"\} onPick=\{\(\) => \(close\(\), setLine\(line === "on" \? "off" : "on"\)\)\} \/>/);
   assert.match(lrow, /<Row title="Add a project" icon=\{<I\.folder size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
   assert.match(side, /useStored<"on" \| "off">\("lc:sb-line", "on", \["on", "off"\]\)/);
   assert.doesNotMatch(side, /lc-sb-tab\b|lc-sb-tabs|lc-sb-lmore|lc-sb-ladd/);
@@ -85,7 +85,7 @@ test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry
   // In a place, the row is its back row: "‹ Settled 12", "‹ Add-ons" with no count.
   assert.match(lrow, /\{away \? \(\s*<div className="lc-sb-lab lc-sb-back">/);
   assert.match(lrow, /\{\(away === "settled" \|\| away === "snoozed"\) && <em>\{away === "settled" \? byBucket\.settled\.length : byBucket\.snoozed\.length\}<\/em>\}/);
-  assert.match(side, /const PUT_AWAY: Record<PutAway \| "addons", string> = \{ snoozed: "Snoozed", settled: "Settled", archive: "Archive", addons: "Add-ons" \};/);
+  assert.match(side, /const PUT_AWAY: Record<PutAway \| "addons", string> = \{ snoozed: "Snoozed", settled: "Settled", archive: "Archived", addons: "Add-ons" \};/);
 });
 
 /* ---------- 4. Grouped by folder ---------- */
@@ -207,7 +207,7 @@ test("A live session is a row like any other on the line, with no fill, ring or 
   assert.match(row, /third=\{card \? <CardLive t=\{t\} appAsk=\{appAsk\} working=\{busy\} title=\{t\.title \|\| "New session"\} \/> : undefined\}/);
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
   assert.match(live, /const ask = useCardAsk\(t, appAsk\);[\s\S]*?const steps = working \? \(t\.steps \?\? null\) : null;/);
-  assert.match(live, /data-primary=\{c\.primary \|\| undefined\}/);
+  assert.match(live, /data-kind=\{c\.primary \? "ink" : ask\.kind === "approval" \? "ghost" : undefined\}/);
   assert.match(live, /if \(working && steps && steps\.total > 0\)/);
   assert.equal(stepWords({ done: 2, current: 2, total: 5 }), "Step 3 of 5");
   assert.equal(stepWords({ done: 2, current: null, total: 5 }), "Step 3 of 5");
@@ -318,7 +318,7 @@ test("Only a project with a session to show, or the open session, gets a folder,
   assert.deepEqual(order.map((x) => x.id), ["live-new", "live-old", "new", "old"]);
   assert.equal(lastUsed([t("a", { updatedAt: 5 }), t("b", { updatedAt: 9, done: true }), t("c", { updatedAt: 20, archived: true })]), 9);
   assert.equal(lastUsed([]), null);
-  assert.match(side, /return \{ shown: folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\), none: sec\.get\(""\) \};/);
+  assert.match(side, /const order = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\)\);\s*return \{ shown: hold\(order, \(f\) => f\.id, "folders"\), none: sec\.get\(""\) \};/);
   assert.match(side, /listedProjects\(own\.map\(\(p\) => p\.id\), threads, \{ now, current, groups: new Set\(groups\.map\(\(g\) => g\.id\)\) \}\)/);
   const folders = side.slice(side.indexOf('{view === "folder" && groupBy === "folder" && ('), side.indexOf('{view === "addons" && onAddons && ('));
   const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.none &&"];
@@ -339,7 +339,7 @@ test("No row stands for folders not shown: the more-folders row, lc:sb-more, the
 
 /* ---------- 5. Grouped by status ---------- */
 
-test("Grouped by status there are no labels and no line: one flat list, live first, then pinned, then the rest, each row naming its project", () => {
+test("Grouped by status there are no folders and no line: one flat list under The Wall's headings, live first, then pinned, then the rest, each row naming its project", () => {
   const ask = t("ask", { status: "waiting", unread: true });
   const run = t("run", { status: "running" });
   const idle = t("idle");
@@ -349,7 +349,7 @@ test("Grouped by status there are no labels and no line: one flat list, live fir
   const snz = t("snz", { snoozedUntil: now + 3600_000 });
   const boxed = t("boxed", { archived: true });
   assert.deepEqual(flatOrder([idle, pin, run, grouped, ask, gone, snz, boxed], now).map((x) => x.id), ["ask", "run", "pin", "idle", "grouped"]);
-  assert.match(side, /\{view === "folder" && groupBy === "status" && flat\.length > 0 && drawn\.push\("§status"\) > 0 && \(\s*<section className="lc-sb-rows" data-flat aria-label="Sessions">\s*\{flat\.map\(\(t\) => row\(t, place\(t\), "loose"\)\)\}/);
+  assert.match(side, /<section key=\{b\.kind\} className="lc-sb-rows" data-flat data-band=\{b\.kind\} aria-label=\{b\.name\}>\s*<h3 className="lc-sb-bh">\{b\.name\}<\/h3>\s*\{b\.list\.map\(\(t\) => row\(t, place\(t\), "loose"\)\)\}/);
   assert.doesNotMatch(side, /block\("Pinned"|block\("Open"|looseOf/);
   // Every row has its second line there, and its project at that line's end: its tile, or its name with no initials.
   assert.match(row, /const second = card \? words : says \|\| shape === "loose" \? /);
@@ -378,7 +378,7 @@ test("Add-ons lives in the top nav strip below The Wall, and Code's list has no 
 test("A folder's icon is its initials, the usual folder icon or nothing, and a project's hue still colours its tile with nothing drawn behind the head", () => {
   assert.match(side, /useStored<"letters" \| "folder" \| "none">\("lc:sb-tile", "letters", \["letters", "folder", "none"\]\)/);
   assert.match(side, /data-tile=\{tiles === "letters" \? undefined : tiles\}/);
-  for (const [title, v] of [["Initials", "letters"], ["Folder icon", "folder"], ["No icon", "none"]]) assert.ok(side.includes(`<Row title="${title}" keepIcon on={tiles === "${v}"} onPick={() => (close(), setTiles("${v}"))} />`), `the menu has no ${title}`);
+  for (const [title, v] of [["Initials", "letters"], ["Folder", "folder"], ["None", "none"]]) assert.ok(side.includes(`<Row title="${title}" keepIcon on={tiles === "${v}"} onPick={() => (close(), setTiles("${v}"))} />`), `the menu has no ${title}`);
   assert.match(css, /\.lc-sb\[data-tile="none"\] \.lc-sb-fd-tile,\s*\.lc-sb\[data-tile="none"\] \.lc-sl-place > \.lc-crumb-tile \{\s*display: none;/);
   assert.match(parts, /<span className="lc-tile-l">\{id \? tileLetters\(name\) : "–"\}<\/span>[\s\S]{0,220}<I\.folder size=\{16\} className="lc-tile-f" \/>/);
   assert.match(side, /tile: <ProjectTile id=\{`group:\$\{g\.id\}`\} name=\{g\.name\} neutral \/>,/);

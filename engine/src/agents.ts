@@ -9,8 +9,9 @@ import { isAbsolute, join, relative } from "node:path";
 import type { AgentProfile } from "../../contracts/src/index.ts";
 import { skillAt } from "./providers/models.ts";
 
+/** The Demo has no effort of its own: its model takes no levels, so one here was only a word nobody picked. */
 export function defaultAgents(): AgentProfile[] {
-  return [{ id: "demo", name: "Demo", role: "Scripted run", glyph: "spark", specialty: "custom", model: "demo:demo", effort: "low", soul: "" }];
+  return [{ id: "demo", name: "Demo", role: "Scripted run", glyph: "spark", specialty: "custom", model: "demo:demo", effort: "", soul: "" }];
 }
 
 /**

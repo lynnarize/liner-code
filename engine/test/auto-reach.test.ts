@@ -492,7 +492,7 @@ test("a high-risk session ask is a plain press, not a hold, and Enter answers it
   const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
   const ask = src("Ask.tsx");
   assert.doesNotMatch(ask, /HoldToConfirm|Hold to/, "the dock's ask holds nothing");
-  assert.match(ask, /\{high \? \(\s*(?:\/\/[^\n]*\n\s*)*<button type="button" className="lc-dask-run l-focus" data-solo \{\.\.\.press\(\(\) => dock\.run\(\)\)\}>/, "high risk is the one white button");
+  assert.match(ask, /\{high \? \(\s*(?:\/\/[^\n]*\n\s*)*<button type="button" className="lc-btn l-focus" data-kind="primary" \{\.\.\.press\(\(\) => dock\.run\(\)\)\}>/, "high risk is the one white button");
   const timeline = src("Timeline.tsx");
   const card = timeline.slice(timeline.indexOf("function Approval("), timeline.indexOf("function Approval(") + 6000);
   assert.match(card, /hold=\{false\}/, "the timeline's card never holds, whatever its risk");

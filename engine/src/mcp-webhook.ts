@@ -11,6 +11,7 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 import { isIP } from "node:net";
 import type { EngineEvent, Thread } from "../../contracts/src/index.ts";
 import { LOOPBACK, addressesOf, normalIp, privateIp } from "./ip.ts";
+import { titleBefore } from "./memory.ts";
 
 /** This computer or a private network by how the host is written: an address there, localhost or a name under it. */
 const nearby = (host: string) => {
@@ -103,7 +104,8 @@ export class Webhook {
     if (!u) return false;
     const secret = this.o.secret();
     const delays = this.o.delays ?? [2000, 10_000];
-    const body = JSON.stringify({ event: "needs_you", session: title.slice(0, 200), app: "Liner Code" });
+    // A name its first message gave keeps 120 characters now (memory.ts titleFrom): what goes out is cut at 44 as it was.
+    const body = JSON.stringify({ event: "needs_you", session: titleBefore(title), app: "Liner Code" });
     const say = this.o.log ?? ((l: string) => console.error(l));
     for (let i = 0; i <= delays.length; i++) {
       if (i) await new Promise((r) => setTimeout(r, delays[i - 1]));

@@ -52,6 +52,7 @@ import { foldedMark, liveNow, QUIET_MARKS, stopOf } from "../side-folders.ts";
 import { ConfirmRow, ContextMenu, PanelHead, Pop, Row, Sep, SubMenu } from "../ui";
 import type { Box } from "../menu-place";
 import { useChecks, useChecksOn, toFix } from "./checks";
+import { noScripts } from "./thumb-doc";
 import { D } from "./Rail";
 import { buildIn, close as closeTabHere, isView, setListOrder, useKept, VIEW_KEY, type View } from "./Tabs";
 import { dropIfUntouched, knowProject, newDesign, untouched } from "./session";
@@ -238,6 +239,8 @@ const LEAD = /^(\s*<!doctype[^>]*>)?(\s*<html(?=[\s/>])[^>]*>)?(\s*<head(?=[\s/>
 */
 function docOf(html: string, base: string) {
   const head = `${base ? `<base href="${base.replace(/\/?$/, "/")}frames/">` : ""}<style>html,body{overflow:hidden!important}*,*::before,*::after{animation:none!important;transition:none!important}</style>`;
+  // Nothing runs here (sandbox=""), so the page's scripts go first: left in, each was refused with an error in the console.
+  html = noScripts(html);
   // A video or a sound set to play by itself doesn't: its first picture is enough (scripts can't run here to start one).
   html = html.replace(/<(?:video|audio)\b[^>]*>/gi, (tag) => tag.replace(/\sautoplay(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ""));
   if (!/<!doctype|<(html|head|body)[\s/>]/i.test(html)) return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`;
@@ -600,10 +603,7 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
     <div className="lc-sb-none">
       <I.design size={16} />
       <b>No designs yet</b>
-      <span>Say what to make on Design Home, or start an empty one.</span>
-      <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" onClick={() => void newDesign().catch(fail)}>
-        New design
-      </button>
+      <span>Say what to make on Design Home, or start an empty one with New design above.</span>
     </div>
   );
   const body =
@@ -652,7 +652,7 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
   const projectsHere = codeProjects(projects);
   return (
     <div className="ld-dr" data-thumbs={thumbs || undefined}>
-      {/* The list header, the shape of Code's "Sessions": what it shows and the filter on the left, ··· and + at its end; in Settled its back row. */}
+      {/* The list header, the shape of Code's "Sessions": what it shows and the filter on the left, ··· at its end; in Settled its back row. */}
       <div className="lc-sb-lrow">
         {settledView ? (
           <div className="lc-sb-lab lc-sb-back">
@@ -681,7 +681,7 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
             >
               {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">
-                  <Row title="Active designs" keepIcon on onPick={close} />
+                  <Row title="Active designs" icon={<I.list size={16} />} keepIcon on onPick={close} />
                   {settled.length > 0 && <Row title="Settled" icon={<I.settle size={16} />} keepIcon end={settled.length} onPick={() => (close(), setSettledView(true))} />}
                   <Sep />
                   {/* The filter: the only way to find a design by its name (the search finds sessions, not designs). */}
@@ -703,20 +703,21 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
                   <Sep />
                   {/* Off, a design is the plain line Code draws, its stop on the line. */}
                   <Row title="Thumbnails" keepIcon on={thumbs} onPick={() => (close(), setThumbs(!thumbs))} />
-                </div>
-              )}
-            </Pop>
-            <Pop label="New design in a folder" menu align="end" width={260} triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "New design in a folder" }} trigger={<I.plus size={16} />}>
-              {(close) => (
-                <div className="lc-sb-menu lc-sl-menu">
-                  <PanelHead>New design</PanelHead>
-                  <Row title="On its own" note={`In ${DESIGNS_FOLDER}. No project needed`} icon={<I.edit size={16} />} onPick={() => (close(), void newDesign().catch(fail))} />
-                  {projectsHere.slice(0, 6).map((p) => (
-                    <Row key={p.id} title={p.name} note="Beside its code, ready to build" icon={<I.folder size={16} />} onPick={() => (close(), void newDesign({ projectId: p.id }).catch(fail))} />
-                  ))}
                   <Sep />
-                  <SubMenu title="Another project" icon={<I.plus size={16} />} label="Another project" width={400}>
-                    {() => <ProjectChooser onPick={(p) => (close(), void newDesign({ projectId: p.id }).catch(fail))} />}
+                  {/* One New design control in the list (the row in the field, under ⌘N); where else to start one lives here, as Code's ··· holds its folder actions. */}
+                  <SubMenu title="New design in a folder" icon={<I.plus size={16} />} label="New design in a folder" width={260}>
+                    {() => (
+                      <>
+                        <Row title="On its own" note={`In ${DESIGNS_FOLDER}. No project needed`} icon={<I.edit size={16} />} onPick={() => (close(), void newDesign().catch(fail))} />
+                        {projectsHere.slice(0, 6).map((p) => (
+                          <Row key={p.id} title={p.name} note="Beside its code, ready to build" icon={<I.folder size={16} />} onPick={() => (close(), void newDesign({ projectId: p.id }).catch(fail))} />
+                        ))}
+                        <Sep />
+                        <SubMenu title="Another project" icon={<I.plus size={16} />} label="Another project" width={400}>
+                          {() => <ProjectChooser onPick={(p) => (close(), void newDesign({ projectId: p.id }).catch(fail))} />}
+                        </SubMenu>
+                      </>
+                    )}
                   </SubMenu>
                 </div>
               )}

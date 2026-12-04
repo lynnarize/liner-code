@@ -120,7 +120,7 @@ export function Pill({ tone, children }: { tone?: Tone; children: ReactNode }) {
 
 /**
   The line under a busy page's title that answers first: how its things stand, as Pills ("4 ready", "1 needs you"), and
-  at its right end one quiet action for the whole page (`end`, a Check again). A pill whose label is empty isn't drawn,
+  at its right end one quiet action for the whole page (`end`, a Look again). A pill whose label is empty isn't drawn,
   so a page can pass its counts as they are.
 */
 export function Status({ pills, end }: { pills: { tone?: Tone; label: ReactNode }[]; end?: ReactNode }) {

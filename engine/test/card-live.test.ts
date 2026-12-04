@@ -48,11 +48,13 @@ test("One press answers a step that isn't high risk and isn't an add-on's, and a
   assert.equal(aloneQuestion(undefined), undefined);
 });
 
-test("An approval's card says Allow first and solid, then Deny, and each sends the Wall's own approval.answer", () => {
+test("An approval's card says the chat's words, Run it for a command or Allow for another step, first and solid, then Not this, and each sends the Wall's own approval.answer", () => {
   const card = cardAskOf(thread(), [approval("a1")]);
   assert.equal(card?.kind, "approval");
   assert.equal(card?.itemId, "a1");
-  assert.deepEqual(card?.choices.map((c) => [c.label, Boolean(c.primary)]), [["Allow", true], ["Deny", false]]);
+  assert.deepEqual(card?.choices.map((c) => [c.label, Boolean(c.primary)]), [["Run it", true], ["Not this", false]]);
+  const edit = cardAskOf(thread(), [approval("a2", { tool: "Edit", title: "Edit tides.js" })]);
+  assert.deepEqual(edit?.choices.map((c) => c.label), ["Allow", "Not this"]);
   assert.deepEqual(card?.choices[0].call, { method: "approval.answer", params: { threadId: "s1", itemId: "a1", allow: true } });
   assert.deepEqual(card?.choices[1].call, { method: "approval.answer", params: { threadId: "s1", itemId: "a1", allow: false } });
 });

@@ -22,10 +22,13 @@ test("A finding's foot is the panel's own, so its buttons never spill out of a n
   assert.equal(value(blocks(pane, ".lc-pane-btn")[0], "flex"), "none", "the foot's buttons shrink under their words");
 });
 
-test("Liner Design's top row is a size container that hides the kept copies when narrow", () => {
+test("Liner Design's top row hides the kept copies when narrow, by the fold its script measures, and is no container nothing queries", () => {
   const css = sheet("design/design-face.css");
-  assert.ok(blocks(css, ".ld-bar").some((b) => value(b, "container") === "ld-bar / inline-size"), "the row is not a size container");
-  assert.ok(blocks(css, ".ld-ver").some((b) => value(b, "display") === "none"), "no narrow step hides the kept copies");
+  // No @container ld-bar is left since the fold took over (the review round of 2026-12-04), so the row names no container either.
+  assert.ok(blocks(css, ".ld-bar").every((b) => value(b, "container") === undefined), "the row is still a container no query reads");
+  assert.doesNotMatch(css, /@container ld-bar\b/);
+  // Its last step gives up the kept copies (DesignFace.tsx useFold measures which step it needs; the polish build, 2026-12-04).
+  assert.match(css, /\.ld-bar\[data-fold="3"\] :is\(\.ld-ver, [^)]*\) \{\s*display: none;/, "no narrow step hides the kept copies");
 });
 
 test("The Add-ons page's top row is in the flow, not laid over its scroller", () => {
@@ -57,8 +60,9 @@ test("Every menu has the one lean menu shape's 8px corner and 4px inset, outweig
 });
 
 test("A menu's rows stand 2px apart in every list of rows", () => {
+  // The session's title menu (.lc-envp) is the exception the polish of 2026-12-04 ruled (SHELL-12): rows on a 28 pitch, touching.
   const lists: [string, string][] = [
-    ["app.css", ".lc-envp"], ["app.css", ".lc-who-scroll"], ["app.css", ".lc-rvm"], ["app.css", ".lc-qp-list"],
+    ["app.css", ".lc-who-scroll"], ["app.css", ".lc-rvm"], ["app.css", ".lc-qp-list"],
     ["crew.css", ".lc-crp"], ["crew.css", ".lc-cr-files"], ["models.css", ".lc-pc-list"],
   ];
   for (const [file, selector] of lists) {
@@ -179,8 +183,11 @@ test("Liner Design's top row starts its words at the same edge as Code's", () =>
   const bar = blocks(sheet("design/design-face.css"), ".ld-bar");
   assert.equal(bar.length, 1);
   assert.equal(value(bar[0], "padding"), "6px 10px 6px 20px", "Design's row keeps its own 16px left instead of the row's 20");
-  const tt = blocks(sheet("design/design-face.css"), ".ld-tt");
-  assert.equal(value(tt[0], "margin-left"), "-10px", "the title's own 10px padding is not pulled back to the row's edge");
+  // The title is Code's own pick (app.css .lc-tt, the polish build 2026-12-04): its 8px padding is pulled back by its own
+  // margin, and Design adds no edge of its own.
+  assert.match(readFileSync(new URL("../../ui/src/app/design/Tabs.tsx", import.meta.url), "utf8"), /triggerClass="lc-tt ld-tt"/, "Design's title is not Code's title pick");
+  assert.equal(value(blocks(sheet("app.css"), ".lc-tt")[0], "margin-left"), "-8px", "the title's own 8px padding is not pulled back to the row's edge");
+  assert.equal(value(blocks(sheet("design/design-face.css"), ".ld-tt")[0], "margin-left"), undefined, "Design's title keeps an edge of its own");
 });
 
 test("the lean page's title starts on the row's edge too", () => {
@@ -384,12 +391,13 @@ test("the checks' dots and counts, and Setup's pills keep their round sides at 9
   }
 });
 
-test("the add-on split button's halves take the field corner, and no 11px corner is left on the page", () => {
+test("the add-on split button's halves take the row corner of the 28px button they are, and no 11px corner is left on the page", () => {
   const css = sheet("addons-page.css");
+  // Since the polish of 2026-12-04 (SHELL-22) Add one is the app's 28px primary .lc-btn, at the row corner.
   const left = blocks(css, ".lc-ao-split > button:first-child");
-  assert.ok(left.some((b) => value(b, "border-radius") === "var(--lc-r-field) 0 0 var(--lc-r-field)"), "the split's first half keeps 11px inside a parent that went to 10");
-  const right = blocks(css, ".lc-ao-split-more");
-  assert.ok(right.some((b) => value(b, "border-radius") === "0 var(--lc-r-field) var(--lc-r-field) 0"), "the split's chevron half keeps 11px inside a parent that went to 10");
+  assert.ok(left.some((b) => value(b, "border-radius") === "var(--lc-r-row) 0 0 var(--lc-r-row)"), "the split's first half isn't at the row corner");
+  const right = blocks(css, ".lc-btn.lc-ao-split-more");
+  assert.ok(right.some((b) => value(b, "border-radius") === "0 var(--lc-r-row) var(--lc-r-row) 0"), "the split's chevron half isn't at the row corner");
   const stale = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => (value(m[2], "border-radius") ?? "").includes("11px"));
   assert.equal(stale.length, 0, "a border-radius on the Add-ons page still draws 11px");
 });
@@ -477,9 +485,9 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   assert.ok(blocks(surfaces, ".lc-cmp-body .l-cdiff__rows").some((b) => value(b, "font-size") === "12px" && value(b, "line-height") === "20px"), "Compare shows code at another size");
   // A changed line in Files is tinted green as an added line in Changes is, never amber.
   assert.equal(blocks(surfaces, '.lc-cl[data-mark="changed"]').length, 0, "Files tints a changed line its own amber again");
-  // A shell tab's close is 16px, as the panel's old tabs' close was.
-  assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "16px" && value(b, "height") === "16px"), "a shell tab's close is not 16px");
-  // The Wall's filter tabs are Security's tabs: 28 high.
+  // A shell tab's close is 18px, as the panel's tabs' close is (the polish build's panel pass, PANEL-19).
+  assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "18px" && value(b, "height") === "18px"), "a shell tab's close is not 18px");
+  // The Wall's filter tabs are the app's one tab chip, 28 high as Security's (the review round of 2026-12-04), written once (SHELL-31).
   assert.ok(blocks(sheet("wall.css"), ".lc-wall-tab").some((b) => value(b, "height") === "28px"), "The Wall's tabs are not 28 high");
 });
 
@@ -498,8 +506,8 @@ test("Every action in an actions menu carries an icon, so no menu has some rows 
     { file: "Sidebar.tsx", from: 'label="Move them to a group"', to: "</Pop>", actions: ['"Take them out of their group"'] },
     // Liner Design's zoom menu, as the zoom buttons elsewhere draw it.
     { file: "design/DesignFace.tsx", from: "<Pop label={`Zoom,", to: "</Pop>", actions: ['"Zoom in"', '"Zoom out"', '"Zoom to fit"', '"Actual size"'] },
-    // Run it's arrow: the ways to say yes are choices; the rules page is an action after them.
-    { file: "Ask.tsx", from: "function Ways(", to: "\n}\n", actions: ["no longer asks about"] },
+    // The access menu: the levels are choices; what the session no longer asks about (moved there from Run it's arrow in the 2026-12-04 polish) is an action after them.
+    { file: "Composer.tsx", from: "function AccessMenu(", to: "\n}\n", actions: ["no longer asks about"] },
   ];
   for (const m of menus) {
     // A row that opens a menu to its side (SubMenu) is a row of the menu too.
@@ -531,15 +539,16 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(one(".lc-pk[data-side] .lc-pk-rail"), "border-right"), "0.5px solid var(--lc-line2)", "no hairline parts the rail from the list");
   assert.doesNotMatch(css, /\.lc-pk-(side|col|line|head|fz|card)\b/, "a part of the old three-card picker is left in the sheet");
-  // One height whatever the tool: a set height, never a max, with nothing spilling out of it.
+  // As tall as its rows, up to the card's height (the 2026-12-04 polish, CHAT-22: one model no longer sits in an empty
+  // 408px column), with nothing spilling out of it.
   const mid = one(".lc-pk-mid");
-  assert.equal(value(mid, "height"), "var(--lc-pk-tall)", "the list grows or shrinks with its rows");
-  assert.equal(value(mid, "max-height"), undefined);
+  assert.equal(value(mid, "height"), undefined, "the list keeps one height whatever it holds");
+  assert.equal(value(mid, "max-height"), "var(--lc-pk-tall)");
   assert.equal(value(mid, "overflow"), "hidden");
   // Only the middle scrolls: every other part keeps its height, and the scroller takes what is left.
   assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows or the foot row give up height to the list");
   const scroll = one(".lc-pk-scroll");
-  assert.equal(value(scroll, "flex"), "1 1 0", "the models don't take the list's room left over");
+  assert.equal(value(scroll, "flex"), "1 1 auto", "the models don't take the list's room, or don't give way past it");
   assert.equal(value(scroll, "overflow"), "hidden auto", "the models don't scroll inside the card");
   // The picker's rows are the app's lean menu rows (app.css .lc-row): the same height, inset, gap and corner, and the
   // app's text size at 400. Read from the menu's own rule, so a picker that sizes its rows apart again fails here.
@@ -568,9 +577,10 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.equal(value(one(".lc-pk .lc-pk-top"), "height"), undefined, "the picker sizes its search line apart again");
   assert.equal(value(one(".lc-pk-rule"), "margin"), "4px -4px", "the hairline between makers isn't edge to edge with 4 above and below");
   assert.equal(value(one(".lc-pk-rail"), "width"), "37px", "the rail is not 37 wide");
-  assert.equal(value(one(".lc-pk-tool"), "width"), "29px", "a tool's button is not 29 wide");
+  assert.equal(value(one(".lc-pk-tool"), "width"), "28px", "a tool's button is not 28 square");
   assert.equal(value(one(".lc-pk-tool"), "height"), value(menuRow, "min-height"), "a tool's button is not a menu row's 28 high");
-  assert.equal(value(one('.lc-pk-tool[aria-pressed="true"]'), "background"), "var(--lc-plate)", "the tool shown isn't in the app's one pressed look");
+  // The tool shown is on the second wash with its mark in ink, as a pressed icon button (the plate was the card's own fill).
+  assert.equal(value(one('.lc-pk-tool[aria-pressed="true"]'), "background"), "var(--l-wash-2)", "the tool shown can't be told from the rest");
   // The foot: a hairline over it, 4 in as a menu, its first line a menu row's height and its Effort line 24.
   assert.equal(value(one(".lc-pk-det"), "border-top"), "0.5px solid var(--lc-line2)");
   assert.equal(value(one(".lc-pk-det"), "padding"), "4px");
@@ -646,12 +656,13 @@ test("No level word is saved or sent as a default from the app: a new session, a
   assert.match(model, /return keptLevel\(list, pairEffort, fallback, pairEffort !== undefined\);/, "a pair's lead's level isn't keptLevel");
 });
 
-test("A menu row is one line 28px high, 6px round, with a 14px icon in the muted icon grey, and no menu draws its icons in the accent", () => {
+test("A menu row is one line 28px high at the row corner, with a 14px icon in the muted icon grey, and no menu draws its icons in the accent", () => {
   const css = sheet("app.css");
   const row = blocks(css, ".lc-row");
   assert.equal(row.length, 1, "the menu row has more than one base rule");
   assert.equal(value(row[0], "min-height"), "28px", "a menu row is not 28 high");
-  assert.equal(value(row[0], "border-radius"), "6px", "a menu row's corner is not 6px");
+  // The row corner token (8) since the 2026-12-04 polish (CHAT-32, CHAT-34), so the composer's menus and every other share one row.
+  assert.equal(value(row[0], "border-radius"), "var(--lc-r-row)", "a menu row's corner is not the row corner");
   assert.equal(value(row[0], "padding"), "0 8px", "a menu row's padding gives it a second line's height");
   assert.equal(value(row[0], "align-items"), "center", "a menu row's icon and title don't sit on one line");
   assert.equal(value(row[0], "color"), "var(--l-ink)", "a menu row's words are not in ink");
@@ -722,8 +733,8 @@ test("Home's project chooser is a small card: the picker's plain find line, six 
   assert.match(quick, /<div className="lc-pk-top">\s*<FindField value=\{query\} onChange=\{setQuery\} field=\{find\} label="Find a project" autoFocus \/>/, "the chooser's Find is not the picker's plain line");
   assert.doesNotMatch(quick, /lc-qp-find|"Recent"/, "the chooser still draws a boxed field or a Recent label over a list of recents");
   assert.match(src.slice(src.indexOf("export function ProjectChooser(")), /<div className="lc-pk-top lc-pc-find">/, "the full chooser's Find is a third look");
-  // The rows: the app's Row, its path at its end, the tick on the one picked; the foot: two rows, Add a project opening in place.
-  assert.match(quick, /<Row key=\{p\.id\} rove keepIcon title=\{p\.name\} which=\{tilde\(p\.path\)\} whichPath on=\{p\.id === value\}/);
+  // The rows: the app's Row, the folder its folder is in at its end (path-hint.ts, polish SHELL-39), the tick on the one picked; the foot: two rows, Add a project opening in place.
+  assert.match(quick, /<Row key=\{p\.id\} rove keepIcon title=\{p\.name\} which=\{parentHint\(p\.name, tilde\(p\.path\)\)\} whichPath on=\{p\.id === value\}/);
   assert.match(quick, /<div className="lc-qp-foot">\s*<Row rove title="Add a project" icon=\{<I\.plus size=\{16\} \/>\} opens="add" onPick=\{\(\) => go\("add"\)\} \/>\s*<Row rove title="Manage projects"/, "the foot isn't Add a project and Manage projects");
   assert.match(quick, /detail: "projects"/, "Manage projects doesn't open Settings › Projects");
   assert.match(quick, /<BackRow name="Add a project" label="Back to your projects"/, "the ways to add a project don't open in place with a way back");

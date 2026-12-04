@@ -162,22 +162,16 @@ test("The shell has no backdrop blur: the window, the sidebar, the sheet and eve
   assert.match(src("app/look.ts"), /composer: "solid"/, "the message box is glass by default");
 });
 
-test("The dots are in one sheet of their own: the halftone, its corner and state colours, the bar of dots and the dither fill of a track", () => {
+test("The dots are in one sheet of their own and only measure: the fill of a track and the bar of dots, no card halftone and no dither", () => {
   const css = sheet("halftone.css");
-  for (const sel of [".lc-ht", ".lc-ht-corner", ".lc-ht-soft", ".lc-ht-faint", ".lc-ht-blue", ".lc-ht-ok", ".lc-ht-prog", ".lc-ht-warn", ".lc-ht-bad", ".lc-dotbar", ".lc-dither"]) assert.ok(blocks(css, sel).length, `${sel} is missing`);
-  // Round dots on a 4px grid in three sizes, in the action colour unless a state says otherwise.
+  for (const sel of [".lc-ht", ".lc-ht-prog", ".lc-dotbar"]) assert.ok(blocks(css, sel).length, `${sel} is missing`);
+  // Round dots on a 4px grid, in the action colour unless the working yellow says otherwise.
   assert.ok(has(css, ".lc-ht", "--lc-ht-c", "var(--lc-act)"));
   assert.ok(has(css, ".lc-ht", "--lc-ht-s", "4px"));
-  assert.ok(blocks(css, ".lc-ht").some((b) => /radial-gradient\(circle/.test(b)), "the halftone's dots are not round");
-  // The dither: solid action colour, and eight cells of the 4x4 pattern on a 3px grid, the last a step before the knob.
-  assert.ok(has(css, ".lc-dither", "background", "var(--lc-act)"));
-  assert.ok(has(css, ".lc-dither > i", "background-size", "12px 12px"));
-  assert.ok(has(css, ".lc-dither > i", "right", "12px"), "the dots run on past the knob");
-  const cells = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => /circle at ([\d.]+)px ([\d.]+)px/.exec(blocks(css, `.lc-dither > i:nth-child(${n})`)[0] ?? "")?.slice(1).join(","));
-  assert.equal(new Set(cells).size, 8, "the dither's eight cells are not eight different places");
-  assert.ok(cells.every((c) => c && c.split(",").every((v) => (Number(v) - 1.5) % 3 === 0)), "a dither cell is off the 3px grid");
-  // Round dots, in light ink, before the knob only.
-  assert.ok(blocks(css, ".lc-dither > i:nth-child(1)").some((b) => /radial-gradient\(circle at/.test(b) && /--lc-dither-ink/.test(b)));
+  assert.ok(blocks(css, ".lc-ht").some((b) => /radial-gradient\(circle/.test(b)), "the fill's dots are not round");
+  // The owner, 2026-12-04: no card carries dots behind its head, and the Effort track is solid.
+  assert.doesNotMatch(css, /\.lc-ht-(corner|soft|faint|big|blue|ok|warn|bad)\b|\.lc-dither/, "a card's halftone or the dither is back");
+  assert.doesNotMatch(src("app/Models.tsx"), /lc-dither|DITHER/, "the Effort fill is dotted again");
 });
 
 /* ---------- The owner, 2026-11-27: a cleaner text and background ---------- */

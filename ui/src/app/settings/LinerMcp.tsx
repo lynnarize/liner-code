@@ -132,7 +132,8 @@ export function LinerMcpPlace() {
             </HostTile>
           }
           title="Let other apps in"
-          note="While it's off, nothing outside Liner Code can reach it."
+          // The line says what the switch does now: who can reach it while it's on, that nothing can while it's off.
+          note={on ? `Apps on ${os.here} can reach it${reach === "off" ? "; nothing from the internet can" : ", and from the internet through the address below"}.` : "While it's off, nothing outside Liner Code can reach it."}
         >
           <NamedSwitch name="Let other apps in" checked={on} onCheckedChange={(outside) => void save({ outside })} />
         </Row>
@@ -266,7 +267,8 @@ function ReachPill({ s, on, reach }: { s: McpStatus | null; on: boolean; reach: 
   const checks = t?.checks ?? [];
   const run = checks.findIndex((c) => c.state === "run");
   const now = useNow(t?.state === "starting");
-  if (reach === "off") return <Pill tone="off">Off</Pill>;
+  // Off, the menu under it already says so: a pill saying it again read as two Offs on one card.
+  if (reach === "off") return null;
   if (!on) return <Pill tone="off">{`${REACH_NAMES[reach]}, once other apps are let in`}</Pill>;
   if (!s || !t) return <Pill tone="off">Looking</Pill>;
   if (t.state === "starting") return <Pill tone="warn">{run >= 0 ? `Starting · step ${run + 1} of ${checks.length} · ${secondsSince(checks[run]!.at, now)} s` : "Starting"}</Pill>;

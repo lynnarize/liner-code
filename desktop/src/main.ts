@@ -1209,9 +1209,50 @@ nativeTheme.on("updated", () => {
   setDockIcon();
 });
 
+/*
+  The engine starts before Electron is ready, as soon as your shell's environment and your name are known (both started
+  above, at launch): reading its own code, about a tenth of a second, then runs beside Electron's start and the window's
+  instead of after them. The keys need Electron (safeStorage), so they're read first thing once it's ready and go to the
+  engine with the token over its stdin, as before; it waits for that line before it starts anything. A dev run
+  (LINER_UI_URL) starts no engine of its own.
+*/
+let keysFor: (keys: Record<string, string>) => void = () => {};
+const keysAtLaunch = new Promise<Record<string, string>>((r) => (keysFor = r));
+const enginePaths = firstCopy && !devUrl ? resources() : null;
+if (firstCopy) loadPrefs();
+if (enginePaths && envAtLaunch && whoAtLaunch) {
+  engine.onReady = (port) => {
+    // A restarted engine keeps its port and token, and the page reconnects by itself; one that
+    // couldn't have its port back (something took it) is somewhere else, where the page must go too.
+    const origin = `http://127.0.0.1:${port}`;
+    if (loaded && origin === appOrigin) return;
+    loaded = true;
+    if (prefs.port !== port) {
+      prefs.port = port;
+      savePrefs();
+    }
+    boot.token = engine.token;
+    appOrigin = origin;
+    // Every window, a New Window too: one left on the old address would be talking to nothing.
+    for (const w of windows.values()) if (!w.isDestroyed()) void w.loadURL(`${appOrigin}/`);
+  };
+  // Asked before Electron is ready (the engine can't be started at all), it says so once it can.
+  engine.onFail = (m) => void app.whenReady().then(() => fail(m));
+  engine.port = prefs.port ?? 0;
+  // A packaged app says which version it is and where it sits, so the engine can tell whether it can update in place.
+  const bundle = bundlePath();
+  // A packaged app with no .app to swap (Windows) still says it isn't a copy run from source.
+  const self = bundle ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_BUNDLE: bundle } : app.isPackaged ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_PACKAGED: "1" } : {};
+  void Promise.all([envAtLaunch, whoAtLaunch]).then(([env, who]) => {
+    shellEnv = env;
+    engine.start(enginePaths, { ...env, ...self, LINER_USER_NAME: who.user, LINER_MACHINE: who.machine }, keysAtLaunch);
+  });
+}
+
 void app.whenReady().then(async () => {
   if (!firstCopy) return;
-  loadPrefs();
+  // The engine, started already, waits for its keys: they're read before anything else here.
+  if (enginePaths) void keys.all().catch(() => ({})).then(keysFor);
   // A shell.json from before Glass and Vibrancy went may still name one of them: those are solid now.
   material = materialOf(prefs.material);
   setDockIcon();
@@ -1238,31 +1279,5 @@ void app.whenReady().then(async () => {
   }
   // Over the desktop, the ground the page last painted (its tint and blur), so the page takes over without a jump.
   void win?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(bootPage(mac && seeThrough(material) ? (prefs.ground ?? `${windowColor()}99`) : "transparent"))}`);
-  const paths = resources();
-  if (!paths) return fail("Liner Code can't find its engine. Reinstall the app.");
-  // The keys need Electron (safeStorage), so they're read only now; the shell and whoami have been going since launch.
-  const [env, own, who] = await Promise.all([envAtLaunch ?? loginEnvironment(), keys.all().catch(() => ({})), whoP]);
-  shellEnv = env;
-  engine.onReady = (port) => {
-    // A restarted engine keeps its port and token, and the page reconnects by itself; one that
-    // couldn't have its port back (something took it) is somewhere else, where the page must go too.
-    const origin = `http://127.0.0.1:${port}`;
-    if (loaded && origin === appOrigin) return;
-    loaded = true;
-    if (prefs.port !== port) {
-      prefs.port = port;
-      savePrefs();
-    }
-    boot.token = engine.token;
-    appOrigin = origin;
-    // Every window, a New Window too: one left on the old address would be talking to nothing.
-    for (const w of windows.values()) if (!w.isDestroyed()) void w.loadURL(`${appOrigin}/`);
-  };
-  engine.onFail = (m) => void fail(m);
-  engine.port = prefs.port ?? 0;
-  // A packaged app says which version it is and where it sits, so the engine can tell whether it can update in place.
-  const bundle = bundlePath();
-  // A packaged app with no .app to swap (Windows) still says it isn't a copy run from source.
-  const self = bundle ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_BUNDLE: bundle } : app.isPackaged ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_PACKAGED: "1" } : {};
-  engine.start(paths, { ...env, ...self, LINER_USER_NAME: who.user, LINER_MACHINE: who.machine }, own);
+  if (!enginePaths) return fail("Liner Code can't find its engine. Reinstall the app.");
 });

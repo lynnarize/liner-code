@@ -186,14 +186,15 @@ export function startPage(x: StartInput): { here: StartRow[]; session: StartRow[
   return { here, session, apps };
 }
 
-/** A tab with its name dropped: its icon in its 9px padding either side. */
+/** A tab with its name dropped: a 32px square with its icon centred, its × laid over its right end (dock.css). */
 export const ICON_TAB = 32;
 /** The gap between tabs (dock.css .lc-ptabs-list). */
 const TAB_GAP = 2;
 
 /**
   Which tabs show their icon alone, so the row fits `room` before it scrolls at all: from the far end inwards, never
-  the open one, until what is left fits. `full` is each tab's width with its name (measured while it showed it).
+  the open one, until what is left fits. `full` is each tab's whole width with its name and its ×'s room (measured while it
+  showed its name).
 */
 export function shortTabs(tabs: readonly string[], open: string | undefined, full: Readonly<Record<string, number>>, room: number): Set<string> {
   const short = new Set<string>();

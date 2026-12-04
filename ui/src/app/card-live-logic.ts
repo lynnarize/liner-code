@@ -5,6 +5,7 @@
   steps. The hooks that load the timeline and send the answers are in card-live.ts.
 */
 import type { Item, McpAsk, RpcParams, Thread } from "../../../contracts/src/index.ts";
+import { isCommandAsk, NO_WORD, yesWord } from "./ask-words.ts";
 
 type Ask = Extract<Item, { kind: "approval" }>;
 type Asked = Extract<Item, { kind: "question" }>;
@@ -71,7 +72,7 @@ export type CardAskPlan = { itemId: string; kind: "approval" | "question"; choic
 
 /*
   The ask a card may answer in place, by the Wall's own gate, or null when it opens the session instead: an approval
-  that isn't high risk or an add-on's gives Allow and Deny; a question asked alone gives its options, when it has one to
+  that isn't high risk or an add-on's gives the chat's own pair (ask-words.ts: Run it or Allow, and Not this); a question asked alone gives its options, when it has one to
   three. A plan, an add-on's own ask (Liner MCP's card, `appAsk`) and a session that doesn't wait give null.
 */
 export function cardAskOf(t: Thread, items: Item[], appAsk?: McpAsk): CardAskPlan {
@@ -80,7 +81,7 @@ export function cardAskOf(t: Thread, items: Item[], appAsk?: McpAsk): CardAskPla
   if (ask) {
     if (!answersHere(ask)) return null;
     const call = (allow: boolean): CardCall => ({ method: "approval.answer", params: { threadId: t.id, itemId: ask.id, allow } });
-    return { itemId: ask.id, kind: "approval", choices: [{ label: "Allow", primary: true, call: call(true) }, { label: "Deny", call: call(false) }] };
+    return { itemId: ask.id, kind: "approval", choices: [{ label: yesWord(isCommandAsk(ask)), primary: true, call: call(true) }, { label: NO_WORD, call: call(false) }] };
   }
   const q = aloneQuestion(question);
   if (!question || !q || !q.options.length || q.options.length > CARD_CHOICES) return null;

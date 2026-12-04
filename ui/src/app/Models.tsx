@@ -145,7 +145,7 @@ export function rove(e: KeyEvent<HTMLElement>, within?: HTMLElement | null, skip
   e.preventDefault();
 }
 
-/** The way back from a list opened in a place of its own (older versions, your agents, the sources): the app's one back row (ui.tsx BackRow), one of the rows the arrows walk. */
+/** The way back from a list opened in the list's place (older versions, the sources; your agents has the rail): the app's one back row (ui.tsx BackRow), one of the rows the arrows walk. */
 export { BackRow };
 
 /** The search over every tool and source. `autoFocus` marks it as where the keyboard starts when its panel opens (Pop). `icon`: the search mark's size, none at 0 (a field after a back arrow). */
@@ -361,13 +361,13 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace }: { 
         const say = p.signedIn === false ? `${name}, not signed in` : name;
         return (
           <button key={p.id} type="button" className="lc-pk-tool l-focus" data-off={p.signedIn === false || undefined} aria-pressed={p.id === on} aria-label={say} title={say} onClick={() => onPick(p.id)}>
-            <ModelMark kind={railMarkOf(p.id)} size={16} />
+            <ModelMark kind={railMarkOf(p.id)} size={14} />
           </button>
         );
       })}
       {extras.map((x) => (
         <button key={x.id} type="button" className="lc-pk-tool l-focus" aria-pressed={x.id === on} aria-label={x.label} title={x.title ?? x.label} onClick={() => onPick(x.id)}>
-          <ModelMark kind={x.mark} size={16} />
+          <ModelMark kind={x.mark} size={14} />
         </button>
       ))}
       {places.length > 0 && <span className="lc-pk-rail-rule" role="presentation" />}
@@ -451,9 +451,8 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
   one it runs at, a small tick on every stop, which the fill covers as it passes. A press by a stop picks that level (its own again, the tool's default); a drag moves through the
   stops and picks on release. One focus stop: Left and Right change the level, Home and End go to the ends, Delete goes
   back to the tool's default, and Up and Down are left to the card, which walks its parts with them (rove).
-  The fill is the owner's (board Menus, `.eff`): solid accent with light round dots that come in sparse and end as a
-  checkerboard at the knob (halftone.css `.lc-dither`, eight layers of an ordered 4x4 dither on a 3px grid), the dots
-  only before the knob, and the fill running on round the knob to end as a half circle just outside it. The fill and the
+  The fill is solid accent, without dots since 2026-12-04 (the owner's ask), running on round the knob to end as a half
+  circle just outside it. The fill and the
   knob are one element, always there, moved by transform alone (models.css), so the motion never jitters.
 */
 function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; onPick: (id: string) => void }) {
@@ -529,18 +528,13 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
       {levels.map((e, i) => (
         <span key={e.id} className="lc-pk-slide-stop" aria-hidden data-end={i === n - 1 ? "end" : i === 0 ? "start" : undefined} data-half={(n > 1 && (i === 0 || i === n - 1)) || undefined} style={{ "--lc-pk-at": fillOf(i, n) } as CSSProperties} title={stopTitle(e, i, shown, fallback)} />
       ))}
-      {/* After the stops, so it is drawn over their ticks; moved, never resized, with the knob at its right end (models.css), the dots ending at the knob's centre (halftone.css). */}
-      <span className="lc-dither lc-pk-slide-fill" aria-hidden>
-        {DITHER.map((k) => (
-          <i key={k} />
-        ))}
+      {/* After the stops, so it is drawn over their ticks; moved, never resized, with the knob at its right end (models.css). */}
+      <span className="lc-pk-slide-fill" aria-hidden>
         <span className="lc-pk-slide-knob" />
       </span>
     </div>
   );
 }
-/** The dither's eight layers, one cell of the 4x4 pattern each (halftone.css `.lc-dither > i:nth-child(1…8)`). */
-const DITHER = [0, 1, 2, 3, 4, 5, 6, 7];
 /** A stop's name for a mouse user, and on the one it runs at what a press there does. */
 function stopTitle(e: EffortInfo, i: number, shown: EffortShown, fallback?: string) {
   const name = levelName(e.label);
@@ -911,13 +905,8 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
         {older.map((r) => row(r, true))}
       </>
     );
-  else if (placeOpen)
-    body = (
-      <>
-        <BackRow name={placeOpen.label} onBack={leave} />
-        {placeOpen.body}
-      </>
-    );
+  // A place on the rail (your agents) is its own short list: the rail is its way back, so it draws none of its own.
+  else if (placeOpen) body = placeOpen.body;
   else if (query.trim()) body = <ModelSearch query={query} keysFrom={find} value={value} also={also} only={only} height={2000} hint={hint} refuse={refuse} onPick={onPick} />;
   else if (extra) body = extra.body;
   else if (tool)
@@ -946,9 +935,14 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
       </button>
       {inList.find ? <FindField value={inList.find.value} onChange={inList.find.onChange} field={inList.find.field} label={inList.title} icon={0} /> : <span className="lc-pk-top-t">{inList.title}</span>}
     </div>
+  ) : placeOpen ? (
+    // Its name where Find was: it has nothing to find among (a model's search would leave it), so it says what it is.
+    <div className="lc-pk-top" data-place>
+      <span className="lc-pk-top-t">{placeOpen.label}</span>
+    </div>
   ) : (
     <div className="lc-pk-top">
-      <FindField value={query} onChange={(q) => (setQuery(q), q && setView(""))} field={find} label={tool ? `Find in ${tool.label}` : "Find a model"} autoFocus />
+      <FindField value={query} onChange={(q) => (setQuery(q), q && setView(""))} field={find} label={tool ? `Find in ${tool.label}` : "Find a model"} icon={14} autoFocus />
       {ends && (plan || signed) && (
         <span className="lc-pk-plan" title={signed ? `${tool.label} is signed in` : undefined}>
           {signed && <i className="lc-pk-on" aria-hidden />}
@@ -981,7 +975,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
         </div>
         {note && <div className="lc-pk-note">{note}</div>}
         {shows && (
-          <div ref={det} className="lc-pk-det" role="group" aria-label={details !== undefined ? "Fusion" : shownRow ? nameOf(shownRow.pick) : undefined}>
+          <div ref={det} className="lc-pk-det" data-pair={details !== undefined || undefined} role="group" aria-label={details !== undefined ? "Fusion" : shownRow ? nameOf(shownRow.pick) : undefined}>
             {/* What it holds fades in afresh when the pick turns to another model, or to the pair. */}
             <div key={details !== undefined ? "pair" : (shownRow?.key ?? "")} className="lc-pk-det-in lc-pk-fade">
               {details ?? (shownRow && <ModelFoot row={shownRow} effort={effort} onSource={pickSource} onSources={() => (view === "runs" ? leave() : enter("runs"))} />)}

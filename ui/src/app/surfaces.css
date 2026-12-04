@@ -96,38 +96,13 @@
 }
 /* The head's one field (Pane.tsx .lc-pane-field): Back, Forward, Reload, a dot while its server runs, the
    address (a press opens its list), then the chips of what differs from the default. */
-.lc-br-field {
-  gap: 2px;
-  padding: 0 4px;
-}
-.lc-br-nav {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-br-nav:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-@media (hover: hover) {
-  .lc-br-nav:hover:not(:disabled) {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
-}
+/* The address field is Files' find field (pane.css .lc-pane-field): its icon, then the address as the field's own 13px
+   words with no plate of their own; Back, Forward and Reload are the bar's 28px tools before it. */
 .lc-br-dot {
   flex: none;
   width: 6px;
   height: 6px;
-  margin: 0 2px 0 6px;
+  margin-right: -2px;
   border-radius: 50%;
   background: var(--l-ok);
 }
@@ -138,24 +113,22 @@
 .lc-br-addrb {
   width: 100%;
   min-width: 0;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 6px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   overflow: hidden;
-  font-size: 12.5px;
+  font: inherit;
+  font-size: 13px;
   color: var(--l-ink);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
 }
 .lc-br-addr0 {
-  font-family: var(--l-font-body);
   color: var(--l-ink-3);
-}
-@media (hover: hover) {
-  .lc-br-addrb:hover {
-    background: var(--l-wash-2);
-  }
 }
 /* The address to type into, the list's first line (board Menus): mono, on the menu's glass, a rule under it. */
 .lc-br-addrf {
@@ -199,17 +172,16 @@
   width: 100%;
   height: 100%;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: #fff;
   transition: width 420ms var(--l-spring-smooth);
 }
+/* A tablet or a phone is a card on the stage: the card's corner and its ring, no shadow (it lies in the page). */
 .lc-br-stage[data-width="tablet"] .lc-br-frame,
 .lc-br-stage[data-width="phone"] .lc-br-frame {
   height: calc(100% - 24px);
   margin: 12px 0;
-  box-shadow:
-    0 0 0 0.5px var(--lc-line2),
-    0 6px 20px -8px var(--l-drop);
+  box-shadow: var(--lc-card-ring);
 }
 .lc-br-hint {
   position: absolute;
@@ -258,6 +230,7 @@
   max-height: 40%;
   border-top: 0.5px solid var(--lc-hair);
 }
+/* The console's head is the page's foot while it is shut: 48 high, as every surface's foot is (pane.css .lc-pane-foot). */
 .lc-br-console-h {
   display: flex;
   flex: none;
@@ -265,7 +238,7 @@
   gap: 8px;
   min-width: 0;
   width: 100%;
-  height: 40px;
+  height: 48px;
   padding: 0 16px;
   border: 0;
   background: none;
@@ -309,7 +282,6 @@
   padding: 10px 16px 6px;
   font-size: 12px;
   line-height: 17px;
-  scrollbar-width: thin;
   -webkit-user-select: text;
   user-select: text;
 }
@@ -450,17 +422,18 @@
   min-height: 0;
   overflow: auto;
   padding: 8px;
-  scrollbar-width: thin;
   font-size: 13px;
 }
 .lc-files-tree .l-tree {
   width: 100%;
   font-size: 13px;
 }
+/* A row of the tree is a row of the panel (Pane.tsx PaneRow): 30 high, a row's corner, 10 between its parts, a 14px icon; a
+   changed file ends in the same status letter its strip shows (FileTree.tsx draws PaneStatus). */
 .lc-files-tree .l-tree__row {
-  gap: 8px;
-  height: 28px;
-  border-radius: 8px;
+  gap: 10px;
+  height: 30px;
+  border-radius: var(--lc-r-row);
 }
 .lc-files-tree .l-tree__row[data-selected] {
   font-weight: 400;
@@ -469,25 +442,21 @@
   color: var(--l-ink-3);
 }
 .lc-files-tree .l-tree__icon svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 .lc-files-tree .l-tree__chev svg {
   width: 12px;
   height: 12px;
 }
-.lc-files-tree .l-tree__meta {
-  font-size: 11px;
-  font-weight: 500;
-}
 /* Under a list cut at the rows drawn at a time (treeRows.ts): the next of them, in the place and height of a row. */
 .lc-files-more {
   display: block;
   width: 100%;
-  height: 28px;
+  height: 30px;
   padding: 0 8px 0 28px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-2);
   font: inherit;
@@ -504,6 +473,10 @@
   display: block;
   margin: 10px 8px;
   font-size: 13px;
+}
+/* A find that matched nothing: the panel's empty note, in the tree's column, with less room round it than a whole surface's. */
+.lc-files-tree > .lc-panel-empty {
+  padding: 20px 16px 24px;
 }
 /* The open file: one hairline beside it (or over it, stacked), then its rows on the paper. */
 .lc-files-view {
@@ -536,7 +509,6 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
 }
 /* Code reads the same in a file as in a diff: 13px on a 22px line, as Changes and Compare draw it. */
 .lc-code-view {
@@ -704,7 +676,6 @@
   min-height: 0;
   overflow: auto;
   padding: 4px 16px 16px;
-  scrollbar-width: thin;
 }
 .lc-pr-head {
   display: flex;
@@ -884,7 +855,6 @@
   gap: 10px;
   padding: 0 10px 14px;
   overflow: auto;
-  scrollbar-width: thin;
 }
 .lc-surface > .lc-rt {
   flex: 1;
@@ -1442,6 +1412,11 @@
 .lc-rv-count {
   font-variant-numeric: tabular-nums;
 }
+/* Changes' bar says everything at its pickers' 13: the bar's own words and the +/− totals too, not 12.5 and 12 beside them. */
+.lc-rv > .lc-pane-bar,
+.lc-rv-tot .lc-lines {
+  font-size: 13px;
+}
 @container (max-width: 640px) {
   .lc-rv-count,
   .lc-rv .lc-pane-shows > .lc-branch {
@@ -1476,7 +1451,6 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
 }
 /* A file is its row and its lines on the paper, a hairline between files. clip, not hidden: hidden
    would make the file the sticky row's scroll container, and it never scrolls. */
@@ -1510,9 +1484,11 @@
   line-height: 20px;
   color: var(--l-ink-2);
 }
+/* Each part sits at the top of its row, so a wrapped line's numbers and its + stay on its first line. */
 .lc-rv-l {
   display: grid;
   grid-template-columns: 40px 40px 18px minmax(0, 1fr);
+  align-items: start;
   min-width: max-content;
 }
 /* An added or removed line: its tint, and a 2px bar of its colour at the panel's edge. */
@@ -1537,10 +1513,14 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* The new side's number is a button: without the browser's own padding it stands on its line's 20px, as the old side's
+   number beside it does, and every row is 20px a line. */
 .lc-rv-pick {
+  padding: 0 8px 0 0;
   border: 0;
   background: none;
   font: inherit;
+  line-height: 20px;
   cursor: pointer;
 }
 @media (hover: hover) {
@@ -1655,16 +1635,16 @@
 .lc-rv-a .lc-md {
   font-size: 13px;
 }
+/* The ask about a line sits in the page, so it is a flat card (the card's ring and corner, no lift and no accent ring): its
+   field (.lc-sbox) wears the focus ring while you write in it. Solid, as it stays in view over code scrolled sideways. */
 .lc-rv-ask {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: var(--l-surface);
-  box-shadow:
-    0 0 0 1.5px color-mix(in oklab, var(--l-accent) 45%, transparent),
-    0 4px 14px -8px var(--l-drop);
+  box-shadow: var(--lc-card-ring);
   animation: l-pop-in 240ms var(--l-ease-enter) backwards;
 }
 .lc-rv-ask .lc-sbox {
@@ -1745,7 +1725,6 @@
   min-height: 0;
   overflow: auto;
   padding: 12px 16px;
-  scrollbar-width: thin;
 }
 /* A diff reads the same everywhere: 13px on a 22px line, as Changes draws it. */
 .lc-cmp-body .l-cdiff__rows {
@@ -1969,23 +1948,10 @@
   line-height: 22px;
   color: var(--l-ink-2);
 }
+/* A step being edited is the field next to it (app.css .lc-input): its corner, its ring, its focus. It fills the step's
+   column, its ring clear of the step's number. */
 .lc-pstep-edit {
   width: 100%;
-  height: 28px;
-  box-sizing: border-box;
-  margin-left: -6px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  outline: none;
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-  font: inherit;
-  font-size: 13px;
-}
-.lc-pstep-edit:focus {
-  background: var(--l-surface);
-  box-shadow: 0 0 0 1.5px var(--l-accent);
 }
 .lc-pstep-acts {
   display: inline-flex;
@@ -2197,8 +2163,9 @@
   gap: 8px;
   padding: 6px;
 }
+/* Never taller than a third of a short window, so the editor fits over or under its button and its words scroll inside. */
 .lc-rules-t {
-  height: 260px;
+  height: min(260px, 32vh);
   padding: 10px 12px;
   resize: vertical;
   font-size: 13px;
@@ -2230,10 +2197,12 @@
   content-visibility: visible;
 }
 
-/* A message you sent: its actions under it, and editing it in place. */
+/* A message you sent: its actions under it, 28 icon buttons with 16 icons as every icon-only button's (Timeline.tsx You), the
+   last one's icon on the bubble's edge (6 of its 28 taken back) as the answer's Copy is on the text's; and editing it in place. */
 .lc-you-more {
   display: flex;
   gap: 2px;
+  margin-right: -6px;
   opacity: 0;
   transition: opacity 160ms ease;
 }
@@ -2241,29 +2210,8 @@
 .lc-you:focus-within .lc-you-more {
   opacity: 1;
 }
-.lc-you-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-you-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-@media (hover: hover) {
-  .lc-you-btn:not(:disabled):hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
-}
+/* Editing a message in place: a flat card in the thread (the card's ring and corner, no lift), ringed as a box to write in
+   (app.css .lc-sbox) only while its field has the focus. */
 .lc-you-edit {
   align-items: stretch;
   width: min(100%, 620px);
@@ -2271,10 +2219,14 @@
   padding: 8px;
   border-radius: var(--lc-r-card);
   background: var(--l-surface);
-  box-shadow:
-    0 0 0 1.5px color-mix(in oklab, var(--l-accent) 45%, transparent),
-    0 4px 16px -8px var(--l-drop);
+  box-shadow: var(--lc-card-ring);
+  transition: box-shadow 160ms ease;
   animation: l-pop-in 220ms var(--l-ease-enter) backwards;
+}
+.lc-you-edit:focus-within {
+  box-shadow:
+    0 0 0 1.5px var(--l-accent),
+    0 0 0 4px var(--l-accent-soft);
 }
 .lc-you-field {
   width: 100%;
@@ -2407,17 +2359,16 @@
   max-height: min(420px, 60vh);
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .lc-mention[aria-label="Skills"] {
-  width: min(580px, calc(100% - 20px));
+  width: min(580px, 100%);
 }
 /*
   The commands: across the whole box, about nine rows before it scrolls, each its icon, its name
   in ink and what it does in grey on the same line, at the same size, 8 apart.
 */
 .lc-mention[aria-label="Commands"] {
-  right: 10px;
+  right: 0;
   width: auto;
   max-height: min(260px, 50vh);
 }
@@ -2444,11 +2395,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A file has no note beside it: its path takes the row. */
+/* A file has no note beside it: its path takes the row, at the menu rows' 13px. */
 .lc-mention-row[data-kind="@"] .lc-mention-n {
   flex: 1;
   min-width: 0;
   max-width: none;
+  font-size: 13px;
 }
 .lc-mention-d {
   flex: 1;
@@ -2544,13 +2496,13 @@
   color: var(--l-ink-2);
   cursor: pointer;
 }
-/* A shell tab's close is the panel tabs' (.lc-stab-x): 16px with its 12px cross. */
+/* A shell tab's close is the panel tabs' (dock.css .lc-ptab-x): 18px with its 12px cross. */
 .lc-terms-x {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-right: 3px;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -2606,6 +2558,13 @@
 .lc-st-input.lc-st-wide {
   min-width: 240px;
 }
+/* The words fill the widened box, and a path longer than it ends in "…" rather than a hard cut. */
+.lc-st-input.lc-st-wide input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
 
 /* Committing, with a written message. Its button is the frame's ink one, last in Changes' foot (Pane.tsx PaneFoot). */
 /* The commit form, as the session tray opens it: who wrote the message, the files with a tick
@@ -2659,8 +2618,6 @@
   background: var(--lc-well);
   box-shadow: none;
   resize: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--l-line-2) transparent;
   font-family: var(--l-font-mono);
   font-size: 12px;
   line-height: 18px;
@@ -2746,6 +2703,10 @@
 }
 .lc-st-form-w {
   grid-column: 1 / -1;
+}
+/* A choice in a form keeps its own width (Make one theme's Base), rather than stretching a near-empty track over its column. */
+.lc-st-form-g > label > .l-seg {
+  justify-self: start;
 }
 .lc-st-form .lc-input {
   height: 34px;
@@ -3281,15 +3242,6 @@
   background: var(--lc-well);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
 }
-.lc-pr-top > .lc-ht {
-  left: auto;
-  bottom: auto;
-  width: 220px;
-  height: 72px;
-}
-.lc-pr-top > :not(.lc-ht) {
-  position: relative;
-}
 .lc-pr-name {
   font-size: 13.5px;
   font-weight: 500;
@@ -3468,7 +3420,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--l-ink);
-  scrollbar-width: thin;
 }
 /* A secret's value a card keeps back: in the body's face and quieter, so "(set, not shown)" doesn't read as the value. */
 .lc-env-hidden {
@@ -3547,10 +3498,21 @@
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
-  scrollbar-width: thin;
 }
 .lc-sc-in {
   padding: 16px 16px 20px;
+}
+/* With nothing asked yet its note stands in the middle of the room, as every other surface's empty state does: the column
+   is at least the scroller's height, and the note takes it. */
+.lc-sc-in:has(> .lc-panel-empty) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+/* Its message box stands 12px in from the panel's sides and its foot alike. */
+.lc-sc > .lc-compose {
+  padding: 0 12px 12px;
 }
 
 /* The Browsers kept for sessions an agent drives off screen: in the window, so their pages run at
@@ -3678,12 +3640,19 @@
   gap: 6px;
   margin: 4px 0 6px 24px;
 }
+/* What a step printed opens in full: the steps' list is its one scroller (timeline.css .lc-steps), so no line of it is
+   cut inside a smaller box, and where it runs on the list's foot fades. */
 .lc-tstep-more .lc-pre {
-  max-height: 260px;
+  max-height: none;
   margin: 0;
-  overflow: auto;
+  overflow: visible;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* A result's mark (Timeline.tsx Passed, Failed): Phosphor's at 12, on the words' line. */
+.lc-tstep-mark {
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 
 /* Thinking between steps, on their rail: a quiet row like theirs, "Thought for 14s ›". */
@@ -3728,15 +3697,19 @@
 .lc-wk-row[data-new] {
   animation: lc-row-in 160ms ease-out backwards;
 }
+/* A step's row washes under the pointer as every row in the thread does: the wash 6 past its words on both sides, the
+   words where they were. */
 .lc-wk-ln {
   display: flex;
   align-items: center;
   gap: 9px;
-  width: 100%;
+  width: calc(100% + 12px);
   min-width: 0;
   min-height: 26px;
-  padding: 2px 0;
+  margin: 0 -6px;
+  padding: 2px 6px;
   border: 0;
+  border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-3);
   font: inherit;
@@ -3826,10 +3799,13 @@
 .lc-wk-row[data-state="wait"] .lc-wk-tag {
   color: var(--l-warn-text);
 }
+/* The time is one right column, held even when a step was too quick for one, so every row's result ends on one line. */
 .lc-wk-time {
   flex: none;
+  min-width: 44px;
   color: var(--l-ink-3);
   font-size: 12px;
+  text-align: right;
 }
 .lc-wk-go {
   flex: none;
@@ -3843,6 +3819,9 @@
   opacity: 1;
 }
 @media (hover: hover) and (pointer: fine) {
+  .lc-wk-ln:not(:disabled):hover {
+    background: var(--l-wash);
+  }
   .lc-wk-ln:not(:disabled):hover .lc-wk-verb {
     color: var(--l-ink-2);
   }
@@ -3893,43 +3872,38 @@
   min-width: 0;
   overflow: hidden;
   border-radius: var(--lc-r-sheet);
-  background: var(--lc-well);
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2)), var(--lc-raise, none);
+  /* The message box's own fill, and only its amber edge: it stands on the sheet as the box does, with no lift of its own. */
+  background: var(--lc-card);
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2));
   outline: 0;
   container: lc-dask / inline-size;
   animation: lc-row-in 180ms ease-out backwards;
 }
 .lc-dask[data-high] {
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2)), var(--lc-raise, none);
-}
-/* The halftone, behind the card's top right corner only, as the board draws it. */
-.lc-dask-ht {
-  inset: 0 0 auto auto;
-  width: 240px;
-  height: 80px;
-  border-radius: 0;
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2));
 }
 html[data-motion="quick"] .lc-dask {
   animation: none;
 }
+/* Its words start 16 in, on the message box's own text edge (.lc-card), so the ask and what you type under it line up. */
 .lc-dask-top {
   position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
   min-width: 0;
-  padding: 12px 14px 4px;
+  padding: 12px 16px 4px;
 }
 .lc-dask-h {
   min-width: 0;
   margin: 0;
   color: var(--l-ink);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
   overflow-wrap: anywhere;
 }
-/* Under the head, from the card's own 14 inset (the head has no mark, the owner's ruling): who asks in one grey line, the
+/* Under the head, from the card's own 16 inset (the head has no mark, the owner's ruling): who asks in one grey line, the
    command, what else it says. */
 .lc-dask-body {
   position: relative;
@@ -3937,7 +3911,7 @@ html[data-motion="quick"] .lc-dask {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  padding: 0 14px 10px;
+  padding: 0 16px 10px;
 }
 .lc-dask-who {
   min-width: 0;
@@ -4117,11 +4091,11 @@ html[data-motion="quick"] .lc-dask {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 0 10px 10px 14px;
+  padding: 0 16px 10px;
 }
-/* The ask's buttons at the app's 28, their corner its 8: the rest after the white one are outlined (board Light). */
-.lc-dask-ghost,
-.lc-dask-also {
+/* The ask's answers are the app's buttons (.lc-btn, 28 high, the row corner): the white one, then plain ones. The question
+   card's Skip (security/Questions.tsx) keeps this outlined one. */
+.lc-dask-ghost {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -4139,29 +4113,10 @@ html[data-motion="quick"] .lc-dask {
   white-space: nowrap;
   cursor: pointer;
 }
-/* The one grant, beside Run it while there's room for it. */
-.lc-dask-also {
+/* The one grant, beside Run it while there's room for it: it gives way before Run it and Not this do. */
+.lc-btn.lc-dask-also {
   flex: 0 1 auto;
   min-width: 0;
-}
-/* Saying something else: a quiet pill at the line's end, which puts you in the box. */
-.lc-dask-say {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--l-ink-3);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-@container lc-dask (max-width: 440px) {
-  .lc-dask-say {
-    display: none;
-  }
 }
 .lc-dask-also-t {
   min-width: 0;
@@ -4182,49 +4137,28 @@ html[data-motion="quick"] .lc-dask {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Run it and its arrow are one button of two halves, the frame's ink button (Pane.tsx PaneButton): the outer corners are its 8, the halves meet square, a hairline of gap between. */
+/* Run it and its arrow (shown only when there is a way to say yes for longer) are one white button of two halves: the
+   outer corners are the row's 8, the halves meet square, a hairline of gap between. */
 .lc-dask-split {
   display: inline-flex;
   flex: none;
   gap: 1px;
 }
-.lc-dask-run,
-.lc-pick.lc-dask-arrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border: 0;
+.lc-dask-split > .lc-btn {
   border-radius: var(--lc-r-row) 0 0 var(--lc-r-row);
-  background: var(--l-ink);
-  color: var(--lc-ground);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
 }
-.lc-dask-run[data-solo] {
-  border-radius: var(--lc-r-row);
-}
+/* The arrow half is 26 wide with its chevron in the middle, as Add one's on the Add-ons page (addons-page.css .lc-ao-split-more). */
 .lc-pick.lc-dask-arrow {
-  padding: 0 9px;
+  justify-content: center;
+  width: 26px;
+  padding: 0;
   border-radius: 0 var(--lc-r-row) var(--lc-r-row) 0;
 }
 @media (hover: hover) {
   .lc-dask-ghost:hover,
-  .lc-dask-more:hover,
-  .lc-dask-say:hover {
+  .lc-dask-more:hover {
     background: var(--l-wash);
     color: var(--l-ink);
-  }
-  .lc-dask-also:hover {
-    background: var(--l-wash);
-  }
-  .lc-dask-run:hover,
-  .lc-pick.lc-dask-arrow:hover {
-    background: color-mix(in oklab, var(--l-ink) 84%, var(--lc-paper));
   }
 }
 /* Which of several asks this is ("1 of 3"): plain words in the third ink. */
@@ -4384,7 +4318,7 @@ html[data-motion="quick"] .lc-dask {
   The box takes the frame's old place and size; the frame inside lays out at 1/zoom and is scaled.
   Nothing white sits under the page's edge: where its rounded corners are smoothed, what's beneath
   shows through, and a white backing showed as a pale arc round a dark page. The white a page
-  without a background of its own needs is a layer 1px in from the edge, and the box's hairline is
+  without a background of its own needs is a layer 0.5px in from the edge, and the box's hairline is
   drawn over the page, not under it, so it runs even all the way round the corners.
   The box clips square and its corners are painted over the page in what's beneath: a rounded
   clip round a live page (a game, an animation) had each of its frames drawn into a layer of its
@@ -4399,7 +4333,7 @@ html[data-motion="quick"] .lc-dask {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   transition: width 420ms var(--l-spring-smooth);
 }
 html:not([data-bg]) .lc-br-zoom {
@@ -4412,16 +4346,17 @@ html:not([data-bg]) .lc-br-zoom {
   position: absolute;
   pointer-events: none;
 }
+/* The white, the ring and the painted corners all follow the one card corner, so its edge is a single 0.5px line. */
 .lc-br-zoom::before {
-  inset: 1px;
-  border-radius: calc(var(--lc-r-card) - 1px);
+  inset: 0.5px;
+  border-radius: calc(var(--lc-r-card) - 0.5px);
   background: #fff;
 }
 .lc-br-zoom::after {
   inset: 0;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   box-shadow:
-    inset 0 0 0 1px var(--lc-br-edge),
+    inset 0 0 0 0.5px var(--lc-br-edge),
     var(--lc-br-caps);
 }
 /* At the desktop width the page fills the panel's column flush to its edges (SPEC rule 2): no corner, no ring. */
@@ -4435,12 +4370,12 @@ html:not([data-bg]) .lc-br-zoom {
   inset: 0;
   border-radius: 0;
 }
+/* A tablet or a phone: a card on the stage, its ring the card's (0.5px of --lc-line2), no shadow under it. */
 .lc-br-stage[data-width="tablet"] .lc-br-zoom,
 .lc-br-stage[data-width="phone"] .lc-br-zoom {
-  --lc-br-edge: var(--l-line-2);
+  --lc-br-edge: var(--lc-line2);
   height: calc(100% - 24px);
   margin: 12px 0;
-  box-shadow: 0 6px 20px -8px var(--l-drop);
 }
 /* A phone or tablet sits on the stage's wash, so its corners are the wash over the paper. */
 html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"]) .lc-br-zoom {
@@ -4612,11 +4547,13 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
   tabs, a + for another, the open shell's folder and tools, and the way to put it away. Nothing
   stacks over the output.
 */
+/* A third of the column, rounded down to a whole pixel (as a dragged height is, Surfaces.tsx), so no line inside sits on a
+   part of one. */
 .lc-thread[data-below] {
   --lc-below-h: clamp(140px, 34%, 340px);
 }
 .lc-thread[data-below] > .lc-thread-foot {
-  bottom: min(var(--lc-below-h), calc(100% - 140px));
+  bottom: round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px);
 }
 /* Over the bottom panel's top line the thread doesn't run on to the window's edge, so nothing of it
    shows in the strip under the composer: the fade ends solid at the card's foot (12px up). */
@@ -4632,7 +4569,7 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
   display: flex;
   flex: none;
   flex-direction: column;
-  height: min(var(--lc-below-h), calc(100% - 140px));
+  height: round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px);
   min-height: 120px;
   border-top: 0.5px solid var(--lc-hair);
   animation: lc-below-in 260ms var(--l-ease-out) backwards;
@@ -4666,8 +4603,14 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
     opacity: 0;
   }
 }
+/* Its row is the right panel's head row (dock.css .lc-ptabs): 44 high, a hairline under it (over the shell's output), tabs
+   the app's one tab chip (28 high at 13/500, 10 in, 6 between icon and name) with the 18px ×, which sits 4 after the name
+   as the panel tabs' does. */
 .lc-below .lc-terms {
-  grid-template-rows: 40px minmax(0, 1fr);
+  grid-template-rows: var(--lc-head) minmax(0, 1fr);
+}
+.lc-below .lc-terms-pane {
+  border-top: 0.5px solid var(--lc-hair);
 }
 /*
   In a narrow session the strip gives way: the folder first, then the tabs, each down to its icon
@@ -4681,14 +4624,14 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
 .lc-terms[data-below] > .lc-terms-tabs {
   align-items: center;
   gap: 2px;
-  height: 40px;
+  height: var(--lc-head);
   margin-right: 34px;
   padding: 0 4px 0 12px;
   overflow: auto hidden;
 }
-.lc-terms[data-below] > .lc-terms-tabs > .lc-ib:last-child {
+.lc-terms[data-below] > .lc-terms-tabs > .lc-below-hide {
   position: absolute;
-  top: 7px;
+  top: calc((var(--lc-head) - 28px) / 2);
   right: 8px;
 }
 .lc-terms[data-below] .lc-terms-tab {
@@ -4699,16 +4642,17 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
-  height: 26px;
+  height: 28px;
+  padding: 0 4px 0 10px;
   overflow: hidden;
   font-size: 13px;
   font-weight: 500;
-  line-height: 26px;
+  line-height: 28px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .lc-terms[data-below] .lc-terms-tab > button:first-child > svg {
-  margin-right: 5px;
+  margin-right: 6px;
   vertical-align: -1px;
 }
 .lc-terms[data-below] .lc-terms-x {
@@ -4740,6 +4684,7 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
 }
 .lc-below-tools .lc-term-where {
   max-width: 220px;
+  font-size: 12px;
 }
 .lc-below .lc-term {
   padding: 0;

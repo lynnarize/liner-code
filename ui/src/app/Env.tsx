@@ -50,6 +50,12 @@ const THEN: { id: Then; title: string; note: string }[] = [
 ];
 /** What follows a commit, as the value at the end of "After committing". */
 const THEN_WORD: Record<Then, string> = { push: "Push", pr: "Open a pull request", commit: "Nothing" };
+/**
+  Whether the commit row can do anything: with files it commits; with none, a pull request can still be asked for, and a push
+  carries only commits not pushed yet (`ahead`). Push with nothing to push, or Commit with nothing to commit, isn't shown: the
+  title's menu and the details card both ask this, so neither offers a press that does nothing.
+*/
+const commitShows = (files: number, then: Then, ahead: number) => files > 0 || then === "pr" || (then === "push" && ahead > 0);
 
 /**
   The session's menu, opened from its title: the
@@ -181,6 +187,7 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
   };
   const how = THEN.find((x) => x.id === then)!;
   const commitTitle = files > 0 ? how.title : then === "pr" ? "Open a pull request" : then === "push" ? "Push" : "Commit";
+  const commitShown = commitShows(files, then, status?.ahead ?? 0);
 
   const scripts = (project.scripts ?? []).length;
   const ahead = status && (status.ahead > 0 || status.behind > 0) ? `↑${status.ahead} ↓${status.behind}` : undefined;
@@ -278,15 +285,24 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
         <>
           {actions?.(close)}
           {/* Where it runs, in the Session card's words; its folder's path in the row's tooltip and at the foot of its list. */}
-          <Row title="This Mac" note={tilde(cwd)} icon={<I.laptop size={14} />} end={thread.worktree ? "its own worktree" : "the checkout"} opens="mac" onPick={() => go("mac")} />
-          <Row title={editor ? `Open in ${editor.name}` : "Open in your editor"} icon={<I.edit size={14} />} onPick={() => openIn(editor)} />
-          {editors && editors.length > 1 && <Row title="Editor" icon={<I.code size={14} />} end={editor?.name} opens="editor" onPick={() => go("editor")} />}
+          <Row title="This Mac" note={tilde(cwd)} icon={<I.laptop size={14} />} end={thread.worktree ? "its own worktree" : "this checkout"} opens="mac" onPick={() => go("mac")} />
+          {/* One row for the editor: the row opens the folder in it, and its › (with more than one to pick from) changes which. */}
+          <div className="lc-envp-split">
+            <Row title={editor ? `Open in ${editor.name}` : "Open in your editor"} icon={<I.edit size={14} />} onPick={() => openIn(editor)} />
+            {editors && editors.length > 1 && (
+              <button type="button" className="lc-envp-more l-focus" role="menuitem" aria-haspopup="menu" data-opens="editor" aria-label={`Change the editor (${editor?.name ?? "none"})`} title="Change the editor" onClick={() => go("editor")}>
+                <I.chevR size={14} />
+              </button>
+            )}
+          </div>
           <Row title="Add project script" icon={<I.plus size={14} />} end={scripts ? plural(scripts, "script") : undefined} opens="script" onPick={() => go("script")} />
           <Sep />
           {project.git && <Row title={<span className="lc-mono">{branch ?? "No branch"}</span>} icon={<I.branch size={14} />} end={ahead} opens="branch" onPick={() => go("branch")} />}
-          {project.git && <Row title={commitTitle} note={files > 0 ? "Opens Changes with the commit's message" : undefined} icon={<I.push size={14} />} end={files > 0 ? plural(files, "file") : "Nothing to commit"} disabled={running || (files === 0 && then === "commit")} onPick={commitRow} />}
+          {/* With nothing to commit the row is the step after: shown only when there is one (commits to push, or a pull request to open). */}
+          {project.git && commitShown && <Row title={commitTitle} note={files > 0 ? "Opens Changes with the commit's message" : undefined} icon={<I.push size={14} />} end={files > 0 ? plural(files, "file") : then === "push" ? plural(status?.ahead ?? 0, "commit") : undefined} disabled={running} onPick={commitRow} />}
           {project.git && <Row title="After committing" icon={<I.sliders size={14} />} end={THEN_WORD[then]} opens="commit" onPick={() => go("commit")} />}
-          <Row title={files > 0 ? `${plural(files, "file")} changed` : lines.added || lines.removed ? "Changes" : "No changes yet"} icon={<I.changes size={14} />} end={lines.added || lines.removed ? <Lines {...lines} /> : undefined} chevron={Boolean(lines.added || lines.removed)} disabled={!lines.added && !lines.removed} onPick={() => (close(), onChanges())} />
+          {/* No changes, no row: the greyed row that stood here could do nothing. */}
+          {(files > 0 || lines.added > 0 || lines.removed > 0) && <Row title={files > 0 ? `${plural(files, "file")} changed` : "Changes"} icon={<I.changes size={14} />} end={lines.added || lines.removed ? <Lines {...lines} /> : undefined} chevron onPick={() => (close(), onChanges())} />}
         </>
       )}
     </div>
@@ -308,6 +324,9 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
   const [editors, setEditors] = useState<Editor[] | null>(null);
   const [servers, setServers] = useState<LocalServer[]>([]);
   const [info, setInfo] = useState<SessionInfo | null>(null);
+  // Commits on the branch not pushed yet: Push shows only with some to carry (commitShows), as in the title's menu.
+  const [ahead, setAhead] = useState(0);
+  const [pushed, setPushed] = useState(0);
   const [looking, setLooking] = useState(false);
   const cwd = thread.worktree?.path ?? project.path;
   const branch = thread.worktree?.branch ?? project.branch;
@@ -334,6 +353,13 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
     if (again) void Promise.all(reads).finally(() => n === spin.current && setLooking(false));
   };
   useEffect(() => look(), [thread.id, thread.turns, running]);
+  // Asked again as a turn starts or ends, when the last file is committed (a commit to push now), and after a push.
+  useEffect(() => {
+    if (!project.git) return;
+    let live = true;
+    void rpc("git.status", { projectId: project.id, threadId: thread.id }).then((g) => live && setAhead(g.ahead), () => {});
+    return () => void (live = false);
+  }, [thread.id, thread.turns, running, files === 0, pushed]);
   const editor = editors?.find((e) => e.id === saved("lc:editor")) ?? editors?.find((e) => e.kind === "editor") ?? editors?.[0];
   const openIn = (app?: Editor) => {
     if (!app) return bridge.openIn(cwd, "editor");
@@ -350,7 +376,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
     if (then === "push")
       outward.press(() =>
         void rpc("git.push", { threadId: thread.id })
-          .then((p) => toast.success(`Pushed ${p.branch} to ${p.remote}`))
+          .then((p) => (toast.success(`Pushed ${p.branch} to ${p.remote}`), setPushed((x) => x + 1)))
           .catch(fail),
       );
   };
@@ -415,27 +441,41 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
             </span>
             {panel("branch", "Branch")}
           </div>
-          <div className="lc-dr">
-            <button type="button" className="lc-dr-main l-focus" disabled={running || (files === 0 && then === "commit")} title={running ? "Once the turn ends" : undefined} data-danger={(outward.asked && files === 0) || undefined} onBlur={outward.reset} onClick={commit}>
-              <I.commit size={14} />
-              <span className="lc-dr-t">{files > 0 ? "Commit" : outward.asked ? (then === "pr" ? "Press again to ask for a pull request" : "Press again to push") : then === "pr" ? "Open a pull request" : then === "push" ? "Push" : "Commit"}</span>
-              {files > 0 && <em>{plural(files, "file")}</em>}
-            </button>
-            {panel("commit", "After committing")}
-          </div>
+          {/* With nothing to commit, the step after a commit (push, or a pull request) is a row of its own; with files, Commit is the Changes row's own action, so the card says Changes once. */}
+          {files === 0 && commitShows(files, then, ahead) && (
+            <div className="lc-dr">
+              <button type="button" className="lc-dr-main l-focus" disabled={running} title={running ? "Once the turn ends" : undefined} data-danger={outward.asked || undefined} onBlur={outward.reset} onClick={commit}>
+                <I.commit size={14} />
+                <span className="lc-dr-t">{outward.asked ? (then === "pr" ? "Press again to ask for a pull request" : "Press again to push") : then === "pr" ? "Open a pull request" : then === "push" ? "Push" : "Commit"}</span>
+              </button>
+              {panel("commit", "After committing")}
+            </div>
+          )}
         </>
       )}
+      {/*
+        A row ends one way per kind: ˅ opens a menu in place (Where it runs, the editor, the branch, After committing), › opens
+        a surface (Changes, the pull request), and a plain fact ends in nothing. Changes says what isn't committed once, with
+        Commit beside it as its action; with Commit there the card has no room for the lines too, which Changes shows.
+      */}
       <div className="lc-dr">
         <button type="button" className="lc-dr-main l-focus" disabled={!files && !lines.added && !lines.removed} onClick={onChanges}>
           <I.changes size={14} />
           <span className="lc-dr-t">Changes</span>
-          <em>{files > 0 || lines.added || lines.removed ? "Not committed" : "None yet"}</em>
-          {(lines.added > 0 || lines.removed > 0) && (
-            <span className="lc-dr-v">
-              <Lines {...lines} />
-            </span>
-          )}
+          <em>{files > 0 ? plural(files, "file") : lines.added || lines.removed ? "Not committed" : "None yet"}</em>
+          <span className="lc-dr-v">
+            {(lines.added > 0 || lines.removed > 0) && !(project.git && files > 0) && <Lines {...lines} />}
+            {(files > 0 || lines.added > 0 || lines.removed > 0) && <I.chevR size={14} />}
+          </span>
         </button>
+        {project.git && files > 0 && (
+          <>
+            <button type="button" className="lc-dc-compact l-focus" disabled={running} title={running ? "Once the turn ends" : `Commit ${plural(files, "file")}`} onClick={commit}>
+              Commit
+            </button>
+            {panel("commit", "After committing")}
+          </>
+        )}
       </div>
       {/* The pull request, as the panel's start page says it (surface-row.ts prEnd): its number in grey, its state in its colour. */}
       {thread.pr && pr && (
@@ -446,6 +486,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
             <em className="l-num">#{thread.pr.number}</em>
             <span className="lc-dr-v" data-tone={pr.tone}>
               {pr.word}
+              <I.chevR size={14} />
             </span>
           </button>
         </div>

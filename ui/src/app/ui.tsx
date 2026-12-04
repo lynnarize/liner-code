@@ -546,6 +546,20 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; max?: number; side: "left" | "right"; origin: string } | null>(null);
+  /*
+    Whether it opens to the menu's left (no room at its right, as +'s More at the window's right edge): its row's chevron
+    then points left, the way it goes. Read as the row is pointed at or reached by the keyboard, before it is pressed, and
+    from where it was placed once open.
+  */
+  const [leftward, setLeftward] = useState(false);
+  const guess = () => {
+    const r = row.current;
+    if (!r || open) return;
+    const menu = r.closest<HTMLElement>(".lc-pop-panel");
+    const m = (menu ?? r).getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    setLeftward(sideMenuLeft(m, Math.min(width, vw - EDGE * 2), vw, menu?.dataset.side === "left") < m.left);
+  };
   const done = () => {
     setOpen(false);
     row.current?.focus({ preventScroll: true });
@@ -589,6 +603,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
     // It grows out of its row, from the edge it opened beside.
     const origin = originCss(originOf(side, { left: Math.round(left), top: Math.round(top), width: w, height: fit }, rr));
     setPos({ top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, origin });
+    setLeftward(side === "left");
   }, [open, life.mounted, width]);
   // The keyboard goes in once it is placed: to its text field when it has one (a chooser's find field), else its first row.
   useEffect(() => {
@@ -619,6 +634,8 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
         aria-expanded={open}
         data-open={open || undefined}
         data-bare={icon ? undefined : true}
+        onPointerEnter={guess}
+        onFocus={guess}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (e.key === "ArrowRight" && !open) (e.preventDefault(), setOpen(true));
@@ -630,7 +647,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
         </span>
         <span className="lc-row-end">
           {value}
-          <I.chevR size={14} />
+          {leftward ? <I.chevL size={14} /> : <I.chevR size={14} />}
         </span>
       </button>
       {life.mounted &&
@@ -838,6 +855,8 @@ export function SendButton({ ready, stop, label, title, disabled, submit, classN
       title={stopping ? (stop?.title ?? "Stop") : title}
       data-ready={(ready && !disabled) || undefined}
       data-stop={stopping || undefined}
+      // Nothing to send yet: a press does nothing, and a screen reader hears so, while the button still takes the focus and its tip.
+      aria-disabled={(!stopping && !(ready && !disabled)) || undefined}
       disabled={!stopping && disabled}
       onClick={(e) => {
         if (stopping) {

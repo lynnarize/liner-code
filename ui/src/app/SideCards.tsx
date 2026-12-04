@@ -68,8 +68,10 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
           <button
             key={c.label}
             type="button"
-            className="lc-sb-bt l-focus"
-            data-primary={c.primary || undefined}
+            // The app's small buttons, as The Wall's: the first solid, an approval's Not this as words alone, a question's other options soft.
+            className="lc-btn lc-sb-bt l-focus"
+            data-size="sm"
+            data-kind={c.primary ? "ink" : ask.kind === "approval" ? "ghost" : undefined}
             // Off while its answer is on its way, and after the engine took it until the item's new state arrives (card-live.ts answerHeld).
             disabled={sending || answerHeld(ask.itemId)}
             aria-label={`${c.label}, ${title}`}

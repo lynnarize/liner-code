@@ -34,6 +34,10 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
+/* Its rows and labels keep their height however long the layers run: the list scrolls, nothing in it is squeezed. */
+.ld-side-list > * {
+  flex: none;
+}
 /* The lean at the column's foot, over a hairline: what the design is drawn by stays in sight. */
 .ld-side-lean {
   display: flex;
@@ -110,21 +114,23 @@
 .ld-side .lc-pop > .ld-tr-add {
   cursor: pointer;
 }
-/* A row of the Design sidebar, in the Code sidebar's place-row size (app.css .lc-sb-nav): 28 high, 9 in, the row corner, 13/500. */
+/* A row of the design's column (a page, the lean, a skill), the one row style it shares with the layers (.ld-ly): 28 high,
+   8 in, 8 between its parts, the row corner, 13 at 400. Only depth moves a row's words further in. */
 .ld-tr {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   height: 28px;
   box-sizing: border-box;
-  padding: 0 9px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: -0.005em;
   text-align: left;
   color: var(--l-ink-2);
@@ -163,8 +169,9 @@ button.ld-tr:hover {
 }
 .ld-ly {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-r-row);
@@ -185,8 +192,9 @@ button.ld-tr:hover {
   flex: none;
   color: var(--l-ink-3);
 }
+/* A frame's name: the ink, at the rows' one weight. */
 .ld-ly b {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--l-ink);
 }
 .ld-ly-tw {
@@ -238,7 +246,7 @@ button.ld-tr:hover {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   height: 100%;
   padding: 0;
@@ -294,7 +302,6 @@ html[data-motion="quick"] .ld-face {
   gap: 6px;
   min-height: var(--lc-head);
   padding: 6px 10px 6px 20px;
-  container: ld-bar / inline-size;
 }
 .ld-bar .lc-pop {
   flex: none;
@@ -304,20 +311,20 @@ html[data-motion="quick"] .ld-face {
   margin-right: 2px;
 }
 /*
-  Then, still at 760 (a 1000 wide window with the sidebar open), the words beside icons that their labels say whole: the
-  checks chip keeps its icon and its count, Compare its eye, Build its word without its note, the kept copy its icon.
-  Nothing is pushed past the row's end (the inspector button and ··· stay in reach) and the title keeps its first letters.
+  The row gives way by what it holds (DesignFace.tsx useFold sets data-fold, a step at a time, until its content fits):
+  first the crumb, then the words beside icons that their labels say whole (the checks keep their icon and count, Compare
+  its eye, Build its word without its count, the kept copy its icon, From Code its arrow), then the kept copies altogether
+  and the zoom's chevron (its number still opens its menu). Nothing is pushed past the row's end: the inspector button and
+  ··· stay in reach, and the title keeps its first letters.
 */
-@container ld-bar (max-width: 760px) {
-  .ld-bar > .ld-crumb {
-    display: none;
-  }
-  .ld-bar .ld-ck-chip-w,
-  .ld-bar .ld-top-cmp > .ld-top-w,
-  .ld-bar .ld-top-n,
-  .ld-bar .ld-ver-t .ld-ell {
-    display: none;
-  }
+.ld-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"]) > .ld-crumb {
+  display: none;
+}
+.ld-bar:is([data-fold="2"], [data-fold="3"]) :is(.ld-ck-chip-w, .ld-top-cmp > .ld-top-w, .ld-top-n, .ld-ver-t .ld-ell, .ld-from > span) {
+  display: none;
+}
+.ld-bar[data-fold="3"] :is(.ld-ver, .ld-zoom > svg:last-child) {
+  display: none;
 }
 /* Compare, outlined, and Build, the one white button (its popover's trigger), at the row's end; Build's count is quieter than its word. */
 .ld-bar > .ld-top-cmp,
@@ -332,39 +339,10 @@ html[data-motion="quick"] .ld-face {
   font-weight: 400;
   opacity: 0.6;
 }
-/* Narrower still (a 900 wide window with the sidebar open) the row gives way from the least needed: the kept copies
-   altogether (at 760 their name went), and the zoom's chevron (its number still opens its menu). The title, the tools, the
-   zoom, the checks' count, Compare, Build, Play, the inspector and the ··· stay: the title shortens to its first letters
-   (its own rule below). */
-@container ld-bar (max-width: 640px) {
-  .ld-ver {
-    display: none;
-  }
-  .ld-bar .ld-zoom > svg {
-    display: none;
-  }
-}
-/* The name of what shows, and the menu of the open designs under it (Tabs.tsx TabTitle). */
+/* The name of what shows, and the menu of the open designs under it (Tabs.tsx TabTitle): the Code face's title pick
+   (app.css .lc-tt and its .lc-title) as it is, kept to a width. */
 .ld-tt {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
   max-width: 420px;
-  height: 30px;
-  margin-left: -10px;
-  padding: 0 8px 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--l-ink);
-  cursor: pointer;
-  transition: background 140ms ease;
 }
 /* After Show the sidebar the title keeps 2px clear of that button: only its first place in the row needs the full pull. */
 .ld-bar > .lc-sw-b + .lc-pop > .ld-tt {
@@ -401,14 +379,6 @@ html[data-motion="quick"] .ld-face {
   display: flex;
   flex: 0 1 auto;
   min-width: 72px;
-}
-.ld-tt:hover,
-.ld-tt[aria-expanded="true"] {
-  background: var(--l-wash);
-}
-.ld-tt > svg {
-  flex: none;
-  color: var(--l-ink-3);
 }
 /* A design in the title's menu, with its × at the row's end over the tick while you point at it (a row is a button, so the × sits beside it). */
 .ld-tt-r {
@@ -468,16 +438,32 @@ html[data-motion="quick"] .ld-face {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The top row's picks (the zoom, the kept copies in build.css .ld-ver-t, the checks in checks.css .ld-ck-chip): 28 high as
+   every control of the row, words and an icon with no fill, the wash under them while pointed at or open. */
 .ld-zoom {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-r-row);
   font-size: 13px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--l-ink-2);
+  transition: background 140ms ease;
+}
+.ld-zoom[data-open],
+.ld-ver-t[data-open] {
+  background: var(--l-wash-2);
+}
+/* Pointing at an open one leaves its wash as it is: the quieter hover wash never covers the picked one. */
+@media (hover: hover) {
+  .ld-zoom:hover:not([data-open]),
+  .ld-ver-t:hover:not([data-open]) {
+    background: var(--l-wash);
+  }
 }
 .ld-num {
   font-variant-numeric: tabular-nums;
@@ -556,6 +542,14 @@ html[data-motion="quick"] .ld-face {
     background: var(--lc-paper);
     box-shadow: var(--lc-float-shadow);
   }
+  /* What lies over the canvas (the inspector at its right, the column at its left) leaves the dock the free part of it,
+     and the dock centres there: Send, + and the agent picker are never under an overlay. */
+  .ld-face[data-insp] .ld-dock:not([data-place]) {
+    right: min(292px, 88%);
+  }
+  .ld-face[data-col] .ld-dock:not([data-place]) {
+    left: min(236px, 88%);
+  }
 }
 .ld-empty {
   position: absolute;
@@ -630,7 +624,8 @@ html[data-motion="quick"] .ld-face {
 .ld-frame {
   position: absolute;
   background: #fff;
-  box-shadow: 0 0 0 0.5px var(--lc-line2), 0 14px 30px -16px oklch(0 0 0 / 0.45);
+  /* A frame lies on the sheet, it doesn't float over it: only the ring, no drop shadow. */
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
 }
 .ld-frame[hidden] {
   display: block;
@@ -811,6 +806,10 @@ html[data-motion="quick"] .ld-face {
   border-radius: var(--lc-r-field);
   background: var(--l-wash);
 }
+/* A tool that opens a menu (Frame, Picture) sits in its Pop as a flex box, not on a line of text: level with the rest. */
+.ld-rail .lc-pop {
+  display: flex;
+}
 .ld-rail .lc-tb {
   width: 28px;
   height: 24px;
@@ -908,13 +907,13 @@ html[data-motion="quick"] .ld-face {
 .ld-dock-in {
   width: min(560px, calc(100% - 96px));
 }
-/* Solid, not glass: a blur over the frames would redraw with each of theirs. The message box's own card and lift
-   (board Design), over the canvas's ground. */
+/* Solid, not glass: a blur over the frames would redraw with each of theirs. One card (board Design) floating over the
+   canvas's ground, so it carries what floats: the 0.5px edge and the float shadow. The message box in it has no edge of its own (app.css). */
 .ld-dock .lc-tray {
   padding: 4px;
   border-radius: calc(var(--lc-r-sheet) + 4px);
   background: var(--lc-well);
-  box-shadow: var(--lc-raise);
+  box-shadow: var(--lc-float-shadow);
 }
 /* Here the card holds its rows (the chat, the plan, what is to fix) at its own width over the box: the message box's tab
    (app.css .lc-tray-head) is a part of this card, not a tab of its own, so it takes no inset, fill, ring or corner. */
@@ -927,10 +926,6 @@ html[data-motion="quick"] .ld-face {
   background: none;
   box-shadow: none;
   clip-path: none;
-}
-/* The card's own fill is behind its rows: the tab's paper (app.css) has nothing to cover here. */
-.ld-dock .lc-tray-head::before {
-  display: none;
 }
 .ld-q {
   flex: none;

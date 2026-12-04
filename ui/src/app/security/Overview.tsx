@@ -21,8 +21,7 @@ import { toast } from "@liner/components/toast/toast";
 import { I, ModelMark, StateMark, StepMark } from "../icons";
 import { PaneNote } from "../Pane";
 import { agentOf, modelLabel, plural, providerLabel, shortName, toolMarkOf } from "../model";
-import { projectTint } from "../project-tint";
-import { tileLetters } from "../letters";
+import { ProjectTile } from "../SideCards";
 import { Pop, Row } from "../ui";
 import { useSec } from "./data";
 import { OpenChart } from "./OpenChart";
@@ -101,12 +100,8 @@ export function Overview({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: 
             </>
           )}
         </Pop>
-        {!firstVisit && (
-          <button type="button" className="lc-btn lo-go l-focus" data-kind="ink" data-size="sm" onClick={() => goSecurity({ kind: "start", ...only })}>
-            <I.shield size={14} />
-            Start a scan
-          </button>
-        )}
+        {/* No Start a scan here: the sidebar's New row and ⌘N start one, as New session and New design do, and the one ink
+            button on the page is the answer card's next step. */}
       </PageTop>
       <div className="ls-scroll">
         {error && data === null ? (
@@ -426,10 +421,11 @@ function ProblemRow({ f }: { f: SecurityFinding }) {
     ) : (
       standing(f)
     );
+  // Every row's action has the one look (the wash button): what the row needs is said in its words, not by a fill.
   const act =
-    g === "fixing" ? { label: f.fix?.state === "ready" ? "Review" : "Open", go: thread, ghost: f.fix?.state !== "ready" }
-    : g === "unsure" ? { label: "Look", go: openIt, ghost: true }
-    : { label: isPackage(f) ? "Update" : "Fix", go: () => askToFix(f.id, f.projectId), ghost: false };
+    g === "fixing" ? { label: f.fix?.state === "ready" ? "Review" : "Open", go: thread }
+    : g === "unsure" ? { label: "Look", go: openIt }
+    : { label: isPackage(f) ? "Update" : "Fix", go: () => askToFix(f.id, f.projectId) };
   return (
     <div className="lo-pr">
       <SevMark severity={f.severity} />
@@ -443,7 +439,7 @@ function ProblemRow({ f }: { f: SecurityFinding }) {
           </small>
         </span>
       </button>
-      <button type="button" className="lc-btn l-focus" data-size="sm" data-kind={act.ghost ? "ghost" : undefined} aria-label={`${act.label}: ${shortOf(f)}`} onClick={act.go}>
+      <button type="button" className="lc-btn l-focus" data-size="sm" aria-label={`${act.label}: ${shortOf(f)}`} onClick={act.go}>
         {act.label}
       </button>
     </div>
@@ -473,12 +469,10 @@ function ProjectsCard({ projects }: { projects: SecurityProject[] }) {
       </div>
       {rows.map((p) => {
         const w = projectWords(p);
-        const never = !w.when;
         return (
           <div key={p.projectId} className="lo-pr lo-pj">
-            <span className="lo-tile" style={{ background: projectTint(p.projectId) }} aria-hidden>
-              {tileLetters(p.name)}
-            </span>
+            {/* The project's one mark, the tile the sidebar and Code's header draw (SideCards.tsx ProjectTile). */}
+            <ProjectTile id={p.projectId} name={p.name} />
             <button type="button" className="lo-pr-go l-focus" title={p.path} onClick={() => goSecurity({ kind: "projects", projectId: p.projectId })}>
               <span className="lo-tt">
                 <b>{p.name}</b>
@@ -490,7 +484,7 @@ function ProjectsCard({ projects }: { projects: SecurityProject[] }) {
                 {p.open > 0 && <SevBar counts={p.bySeverity} width={180} />}
               </span>
             </button>
-            <button type="button" className="lc-btn l-focus" data-size="sm" data-kind={never ? undefined : "ghost"} aria-label={`Scan ${p.name}`} onClick={() => goSecurity({ kind: "start", projectId: p.projectId })}>
+            <button type="button" className="lc-btn l-focus" data-size="sm" aria-label={`Scan ${p.name}`} onClick={() => goSecurity({ kind: "start", projectId: p.projectId })}>
               Scan
             </button>
           </div>

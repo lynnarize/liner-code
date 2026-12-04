@@ -281,6 +281,11 @@ export class Runtime {
   private halted = new Set<string>();
   /** Threads whose turn Liner Code stopped, not you: for a lower access level it couldn't hold the turn to (accessChanged), or a tool it no longer runs on (retool). */
   private levelStops = new Set<string>();
+  /**
+    Threads whose running turn something other than you stopped (stop's `by`): the spending cap, an app through Liner MCP,
+    Liner Security. Read as that turn ends: it doesn't say you stopped it, and it's news, since nobody was there to see it.
+  */
+  private notYours = new Set<string>();
   /** Threads whose queue Stop kept for you: an edit of it doesn't send it, your next message does. */
   private kept = new Set<string>();
   /** Threads you sent a message to after Stop, as the stopped turn wound down: that's your next message, and the queue goes when it has. */
@@ -627,11 +632,12 @@ export class Runtime {
     void this.send(threadId, text, "queue", only?.anchor, files.length ? files : undefined, design, only?.shown).catch(() => {});
   }
 
-  private enqueue(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], design?: DesignMark, shown?: UserShown) {
+  /** `unsteered`: it was sent to steer the running turn and its tool couldn't take it, so its row says why it waits. */
+  private enqueue(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], design?: DesignMark, shown?: UserShown, unsteered = false) {
     const t = this.store.thread(threadId);
     const id = uid("q");
     if (design) this.queuedDesign.set(id, design);
-    this.store.patchThread(threadId, { queue: [...(t.queue ?? []), { id, text, at: Date.now(), ...(files?.length ? { files } : {}), ...(anchor ? { anchor } : {}), ...(shown ? { shown } : {}) }] });
+    this.store.patchThread(threadId, { queue: [...(t.queue ?? []), { id, text, at: Date.now(), ...(files?.length ? { files } : {}), ...(anchor ? { anchor } : {}), ...(shown ? { shown } : {}), ...(unsteered ? { unsteered: true } : {}) }] });
   }
 
   /** A message that didn't start waits in the queue, where you can edit, send or drop it, like one Stop kept. */
@@ -704,17 +710,22 @@ export class Runtime {
   /**
     Said when a turn runs at another effort than the one picked: the model doesn't take it, and this is the nearest it has.
     Only a level the person picked (the session's own, or their agent's) is spoken of, since one nobody picked is nothing to
-    explain; and only the first turn it applies, since the same words each turn would bury the conversation. A session's
+    explain. On a model with no levels at all only the session's own is: an agent's level there is one it carries from
+    elsewhere (the Demo's, saved before it had none; an agent made for another model), not a choice made for this model, so
+    "Demo has no Low effort" on every first turn told the person of a pick they never made. And only the first turn it applies, since the same words each turn would bury the conversation. A session's
     timeline is what remembers it, so a restart doesn't say it again: another model, level or outcome is said once more.
   */
   effortNote(t: Thread, agentId = t.agent) {
     const r = this.resolve(t, agentId);
-    // "" is no level, as unset is: the agent's own, else none.
-    const asked = (agentId === t.agent ? t.effort : undefined) || this.store.agent(agentId).effort;
+    // "" is no level, as unset is: the session's own, else the agent's, else none.
+    const own = agentId === t.agent ? t.effort : undefined;
+    const asked = own || this.store.agent(agentId).effort;
     if (!asked || r.effort === asked) return "";
     // No level sent because its tool hasn't said yet which this model takes (the tool list not read yet after a start, a model
     // its list doesn't hold): that isn't "has none", and a note written now would stay in the timeline, wrong, for good.
-    if (!r.effort && !this.modelOf(r.provider, r.model)) return "";
+    const info = this.modelOf(r.provider, r.model);
+    if (!r.effort && !info) return "";
+    if (!own && !info?.efforts?.length) return "";
     const word = (id: string) => [ULTRACODE, ULTRATHINK].find((e) => e.id === id)?.label ?? effortOf(id).label;
     const name = this.labelOf(`${r.provider}:${r.model}`);
     const note = r.effort ? `${name} has no ${word(asked)} effort, so this turn runs at ${word(r.effort)}, the nearest it has.` : `${name} has no ${word(asked)} effort, so this turn runs at the effort its tool picks.`;
@@ -1477,11 +1488,14 @@ export class Runtime {
       // A steer the tool couldn't take (its request failed, or the turn ended first) isn't lost: it goes
       // next, from the queue.
       // After Stop nothing is left of that turn to read a steer: it goes next, like any message. So does a command, which is no word to the agent.
-      if (mode === "steer" && !this.halted.has(threadId) && !commandOf({ text, files, anchor }) && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), anchor ? aboutLines(anchor, text) : text, attachNote(files ?? [])].filter(Boolean).join("\n\n"), files))) {
+      const steering = mode === "steer" && !this.halted.has(threadId) && !commandOf({ text, files, anchor });
+      if (steering && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), anchor ? aboutLines(anchor, text) : text, attachNote(files ?? [])].filter(Boolean).join("\n\n"), files))) {
         store.putItem(threadId, { kind: "user", id: uid("it"), turn: running.turn, at: Date.now(), text, steer: true, ...(anchor ? { anchor } : {}), ...(files?.length ? { files } : {}), ...(shown ? { shown } : {}) });
         return;
       }
-      this.enqueue(threadId, text, files, anchor, design, shown);
+      // A steer the open tool didn't take (it has no way to, or its request failed) says so on its row: it only waits. Not
+      // once the turn has ended as it was tried: that turn's end has settled the queue's rows (unsteer).
+      this.enqueue(threadId, text, files, anchor, design, shown, steering && Boolean(running?.session) && this.turns.get(threadId) === running);
       // Sent after Stop: it isn't one more for Stop to keep, it's your next message.
       if (this.halted.has(threadId)) this.released.add(threadId);
       // The turn ended while the steer was tried: nothing in flight will send the queue now.
@@ -1732,6 +1746,7 @@ export class Runtime {
       // or with every message after it queued behind a turn nobody is running.
       this.turns.delete(threadId);
       this.turnGrants.delete(threadId);
+      this.setSteers(threadId, false);
       this.doneDoing(threadId);
       if (!this.store.threads.some((x) => x.id === threadId)) return null;
       const t = this.store.patchThread(threadId, { status: "error", eta: undefined });
@@ -1751,7 +1766,7 @@ export class Runtime {
     this.turns.set(threadId, live);
     // A session named by its first message is named by what the person read of it, not by the words Liner wrote for the agent.
     const title = t.title === "New session" || t.title === "New thread" ? titleFrom(o.shown?.text || text) : t.title;
-    t = store.patchThread(threadId, { status: "running", turns: turn, title, archived: false, done: false, snoozedUntil: undefined, turnBy: agentId, held: undefined });
+    t = store.patchThread(threadId, { status: "running", turns: turn, title, archived: false, done: false, snoozedUntil: undefined, turnBy: agentId, held: undefined, stopped: undefined });
     const r = this.resolve(t, agentId);
     const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}) };
     const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}) } : null;
@@ -1804,6 +1819,9 @@ export class Runtime {
       // A turn the tool began by itself runs on the session that began it, as it is.
       const { session, fresh, switched } = o.wake ? { session: o.wake.session, fresh: false, switched: false } : await opening!;
       live.session = session;
+      // The message box offers Steer only while the tool that runs the turn can take one (send, above), and not after a Stop
+      // that came while the tool was opening.
+      this.setSteers(threadId, Boolean(session.steer) && !abort.signal.aborted);
       // Begun as the turn's marker went out, so mostly done by now; a Stop meanwhile ends the wait, and the turn just below.
       if (this.beforeTurn && !o.wake && !abort.signal.aborted) {
         const stopped = new Promise<void>((r) => abort.signal.addEventListener("abort", () => r(), { once: true }));
@@ -1968,6 +1986,9 @@ export class Runtime {
       this.sideRows.delete(threadId);
       this.subagentRows.delete(threadId);
       this.turns.delete(threadId);
+      this.setSteers(threadId, false);
+      // A steer its tool couldn't take only waits now, like any queued message, whether the queue goes next or Stop keeps it.
+      this.unsteer(threadId);
       // However the turn ended, even when its sink's end threw.
       this.doneDoing(threadId);
       // "Don't ask again this turn" ends with the turn, however it ended (done, stopped, failed).
@@ -1982,7 +2003,10 @@ export class Runtime {
     if (ran && familyOf(r.provider) === "claude") store.patchThread(threadId, { cacheUntil: Date.now() + (r.provider === "claude" && store.settings.claudeBilling === "key" && this.keys.get("anthropic") ? 5 : 60) * 60_000 });
 
     const stopped = abort.signal.aborted;
-    if (stopped && !this.levelStops.delete(threadId)) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: "You stopped this turn." });
+    // Stopped by the spending cap, an app or Liner Security (stop's `by`), or by Liner Code for a change you made (levelStops): not by you.
+    const notYours = this.notYours.delete(threadId);
+    const liners = stopped && this.levelStops.delete(threadId);
+    if (stopped && !notYours && !liners) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: "You stopped this turn." });
     const seconds = (Date.now() - live.started) / 1000;
     let changed = false;
     if (git && from) {
@@ -2014,7 +2038,9 @@ export class Runtime {
     // A side chat starts with a copy of its session's timeline; only its own turns can wait on you.
     const asking = this.asking(threadId, { side: true });
     const limited = sink.limited();
-    t = store.patchThread(threadId, { status: limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", limit: limited ?? undefined, forkSession: undefined, toReview: this.toReview(threadId), unread: true, eta: undefined });
+    // A turn that was stopped says so on its row ("Stopped", Thread.stopped). One you stopped isn't news, since you know, and
+    // leaves the mark as it was, so an earlier turn's news you hadn't read stays news; one you didn't stop is news.
+    t = store.patchThread(threadId, { status: limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", limit: limited ?? undefined, forkSession: undefined, toReview: this.toReview(threadId), ...(stopped && !notYours ? {} : { unread: true }), stopped: stopped || undefined, eta: undefined });
     this.countAgents(threadId);
     // You're looking at a side chat when you ask in it, so it doesn't notify.
     if (!stopped && !t.sideOf) {
@@ -2538,6 +2564,19 @@ export class Runtime {
     this.doingSent.get(threadId)!.at = Date.now();
     this.store.setDoing(threadId, { text });
   }
+  /** Whether the running turn's tool takes a message mid-turn (Thread.steers), written only when it changes. */
+  private setSteers(threadId: string, can: boolean) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    if (!t || Boolean(t.steers) === can) return;
+    this.store.patchThread(threadId, { steers: can || undefined });
+  }
+  /** Its queued steers stop saying their tool couldn't take them (QueuedMessage.unsteered): the turn they were for has ended. */
+  private unsteer(threadId: string) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    if (!t?.queue?.some((q) => q.unsteered)) return;
+    this.store.patchThread(threadId, { queue: t.queue.map(({ unsteered: _, ...q }) => q) });
+  }
+
   /**
     It isn't doing anything any more (its turn ended, stopped, failed or waits on you): said at once, and nothing waiting
     goes after. `paused`: it waits on you, so its last words are kept for when you answer and the turn goes on (settleWaiting).
@@ -2551,9 +2590,18 @@ export class Runtime {
     if (this.store.threads.some((x) => x.id === threadId)) this.store.setDoing(threadId, undefined);
   }
 
-  stop(threadId: string) {
+  /**
+    Stops a thread's work. `by`: "other" when it wasn't you who stopped it but the spending cap, an app through Liner MCP or
+    Liner Security (notYours). Marked only for a turn still going, so that turn's end reads it and no later one does, and a
+    turn already stopped stays stopped by whoever stopped it first.
+  */
+  stop(threadId: string, by: "you" | "other" = "you") {
+    const going = this.turns.get(threadId);
+    if (by === "other" && going && !going.abort.signal.aborted) this.notYours.add(threadId);
     // What it was doing ends with Stop, not when the turn has wound down.
     this.doneDoing(threadId);
+    // So does Steer: nothing is left of the turn to read one, so the box stops offering it now.
+    this.setSteers(threadId, false);
     // Nothing asked between Stop and the turn's end goes ahead on "don't ask again this turn".
     this.turnGrants.delete(threadId);
     if (this.busy.has(threadId)) this.halted.add(threadId);
@@ -3371,7 +3419,8 @@ export class Runtime {
     if (!cap || !turn || turn.abort.signal.aborted || t.usage.costUsd < (t.spendLimit ?? cap)) return;
     this.store.putItem(threadId, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: `Stopped: this session has spent $${t.usage.costUsd.toFixed(2)}, past its $${(t.spendLimit ?? cap).toFixed(2)} cap. Send a message to go on.` });
     this.store.emit({ type: "notify", threadId, kind: "waiting", title: "A session reached its spending cap", body: `${t.title}: $${t.usage.costUsd.toFixed(2)} spent` });
-    this.stop(threadId);
+    // The cap stopped it, not you: the turn is news, and its notice above says why it stopped.
+    this.stop(threadId, "other");
   }
 
   /** `grant`: what "don't ask again" you chose with a yes (`always` is the rule's, as older windows send it). */
@@ -3736,7 +3785,7 @@ export class Runtime {
     this.leftQueue.delete(threadId);
     this.dropWake(threadId);
     this.finished.delete(threadId);
-    for (const s of [this.kept, this.released, this.levelStops]) s.delete(threadId);
+    for (const s of [this.kept, this.released, this.levelStops, this.notYours]) s.delete(threadId);
     // A design mark rides with a queued message; one whose message is in no queue (or kept for a put-back) any more has nothing to ride with.
     const queued = new Set([...this.store.threads.flatMap((t) => (t.queue ?? []).map((q) => q.id)), ...[...this.leftQueue.values()].flatMap((m) => [...m.keys()])]);
     for (const id of this.queuedDesign.keys()) if (!queued.has(id)) this.queuedDesign.delete(id);

@@ -107,8 +107,9 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   const fit = () => {
     const el = list.current;
     if (!el) return;
-    // Each tab's own button, with its name: the × that comes and goes under the pointer is left out, so pointing never refits the row.
-    for (const tab of el.querySelectorAll<HTMLElement>(":scope > .lc-ptab:not([data-short])")) full.current[tab.dataset.tab!] = tab.querySelector<HTMLElement>(".lc-ptab-b")?.offsetWidth ?? 0;
+    // Each tab whole, with its name and the room its × keeps while hidden (dock.css): that room is drawn whether or not the ×
+    // shows, so pointing never refits the row, and left out it made the row scroll before any name had dropped.
+    for (const tab of el.querySelectorAll<HTMLElement>(":scope > .lc-ptab:not([data-short])")) full.current[tab.dataset.tab!] = tab.offsetWidth;
     // The room is the head row's, less its padding, its gaps and the controls that never move: the list itself is only as
     // wide as its tabs, so its own width can't say how much room a tab could take back.
     const row = el.parentElement!;
@@ -279,7 +280,7 @@ function Shells({ thread, onTerminal }: { thread: Thread; onTerminal: () => void
       {servers !== null && (
         <>
           <Sep />
-          <MenuFoot>{ports.length === 0 ? "Nothing of this session's listens yet" : `${plural(ports.length, "server")} ${ports.length === 1 ? "listens" : "listen"} on ${ports.join(", ")}`}</MenuFoot>
+          <MenuFoot>{ports.length === 0 ? "No server listening yet" : `${plural(ports.length, "server")} ${ports.length === 1 ? "listens" : "listen"} on ${ports.join(", ")}`}</MenuFoot>
         </>
       )}
     </>

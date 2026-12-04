@@ -93,7 +93,7 @@ test("A phone or tablet drawn smaller to fit needs saying in the top row; one dr
 
 test("Offline shows as a chip in the Browser's address field while it is on, and the chip's cross turns it off", () => {
   const browser = app("Browser.tsx");
-  const bar = span(browser, '<div className="lc-pane-field lc-br-field">', '<Pop label="More for the page"');
+  const bar = span(browser, '<PaneField className="lc-br-field"', '<Pop label="More for the page"');
   assert.ok(/\{offline && <ChoiceChip className="lc-br-chip" icon=\{<I\.offline size=\{14\} \/>\} label="Offline" clear=\{\{ label: "Go back online", onClear: \(\) => setOff\(false\) \}\} \/>\}/.test(bar), "Offline shows nowhere once its menu is shut");
   assert.ok(/widthUnseen\(w, room\) && <ChoiceChip/.test(bar), "a width the page doesn't show has no chip");
   const off = span(browser, "const setOff = (on: boolean) => {", "};");

@@ -27,11 +27,12 @@
   min-height: 0;
   animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
 }
+/* A page's title is the Code face's title (app.css .lc-tt .lc-title): 13.5/500 in the ink, no tracking. A page's title
+   is no menu, so it carries the look without the pick. */
 .ls-top .lc-title {
-  color: var(--l-ink-2);
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 .ls-scroll {
   flex: 1;
@@ -64,7 +65,8 @@
 }
 
 /* How bad: a tag in the severity's colour on its own tint (board Security's .sev), 58 wide in a list's column so the
-   titles keep one edge. Its square is kept for the places that show the colour alone (SevSquare, a round dot there). */
+   titles keep one edge. The one chip of the face: 22 high at 12/500 on the row's corner. Its square is kept for the
+   places that show the colour alone (SevSquare, a round dot there). */
 .ls-sev {
   --ls-sv: var(--l-ink-3);
   display: inline-grid;
@@ -72,11 +74,11 @@
   place-items: center;
   box-sizing: border-box;
   width: 58px;
-  height: 20px;
+  height: 22px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-row);
   background: var(--l-wash-2);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   color: var(--l-ink-2);
@@ -307,7 +309,9 @@
   color: var(--l-ink-3);
   cursor: pointer;
 }
+/* Hovered as the Design inspector's tabs are (inspector.css .ld-itab): one tab part in both faces. */
 .ls-sg:hover {
+  background: var(--l-wash);
   color: var(--l-ink);
 }
 .ls-sg[aria-selected="true"] {

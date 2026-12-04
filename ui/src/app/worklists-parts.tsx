@@ -149,6 +149,12 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
             else e.currentTarget.blur();
           }}
         />
+        {/* A search can hide every row: its × empties it, as Escape does, and leaves the keyboard in the field. */}
+        {q && (
+          <button type="button" className="lc-wl-clear l-focus" aria-label="Clear the search" title="Clear the search" onClick={() => (onQ(""), field.current?.focus())}>
+            <I.close size={14} />
+          </button>
+        )}
       </label>
       <ChoiceChip label="Which projects" value={project} choices={projects} onPick={onProject} width={240} />
       <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} width={180} />

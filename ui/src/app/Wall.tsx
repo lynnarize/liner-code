@@ -14,7 +14,7 @@
   place: it stays with its tile as the tiles reorder, so words you're writing never change session.
 */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as PressEvent } from "react";
-import { PR_TEST_TOOL, type FileChange, type Item, type Thread } from "@contracts";
+import { type FileChange, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { addToDraft, SendBox } from "./Composer";
 import { getState, loadItems, rpc, useEngine, useItems } from "./engine";
@@ -32,14 +32,9 @@ import * as os from "./os";
 import { wordRead, wordWrite } from "./kept";
 import { settingsOver } from "./menu-keys";
 import { keyPressTooSoon } from "./ask-text";
-import type { MarkState } from "./session-state";
+import { isCommandAsk, NO_WORD, yesWord } from "./ask-words";
 import "./wall.css";
 
-/**
-  The colour of a tile's dots by its mark: working yellow, needing you amber, failed red, finished and not seen yet blue.
-  A quiet one has none, and so does one not started yet ("new"): nothing has happened in it to be news.
-*/
-const DOTS_OF: Partial<Record<MarkState, string>> = { working: "lc-ht-prog", checks: "lc-ht-prog", needs: "lc-ht-warn", limit: "lc-ht-warn", problem: "lc-ht-bad", fresh: "lc-ht-blue" };
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -322,6 +317,9 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
   */
   const [picked, setPicked] = useState<string | null>(() => wallShown.picked);
   const [adrift, setAdrift] = useState(false);
+  // The pick is drawn only once a key is pressed on the Wall, as a focus ring is: coming in with the pointer, tile 1
+  // isn't ringed for nothing. A press of the pointer puts it away again (wall.css, data-keys).
+  const [keys, setKeys] = useState(false);
   const lastAt = useRef(0);
   const onWall = (id: string) => all.some((t) => t.id === id);
   // Gone with words written to it: no pick from the render it goes, not a frame later.
@@ -392,6 +390,8 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // The pick's ring shows for keys the Wall itself takes: not for typing in a field (a tile's, the terminal's), nor a shortcut.
+      if (!/^(Escape|Shift|Meta|Control|Alt|CapsLock)$/.test(e.key)) setKeys(true);
       if (e.key === "Escape") return void (e.preventDefault(), onBack());
       if (/^[1-9]$/.test(e.key)) {
         const id = ids[Number(e.key) - 1];
@@ -433,7 +433,7 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
   const none = { needs: "Nothing waits on you", working: "Nothing is working right now", review: "Nothing awaits review right now", done: "Nothing finished waits to be settled" } as const;
 
   return (
-    <div className="lc-wall">
+    <div className="lc-wall" data-keys={keys || undefined} onPointerDown={() => setKeys(false)}>
       <header className="lc-top" data-drag>
         {!sidebar && (
           <ShowSidebar onShow={onSidebar} />
@@ -526,7 +526,11 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
 
   // What it waits on, said on the tile with what one press can do about it.
   const { ask, question, plan } = waitingOn(t, info);
-  const shell = ask && (ask.tool === "Bash" || ask.tool === "shell" || ask.tool === "execute" || ask.tool === PR_TEST_TOOL);
+  // A tile that waits on you shows what it waits on, and its head and foot say so: no live line, which the card under it
+  // only pushed up out of sight (the ruling on the Wall's waiting tiles, 2026-12-04).
+  const waits = Boolean(ask || question || plan) || t.status === "waiting";
+  // Run it for a command, Allow for any other step, and Not this: the chat's and the sidebar cards' words (ask-words.ts).
+  const shell = ask ? isCommandAsk(ask) : false;
   // A step that's high risk is read whole in the session, and so is an add-on's card: here they open it (card-live.ts, the sidebar's cards' gate too).
   const askHere = ask && answersHere(ask);
   const command = ask?.fields.find((f) => f.label === "Command" || f.label === "File")?.value;
@@ -577,8 +581,6 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
   };
   return (
     <article className="lc-wt" data-tile={t.id} data-kind={kind} data-picked={picked || undefined} aria-label={`${t.title}, ${seenAsk(t) ? "waits for your answer" : (markLabelOf(t, mark) ?? MARK_WORD[mark]).toLowerCase()}`} onClick={tileClick} onDoubleClick={(e) => !own(e) && onOpen(t.id)}>
-      {/* The dots in the tile's top right corner, in its state's colour, while it is alive (board Wall); a settled-looking one has none. */}
-      {DOTS_OF[mark] && <i className={`lc-ht lc-ht-corner lc-ht-soft ${DOTS_OF[mark]}`} aria-hidden />}
       <button
         type="button"
         className="lc-wt-head l-focus"
@@ -607,13 +609,13 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
         </span>
       </div>
 
-      <div className="lc-wt-body">
+      <div className="lc-wt-body" data-waits={waits || undefined}>
         {!loaded ? (
           <span className="lc-wt-wait l-shimmer">Reading its timeline</span>
         ) : (
           <>
-            {/* The session's own live line (Timeline.tsx LiveLine): the same mark, step count, newest step and clock, and "Waiting for you" where its clock stopped. */}
-            {kind !== "done" && <LiveLine threadId={t.id} items={items} className="lc-wt-ll" />}
+            {/* The session's own live line (Timeline.tsx LiveLine): the same mark, step count, newest step and clock; while it works, not while it waits. */}
+            {kind !== "done" && !waits && <LiveLine threadId={t.id} items={items} className="lc-wt-ll" />}
             {/* The Plan and the team at work, folded to a line each as the chat's cards fold (board Tray). */}
             {kind !== "done" && <CardLines thread={t} items={items} className="lc-wt-cards" />}
             {t.status === "error" && <p className="lc-wt-error">{firstLine(info.error ?? "") || "It ran into a problem and stopped."}</p>}
@@ -631,10 +633,10 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                   {askHere ? (
                     <>
                       <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(false)}>
-                        Not this
+                        {NO_WORD}
                       </button>
                       <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(true)}>
-                        {shell ? "Run it" : "Allow"}
+                        {yesWord(shell)}
                       </button>
                     </>
                   ) : (
@@ -751,7 +753,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
             )}
           </>
         ) : write ? (
-          // The reply is the box every place to write to an agent has (Composer.tsx SendBox): the field with the round Send in it, Stop while it works.
+          // The reply is the box every place to write to an agent has (Composer.tsx SendBox): the field with its Send in it, Stop while it works.
           <SendBox
             className="lc-wt-field"
             field={box}
@@ -767,7 +769,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
           />
         ) : (
           // While the live line shows, it says the step count: the foot doesn't say it again.
-          <span className="lc-wt-note l-num">{t.status === "running" ? (info.live ? "" : `${plural(info.count, "step")} this turn`) : kind === "working" ? `${plural(t.agentsAtWork ?? 0, "agent")} still at work in the background` : `Waiting since ${clock(info.since, now)}`}</span>
+          <span className="lc-wt-note l-num">{t.status === "running" ? (info.live ? "" : `${plural(info.count, "step")} this turn`) : kind === "working" ? `${plural(t.agentsAtWork ?? 0, "agent")} working in the background` : `Waiting since ${clock(info.since, now)}`}</span>
         )}
       </div>
     </article>

@@ -368,7 +368,8 @@ function tick(sec: Security, scanId: string) {
   if (!live || s.state !== "running" || !s.endsAt || !s.threadId || Date.now() < s.endsAt) return;
   live.timedOut = true;
   clearInterval(live.timer);
-  sec.host.runtime.stop(s.threadId);
+  // Its time stopped it, not you: the turn is news, and doesn't say you stopped it.
+  sec.host.runtime.stop(s.threadId, "other");
   setTimeout(() => void finish(sec, scanId), clock.settleMs).unref?.();
 }
 
@@ -1102,7 +1103,8 @@ async function ask(sec: Security, t: Thread, scan: ScanRecord, args: Record<stri
     letGo = true;
     if (live) live.why = shortWait ? letGoShort(waits.label, capMs) : LET_GO;
     q.end("expired");
-    sec.host.runtime.stop(t.id);
+    // The wait ran out, not you: the turn is news, and doesn't say you stopped it.
+    sec.host.runtime.stop(t.id, "other");
   };
   // Just inside what the tool waits on a call (Liner's own wait, or less where the tool keeps its own, as Hermes does): stopped
   // here, before it gives up and reads on with a guess. A short wait is said as it is.

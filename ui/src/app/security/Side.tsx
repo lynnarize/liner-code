@@ -161,6 +161,8 @@ export function SecuritySide() {
   const archivedCount = threads.filter((t) => !t.sideOf && t.archived && !hidden(t.projectId) && (t.security?.kind === "fix" || t.security?.kind === "ask")).length;
   const problemOf = (t: Thread): SecurityFinding | undefined => (t.security?.finding ? problems?.find((f) => f.id === t.security!.finding) : undefined);
   const opened = (threadId?: string) => Boolean(threadId) && page.kind === "scan" && page.threadId === threadId;
+  // The scan whose problems Problems shows alone, when its row is in the list: that row is lit, not the Problems place.
+  const shownScan = page.kind === "findings" && page.scan && !showArchived && (data?.scans ?? []).some((s) => s.id === page.scan && !hidden(s.projectId)) ? page.scan : undefined;
   // The open session in a focused window is being looked at: never amber, in its row or its folder (seenAsk).
   const focused = useWindowFocused();
   const looking = (threadId?: string) => focused && opened(threadId);
@@ -266,7 +268,8 @@ export function SecuritySide() {
     const state: SideState = s.state === "running" || chat === "running" ? "working" : s.state === "asking" || chat === "waiting" ? "needs" : s.state === "failed" ? "error" : "done";
     // A quick checks run has no session: nothing to say it's doing but the word.
     const sub = s.state === "running" ? ["Scanning"] : chat === "running" ? ["Answering"] : s.state === "asking" || chat === "waiting" ? WAITS : [scanEnd(s)];
-    const current = opened(s.threadId);
+    // Lit while its session is open, or while Problems shows only what it found (its row's own page when it has no session).
+    const current = opened(s.threadId) || shownScan === s.id;
     const seen = (s.state === "asking" || chat === "waiting") && Boolean(t && seenAsk(t, looking(t.id)));
     const shown = state === "done" && t?.unread && !looking(t.id) ? "fresh" : state;
     const name = scanName(s);
@@ -447,7 +450,7 @@ export function SecuritySide() {
           <span>Overview</span>
         </button>
         {/* The engine leaves the Sample project out of the count itself (Security.projects) unless the Demo is shown. */}
-        <ProblemsNav current={on("findings")} open={data?.open ?? 0} />
+        <ProblemsNav current={shownScan ? undefined : on("findings")} open={data?.open ?? 0} />
         <button type="button" className="lc-sb-place l-focus" aria-current={on("projects")} aria-label={`Projects, ${projects.length}`} onClick={() => goSecurity({ kind: "projects" })}>
           <N.folder size={14} />
           <span>Projects</span>
@@ -485,7 +488,8 @@ export function SecuritySide() {
             >
               {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">
-                  <Row title="Active" keepIcon on onPick={close} />
+                  {/* The words and icons of Code's list menu (Sidebar.tsx): "Active …", "Archived", "Filter …", an icon on every row. */}
+                  <Row title="Active scans and fixes" icon={<I.list size={16} />} keepIcon on onPick={close} />
                   <Row title="Archived" icon={<I.box size={16} />} keepIcon end={archivedCount || undefined} onPick={() => (close(), setShowArchived(true))} />
                   <Sep />
                   {/* The app's one find field (PaneField), as Design's Filter designs opens it. */}

@@ -47,6 +47,8 @@ import { findPlaces, MOVED, PAGE_IDS, PLACES, placeOf, type PlaceGroup, type Set
 import { SourceControlPlace } from "./settings/SourceControl";
 import { LinerMcpPlace } from "./settings/LinerMcp";
 import { AgentToolsPlace, PICTURES_PAGE, toolPageLabel } from "./settings/AgentTools";
+import { cleanLabel, REMOVE_NOTE, removedToast, removeLabel, sessionsGoing } from "./settings/asks";
+import { ALL_TOOLS, orList, UPDATED_TOOLS } from "./settings/tools";
 import "./settings.css";
 
 const isMac = /Mac/.test(navigator.platform);
@@ -459,14 +461,14 @@ function General({ go, onSetup, enter, setEnter, sound }: { go: (p: SettingsPage
           />
         </Field>
         {/* The message box's own choice: Fusion, or a model picked through the same panel. */}
-        {/* The note says what Home will really start with (startOf, as Home reads it), and when your pick's tool isn't ready, that it waits; Fusion and the Reviewer, which say who leads and who reads each change, are a link at its end. */}
+        {/* The note says what Home will really start with (startOf, as Home reads it), and when your pick's tool isn't ready, that it waits; Fusion and review, the place that says who leads and who reads each change, is a link at its end, by that place's name. */}
         <Field
           title="New sessions start with"
           note={
             <>
               {startSaid(s, providers, label, shortName)}{" "}
               <button type="button" className="lc-st-inlink l-focus" onClick={() => go("fusion")}>
-                Fusion and the Reviewer
+                Fusion and review
               </button>
             </>
           }
@@ -848,7 +850,7 @@ function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) => void
             )}
           </span>
         </Field>
-        <Field title="A colour of your own" note="Liner keeps the text on it easy to read.">
+        <Field title="A button colour of your own" note="Liner keeps the text on it easy to read.">
           <label className="lc-btn lc-st-colour l-focus-within" data-kind="secondary" data-size="sm">
             <input type="color" aria-label="A colour of your own for the main buttons" value={look.actionColor ?? "#e5484d"} onChange={(e) => set({ action: "own", actionColor: e.target.value })} />
             {look.actionColor && <span className="lc-st-colour-dot" style={{ background: look.actionColor }} aria-hidden />}
@@ -1393,11 +1395,11 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
           >
             {/* The app's own pickers, not the system's: the group names each for a screen reader, as aria-label did. */}
             <span role="group" aria-label="Rule kind" className="lc-st-rulesel" data-w="kind">
-              <Select className="lc-st-sel" options={[{ value: "command", label: "command" }, { value: "path", label: "path" }]} value={kind} onValueChange={(v) => setKind(v as "command" | "path")} />
+              <Select className="lc-st-sel" options={[{ value: "command", label: "Command" }, { value: "path", label: "Path" }]} value={kind} onValueChange={(v) => setKind(v as "command" | "path")} />
             </span>
             <input className="lc-input lc-mono" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder={kind === "command" ? "git push* or npm publish*" : "**/.env* or secrets/**"} aria-label="Glob pattern" />
             <span role="group" aria-label="Rule action" className="lc-st-rulesel" data-w="action">
-              <Select className="lc-st-sel" options={[{ value: "deny", label: "deny" }, { value: "ask", label: "ask" }, { value: "allow", label: "allow" }]} value={action} onValueChange={(v) => setAction(v as "allow" | "ask" | "deny")} />
+              <Select className="lc-st-sel" options={[{ value: "deny", label: "Deny" }, { value: "ask", label: "Ask" }, { value: "allow", label: "Allow" }]} value={action} onValueChange={(v) => setAction(v as "allow" | "ask" | "deny")} />
             </span>
             <button type="submit" className="lc-btn" data-kind="plain" data-size="sm" disabled={!pattern.trim()}>
               Add
@@ -1413,16 +1415,17 @@ function Safety() {
   const s = useEngine((x) => x.settings);
   return (
     <>
-      <Group title="Permissions" note="What a new session may do without asking; a session can change it from its message box.">
+      {/* Named for what it holds, not the page's own name again: the level a new session starts at. */}
+      <Group title="New sessions" note="What a new session may do without asking; a session can change it from its message box.">
         <div className="lc-st-radios">
           <RadioGroup label="Permissions" showLabel={false} value={s.defaultAccess} onValueChange={(v) => save({ defaultAccess: v as Access })} options={ACCESS_LEVELS.map((l) => ({ value: l.id, label: l.label, description: l.note }))} />
         </div>
       </Group>
-      <Group title="Always asks">
+      {/* What holds whatever you set is said in the group's note, so a row in the card is always something you can change. */}
+      <Group title="Always asks" note="Agents never commit, push or merge on their own: Commit stays a press in the Changes panel.">
         <Field title="Commands that can't be undone" note="Even in Full access: force pushes, rm -rf, sudo, publishing. They come back to you as a request.">
           <NamedSwitch name="Always ask before commands that can't be undone" checked={s.guardDestructive} onCheckedChange={(guardDestructive) => save({ guardDestructive })} />
         </Field>
-        <Field title="Committing, pushing and merging" note="Agents never commit, push or merge on their own. Commit stays a press in the Changes panel." />
       </Group>
       <PermissionMatrix rules={s.permissionRules ?? []} onSave={(permissionRules) => save({ permissionRules })} />
     </>
@@ -1473,7 +1476,7 @@ function AddonsPlace() {
       {off && <p className="lc-st-banner">Add-ons are off until Liner Code starts again: none reach any tool.</p>}
       <Group
         title="Connections"
-        note="MCP servers that every agent tool gets: Claude Code, Codex, OpenCode and Hermes."
+        note={`MCP servers that every agent tool gets: ${ALL_TOOLS}.`}
         end={
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
             <I.plus size={14} />
@@ -1718,7 +1721,7 @@ function Projects() {
   return (
     <Group
       title={plural(projects.length, "project")}
-      note="Removing a project only forgets it here. Its folder stays as it is."
+      note={REMOVE_NOTE}
       end={
         <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={add}>
           <I.plus size={14} />
@@ -1728,6 +1731,8 @@ function Projects() {
     >
       {projects.map((p) => {
         const n = threads.filter((t) => t.projectId === p.id && !t.archived).length;
+        // Remove deletes every session in it, archived ones too, so its confirm counts those as well.
+        const going = sessionsGoing(threads, p.id);
         return (
           <div key={p.id} className="lc-st-proj">
             <Field
@@ -1769,12 +1774,13 @@ function Projects() {
                   if (step === "ask") return setSure({ id: p.id, at: now });
                   if (step === "wait") return;
                   setSure(null);
+                  const said = removedToast(p.name, going);
                   void rpc("project.remove", { id: p.id })
-                    .then(() => toast(`Forgot ${p.name}`))
+                    .then(() => toast(said.title, { description: said.description }))
                     .catch(fail);
                 }}
               >
-                {sure?.id === p.id ? "Remove it" : "Remove"}
+                {removeLabel(sure?.id === p.id, going)}
               </button>
             </Field>
             <ScriptsEditor project={p} />
@@ -1949,7 +1955,8 @@ function RulesEditor({ project }: { project: Project }) {
   const start = linked || !claude ? (agents ?? "") : !agents || same ? claude : `${agents.trim()}\n\n<!-- From CLAUDE.md -->\n${claude.trim()}\n`;
   return (
     <Field title="Rules for every agent" note={note}>
-      <Pop label={`Rules for ${project.name}`} align="end" width={520} triggerClass="lc-btn" trigger={<>{claude || agents ? "Edit" : "Write them"}</>}>
+      {/* Over its button while there's room there: hung under it, the editor ran past the foot of the Settings sheet. */}
+      <Pop label={`Rules for ${project.name}`} side="top" align="end" width={520} triggerClass="lc-btn" trigger={<>{claude || agents ? "Edit" : "Write them"}</>}>
         {(close) => <RulesForm project={project} start={draft.current ?? start} merging={!same && Boolean(claude && agents)} onDraft={(t) => (draft.current = t)} onSaved={(r) => ((draft.current = null), setRules(r), close())} />}
       </Pop>
     </Field>
@@ -2082,10 +2089,41 @@ function Git() {
   const threads = useEngine((x) => x.threads);
   const projects = useEngine((x) => x.projects);
   const trees = threads.filter((t) => t.worktree && !t.archived);
+  // Clean up asks first, as a project's Remove does (confirm.ts): the first press counts what it would take (a dry run that
+  // touches nothing) and turns into "Remove 3 worktrees"; only a later press removes them. With nothing to take it says so.
+  const [clean, setClean] = useState<{ n: number; at: number } | null>(null);
+  const [counting, setCounting] = useState(false);
+  useEffect(() => {
+    if (!clean) return;
+    const t = setTimeout(() => setClean(null), CONFIRM_LAPSE);
+    return () => clearTimeout(t);
+  }, [clean]);
+  const cleanUp = async () => {
+    if (counting) return;
+    const step = confirmPress(clean ? clean.at : null, performance.now());
+    if (step === "wait") return;
+    if (step === "ask") {
+      setCounting(true);
+      try {
+        const r = await rpc("worktrees.clean", { dry: true });
+        if (r.removed) setClean({ n: r.removed, at: performance.now() });
+        else toast("Nothing to clean up", { description: `${plural(r.kept, "worktree")} still in use` });
+      } catch (e) {
+        fail(e);
+      } finally {
+        setCounting(false);
+      }
+      return;
+    }
+    setClean(null);
+    void rpc("worktrees.clean", {})
+      .then((r) => toast(r.removed ? `Removed ${plural(r.removed, "worktree")}` : "Nothing to clean up", { description: `${plural(r.kept, "worktree")} still in use` }))
+      .catch(fail);
+  };
   return (
     <>
       <Group title="Worktrees">
-        <Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own; the same choice as General › Where they run.">
+        <Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own; the same choice as General › Where they work.">
           <NamedSwitch name="Start new sessions in a worktree" checked={s.worktrees} onCheckedChange={(worktrees) => save({ worktrees })} />
         </Field>
         <Field title="Worktree layout" note="New worktrees go under Liner's worktrees folder, or inside the repo in .worktrees/ for direnv and monorepo tools.">
@@ -2121,18 +2159,8 @@ function Git() {
           )}
         </Field>
         <Field title="Clean up worktrees" note="Removes the worktrees of sessions you archived or deleted. Their branches stay.">
-          <button
-            type="button"
-            className="lc-btn"
-            data-kind="plain"
-            data-size="sm"
-            onClick={() =>
-              void rpc("worktrees.clean", {})
-                .then((r) => toast(r.removed ? `Removed ${plural(r.removed, "worktree")}` : "Nothing to clean up", { description: `${plural(r.kept, "worktree")} still in use` }))
-                .catch(fail)
-            }
-          >
-            Clean up
+          <button type="button" className="lc-btn" data-kind={clean ? "danger" : "plain"} data-size="sm" aria-busy={counting || undefined} onBlur={() => setClean(null)} onClick={() => void cleanUp()}>
+            {cleanLabel(clean?.n ?? null)}
           </button>
         </Field>
       </Group>
@@ -2162,9 +2190,9 @@ function Git() {
           ))}
         </Group>
       )}
-      <Group title="Snapshots">
-        <Field title="Every turn is kept" note="Saved as a commit under refs/liner/ before and after each turn, for Undo turn and Changes; your staging area isn't touched." />
-        <Field title="Folders that aren't repositories" note="Get no snapshots, so no diff and no undo; git init gives them both." />
+      {/* Nothing here to change, so it is a note and no card: a card row always holds something you can set. */}
+      <Group title="Snapshots" bare note="Every turn is kept as a commit under refs/liner/, before and after it, for Undo turn and Changes; your staging area isn't touched. A folder that isn't a repository gets none, so no diff and no undo: git init gives it both.">
+        {null}
       </Group>
     </>
   );
@@ -2304,7 +2332,7 @@ function UpdatesPlace() {
         <Field title="Updates" note={toolMode === "auto" ? "Runs a tool's updater as soon as a new version is out and nothing is working on it." : toolMode === "notify" ? "Tells you on Home when a tool has a new version, and you update it." : "Doesn't look for new versions. Look again still does."}>
           <Segmented size="sm" value={toolMode} onValueChange={(v) => save({ updateTools: v as UpdateMode })} options={UPDATE_MODES} aria-label="The agent tools' updates" />
         </Field>
-        {u.tools.length ? u.tools.map((t) => <ToolRow key={t.id} t={t} />) : <Field title="No agent tools yet" note={u.checkedAt ? `None of Claude Code, Codex, OpenCode, Hermes, Grok Build or Antigravity CLI is on ${os.here}. Install one in Agent tools.` : "They show here after the first look."} />}
+        {u.tools.length ? u.tools.map((t) => <ToolRow key={t.id} t={t} />) : <Field title="No agent tools yet" note={u.checkedAt ? `None of the tools Liner Code keeps up to date, ${orList(UPDATED_TOOLS)}, is on ${os.here}. Install one in Agent tools.` : "They show here after the first look."} />}
       </Group>
     </>
   );
@@ -2451,8 +2479,12 @@ function Data() {
         <Field
           title="Sessions, projects and settings"
           note={
+            // The count and the folder each on a line of their own: run on, the path wrapped under a "14 sessions ·" left hanging.
             <>
-              {plural(threads, "session")} · <span className="lc-mono">{tilde(home)}</span>
+              <span>{plural(threads, "session")}</span>
+              <span className="lc-st-path lc-mono" title={home}>
+                {tilde(home)}
+              </span>
             </>
           }
         >

@@ -2,7 +2,7 @@
   Pull requests, from the icon at the sidebar's foot or ⌘K (boards PullRequests and ScanDone, 2026-11-26): every open
   pull request in your projects, read with the tools you already have (worklists.prs: gh for GitHub), in three groups,
   Needs your review, Yours and Others. A row: its state's mark, the title and its labels, "#131 · foreshore · devon ·
-  5h", its checks, what it adds and takes away, and Liner Security's scan chip (security/ScanChip.tsx). Picking one opens
+  5h", its checks, what it adds and takes away, and Liner Security's Check (security/ScanChip.tsx, the verb Issues uses). Picking one opens
   its detail beside the list: the branch, author, checks, your review, its changes and the last scan's findings, the
   body and the files, and at the foot the scan, Check out and Open a session on it. ↑ and ↓ move through the rows,
   Enter opens one, Esc closes the detail. A project that couldn't be read says why under the list.
@@ -17,7 +17,7 @@ import { plural } from "./model";
 import { ConfirmRow, Row, Sep } from "./ui";
 import { openSession } from "./Addon";
 import { ScanChip } from "./security/ScanChip";
-import { age, checksSaid, groupPrs, headCount, missingPick, parseSearch, prBrief, prKey, prMatches, PR_SORTS, reviewSaid, splitPath, type PrSort } from "./worklists-logic";
+import { age, checksSaid, groupPrs, headCount, missingPick, parseSearch, prBrief, prKey, prMatches, prWhere, PR_SORTS, reviewSaid, splitPath, type PrSort } from "./worklists-logic";
 import { keepPrs, markPrsSeen } from "./worklists-store";
 import { Body, copyLink, Detail, Facts, GroupHead, Label, ListNote, listKeys, pageKeys, PR_WORD, PrMark, SecurityLine, sessionOnPr, Toolbar, Unavailable, useScanStatus, WorkHead, Who, type Choice } from "./worklists-parts";
 
@@ -53,6 +53,7 @@ export function PullRequests({ sidebar, onSidebar, pick }: { sidebar: boolean; o
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const every = useEngine((s) => scmSettings(s.settings).worklistRefresh);
+  const projects = useEngine((s) => s.projects);
 
   useEffect(() => {
     markPrsSeen();
@@ -101,6 +102,9 @@ export function PullRequests({ sidebar, onSidebar, pick }: { sidebar: boolean; o
   const search = useMemo(() => parseSearch(q), [q]);
   const items = useMemo(() => (data?.items ?? []).filter((p) => prMatches(p, search)), [data, search]);
   const groups = useMemo(() => groupPrs(items, sort), [items, sort]);
+  // A row names its repository, and its project too where that project holds several (prWhere).
+  const where = useMemo(() => prWhere(data?.items ?? [], new Map(projects.map((p) => [p.id, p.name]))), [data, projects]);
+  const clear = () => (setQ(""), field.current?.focus());
   const picked = (data?.items ?? []).find((p) => prKey(p) === open) ?? null;
   // A row that no longer shows (another state, a search) closes its detail rather than showing one that isn't in the list.
   // One asked for from an issue may be merged or closed, out of the open list: the page shows every state for it instead.
@@ -125,7 +129,7 @@ export function PullRequests({ sidebar, onSidebar, pick }: { sidebar: boolean; o
   return (
     <div className="lc-apppage lc-wl" onKeyDown={(e) => pageKeys(e, Boolean(picked), close)}>
       <div className="lc-wl-main">
-        <WorkHead title="Pull requests" count={data ? headCount(items, shown) : undefined} sidebar={sidebar} onSidebar={onSidebar} />
+        <WorkHead title="Pull requests" count={data ? headCount(data.items, shown, q.trim() ? items.length : undefined) : undefined} sidebar={sidebar} onSidebar={onSidebar} />
         <Toolbar field={field} q={q} onQ={setQ} placeholder="Search pull requests, or label:bug" project={project} onProject={setProject} state={shown} states={STATES} onState={setShown} sort={sort} sorts={PR_SORTS} onSort={setSort} filters={FILTERS} looking={looking} onLook={() => ((lookFresh.current = true), setAgain((n) => n + 1))} />
         <div ref={list} className="lc-wl-list" onKeyDown={listKeys}>
           {failed ? (
@@ -133,13 +137,13 @@ export function PullRequests({ sidebar, onSidebar, pick }: { sidebar: boolean; o
           ) : !data ? (
             <ListNote shimmer>Asking gh for your pull requests</ListNote>
           ) : groups.length === 0 ? (
-            <ListNote>{q.trim() ? "No pull request matches that." : data.items.length || data.unavailable.length ? `No ${shown === "all" ? "" : `${shown} `}pull requests${project ? " in this project" : ""}.` : "No pull requests in your projects. Projects on GitHub show theirs here."}</ListNote>
+            <ListNote>{q.trim() ? <>No pull request matches that. <button type="button" className="lc-linkbtn l-focus" onClick={clear}>Clear the search</button></> : data.items.length || data.unavailable.length ? `No ${shown === "all" ? "" : `${shown} `}pull requests${project ? " in this project" : ""}.` : "No pull requests in your projects. Projects on GitHub show theirs here."}</ListNote>
           ) : (
             groups.map((g) => (
               <section key={g.id} className="lc-wl-sec" aria-label={g.name}>
                 <GroupHead name={g.name} count={g.items.length} />
                 {g.items.map((p) => (
-                  <PrRow key={prKey(p)} pr={p} on={prKey(p) === open} onOpen={() => setOpen(prKey(p) === open ? null : prKey(p))} />
+                  <PrRow key={prKey(p)} pr={p} where={where(p)} on={prKey(p) === open} onOpen={() => setOpen(prKey(p) === open ? null : prKey(p))} />
                 ))}
               </section>
             ))
@@ -153,7 +157,7 @@ export function PullRequests({ sidebar, onSidebar, pick }: { sidebar: boolean; o
 }
 
 /** A row: the words are one button that opens the detail, the scan chip beside it. */
-function PrRow({ pr, on, onOpen }: { pr: PrItem; on: boolean; onOpen: () => void }) {
+function PrRow({ pr, where, on, onOpen }: { pr: PrItem; where: string; on: boolean; onOpen: () => void }) {
   const checks = checksSaid(pr.checks);
   return (
     <div className="lc-wl-row" data-key={prKey(pr)} data-on={on || undefined}>
@@ -171,7 +175,7 @@ function PrRow({ pr, on, onOpen }: { pr: PrItem; on: boolean; onOpen: () => void
         <span className="lc-wl-meta">
           <span className="lc-mono">#{pr.number}</span>
           <span>·</span>
-          <span>{pr.project}</span>
+          <span>{where}</span>
           <span>·</span>
           {pr.threadId ? <span>from a session</span> : <Who name={pr.author} small />}
           <span>·</span>
@@ -190,7 +194,7 @@ function PrRow({ pr, on, onOpen }: { pr: PrItem; on: boolean; onOpen: () => void
         </span>
       </button>
       <span className="lc-wl-chipat">
-        <ScanChip target={{ kind: "pr", projectId: pr.projectId, number: pr.number }} />
+        <ScanChip verb="Check" target={{ kind: "pr", projectId: pr.projectId, number: pr.number }} />
       </span>
     </div>
   );
@@ -269,7 +273,7 @@ function PrDetailColumn({ pr, onClose, onMerged }: { pr: PrItem; onClose: () => 
       )}
       foot={
         <>
-          <ScanChip target={target} />
+          <ScanChip verb="Check" target={target} />
           <span className="lc-grow" />
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={starting} title="A worktree of its own on the branch, in a new session" onClick={() => start()}>
             Check out

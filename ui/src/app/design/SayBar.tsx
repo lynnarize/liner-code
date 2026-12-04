@@ -4,9 +4,10 @@
   asks for three other ways of it (Ways, builder G: it listens for "ld:more-like-this", whose
   detail is the selection, and the button says nothing more until something listens).
 
-  It stands centred under the pick, kept inside what of the canvas can be seen: clear of the rail on
-  the left, the canvas's right edge, and the dock at the foot (above the pick when there's no room
-  under it).
+  It never covers what it is about (say-place.ts picks where): under a frame, or over its name when
+  another frame's name or the frame itself is under it; for something inside a frame, outside the
+  frame on the side with more empty canvas. Then it is kept inside what of the canvas can be seen:
+  the canvas's edges and the dock at the foot.
 */
 import { useLayoutEffect, useRef, useState } from "react";
 import { I } from "../icons";

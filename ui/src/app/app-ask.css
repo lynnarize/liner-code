@@ -25,16 +25,6 @@
   color: var(--l-ink);
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
-/* Line and dot: an app waiting on you reads as every ask does (board Light), its amber halftone in the corner; what the card holds sits over it. */
-.lc-appask-ht {
-  inset: 0 0 auto auto;
-  width: 240px;
-  height: 80px;
-  border-radius: 0;
-}
-.lc-appask-card > :not(.lc-appask-ht) {
-  position: relative;
-}
 .lc-appask-card > header {
   height: 46px;
   flex: none;

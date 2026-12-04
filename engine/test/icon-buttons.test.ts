@@ -49,6 +49,10 @@ const KEPT: [file: string, mark: string][] = [
   ["Models.tsx", "lc-pk-ib"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
   ["ui.tsx", 'className={cx("lc-send l-focus"'],
+  // The Pull requests and Issues search's × in its 20px button, and the title menu's › beside Open in, a disclosure chevron
+  // as the menu's rows draw theirs at 14 (polish SHELL-07 and SHELL-12, 2026-12-04).
+  ["worklists-parts.tsx", "lc-wl-clear"],
+  ["Env.tsx", "lc-envp-more"],
 ];
 
 // An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).

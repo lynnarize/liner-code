@@ -29,6 +29,16 @@
 .lc-mcp-own input {
   width: 280px;
 }
+/* Ping's Address and Secret: boxes of one width, so their left edges line up whatever leads them (the Secret's lock). */
+.lc-st-sub-v > .lc-mcp-own {
+  width: 320px;
+  box-sizing: border-box;
+}
+.lc-st-sub-v > .lc-mcp-own input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
 
 /* How they reach it: the two boxes go quiet while other apps are kept out, all but their controls. */
 .lc-mcp-ways[data-off] .lc-st-box > :not(.lc-st-box-foot) {

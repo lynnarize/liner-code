@@ -447,9 +447,8 @@ button.lsc-who-r {
   width: min(420px, 100%);
   border-left: 0;
   background: var(--lc-paper);
-  box-shadow:
-    -0.5px 0 0 var(--lc-hair, var(--ls-line)),
-    -16px 0 40px -12px oklch(0 0 0 / 0.18);
+  /* Floating over the chat here, lifted as every floating part is (Design's narrow inspector and column too). */
+  box-shadow: var(--lc-float-shadow);
 }
 /* The composer's access chip, held at Read only: there to read, nothing to open. */
 .lsc-scan .lc-access[data-locked],
@@ -575,18 +574,18 @@ button.lsc-who-r {
 
 /* ---------- The question card at the composer ---------- */
 /* The docked ask's card (surfaces.css, .lc-dask) with its answers as rows: only those are this file's. The question, its
-   answers and its note start at the card's own 14 inset, as the card's body does (the head has no mark, the owner's
+   answers and its note start at the card's own 16 inset, as the card's body does (the head has no mark, the owner's
    ruling); the answers' rows reach 8 further out, so their keys line up with the question's first letter. */
 .lsc-ask > .lc-dask-h {
-  padding: 2px 14px 6px;
+  padding: 2px 16px 6px;
 }
 .lsc-ask > .lsc-ask-free {
-  padding: 0 14px 8px;
+  padding: 0 16px 8px;
 }
 .lsc-ask-opts {
   display: flex;
   flex-direction: column;
-  margin: 0 10px 6px 6px;
+  margin: 0 10px 6px 8px;
 }
 .lsc-ask-opt {
   display: flex;
@@ -596,10 +595,11 @@ button.lsc-who-r {
   box-sizing: border-box;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  /* A menu row's corner and words (13px), as every other list of choices has them. */
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--l-ink);
   text-align: left;
   cursor: pointer;
@@ -725,10 +725,6 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 
 /* ---------- A finished scan (board E) ---------- */
-/* The head's crumb: the project in grey and a slash before the scan's name, without the tile a Code session has. */
-.lsc-crumb {
-  margin-left: 2px;
-}
 .lsc-done + .lc-tl {
   margin-top: 16px;
 }
@@ -1097,6 +1093,11 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 /* The fix's card after its chat: the result card's look. */
 .lsf-card {
   margin-top: 16px;
+}
+/* While it says the fix is ready it is the one next step: the tray's Commit and the change card's Review step aside, so
+   three ways to commit never show at once. The tray's words still open Changes. */
+.lsf-fix:has(.lsf-card[data-ready]) :is(.lc-trow-commit, .lc-ledger-h > .lc-btn) {
+  display: none;
 }
 /* A fix's foot on the paper too, and no context meter under its box: only where it works (its separate copy's branch). */
 .lsf-fix .lc-thread-foot > .lc-compose {

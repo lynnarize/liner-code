@@ -203,7 +203,10 @@ function Trio({ c }: { c: Pair }) {
   const now = writers.length ? reviewerFor(writers, providers, picks) : null;
   const auto = writers.length ? reviewerFor(writers, providers, picks, true) : null;
   const same = Boolean(now && writers.length && makerOf(now) === makerOf(writers[0]));
-  const reads = !on ? "Off: changes in new sessions are yours as they are." : !now ? "Nobody else is ready to read changes yet." : same ? `Reads each change before it's yours. ${label(now)} is of the lead's own maker: ${now === picks.checker ? "your pick" : "nothing of another maker is ready"}.` : "Reads each change before it's yours. From another maker, so it doesn't share their blind spots.";
+  // Nobody to read a change (the same test as the session's Reviewer menu, "Nobody ready"): the switch still says what you
+  // chose and still turns it off, and the note says review starts when a second tool is ready.
+  const nobody = !now;
+  const reads = !on ? "Off: changes in new sessions are yours as they are." : nobody ? "Reads each change once a second tool is ready." : same ? `Reads each change before it's yours. ${label(now)} is of the lead's own maker: ${now === picks.checker ? "your pick" : "nothing of another maker is ready"}.` : "Reads each change before it's yours. From another maker, so it doesn't share their blind spots.";
   return (
     <div className="lc-st-group lc-ag-trio">
       <Boxes joined>

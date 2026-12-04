@@ -15,15 +15,14 @@ import { EngineAway, getState, onNotify, onStream, RpcError, rpc, startEngine, u
 import { Home } from "./Home";
 import { I } from "./icons";
 import { ACCESS_LEVELS, agentOf, ago, markOf, threadModel, wallShown } from "./model";
-import { markLabelOf, markStateOf } from "./session-state";
-import { SideMark } from "./SideList";
+import { SessionMark } from "./SideList";
 import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
 import { applyLook, entering, readLook } from "./look";
 import { usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
 import { needsYou, Sidebar } from "./Sidebar";
-import { reviewHeld } from "./session-state";
+import { reviewHeld, statusKind } from "./session-state";
 import { early, lazyAgain } from "./early";
 // The builder brings Liner's workflow canvas; it loads when you first edit a routine.
 const RoutineBuilder = lazyAgain(() => import("./RoutineBuilder").then((m) => m.RoutineBuilder));
@@ -43,9 +42,11 @@ const Usage = UsageScreen.View;
 const Wall = WallScreen.View;
 const RoutinesPage = lazyAgain(() => import("./Routines").then((m) => m.RoutinesPage));
 const Compare = lazyAgain(() => import("./Compare").then((m) => m.Compare));
-// Pull requests and Issues, from the sidebar's foot: they load the first time one is opened.
-const PullRequests = lazyAgain(() => import("./PullRequests").then((m) => m.PullRequests));
-const Issues = lazyAgain(() => import("./Issues").then((m) => m.Issues));
+// Pull requests and Issues, from the sidebar's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on them.
+const PullRequestsScreen = early(() => import("./PullRequests").then((m) => m.PullRequests));
+const IssuesScreen = early(() => import("./Issues").then((m) => m.Issues));
+const PullRequests = PullRequestsScreen.View;
+const Issues = IssuesScreen.View;
 import { keepDock, keptDock, SURFACES, type SurfaceId, type Tab } from "./Surfaces";
 import { openTab } from "./dock";
 import { openSurface } from "./TopBar";
@@ -81,6 +82,9 @@ import { watchJumpHints } from "./jump-hints";
 import { markUnread, stopShows, unreadRow } from "./row-menu";
 import { anyModal, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
+
+/** ⌘K's row that asks before a session is deleted for good, and the name of the page it opens (its crumb says it). */
+const DELETE_ASK = "Delete this session";
 
 /** `wall` on a session: opened from the Wall, so its header has the way back and Esc goes there. */
 type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons" } | { kind: "session"; id: string; beside?: string; wall?: true } | { kind: "wall" } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "prs"; pick?: string } | { kind: "issues" };
@@ -283,11 +287,11 @@ export function App() {
       window.removeEventListener("drop", none);
     };
   }, []);
-  // Settings, Usage and the Wall, fetched while nothing else is going on, a moment after the app is up.
+  // Settings, Usage, the Wall and the pages from the sidebar's foot, fetched while nothing else is going on, a moment after the app is up.
   useEffect(() => {
     if (!ready) return;
     const idle = (fn: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 4000 }) : window.setTimeout(fn, 0));
-    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch()]).catch(() => {})), 1500);
+    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), PullRequestsScreen.fetch(), IssuesScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
   }, [ready]);
   useEffect(() => startDesigns(), []);
@@ -451,9 +455,10 @@ export function App() {
     } else if (!faceKept() && openIn === "security") setFace("security");
   }, [ready]);
 
-  // The Dock says how many sessions need you (needsYou: asking you something, or finished and not read); notifications say which, while you're elsewhere.
-  // Pinned ones too, as the sidebar's Needs you lists them.
-  const needs = threads.filter((t) => needsYou(t)).length;
+  // The Dock says how many sessions need you, as the sidebar's pill and The Wall count them (statusKind: asking you something;
+  // a finished one you haven't read is news, not a need); notifications say which, while you're elsewhere. Pinned ones too,
+  // and Liner Security's, which The Wall leaves out.
+  const needs = threads.filter((t) => statusKind(t) === "needs").length;
   useEffect(() => bridge.badge(badgeOn ? needs : 0), [needs, badgeOn]);
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);
@@ -461,7 +466,7 @@ export function App() {
   const traySay = JSON.stringify({
     show: menuBar,
     working: live.filter((t) => t.status === "running" || t.agentsAtWork).map((t) => ({ id: t.id, title: t.title })),
-    needs: live.filter((t) => needsYou(t)).map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
+    needs: live.filter((t) => statusKind(t) === "needs").map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
     // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
     // Agents in the background count: quitting ends them.
     running: [...threads, ...sides].filter((t) => !t.archived && (t.status === "running" || t.agentsAtWork)).length,
@@ -814,6 +819,25 @@ export function App() {
     document.addEventListener("input", on);
     return () => document.removeEventListener("input", on);
   }, [menu]);
+  /*
+    The menu keeps its pages to itself as well. A page opening or closing (its crumb coming or going) clears the field with no
+    input heard, so what it holds is read again then. While the delete ask's page shows, the panel carries data-delete-ask:
+    app.css drops the search look from the field there, as the page is a question, not a list to search.
+  */
+  useEffect(() => {
+    if (!menu) return;
+    const panel = document.querySelector<HTMLElement>(".l-cmd .l-cmd__panel");
+    const field = panel?.querySelector(".l-cmd__field");
+    if (!panel || !field) return;
+    const mark = () => panel.toggleAttribute("data-delete-ask", field.querySelector(".l-cmd__crumb")?.textContent === DELETE_ASK);
+    mark();
+    const mo = new MutationObserver(() => {
+      mark();
+      setAsked(field.querySelector(".l-cmd__crumb") ? "" : (field.querySelector<HTMLInputElement>(".l-cmd__input")?.value.trim() ?? ""));
+    });
+    mo.observe(field, { childList: true });
+    return () => mo.disconnect();
+  }, [menu]);
   // Timelines already loaded answer at once; the engine's search over every session follows,
   // a moment after you stop typing, one hit a session.
   const [found, setFound] = useState<Hit[]>([]);
@@ -865,10 +889,10 @@ export function App() {
   // A session among the results reads as its row does (SideList.tsx): the state mark in its model's colour, the title, then where it is and the time since it last did something. Who works on it is still found by its name.
   const sessionPick = (t: Thread) => {
     const ref = threadModel(t, agents, providers);
-    const mark = markStateOf(t, { busy: t.status === "running" });
     return {
       label: t.title || "New session",
-      icon: <SideMark state={mark} brand={ref ? markOf(ref) : undefined} label={markLabelOf(t, mark)} />,
+      // What its row in the sidebar stands on: its state mark, or a quiet row's dot or ring (SideList.tsx SessionMark).
+      icon: <SessionMark t={t} brand={ref ? markOf(ref) : undefined} />,
       hint: [projects.find((p) => p.id === t.projectId)?.name, ago(t.updatedAt)].filter(Boolean).join(" · "),
       keywords: [agentOf(t.agent, agents, providers).name],
     };
@@ -963,7 +987,8 @@ export function App() {
         },
         {
           id: "delete",
-          label: "Delete this session",
+          // Its page is known by this name (data-delete-ask, above), and app.css drops the search look from the field on it.
+          label: DELETE_ASK,
           group: "This session",
           icon: <I.trash size={16} />,
           // It can't be undone, so it asks first, on a page of its own; Enter alone keeps it.
@@ -984,7 +1009,12 @@ export function App() {
         },
       );
     }
-    for (const t of threads.filter((x) => !x.archived && !x.security).slice(0, 200)) items.push({ id: `t-${t.id}`, ...sessionPick(t), group: "Sessions", onSelect: () => openSession(t.id) });
+    // With nothing typed, the five sessions last at work come first under Recent sessions, above the actions (the field says it
+    // searches sessions), and the rest follow under Sessions. Once you type, a session that matches is under Sessions, wherever it was.
+    const recent = asked ? [] : threads.filter((x) => !x.archived && !x.security && x.id !== here?.id).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+    items.unshift(...recent.map((t) => ({ id: `t-${t.id}`, ...sessionPick(t), group: "Recent sessions", onSelect: () => openSession(t.id) })));
+    const first = new Set(recent.map((t) => t.id));
+    for (const t of threads.filter((x) => !x.archived && !x.security && !first.has(x.id)).slice(0, 200)) items.push({ id: `t-${t.id}`, ...sessionPick(t), group: "Sessions", onSelect: () => openSession(t.id) });
     for (const t of threads.filter((x) => !x.archived && x.security).slice(0, 50)) {
       const p = sessionPick(t);
       items.push({ id: `t-${t.id}`, ...p, hint: ["Security", p.hint].filter(Boolean).join(" · "), group: "Security sessions", onSelect: () => openSession(t.id) });

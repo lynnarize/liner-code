@@ -12,7 +12,7 @@ import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, M
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
 import { emptyUsage, keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, PATCH, prefixOf, undo } from "./checkpoints.ts";
-import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf } from "./worktrees.ts";
+import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
 import { saveExport, sessionJson, sessionMarkdown } from "./export.ts";
 import { recentSessions, streamTranscript } from "./imports.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
@@ -1077,9 +1077,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       }
       return { current: cur, base, branches, worktrees, npmScripts: npmScriptsOf(cwd) };
     },
-    "worktrees.clean": async ({ projectId }) => {
+    "worktrees.clean": async ({ projectId, dry }) => {
       // A worktree whose sessions are all archived or deleted is only taking room, unless something
-      // in it would be lost: one with changes, or one Liner Code didn't make, stays.
+      // in it would be lost: one with changes, or one Liner Code didn't make, stays. `dry` counts the
+      // same way and touches nothing, so Settings' Clean up can name what its second press removes.
       let removed = 0;
       let kept = 0;
       const reasons: { path: string; reason: string }[] = [];
@@ -1101,14 +1102,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           const team = /^swarm-([a-zA-Z0-9]+)-/.exec(basename(path))?.[1];
           const teamLeft = team !== undefined && !store.threads.some((t) => (t.id.replace(/[^a-zA-Z0-9]/g, "").slice(-6) || "s") === team && (!t.archived || working(t.id)));
           const ours = users.length ? users.every((t) => madeHere(t.worktree!)) : /^th_/.test(basename(path)) || teamLeft;
-          const why = ours ? await removeWorktree(p.path, path) : "Liner Code didn't make it";
+          const why = !ours ? "Liner Code didn't make it" : dry ? await wouldKeep(p.path, path) : await removeWorktree(p.path, path);
           if (!why) removed++;
           else {
             kept++;
             reasons.push({ path, reason: why });
           }
         }
-        await git(p.path, ["worktree", "prune"]);
+        if (!dry) await git(p.path, ["worktree", "prune"]);
       }
       return { removed, kept, reasons };
     },
@@ -1536,19 +1537,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // A side chat that holds turns coming off answers from a conversation that no longer is: the next one starts fresh.
         for (const s of store.threads.filter((x) => x.sideOf === threadId && (x.sideFrom ?? from) >= from)) dropSide(s.id);
         runtime.closeThread(threadId);
-        store.truncate(threadId, from);
+        const left = store.truncate(threadId, from);
         // The tools' own sessions remember the turns that came off, so the next turn starts fresh
         // and gets the conversation that's left as text.
         // Taken back to before a turn, the conversation starts again: how full the old one was no longer holds.
         // What waits in the queue stays, held for your next message: going back is no reason to lose it.
-        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false });
+        // Its row says how the turn it is back to ended (Thread.stopped), not how the last of those taken off did.
+        const mark = left.findLast((x) => x.kind === "turn");
+        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
         return { turn: from, files: undone };
       });
     },
-    "thread.stop": ({ id }) => {
+    "thread.stop": ({ id, app }) => {
       // A message still waiting for its worktree doesn't start after this.
       stops.set(id, (stops.get(id) ?? 0) + 1);
-      runtime.stop(id);
+      // An app outside Liner Code stopped it, not you: its turn is news.
+      runtime.stop(id, app ? "other" : "you");
       return null;
     },
     "thread.stopAgent": ({ id, item }) => runtime.stopAgent(id, item),

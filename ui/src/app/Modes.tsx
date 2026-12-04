@@ -142,20 +142,19 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
 }
 
 /**
-  One mode's card: its name, badge and id, what it's for; Mode details and How to use open its guide;
-  the document icon at its foot makes it the default for new sessions (its tooltip says so). The default
-  card is filled grey, with the badge in ink.
+  One mode's card: its name, badge, what it's for; Mode details and How to use open its guide; "Make
+  default" at its foot makes it the default for new sessions. Every card is a plain card: the default one
+  says so in its badge, as quietly as the others say Built-in. Only a mode of yours shows its id, the name
+  of its file; a built-in one's (Workshop's is still `creator`) means nothing to you.
 */
-function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, end }: { id: string; name: string; badge: string; blurb: string; guide: Guide; isDefault: boolean; onDefault: () => void; end?: ReactNode }) {
+function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, showId, end }: { id: string; name: string; badge: string; blurb: string; guide: Guide; isDefault: boolean; onDefault: () => void; showId?: boolean; end?: ReactNode }) {
   const [open, setOpen] = useState<"details" | "how" | null>(null);
   return (
     <article className="lc-mode-card" data-default={isDefault || undefined} aria-label={name}>
       <header>
         <b>{name}</b>
-        <span className="lc-mode-badge" data-on={isDefault || undefined}>
-          {isDefault ? "Default for new sessions" : badge}
-        </span>
-        <code>{id}</code>
+        <span className="lc-mode-badge">{isDefault ? "Default" : badge}</span>
+        {showId && <code>{id}</code>}
       </header>
       <p>{blurb}</p>
       <footer>
@@ -167,10 +166,11 @@ function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, end }: 
         </button>
         {end}
         <span className="lc-grow" />
-        {/* Its tip is the app's one (Tips.tsx), from the title, as every icon button's is. */}
-        <button type="button" className="lc-ib l-focus lc-mode-set" aria-label={isDefault ? `${name} is the default for new sessions` : `Make ${name} the default for new sessions`} title={isDefault ? "The default for new sessions" : "Make it the default for new sessions"} aria-pressed={isDefault} onClick={() => !isDefault && onDefault()}>
-          <I.notes size={16} />
-        </button>
+        {!isDefault && (
+          <button type="button" className="lc-mode-link l-focus" aria-label={`Make ${name} the default for new sessions`} onClick={onDefault}>
+            Make default
+          </button>
+        )}
       </footer>
       {open && <GuideDialog name={name} guide={guide} tab={open} onTab={setOpen} onClose={() => setOpen(null)} />}
     </article>
@@ -211,6 +211,7 @@ export function ModesPlace({ onAgent, onClose }: { onAgent: (agent?: AgentProfil
               }}
               isDefault={current === `agent:${a.id}`}
               onDefault={() => setDefault(`agent:${a.id}`)}
+              showId
               end={
                 <button type="button" className="lc-mode-link l-focus" onClick={() => onAgent(a)}>
                   Edit

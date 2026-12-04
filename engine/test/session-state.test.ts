@@ -147,11 +147,14 @@ test("the session you are looking at is never news, but its problem or its plan'
   assert.equal(newsForYou(asking, Date.now(), false), true);
 });
 
-test("Needs you means one thing: The Wall's filter counts a finished session you haven't read under Needs you, as the sidebar's By status does", () => {
+test("Needs you means one thing: The Wall's filter, its pill and the sidebar's status headings count only what asks you, and a finished session you haven't read is under Finished", () => {
   const unread = t({ status: "done", unread: true });
   const read = t({ status: "done" });
-  // The sidebar said "Needs you 1 · Finished 1" for these two; The Wall must say the same.
-  assert.deepEqual([statusKind(unread), statusKind(read)], ["needs", "done"]);
+  // The pill said "7 waiting" over two questions (2026-12-04): news is not a need, in either list.
+  assert.deepEqual([statusKind(unread), statusKind(read)], ["done", "done"]);
+  assert.equal(statusKind(t({ status: "error" })), "needs");
+  assert.equal(statusKind(t({ status: "limited" })), "needs");
+  assert.equal(statusKind(t({ status: "waiting", unread: true })), "needs");
   assert.equal(statusKind(t({ status: "running" })), "working");
   assert.equal(statusKind(t({ status: "waiting" })), "needs");
   assert.equal(statusKind(t({ status: "done", agentsAtWork: 2 })), "working");

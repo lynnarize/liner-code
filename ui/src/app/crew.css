@@ -187,6 +187,21 @@
     color: var(--l-ink-2);
   }
 }
+/* In the side chat's narrow column the line stays one line: "With 3 agents" keeps its words, and what follows it is cut to an
+   ellipsis rather than wrap into a stack of its own beside them. */
+.lc-sc .lc-fan-h {
+  min-width: 0;
+  white-space: nowrap;
+}
+.lc-sc .lc-fan-h > .lc-quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-sc .lc-fan-h > svg {
+  flex: none;
+}
 /* Clean vertical indent guide only (no horizontal "L" elbows), matching nested subagent trees. */
 .lc-fan-kids {
   position: relative;
@@ -201,14 +216,17 @@
 .lc-fan-kid {
   position: relative;
 }
+/* An agent's row reads as a step's row beside it (surfaces.css .lc-wk-ln): 13px on 26, the row corner, its wash 6 past
+   its words on both sides, and its time in the steps' right column. */
 .lc-fan-ag {
   display: grid;
   gap: 1px;
-  width: 100%;
+  width: calc(100% + 12px);
   box-sizing: border-box;
-  padding: 5px 10px 6px;
+  margin: 0 -6px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   text-align: left;
@@ -227,13 +245,17 @@
   min-width: 0;
 }
 .lc-fan-1 {
-  height: 24px;
-  font-size: 14px;
+  height: 26px;
+  font-size: 13px;
 }
 .lc-fan-1 b {
   flex: none;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--l-ink);
+}
+.lc-fan-1 > .lc-fan-m:last-child {
+  min-width: 44px;
+  text-align: right;
 }
 .lc-fan-task {
   flex: 1;
@@ -273,7 +295,8 @@
   display: grid;
   justify-items: start;
   gap: 3px;
-  padding: 4px 10px 8px 32px;
+  /* Under the row's words, past its mark (14) and the gap (8). */
+  padding: 4px 0 8px 22px;
   font-size: 13px;
   color: var(--l-ink-2);
 }
@@ -362,29 +385,31 @@
   overflow-y: auto;
   box-sizing: border-box;
 }
-/* A section's label, as the pane's (pane.css .lc-pane-lab): 12.5, 600, the second ink, its note at the right end, an inset hairline over every one after the first. */
+/* A section's label, the pane's own (pane.css .lc-pane-lab): 32 high and centred, 13/600 in ink, its note at the right end
+   in grey; every one after the first 38 high, 6 apart, with an inset hairline over it. */
 .lc-cr-h {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
-  height: 42px;
+  height: 38px;
   box-sizing: border-box;
-  margin-top: 12px;
-  padding-bottom: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 0.5px solid var(--lc-hair);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--l-ink-2);
+  color: var(--l-ink);
 }
 .lc-cr-h:first-child {
-  height: 40px;
+  height: 32px;
   margin-top: 0;
+  padding-top: 0;
   border-top: 0;
 }
 .lc-cr-h > span:last-child:not(.lc-cr-rule) {
   font-size: 12px;
   font-weight: 400;
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 /* Once a drawn rule, now the room that puts the note at the label's right end. */
 .lc-cr-rule {
@@ -486,6 +511,7 @@ button.lc-cr-bg:hover {
 .lc-cr-n {
   flex: none;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--l-ink-3);
 }
 /* The tree: clean vertical indent guide only (no horizontal "L" elbows). */
@@ -1009,7 +1035,7 @@ button.lc-cr-bg:hover {
 }
 
 /* ---------- the cards at the chat's end (SPEC rule 6, boards Swarm, Tray, Teamwork) ---------- */
-/* Line and dot (board Main): the card's faint fill and a 0.5px edge at the card corner, a 36px head, 30px rows at 13px
+/* Line and dot (board Main): the card's faint fill and a 0.5px edge at the card corner, a head and rows of 32 at 13px
    under a hairline each; the last things in the chat, over the live line. */
 .lc-cards {
   display: grid;
@@ -1034,15 +1060,8 @@ button.lc-cr-bg:hover {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  height: 36px;
+  height: 32px;
   padding: 0 6px 0 6px;
-}
-/* The plan's halftone: only behind its head's top right corner, the size the board draws it, and still. */
-.lc-ccard-ht {
-  inset: 0 0 auto auto;
-  width: 260px;
-  height: 72px;
-  border-radius: 0;
 }
 .lc-ccard-ic {
   flex: none;
@@ -1135,9 +1154,9 @@ button.lc-cr-bg:hover {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 12px 0 calc(12px + var(--d) * 22px);
   border-top: 0.5px solid var(--lc-hair);
 }
@@ -1151,15 +1170,16 @@ button.lc-cr-bg:hover {
 .lc-ccard-r[data-s="waiting"] .lc-ccard-t {
   color: var(--l-ink-2);
 }
-/* A member's row is a button that opens it in the panel; it spans the card. */
+/* A member's row is a button that opens it in the panel; it spans the card, the row's whole 32. Its words start where a plain
+   row's do (gap 8). */
 .lc-ccard-rb,
 .lc-ccard-more {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   margin: 0 -8px;
   padding: 0 8px;
   border: 0;
@@ -1203,10 +1223,11 @@ button.lc-cr-bg:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A time or a size at a row's end: the sans at 12 with even-width figures, as the Agents surface shows the same times (.lc-cr-n). */
 .lc-ccard-n {
   flex: none;
-  font-family: var(--l-font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--l-ink-3);
   white-space: nowrap;
 }

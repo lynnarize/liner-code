@@ -76,6 +76,14 @@ export const withShim = (html: string) => (/<head[^>]*>/i.test(html) ? html.repl
   edges, with no sliver of what's behind it showing down one side.
 */
 const px = (n: number) => Math.floor(n + 1e-6);
+/*
+  The room round the board in its stage (design.css .lc-dz-wrap: 24 either side; 24 over it, then 10, the 14px caption and 56
+  under it). The board is centred by auto margins, so it lands on a whole pixel only when the room left over is even: a side
+  of the board is made a pixel shorter where it would be odd (it stood on a half pixel, its ring soft).
+*/
+const WRAP_X = 48;
+const WRAP_Y = 104;
+const evenTo = (n: number, room: number) => (room > n && (room - n) % 2 ? n - 1 : n);
 
 /** Versions' HTML, kept while the app is open: a version never changes. */
 const kept = new Map<string, Promise<string>>();
@@ -654,7 +662,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
           {/* The canvas: edge to edge, nothing drawn round it; the design floats on it with its size under it. */}
           <div ref={stage} className="lc-dz-stage" data-size={size}>
             <div className="lc-dz-wrap">
-              <div className="lc-dz-board" style={{ width: px(W * scale), height: px(frameH * scale) }}>
+              <div className="lc-dz-board" style={{ width: evenTo(px(W * scale), box.w - WRAP_X), height: evenTo(px(frameH * scale), box.h - WRAP_Y) }}>
                 <div className="lc-dz-frame" style={frameStyle}>
                   {shownVersion ? (
                     oldHtml === null ? (

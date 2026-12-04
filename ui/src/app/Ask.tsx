@@ -3,7 +3,7 @@
   card in the timeline any more: there it is a row that waits, and the ask itself takes the head of
   the composer's tray, where your hands already are. It says who asks and in its own words what the
   command will do, the command a row a step, why it came to you and where it runs; then Not this,
-  and Run it with an arrow for the ways to say yes for longer. Typing into the empty box, or Not
+  and Run it, with an arrow when there is a way to say yes for longer. Typing into the empty box, or Not
   this, turns it into sending it back with your words. What can't be undone is shown whole, in a
   red ring, and a plain press runs it, with no way to say yes for longer.
 
@@ -12,13 +12,15 @@
   questions, plans and the PR card's test run stay where they were.
 */
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
-import { PR_TEST_TOOL, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
+import { PR_TEST_TOOL, type Access, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
 import { accessOf, agentOf, plural } from "./model";
+import { ACCESS_ICONS } from "./access-icons";
 import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
 import { askKey, bitsOf, keyPressTooSoon, rowsOf } from "./ask-text";
+import { yesWord } from "./ask-words";
 import * as os from "./os";
 
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -60,6 +62,8 @@ export type DockAsk = {
   who: string;
   /** The access level's name, for "Auto asks because …". */
   level: string;
+  /** The access level itself, for its icon beside the level's own reason. */
+  access: Access;
   /** The session's own folders, so "Runs in" can say "the project" or "the worktree" for them. */
   home: { project?: string; worktree?: string };
   /** It and the asks after it, oldest first. */
@@ -120,6 +124,7 @@ export function useDockAsk(thread: Thread, fallbackWho: string): DockAsk | null 
     it,
     who,
     level: accessOf(thread.access).short,
+    access: accessOf(thread.access).id,
     home: { project: projectPath, worktree: thread.worktree?.path },
     index: 1,
     total: asks.length,
@@ -190,12 +195,12 @@ function whyLine(w: ApprovalWhy, level: string): ReactNode {
   );
 }
 
-const WHY_ICON: Record<ApprovalWhy["kind"], ReactNode> = {
+/** A why's icon. The level's own is that level's icon in the access menu (ACCESS_ICONS), read as the ask draws: one icon per level everywhere. */
+const WHY_ICON: Record<Exclude<ApprovalWhy["kind"], "level">, ReactNode> = {
   undo: <I.alert size={14} />,
   outside: <I.folder size={14} />,
   network: <I.globe size={14} />,
   changes: <I.edit size={14} />,
-  level: <I.shield size={14} />,
 };
 
 /** The command, a row a step, each on one line until you ask for it whole. Past eight rows it scrolls. */
@@ -242,6 +247,7 @@ function Command({ text, whole }: { text: string; whole: boolean }) {
   What this session no longer asks about (approval.rules), each with a way to take it back, in the menu's shape
   (board Menus): the shared way back, a row each with the word that takes it back at its end (Forget, Ask again), and
   how things stand as the grey foot line. Only that word is a button: a stray press on the row would drop a grant.
+  It opens in the access menu's place (Composer.tsx), beside the levels it is an exception to, not under an ask.
 */
 function GrantRow({ title, note, which, icon, word, onForget }: { title: ReactNode; note?: string; which?: string; icon: ReactNode; word: string; onForget: () => void }) {
   return (
@@ -260,7 +266,7 @@ function GrantRow({ title, note, which, icon, word, onForget }: { title: ReactNo
         )}
       </span>
       <span className="lc-row-end">
-        <button type="button" className="lc-dask-forget l-focus" role="menuitem" aria-label={typeof title === "string" ? `${word}: ${title}` : word} onClick={onForget}>
+        <button type="button" className="lc-dask-forget l-focus" aria-label={typeof title === "string" ? `${word}: ${title}` : word} onClick={onForget}>
           {word}
         </button>
       </span>
@@ -268,7 +274,7 @@ function GrantRow({ title, note, which, icon, word, onForget }: { title: ReactNo
   );
 }
 
-function Rules({ threadId, onBack }: { threadId: string; onBack: () => void }) {
+export function Rules({ threadId, back, onBack }: { threadId: string; back: string; onBack: () => void }) {
   const [rules, setRules] = useState<{ grants: ApprovalGrant[]; turn: boolean } | null>(null);
   const load = () => void rpc("approval.rules", { threadId }).then(setRules, fail);
   useLayoutEffect(load, [threadId]);
@@ -276,7 +282,7 @@ function Rules({ threadId, onBack }: { threadId: string; onBack: () => void }) {
   const none = rules && !rules.grants.length && !rules.turn;
   return (
     <>
-      <BackRow name="What this session no longer asks about" label="Back to the ways to answer" onBack={onBack} />
+      <BackRow name="What this session no longer asks about" label={back} onBack={onBack} />
       {rules?.turn && <GrantRow title="This turn runs as Auto would" note="What Auto asks about still comes to you" icon={<I.bolt size={14} />} word="Ask again" onForget={() => forget("turn", "")} />}
       {rules?.grants.map((g) => <GrantRow key={`${g.kind}:${g.label}`} title={grantWords(g).what} which={g.kind === "skill" ? g.label : undefined} icon={<I.check size={14} />} word="Forget" onForget={() => forget(g.kind, g.label)} />)}
       {(!rules || none) && (
@@ -289,12 +295,10 @@ function Rules({ threadId, onBack }: { threadId: string; onBack: () => void }) {
   );
 }
 
-/** The menu behind Run it's arrow: each way to say yes, saying exactly what it allows. */
+/** The menu behind Run it's arrow: each way to say yes, saying exactly what it allows. It is there only when there is a way to say yes for longer (hasWays). */
 function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => void }) {
-  const [rules, setRules] = useState(false);
   const { it, who } = dock;
   const pick = (grant?: GrantKind | "turn") => (close(), dock.run(grant));
-  if (rules) return <Rules threadId={dock.threadId} onBack={() => setRules(false)} />;
   return (
     <>
       <Row title={`${yes} once`} onPick={() => pick()} />
@@ -326,11 +330,11 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
         );
       })}
       {offersTurn(it) && <Row title="Don't ask again this turn" note={`Until ${who} answers, this turn runs as Auto would. What Auto asks about still comes to you.`} keepNote onPick={() => pick("turn")} />}
-      <Sep />
-      <Row title="What this session no longer asks about" icon={<I.lock size={14} />} opens="rules" onPick={() => setRules(true)} />
     </>
   );
 }
+/** Whether an ask has a way to say yes for longer than once (a grant, or this turn): with none, Run it's arrow would only repeat Run it. */
+export const hasWays = (it: Ask) => Boolean(it.grants?.length) || offersTurn(it);
 const bare = (p?: string) => p?.replace(/[\\/]+$/, "");
 /**
   Where it runs: "the project" or "the worktree" when it's the session's own folder; else the path
@@ -361,7 +365,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
   const high = it.risk === "high";
   const command = commandOf(it);
   const shell = isCommand(it);
-  const yes = shell ? "Run it" : "Allow";
+  const yes = yesWord(shell);
   const top = shell ? (it.says ? `${who} asks to run a command, and says it will` : `${who} asks to run a command`) : `${who} asks to`;
   const where = it.fields.find((f) => WHERE.has(f.label));
   const rest = it.fields.filter((f) => f.label !== "Command" && !WHERE.has(f.label));
@@ -380,12 +384,8 @@ export function AskDock({ dock }: { dock: DockAsk }) {
   // Board Light: the amber mark and the question on the head line, one grey line of who asks under it, the command in a
   // block. With no words of its own, who asks is the head line.
   const sub = headline ? (shell ? `${who} asks to run a command` : `${who} asks`) : undefined;
-  // Typing in the box sends it back with your words (Composer reads them), so saying something else is the box, focused.
-  const say = (
-    <button type="button" className="lc-dask-say l-focus" onClick={() => dock.box.current?.focus()}>
-      Say something else
-    </button>
-  );
+  // The level's own reason wears that level's icon, as the access menu draws it (Manual's lock, the Reviewer's shield).
+  const LevelIcon = ACCESS_ICONS[dock.access] ?? I.shield;
   return (
     <section className="lc-dask" data-high={high || undefined} aria-label={`${who} asks: ${askWords(it)}`} tabIndex={-1} onKeyDown={(e) => {
       // A button takes its own Enter; a menu open on the ask has closed itself on Escape.
@@ -393,8 +393,6 @@ export function AskDock({ dock }: { dock: DockAsk }) {
       if (e.key === "Enter" && e.target instanceof HTMLElement && e.target.closest("button, a, input, textarea")) return;
       dock.onKey(e);
     }}>
-      {/* It waits on you: the amber halftone in the card's corner, red when it can't be undone. Still. */}
-      <i className={`lc-ht lc-ht-corner lc-ht-soft lc-dask-ht ${high ? "lc-ht-bad" : "lc-ht-warn"}`} aria-hidden />
       <div className="lc-dask-top">
         {/* No mark at the head (the owner's ruling): the amber edge and corner say it waits; a screen reader hears it in words. */}
         <span className="l-sr-only">Waiting for you: </span>
@@ -425,7 +423,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
         <div className="lc-dask-facts">
           {why && (
             <span className="lc-dask-fact" data-kind={high ? "bad" : "why"}>
-              {WHY_ICON[why.kind]}
+              {why.kind === "level" ? <LevelIcon size={14} /> : WHY_ICON[why.kind]}
               <span>{whyLine(why, level)}</span>
             </span>
           )}
@@ -443,13 +441,14 @@ export function AskDock({ dock }: { dock: DockAsk }) {
         </ul>
       )}
       </div>
-      {/* The answers (board Light): the first is the one white button, the rest outlined, and saying something else at the end. */}
+      {/* The answers, the app's 28 buttons: the first the one white button, the rest plain. Saying something else is the box
+          under it, whose words already say so, so the ask has no button of its own for it. */}
       {mode === "back" ? (
         <div className="lc-dask-acts">
-          <button type="button" className="lc-dask-run l-focus" data-solo onClick={dock.sendBack}>
+          <button type="button" className="lc-btn l-focus" data-kind="primary" onClick={dock.sendBack}>
             Send it back
           </button>
-          <button type="button" className="lc-dask-ghost l-focus" onClick={() => dock.setMode("choose")}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => dock.setMode("choose")}>
             Back
           </button>
           <span className="lc-grow" />
@@ -460,31 +459,34 @@ export function AskDock({ dock }: { dock: DockAsk }) {
           {high ? (
             // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
             // "Can't be undone" line say what it is, and it offers no "don't ask again".
-            <button type="button" className="lc-dask-run l-focus" data-solo {...press(() => dock.run())}>
+            <button type="button" className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}>
               {shell ? "Run it" : /push/i.test(it.title) ? "Push" : "Allow"}
             </button>
-          ) : (
+          ) : hasWays(it) ? (
             <>
               <span className="lc-dask-split">
-                <button type="button" className="lc-dask-run l-focus" {...press(() => dock.run())}>
+                <button type="button" className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}>
                   {yes}
                 </button>
-                <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-dask-arrow" trigger={<I.chevU size={12} />}>
+                <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "primary" }} trigger={<I.chevU size={12} />}>
                   {(close) => <Ways dock={dock} yes={yes} close={close} />}
                 </Pop>
               </span>
               {one && (
-                <button type="button" className="lc-dask-also l-focus" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(() => dock.run(one.kind))}>
+                <button type="button" className="lc-btn lc-dask-also l-focus" data-kind="plain" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(() => dock.run(one.kind))}>
                   <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span>
                 </button>
               )}
             </>
+          ) : (
+            // Nothing to say yes to for longer: the arrow would only open Run it again, so Run it stands alone.
+            <button type="button" className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}>
+              {yes}
+            </button>
           )}
-          <button type="button" className="lc-dask-ghost l-focus" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
             Not this
           </button>
-          <span className="lc-grow" />
-          {say}
         </div>
       )}
     </section>

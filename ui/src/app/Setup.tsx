@@ -23,6 +23,7 @@ import { Badge, LookAgain } from "./ui";
 import { markOf, modelLabel, pairReady, plural, since } from "./model";
 import { startModel, StartPick } from "./Models";
 import * as os from "./os";
+import { AGENT_TOOLS } from "./settings/tools";
 import "./setup.css";
 
 type Start = NonNullable<Settings["start"]>;
@@ -30,16 +31,8 @@ type Opened = "tools" | "projects" | null;
 type Opens = { opened: Opened; toggle: (o: Exclude<Opened, null>) => void };
 type Adds = { count: number; run: () => Promise<void>; looked?: boolean };
 
-/** Each tool shows its own mark, in the same ink as in the model picker. */
-const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: boolean }[] = [
-  { id: "claude", mark: "claudecode", name: "Claude Code" },
-  { id: "codex", mark: "codex", name: "Codex CLI" },
-  { id: "opencode", mark: "opencode", name: "OpenCode" },
-  { id: "hermes", mark: "hermes", name: "Hermes" },
-  { id: "cursor", mark: "cursor", name: "Cursor", beta: true },
-  { id: "grok", mark: "grok", name: "Grok Build", beta: true },
-  { id: "antigravity", mark: "antigravity", name: "Antigravity CLI", beta: true },
-];
+/** Each tool shows its own mark, in the same ink as in the model picker; the tools, their order and names are the one list every place uses (settings/tools.ts). */
+const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: boolean }[] = AGENT_TOOLS.map((t) => ({ id: t.id, mark: t.id === "claude" ? "claudecode" : t.id, name: t.name, beta: t.beta }));
 /** The API key that stands in for a tool's own sign-in. */
 const KEY_OF: Partial<Record<string, string>> = { claude: "anthropic", codex: "openai" };
 /** A tool's state, the way its line says it: a tool still asking you to sign in (with no key standing in) isn't ready. */
@@ -107,7 +100,6 @@ export function Setup({ onDone }: { onDone: () => void }) {
     <div className="lc-wel" data-intro={played || undefined}>
       <div className="lc-wel-drag" data-drag />
       <div className="lc-wel-sheet">
-        <i className="lc-ht lc-ht-corner lc-ht-big lc-ht-faint lc-wel-ht" aria-hidden />
         <main className="lc-wel-main" aria-label="Set up Liner Code">
           <header className="lc-wel-head" style={{ "--i": 1 } as CSSProperties}>
             <h1>

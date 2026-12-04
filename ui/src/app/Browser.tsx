@@ -24,7 +24,7 @@ import { I, StateMark } from "./icons";
 import { launchNote, useLaunch } from "./launch";
 import { SurfaceNote } from "./Surfaces";
 import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_TOOL, PaneButton, PaneHead, PaneTool } from "./Pane";
+import { PANE_TOOL, PaneButton, PaneField, PaneHead, PaneTool } from "./Pane";
 import { elsewhere, runningNote, serverValue } from "./browser-list.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
 import { ChoiceChip, SendBox } from "./Composer";
@@ -174,6 +174,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   const [pressing, setPressing] = useState<string | null>(null);
   // The address's list, opened by a press on the address or by the start page's note.
   const [listOpen, setListOpen] = useState(false);
+  // The address field, for its list to open at its width.
+  const field = useRef<HTMLDivElement>(null);
   // A Run or Restart the engine answered with what it would run, waiting on a yes.
   const [asked, setAsked] = useState<{ name: string; again: boolean; ask: LaunchAsk } | null>(null);
   useEffect(() => setAsked(null), [thread.id]);
@@ -595,38 +597,35 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   };
 
   /*
-    The head (Pane.tsx), the board's Browser: one field holding Back, Forward, Reload, a dot while its
-    server runs, the address and the chips of what differs from the default; pressing the address opens
-    its list (dev servers, pages in this folder, elsewhere on this Mac). Then Pick an element and ···.
+    The head (Pane.tsx), the board's Browser: Back, Forward and Reload as the bar's own tools, then the field, built as Files'
+    find is (its icon, then what it holds as its own text): a dot while its server runs, the address and the chips of what
+    differs from the default. Pressing the address opens its list at the field's width (dev servers, pages in this folder,
+    elsewhere on this Mac). Then Pick an element and ···.
   */
   const head = (
     <PaneHead
+      lead={
+        target ? (
+          <>
+            {/* Back and Forward only with somewhere to go, Reload only with a page open: in a narrow panel the address keeps the room. */}
+            {canBack(trail) && <PaneTool label="Back" icon={<I.chevL size={16} />} onClick={() => ((stepped.current = { at: Date.now(), step: -1 }), cmd("back"))} />}
+            {canForward(trail) && <PaneTool label="Forward" icon={<I.chevR size={16} />} onClick={() => ((stepped.current = { at: Date.now(), step: 1 }), cmd("forward"))} />}
+            <PaneTool label="Reload" icon={<I.refresh size={16} />} onClick={reload} />
+          </>
+        ) : undefined
+      }
       shows={
-        <div className="lc-pane-field lc-br-field">
-          {/* Back and Forward only with somewhere to go, Reload only with a page open: in a narrow panel the address keeps the room. */}
-          {target && canBack(trail) && (
-            <button type="button" className="lc-br-nav l-focus" aria-label="Back" title="Back" onClick={() => ((stepped.current = { at: Date.now(), step: -1 }), cmd("back"))}>
-              <I.chevL size={16} />
-            </button>
-          )}
-          {target && canForward(trail) && (
-            <button type="button" className="lc-br-nav l-focus" aria-label="Forward" title="Forward" onClick={() => ((stepped.current = { at: Date.now(), step: 1 }), cmd("forward"))}>
-              <I.chevR size={16} />
-            </button>
-          )}
-          {target && (
-            <button type="button" className="lc-br-nav l-focus" aria-label="Reload" title="Reload" onClick={reload}>
-              <I.refresh size={16} />
-            </button>
-          )}
+        <PaneField className="lc-br-field" icon={<I.globe size={14} />} boxRef={field}>
           {up && <span className="lc-br-dot" aria-label="Its server is running" />}
           <Pop
             label="Address and servers"
             open={listOpen}
             onOpenChange={setListOpen}
-            width={340}
+            width="within"
+            // The list is the field's width: kept within the field's holder, which is the field's own box with no padding.
+            within={() => field.current?.parentElement ?? null}
             className="lc-br-addrpop"
-            triggerClass="lc-br-addrb lc-mono"
+            triggerClass="lc-br-addrb"
             trigger={target ? shown(target) : <span className="lc-br-addr0">Enter an address</span>}
           >
             {(close) => (
@@ -651,7 +650,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
           {/* The message box's rule: a choice under the ··· that differs from its default shows as a chip you can cross off. Offline shows nowhere in the page, and a phone or tablet drawn smaller to fit looks like Desktop (browserFrame.ts widthUnseen); zoom and the theme show in the page. */}
           {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to Desktop width", onClear: () => setWidth("desktop") }} />}
           {offline && <ChoiceChip className="lc-br-chip" icon={<I.offline size={14} />} label="Offline" clear={{ label: "Go back online", onClear: () => setOff(false) }} />}
-        </div>
+        </PaneField>
       }
       tools={
         <>
@@ -720,7 +719,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         {head}
         <SurfaceNote
           icon={<I.globe size={20} />}
-          title={ports === null ? "Looking for a dev server" : "Nothing of this session's is running yet"}
+          title={ports === null ? "Looking for a dev server" : "No dev server running in this session yet"}
           action={ports === null ? undefined : <PaneButton ink onClick={() => setListOpen(true)}>{servers.length ? "Run a dev server" : "Open a page"}</PaneButton>}
         >
           {ports === null ? null : launch?.error ? launch.error : servers.length ? <>Run one of the dev servers in its .claude/launch.json, open a page, or type an address.</> : <>Start the dev server in the Terminal or ask {agentName} to build a page; plain HTML opens without one.</>}
@@ -798,7 +797,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
       <div className="lc-br-console" data-open={consoleOpen || undefined}>
         {consoleOpen && (
           <div className="lc-br-logs" role="log" aria-label="Console">
-            {logs.length === 0 ? <p className="lc-quiet">What the page logs shows here.</p> : logs.map((l) => <LogLine key={l.n} l={l} />)}
+            {logs.length === 0 ? <p className="lc-quiet">What the page logs shows up here.</p> : logs.map((l) => <LogLine key={l.n} l={l} />)}
           </div>
         )}
         <button type="button" className="lc-br-console-h l-focus" aria-expanded={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>

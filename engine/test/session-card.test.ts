@@ -82,7 +82,7 @@ test("The card shows with the panel open, in the chat's column, and the chat kee
   // The card is in the thread's own column (the stage), not the panel's.
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
   assert.match(thread, /<aside className="lc-pin" aria-label="Session details">\s*\{cardShown && project && \(\s*<DetailsCard/, "the card isn't in the chat's column");
-  assert.match(read("app.css"), /\.lc-thread:has\(\.lc-pin > \*\) > \* \{\s*--lc-pin-gutter: calc\(var\(--lc-pin-w\) \+ 34px\);/, "the chat lost its gutter rule beside the card");
+  assert.match(read("app.css"), /\.lc-thread\[data-pinned\] > \* \{\s*--lc-pin-gutter: calc\(var\(--lc-pin-w\) \+ 34px\);/, "the chat lost its gutter rule beside the card");
 });
 
 test("The Context row's Compact is the surface's own action, a button of its own that never folds the row, shown only where the tool compacts", () => {

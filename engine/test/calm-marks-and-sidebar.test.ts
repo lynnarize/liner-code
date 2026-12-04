@@ -125,7 +125,8 @@ test("Bars and tags that aren't alerts are grey, not the accent", () => {
   assert.doesNotMatch(block(crew, ".lc-cr-bar[data-live]"), /--l-accent|--lc-act/);
   assert.match(read("Crew.tsx"), /<i className="lc-ht lc-ht-fill lc-ht-prog" aria-hidden \/>/, "a running lane takes a colour other than the working yellow");
   assert.doesNotMatch(block(crew, ".lc-cr-bar[data-wait]"), /--l-accent/);
-  assert.match(block(read("app.css"), ".lc-queued-tag"), /color: var\(--l-ink-2\);/);
+  // A queued message's note (why a steer waits) is grey words; the Editing tag it once had went in the 2026-12-04 polish.
+  assert.match(block(read("app.css"), ".lc-queued-why"), /color: var\(--l-ink-3\);/);
 });
 
 test("A sidebar row that is finished and read, or not started, shows no mark; anything that wants you keeps it", () => {

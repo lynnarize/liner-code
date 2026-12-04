@@ -68,11 +68,11 @@ test("The Overview answers first in one card, To do and a 384 column of Projects
   assert.match(tsx, /<StepMark state="waiting"/);
 });
 
-test("A finding open beside the list is 540 wide at most, its title in Instrument Sans, its lead in a tinted block with the halftone", () => {
+test("A finding open beside the list is 540 wide at most, its title in Instrument Sans, its lead in a tinted block without dots", () => {
   const css = sheet("security/findings.css");
   assert.match(value(blocks(css, ".lf-x")[0], "width") ?? "", /540px\)$/);
   assert.equal(value(blocks(css, ".lf-x-h2")[0], "font-family"), "var(--lc-font-name)");
-  assert.match(read("security/FindingPanel.tsx"), /<div className="lf-x-leadbox" data-sev=\{f\.severity\}>\s*<i className="lc-ht lc-ht-corner/, "the lead sentence is not in its block with the halftone");
+  assert.match(read("security/FindingPanel.tsx"), /<div className="lf-x-leadbox" data-sev=\{f\.severity\}>\s*<div className="lf-x-lab">What can happen<\/div>/, "the lead's block carries dots again, or lost its label");
   assert.ok(blocks(css, ".lf-x-leadbox").some((b) => /color-mix\(in oklab, var\(--lf-sv\) 9%/.test(value(b, "background") ?? "")), "the lead's block is not tinted by how bad it is");
 });
 

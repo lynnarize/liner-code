@@ -107,7 +107,6 @@ export function Setup({ onDone }: { onDone: () => void }) {
     <div className="lc-wel" data-intro={played || undefined}>
       <div className="lc-wel-drag" data-drag />
       <div className="lc-wel-sheet">
-        <i className="lc-ht lc-ht-corner lc-ht-big lc-ht-faint lc-wel-ht" aria-hidden />
         <main className="lc-wel-main" aria-label="Set up Liner Code">
           <header className="lc-wel-head" style={{ "--i": 1 } as CSSProperties}>
             <h1>

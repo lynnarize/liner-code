@@ -210,11 +210,8 @@ function PlanCard({ threadId, it, foldDone, end }: { threadId: string; it: Extra
       {e.owner ? <span className="lc-ccard-n">{e.owner}</span> : owned && e.status === "pending" ? <span className="lc-ccard-n">no one yet</span> : null}
     </li>
   );
-  // While a step is in work the head carries the halftone in its top right corner (board Main). It is still: nothing in this card moves.
-  const alive = !end && it.entries.some((e) => e.status === "in_progress");
   return (
     <section className="lc-ccard lc-plan-card" aria-label="Plan" data-open={open || undefined}>
-      {alive && <i className="lc-ht lc-ht-corner lc-ht-soft lc-ccard-ht" aria-hidden />}
       <div className="lc-ccard-h">
         <button type="button" className="lc-ccard-fold l-focus" aria-expanded={open} aria-label={open ? "Fold the plan" : "Open the plan"} onClick={() => setOpen(!open)}>
           <I.list size={14} className="lc-ccard-ic" />
@@ -1945,8 +1942,6 @@ function QuestionCard({ threadId, it, who }: { threadId: string; it: Extract<Ite
   return (
     <section className="lc-q lc-frame" aria-label={`${who} asks: ${q.question}`}>
       <div className="lc-fcard">
-        {/* It waits on you: drawn as the ask on the message box is (board Light), the amber halftone in its corner. */}
-        <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-warn lc-ask-ht" aria-hidden />
         <div className="lc-q-top">
           <span className="lc-dots" aria-hidden>
             {it.questions.map((_, i) => (
@@ -2128,7 +2123,6 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
   return (
     <section className="lc-plan lc-frame" aria-label={`${who}'s plan`}>
       <div className="lc-fcard">
-        {it.state === "asking" && <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-warn lc-ask-ht" aria-hidden />}
         <div className="lc-plan-top">
           <span>
             <small>{who}'s plan</small>

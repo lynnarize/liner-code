@@ -42,8 +42,8 @@ test("Carry on shows as three cards under Home's box, and only while it is on", 
   const carry = app("CarryOn.tsx");
   assert.match(carry, /export const HOME_CARDS = 3;/);
   assert.match(carry, /if \(cards\.length >= HOME_CARDS\) break;/, "Home shows more than three cards");
-  // Each card carries the dots in its top right corner, in its state's colour.
-  assert.equal((carry.match(/className="lc-ht lc-ht-corner lc-ht-soft lc-ht-(ok|blue)"/g) ?? []).length, 2);
+  // No card carries dots in its corner (the owner, 2026-12-04).
+  assert.doesNotMatch(carry, /lc-ht/, "a Home card carries dots again");
 });
 
 test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and its menu rows count none", () => {
@@ -73,11 +73,10 @@ test("Home's card for work not committed shows the age of the last session that 
   assert.match(home, /\{touched > 0 && <span>\{ago\(touched, now\)\}<\/span>\}/);
 });
 
-test("On The Wall a session not started yet has no dots: blue is for one finished and not seen yet", () => {
+test("On The Wall no tile carries dots in its corner, whatever state it is in", () => {
   const wall = app("Wall.tsx");
-  const dots = span(wall, "const DOTS_OF", "};");
-  assert.match(dots, /fresh: "lc-ht-blue"/);
-  assert.doesNotMatch(dots, /\bnew:/, "a session not started yet is drawn as news");
+  assert.doesNotMatch(wall, /lc-ht|DOTS_OF/, "a tile carries dots again");
+  assert.doesNotMatch(app("wall.css"), /\.lc-ht\b/, "the tile's dots keep a rule");
 });
 
 /** The body of the first rule whose selector list is exactly `selector`. */

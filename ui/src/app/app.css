@@ -3787,16 +3787,6 @@ html[data-theme="light"] .lc-md .l-md-code {
 .lc-plan > .lc-fcard {
   gap: 10px;
 }
-/* What a waiting card holds sits over its halftone. */
-.lc-fcard > .lc-ask-ht ~ * {
-  position: relative;
-}
-.lc-ask-ht {
-  inset: 0 0 auto auto;
-  width: 240px;
-  height: 80px;
-  border-radius: 0;
-}
 .lc-q,
 .lc-plan {
   animation: lc-ask-in 220ms var(--l-ease-out) backwards;
@@ -8345,13 +8335,6 @@ body,
   .lc-hc-card:hover {
     background: color-mix(in oklab, var(--lc-card), var(--l-ink) 3%);
   }
-}
-/* The dots keep to the card's top right corner, the size of its head. */
-.lc-hc-card > .lc-ht {
-  inset: 0 0 auto auto;
-  width: 150px;
-  height: 56px;
-  border-radius: 0;
 }
 .lc-hc-top,
 .lc-hc-card > b,

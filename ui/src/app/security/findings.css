@@ -431,13 +431,6 @@
 .lf-x-leadbox[data-sev="medium"] {
   --lf-sv: var(--ls-sv-m);
 }
-.lf-x-leadbox > .lc-ht {
-  --lc-ht-c: var(--lf-sv);
-  left: auto;
-  bottom: auto;
-  width: 180px;
-  height: 64px;
-}
 .lf-x-leadbox > p {
   position: relative;
 }

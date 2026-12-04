@@ -16,15 +16,14 @@ const value = (block: string, property: string) => block.match(new RegExp(`(?:^|
 const one = (css: string, selector: string, property: string) => blocks(css, selector).map((b) => value(b, property)).filter(Boolean).at(-1);
 const fn = (code: string, name: string) => code.slice(code.indexOf(`function ${name}(`), code.indexOf("\n}\n", code.indexOf(`function ${name}(`)));
 
-test("Nothing in the Plan card moves: the step in work is the still ring, never the box, and its halftone is still", () => {
+test("Nothing in the Plan card moves: the step in work is the still ring, never the box, and the card carries no dots", () => {
   const plan = fn(src("Timeline.tsx"), "PlanCard");
   assert.ok(plan.includes('<StepMark size={14} state={shown(e.status)}'), "the plan's rows lost their step marks");
   assert.doesNotMatch(plan, /\blive\b(?!\s*=\s*false)/, "a step in the plan asks for the moving mark");
   assert.doesNotMatch(plan, /<StateMark/, "the plan draws a 3x3 box");
-  // The halftone only while a step is in work in a run that hasn't ended, behind the head's top right corner.
-  assert.match(plan, /const alive = !end && it\.entries\.some\(\(e\) => e\.status === "in_progress"\);/);
-  assert.match(plan, /\{alive && <i className="lc-ht lc-ht-corner lc-ht-soft lc-ccard-ht" aria-hidden \/>\}/);
-  // No rule of the card, its rows or its halftone animates or transitions.
+  // No dots behind the head while a step is in work (the owner, 2026-12-04).
+  assert.doesNotMatch(plan, /lc-ht/, "the plan carries dots again");
+  // No rule of the card or its rows animates or transitions.
   const crew = sheet("crew.css");
   const card = [...crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(?:ccard|cards)\b/.test(m[1]) && !/:hover|lc-ccard-(?:rb|more|act|name)/.test(m[1]));
   assert.ok(card.length > 5, "the plan card's rules are gone");
@@ -118,10 +117,10 @@ test("A hand-over and a switch to another tool are one centred grey line between
   assert.equal(one(app, ".lc-switched-h", "font-size"), "12px");
 });
 
-test("The ask on the message box is drawn as the board's: an amber edge, the amber halftone, the white button first and Say something else at the end", () => {
+test("The ask on the message box is drawn as the board's: an amber edge and no dots, the white button first and Say something else at the end", () => {
   const ask = src("Ask.tsx");
   const dock = fn(ask, "AskDock");
-  assert.match(dock, /lc-ht lc-ht-corner lc-ht-soft lc-dask-ht \$\{high \? "lc-ht-bad" : "lc-ht-warn"\}/);
+  assert.doesNotMatch(dock, /lc-ht/, "the ask carries dots again");
   assert.match(dock, /Say something else/);
   // In the choosing row the white button (Run it with its arrow, or at high risk a plain press since the hold went) comes before Not this.
   const acts = dock.slice(dock.lastIndexOf('<div className="lc-dask-acts">'));
@@ -131,15 +130,15 @@ test("The ask on the message box is drawn as the board's: an amber edge, the amb
   assert.equal(one(css, ".lc-dask", "border-radius"), "var(--lc-r-sheet)");
   assert.match(one(css, ".lc-dask", "box-shadow") ?? "", /^0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%, var\(--lc-line2\)\)/);
   assert.equal(one(css, ".lc-dask-ghost", "box-shadow"), "inset 0 0 0 0.5px var(--lc-line2)", "the other answers aren't outlined");
-  // Every kind of ask in the chat takes the same shape: questions, the plan's go-ahead and app asks.
+  // No other kind of ask in the chat carries dots either: questions, the plan's go-ahead and app asks.
   const tl = src("Timeline.tsx");
-  assert.match(fn(tl, "QuestionCard"), /lc-ht-warn lc-ask-ht/);
-  assert.match(fn(tl, "Proposal"), /it\.state === "asking" && <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-warn lc-ask-ht"/);
-  assert.match(src("AppAsk.tsx"), /lc-ht-warn lc-appask-ht/);
+  assert.doesNotMatch(fn(tl, "QuestionCard"), /lc-ht/);
+  assert.doesNotMatch(fn(tl, "Proposal"), /lc-ht/);
+  assert.doesNotMatch(src("AppAsk.tsx"), /lc-ht/);
 });
 
 test("No ask card's head carries a state mark, and what the card holds starts at its own 14px inset, with the waiting said in words", () => {
-  // The owner circled the amber mark before "Demo asks to run a command" and wrote "remove this": the edge and the halftone say it waits.
+  // The owner circled the amber mark before "Demo asks to run a command" and wrote "remove this": the edge says it waits.
   const heads = [
     ["Ask.tsx", fn(src("Ask.tsx"), "AskDock")],
     ["security/Questions.tsx", src("security/Questions.tsx")],

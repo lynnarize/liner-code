@@ -1136,9 +1136,8 @@
 }
 /*
   Effort's track (board Menus, `.eff`): one round track 24 high, a stop a level of the model's own, the lowest at its start
-  and the highest at its end. The round white knob (20, 2 in) stands on the level it runs at; the fill is halftone.css's
-  `.lc-dither`, solid accent with light round dots that come in sparse and end as a checkerboard at the knob, and it runs
-  2px past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
+  and the highest at its end. The round white knob (20, 2 in) stands on the level it runs at; the fill is solid accent (no
+  dots since 2026-12-04, the owner's ask), and it runs 2px past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
   The fill is as wide as the track and the knob is its child at its right end, so the two move as one by transform alone:
   for a level at share f of the travel the fill is moved left by (1 - f) of the travel (the track less 24), and the track
   clips what goes off its start. Nothing is resized or cut while it moves, so it can't jitter. With no level picked the
@@ -1159,6 +1158,12 @@
   user-select: none;
 }
 .lc-pk-slide-fill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 999px;
+  background: var(--lc-act);
+  pointer-events: none;
   transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 24px)));
   transition: transform 320ms var(--l-ease-out);
   will-change: transform;

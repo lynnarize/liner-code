@@ -536,13 +536,6 @@
 .lc-wt[data-picked] {
   box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--l-ink) 72%, transparent);
 }
-/* The dots keep to the corner, the size of the head. */
-.lc-wt > .lc-ht {
-  inset: 0 0 auto auto;
-  width: 150px;
-  height: 56px;
-  border-radius: 0;
-}
 .lc-wt-head {
   position: relative;
   padding: 11px 12px 0;

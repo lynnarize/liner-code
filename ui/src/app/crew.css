@@ -1037,13 +1037,6 @@ button.lc-cr-bg:hover {
   height: 36px;
   padding: 0 6px 0 6px;
 }
-/* The plan's halftone: only behind its head's top right corner, the size the board draws it, and still. */
-.lc-ccard-ht {
-  inset: 0 0 auto auto;
-  width: 260px;
-  height: 72px;
-  border-radius: 0;
-}
 .lc-ccard-ic {
   flex: none;
   color: var(--l-ink-3);

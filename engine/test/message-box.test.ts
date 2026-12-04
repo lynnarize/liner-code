@@ -213,16 +213,3 @@ test("The picker's tool row is gone into the Find row, whose end carries the too
   assert.doesNotMatch(p, /rpc\(/, "the picker reads something new for the plan");
 });
 
-test("The Effort dither's layers come in a set distance before the knob as bands of whole 12px tiles, so no cell is cut into a seam", () => {
-  // Review R2 B7: shares of the fill's length let the layers in at wide bands and cut cells in half at Max. Each layer is
-  // now a band of a fixed width that moves with the knob, so nothing is cut while it moves.
-  const css = sheet("halftone.css");
-  const d = [156, 132, 108, 84, 60, 48, 36, 24];
-  d.forEach((px, k) => {
-    const b = blocks(css, `.lc-dither > i:nth-child(${k + 1})`)[0] ?? "";
-    assert.equal(value(b, "width"), `${px}px`, `layer ${k + 1} doesn't come in ${px}px before the knob`);
-    assert.equal(px % 12, 0);
-  });
-  assert.doesNotMatch(css, /clip-path: inset\(0 0 0 \d+%\)/, "a layer still comes in at a share of the fill's length");
-  assert.equal(value(blocks(css, ".lc-dither > i")[0], "background-size"), "12px 12px");
-});

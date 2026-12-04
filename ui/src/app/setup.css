@@ -35,12 +35,6 @@ html[data-native="mac"] .lc-wel {
   background: var(--lc-paper);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
 }
-.lc-wel .lc-wel-ht {
-  inset: 0 0 auto auto;
-  width: min(980px, 80%);
-  height: 520px;
-  border-radius: 0;
-}
 
 /* The page: the sheet's whole height, the welcome and the foot at their own size and the two columns taking the rest. */
 .lc-wel-main {

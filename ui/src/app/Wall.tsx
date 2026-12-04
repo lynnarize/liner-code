@@ -32,14 +32,8 @@ import * as os from "./os";
 import { wordRead, wordWrite } from "./kept";
 import { settingsOver } from "./menu-keys";
 import { keyPressTooSoon } from "./ask-text";
-import type { MarkState } from "./session-state";
 import "./wall.css";
 
-/**
-  The colour of a tile's dots by its mark: working yellow, needing you amber, failed red, finished and not seen yet blue.
-  A quiet one has none, and so does one not started yet ("new"): nothing has happened in it to be news.
-*/
-const DOTS_OF: Partial<Record<MarkState, string>> = { working: "lc-ht-prog", checks: "lc-ht-prog", needs: "lc-ht-warn", limit: "lc-ht-warn", problem: "lc-ht-bad", fresh: "lc-ht-blue" };
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -577,8 +571,6 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
   };
   return (
     <article className="lc-wt" data-tile={t.id} data-kind={kind} data-picked={picked || undefined} aria-label={`${t.title}, ${seenAsk(t) ? "waits for your answer" : (markLabelOf(t, mark) ?? MARK_WORD[mark]).toLowerCase()}`} onClick={tileClick} onDoubleClick={(e) => !own(e) && onOpen(t.id)}>
-      {/* The dots in the tile's top right corner, in its state's colour, while it is alive (board Wall); a settled-looking one has none. */}
-      {DOTS_OF[mark] && <i className={`lc-ht lc-ht-corner lc-ht-soft ${DOTS_OF[mark]}`} aria-hidden />}
       <button
         type="button"
         className="lc-wt-head l-focus"

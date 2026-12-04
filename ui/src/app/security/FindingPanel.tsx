@@ -539,7 +539,6 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
           {/* What can happen: the lead sentence, in a block tinted by how bad it is, with that colour's halftone in its corner. */}
           {ex ? (
             <div className="lf-x-leadbox" data-sev={f.severity}>
-              <i className="lc-ht lc-ht-corner lc-ht-soft" aria-hidden />
               <div className="lf-x-lab">What can happen</div>
               <p className="lf-x-lead"><Inline text={tidyEnd(ex.lead || f.title)} /></p>
             </div>

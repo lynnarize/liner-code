@@ -3267,15 +3267,6 @@
   background: var(--lc-well);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
 }
-.lc-pr-top > .lc-ht {
-  left: auto;
-  bottom: auto;
-  width: 220px;
-  height: 72px;
-}
-.lc-pr-top > :not(.lc-ht) {
-  position: relative;
-}
 .lc-pr-name {
   font-size: 13.5px;
   font-weight: 500;
@@ -3887,13 +3878,6 @@
 }
 .lc-dask[data-high] {
   box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2)), var(--lc-raise, none);
-}
-/* The halftone, behind the card's top right corner only, as the board draws it. */
-.lc-dask-ht {
-  inset: 0 0 auto auto;
-  width: 240px;
-  height: 80px;
-  border-radius: 0;
 }
 html[data-motion="quick"] .lc-dask {
   animation: none;

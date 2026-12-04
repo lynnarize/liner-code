@@ -381,7 +381,6 @@ export function HomeCarry({ projectId, onOpen, onCarryOn }: { projectId?: string
   if (carry > 0 && project)
     cards.push(
       <button key="carry" type="button" className="lc-hc-card l-focus" title={`${files} not committed in ${project.name}: write the ask to finish it`} onClick={() => onCarryOn(project.id, carryAsk(files))}>
-        <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-ok" aria-hidden />
         <span className="lc-hc-top">
           <I.changes size={12} />
           {/* No mark in its head: work not committed isn't finished, and the done mark (a green tick) would say it is. Cards for sessions that work, wait or are new to you keep theirs. */}
@@ -413,7 +412,6 @@ export function HomeCarry({ projectId, onOpen, onCarryOn }: { projectId?: string
     const { name, mark } = toolOf(x.tool);
     cards.push(
       <button key={`${x.tool}:${x.id}`} type="button" className="lc-hc-card l-focus" title={`Bring it in from ${name} · ${nameOf(x.projectId)} · ${agoLong(x.at, now)}`} onClick={() => bring(x)}>
-        <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-blue" aria-hidden />
         <span className="lc-hc-top">
           <ModelMark kind={mark} size={12} />
           <span className="lc-hc-proj">{nameOf(x.projectId)}</span>

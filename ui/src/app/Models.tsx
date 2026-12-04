@@ -451,9 +451,8 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
   one it runs at, a small tick on every stop, which the fill covers as it passes. A press by a stop picks that level (its own again, the tool's default); a drag moves through the
   stops and picks on release. One focus stop: Left and Right change the level, Home and End go to the ends, Delete goes
   back to the tool's default, and Up and Down are left to the card, which walks its parts with them (rove).
-  The fill is the owner's (board Menus, `.eff`): solid accent with light round dots that come in sparse and end as a
-  checkerboard at the knob (halftone.css `.lc-dither`, eight layers of an ordered 4x4 dither on a 3px grid), the dots
-  only before the knob, and the fill running on round the knob to end as a half circle just outside it. The fill and the
+  The fill is solid accent, without dots since 2026-12-04 (the owner's ask), running on round the knob to end as a half
+  circle just outside it. The fill and the
   knob are one element, always there, moved by transform alone (models.css), so the motion never jitters.
 */
 function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; onPick: (id: string) => void }) {
@@ -529,18 +528,13 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
       {levels.map((e, i) => (
         <span key={e.id} className="lc-pk-slide-stop" aria-hidden data-end={i === n - 1 ? "end" : i === 0 ? "start" : undefined} data-half={(n > 1 && (i === 0 || i === n - 1)) || undefined} style={{ "--lc-pk-at": fillOf(i, n) } as CSSProperties} title={stopTitle(e, i, shown, fallback)} />
       ))}
-      {/* After the stops, so it is drawn over their ticks; moved, never resized, with the knob at its right end (models.css), the dots ending at the knob's centre (halftone.css). */}
-      <span className="lc-dither lc-pk-slide-fill" aria-hidden>
-        {DITHER.map((k) => (
-          <i key={k} />
-        ))}
+      {/* After the stops, so it is drawn over their ticks; moved, never resized, with the knob at its right end (models.css). */}
+      <span className="lc-pk-slide-fill" aria-hidden>
         <span className="lc-pk-slide-knob" />
       </span>
     </div>
   );
 }
-/** The dither's eight layers, one cell of the 4x4 pattern each (halftone.css `.lc-dither > i:nth-child(1…8)`). */
-const DITHER = [0, 1, 2, 3, 4, 5, 6, 7];
 /** A stop's name for a mouse user, and on the one it runs at what a press there does. */
 function stopTitle(e: EffortInfo, i: number, shown: EffortShown, fallback?: string) {
   const name = levelName(e.label);

@@ -393,8 +393,6 @@ export function AskDock({ dock }: { dock: DockAsk }) {
       if (e.key === "Enter" && e.target instanceof HTMLElement && e.target.closest("button, a, input, textarea")) return;
       dock.onKey(e);
     }}>
-      {/* It waits on you: the amber halftone in the card's corner, red when it can't be undone. Still. */}
-      <i className={`lc-ht lc-ht-corner lc-ht-soft lc-dask-ht ${high ? "lc-ht-bad" : "lc-ht-warn"}`} aria-hidden />
       <div className="lc-dask-top">
         {/* No mark at the head (the owner's ruling): the amber edge and corner say it waits; a screen reader hears it in words. */}
         <span className="l-sr-only">Waiting for you: </span>

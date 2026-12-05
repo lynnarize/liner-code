@@ -5,7 +5,7 @@
   place to two tiles: the areas What to protect names with a dot per open problem in each ("Open in your editor" opens
   the file), and its scans with who scans and who double-checks them. Tabs narrow the list (All, With open problems,
   Never scanned); Add a project is the app's own folder picker, added through security.project.add (the same words as
-  the Code sidebar's). A project never scanned shows its Scan at all times, filled, since that is what it wants; the
+  the Code sidebar's). A project never scanned shows its Scan at all times, since that is what it wants; the
   others show theirs on hover, keyboard focus and when open. Builder U1.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { rpc, useEngine } from "../engine";
 import { I, MARK_WORD, ModelMark, StepMark, type StepState } from "../icons";
 import { PaneField, PaneNote, PaneTool } from "../Pane";
 import { modelLabel, plural, providerLabel, shortName, toolMarkOf } from "../model";
+import { ProjectTile } from "../SideCards";
 import { useSec } from "./data";
 import { CountTabs, PageTop, SevBar, toolName } from "./parts";
 import { addSecurityFolder, goSecurity, useSecurityProjects } from "./store";
@@ -55,12 +56,7 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
   return (
     <div className="ls-page">
       <PageTop title="Projects" sidebar={sidebar} onSidebar={onSidebar}>
-        {/* The find field is always there, the panel's own (PaneField), as on Problems and in a scan's Found panel: no toggle
-            to get out of step with it. Escape empties it. */}
-        <PaneField className="lo-find" icon={<I.search size={14} />}>
-          <input ref={find} value={query ?? ""} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setQuery(e.target.value || null)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(null))} />
-        </PaneField>
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" onClick={() => void add()}>
+        <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => void add()}>
           Add a project
         </button>
       </PageTop>
@@ -80,6 +76,11 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
               ]}
             />
           </div>
+          {/* The find field right above the list it searches, at its width, as on Problems and in a scan's Found panel (board 6,
+              FACES-32: the top row keeps the title and the one action). Always there, the panel's own (PaneField); Escape empties it. */}
+          <PaneField className="lo-find" icon={<I.search size={14} />}>
+            <input ref={find} value={query ?? ""} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setQuery(e.target.value || null)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(null))} />
+          </PaneField>
           {error && !data ? (
             <PaneNote icon={<I.folder size={16} />} title="The projects didn't load">{error}</PaneNote>
           ) : data && !list.length ? (
@@ -108,7 +109,7 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
 /**
   One folder as a row of the table: its name, open problems as a thin bar and a count, the last scan, What to protect and
   the quick checks, each short enough for its column; Scan and the open chevron at the end, shown on hover, on keyboard
-  focus and on the open row (a project never scanned shows its Scan always, filled). A click anywhere on it opens it in
+  focus and on the open row (a project never scanned shows its Scan always). A click anywhere on it opens it in
   place, with its areas and its scans under it in the same box.
 */
 function ProjectRow({ p, open, onToggle }: { p: SecurityProject; open: boolean; onToggle: () => void }) {
@@ -122,7 +123,8 @@ function ProjectRow({ p, open, onToggle }: { p: SecurityProject; open: boolean; 
       <div className="lo-tr" role="row" onClick={(e) => !(e.target as HTMLElement).closest(".lo-scan") && onToggle()}>
         <span className="lo-td lo-td-name" role="cell">
           <button type="button" className="lo-pname l-focus" aria-expanded={open} aria-label={`${p.name}, ${open ? "shut" : "open"} it`} title={`${p.name}\n${p.path}`} onClick={(e) => (e.stopPropagation(), onToggle())}>
-            <I.folder size={14} />
+            {/* The project's one mark, as in the sidebar and on Overview: its tile, not a folder icon. */}
+            <ProjectTile id={p.projectId} name={p.name} />
             <span className="lo-tl1">
               <b className="lo-ell">{p.name}</b>
               {open && <small className="lo-mono lo-ell">{shortPath(p.path, 40)}</small>}
@@ -151,7 +153,8 @@ function ProjectRow({ p, open, onToggle }: { p: SecurityProject; open: boolean; 
         </span>
         <span className="lo-td lo-td-fc lo-ell" role="cell">{!p.checks || !checked ? <span className="lo-q">Not run</span> : found ? `${found} found` : <span className="lo-stt" data-tone="ok">None found</span>}</span>
         <span className="lo-td lo-td-act" role="cell">
-          <button type="button" className="lc-btn lo-scan l-focus" data-kind={never ? undefined : "ghost"} data-size="sm" aria-label={`Scan ${p.name}`} onClick={() => goSecurity({ kind: "start", projectId: p.projectId })}>
+          {/* The one look of a row's action (the wash button); a project never scanned says so in its Last scan cell. */}
+          <button type="button" className="lc-btn lo-scan l-focus" data-size="sm" aria-label={`Scan ${p.name}`} onClick={() => goSecurity({ kind: "start", projectId: p.projectId })}>
             Scan
           </button>
           <span className="lo-chev" aria-hidden>{open ? <I.chevU size={14} /> : <I.chevD size={14} />}</span>
@@ -254,7 +257,7 @@ function Inside({ p }: { p: SecurityProject }) {
                 <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={loadTheirs}>
                   Load its new text
                 </button>
-                <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor(mdTheirs.rev)}>
+                <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor(mdTheirs.rev)}>
                   Keep mine
                 </button>
               </div>
@@ -263,7 +266,7 @@ function Inside({ p }: { p: SecurityProject }) {
                 <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={() => setEditingMd(false)}>
                   Cancel
                 </button>
-                <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor()}>
+                <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor()}>
                   {mdSaving ? "Saving…" : `Save ${p.threatModel.file}`}
                 </button>
               </div>

@@ -56,10 +56,12 @@ test("Every old way into the Session surface opens the card, wherever the panel 
   const app = read("App.tsx");
   assert.match(app, /if \(tab === "session"\) showDetails\(\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
   assert.match(app, /\{ id: "surface-session", label: "Show session details",[^\n]*shortcut: shortcutOf\("surface\.session"\), onSelect: \(\) => openSession\(here\.id, "session"\) \}/, "⌘K's Show session details doesn't show the card");
-  // The message box's ring and "N% of context" open the card with Context unfolded.
+  // The message box's ring and "N% of context" open the card's own Context part as a pop-up over the meter (board 3 topic 6),
+  // unfolded, so the chat never moves; the card itself stays in the header.
   const composer = read("Composer.tsx");
   const under = span(composer, "const under = ", "const ready = Boolean(text");
-  assert.match(under, /<button type="button" className="lc-under-u lc-under-b l-focus"[^\n]*onClick=\{\(\) => showDetails\(\{ context: true \}\)\}>\s*<i className="lc-under-ring"[^\n]*\n\s*\{ctxPct\}% of context/, "the ring and its share don't open the card's Context");
+  assert.match(under, /<Pop label="Context" side="top" align="end" width=\{280\} triggerClass="lc-under-u lc-under-b"[^\n]*trigger=\{<><i className="lc-under-ring"[^\n]*\{ctxPct\}% of context<\/>\}>/, "the ring and its share don't open what fills the context");
+  assert.match(span(composer, "function ContextPop(", "\n}\n"), /setContextOpen\(true\);/, "the pop-up opens on the Context row folded");
   // The keymap still names the key for the card.
   assert.match(read("keymap.ts"), /\["session", "Session", "i"\]/, "the Session key's id went, so a binding of yours stops working");
 });
@@ -75,14 +77,17 @@ test("showDetails shows the card, and with Context asked for unfolds it and asks
   assert.deepEqual([detailsNow().context.open, detailsNow().context.shown], [true, before + 1], "the ring doesn't unfold Context and bring it into view");
 });
 
-test("The card shows with the panel open, in the chat's column, and the chat keeps its gutter beside it", () => {
+test("The card shows with the panel open, over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
   const session = read("Session.tsx");
   assert.match(session, /const cardShown = sessionOpen;/, "the card hides while the panel is open");
   assert.match(session, /const detailsOn = sessionOpen;/, "the toggle is lit for something other than the card");
-  // The card is in the thread's own column (the stage), not the panel's.
+  // The card is in the thread, not the panel: a child of the thread itself, so over the whole window it still floats under
+  // its toggle (board 4 topics 1 and 2); the chat makes room for it by the thread's data-card (polish-b-session-card.test.ts).
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
-  assert.match(thread, /<aside className="lc-pin" aria-label="Session details">\s*\{cardShown && project && \(\s*<DetailsCard/, "the card isn't in the chat's column");
-  assert.match(read("app.css"), /\.lc-thread:has\(\.lc-pin > \*\) > \* \{\s*--lc-pin-gutter: calc\(var\(--lc-pin-w\) \+ 34px\);/, "the chat lost its gutter rule beside the card");
+  assert.match(thread, /<aside className="lc-pin" aria-label="Session details" hidden=\{view !== "chat"\}>\s*\{cardShown && project && \(\s*<DetailsCard/, "the card isn't in the thread, or shows over an add-on's view");
+  assert.ok(thread.indexOf('<aside className="lc-pin"') < thread.indexOf('<div className="lc-stage"'), "the card is inside the stage, which steps away over the whole window");
+  assert.doesNotMatch(read("app.css"), /--lc-pin-gutter/, "the old gutter is back beside the new room");
+  assert.match(thread, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
 });
 
 test("The Context row's Compact is the surface's own action, a button of its own that never folds the row, shown only where the tool compacts", () => {
@@ -179,7 +184,7 @@ test("Look again is in the card's Mac list and reads where it runs and the pull 
   assert.match(look, /if \(again && thread\.pr\) reads\.push\(rpc\("pr\.status", \{ threadId: thread\.id \}\)/, "Look again doesn't ask how the pull request stands");
 });
 
-test("The card says no money, and stays a flat card that scrolls itself", () => {
+test("The card says no money, and is a floating card that scrolls itself", () => {
   const env = read("Env.tsx");
   const card = span(env, "export function DetailsCard(", "/** A row's state mark");
   const parts = read("DetailsParts.tsx");
@@ -190,5 +195,5 @@ test("The card says no money, and stays a flat card that scrolls itself", () => 
   const css = read("app.css");
   const box = rule(css, ".lc-dcard");
   assert.match(box, /overflow: hidden auto;/);
-  assert.match(box, /box-shadow: 0 0 0 0\.5px var\(--lc-line2\);/);
+  assert.match(box, /box-shadow: var\(--lc-float-shadow\);/);
 });

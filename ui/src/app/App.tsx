@@ -14,16 +14,15 @@ import { bridge, onCommand } from "./bridge";
 import { EngineAway, getState, onNotify, onStream, RpcError, rpc, startEngine, useEngine } from "./engine";
 import { Home } from "./Home";
 import { I } from "./icons";
-import { ACCESS_LEVELS, agentOf, ago, markOf, threadModel, wallShown } from "./model";
-import { markLabelOf, markStateOf } from "./session-state";
-import { SideMark } from "./SideList";
+import { ACCESS_LEVELS, agentOf, ago, markOf, onTheWall, threadModel, wallShown } from "./model";
+import { SessionMark } from "./SideList";
 import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
 import { applyLook, entering, readLook } from "./look";
-import { usePresence, useSteady } from "./ui";
+import { SidebarHidden, usePresence, useSteady, type SidebarHiddenBar } from "./ui";
 import { MOTION } from "./motion";
 import { needsYou, Sidebar } from "./Sidebar";
-import { reviewHeld } from "./session-state";
+import { reviewHeld, statusKind } from "./session-state";
 import { early, lazyAgain } from "./early";
 // The builder brings Liner's workflow canvas; it loads when you first edit a routine.
 const RoutineBuilder = lazyAgain(() => import("./RoutineBuilder").then((m) => m.RoutineBuilder));
@@ -43,9 +42,11 @@ const Usage = UsageScreen.View;
 const Wall = WallScreen.View;
 const RoutinesPage = lazyAgain(() => import("./Routines").then((m) => m.RoutinesPage));
 const Compare = lazyAgain(() => import("./Compare").then((m) => m.Compare));
-// Pull requests and Issues, from the sidebar's foot: they load the first time one is opened.
-const PullRequests = lazyAgain(() => import("./PullRequests").then((m) => m.PullRequests));
-const Issues = lazyAgain(() => import("./Issues").then((m) => m.Issues));
+// Pull requests and Issues, from the sidebar's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on them.
+const PullRequestsScreen = early(() => import("./PullRequests").then((m) => m.PullRequests));
+const IssuesScreen = early(() => import("./Issues").then((m) => m.Issues));
+const PullRequests = PullRequestsScreen.View;
+const Issues = IssuesScreen.View;
 import { keepDock, keptDock, SURFACES, type SurfaceId, type Tab } from "./Surfaces";
 import { openTab } from "./dock";
 import { openSurface } from "./TopBar";
@@ -81,6 +82,10 @@ import { watchJumpHints } from "./jump-hints";
 import { markUnread, stopShows, unreadRow } from "./row-menu";
 import { anyModal, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
+import { DeleteSession } from "./DeleteSession";
+
+/** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
+const DELETE_ASK = "Delete this session";
 
 /** `wall` on a session: opened from the Wall, so its header has the way back and Esc goes there. */
 type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons" } | { kind: "session"; id: string; beside?: string; wall?: true } | { kind: "wall" } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "prs"; pick?: string } | { kind: "issues" };
@@ -158,14 +163,24 @@ const around = (text: string, q: string) => {
 };
 type Hit = { threadId: string; title: string; snippet: string };
 
-/** The name while the engine starts. `still`: it's already in focus, so it doesn't come in again. */
+/**
+  The name while the engine starts, with the app's mark under it where a line of words used to say
+  so: the slanted L and its blue stroke (site/public/brand/logo-duotone.svg), the stroke breathing
+  while it waits. The label is still there for a screen reader. `still`: it's already in focus, so
+  it doesn't come in again.
+*/
 function Boot({ label, still }: { label: string; still?: boolean }) {
   return (
-    <div className="lc-boot" data-drag>
-      <span className="lc-boot-wm" data-still={still || undefined}>
+    <div className="lc-boot" data-drag role="status" aria-label={label}>
+      <span className="lc-boot-wm" data-still={still || undefined} aria-hidden>
         Liner Code
       </span>
-      <span className="l-shimmer">{label}</span>
+      <svg className="lc-boot-mark" data-still={still || undefined} viewBox="0 0 64 64" fill="none" aria-hidden>
+        <g transform="translate(32 32) skewX(-22) translate(-32 -32)">
+          <path className="lc-boot-l" d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z" />
+          <rect className="lc-boot-bar" x="30.5" y="12" width="10.5" height="40" rx="2.6" />
+        </g>
+      </svg>
     </div>
   );
 }
@@ -251,9 +266,25 @@ export function App() {
   // Liner Code or Liner Design: the same sessions under either, remembered per window.
   const face = useFace();
   const [sidebar, setSidebar] = useState(() => wordRead(localStorage, "lc:sidebar", ["0", "1"], "1") !== "0");
-  const [menu, setMenu] = useState(false);
+  const [menu, showMenu] = useState(false);
+  // Where the keyboard was as ⌘K opened: the menu that had it is gone by the time its Delete ask closes, so the ask hands it back here.
+  const menuFrom = useRef<Element | null>(null);
+  const menuShown = useRef(false);
+  menuShown.current = menu;
+  const setMenu = (on: boolean) => {
+    if (on && !menuShown.current) menuFrom.current = document.activeElement;
+    showMenu(on);
+  };
   const [settings, setSettings] = useState(false);
   const [agentDialog, setAgentDialog] = useState<{ open: boolean; agent?: AgentProfile }>({ open: false });
+  // The session ⌘K's Delete is asking about, in the small dialog.
+  const [deleting, setDeleting] = useState<Thread | null>(null);
+  // Closed either way, the focus goes back where it was before ⌘K opened, or to the message box when that has gone with the session.
+  const deleteAsked = () => {
+    setDeleting(null);
+    const from = menuFrom.current;
+    requestAnimationFrame(() => (focusable(from) ? from : [...document.querySelectorAll(".lc-composer textarea")].find(focusable))?.focus({ preventScroll: true }));
+  };
   const agentEver = useRef(false);
   if (agentDialog.open) agentEver.current = true;
   const [lastProject, setLastProject] = useState<string | undefined>(() => textRead(localStorage, "lc:project", null) ?? undefined);
@@ -273,11 +304,11 @@ export function App() {
       window.removeEventListener("drop", none);
     };
   }, []);
-  // Settings, Usage and the Wall, fetched while nothing else is going on, a moment after the app is up.
+  // Settings, Usage, the Wall and the pages from the sidebar's foot, fetched while nothing else is going on, a moment after the app is up.
   useEffect(() => {
     if (!ready) return;
     const idle = (fn: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 4000 }) : window.setTimeout(fn, 0));
-    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch()]).catch(() => {})), 1500);
+    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), PullRequestsScreen.fetch(), IssuesScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
   }, [ready]);
   useEffect(() => startDesigns(), []);
@@ -441,17 +472,20 @@ export function App() {
     } else if (!faceKept() && openIn === "security") setFace("security");
   }, [ready]);
 
-  // The Dock says how many sessions need you (needsYou: asking you something, or finished and not read); notifications say which, while you're elsewhere.
-  // Pinned ones too, as the sidebar's Needs you lists them.
-  const needs = threads.filter((t) => needsYou(t)).length;
+  // The Dock says how many sessions need you, as the sidebar's pill and The Wall count them (statusKind: asking you something;
+  // a finished one you haven't read is news, not a need); notifications say which, while you're elsewhere. Pinned ones too,
+  // and Liner Security's, which The Wall leaves out.
+  const needs = threads.filter((t) => statusKind(t) === "needs").length;
   useEffect(() => bridge.badge(badgeOn ? needs : 0), [needs, badgeOn]);
+  // The hidden sidebar's dot and its "N need you" stand in for the sidebar's pill, so they count what it counts: The Wall's sessions that need you.
+  const wallNeeds = threads.filter((t) => onTheWall(t) && statusKind(t) === "needs").length;
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);
   const live = threads.filter((t) => !t.archived && !t.routine);
   const traySay = JSON.stringify({
     show: menuBar,
     working: live.filter((t) => t.status === "running" || t.agentsAtWork).map((t) => ({ id: t.id, title: t.title })),
-    needs: live.filter((t) => needsYou(t)).map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
+    needs: live.filter((t) => statusKind(t) === "needs").map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
     // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
     // Agents in the background count: quitting ends them.
     running: [...threads, ...sides].filter((t) => !t.archived && (t.status === "running" || t.agentsAtWork)).length,
@@ -692,6 +726,10 @@ export function App() {
     their own news. Each side of Open beside has its own, reading which session is on it as it's pressed.
   */
   const showSidebar = useCallback(() => setSidebar(true), []);
+  // What the header keeps while the sidebar is hidden: the face's New as ⌘N makes it, Search as ⌘K opens it, and the pill's count of what needs you.
+  const hiddenNew = useSteady(() => run("new"));
+  const hiddenSearch = useSteady(() => (setBesideOf(null), setMenu(true)));
+  const hiddenBar = useMemo<SidebarHiddenBar>(() => ({ face, needs: wallNeeds, onNew: hiddenNew, onSearch: hiddenSearch }), [face, wallNeeds, hiddenNew, hiddenSearch]);
   const newAgent = useCallback(() => setAgentDialog({ open: true }), []);
   const closeSettings = useCallback(() => setSettings(false), []);
   const settingsLife = usePresence(settings, MOTION.sheetOut);
@@ -716,8 +754,8 @@ export function App() {
     // Nothing of the window's while first run is up, or under a dialog that has the keyboard (⌘K toggles itself; a menu-bar item naming a session still opens it).
     if (!getState().settings.onboarded) return;
     if (hasOpenModal() && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
-    // ⌘N: a new design while Liner Design shows; Start a scan in Liner Security; in Liner Code, a new session as ever.
-    if (name === "new") getFace() === "design" ? void designSession().then((m) => m.newDesign()).catch((e: Error) => toast.error(e.message)) : getFace() === "security" ? void import("./security/store").then((m) => m.goSecurity({ kind: "start" })) : newSession();
+    // ⌘N: the face's row 1 (board 6, FACES-20): Design Home while Liner Design shows, where you say what to draw; Start a scan in Liner Security; in Liner Code, a new session as ever.
+    if (name === "new") getFace() === "design" ? (setSettings(false), showTab(HOME_TAB)) : getFace() === "security" ? void import("./security/store").then((m) => m.goSecurity({ kind: "start" })) : newSession();
     else if (name === "commands") {
       if (!menu) setBesideOf(null);
       setMenu(!menu);
@@ -804,6 +842,21 @@ export function App() {
     document.addEventListener("input", on);
     return () => document.removeEventListener("input", on);
   }, [menu]);
+  /*
+    The menu keeps its pages to itself as well. A page opening or closing (its crumb coming or going) clears the field with no
+    input heard, so what it holds is read again then.
+  */
+  useEffect(() => {
+    if (!menu) return;
+    const panel = document.querySelector<HTMLElement>(".l-cmd .l-cmd__panel");
+    const field = panel?.querySelector(".l-cmd__field");
+    if (!panel || !field) return;
+    const mo = new MutationObserver(() => {
+      setAsked(field.querySelector(".l-cmd__crumb") ? "" : (field.querySelector<HTMLInputElement>(".l-cmd__input")?.value.trim() ?? ""));
+    });
+    mo.observe(field, { childList: true });
+    return () => mo.disconnect();
+  }, [menu]);
   // Timelines already loaded answer at once; the engine's search over every session follows,
   // a moment after you stop typing, one hit a session.
   const [found, setFound] = useState<Hit[]>([]);
@@ -855,10 +908,10 @@ export function App() {
   // A session among the results reads as its row does (SideList.tsx): the state mark in its model's colour, the title, then where it is and the time since it last did something. Who works on it is still found by its name.
   const sessionPick = (t: Thread) => {
     const ref = threadModel(t, agents, providers);
-    const mark = markStateOf(t, { busy: t.status === "running" });
     return {
       label: t.title || "New session",
-      icon: <SideMark state={mark} brand={ref ? markOf(ref) : undefined} label={markLabelOf(t, mark)} />,
+      // What its row in the sidebar stands on: its state mark, or a quiet row's dot or ring (SideList.tsx SessionMark).
+      icon: <SessionMark t={t} brand={ref ? markOf(ref) : undefined} />,
       hint: [projects.find((p) => p.id === t.projectId)?.name, ago(t.updatedAt)].filter(Boolean).join(" · "),
       keywords: [agentOf(t.agent, agents, providers).name],
     };
@@ -866,7 +919,7 @@ export function App() {
   const commands = useMemo<CommandItem[]>(() => {
     if (!menu) return lastCommands.current;
     const items: CommandItem[] = [
-      { id: "new", label: "New session", group: "Actions", icon: <I.compose size={16} />, shortcut: shortcutOf("new"), onSelect: () => newSession() },
+      { id: "new", label: "New chat", group: "Actions", icon: <I.compose size={16} />, shortcut: shortcutOf("new"), onSelect: () => newSession() },
       { id: "next-needs", label: "Next session that needs you", group: "Actions", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
       { id: "wall", label: "The Wall", group: "Actions", icon: <I.wall size={16} />, keywords: ["every session", "all sessions", "grid", "overview"], shortcut: shortcutOf("wall"), onSelect: showWall },
       { id: "usage", label: "Usage and cost", group: "Actions", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
@@ -953,35 +1006,27 @@ export function App() {
         },
         {
           id: "delete",
-          label: "Delete this session",
+          label: DELETE_ASK,
           group: "This session",
           icon: <I.trash size={16} />,
-          // It can't be undone, so it asks first, on a page of its own; Enter alone keeps it.
-          items: [
-            { id: "delete-keep", label: "Keep it", icon: <I.close size={16} />, onSelect: () => {} },
-            { id: "delete-archive", label: "Archive it instead", hint: "Out of the sidebar, back from Settings any time", icon: <I.box size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, archived: true }).then(() => leave(here.id)) },
-            {
-              id: "delete-yes",
-              label: `Delete “${here.title}” for good`,
-              hint: here.worktree ? "Its worktree is kept if it has changes" : "Its timeline goes; your files stay",
-              icon: <I.trash size={16} />,
-              onSelect: () =>
-                void rpc("thread.remove", { id: here.id })
-                  .then(() => leave(here.id))
-                  .catch((e: Error) => toast.error(e.message)),
-            },
-          ],
+          // It can't be undone, so it asks first, in the small dialog every Delete asks in; Enter there keeps it.
+          onSelect: () => setDeleting(here),
         },
       );
     }
-    for (const t of threads.filter((x) => !x.archived && !x.security).slice(0, 200)) items.push({ id: `t-${t.id}`, ...sessionPick(t), group: "Sessions", onSelect: () => openSession(t.id) });
+    // With nothing typed, the five sessions last at work come first under Recent sessions, above the actions (the field says it
+    // searches sessions), and the rest follow under Sessions. Once you type, a session that matches is under Sessions, wherever it was.
+    const recent = asked ? [] : threads.filter((x) => !x.archived && !x.security && x.id !== here?.id).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+    items.unshift(...recent.map((t) => ({ id: `t-${t.id}`, ...sessionPick(t), group: "Recent sessions", onSelect: () => openSession(t.id) })));
+    const first = new Set(recent.map((t) => t.id));
+    for (const t of threads.filter((x) => !x.archived && !x.security && !first.has(x.id)).slice(0, 200)) items.push({ id: `t-${t.id}`, ...sessionPick(t), group: "Sessions", onSelect: () => openSession(t.id) });
     for (const t of threads.filter((x) => !x.archived && x.security).slice(0, 50)) {
       const p = sessionPick(t);
       items.push({ id: `t-${t.id}`, ...p, hint: ["Security", p.hint].filter(Boolean).join(" · "), group: "Security sessions", onSelect: () => openSession(t.id) });
     }
     // Words inside messages: the query itself is a keyword, so a hit stays listed while you type on.
     for (const h of found) items.push({ id: `m-${h.threadId}`, label: h.snippet, group: "In messages", hint: h.title, icon: <I.comment size={16} />, keywords: [asked.toLowerCase()], onSelect: () => openSession(h.threadId) });
-    for (const p of projects) if (p.kind !== "design" && !p.demoFor) items.push({ id: `p-${p.id}`, label: `New session in ${p.name}`, group: "Projects", icon: <I.folder size={16} />, onSelect: () => go({ kind: "home", projectId: p.id }) });
+    for (const p of projects) if (p.kind !== "design" && !p.demoFor) items.push({ id: `p-${p.id}`, label: `New chat in ${p.name}`, group: "Projects", icon: <I.folder size={16} />, onSelect: () => go({ kind: "home", projectId: p.id }) });
     for (const a of agents) items.push({ id: `a-${a.id}`, label: `Edit ${a.name}`, group: "Team", icon: <I.edit size={16} />, onSelect: () => setAgentDialog({ open: true, agent: a }) });
     lastCommands.current = items;
     return items;
@@ -1032,7 +1077,8 @@ export function App() {
                 face === "security" ? (
                   <Boundary label="Liner Security" quiet>
                     <Suspense fallback={null}>
-                      <SecuritySide />
+                      {/* The Wall shows in Liner Security too (board 6): its list lights nothing while the Wall or another page of the app's is up. */}
+                      <SecuritySide away={view.kind !== "home" && view.kind !== "session"} />
                     </Suspense>
                   </Boundary>
                 ) : face !== "design" ? undefined : (
@@ -1045,12 +1091,13 @@ export function App() {
                   </Boundary>
                 )
               }
-              onFaceHome={() => (setSettings(false), showTab(HOME_TAB))}
               faceHomeOn={face === "design" && (view.kind === "home" || view.kind === "session") && !settings && designTabs.at === HOME_TAB}
               current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons" })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onPullRequests={() => go({ kind: "prs" })} prsOn={view.kind === "prs" && !settings} onIssues={() => go({ kind: "issues" })} issuesOn={view.kind === "issues" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
           </div>
           {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
+          {/* With the sidebar hidden, every page's Show the sidebar keeps New and Search beside it, and an amber dot while something needs you (ui.tsx ShowSidebar). */}
+          <SidebarHidden.Provider value={sidebar ? null : hiddenBar}>
           <main ref={paper} className="lc-paper" key={view.kind === "session" ? "s" : view.kind} inert={settings || undefined}>
             {still.backdrop}
             {/* A page or session whose code didn't load (or that broke) says so in its place, and the sidebar goes on; another page tries again. */}
@@ -1130,6 +1177,7 @@ export function App() {
             </Suspense>
             </Boundary>
           </main>
+          </SidebarHidden.Provider>
           {face === "design" && (view.kind === "home" || (view.kind === "session" && current)) && (
             <Boundary label="Liner Design's introduction" shown={false}>
             <Suspense fallback={null}>
@@ -1163,6 +1211,7 @@ export function App() {
           </Suspense>
         </Boundary>
       )}
+      {deleting && <DeleteSession thread={deleting} onClose={deleteAsked} onGone={() => leave(deleting.id)} />}
       {still.host}
       <Boundary label="The scans in the background" quiet place="float">
         <Suspense fallback={null}>

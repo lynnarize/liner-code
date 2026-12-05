@@ -66,8 +66,10 @@ test("A text field in a menu keeps its arrow, Home and End keys and its ←, and
 
 test("A plan written in a Liner Design build, refine or fix turn shows once, as the Plan card", () => {
   const tl = src("Timeline.tsx");
-  assert.match(tl, /hidePlan=\{card\?\.plan\.id\} \/>/, "the turn that holds a part turn's plan still draws it");
-  assert.doesNotMatch(tl, /hidePlan=\{card\?\.plan\.turn === turn/);
+  // Since board 3 (topic 2) each turn draws its one plan card, its newest form: a part turn's plan folded into the turn
+  // before it carries the lead's on, and nothing lifts it to the chat's end as well.
+  assert.match(tl, /else if \(it\.kind === "plan"\) plan = \{ it, part: partNow\(\) \};/, "a turn draws each form of its plan");
+  assert.equal((tl.match(/<PlanCard /g) ?? []).length, 1, "the plan card is drawn in more than one place");
 });
 
 test("Add $5 never sets a spend limit below what the session has spent", () => {
@@ -178,16 +180,21 @@ test("The details card's Connections list (in its Setup menu) says it is this se
   assert.match(conn, /<PanelHead>In this session<\/PanelHead>/);
 });
 
-test("Settings: a passed tool check is the green tick, and a picked endpoint model is a pressed plate, not ink", () => {
-  const settings = src("Settings.tsx");
-  assert.match(settings, /tone=\{busy !== t && c\.state === "passed" \? "ok" : undefined\}/);
+test("Settings: a passed tool check is the green tick, and a picked endpoint model is the second wash, not ink", () => {
+  // Agent tools and its forms live in settings/AgentTools.tsx since each tool became a page of its own.
+  const settings = src("settings/AgentTools.tsx");
+  assert.match(settings, /tone=\{!running && c\.state === "passed" \? "ok" : undefined\}/);
   assert.doesNotMatch(settings, /data-kind=\{list\.includes\(m\) \? "ink" : "plain"\}/, "a picked model chip is still ink");
   assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\)\}/);
-  assert.equal(value(blocks(sheet("settings.css"), '.lc-btn.lc-st-pick[aria-pressed="true"]')[0] ?? "", "background"), "var(--lc-plate)");
+  // Board 5 (picked is ink): the second wash, with no ring of its own.
+  assert.equal(value(blocks(sheet("settings.css"), '.lc-btn.lc-st-pick[aria-pressed="true"]')[0] ?? "", "background"), "var(--l-wash-2)");
 });
 
-test("The picture viewer's Done is ink", () => {
-  assert.match(src("Timeline.tsx"), /data-kind="ink" data-size="sm" onClick=\{onClose\}>\s+Done/);
+test("The picture viewer is the one dialog, and Done is its way out", () => {
+  // Board 5: no inverted ink button; the viewer is system.tsx's Dialog, whose Cancel reads Done.
+  const viewer = src("Timeline.tsx");
+  assert.match(viewer, /className="lc-picture"\s+cancel="Done"/);
+  assert.doesNotMatch(viewer, /data-kind="ink" data-size="sm" onClick=\{onClose\}>\s+Done/);
 });
 
 test("Words a person reads say message box, not composer", () => {

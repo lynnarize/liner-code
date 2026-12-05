@@ -17,9 +17,9 @@ import { I } from "./icons";
 import { listedProjects, plural, since } from "./model";
 import { Pop, Row } from "./ui";
 import { ScanChip } from "./security/ScanChip";
-import { age, canCheckIssue, groupIssues, issueProject, headCount, issueBrief, issueKey, issueMatches, ISSUE_SORTS, parseSearch, type IssueSort } from "./worklists-logic";
+import { age, canCheckIssue, groupIssues, issueProject, headCount, issueBrief, issueKey, issueMatches, ISSUE_SORTS, listEmptyWords, parseSearch, type IssueSort } from "./worklists-logic";
 import { knownPrTitle } from "./worklists-store";
-import { Body, CheckedCard, copyLink, Detail, Facts, GroupHead, IssueMark, Label, ListNote, listKeys, pageKeys, sessionOnIssue, Toolbar, Unavailable, useScanStatus, WorkHead, Who, type Choice } from "./worklists-parts";
+import { Body, CheckedCard, copyLink, Detail, Facts, GroupHead, IssueMark, Label, ListEmpty, ListNote, listKeys, pageKeys, sessionOnIssue, Toolbar, Unavailable, useScanStatus, WorkHead, Who, type Choice } from "./worklists-parts";
 
 type Shown = "open" | "closed" | "all";
 const STATES: Choice<Shown>[] = [
@@ -86,6 +86,7 @@ export function Issues({ sidebar, onSidebar, onPr }: { sidebar: boolean; onSideb
   const search = useMemo(() => parseSearch(q), [q]);
   const items = useMemo(() => (data?.items ?? []).filter((i) => issueMatches(i, search)), [data, search]);
   const groups = useMemo(() => groupIssues(items, sort), [items, sort]);
+  const clear = () => (setQ(""), field.current?.focus());
   const picked = (data?.items ?? []).find((i) => issueKey(i) === open) ?? null;
   useEffect(() => {
     if (open && data && !picked) setOpen(null);
@@ -99,7 +100,7 @@ export function Issues({ sidebar, onSidebar, onPr }: { sidebar: boolean; onSideb
   return (
     <div className="lc-apppage lc-wl" onKeyDown={(e) => pageKeys(e, Boolean(picked), close)}>
       <div className="lc-wl-main">
-        <WorkHead title="Issues" count={data ? headCount(items, shown) : undefined} sidebar={sidebar} onSidebar={onSidebar} />
+        <WorkHead title="Issues" count={data ? headCount(data.items, shown, q.trim() ? items.length : undefined) : undefined} sidebar={sidebar} onSidebar={onSidebar} />
         <Toolbar field={field} q={q} onQ={setQ} placeholder="Search issues, or label:bug" project={project} onProject={setProject} state={shown} states={STATES} onState={setShown} sort={sort} sorts={ISSUE_SORTS} onSort={setSort} filters={FILTERS} looking={looking} onLook={() => ((lookFresh.current = true), setAgain((n) => n + 1))} />
         <div ref={list} className="lc-wl-list" onKeyDown={listKeys}>
           {failed ? (
@@ -107,7 +108,7 @@ export function Issues({ sidebar, onSidebar, onPr }: { sidebar: boolean; onSideb
           ) : !data ? (
             <ListNote shimmer>Asking for your issues</ListNote>
           ) : groups.length === 0 ? (
-            <ListNote>{q.trim() ? "No issue matches that." : data.items.length || data.unavailable.length ? `No ${shown === "all" ? "" : `${shown} `}issues${project ? " in this project" : ""}.` : "No issues in your projects. GitHub's show here, and Linear's once you add its key in Settings › Source control."}</ListNote>
+            <ListEmpty {...listEmptyWords({ noun: "issue", query: q, total: data.items.length, state: shown, project: Boolean(project), unread: data.unavailable.length > 0, from: "GitHub's show here, and Linear's once you add its key in Settings › Source control." })} onClear={q.trim() ? clear : undefined} />
           ) : (
             groups.map((g) => (
               <section key={g.id} className="lc-wl-sec" aria-label={g.name}>
@@ -249,7 +250,7 @@ function IssueDetail({ issue, onClose, onPr }: { issue: IssueItem; onClose: () =
             Comment
           </button>
           {own ? (
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={starting} onClick={() => start(own)}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={starting} onClick={() => start(own)}>
               Start a session from it
             </button>
           ) : (

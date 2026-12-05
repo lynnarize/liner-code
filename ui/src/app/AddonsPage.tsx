@@ -13,7 +13,6 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import type { AddonAsk, AddonInfo, ConnectionAsk, DshInfo, PanelAccess, PanelAsk, PanelIcon, PanelPlace } from "@contracts";
 import { addonKey, summaryOf } from "@contracts";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
-import { Dialog } from "@liner/components/dialog/dialog";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon, dayOf, openApp, openSession } from "./Addon";
 import { bridge, isNative } from "./bridge";
@@ -22,9 +21,12 @@ import { I, StepMark } from "./icons";
 import { plural, since } from "./model";
 import { startCreator } from "./Modes";
 import { STOPPED_REASON, useStoppedPanels } from "./panelLife";
-import { ConfirmRow, HoverNote, LookAgain, NamedSwitch, Pop, Row, Sep, ShowSidebar } from "./ui";
-import { PANE_TOOL, PaneBody, PaneButton, PaneFoot, PaneHead, PaneNote, PaneRow, PaneSection, PaneWords } from "./Pane";
+import { ConfirmRow, LookAgain, NamedSwitch, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { Empty, PageHead } from "./system";
+import { PANE_TOOL, PaneBody, PaneButton, PaneFoot, PaneHead, PaneRow, PaneSection, PaneWords } from "./Pane";
 import * as os from "./os";
+import { ALL_TOOLS } from "./settings/tools";
+import { Dialog } from "./system";
 import "./addons-page.css";
 
 // The by-hand form for a connection lives with Settings, which loads only when it's needed.
@@ -122,47 +124,37 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
   };
   return (
     <div className="lc-apppage lc-ao-page">
-      <header className="lc-top" data-drag>
-        {!sidebar && (
-          <ShowSidebar onShow={onSidebar} />
-        )}
-        <span className="lc-grow" data-drag />
-      </header>
+      {/* The one page header (board 2 topic 3): the title, how many are added, and the page's two actions at 28. Its old in-page title and subtitle are gone; the subtitle's words are the empty state's line. */}
+      <PageHead title="Add-ons" count={shown.length ? `${shown.length} added` : undefined} lead={!sidebar && <ShowSidebar onShow={onSidebar} />}>
+        <LookAgain size="md" looking={looking} onLook={refresh} />
+        <span className="lc-ao-split">
+          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => setAdding("source")}>
+            <I.plus size={14} />
+            Add one
+          </button>
+          {/* The other ways, in the one menu shape: each way's note is its row's tooltip. */}
+          <Pop label="More ways to add one" menu align="end" width={260} triggerClass="lc-btn lc-ao-split-more" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevD size={12} />}>
+            {(close) => (
+              <>
+                <Row title="Make one with an agent" note="Describe it, and Workshop builds it" icon={<I.mark size={14} />} onPick={() => (close(), onMake())} />
+                <Row title="From GitHub, npm or a folder" note="One someone else made, or a DeepSeek Harness plugin" icon={<I.link size={14} />} onPick={() => (close(), setAdding("source"))} />
+                <Row title="Connect a service" note="Linear, Sentry and others, with a key" icon={<I.plug size={14} />} onPick={() => (close(), setAdding("connect"))} />
+              </>
+            )}
+          </Pop>
+        </span>
+      </PageHead>
       <div className="lc-ao-scroll">
         <div className="lc-ao-col">
-          <header className="lc-ao-head">
-            <div>
-              <h1>Add-ons</h1>
-              <p>
-                Turn on and set up what you've added to Liner Code
-                <HoverNote note="Connections let your agents work with a service. Panels show beside your sessions, and apps have a page of their own. Each one asked you first, runs sealed off with only what you allowed, and keeps its versions." width={300}>
-                  <button type="button" className="lc-ao-info l-focus" aria-label="About add-ons">
-                    <I.info size={14} />
-                  </button>
-                </HoverNote>
-              </p>
-            </div>
-            <LookAgain looking={looking} onLook={refresh} />
-            <span className="lc-ao-split">
-              <button type="button" className="l-focus" onClick={() => setAdding("source")}>
-                <I.plus size={14} />
-                Add one
-              </button>
-              {/* The other ways, in the one menu shape: each way's note is its row's tooltip. */}
-              <Pop label="More ways to add one" menu align="end" width={260} triggerClass="lc-ao-split-more" trigger={<I.chevD size={12} />}>
-                {(close) => (
-                  <>
-                    <Row title="Make one with an agent" note="Describe it, and Workshop builds it" icon={<I.mark size={14} />} onPick={() => (close(), onMake())} />
-                    <Row title="From GitHub, npm or a folder" note="One someone else made, or a DeepSeek Harness plugin" icon={<I.link size={14} />} onPick={() => (close(), setAdding("source"))} />
-                    <Row title="Connect a service" note="Linear, Sentry and others, with a key" icon={<I.plug size={14} />} onPick={() => (close(), setAdding("connect"))} />
-                  </>
-                )}
-              </Pop>
-            </span>
-          </header>
           {off && <p className="lc-ao-banner">Add-ons are off until Liner Code starts again: none reach any tool.</p>}
+          {/* The one empty state, centred in the page; Add one is in the top row, so its line needn't send you there. */}
+          {!shown.length ? (
+            <div className="lc-ao-none">
+              <Empty icon={<I.blocks size={16} />} title="Nothing added yet" line="Say what you'd like and an agent makes it for you in Workshop." action={{ label: "Make one with an agent", onClick: onMake }} />
+            </div>
+          ) : (
           <section className="lc-ao-list" aria-labelledby="lc-ao-installed">
-            <h2 id="lc-ao-installed">Installed</h2>
+            <h2 id="lc-ao-installed" className="lc-ao-h">Installed</h2>
             {shown.map((a) => (
               <div key={a.id} className="lc-ao-row" data-off={!a.enabled || undefined} data-state={a.enabled && stopped.has(a.id) ? "failed" : undefined}>
                 <button type="button" className="lc-ao-open l-focus" aria-label={`Details for ${a.name}`} onClick={() => setOpen(a.id)}>
@@ -184,26 +176,11 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
                 <NamedSwitch name={a.enabled ? `Turn off ${a.name}` : `Turn on ${a.name}`} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
               </div>
             ))}
-            {/* The one empty state; one made by someone else is the Add one beside the title, and its menu. */}
-            {!shown.length && (
-              <PaneNote
-                icon={<I.blocks size={20} />}
-                title="Nothing added yet"
-                action={
-                  // Add one, beside the title, is the page's one ink action, so this one is plain.
-                  <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={onMake}>
-                    <I.mark size={14} />
-                    Make one with an agent
-                  </button>
-                }
-              >
-                Say what you'd like and an agent makes it in Workshop, or add one someone else made from Add one.
-              </PaneNote>
-            )}
           </section>
+          )}
           {removed.length > 0 && (
             <section className="lc-ao-list" aria-labelledby="lc-ao-removed">
-              <h2 id="lc-ao-removed">Removed</h2>
+              <h2 id="lc-ao-removed" className="lc-ao-h">Removed</h2>
               {removed.map((a) => (
                 <div key={a.id} className="lc-ao-row" data-removed>
                   <span className="lc-ao-open">
@@ -232,12 +209,11 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
           }}
         />
       )}
+      {/* Connect a service is the one dialog (system.tsx), drawn by the form itself (Settings.tsx AddByHand) so its Add it sits in the dialog's foot. */}
       {adding === "connect" && (
-        <Dialog open onOpenChange={(o) => !o && setAdding(null)} title="Connect a service" description={`Paste the connection's settings, as its maker gives them, and type its key. The key goes to ${os.keyStore(`${os.here}'s keychain`)}, never into a chat.`} size="lg" className="lc-ao-connect">
-          <Suspense fallback={null}>
-            <AddByHand onDone={() => setAdding(null)} />
-          </Suspense>
-        </Dialog>
+        <Suspense fallback={null}>
+          <AddByHand dialog onDone={() => setAdding(null)} />
+        </Suspense>
       )}
     </div>
   );
@@ -281,7 +257,7 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
         ["Projects", a.panel.place === "page" ? "Every project" : where],
       ]
     : [
-        ["Works with", "Claude Code, Codex, OpenCode and Hermes"],
+        ["Works with", ALL_TOOLS],
         ...(a.dsh
           ? ([
               ["Runs", "Its own program on this Mac: your files and the internet, as its card said"],
@@ -313,7 +289,8 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
   const page = a.panel?.place === "page" && a.enabled;
   return (
     <div className="lc-ao-sheet" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside ref={sheet} aria-label={a.name}>
+      {/* A dialog to a screen reader, as it is to the eye; not a modal one, as the keyboard can still leave it. */}
+      <aside ref={sheet} role="dialog" aria-label={a.name}>
         <PaneHead
           name={a.name}
           shows={<PaneWords>{a.panel ? KIND[a.panel.place] : "Connection"}</PaneWords>}
@@ -400,7 +377,7 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
       if (p) setSource(p);
     });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Add an add-on" size="md" className="lc-ao-add">
+    <Dialog onClose={onClose} title="Add an add-on" width={520} className="lc-ao-add" primary={opened ? undefined : { label: busy ? (/github/i.test(source) ? "Fetching it from GitHub…" : /^\s*[~/.]|^\s*[A-Za-z]:\\/.test(source) ? "Reading it…" : "Fetching it from npm…") : "Add", disabled: !source.trim() || busy, onClick: () => void look() }}>
       {opened ? (
         <SourceCard
           o={opened}
@@ -420,7 +397,7 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
           }}
         >
           <p>Paste a GitHub address or a DeepSeek Harness plugin on npm, or choose a folder that has an add-on in it.</p>
-          <input className="lc-input" type="text" aria-label="Where the add-on is" placeholder="github.com/someone/liner-pomodoro, or dsh-media-desk" spellCheck={false} autoComplete="off" autoFocus value={source} onChange={(e) => (setSource(e.target.value), setWhy(""))} aria-invalid={Boolean(why) || undefined} aria-describedby={why ? "lc-ao-why" : undefined} />
+          <input className="lc-input" type="text" aria-label="Where the add-on is" placeholder="github.com/someone/liner-pomodoro, or dsh-media-desk" spellCheck={false} autoComplete="off" autoFocus data-autofocus value={source} onChange={(e) => (setSource(e.target.value), setWhy(""))} aria-invalid={Boolean(why) || undefined} aria-describedby={why ? "lc-ao-why" : undefined} />
           {why && (
             <p id="lc-ao-why" className="lc-ao-why" role="alert">
               {why}
@@ -446,9 +423,6 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
             <I.alert size={16} />
             <span>Add only what you trust. Before it's turned on, you'll see what it can touch, and it never runs inside Liner Code itself.</span>
           </div>
-          <button type="submit" className="lc-btn lc-ao-go" data-kind="ink" disabled={!source.trim() || busy}>
-            {busy ? (/github/i.test(source) ? "Fetching it from GitHub…" : /^\s*[~/.]|^\s*[A-Za-z]:\\/.test(source) ? "Reading it…" : "Fetching it from npm…") : "Add"}
-          </button>
           <button type="button" className="lc-ao-quiet lc-ao-make l-focus" onClick={onMake}>
             <I.mark size={14} />
             Or describe it, and an agent makes it in Workshop
@@ -528,7 +502,7 @@ function DshCard({ o, p: a, more, aside, yes, no }: { o: Opened; p: PanelAsk | C
       : []),
     ...(d.left.length ? [{ label: "Left out", value: <span className="lc-addon-wrap">{d.left.map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}</span> }] : []),
     ...(a.replaces ? [{ label: "Replaces", value: `v${a.replaces}, which stays kept` }] : []),
-    { label: "Where", value: !p ? "Every agent tool (Claude Code, Codex, OpenCode and Hermes), in every project" : p.place === "page" ? "Under Add-ons, in the left sidebar" : "In the panel, under ··· › Your apps, in every project" },
+    { label: "Where", value: !p ? `Every agent tool (${ALL_TOOLS}), in every project` : p.place === "page" ? "Under Add-ons, in the left sidebar" : "In the panel, under ··· › Your apps, in every project" },
     ...(more
       ? [
           ...(a.description ? [{ label: "About", value: <span className="lc-addon-wrap">{a.description}</span> }] : []),

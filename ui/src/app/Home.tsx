@@ -1,9 +1,9 @@
 /*
   Home: start a session (board Home of "line and dot", 2026-11-27). In one column in the middle of the paper: the
   headline in the name's face, with no mark above it; a row of chips over the box (the project with its small tile,
-  press it for your projects, the last used first; where it works, this checkout or a new worktree; and at the right
-  end the branch, or the branch a new worktree starts from); the box; and under it Carry on, three cards of work to
-  pick up (CarryOn.tsx), unless Settings turned it off. No row of tools sits under them. The tool is in the box's who panel
+  press it for your projects, the last used first; where it works, this checkout or a new worktree; then the branch, a
+  quiet "on main" after the place it describes, or the chip that picks the branch a new worktree starts from); the box; and at the foot of Home, Carry on's banner to
+  import sessions from Claude Code and Codex (CarryOn.tsx HomeImport), unless Settings turned it off. No row of tools sits under them. The tool is in the box's who panel
   and the mode in its + menu (a chip after the + while it isn't Standard). In the corner, what's new.
 */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -18,11 +18,12 @@ import { listedProjects, pairEffortFor, since, startEffort } from "./model";
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
 import { PanelHead, Pop, Row, ShowSidebar } from "./ui";
+import { ChipFace, PageHead } from "./system";
 import { ProjectQuickPick } from "./Projects";
 import { ModeIcon, ModeRows } from "./Modes";
 import { HomeUpdates } from "./Updates";
 import { Sea } from "./Sea";
-import { HomeCarry } from "./CarryOn";
+import { HomeImport } from "./CarryOn";
 import * as os from "./os";
 
 type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number } };
@@ -37,11 +38,10 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const access = useEngine((s) => s.settings.defaultAccess);
   const worktrees = useEngine((s) => s.settings.worktrees);
   const project = projects.find((p) => p.id === projectId) ?? projects[0];
-  // Carry on's cards under the box, unless Settings turned them off ("Show Carry on on Home").
+  // Carry on's import banner at Home's foot, unless Settings turned it off ("Show Carry on on Home").
   const carryOn = useEngine((s) => carryOnOn(s.settings));
-  // The ask a Carry on card writes into the box (the work not committed here), as the sidebar's panel does through App.
-  const [carried, setCarried] = useState<{ text: string; at: number } | undefined>();
-  const seed = carried && (!startPrompt || carried.at > startPrompt.at) ? carried : startPrompt;
+  // The ask the sidebar's Carry on panel writes into the box (the work not committed here) comes through App.
+  const seed = startPrompt;
 
   // What's ready, as a key that changes only when a tool or its models come or go, so your picks here aren't reset by a refresh.
   const readyKey = providers.map((p) => `${p.id}:${p.available && p.adapter ? p.models.length : 0}`).join();
@@ -76,7 +76,8 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const modeChoice: PlusChoice = {
     key: "mode",
     label: "Mode",
-    icon: <I.code size={16} />,
+    // The + menu's rows draw their icons at 14, as every menu's do.
+    icon: <I.code size={14} />,
     value: modeName(mode_, agents),
     say: modeName(mode_, agents),
     body: (done) => <ModeRows value={mode_} onPick={pick} done={done} />,
@@ -220,14 +221,13 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       {project ? (
         <>
           <div className="lc-home-head">
-            {/* No mark above it (the owner's ruling): the headline alone, ink then grey. */}
+            {/* No mark above it (the owner's ruling): the headline alone, ink then grey. It asks for a folder only while there is none (No project): the chip under it already names one. */}
             <h1 className="lc-home-h">
-              What are we making? <span>Pick a folder, say it plainly.</span>
+              What are we making?{project.name === NO_PROJECT && <> <span>Pick a folder, say it plainly.</span></>}
             </h1>
             <div className="lc-home-top">
               <ProjectName project={project} projects={projects} onPick={onProject} onSample={() => void add("@sample")} onScratch={() => void scratch()} />
               <WhereChip project={project} worktree={worktree} onWorktree={setWorktree} inWorktree={inWorktree} comparing={compare.length > 0 && mode_ === "standard"} />
-              <span className="lc-grow" />
               <BranchChip project={project} worktree={worktree} base={base} onBase={setBase} inWorktree={inWorktree} comparing={compare.length > 0 && mode_ === "standard"} />
             </div>
           </div>
@@ -262,15 +262,15 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               checkOff={mode_ === "creator"}
             />
           </div>
-          <div className="lc-home-foot">{carryOn && <HomeCarry projectId={project.id} onOpen={onStarted} onCarryOn={(id, text) => (id !== project.id && onProject(id), setCarried({ text, at: Date.now() }))} />}</div>
+          <div className="lc-home-foot">{carryOn && <HomeImport projectId={project.id} onOpen={onStarted} />}</div>
         </>
       ) : (
         <div className="lc-noproj">
           <h2 className="lc-ask-h">Add a project to start</h2>
           <p className="lc-quiet">A project is a folder on {os.here}. Agents work inside it, and every turn is kept so you can undo it.</p>
           <div className="lc-noproj-acts">
-            {/* The one action here is ink (white on dark), the others quiet beside it: Add a folder stays first, as it is what most come to do. */}
-            <button type="button" className="lc-btn" data-kind="ink" onClick={() => void bridge.pickFolder().then(add)}>
+            {/* The one action here is the main button (board 1: the action colour, no inverted ink), the others quiet beside it: Add a folder stays first, as it is what most come to do. */}
+            <button type="button" className="lc-btn" data-kind="accent" onClick={() => void bridge.pickFolder().then(add)}>
               <I.folder size={14} />
               Add a folder
             </button>
@@ -294,14 +294,9 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
     <div className="lc-home">
       {/* The sea behind it all (Sea.tsx), unless it's off in Settings, Appearance. */}
       <Sea />
-      <header className="lc-top" data-drag>
-        {!sidebar && (
-          <ShowSidebar onShow={onSidebar} />
-        )}
-        {/* What this page is, as a session's row names its session; the rest of the row is the window's drag region. */}
-        <b className="lc-home-crumb">New session</b>
-        <span className="lc-grow" data-drag />
-      </header>
+      {/* What this page is, in the one page header every page has; the rest of the row is the window's drag region. Its title
+          is plain words: the question over the box is the page's one h1. */}
+      <PageHead plain title="New chat" lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />
       {ask}
       <HomeUpdates sidebar={sidebar} />
     </div>
@@ -316,15 +311,18 @@ function ProjectName({ project, projects, onPick, onSample, onScratch }: { proje
     <Pop
       label={`Project: ${project.name}. Change it`}
       width={260}
-      triggerClass="lc-home-chip lc-home-name"
+      triggerClass="lc-chip lc-home-chip"
       trigger={
-        <>
-          <span className="lc-home-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties} aria-hidden>
-            {tileLetters(project.name)}
-          </span>
+        <ChipFace
+          icon={
+            <span className="lc-home-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties} aria-hidden>
+              {tileLetters(project.name)}
+            </span>
+          }
+          caret
+        >
           <span className="lc-home-cap">{project.name}</span>
-          <I.chevD size={12} />
-        </>
+        </ChipFace>
       }
     >
       {(close) => (
@@ -351,9 +349,28 @@ const branchesFor = (projectId: string) => {
 /** The branches a new worktree can start from, the one picked ticked; this checkout's is the default (undefined). */
 function BaseRows({ projectId, current, onPick }: { projectId: string; current?: string; onPick: (b: string | undefined) => void }) {
   // Kept with the project it was read for: another project's branches never show (or get picked) for this one.
-  const [gitOf, setGitOf] = useState<{ projectId: string; git: RpcResult<"git.branches"> } | null>(null);
-  useEffect(() => void branchesFor(projectId).then((git) => setGitOf({ projectId, git }), () => {}), [projectId]);
-  const git = gitOf?.projectId === projectId ? gitOf.git : null;
+  const [gitOf, setGitOf] = useState<{ projectId: string; git?: RpcResult<"git.branches">; error?: string } | null>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let live = true;
+    branchesFor(projectId).then(
+      (git) => live && setGitOf({ projectId, git }),
+      (e: unknown) => live && setGitOf({ projectId, error: e instanceof Error ? e.message : "The branches couldn't be read" }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [projectId, tries]);
+  const read = gitOf?.projectId === projectId ? gitOf : null;
+  // A read that failed says so, where it used to shimmer for good; Try again forgets the failed read kept for 30 seconds.
+  if (read?.error)
+    return (
+      <>
+        <p className="lc-pop-note">{read.error}</p>
+        <Row title="Try again" icon={<I.refresh size={14} />} onPick={() => (gitCache.delete(projectId), setGitOf(null), setTries((n) => n + 1))} />
+      </>
+    );
+  const git = read?.git ?? null;
   if (!git) return <p className="l-shimmer lc-pop-note">Reading the branches</p>;
   return (
     <>
@@ -374,9 +391,10 @@ function WhereChip({ project, worktree, onWorktree, inWorktree, comparing }: { p
   const fixed = !project.git ? os.Here : inWorktree ? `${os.Here} · this worktree` : comparing ? `${os.Here} · a worktree each` : undefined;
   if (fixed)
     return (
-      <span className="lc-home-chip" data-still title={inWorktree ? "Carrying on in this worktree" : comparing ? "Each model works in a worktree of its own" : undefined}>
-        <I.laptop size={14} />
-        <span className="lc-home-cap">{fixed}</span>
+      <span className="lc-chip lc-home-chip" data-still title={inWorktree ? "Carrying on in this worktree" : comparing ? "Each model works in a worktree of its own" : undefined}>
+        <ChipFace icon={<I.laptop size={14} />}>
+          <span className="lc-home-cap">{fixed}</span>
+        </ChipFace>
       </span>
     );
   return (
@@ -384,15 +402,13 @@ function WhereChip({ project, worktree, onWorktree, inWorktree, comparing }: { p
       label={worktree ? "Where it works: a new worktree. Change it" : "Where it works: this checkout. Change it"}
       width={260}
       menu
-      triggerClass="lc-home-chip"
+      triggerClass="lc-chip lc-home-chip"
       trigger={
-        <>
-          <I.laptop size={14} />
+        <ChipFace icon={<I.laptop size={14} />} caret>
           <span className="lc-home-cap">
             {os.Here} · {worktree ? "new worktree" : "this checkout"}
           </span>
-          <I.chevD size={12} />
-        </>
+        </ChipFace>
       }
     >
       {(close) => (
@@ -406,9 +422,10 @@ function WhereChip({ project, worktree, onWorktree, inWorktree, comparing }: { p
 }
 
 /**
-  The branch, at the right end of the row over the box: in this checkout, the branch it is on (said "directly" in grey
-  on main or master, its tooltip saying how to keep apart); with a new worktree, the branch it starts from, which its
-  menu picks. A project without git has no chip.
+  The branch, right after the place chip (board 2 topic 6, option B). In this checkout, carrying on in a worktree or
+  comparing models it is a fact about the place, not a control, so it is a quiet caption, "on main" (or "from main" for
+  the comparing models' worktrees); on main or master its tooltip says how to keep the work apart. With a new worktree
+  it is the chip whose menu picks the branch the worktree starts from. A project without git says nothing.
 */
 function BranchChip({ project, worktree, base, onBase, inWorktree, comparing }: { project: Project; worktree: boolean; base?: string; onBase: (b: string | undefined) => void; inWorktree?: { path: string; branch?: string }; comparing: boolean }) {
   const branch = inWorktree?.branch ?? project.branch;
@@ -416,10 +433,8 @@ function BranchChip({ project, worktree, base, onBase, inWorktree, comparing }: 
   if (!worktree || inWorktree || comparing) {
     const onDefault = !inWorktree && !comparing && (branch === "main" || branch === "master");
     return (
-      <span className="lc-home-chip lc-home-branch" data-still title={onDefault ? `Editing directly on ${branch}: pick a new worktree to keep this apart` : comparing ? "Each model's worktree starts from this branch" : undefined}>
-        <I.branch size={14} />
-        <span className="lc-mono lc-home-cap">{branch ?? "HEAD"}</span>
-        {onDefault && <span className="lc-home-direct">directly</span>}
+      <span className="lc-home-on" title={onDefault ? `Editing directly on ${branch}: pick a new worktree to keep this apart` : comparing ? "Each model's worktree starts from this branch" : undefined}>
+        {comparing ? "from" : "on"} {branch ?? "HEAD"}
       </span>
     );
   }
@@ -427,18 +442,13 @@ function BranchChip({ project, worktree, base, onBase, inWorktree, comparing }: 
   return (
     <Pop
       label={`A new worktree from ${from}. Change the branch`}
-      align="end"
       width={260}
       menu
-      triggerClass="lc-home-chip lc-home-branch"
+      triggerClass="lc-chip lc-home-chip"
       trigger={
-        <>
-          <I.branch size={14} />
-          <span className="lc-home-cap">
-            from <span className="lc-mono">{from}</span>
-          </span>
-          <I.chevD size={12} />
-        </>
+        <ChipFace icon={<I.branch size={14} />} caret>
+          <span className="lc-home-cap">from {from}</span>
+        </ChipFace>
       }
     >
       {(close) => <BaseRows projectId={project.id} current={base ?? project.branch} onPick={(b) => (onBase(b), close())} />}

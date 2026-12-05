@@ -1,10 +1,11 @@
 /*
-  The panel's start page (the owner approved the board "as drawn", 2026-11-27): what the
-  right panel shows while it is open with nothing in it, in place of an empty frame or a surface nobody asked for. One
-  centred column, at most 388 wide, 64 under the head, in three groups of lean rows: Start here, In this session (only what
-  the session has now, else nothing) and Your apps. What each row says and does is surface-row.ts startPage, so it is
-  tested without React; a press goes through Switcher.tsx runPick, the same as the row's twin in +, so what it opens
-  becomes a tab and the page is gone until the panel is empty again.
+  The panel's start page: what the right panel shows while it is open with nothing in it, in place of an empty frame or a
+  surface nobody asked for. Since board 4 topic 3 (2026-12-04) it is the + menu laid open: the menu's 28 rows, its icons,
+  its order and each surface's key at the row's end, in one centred column 64 under the head, in four groups: Start here,
+  In this session (only what the session has now, else nothing), More (what + keeps to the side, with room here to show
+  it) and Your apps. What each row says and does is surface-row.ts startPage, so it is tested without React; a press goes
+  through Switcher.tsx runPick, the same as the row's twin in +, so what it opens becomes a tab and the page is gone until
+  the panel is empty again.
   It reads only what the app already holds or what the details card and + already ask: ports.list for a server this
   session started, device.list (+'s useBooted) for a running simulator. Nothing here moves but a row's hover fill.
 */
@@ -18,10 +19,10 @@ import { SURFACES, surfaceOf } from "./Surfaces";
 import { type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
 import { canPr, hasCanvas, isCanvasItem, moreRows, startPage, type StartRow } from "./surface-row";
-import { runPick, useBooted } from "./Switcher";
+import { keys, runPick, SIDE_ICON, useBooted } from "./Switcher";
 
-/** The icon a Start here or In this session row leads with, by its surface. */
-const ICON: Record<string, (p: { size?: number }) => ReactNode> = { side: I.comment, terminal: I.terminal };
+/** The icon a row leads with, by its surface: the one + gives it. */
+const ICON: Record<string, (p: { size?: number }) => ReactNode> = { side: SIDE_ICON, terminal: I.terminal };
 const iconOf = (id: string) => ICON[id] ?? surfaceOf(id)?.icon ?? I.app;
 
 export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
@@ -69,6 +70,7 @@ export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
       <div className="lc-start-in">
         <Group label="Start here" rows={page.here} press={press} />
         {page.session.length > 0 && <Group label="In this session" rows={page.session} press={press} />}
+        {page.more.length > 0 && <Group label="More" rows={page.more} press={press} />}
         <Group label="Your apps" rows={page.apps} press={press} />
       </div>
     </div>
@@ -87,20 +89,24 @@ function Group({ label, rows, press }: { label: string; rows: StartRow[]; press:
           {r.app ? <b>{r.title}</b> : r.title}
           {r.note && <em>{r.note}</em>}
           <End row={r} />
+          {r.key && keys(`surface.${r.key}`) && (
+            <span className="lc-start-key" aria-hidden>
+              {keys(`surface.${r.key}`)}
+            </span>
+          )}
         </button>
       ))}
     </div>
   );
 }
 
-/** The row's 16px lead: its surface's icon, Fusion's two strokes, an app's own icon or its tile, or New add-on's +. */
+/** The row's 14px lead, as its row in + has it: its surface's icon, an app's own icon or its tile, or New add-on's +. */
 function Lead({ row }: { row: StartRow }) {
-  if (row.quiet) return <I.plus size={16} />;
-  if (row.fusion) return <I.fusion size={16} />;
+  if (row.quiet) return <I.plus size={14} />;
   if (row.app) {
     if (row.app.icon) {
       const Icon = appIcon(row.app.icon as PanelIcon);
-      return <Icon size={16} />;
+      return <Icon size={14} />;
     }
     return (
       <span className="lc-start-tile" style={{ "--h": row.app.hue } as CSSProperties} aria-hidden>
@@ -109,10 +115,10 @@ function Lead({ row }: { row: StartRow }) {
     );
   }
   const Icon = iconOf(row.id);
-  return <Icon size={16} />;
+  return <Icon size={14} />;
 }
 
-/** The row's grey right end: changed files and lines, a server that listens, the agents at work, or the pull request's state. */
+/** The row's grey fact after its name: changed files and lines, a server that listens, the agents at work, or the pull request's state. Its key, if it has one, ends the row. */
 function End({ row }: { row: StartRow }) {
   const e = row.end;
   if (!e) return null;
@@ -121,6 +127,7 @@ function End({ row }: { row: StartRow }) {
       {e.kind === "changes" && (
         <>
           <span>{e.files === 1 ? "1 file" : `${e.files} files`}</span>
+          {(e.added > 0 || e.removed > 0) && <span>·</span>}
           {e.added > 0 && <span data-add>+{e.added}</span>}
           {e.removed > 0 && <span data-del>−{e.removed}</span>}
         </>

@@ -1,81 +1,129 @@
 ---
-// Every feature, grouped so a reader can scan: what only Liner has, the session, the surfaces beside it, the rest.
 import Base from '../layouts/Base.astro';
-import Head from '../components/Head.astro';
-import Rule from '../components/Rule.astro';
 import Shot from '../components/Shot.astro';
-import Frag from '../components/Frag.astro';
-import Rows from '../components/Rows.astro';
-import ToolMarks from '../components/ToolMarks.astro';
-import Close from '../components/Close.astro';
-import { features as f } from '../data/pages';
-import { tools } from '../data/site';
-const { only, session, surfaces, rest } = f;
+import { features } from '../data/pages';
+import { site } from '../data/site';
 ---
-<Base title={f.title} description={f.description}>
-  <section class="page-head" aria-labelledby="ft-title">
+<Base title={features.title} description={features.description}>
+  <section class="page-hero">
     <div class="wrap">
-      <p class="tag"><i></i>{f.tag}</p>
-      <h1 class="h2 long" id="ft-title"><span class="dim">{f.dim}</span>{f.head}</h1>
-      <p class="sub lead-sub">{f.lead}</p>
-      <nav class="index" aria-label="On this page">{f.index.map((l) => <a href={l.href}>{l.label}</a>)}</nav>
+      <p class="eyebrow"><span class="eyebrow-sq"></span><span>Features · v{site.version}</span></p>
+      <h1 class="h1">{features.head}</h1>
+      <p class="sec-sub">{features.lead}</p>
+      <div class="page-nav">
+        {features.index.map((item, idx) => (
+          <a class="btn btn--sm btn--outline" href={item.href}>{`0${idx + 1} ${item.label}`}</a>
+        ))}
+      </div>
     </div>
   </section>
-  <Rule />
 
-  <section id="only" class="anchor">
+  <section class="sec" id="only">
     <div class="wrap">
-      <Head tag={only.tag} head={only.head} sub={only.sub} />
-      <Rows rows={only.rows} />
-    </div>
-  </section>
-  <Rule />
-
-  <section id="session" class="anchor">
-    <div class="wrap">
-      <Head tag={session.tag} head={session.head} sub={session.sub} />
-    </div>
-    <Rule />
-    <div class="wrap">
-      <div class="grid row">
-        <div class="say settle">
-          <h3>{session.diff.title}</h3>
-          <p>{session.diff.text}</p>
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-sq"></span><span>01 {features.only.tag}</span></p>
+          <h2 class="h2">{features.only.head}</h2>
+          <p class="sec-sub">{features.only.sub}</p>
         </div>
-        <div class="stage sky settle d1"><div class="shot foot" data-ui><Shot name={session.diff.name} alt={session.diff.alt} /></div></div>
       </div>
-    </div>
-    <Rule />
-    <div class="wrap">
-      <div class="cells c2">
-        {session.cells.map((c, i) => <Frag f={c} class={i ? 'd1' : undefined} />)}
+      <div class="rule-tick" style="margin-bottom: 24px;"></div>
+      <div class="spec-table">
+        {features.only.rows.map((r) => (
+          <div class="spec-row">
+            <b>{r.href ? <a href={r.href}>{r.b}</a> : r.b}</b>
+            <p>{r.span}</p>
+            {r.code && <span class="spec-code">{r.code}</span>}
+          </div>
+        ))}
       </div>
-      <Rows rows={session.rows} />
     </div>
   </section>
-  <Rule />
 
-  <section id="surfaces" class="anchor">
+  <section class="sec" id="session">
     <div class="wrap">
-      <Head tag={surfaces.tag} head={surfaces.head} sub={surfaces.sub} />
-      <Rows rows={surfaces.rows} />
-    </div>
-  </section>
-  <Rule />
-
-  <section id="rest" class="anchor">
-    <div class="wrap">
-      <Head tag={rest.tag} head={rest.head} sub={rest.sub} />
-    </div>
-    <Rule />
-    <div class="wrap">
-      <div class="tools-in">
-        <p class="tools-say">{tools.say}</p>
-        <ToolMarks />
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-sq"></span><span>02 {features.session.tag}</span></p>
+          <h2 class="h2">{features.session.head}</h2>
+          <p class="sec-sub">{features.session.sub}</p>
+        </div>
       </div>
-      <Rows rows={rest.rows} />
+      <div class="rule-tick" style="margin-bottom: 24px;"></div>
+
+      <div class="shot-card" style="border:1px solid var(--border); margin-bottom:20px;">
+        <div>
+          <h3>{features.session.diff.title}</h3>
+          <p>{features.session.diff.text}</p>
+        </div>
+        <div class="shot-frame"><Shot name={features.session.diff.name} alt={features.session.diff.alt} /></div>
+      </div>
+
+      <div class="shot-grid">
+        {features.session.cells.map((c) => (
+          <div class="shot-card">
+            <div>
+              <h3>{c.title}</h3>
+              <p>{c.text}</p>
+            </div>
+            <div class="shot-frame"><Shot name={c.name} alt={c.alt} /></div>
+          </div>
+        ))}
+      </div>
+
+      <div class="spec-table">
+        {features.session.rows.map((r) => (
+          <div class="spec-row">
+            <b>{r.b}</b>
+            <p>{r.span}</p>
+            {r.code && <span class="spec-code">{r.code}</span>}
+          </div>
+        ))}
+      </div>
     </div>
   </section>
-  <Rule />
-  <Close />
+
+  <section class="sec" id="surfaces">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-sq"></span><span>03 {features.surfaces.tag}</span></p>
+          <h2 class="h2">{features.surfaces.head}</h2>
+          <p class="sec-sub">{features.surfaces.sub}</p>
+        </div>
+      </div>
+      <div class="rule-tick" style="margin-bottom: 24px;"></div>
+      <div class="spec-table">
+        {features.surfaces.rows.map((r) => (
+          <div class="spec-row">
+            <b>{r.b}</b>
+            <p>{r.span}</p>
+            {r.code && <span class="spec-code">{r.code}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="rest" style="border-bottom:0;">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-sq"></span><span>04 {features.rest.tag}</span></p>
+          <h2 class="h2">{features.rest.head}</h2>
+          <p class="sec-sub">{features.rest.sub}</p>
+        </div>
+      </div>
+      <div class="rule-tick" style="margin-bottom: 24px;"></div>
+      <div class="spec-table">
+        {features.rest.rows.map((r) => (
+          <div class="spec-row">
+            <b>{r.b}</b>
+            <p>{r.span}</p>
+            {r.code && <span class="spec-code">{r.code}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
 </Base>

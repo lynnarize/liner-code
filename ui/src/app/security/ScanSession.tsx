@@ -8,10 +8,11 @@
   nothing here ever answers for you. A working turn is the app's live line at the chat's foot (Timeline.tsx LiveLine), and
   the panel beside the chat is what it has found so far (FoundPanel).
 
-  Once the scan has ended it answers first (board E): your first message, then the whole of its work folded into one line
-  ("Scanned for 2 min 8 s · read 14 files · asked you 3 questions", which opens to the full timeline), then the result card
-  (how many new problems, a row each with its one action, what was already known, what it read and didn't get to, and Fix
-  the double-checked one / Open in Problems), then the tool's closing words and the double-check's voice. What you ask after
+  Once the scan has ended: your first message, then the whole of its work folded into one line, its summary as Code's
+  "Worked for" is ("Scanned for 2 min 8 s · read 14 files · asked you 3 questions", which opens to the full timeline), then
+  the tool's closing words and the double-check's voice, then the result card (how many new problems, a row each with its
+  one action, what was already known, what it read and didn't get to, and Fix the double-checked one / Open in Problems),
+  as Code ends a turn with its cards after the answer (board 6, FACES-50). What you ask after
   that follows as an ordinary chat. The Found panel starts shut then: the card says what it would. The message box says
   "Ask about a problem…", with the model and the Read only lock, and nothing under it: no context meter, no effort notices.
 
@@ -22,7 +23,7 @@
   problem reads like a scan, with that problem beside it.
   With ?ls-mock=d, e or f in the dev URL, a scan session shows the mockup's data from scan-mock.ts instead of its timeline.
 */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { Item, ScanRecord, SecurityFinding, SecurityItem, Severity, Thread } from "@contracts";
 import { askName, DEPTH_LABEL, DISMISS_LABEL, fixName, lookText, scanName, SECOND_LOOK_LABEL, SEVERITIES, splitModel, targetName } from "@contracts";
 import { useStickToBottom } from "@liner/pro/agents/agents";
@@ -42,6 +43,8 @@ import { guessOf, onward, ScanQuestions, type QState, type QuestionItem } from "
 import { mockMode, mockScan, type MockScan } from "./scan-mock";
 import { goSecurity, useScan, useSecurity } from "./store";
 import { useReadWhileShown } from "../unread";
+import { projectTint } from "../project-tint";
+import { tileLetters } from "../letters";
 import { when } from "./when";
 import "./scan.css";
 
@@ -235,7 +238,12 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
     const d = foot.current;
     if (!d) return;
     // The composer's height, for the text to scroll clear of it and for the narrow panel to end above it.
-    const ro = new ResizeObserver(() => (threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`), root.current?.style.setProperty("--lsc-dock-h", `${d.offsetHeight}px`)));
+    // Hidden while another page shows it measures 0; the last real height stands until it shows again.
+    const ro = new ResizeObserver(() => {
+      if (d.offsetHeight <= 0) return;
+      threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
+      root.current?.style.setProperty("--lsc-dock-h", `${d.offsetHeight}px`);
+    });
     ro.observe(d);
     return () => ro.disconnect();
   }, []);
@@ -366,27 +374,35 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
           <section ref={threadRef} className="lc-thread" aria-label={isScan ? "The scan" : "Session"}>
             <header className="lc-top" data-drag>
               {!sidebar && <ShowSidebar onShow={onSidebar} />}
-              {/* Where you are, as a session's head has it: the project in grey, a slash, then what this is ("Full scan"). */}
+              {/* Where you are, as a Code session's head has it: the project's tile and name in grey, a slash, then what this is
+                  ("Full scan") as the title pick, whose menu holds what to do with it (Code's EnvMenu shape). */}
               {project && (
-                <span className="lc-crumb lsc-crumb" aria-hidden>
+                <span className="lc-crumb" aria-hidden>
+                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
               )}
-              <h1 className="lc-title">{name}</h1>
+              <h1 className="l-sr-only">{name}</h1>
+              <Pop label={`${name}: what to do with it`} align="start" width={260} className="lc-tt-pop" triggerClass="lc-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
+                {(close) => (
+                  <>
+                    {/* What was found, as the toggle at the row's end shows it (as Code's title menu starts with its details). */}
+                    <Row title={panel ? "Hide what was found" : "Show what was found"} icon={<N.findings size={16} />} onPick={() => (close(), setPanel(!panel))} />
+                    {isScan && scan && <Row title="Problems from this scan" icon={<I.list size={16} />} onPick={() => (close(), goSecurity({ kind: "findings", scan: scan.id, state: "open" }))} />}
+                    {about && <Row title="Open the problem" icon={<I.list size={16} />} onPick={() => (close(), goSecurity({ kind: "findings", finding: about.id }))} />}
+                    {isScan && finished && <Row title="Scan again" icon={<I.refresh size={16} />} onPick={() => (close(), goSecurity({ kind: "start", projectId: thread.projectId }))} />}
+                  </>
+                )}
+              </Pop>
               {/* That it only reads is the message box's Permissions, locked at Read only: said once, there. */}
               <span className="lc-grow" data-drag />
               {/* The panel's toggle in the switcher's shape (Code's session header): its 20px icon in a 32px button, lit while
-                  the Found panel shows. Scan again, once a scan finished, stopped or ran into a problem, is the ··· beside it. */}
+                  the Found panel shows. Scan again, once a scan finished, stopped or ran into a problem, is in the title's menu. */}
               <div className="lc-sw" role="toolbar" aria-label="Panels">
                 <button type="button" className="lc-sw-b l-focus" aria-pressed={panel} aria-label={panel ? "What was found: showing. Press to hide the panel" : "Show what the scan found"} title={panel ? "Hide what the scan found" : "Show what the scan found"} onClick={() => setPanel(!panel)}>
                   <N.findings size={16} />
                 </button>
-                {isScan && finished && (
-                  <Pop label="More for this scan" menu align="end" width={220} triggerClass="lc-sw-b" triggerAttrs={{ title: "More for this scan" }} trigger={<N.more size={16} />}>
-                    {(close) => <Row title="Scan again" icon={<I.refresh size={14} />} onPick={() => (close(), goSecurity({ kind: "start", projectId: thread.projectId }))} />}
-                  </Pop>
-                )}
               </div>
             </header>
             <div className="lc-stage">
@@ -401,9 +417,10 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
                       })()}
                       <Worked scan={scan} ended={ended} work={work} open={workOpen} onOpen={() => setWorkOpen(!workOpen)} />
                       {workOpen && <Timeline threadId={thread.id} items={work} docked seen={seen.current ?? NONE_SEEN} onGrow={follow} draw={drawWork} />}
-                      <Result scan={scan} ended={ended} lines={lines} findings={findings} project={project?.name ?? "this project"} reader={reader.name} lookName={lookName} />
+                      {/* The words, then the card (board 6, FACES-50), as Code ends a turn with its cards after the answer: the next step sits by the message box. */}
                       <Closing work={work} scan={scan} ended={ended} reader={reader} />
                       {look && <Voice ev={look} />}
+                      <Result scan={scan} ended={ended} lines={lines} findings={findings} project={project?.name ?? "this project"} reader={reader.name} lookName={lookName} />
                     </div>
                   ) : null}
                   {folded ? (
@@ -532,7 +549,7 @@ function stateWords(f: SecurityFinding | undefined, checked: boolean): { text: s
 }
 
 /**
-  The result card (board E), the first thing under the folded work: how many new problems in which project (or nothing new),
+  The result card (board E), after the scan's words, at the end of the turn: how many new problems in which project (or nothing new),
   a row per new problem with its one action (Fix for a double-checked one, Review when its fix is ready, Look otherwise), the
   ones already known and not counted again, what it read and what it didn't get to, and Fix the double-checked one / Open in
   Problems, with your answers saved to SECURITY.md as a quiet line that opens them. Fix opens the problem in Problems with
@@ -609,7 +626,8 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
                 Review
               </button>
             ) : (
-              <button type="button" className="lc-btn l-focus" data-size="sm" data-kind={fixIt ? undefined : "ghost"} onClick={() => (fixIt ? askToFix(r.id, r.f?.projectId ?? scan.projectId) : open(r))}>
+              // One look for every row's action (the wash button), Look as Fix: the row's words say which it needs.
+              <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => (fixIt ? askToFix(r.id, r.f?.projectId ?? scan.projectId) : open(r))}>
                 {fixIt ? "Fix" : "Look"}
               </button>
             )}
@@ -645,7 +663,7 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
       )}
       <div className="lsr-foot">
         {toFix.length > 0 && (
-          <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => askToFix(toFix[0].id, scan.projectId)}>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => askToFix(toFix[0].id, scan.projectId)}>
             {toFix.length === 1 ? "Fix the double-checked one" : "Fix the worst double-checked one"}
           </button>
         )}
@@ -686,7 +704,7 @@ const lead = (text: string) => {
 };
 
 /**
-  The tool's closing words, under the result card (board E): who said them, then what it said last. The lists it may end
+  The tool's closing words, over the result card (board 6): who said them, then what it said last. The lists it may end
   with (what it read, what it didn't get to) are the card's to show, so the words stop where those headings start; when its
   last words are only those lists, its one sentence from the end of the scan, else what it said before them.
 */
@@ -920,7 +938,8 @@ function FixPin({ f, thread }: { f: SecurityFinding; thread: Thread }) {
 /** A card at the end of a fix's chat: its round mark, its head and its line, and what to press, if anything. */
 function FixState({ tone, mark, head, says, children }: { tone: "ok" | "warn" | "quiet"; mark: ReactNode; head: string; says: string; children?: ReactNode }) {
   return (
-    <section className="lsr-card lsf-card" aria-label="Fix status">
+    // Marked while it says the fix is ready, so the session's other ways to commit step aside for its one next step (scan.css).
+    <section className="lsr-card lsf-card" aria-label="Fix status" data-ready={tone === "warn" || undefined}>
       <div className="lsr-head">
         <span className="lsr-ic" data-tone={tone} aria-hidden>
           {mark}
@@ -975,7 +994,7 @@ function FixCard({ f, thread, open }: { f: SecurityFinding; thread: Thread; open
     >
       {toCommit ? (
         // The pull request carries only what's committed: the one next step is Changes, whose foot commits.
-        <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => open("changes")}>
+        <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => open("changes")}>
           Review and commit
         </button>
       ) : (
@@ -983,7 +1002,7 @@ function FixCard({ f, thread, open }: { f: SecurityFinding; thread: Thread; open
           <button type="button" className="lc-btn l-focus" onClick={() => open("changes")}>
             Review the change
           </button>
-          <button type="button" className="lc-btn l-focus" data-kind="ink" title="The Pull request panel: open a pull request, then merge it" onClick={() => open("pr")}>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" title="The Pull request panel: open a pull request, then merge it" onClick={() => open("pr")}>
             <I.merge size={14} />
             {prOpen ? "Merge into main" : "Open a pull request"}
           </button>

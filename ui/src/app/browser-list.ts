@@ -23,6 +23,16 @@ export function runningNote(servers: Pick<Server, "status">[]) {
   return n ? `${n} running` : undefined;
 }
 
+/**
+  This session's own servers for the address list's first group (board 4 topic 5): what its agent, its Terminal or its
+  folder started, the ones that serve a page first, less any a launch.json server already lists as its own (the Dev servers
+  group names those).
+*/
+export const sessionPorts = <T extends Local>(ports: T[] | null, servers: readonly Pick<Server, "status" | "at">[]) =>
+  (ports ?? [])
+    .filter((p) => p.owner !== null && !servers.some((s) => s.status !== "stopped" && s.at === p.port))
+    .sort((a, b) => Number(b.web) - Number(a.web));
+
 /** Servers elsewhere on this Mac: none of this session's or its folder's, the ones that serve a page first, never opened by themselves. */
 export const elsewhere = <T extends Local>(ports: T[] | null) =>
   (ports ?? [])

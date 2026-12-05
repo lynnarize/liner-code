@@ -39,9 +39,12 @@ function usePlace(any: boolean) {
       setAt((was) => (was.bottom === next.bottom && was.right === next.right && was.width === next.width ? was : next));
     };
     place();
+    // A message box that grows as you write would run up under the card until the next second's look: it moves with it.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    for (const el of document.querySelectorAll<HTMLElement>(".lc-composer")) ro?.observe(el);
     window.addEventListener("resize", place);
     const t = window.setInterval(place, 1000);
-    return () => (window.removeEventListener("resize", place), clearInterval(t));
+    return () => (ro?.disconnect(), window.removeEventListener("resize", place), clearInterval(t));
   }, [any]);
   return at;
 }
@@ -72,7 +75,6 @@ function AskCard({ a }: { a: McpAsk }) {
   };
   return (
     <section className="lc-appask-card" aria-label={`${a.appName} asks first`}>
-      <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-warn lc-appask-ht" aria-hidden />
       <header>
         <span className="lc-appask-logo">
           <AppLogo kind={a.appKind} size={16} />
@@ -142,7 +144,6 @@ function SignInCard({ s }: { s: McpSignIn }) {
   };
   return (
     <section className="lc-appask-card" aria-label={`An app calling itself ${s.clientName} wants to connect`}>
-      <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-warn lc-appask-ht" aria-hidden />
       <header>
         {/* No logo: the name is only what the app calls itself, and anyone can call themselves Claude. */}
         <span className="lc-appask-logo">

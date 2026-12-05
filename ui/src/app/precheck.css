@@ -76,7 +76,7 @@
   display: flex;
   align-items: center;
   height: 28px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-4);
 }
 .lc-sent-f {
@@ -98,7 +98,7 @@
 }
 .lc-sent-n {
   flex: none;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
   font-variant-numeric: tabular-nums;
 }

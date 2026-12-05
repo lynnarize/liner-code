@@ -41,6 +41,18 @@ test("a model no list knows isn't placed, and is small", () => {
   assert.equal(waysOf(OPUS, UNKNOWN, { classes: { [UNKNOWN]: "mid" } }).cls, "mid", "placed by the person, it takes that class");
 });
 
+test("a model served through OpenCode Go is in the same class as the same model served anywhere else, as Go's allowance only keeps it from leading", () => {
+  // The Settings page listed Kimi K3.1 Pro under Small and under Frontier-class at once: OpenCode's Go copy, then its Zen copy.
+  for (const [go, other, cls] of [["opencode:opencode-go/kimi-k3.1-pro", "opencode:opencode/kimi-k3.1-pro", "frontier"], ["hermes:opencode-go:glm-5.3", "hermes:nous:z-ai/glm-5.3", "frontier"], ["opencode:opencode-go/deepseek-v4-pro", "opencode:opencode/deepseek-v4-pro", "frontier"], ["opencode:opencode-go/deepseek-v4.1-flash", "opencode:opencode/deepseek-v4.1-flash", "small"]] as const) {
+    assert.equal(sidekickClassOf(other), cls, other);
+    assert.equal(sidekickClassOf(go), cls, `${go} is in another class than ${other}`);
+    assert.equal(waysOf(OPUS, go, {}).cls, cls, "the lead is told to brief it as the same model elsewhere");
+  }
+  // Leading is where the allowance tells: a Go lead is still not frontier-class, so it is told firmly to hand over.
+  assert.equal(waysOf("opencode:opencode-go/kimi-k3.1-pro", FLASH, {}).firm, true);
+  assert.equal(waysOf("opencode:opencode/kimi-k3.1-pro", FLASH, {}).firm, false);
+});
+
 test("each class's ways, with nothing changed", () => {
   for (const [sidekick, cls] of [[FLASH, "small"], [SONNET, "mid"], [ASTRA, "frontier"]] as const) {
     const ways = waysOf(OPUS, sidekick, {});

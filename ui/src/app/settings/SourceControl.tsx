@@ -15,7 +15,8 @@ import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
 import { ScmIcon, SCM_NAME, type ScmMark } from "../scm-icons";
-import { LookAgain, NamedSwitch, Pop, Row as MenuRow, SureButton } from "../ui";
+import { LookAgain, NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { TwoPress } from "../system";
 import { HostTile, Mono, Row, RowMore, Section, SubRow, Tag } from "./parts";
 import "./source-control.css";
 
@@ -30,6 +31,18 @@ function Hint({ text }: { text?: string }) {
       {text.split("`").map((part, i) => (i % 2 ? <Mono key={i}>{part}</Mono> : <span key={i}>{part}</span>))}
     </>
   );
+}
+
+/** What a host's line says: how to get it, without the "Not found." its tag at the row's end already says. */
+const said = (t?: ScmTool) => (t && !t.found ? t.how?.replace(/^Not found\.\s*/, "") : t?.how);
+
+/**
+  A host's switch, or, once the look finds it isn't on this Mac, a quiet "Not found" where the switch was: a switch that
+  can't move read as a stray grey dot. Its line says how to get it, as Agent tools reads for a tool that isn't there.
+*/
+function HostSwitch({ t, name, checked, onChange }: { t?: ScmTool; name: string; checked: boolean; onChange: (on: boolean) => void }) {
+  if (t && !t.found) return <Tag>Not found</Tag>;
+  return <NamedSwitch name={name} disabled={!t?.found} checked={Boolean(t?.found) && checked} onCheckedChange={onChange} />;
 }
 
 /** A small menu in a row's end: the choice shown on its button, the others in a menu under it. */
@@ -108,7 +121,7 @@ function KeyField({ id, onDone }: { id: ScmTokenId; onDone: () => void }) {
       <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
         Cancel
       </button>
-      <button type="button" className="lc-btn" data-kind="primary" data-size="sm" disabled={!v.trim() || busy} onClick={() => void go()}>
+      <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!v.trim() || busy} onClick={() => void go()}>
         {busy ? "Checking" : "Save"}
       </button>
     </span>
@@ -182,7 +195,7 @@ export function SourceControlPlace() {
     </>
   );
   const tile = (id: ScmMark, t?: ScmTool) => (
-    <HostTile on={t ? Boolean(t.found && t.signedIn !== false) : undefined} label={SCM_NAME[id]}>
+    <HostTile mono on={t ? Boolean(t.found && t.signedIn !== false) : undefined} label={SCM_NAME[id]}>
       <ScmIcon id={id} />
     </HostTile>
   );
@@ -213,16 +226,16 @@ export function SourceControlPlace() {
       </Section>
 
       <Section title="Where your code lives" end={<LookAgain looking={looking} onLook={() => look(true)} title="Ask each tool again" />}>
-        <Row lead={tile("git", git)} title={head("git", "git", git)} note={wait ?? (git?.found ? "Snapshots, worktrees and branches. Liner Code needs it, so it stays on." : <Hint text={git?.how} />)}>
+        <Row lead={tile("git", git)} title={head("git", "git", git)} note={wait ?? (git?.found ? "Snapshots, worktrees and branches. Liner Code needs it, so it stays on." : <Hint text={said(git)} />)}>
           {git && (git.found ? <Tag tone="ok">In use</Tag> : <Tag tone="warn">Missing</Tag>)}
         </Row>
-        <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={gh?.how} />)}>
+        <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={said(gh)} />)}>
           {gh?.found && (
             <button type="button" className="lc-ib l-focus" aria-label={openGh ? "Hide GitHub's details" : "Show GitHub's details"} aria-expanded={openGh} onClick={() => setOpenGh(!openGh)}>
               {openGh ? <I.chevU size={16} /> : <I.chevD size={16} />}
             </button>
           )}
-          <NamedSwitch name="Use GitHub" disabled={!gh?.found} checked={Boolean(gh?.found) && hostOn(s, "github")} onCheckedChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
+          <HostSwitch t={gh} name="Use GitHub" checked={hostOn(s, "github")} onChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
         </Row>
         {openGh && gh?.found && (
           <RowMore>
@@ -238,8 +251,8 @@ export function SourceControlPlace() {
         {OTHERS.slice(0, 1).map(({ id, cmds }) => {
           const t = tool(id);
           return (
-            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={t?.how} />)}>
-              <NamedSwitch name={`Use ${SCM_NAME[id]}`} disabled={!t?.found} checked={Boolean(t?.found) && hostOn(s, id)} onCheckedChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
+            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={said(t)} />)}>
+              <HostSwitch t={t} name={`Use ${SCM_NAME[id]}`} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
             </Row>
           );
         })}
@@ -247,9 +260,9 @@ export function SourceControlPlace() {
           {keyFor === "bitbucket" ? (
             <KeyField id="bitbucket" onDone={() => setKeyFor(null)} />
           ) : bb?.signedIn ? (
-            <SureButton className="lc-btn" attrs={{ "data-kind": "ghost", "data-size": "sm" }} sure="Remove the key?" onConfirm={() => void forget("bitbucket")}>
+            <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget("bitbucket")}>
               Remove
-            </SureButton>
+            </TwoPress>
           ) : (
             <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setKeyFor("bitbucket")}>
               Add a token
@@ -259,8 +272,8 @@ export function SourceControlPlace() {
         {OTHERS.slice(1).map(({ id, cmds }) => {
           const t = tool(id);
           return (
-            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={t?.how} />)}>
-              <NamedSwitch name={`Use ${SCM_NAME[id]}`} disabled={!t?.found} checked={Boolean(t?.found) && hostOn(s, id)} onCheckedChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
+            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={said(t)} />)}>
+              <HostSwitch t={t} name={`Use ${SCM_NAME[id]}`} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
             </Row>
           );
         })}
@@ -268,16 +281,17 @@ export function SourceControlPlace() {
 
       <Section title="Issues">
         <Row lead={tile("github", gh)} title="GitHub Issues" note={ghUsable ? `Through the same gh sign-in, for the ${onGithub === 1 ? "1 project" : `${onGithub} projects`} on GitHub.` : "Through gh, once it's signed in."}>
-          <NamedSwitch name="Use GitHub Issues" disabled={!ghUsable} checked={ghUsable && trackerOn(s, "github")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />
+          {/* Without a signed-in gh there's nothing to switch on: a quiet word says what it waits for, as a host that isn't found does. */}
+          {gh && !ghUsable ? <Tag>{gh.found ? "Needs sign-in" : "Needs gh"}</Tag> : <NamedSwitch name="Use GitHub Issues" disabled={!ghUsable} checked={ghUsable && trackerOn(s, "github")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />}
         </Row>
-        <Row lead={tile("linear", lin)} title={<>Linear {lin?.signedIn ? <Mono>{lin.account ?? ""}</Mono> : <Tag tone="new">New</Tag>}</>} note={keyFor === "linear" ? undefined : lin?.signedIn ? "Your teams' issues, through the key you added. It goes to linear.app and nowhere else." : "A Linear team's issues, with a key you make in Linear. The key goes to linear.app and nowhere else."} below={keyFor === "linear"}>
+        <Row lead={tile("linear", lin)} title={<>Linear {lin?.signedIn && <Mono>{lin.account ?? ""}</Mono>}</>} note={keyFor === "linear" ? undefined : lin?.signedIn ? "Your teams' issues, through the key you added. It goes to linear.app and nowhere else." : "A Linear team's issues, with a key you make in Linear. The key goes to linear.app and nowhere else."} below={keyFor === "linear"}>
           {keyFor === "linear" ? (
             <KeyField id="linear" onDone={() => setKeyFor(null)} />
           ) : lin?.signedIn ? (
             <>
-              <SureButton className="lc-btn" attrs={{ "data-kind": "ghost", "data-size": "sm" }} sure="Remove the key?" onConfirm={() => void forget("linear")}>
+              <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget("linear")}>
                 Remove
-              </SureButton>
+              </TwoPress>
               <NamedSwitch name="Use Linear" checked={trackerOn(s, "linear")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, linear: on } })} />
             </>
           ) : (
@@ -302,7 +316,7 @@ export function SourceControlPlace() {
         <Row title="Follow pull request templates" note="A new pull request uses the repository's template when it has one.">
           <NamedSwitch name="Follow pull request templates" checked={c.followPrTemplates} onCheckedChange={(followPrTemplates) => save({ followPrTemplates })} />
         </Row>
-        <Row title={<>Scan new pull requests <Tag tone="new">New</Tag></>} note="A read-only Liner Security scan as one opens or gets new commits: one at a time, never a draft, at most 10 a day, while Liner Code is open. It costs tokens on your plan.">
+        <Row title="Scan new pull requests" note="A read-only Liner Security scan as one opens or gets new commits: one at a time, never a draft, at most 10 a day, while Liner Code is open. It costs tokens on your plan.">
           <NamedSwitch name="Scan new pull requests" checked={c.scanNewPrs} onCheckedChange={(scanNewPrs) => save({ scanNewPrs })} />
         </Row>
       </Section>

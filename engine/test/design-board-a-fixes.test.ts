@@ -23,17 +23,6 @@ const span = (src: string, from: string, to: string) => {
 const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "");
 /** Every block of a style sheet with this selector among its own, at any depth. */
 const blocks = (css: string, selector: string) => [...code(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(",").map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
-/** The body of a container query, by its condition. */
-const query = (css: string, cond: string) => {
-  const a = css.indexOf(`@container ${cond} {`);
-  assert.ok(a >= 0, `no @container ${cond}`);
-  let depth = 0;
-  for (let i = css.indexOf("{", a); i < css.length; i++) {
-    if (css[i] === "{") depth++;
-    else if (css[i] === "}" && --depth === 0) return css.slice(a, i + 1);
-  }
-  throw new Error(`@container ${cond} never closes`);
-};
 
 const tabs = ui("design/Tabs.tsx");
 const drawer = ui("design/Drawer.tsx");
@@ -115,7 +104,7 @@ test("Rows are watched for being in view from the moment each is on the page, so
 });
 
 test("A thumbnail stands still: no animation, no transition, and no video that plays by itself", () => {
-  const doc = span(drawer, "function docOf(html: string, base: string) {", "\n}\n");
+  const doc = span(drawer, "function docOf(html: string, base: string, under = \"frames/\") {", "\n}\n");
   assert.match(doc, /\*,\*::before,\*::after\{animation:none!important;transition:none!important\}/);
   assert.match(doc, /html = html\.replace\(\/<\(\?:video\|audio\)\\b\[\^>\]\*>\/gi, \(tag\) => tag\.replace\(\/\\sautoplay/, "autoplay isn't taken off a video or a sound");
 });
@@ -157,12 +146,13 @@ test("What the board A change left untrue is gone: the old lists' rules, the ins
 test("Liner Design's top row fits a 1000 and a 900 wide window with the sidebar open: the title keeps its first letters and words give way, never the buttons", () => {
   // The title shortens but never to nothing.
   assert.ok(blocks(faceCss, ".ld-bar .lc-pop:has(> .ld-tt)").some((b) => /min-width: 72px;/.test(b)), "the title can shrink to nothing");
-  // At 760 (1000 wide with the sidebar): the checks chip's words, Compare's word, Build's note and the kept copy's name go.
-  const at760 = query(faceCss, "ld-bar (max-width: 760px)");
-  for (const sel of [".ld-bar > .ld-crumb", ".ld-bar .ld-ck-chip-w", ".ld-bar .ld-top-cmp > .ld-top-w", ".ld-bar .ld-top-n", ".ld-bar .ld-ver-t .ld-ell"]) assert.ok(blocks(at760, sel).some((b) => /display: none;/.test(b)), `${sel} doesn't give way at 760`);
-  // At 640 (900 wide with the sidebar): the kept copies and the zoom's chevron.
-  const at640 = query(faceCss, "ld-bar (max-width: 640px)");
-  for (const sel of [".ld-ver", ".ld-bar .ld-zoom > svg"]) assert.ok(blocks(at640, sel).some((b) => /display: none;/.test(b)), `${sel} doesn't give way at 640`);
+  // The row gives way in steps as it measures itself (DesignFace.tsx useFold, the polish build 2026-12-04: the two fixed
+  // widths let it spill past the window at 1100): first the crumb, then the checks chip's words, Compare's word, Build's
+  // note and the kept copy's name, last the kept copies and the zoom's chevron.
+  const css = code(faceCss);
+  assert.match(css, /\.ld-bar:is\(\[data-fold="1"\], \[data-fold="2"\], \[data-fold="3"\]\) > \.ld-crumb \{\s*display: none;/, "the crumb doesn't give way first");
+  assert.match(css, /\.ld-bar:is\(\[data-fold="2"\], \[data-fold="3"\]\) :is\(\.ld-ck-chip-w, \.ld-top-cmp > \.ld-top-w, \.ld-top-n, \.ld-ver-t \.ld-ell, \.ld-from > span\) \{\s*display: none;/, "the words beside the icons don't give way");
+  assert.match(css, /\.ld-bar\[data-fold="3"\] :is\(\.ld-ver, \.ld-zoom > svg:last-child\) \{\s*display: none;/, "the kept copies and the zoom's chevron don't give way last");
   // The words that give way are their own parts, and their buttons' labels say them whole.
   const chip = span(ui("design/ChecksTab.tsx"), "export function ChecksChip()", "\n}\n");
   assert.match(chip, /<span>\s*\{all\.length\}\s*<span className="ld-ck-chip-w"> to fix<\/span>\s*<\/span>/, "the chip's count and words are one");

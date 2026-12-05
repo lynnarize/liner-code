@@ -1,7 +1,7 @@
 /*
   The rules of Code's left tab since lines with live sessions (2026-11-29, the owner's "ok this are good. build it" on the
   fused mockup): which sessions show as a card on their folder's line and which as a quiet row, what a row's stop is and
-  whether it has a second line, which folders show and in what order, which are open, the one mark a folded folder shows,
+  what its second line says, which folders show and in what order, which are open, the one mark a folded folder shows,
   and the flat list grouped by status. No React and no alias imports, so plain Node can test it
   (engine/test/sidebar-lines-live.test.ts). Sidebar.tsx draws what this decides.
 */
@@ -32,10 +32,11 @@ export const rowShape = (t: Thread, now = Date.now()): "card" | "quiet" => (live
 
 /**
   The marks a quiet row shows as its stop: what is not a live one (a pull request ready, its checks running or failed,
-  merged), a limit, and finished news on a session never sent a turn. Working and needs you are always cards, so they are
-  not here; finished, not started and a seen question have no mark.
+  merged), a limit, finished news on a session never sent a turn, and a turn that was stopped (its grey middle row, so it
+  never reads as Finished). Working and needs you are always cards, so they are not here; finished, not started and a seen
+  question have no mark.
 */
-export const QUIET_MARKS: ReadonlySet<MarkState> = new Set<MarkState>(["limit", "problem", "fresh", "ready", "checks", "merged"]);
+export const QUIET_MARKS: ReadonlySet<MarkState> = new Set<MarkState>(["limit", "problem", "fresh", "ready", "checks", "merged", "stopped"]);
 
 /** A row's place on its folder's line: its state mark, a filled dot, a grey dot or a hollow ring. */
 export type Stop = "mark" | "dot" | "grey" | "ring";
@@ -55,9 +56,9 @@ export function stopOf(o: { card: boolean; mark: MarkState; left: boolean }): St
 export type Said = { text: string; tone?: string; asks?: boolean; pr?: boolean };
 
 /**
-  Whether a quiet row has its second line: only when it says something the stop does not, files left to review, an open pull
-  request's words, a question seen and not answered, or the Reviewer's block. Plain Finished, Merged, a closed pull request and
-  never started say nothing more, so those rows are one line.
+  Whether something is left for you on a quiet row, so its stop is a filled dot (stopOf's `left`): files left to review, an open
+  pull request, a question seen and not answered, or the Reviewer's block. Plain Finished, Merged, a closed pull request and
+  never started leave nothing. Every row has a second line whatever this says (saysPlace).
 */
 export function quietSays(t: Thread, said: Said): boolean {
   if (said.asks || reviewHeld(t)) return true;
@@ -66,17 +67,29 @@ export function quietSays(t: Thread, said: Said): boolean {
 }
 
 /**
-  Whether a quiet row's second line is its facts rather than words: where the words were files left to review or a pull
-  request's, it says the tool that runs it, where it runs and the pull request's number instead (the owner, 2026-12-02).
-  The filled stop already says something is left for you, and the session's Changes how much.
+  Where a row says it runs, each with its own icon (Sidebar.tsx RowPlace): the app that started it through Liner MCP (Grok Bot, a
+  robot), else its own worktree's branch (the branch mark), else this computer by its own name (`machine`, the shell's
+  window.__LINER__.machine, "Naufal's MacBook Air"; a laptop), or `here` ("This Mac") where the shell gives none (the owner,
+  2026-12-05: the name, not "Local").
 */
-export const saysFacts = (said: Said) => said.tone === "strong" || Boolean(said.pr);
-
-/** Where a row says it runs: the app that started it through Liner MCP (Grok Bot), else its own worktree's branch, else this Mac ("Local"). */
-export function rowPlace(t: Pick<Thread, "startedBy" | "worktree">): { kind: "app" | "branch" | "local"; name: string } {
+export function rowPlace(t: Pick<Thread, "startedBy" | "worktree">, machine?: string, here = "This Mac"): { kind: "app" | "branch" | "local"; name: string } {
   if (t.startedBy) return { kind: "app", name: t.startedBy.name };
   if (t.worktree?.branch) return { kind: "branch", name: t.worktree.branch };
-  return { kind: "local", name: "Local" };
+  return { kind: "local", name: machine?.trim() || here };
+}
+
+/**
+  Whether a row's second line says where it runs (rowPlace, with its pull request's number and its model's mark at the end)
+  rather than its words. Every row has two lines (the owner, 2026-12-05, "for more consistent"), so a row whose words would only
+  say it ended or what is left (Not started, Finished, files to review, a pull request, whose number the place line keeps) says
+  its place; words that say a state keep it, in rowWords' order: what it does while it works (`busy`), the Reviewer's block, a
+  question, a problem, its plan's limit, a snooze's end (`snoozed`) and Stopped.
+*/
+export function saysPlace(t: Thread, said: Said, o: { busy: boolean; snoozed?: boolean }): boolean {
+  if (o.busy || said.asks || reviewHeld(t) || t.status === "error" || t.status === "limited") return false;
+  if (o.snoozed && (t.wake || t.snoozedUntil)) return false;
+  if (t.turns === 0 || said.pr || said.tone === "strong") return true;
+  return !t.stopped;
 }
 
 /** The marks a folded folder shows for what waits inside, the most urgent first. */
@@ -130,6 +143,19 @@ export function flatOrder(ts: Thread[], now = Date.now()): Thread[] {
   const live = new Set([...needs, ...working].map((t) => t.id));
   const rest = here.filter((t) => !live.has(t.id));
   return [...needs, ...working, ...rest.filter((t) => t.pinned), ...rest.filter((t) => !t.pinned)];
+}
+
+/**
+  The list's order held while the pointer is on it, or just after you acted on a row (the owner, 2026-12-04: rows don't move
+  under the pointer). What is on screen already (`before`, top to bottom, by id) keeps its order among itself, in the places
+  the new order gives that set; anything new to the list takes its own place in the new order. With nothing on screen it is the
+  new order as it is.
+*/
+export function heldOrder<T>(next: readonly T[], before: readonly string[], id: (x: T) => string): T[] {
+  const at = new Map(before.map((x, i) => [x, i]));
+  const known = next.filter((x) => at.has(id(x))).sort((a, b) => at.get(id(a))! - at.get(id(b))!);
+  let k = 0;
+  return next.map((x) => (at.has(id(x)) ? known[k++] : x));
 }
 
 /** Inside a folder: what needs you first, then what works, then the rest, each part in the order given. */

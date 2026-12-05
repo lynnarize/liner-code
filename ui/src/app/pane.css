@@ -23,12 +23,12 @@
   gap: 4px;
   height: 40px;
   padding: 0 8px 0 10px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
 }
 .lc-pane-bar .lc-pane-name {
   max-width: 60%;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 500;
 }
 /* The name and what the head shows give way before the tools and Full canvas and Close, never under them ("Test & Build QA
@@ -39,7 +39,7 @@
   max-width: 60%;
   margin: 0 6px 0 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--l-ink);
@@ -99,32 +99,22 @@
   color: var(--l-ink);
 }
 .lc-pane-tool:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: default;
 }
+/* A pressed or open tool keeps its wash under the pointer: hover is the quieter wash, for tools that aren't picked. */
 @media (hover: hover) {
-  .lc-pane-tool:hover:not(:disabled) {
+  .lc-pane-tool:hover:not(:disabled):not([aria-pressed="true"]):not([data-open]) {
     background: var(--l-wash);
     color: var(--l-ink);
   }
 }
-/* Two tools that are one choice (Changes' one column or side by side): a segmented control, a wash track 2px in, the picked
-   one raised on a plate with a 0.5px edge. */
+/* Two tools that are one choice (Changes' one column or side by side): kept together as a group, the picked one pressed as
+   every tool of a bar is (28, a row's corner, the wash), so a bar has one pressed look beside its Wrap. */
 .lc-pane-seg {
   display: inline-flex;
   flex: none;
-  padding: 2px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash);
-}
-.lc-pane-seg > .lc-pane-tool {
-  width: 26px;
-  height: 24px;
-  border-radius: 6px;
-}
-.lc-pane-seg > .lc-pane-tool[aria-pressed="true"] {
-  background: var(--lc-g4);
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  gap: 2px;
 }
 /* The head's picker: quiet words and a small chevron, washed as you point or while it is open. */
 .lc-pane-pick {
@@ -207,7 +197,7 @@
   flex: none;
   flex-direction: column;
 }
-/* A section's label (line and dot, board Panel): 32 high, 12.5/600 in ink, its note at the right end in grey. */
+/* A section's label (line and dot, board Panel): 32 high, 13/600 in ink, its note at the right end in grey. */
 .lc-pane-lab {
   display: flex;
   flex: none;
@@ -216,7 +206,7 @@
   height: 32px;
   box-sizing: border-box;
   padding: 0 12px 0 16px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--l-ink);
 }
@@ -320,7 +310,7 @@ button.lc-pane-row,
   padding: 0 12px 0 10px;
   border-bottom: 0.5px solid var(--lc-hair);
   background: var(--lc-well);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   letter-spacing: 0;
   color: var(--l-ink);
   white-space: nowrap;
@@ -333,7 +323,7 @@ button.lc-pane-row,
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tick);
   background: none;
   color: var(--l-ink-4);
   cursor: pointer;
@@ -344,7 +334,8 @@ button.lc-pane-row,
 .lc-pane-fold[aria-expanded="false"] > svg {
   rotate: -90deg;
 }
-/* The status letter in a small tinted square of its colour: M amber, A green, D red, the rest grey. */
+/* The status letter in a small tinted square of its colour: M amber, A green, D red, the rest grey. The strip's small parts
+   (the fold, this letter, the Viewed check) share one 5px corner. */
 .lc-pane-st {
   --st: var(--l-ink-3);
   display: grid;
@@ -352,9 +343,9 @@ button.lc-pane-row,
   place-items: center;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--lc-r-tick);
   background: color-mix(in oklab, var(--st) 16%, transparent);
-  font: 600 10px/1 var(--l-font-mono);
+  font: 600 var(--lc-t-tag)/1 var(--l-font-mono);
   letter-spacing: 0;
   color: var(--st);
 }
@@ -397,6 +388,8 @@ button.lc-pane-row,
   margin-left: 4px;
   font-family: var(--l-font-body);
 }
+/* Drawn as the app's other checks are (Liner's checkbox, system.css): a 1px ring inside at the tick corner, and filled with
+   the ink, the paper's tick on it, once ticked (board 1: a pick is ink, the accent is for focus alone). */
 .lc-pane-check {
   display: inline-grid;
   flex: none;
@@ -405,19 +398,21 @@ button.lc-pane-row,
   height: 16px;
   box-sizing: border-box;
   padding: 0;
-  border: 1.5px solid var(--l-ink-5);
-  border-radius: 5px;
+  border: 0;
+  border-radius: var(--lc-r-tick);
   background: none;
-  color: var(--lc-paper);
+  box-shadow: inset 0 0 0 1px var(--l-line-strong);
+  color: var(--l-surface);
   cursor: pointer;
 }
 .lc-pane-check[aria-checked="true"] {
-  border-color: var(--l-ink-2);
-  background: var(--l-ink-2);
+  background: var(--l-ink);
+  box-shadow: none;
 }
 
 /* ---------- The foot ---------- */
-/* 56 high, a hairline over it: where things stand on the left, the buttons on the right, one ink button at most and last. */
+/* 48 high, a hairline over it: where things stand on the left, the buttons on the right, one ink button at most and last.
+   Every surface's foot is this height (the Browser's console head too). */
 .lc-pane-foot {
   display: flex;
   flex: none;
@@ -461,16 +456,17 @@ button.lc-pane-row,
     color: var(--l-ink);
   }
 }
+/* The one main action of a surface (board 1, the owner's choice 3): the red primary, not the inverted ink board 1 retired. */
 .lc-pane-btn[data-ink] {
   padding: 0 12px;
-  background: var(--l-ink);
+  background: var(--lc-act);
   font-weight: 500;
-  color: var(--lc-ground);
+  color: var(--lc-act-ink);
 }
 @media (hover: hover) {
   .lc-pane-btn[data-ink]:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--l-ink) 86%, var(--lc-paper));
-    color: var(--lc-paper);
+    background: color-mix(in oklab, var(--lc-act) 88%, var(--l-ink));
+    color: var(--lc-act-ink);
   }
 }
 .lc-pane-btn:disabled {

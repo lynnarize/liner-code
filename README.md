@@ -256,7 +256,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   alerts through your `gh` sign-in (`gh api repos/<repo>/dependabot/alerts` and
   `/code-scanning/alerts`), only when you press it.
 - **Liner MCP lets apps outside Liner Code in, when you say so.** Nothing is let in until you turn
-  on Let apps outside Liner Code in (Settings › Liner MCP). Then a terminal agent reaches it on
+  on Let other apps in (Settings › Liner MCP). Then a terminal agent reaches it on
   stdio through `~/.liner-code/outside.json`, and other apps through a listener of its own on
   127.0.0.1 (port 7318, or a free one), which takes only a key you made for that app (shown once,
   kept only as a hash, good for 30 days, revoked in one press) or a sign-in you allowed on a card in
@@ -276,8 +276,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Liner MCP's sign-in details (`/.well-known/oauth-protected-resource/mcp`), once when it comes up,
   every 5 minutes after, and when you press Check again. That request goes through your tunnel to
   your own listener and nowhere else.
-- **Tell an app, if you set it up.** Give an https address under Settings › Liner MCP › Tell an
-  app, and whenever a session starts waiting on you Liner Code posts one line there: that a session
+- **Ping an app, if you set it up.** Give an https address under Settings › Liner MCP › Ping an
+  app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
   needs you, its title, and "Liner Code", with your secret as a bearer token if you gave one (kept in
   the keychain). Nothing of the session's code or words goes with it. It goes whether or not apps
   are let in, to https only, never to this computer or a private network, with no redirects, tried
@@ -536,7 +536,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | Apps let in through Liner MCP: their levels, last call, and only the hashes of their keys and sign-ins | `~/.liner-code/mcp-apps.json`, readable only by you |
 | Where a terminal agent finds the engine, and its key and level (only while apps are let in) | `~/.liner-code/outside.json`, readable only by you |
 | What Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/watch.json` |
-| A Linear key, a Bitbucket app password, Tell an app's secret | with the API keys, in `keys.json` |
+| A Linear key, a Bitbucket app password, Ping an app's secret | with the API keys, in `keys.json` |
 
 </details>
 
@@ -588,7 +588,7 @@ npm run release -- 0.2.0 --publish   # …and creates the release v0.2.0 with gh
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |
 | Antigravity | ACP (`agy acp`) | yes | when the agent can | Beta; models from `agy models` |
 | Demo | scripted | yes | – | edits only its sample project |
-| API endpoints | through Claude Code, Codex or OpenCode, by protocol | as that tool | as that tool | Settings › Agent tools › API endpoints |
+| API endpoints | through Claude Code, Codex or OpenCode, by protocol | as that tool | as that tool | Settings › Agent tools › Add more › A model from an API key |
 
 ### API endpoints
 
@@ -603,16 +603,16 @@ with no agent loop of Liner Code's own (`engine/src/providers/endpoint.ts`):
 | OpenAI Responses | Codex | a model provider of its own (`-c model_provider=…`, `wire_api = "responses"`), given to its app server at start |
 | OpenAI Chat Completions | OpenCode | a provider of its own in `OPENCODE_CONFIG_CONTENT` (`@ai-sdk/openai-compatible`) |
 
-Add one in Settings › Agent tools › API endpoints. Pick its service and the address and protocol fill
+Add one in Settings › Agent tools › Add more › A model from an API key. Pick its service and the address and protocol fill
 in (`ui/src/app/services.ts`, each address checked against the service): Anthropic, DeepSeek,
-Kimi, GLM (Z.ai and Zhipu) and MiniMax through Claude Code; OpenAI and xAI through Codex;
+Kimi, GLM (Z.ai and Zhipu), MiniMax and Experiential Labs (its unrestricted models filled in) through Claude Code; OpenAI and xAI through Codex;
 OpenRouter, Gemini, Qwen, Groq, Mistral, Together, Fireworks, SiliconFlow, NVIDIA NIM and Ollama
 Cloud through OpenCode; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
 service's address and protocol. Then its key and its models (**Find its models** asks its
 `/models`). It shows in the model picker as a tool
 of its own. Its key is sealed in the keychain with the others and goes to that tool's process,
 under a variable of its own, and from the engine to the endpoint itself (never on a redirect) for
-Find its models, Check my tools and an add-on app's asks of its model, and nowhere else; your Anthropic key never goes to another maker's endpoint,
+Find its models, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your Anthropic key never goes to another maker's endpoint,
 and Claude Code's own sign-in isn't sent there either. One on this Mac needs no key.
 
 ## Licence

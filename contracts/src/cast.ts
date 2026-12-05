@@ -194,9 +194,9 @@ export const isPair = (t: { sidekick?: string; sideOf?: string }) => Boolean(t.s
 export const reviewOn = (t: { review?: boolean }, s: Pick<Settings, "review">): boolean => t.review ?? s.review !== false;
 
 /**
-  A model of the FRONTIER table's class ("claude:claude-opus-5-5"): as a sidekick it gets lighter
-  briefs and may push back, where a quicker model gets prescriptive ones. OpenCode Go's never are,
-  as they never lead.
+  A model of the FRONTIER table's class ("claude:claude-opus-5-5"), as a lead: one that isn't is
+  told more firmly to hand work over. OpenCode Go's never are, as they never lead. As a sidekick a
+  model's class goes by the lists alone, Go's too (tuning.ts, sidekickClassOf).
 */
 export function frontierClass(ref: string): boolean {
   const { model } = splitModel(ref);

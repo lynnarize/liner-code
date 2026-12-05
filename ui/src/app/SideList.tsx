@@ -16,7 +16,7 @@
   Tints. A working mark is in the second ink whoever works (the state mark's choice B, board Marks,
   2026-11-25): `brand` is still passed through but no longer colours it, and `tint` (any CSS colour)
   does only where a holder's own colour says who it is.
-  Action buttons in a row's `acts` or a folder's `actions`: use className "lc-sb-a l-focus" (24px in a row, 28px on a folder).
+  Action buttons in a row's `acts` or a folder's `actions`: use className "lc-sb-a l-focus" (24px with a 14px icon, in a row and on a folder alike).
 */
 import { forwardRef, useEffect, useRef, useSyncExternalStore, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Thread } from "@contracts";
@@ -25,7 +25,8 @@ import { I, MARK_WORD, ModelMark, N, StateMark, type MarkKind } from "./icons";
 import { clock, plural } from "./model";
 import { Num, Pop } from "./ui";
 import { here } from "./os";
-import { askWords, prSaid, reviewHeld, type MarkState, type PrTone, type SideState } from "./session-state";
+import { askWords, markLabelOf, markStateOf, prSaid, reviewHeld, seenAsk, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
+import { quietSays, rowShape, stopOf } from "./side-folders.ts";
 
 /**
   ↑ and ↓ in every face's list (.lc-sl-list): from a row or a folder's header to the next one as they
@@ -47,9 +48,9 @@ export type { SideState } from "./session-state";
   What the compose button at the end of the sidebar's field does in a face that isn't Code (Design's New design,
   Security's Start a scan): the face's body says it with useFieldNew while it's shown, and the sidebar draws it
   (useFieldNewNow) as Code's New session, the same button with the face's own words as its name and tooltip, lit
-  (`on`) while that page is open.
+  (`on`) while that page is open. `icon`: its own (a shield for Start a scan); without one the sidebar draws the face's.
 */
-export type FieldNew = { label: string; title?: string; on?: boolean; onClick: () => void };
+export type FieldNew = { label: string; title?: string; on?: boolean; icon?: ReactNode; onClick: () => void };
 let fieldNew: FieldNew | null = null;
 const fieldSubs = new Set<() => void>();
 const tellField = () => fieldSubs.forEach((f) => f());
@@ -58,7 +59,7 @@ export function useFieldNew(a: FieldNew) {
   const latest = useRef(a);
   latest.current = a;
   useEffect(() => {
-    const mine: FieldNew = { label: a.label, title: a.title, on: a.on, onClick: () => latest.current.onClick() };
+    const mine: FieldNew = { label: a.label, title: a.title, on: a.on, icon: a.icon, onClick: () => latest.current.onClick() };
     fieldNew = mine;
     tellField();
     return () => {
@@ -105,6 +106,24 @@ export function SideMark({ state, tint, brand, label, size, still }: { state: Si
   const working = s === "working";
   // `still`: Working held (icons.tsx StateMark), where another mark of the same session is the one that moves.
   return <StateMark state={s} size={size} tint={working ? undefined : tint} brand={working ? undefined : brand} label={label ?? MARK_WORD[s]} still={still} />;
+}
+
+/**
+  A session's mark where it is listed outside the sidebar (⌘K's sessions): what its row in Code's sidebar stands on, its state
+  mark, or the grey dot, filled dot or hollow ring of a quiet row (side-folders.ts stopOf), so one session never reads two ways
+  (a finished one was a green tick there and a ring here). `brand`: its model's maker, for a mark that takes one.
+*/
+export function SessionMark({ t, brand, now }: { t: Thread; brand?: MarkKind; now?: number }) {
+  const busy = worksNow(t);
+  const mark = markStateOf(t, { busy });
+  const card = rowShape(t, now) === "card";
+  const stop = stopOf({ card, mark, left: !card && quietSays(t, rowWords(t, { busy, seenQ: seenAsk(t), now })) });
+  if (stop === "mark") return <SideMark state={mark} brand={brand} label={markLabelOf(t, mark)} />;
+  return (
+    <span className="lc-sl-stop" role="img" aria-label={MARK_WORD[mark]}>
+      <i className="lc-sb-st" data-k={stop} />
+    </span>
+  );
 }
 
 /**
@@ -255,10 +274,16 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
     session elsewhere in Code is a card or a line, SideCards.tsx): "flat", three lines, `place` (the project's tile and name)
     with the time at its end, the title, then the state line. The state line is the mark, then the words in their tone, and
     the facts at its end only while you point at the row or the keyboard is on it. A finished row differs by colour alone (`quiet`).
+    Since 2026-12-05 Code's rows grouped by status take this shape too, their stop before the project's name, the model's mark
+    at line one's end (`end`) and a working row's steps or its pull request's number after the words (`after`).
   */
   shape?: "flat";
   /** With `shape="flat"`: line one's start, the project's tile and name. */
   place?: ReactNode;
+  /** With `shape="flat"`: what stands at line one's end before the time, and gives way to the buttons as the time does (grouped by status, the model's mark). */
+  end?: ReactNode;
+  /** With `shape="flat"`: what follows the words at the state line's end, never cut (grouped by status, a working row's steps or its pull request's number). */
+  after?: ReactNode;
 };
 
 /**
@@ -267,7 +292,7 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   with its facts at the line's end. The open one (`current`) is a small card (app.css). Its root
   takes a ref and any props (drag, a context menu, a hover card); its words are in `pick`.
 */
-export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow({ mark, title, ago, sub, tone, where, lead, facts, current, quiet, wrap, acts, pick, compact, loud, shape, place, children, className, ...rest }, ref) {
+export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow({ mark, title, ago, sub, tone, where, lead, facts, current, quiet, wrap, acts, pick, compact, loud, shape, place, end, after, children, className, ...rest }, ref) {
   const words = where ? (sub ? `${where} · ${sub}` : where) : sub;
   // The second line is drawn anew when it says something else ("Reading a.ts", then "Running npm test"), so the new words fade in
   // over the old one's place; a line other than the one the row came with is a swap, which fades even where the row came without its fade (data-fresh, app.css).
@@ -286,10 +311,14 @@ export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow
         <div {...pick} className={cx("lc-sl-pick", pick?.className)} onKeyDown={(e) => (pick?.onKeyDown?.(e), listArrows(e))}>
           <span className="lc-sl-place">{place}</span>
           <span className="lc-sl-title">{title}</span>
-          <span className="lc-sl-at">{ago && <span className="lc-sl-ago">{ago}</span>}</span>
+          <span className="lc-sl-at">
+            {end && <span className="lc-sl-mark">{end}</span>}
+            {ago && <span className="lc-sl-ago">{ago}</span>}
+          </span>
           <span className="lc-sl-l2">
             {mark && <span className="lc-sl-lead">{mark}</span>}
             {second}
+            {after}
             {facts && <span className="lc-sl-facts">{facts}</span>}
           </span>
         </div>
@@ -380,7 +409,8 @@ export function SideFacts({ branch, local, model, modelName, pr }: { branch?: st
   (the engine's Thread.doing, the agents it sent after it), else how it stands or ended, the first
   that applies: the Reviewer's block, what it waits on you for in its own words (askWords: amber
   until you open it, then plain grey: `seenQ`), a problem, its plan's limit, a snooze, not started, its pull request
-  (prSaid), changes left to review (a step darker), else Finished. The time is the row's own (at
+  (prSaid), changes left to review (a step darker), else Stopped for a turn that was stopped (in grey, as Crew's agents say
+  it) or Finished. The time is the row's own (at
   the title's end, or the second line's end in Code), so it is never said here. `asks`: the words are its question, which matters
   more than where it is (a row's `where` steps aside for it).
 */
@@ -389,7 +419,7 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
   if (o.busy) {
     const doing = t.status === "running" ? t.doing?.text || "Working" : "Working";
     // The engine's own line for sending agents ("Sending an agent"): only how many are at work, not the same word twice.
-    if (agents > 0 && doing.startsWith("Sending an agent")) return { text: `${plural(agents, "agent")} at work` };
+    if (agents > 0 && doing.startsWith("Sending an agent")) return { text: `${plural(agents, "agent")} working` };
     return { text: agents > 0 ? `${doing} · ${plural(agents, "agent")}` : doing };
   }
   if (reviewHeld(t)) return { text: "Reviewer blocked it" };
@@ -407,5 +437,5 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
     return { text: pr.text, tone: pr.tone, pr: true };
   }
   if ((t.toReview ?? 0) > 0) return { text: `${plural(t.toReview!, "file")} to review`, tone: "strong" };
-  return { text: "Finished" };
+  return { text: t.stopped ? "Stopped" : "Finished" };
 }

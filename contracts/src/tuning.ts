@@ -61,15 +61,18 @@ export function placedOf(ref: string): boolean {
 
 /**
   The class of a model as a sidekick: where the person moved it (`moved`, Settings.classes, by model
-  ref), else mid when MID knows it, frontier when it's frontier-class, else small. MID comes before
+  ref), else mid when MID knows it, frontier when FRONTIER does, else small. MID comes before
   FRONTIER, so Sol, which leads when it's the best you have, is mid beside a stronger lead.
+  The class is how the model works when it's handed work, so it goes by the lists alone, whichever
+  tool serves it: OpenCode Go's allowance keeps its models from leading (frontierClass), not from
+  being briefed as the same model is through OpenCode Zen or Hermes.
 */
 export function sidekickClassOf(ref: string, moved?: Record<string, SidekickClass>): SidekickClass {
   const r = bare(ref);
   const mine = moved?.[r] ?? moved?.[ref];
   if (mine) return mine;
   if (listed(r, MID)) return "mid";
-  if (frontierClass(r)) return "frontier";
+  if (listed(r, FRONTIER)) return "frontier";
   return "small";
 }
 

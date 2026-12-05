@@ -546,6 +546,20 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; max?: number; side: "left" | "right"; origin: string } | null>(null);
+  /*
+    Whether it opens to the menu's left (no room at its right, as +'s More at the window's right edge): its row's chevron
+    then points left, the way it goes. Read as the row is pointed at or reached by the keyboard, before it is pressed, and
+    from where it was placed once open.
+  */
+  const [leftward, setLeftward] = useState(false);
+  const guess = () => {
+    const r = row.current;
+    if (!r || open) return;
+    const menu = r.closest<HTMLElement>(".lc-pop-panel");
+    const m = (menu ?? r).getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    setLeftward(sideMenuLeft(m, Math.min(width, vw - EDGE * 2), vw, menu?.dataset.side === "left") < m.left);
+  };
   const done = () => {
     setOpen(false);
     row.current?.focus({ preventScroll: true });
@@ -589,6 +603,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
     // It grows out of its row, from the edge it opened beside.
     const origin = originCss(originOf(side, { left: Math.round(left), top: Math.round(top), width: w, height: fit }, rr));
     setPos({ top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, origin });
+    setLeftward(side === "left");
   }, [open, life.mounted, width]);
   // The keyboard goes in once it is placed: to its text field when it has one (a chooser's find field), else its first row.
   useEffect(() => {
@@ -619,6 +634,8 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
         aria-expanded={open}
         data-open={open || undefined}
         data-bare={icon ? undefined : true}
+        onPointerEnter={guess}
+        onFocus={guess}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (e.key === "ArrowRight" && !open) (e.preventDefault(), setOpen(true));
@@ -630,7 +647,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
         </span>
         <span className="lc-row-end">
           {value}
-          <I.chevR size={14} />
+          {leftward ? <I.chevL size={14} /> : <I.chevR size={14} />}
         </span>
       </button>
       {life.mounted &&
@@ -785,35 +802,84 @@ export const ModelTag = ({ kind, label, size = 12 }: { kind: MarkKind; label: st
   lands at 1.5 (the weight rule, icons.tsx).
 */
 export function ShowSidebar({ onShow }: { onShow: () => void }) {
+  const bar = useContext(SidebarHidden);
   const key = os.keys(shortcutOf("sidebar") ?? []);
-  return (
-    <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={key ? `Show the sidebar (${key})` : "Show the sidebar"} onClick={onShow}>
+  // How many sessions need you, said after its name, so the tip and a screen reader say what the amber dot shows.
+  const waits = bar && bar.needs > 0 ? `${bar.needs} ${bar.needs === 1 ? "needs" : "need"} you` : "";
+  const name = waits ? `Show the sidebar · ${waits}` : "Show the sidebar";
+  const show = (
+    <button type="button" className="lc-sw-b l-focus" aria-label={waits ? `Show the sidebar, ${waits}` : "Show the sidebar"} title={key ? `${name} (${key})` : name} onClick={onShow}>
       <N.sidebar size={16} />
+      {waits && <i className="lc-sb-hid-dot" aria-hidden />}
     </button>
   );
+  if (!bar) return show;
+  /*
+    With the sidebar hidden, the two things reached for most stay in the header beside it (board 2, SHELL-14): the face's New
+    (New chat, New design, Start a scan, as ⌘N) and Search (⌘K). Back and Forward stay in the sidebar's top row only.
+  */
+  const fresh = NEW_THING[bar.face];
+  const newKey = os.keys(shortcutOf("new") ?? []);
+  return (
+    <span className="lc-sb-hid" role="group" aria-label="Sidebar">
+      {show}
+      <button type="button" className="lc-sw-b l-focus" aria-label={fresh.label} title={newKey ? `${fresh.label} (${newKey})` : fresh.label} onClick={bar.onNew}>
+        {fresh.icon}
+      </button>
+      <button type="button" className="lc-sw-b l-focus" aria-label="Search" title={`Search sessions, projects and commands (${os.keys("mod+k")})`} onClick={bar.onSearch}>
+        <N.search size={16} />
+      </button>
+    </span>
+  );
 }
+
+/** What the header's buttons reach while the sidebar is hidden (App.tsx gives it): the face's New, Search, and how many sessions need you. */
+export type SidebarHiddenBar = { face: "code" | "design" | "security"; needs: number; onNew: () => void; onSearch: () => void };
+export const SidebarHidden = createContext<SidebarHiddenBar | null>(null);
+/** Each face's new thing with the icon its row in the sidebar has (Sidebar.tsx NEW_ICON), at the header's 16. */
+const NEW_THING: Record<SidebarHiddenBar["face"], { label: string; icon: ReactNode }> = {
+  code: { label: "New chat", icon: <I.compose size={16} /> },
+  design: { label: "New design", icon: <I.design size={16} /> },
+  security: { label: "Start a scan", icon: <N.shieldPlus size={16} /> },
+};
 
 /**
   "Look again": asks again for what a list or a page shows (your tools, add-ons, limits, releases,
   what agents remember), one control everywhere: a quiet small button with its refresh mark and the
   words, "Looking" while it asks. Busy is the words, not a state mark: nothing runs that you'd watch.
+  In a page's top row it is the row's 28 (`size` "md"), beside the page's other actions.
 */
-export function LookAgain({ looking = false, onLook, title }: { looking?: boolean; onLook: () => void; title?: string }) {
+export function LookAgain({ looking = false, onLook, title, size = "sm" }: { looking?: boolean; onLook: () => void; title?: string; size?: "sm" | "md" }) {
   return (
-    <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={looking} title={title} onClick={onLook}>
+    <button type="button" className="lc-btn" data-kind="ghost" data-size={size === "sm" ? "sm" : undefined} disabled={looking} title={title} onClick={onLook}>
       <I.refresh size={14} />
       {looking ? "Looking" : "Look again"}
     </button>
   );
 }
 
-/** A word on a tinted pill. A fact is the word alone; `mark` puts the state mark before it where the word says how a thing that runs stands (a session, a check, a pull request), so no Badge has a dot of its own. */
-export function Badge({ tone = "neutral", children, mark }: { tone?: "ok" | "warn" | "danger" | "neutral" | "accent"; children: ReactNode; mark?: MarkState }) {
+/** A tag's tones (app.css .lc-badge): neutral for a plain fact or a count, new once per feature, ok, warn, danger, muted for Default and the like. */
+export type TagTone = "neutral" | "new" | "ok" | "warn" | "danger" | "muted";
+/**
+  The one tag (board 1; board 3 topic 5; board 5 topic 4): a short word that tells something (Beta, New, In use, Default,
+  a trail's "Read 2", "3 steps · 1 file"), 18 high, 11 at 500, the tag corner, a fill and no ring. A tag tells and a
+  button does, so it is never pressable. `mark` puts the state mark before the word where the word says how a thing that
+  runs stands (a session, a check, a pull request), so no tag has a dot of its own. `title` is its tooltip.
+*/
+export function Tag({ tone = "neutral", children, mark, title, className }: { tone?: TagTone; children: ReactNode; mark?: MarkState; title?: string; className?: string }) {
   return (
-    <span className="lc-badge" data-tone={tone}>
+    <span className={className ? `lc-badge ${className}` : "lc-badge"} data-tone={tone} title={title}>
       {mark && <StateMark state={mark} size={12} />}
       {children}
     </span>
+  );
+}
+/** The tag under its old name: "accent" is the new tone's. */
+export function Badge({ tone = "neutral", children, mark }: { tone?: TagTone | "accent"; children: ReactNode; mark?: MarkState }) {
+  return (
+    <Tag tone={tone === "accent" ? "new" : tone} mark={mark}>
+      {children}
+    </Tag>
   );
 }
 
@@ -838,6 +904,8 @@ export function SendButton({ ready, stop, label, title, disabled, submit, classN
       title={stopping ? (stop?.title ?? "Stop") : title}
       data-ready={(ready && !disabled) || undefined}
       data-stop={stopping || undefined}
+      // Nothing to send yet: a press does nothing, and a screen reader hears so, while the button still takes the focus and its tip.
+      aria-disabled={(!stopping && !(ready && !disabled)) || undefined}
       disabled={!stopping && disabled}
       onClick={(e) => {
         if (stopping) {

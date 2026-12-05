@@ -1,5 +1,5 @@
 /*
-  Tell an app: a session that starts waiting on you sends one line to your https address, with its title and nothing from
+  Ping an app: a session that starts waiting on you sends one line to your https address, with its title and nothing from
   the session, the secret as a bearer token, two more tries when it fails, and none at all to an http address, this
   computer or a private network.
   Run with `node --test engine/test/mcp-webhook.test.ts`.

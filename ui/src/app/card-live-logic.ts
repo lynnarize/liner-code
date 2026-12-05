@@ -5,6 +5,7 @@
   steps. The hooks that load the timeline and send the answers are in card-live.ts.
 */
 import type { Item, McpAsk, RpcParams, Thread } from "../../../contracts/src/index.ts";
+import { isCommandAsk, NO_WORD, yesWord } from "./ask-words.ts";
 
 type Ask = Extract<Item, { kind: "approval" }>;
 type Asked = Extract<Item, { kind: "question" }>;
@@ -58,30 +59,42 @@ export function waitingOn(t: Thread, asks: Asks): Asks {
 /** A step that's high risk is read whole in the session (its command, what can't be undone), and so is an add-on's install card: neither is answered from a card. */
 export const answersHere = (ask: Ask) => ask.risk !== "high" && !ask.addon;
 
-/** Only a question asked alone is answered in one press; several open the session, as a high-risk step or a plan does. */
+/** Only a question asked alone is answered in one press; several open the session, as a high-risk step does. */
 export const aloneQuestion = (asked: Asked | undefined): Question | undefined => (asked?.questions.length === 1 ? asked.questions[0] : undefined);
 
 /** The most choices a card draws: more than this and the question is read in the session. */
 export const CARD_CHOICES = 3;
 
 /** One press's answer, as the call that sends it. */
-export type CardCall = { method: "approval.answer"; params: RpcParams<"approval.answer"> } | { method: "question.answer"; params: RpcParams<"question.answer"> };
+export type CardCall = { method: "approval.answer"; params: RpcParams<"approval.answer"> } | { method: "question.answer"; params: RpcParams<"question.answer"> } | { method: "proposal.answer"; params: RpcParams<"proposal.answer"> };
 /** A card's ask before its buttons are wired to the engine: the same shape as card-live.ts CardAsk, with each press as its call. */
-export type CardAskPlan = { itemId: string; kind: "approval" | "question"; choices: { label: string; primary?: boolean; call: CardCall }[] } | null;
+export type CardAskPlan = { itemId: string; kind: "approval" | "question" | "plan"; choices: { label: string; primary?: boolean; call: CardCall }[] } | null;
+
+/** A plan's yes, in the words of the plan docked on the message box (Timeline.tsx Proposal), where its Not this is NO_WORD too. */
+export const PLAN_YES = "Approve and start";
+
+/*
+  A plan's answer from a card or a tile, the call the docked plan's own buttons send (Ask.tsx useDockAsk's answerPlan) with
+  the box empty and no step edited: a yes that takes the plan as proposed, or a plain no with no changes. Edit steps and
+  words to send back are the session's.
+*/
+export const planCall = (threadId: string, itemId: string, approve: boolean): CardCall => ({ method: "proposal.answer", params: { threadId, itemId, approve } });
 
 /*
   The ask a card may answer in place, by the Wall's own gate, or null when it opens the session instead: an approval
-  that isn't high risk or an add-on's gives Allow and Deny; a question asked alone gives its options, when it has one to
-  three. A plan, an add-on's own ask (Liner MCP's card, `appAsk`) and a session that doesn't wait give null.
+  that isn't high risk or an add-on's gives the chat's own pair (ask-words.ts: Run it or Allow, and Not this); a question asked alone gives its options, when it has one to
+  three; a plan the docked plan's own pair, Approve and start and Not this (the owner, 2026-12-05), its steps edited in the
+  session. An add-on's own ask (Liner MCP's card, `appAsk`) and a session that doesn't wait give null.
 */
 export function cardAskOf(t: Thread, items: Item[], appAsk?: McpAsk): CardAskPlan {
   if (appAsk) return null;
-  const { ask, question } = waitingOn(t, asksOf(lastTurnOf(items)));
+  const { ask, question, plan } = waitingOn(t, asksOf(lastTurnOf(items)));
   if (ask) {
     if (!answersHere(ask)) return null;
     const call = (allow: boolean): CardCall => ({ method: "approval.answer", params: { threadId: t.id, itemId: ask.id, allow } });
-    return { itemId: ask.id, kind: "approval", choices: [{ label: "Allow", primary: true, call: call(true) }, { label: "Deny", call: call(false) }] };
+    return { itemId: ask.id, kind: "approval", choices: [{ label: yesWord(isCommandAsk(ask)), primary: true, call: call(true) }, { label: NO_WORD, call: call(false) }] };
   }
+  if (plan) return { itemId: plan.id, kind: "plan", choices: [{ label: PLAN_YES, primary: true, call: planCall(t.id, plan.id, true) }, { label: NO_WORD, call: planCall(t.id, plan.id, false) }] };
   const q = aloneQuestion(question);
   if (!question || !q || !q.options.length || q.options.length > CARD_CHOICES) return null;
   return {

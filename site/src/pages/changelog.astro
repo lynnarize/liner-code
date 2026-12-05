@@ -1,30 +1,40 @@
 ---
 import Base from '../layouts/Base.astro';
 import { releases, longDate, isoDate } from '../lib/changelog';
+
 const all = releases();
-const first = all.at(-1)!, last = all[0]!;
+const first = all.at(-1)!;
+const last = all[0]!;
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 ---
 <Base title="Changelog" description={`Every Liner Code release, from ${first.version} to ${last.version}: what's new, what changed and what was fixed.`}>
-  <section class="page-head" aria-labelledby="cl-title">
+  <section class="page-hero">
     <div class="wrap">
-      <p class="tag"><i></i>Changelog</p>
-      <h1 class="h2" id="cl-title"><span class="dim">Every release.</span>Newest first.</h1>
-      <p class="sub">{all.length} releases, from {first.version} on {longDate(first.date)} to {last.version} on {longDate(last.date)}, as the repository's CHANGELOG.md has them.</p>
-      <nav class="index" aria-label="Releases">{all.map((r) => <a href={`#v${r.version}`}>{r.version}</a>)}</nav>
+      <p class="eyebrow"><span class="eyebrow-sq"></span><span>Release log · {all.length} releases</span></p>
+      <h1 class="h1">Changelog</h1>
+      <p class="sec-sub">Every release from {first.version} ({longDate(first.date)}) to {last.version} ({longDate(last.date)}), built directly from the repository's <code class="mono">CHANGELOG.md</code>.</p>
+      <nav class="page-nav" aria-label="Releases">
+        {all.slice(0, 10).map((r, i) => (
+          <a class="btn btn--sm btn--outline mono" href={`#v${r.version}`}>{i === 0 ? `${r.version} · Latest` : r.version}</a>
+        ))}
+      </nav>
     </div>
   </section>
-  <div class="wrap">
-    <div class="releases">
+
+  <section class="sec" style="border-bottom:0; padding-top:48px;">
+    <div class="wrap">
       {all.map((r, i) => (
-        <article class="release" id={`v${r.version}`} aria-labelledby={`h-${r.version}`}>
-          <header class="release-head">
-            <h2 id={`h-${r.version}`}>{r.version}</h2>
-            <p>{i === 0 && <><b>Newest</b> · </>}{cap(r.title)}{r.title && ', '}<time datetime={isoDate(r.date)}>{longDate(r.date)}</time></p>
+        <article class="rel-block" id={`v${r.version}`} aria-labelledby={`h-${r.version}`}>
+          <header class="rel-head">
+            <div style="display:flex; align-items:center; gap:10px;">
+              {i === 0 ? <span class="micro-tag">{r.version}</span> : <span class="spec-code">{r.version}</span>}
+              <h2 id={`h-${r.version}`} style="margin:0; font-size:15px; font-weight:600;">{cap(r.title) || 'Release'}</h2>
+            </div>
+            <time class="mono" style="font-size:12px; color:var(--muted-faint);" datetime={isoDate(r.date)}>{longDate(r.date)}</time>
           </header>
-          <div class="release-body" set:html={r.html} />
+          <div class="rel-body" set:html={r.html} />
         </article>
       ))}
     </div>
-  </div>
+  </section>
 </Base>

@@ -125,10 +125,12 @@ test("The picker's card is never taller than the room its bare Pop was given, on
   assert.match(ui, /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room": `\$\{at\.max\}px` \}/, "the room isn't handed to the picker's card");
   assert.match(ui, /p\.style\.removeProperty\("--lc-pop-room"\)/, "the card is measured at the room it was fitted to");
   const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 440px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 440 whatever room it was given");
-  assert.equal(value(blocks(css, ".lc-pk-mid")[0], "height"), "var(--lc-pk-tall)");
-  assert.equal(value(blocks(css, ".lc-pk[data-side] .lc-pk-rail")[0], "height"), "var(--lc-pk-tall)", "the rail doesn't run the card's height");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 1 0", "the models' part doesn't give way");
+  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 400px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 400 whatever room it was given");
+  // The list hugs its rows up to that room since the 2026-12-04 polish (CHAT-22); the rail runs the card's height, whichever is taller.
+  assert.equal(value(blocks(css, ".lc-pk-mid")[0], "max-height"), "var(--lc-pk-tall)");
+  assert.equal(value(blocks(css, ".lc-pk[data-side] .lc-pk-rail")[0], "align-self"), "stretch", "the rail doesn't run the card's height");
+  assert.equal(value(blocks(css, ".lc-pk-rail")[0], "max-height"), "var(--lc-pk-tall)");
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 100000 auto", "the models' part doesn't give way before the foot does");
 });
 test("The Effort head is one line: the label, whose levels they are going whole when there is no room, and the level at the right, never cut", () => {
   const css = sheet("models.css");
@@ -149,19 +151,20 @@ test("The Effort head is one line: the label, whose levels they are going whole 
   assert.match(part, /<span className="lc-pk-eh-l">\s*<b>\{label\}<\/b>\s*\{tool && <span className="lc-pk-eh-by">from \{tool\}<\/span>\}\s*<\/span>\s*<span className="lc-pk-eh-now" data-own=\{!level \|\| undefined\}>\s*\{name\}/, "the head isn't the label, whose levels, then the level");
   assert.match(part, /const name = level \? levelName\(level\.label\) : "Its own default";/);
   assert.match(part, /Its own default until you pick one/, "the head's tooltip lost its ending while the tool's own default runs");
-  // An extra's words are one line too, whole on their tooltip.
-  assert.equal(value(blocks(css, ".lc-pk-xr-t > span")[0], "white-space"), "nowrap");
-  assert.equal(value(blocks(css, ".lc-pk-xr-t > span")[0], "text-overflow"), "ellipsis");
+  // What the level does is one grey line under the track (board 3 topic 4), Ultracode's words while it is on; the old extras' rows are gone.
+  assert.match(part, /<p className="lc-pk-esay">\{levelSay\(level, shown\.extra \? ultra : undefined\)\}<\/p>/);
+  assert.equal(blocks(css, ".lc-pk-xr-t > span").length, 0, "the extras' switch rows are still drawn");
   // How it works › The lead's effort uses the same part.
   assert.match(code("Composer.tsx"), /<EffortPart list=\{efforts\.list\} [^\n]*label="The lead's effort"/);
 });
 
-test("Effort is one slider of the model's own levels with no shared list of levels, Claude Code's extras are switches, and no radio list of levels is left", () => {
+test("Effort is one slider of the model's own levels with no shared list of levels, Ultracode a switch beside it, and no radio list of levels is left", () => {
   const models = code("Models.tsx");
   const part = body(models, "export function EffortPart(");
-  // The levels come from the model's list as its tool gave it (effortsFor → model.efforts), the extras parted from them.
-  assert.match(part, /const \{ levels, extras \} = effortParts\(list\);/, "the slider's stops aren't the model's own levels");
-  assert.match(part, /<EffortSlider levels=\{levels\}/);
+  // The levels come from the model's list as its tool gave it (effortsFor → model.efforts), exactly its own levels; Claude
+  // Code's Ultracode is an on/off switch with it since 2026-12-05 (the owner's ask), and Ultrathink is never offered.
+  assert.match(part, /const track = effortTrack\(list\);/, "the slider's stops aren't the model's own levels");
+  assert.match(part, /<EffortSlider levels=\{track\}/);
   const slider = body(models, "function EffortSlider(");
   assert.match(slider, /role="slider"/);
   assert.match(slider, /tabIndex=\{0\}/, "the slider isn't one focus stop");
@@ -171,9 +174,8 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   assert.match(slider, /setPointerCapture\(e\.pointerId\)/, "a drag leaves the track and is lost");
   assert.match(slider, /\{levels\.map\(\(e, i\) => \(\s*<span key=\{e\.id\} className="lc-pk-slide-stop" aria-hidden [^\n]*title=\{stopTitle\(e, i, shown, fallback\)\} \/>/, "a stop has no title for the mouse");
   assert.match(models, /press again for its own default/, "nothing says how to go back to the tool's own default");
-  // The extras as the app's own switch, which the arrows walk.
-  assert.match(part, /\{extras\.map\(\(e\) => \(\s*<div key=\{e\.id\} className="lc-pk-xr">/);
-  assert.match(part, /<NamedSwitch name=\{levelName\(e\.label\)\} size="sm" rove checked=\{shown\.extra === e\.id\} onCheckedChange=\{\(on\) => onPick\(switchExtra\(e\.id, on, before\.current\.level\)\)\} \/>/, "an extra isn't a switch that goes back to the level before it");
+  // Ultracode is the picker's own switch row, not the old extras' rows.
+  assert.doesNotMatch(part, /NamedSwitch|lc-pk-xr/, "the old extras' rows are back beside the track");
   // No list of the app's own levels, and no radio rows of levels anywhere the picker is used.
   for (const f of ["Models.tsx", "Composer.tsx", "AgentDialog.tsx", "Agentic.tsx", "Settings.tsx", "security/StartScan.tsx"]) {
     const text = code(f);
@@ -184,7 +186,8 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   assert.doesNotMatch(sheet("models.css"), /\.lc-pk-def\b/, ".lc-pk-def is left with nothing using it");
   // The foot's Effort line is the same slider of the model's own levels, drawn 18 high with a 14px knob 2 in.
   assert.match(body(models, "function ModelFoot("), /<EffortLine list=\{list\}/, "the foot doesn't hold the model's Effort");
-  assert.match(body(models, "export function EffortLine("), /const \{ levels, extras \} = effortParts\(list\);[\s\S]*if \(!levels\.length\) return null;[\s\S]*<EffortSlider levels=\{levels\}/, "the foot's Effort isn't the model's own levels, or shows for a model of none");
+  // A model of none says it runs at its own default, with no track (Fusion's keyed lines leave it out).
+  assert.match(body(models, "export function EffortLine("), /const track = effortTrack\(list\);[\s\S]*if \(!track\.length\)\s*return keyed \? null : \([\s\S]*Its own default[\s\S]*<EffortSlider levels=\{track\}/, "the foot's Effort isn't the model's own levels, or draws a track for a model of none");
   assert.doesNotMatch(models, /view === "effort"|effortOf/, "the narrow form's Effort view is left behind");
   const foot = sheet("models.css");
   // One track size in the app: the foot's is the 24px track EffortPart draws elsewhere, with nothing of its own but its room on the line.
@@ -195,38 +198,33 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   // The fill moves only as decoration: Reduce motion stops it.
   assert.match(sheet("models.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-pk-slide-fill \{\s*transition: none;/);
   const css = sheet("models.css");
-  // The owner's track (SPEC 4.8, board Menus .eff): round, 24 high; the fill is halftone.css's .lc-dither, solid accent with
-  // light round dots coming in sparse to a checkerboard at the knob, the dots only before the knob, and the fill running
-  // on round the knob to end as a half circle 2px outside it; a round white knob 20 across, 2 in.
-  assert.equal(value(blocks(css, ".lc-pk-slide")[0], "height"), "24px");
+  // The owner's track (board 3 topic 4, the owner's choice 5): today's solid slider, round, 20 high; the fill solid accent,
+  // running on round the knob to end as a half circle 2px outside it; a round white knob 16 across, 2 in.
+  assert.equal(value(blocks(css, ".lc-pk-slide")[0], "height"), "20px");
   assert.equal(value(blocks(css, ".lc-pk-slide")[0], "border-radius"), "999px", "the track isn't round");
-  assert.match(slider, /<span className="lc-dither lc-pk-slide-fill" aria-hidden>\s*\{DITHER\.map\(\(k\) => \(\s*<i key=\{k\} \/>/, "the fill isn't the shared dither with its eight layers");
-  assert.match(models, /const DITHER = \[0, 1, 2, 3, 4, 5, 6, 7\];/, "the dither doesn't have its eight layers");
+  assert.match(slider, /<span className="lc-pk-slide-fill" aria-hidden>\s*<span className="lc-pk-slide-knob" \/>\s*<\/span>/, "the fill holds more than its knob, or is dotted again");
+  assert.doesNotMatch(models, /lc-dither|DITHER/, "the fill is dotted again");
   // Always mounted, so it slides in and out; an empty track (the tool's own default) moves it wholly off.
   assert.doesNotMatch(slider, /\{at >= 0 && /, "the fill or the knob pops in and out instead of sliding");
   assert.equal(value(blocks(css, ".lc-pk-slide[data-empty] .lc-pk-slide-fill")[0] ?? "", "transform"), "translateX(-100%)", "an empty track still shows a fill");
   // The knob is the fill's child at its right end, so the two are one moving thing.
-  assert.match(slider, /<span className="lc-dither lc-pk-slide-fill" aria-hidden>[\s\S]*<span className="lc-pk-slide-knob" \/>\s*<\/span>/, "the knob isn't inside the fill");
   assert.doesNotMatch(slider, /--lc-pk-tint/, "the fill takes the model's maker's colour again, not the one accent");
   assert.doesNotMatch(models, /lc-pk-slide-dots|const DOTS|lc-pk-slide-ascii|const RAMP/, "an older fill is left behind");
   const fill = blocks(css, ".lc-pk-slide-fill")[0];
-  // The knob's centre travels from 12 to the width less 12; the fill, as wide as the track, is moved so its end is 2px past the knob.
-  assert.equal(value(fill, "transform"), "translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 24px)))", "the fill doesn't end as a half circle just outside the knob");
-  assert.equal(value(fill, "background"), undefined, "the fill paints over the dither's accent");
+  // The knob's centre travels from 10 to the width less 10; the fill, as wide as the track, is moved so its end is 2px past the knob.
+  assert.equal(value(fill, "transform"), "translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 20px)))", "the fill doesn't end as a half circle just outside the knob");
+  assert.equal(value(fill, "background"), "var(--lc-act)", "the fill isn't the solid accent");
   const knob = blocks(css, ".lc-pk-slide-knob")[0];
   assert.equal(value(knob, "right"), "2px", "the knob isn't at the fill's end, 2 in");
-  assert.equal(value(knob, "width"), "20px");
-  assert.equal(value(knob, "height"), "20px");
+  assert.equal(value(knob, "width"), "16px");
+  assert.equal(value(knob, "height"), "16px");
   assert.equal(value(knob, "border-radius"), "50%", "the knob isn't round");
-  const dither = sheet("halftone.css");
-  assert.equal(value(blocks(dither, ".lc-dither")[0], "background"), "var(--lc-act)", "the dither's fill isn't the accent");
-  assert.equal(value(blocks(dither, ".lc-dither > i")[0], "right"), "12px", "the dots run past the knob's centre");
-  assert.match(value(blocks(dither, ".lc-dither > i:nth-child(1)")[0], "background-image") ?? "", /radial-gradient\(circle/, "the dots aren't round");
-  // Every stop's tick is always drawn, under the fill (which comes after the stops), so none appears or goes on its own.
+  assert.equal(value(fill, "border-radius"), "999px", "the fill isn't round");
+  // Every stop's dot (2 by 2 since board 3) is always drawn, under the fill (which comes after the stops), so none appears or goes on its own.
   assert.doesNotMatch(slider, /data-tick/, "a tick still comes and goes with the level");
-  assert.ok(slider.indexOf('className="lc-pk-slide-stop"') < slider.indexOf('className="lc-dither lc-pk-slide-fill"'), "the fill is drawn under the ticks");
+  assert.ok(slider.indexOf('className="lc-pk-slide-stop"') < slider.indexOf('className="lc-pk-slide-fill"'), "the fill is drawn under the ticks");
   assert.equal(value(blocks(css, ".lc-pk-slide-stop::after")[0], "width"), "2px");
-  assert.equal(value(blocks(css, ".lc-pk-slide-stop::after")[0], "height"), "6px");
+  assert.equal(value(blocks(css, ".lc-pk-slide-stop::after")[0], "height"), "2px");
 });
 
 test("The Effort track moves its fill and knob by transform alone, in one 320ms move and none while dragged, never animating a width, a left or a cut", () => {
@@ -241,9 +239,8 @@ test("The Effort track moves its fill and knob by transform alone, in one 320ms 
   assert.equal(value(fill, "transition"), "transform 320ms var(--l-ease-out)");
   assert.equal(value(fill, "will-change"), "transform");
   assert.equal(value(blocks(css, ".lc-pk-slide[data-drag] .lc-pk-slide-fill")[0] ?? "", "transition"), "none", "a drag lags behind the pointer");
-  // The dots are bands of fixed widths ending at the knob, so nothing is cut again while the fill moves.
-  const dither = sheet("halftone.css").split("The dither fill of a track")[1] ?? "";
-  assert.doesNotMatch(dither, /clip-path|mask/, "the dots are cut or masked again as the fill moves");
+  // The fill is solid, so nothing is cut or masked while it moves.
+  assert.doesNotMatch(fill, /clip-path|mask/, "the fill is cut or masked again as it moves");
 });
 
 test("Fusion is a switch at the card's very bottom beside Older versions, and while it is on the foot is the pair: Lead, Effort, Sidekick and How it works", () => {
@@ -260,7 +257,8 @@ test("Fusion is a switch at the card's very bottom beside Older versions, and wh
   assert.doesNotMatch(pair.slice(0, pair.indexOf("<EffortLine")), /<button/, "the lead is a button: the list above picks it");
   assert.match(pair, /<EffortLine list=\{efforts\.list\} [^\n]*label="Effort" say="The lead's effort" keyed/, "the lead's effort isn't the foot's Effort line");
   assert.match(pair, /aria-label=\{`Sidekick: \$\{label\(side\)\}\. Change it`\}[^\n]*onClick=\{\(\) => \(open === "side" \? shut\(\) : pickSidekick\(\)\)\}/, "the sidekick's row doesn't open its list");
-  assert.match(pair, /<span className="lc-who-row-t lc-pk-word">How it works<\/span>/);
+  // How it works is labelled as Lead and Sidekick are since the 2026-12-04 polish (CHAT-37).
+  assert.match(pair, /<span className="lc-pk-k lc-pk-how">How it works<\/span>/);
   // The sidekick's list and the lines open in the list's place, the Find row turning to a back arrow and Find a sidekick.
   assert.match(panel, /title: "Find a sidekick",\s*find: \{ value: pairQ, onChange: setPairQ, field: pairFind \},\s*onBack: shut,/, "the sidekick's list has no Find of its own or no way back");
   assert.match(panel, /inList=\{solo \? undefined : pairList\}/);
@@ -325,7 +323,7 @@ test("The rail and the cards start on one line, and a hairline parts the models'
   const css = sheet("models.css");
   assert.equal(value(blocks(css, ".lc-pk")[0], "align-items"), "start", "the rail and the cards don't share their top");
   for (const sel of [".lc-pk-rail", ".lc-pk-mid", ".lc-pk-side"]) for (const b of blocks(css, sel)) assert.equal(value(b, "margin-top") ?? value(b, "margin"), undefined, `${sel} is moved off the shared top`);
-  assert.equal(value(blocks(css, ".lc-pk-foot")[0], "border-top"), "0.5px solid var(--lc-line2)", "nothing parts the scroll from the foot rows");
+  assert.equal(value(blocks(css, ".lc-pk-foot")[0], "box-shadow"), "inset 0 0.5px 0 var(--lc-line2)", "nothing parts the scroll from the foot rows");
   assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "92px", "short of room the list can be pushed to nothing");
 });
 
@@ -362,7 +360,7 @@ test("The Effort line's label and level column are whole pixels wide and the col
   assert.equal(value(blocks(css, ".lc-pk-fl-now > span")[0], "grid-area"), "1 / 1");
   assert.equal(value(blocks(css, ".lc-pk-fl-now > span:not([data-now])")[0], "visibility"), "hidden");
   const line = body(code("Models.tsx"), "export function EffortLine(");
-  assert.match(line, /const names = levelNames\(levels\);/, "the column doesn't hold every level's name");
+  assert.match(line, /const names = levelNames\(track\);/, "the column doesn't hold every level's name");
   assert.match(line, /el\.style\.width = `\$\{Math\.ceil\(el\.getBoundingClientRect\(\)\.width\)\}px`;/, "the column's width isn't rounded to a whole pixel");
   assert.doesNotMatch(css, /\.lc-pk-fl-now \{[^}]*width: 52px/, "the column is a fixed width that cuts Extra high");
 });
@@ -424,10 +422,10 @@ test("Settings' lead effort saves the tool's own default as no word, so pressing
   assert.match(agentic, /<EffortPick modelRef=\{c\.lead\} value=\{settings\.pairEffort \?\? ""\} label="The lead's effort" onChange=\{\(v\) => save\(\{ pairEffort: settingLevel\(v\) \?\? UNSET \}\)\} \/>/, "Settings' lead effort sends \"\", which settings.save refuses");
 });
 
-test("The Effort knob is white in both looks with the switch thumb's shadow", () => {
+test("The Effort knob is white in both looks and flat, with no shadow or bevel (board 3 topic 4)", () => {
   const knob = blocks(sheet("models.css"), ".lc-pk-slide-knob")[0];
   assert.equal(value(knob, "background"), "oklch(0.995 0 0)", "the knob isn't the white of the app's switch thumb");
-  assert.equal(value(knob, "box-shadow"), "var(--l-thumb-shadow)");
+  assert.equal(value(knob, "box-shadow"), undefined, "the knob is bevelled again");
 });
 
 test("In the picker the marks are in their makers' colours, a row's corner follows the card's, and the hover plate and the fades move instead of jumping", () => {
@@ -441,8 +439,8 @@ test("In the picker the marks are in their makers' colours, a row's corner follo
   assert.match(brands, /claude: "#D97757"/);
   assert.match(brands, /gemini: \[/, "Gemini isn't its gradient");
   assert.doesNotMatch(brands, /\n  (openai|grok|cursor|opencode|ollama): "#/, "a maker drawn in black is given a colour");
-  // A row 4 in from the card's 8 edge takes the lean menu row's 6 corner, the foot's rows and icon buttons too.
-  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "6px", "a row's corner isn't the lean menu row's 6");
+  // A row 4 in from the card's 8 edge takes the lean menu row's corner (the row token since the 2026-12-04 polish), the foot's rows and icon buttons too.
+  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "var(--lc-r-row)", "a row's corner isn't the lean menu row's");
   assert.equal(value(blocks(css, ".lc-pk .lc-who-row")[0], "border-radius"), "var(--lc-pk-r)");
   assert.equal(value(blocks(css, ".lc-pk-ib")[0], "border-radius"), "var(--lc-pk-r)");
   assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "border-radius"), "var(--lc-r-menu)", "the card isn't in the menu shape");
@@ -477,10 +475,11 @@ test("Liner's mark in the app is the line comment, two slanted strokes with the 
   assert.match(icons, /markMono: \(p: P\) => <S \{\.\.\.p\} w=\{2\}>/);
   assert.doesNotMatch(icons, /\bturn(Mono)?: \(p: P\)/, "the two turns are still drawn");
   for (const f of ["AppModel.tsx", "Crew.tsx", "AddonsPage.tsx", "Home.tsx", "Addon.tsx", "Pr.tsx", "Page.tsx", "Models.tsx", "Composer.tsx"]) assert.doesNotMatch(code(f), /\bI\.turn(Mono)?\b/, `${f} still uses the two turns`);
-  // Run from source on macOS before 26, the Dock gets the line comment's PNGs, which are there.
+  // Run from source, the Dock gets the app icon's PNGs, the slanted ribbon, which are there.
   const main = readFileSync(new URL("../../desktop/src/main.ts", import.meta.url), "utf8");
-  assert.match(main, /"docs\/brand\/line-comment", `liner-code-icon-\$\{look\}\.png`/, "the Dock is given the two turns when run from source");
-  for (const look of ["light", "dark"]) assert.ok(readFileSync(new URL(`../../docs/brand/line-comment/liner-code-icon-${look}.png`, import.meta.url)).length > 1000, `the ${look} icon is missing`);
+  assert.match(main, /"docs\/brand\/ribbon", `liner-code-icon-\$\{look\}\.png`/, "the Dock isn't given the ribbon when run from source");
+  assert.match(main, /const ownDockIcon = isMac && \(!app\.isPackaged \|\|/, "run from source on macOS 26 and later, the Dock keeps Electron's icon");
+  for (const look of ["light", "dark"]) assert.ok(readFileSync(new URL(`../../docs/brand/ribbon/liner-code-icon-${look}.png`, import.meta.url)).length > 1000, `the ${look} icon is missing`);
 });
 
 test("Picking an effort level on a model's card leaves the picker open, whether the model is the session's or another one it then picks", () => {

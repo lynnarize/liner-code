@@ -11,12 +11,12 @@
 import { useState, type ReactNode } from "react";
 import type { AgentProfile, SessionMode, Thread } from "@contracts";
 import { BUILTIN_MODES, modeName, startOf } from "@contracts";
-import { Dialog } from "@liner/components/dialog/dialog";
 import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
 import { getState, rpc, useEngine } from "./engine";
 import { Glyph, I } from "./icons";
-import { Row, Sep } from "./ui";
+import { Row, Sep, Tag } from "./ui";
+import { Chip, Dialog } from "./system";
 import "./modes.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -89,18 +89,18 @@ export function ModeChip({ thread }: { thread: Thread }) {
 
 type Guide = { intro: string; details: { h: string; p: string }[]; examples: { h: string; ask: string; expect: string }[] };
 
-/** A mode's guide, opened from its card: Mode details, or How to use with tasks to copy. */
+/** A mode's guide, opened from its card, on the one dialog (system.tsx): Mode details, or How to use with tasks to copy, picked by two chips. */
 function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide: Guide; tab: "details" | "how"; onTab: (t: "details" | "how") => void; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={name} description={guide.intro} size="lg" className="lc-mode-guide">
+    <Dialog onClose={onClose} title={name} description={guide.intro} width={600} className="lc-mode-guide">
       <div className="lc-mode-tabs" role="tablist" aria-label="Guide sections">
-        <button type="button" role="tab" aria-selected={tab === "details"} className="l-focus" onClick={() => onTab("details")}>
+        <Chip role="tab" aria-selected={tab === "details"} on={tab === "details"} onClick={() => onTab("details")}>
           Mode details
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "how"} className="l-focus" onClick={() => onTab("how")}>
+        </Chip>
+        <Chip role="tab" aria-selected={tab === "how"} on={tab === "how"} onClick={() => onTab("how")}>
           How to use
-        </button>
+        </Chip>
       </div>
       <div className="lc-mode-guide-body" role="tabpanel">
         {tab === "details"
@@ -142,20 +142,19 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
 }
 
 /**
-  One mode's card: its name, badge and id, what it's for; Mode details and How to use open its guide;
-  the document icon at its foot makes it the default for new sessions (its tooltip says so). The default
-  card is filled grey, with the badge in ink.
+  One mode's card: its name, badge, what it's for; Mode details and How to use open its guide; "Make
+  default" at its foot makes it the default for new sessions. Every card is a plain card: the default one
+  says so in its badge, as quietly as the others say Built-in. Only a mode of yours shows its id, the name
+  of its file; a built-in one's (Workshop's is still `creator`) means nothing to you.
 */
-function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, end }: { id: string; name: string; badge: string; blurb: string; guide: Guide; isDefault: boolean; onDefault: () => void; end?: ReactNode }) {
+function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, showId, end }: { id: string; name: string; badge: string; blurb: string; guide: Guide; isDefault: boolean; onDefault: () => void; showId?: boolean; end?: ReactNode }) {
   const [open, setOpen] = useState<"details" | "how" | null>(null);
   return (
     <article className="lc-mode-card" data-default={isDefault || undefined} aria-label={name}>
       <header>
         <b>{name}</b>
-        <span className="lc-mode-badge" data-on={isDefault || undefined}>
-          {isDefault ? "Default for new sessions" : badge}
-        </span>
-        <code>{id}</code>
+        <Tag tone={isDefault ? "muted" : "neutral"}>{isDefault ? "Default" : badge}</Tag>
+        {showId && <code>{id}</code>}
       </header>
       <p>{blurb}</p>
       <footer>
@@ -167,10 +166,11 @@ function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, end }: 
         </button>
         {end}
         <span className="lc-grow" />
-        {/* Its tip is the app's one (Tips.tsx), from the title, as every icon button's is. */}
-        <button type="button" className="lc-ib l-focus lc-mode-set" aria-label={isDefault ? `${name} is the default for new sessions` : `Make ${name} the default for new sessions`} title={isDefault ? "The default for new sessions" : "Make it the default for new sessions"} aria-pressed={isDefault} onClick={() => !isDefault && onDefault()}>
-          <I.notes size={16} />
-        </button>
+        {!isDefault && (
+          <button type="button" className="lc-mode-link l-focus" aria-label={`Make ${name} the default for new sessions`} onClick={onDefault}>
+            Make default
+          </button>
+        )}
       </footer>
       {open && <GuideDialog name={name} guide={guide} tab={open} onTab={setOpen} onClose={() => setOpen(null)} />}
     </article>
@@ -211,6 +211,7 @@ export function ModesPlace({ onAgent, onClose }: { onAgent: (agent?: AgentProfil
               }}
               isDefault={current === `agent:${a.id}`}
               onDefault={() => setDefault(`agent:${a.id}`)}
+              showId
               end={
                 <button type="button" className="lc-mode-link l-focus" onClick={() => onAgent(a)}>
                   Edit

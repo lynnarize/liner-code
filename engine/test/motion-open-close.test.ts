@@ -200,12 +200,16 @@ test("A sheet closes through its closing state: Escape, the scrim and its button
   // Opened again on the way out: it stays open.
   assert.match(code, /leaving\.get\(d\)\?\.\(\);\s*if \(!d\.open\) d\.showModal\(\);/);
   // Every sheet in the app leaves through it.
+  // New agent and Add an app are the one dialog now (system.tsx Dialog, board 5), which leaves through closeSheet.
+  const part = src("system.tsx");
+  // Each marks the close as its own first, so a close the browser makes by itself is known apart (polish-b-review-ui.test.ts).
+  assert.match(part, /if \(!open\) return void \(\(ours\.current = true\), closeSheet\(ref\.current\)\);/);
+  assert.match(part, /const leave = \(\) => !locked && \(\(ours\.current = true\), closeSheet\(ref\.current, onClose\)\);/);
+  assert.match(part, /onCancel=\{\(e\) => \(e\.preventDefault\(\), leave\(\)\)\}/, "Escape closes the sheet at once");
   const agent = src("AgentDialog.tsx");
-  assert.match(agent, /if \(!open\) closeSheet\(ref\.current\);/);
+  assert.match(agent, /<Dialog\s+open=\{open\}\s+onClose=\{onClose\}/);
   assert.doesNotMatch(agent, /ref\.current\?\.close\(\)/);
-  const mcp = src("settings/LinerMcp.tsx");
-  assert.match(mcp, /const onClose = \(then\?: \(\) => void\) => closeSheet\(ref\.current, \(\) => \(closed\(\), then\?\.\(\)\)\);/);
-  assert.match(mcp, /onCancel=\{\(e\) => \(e\.preventDefault\(\), onClose\(\)\)\}/, "Escape closes the sheet at once");
+  assert.match(src("settings/LinerMcp.tsx"), /<Dialog onClose=\{closed\}/);
   const intro = src("design/Intro.tsx");
   assert.match(intro, /closeSheet\(ref\.current, \(\) => setOpen\(false\)\);/);
   assert.doesNotMatch(intro, /ref\.current\?\.close\(\)/);
@@ -282,8 +286,10 @@ test("Icon-only buttons draw the app's tip from their title through one part, ke
   assert.match(tips, /tipDelay\(performance\.now\(\), lastHidden\.current, showing\.current\)/);
   // The buttons named in the study have a title or a tip to give, and an aria-label.
   const switcher = src("Switcher.tsx");
-  for (const words of ["Fill the window", "Hide the panel", "Show the panel"]) assert.match(switcher, new RegExp(`aria-label="${words}" title="${words}"|aria-label=\\{[^}]*"${words}"[^}]*\\} title=`), `${words} lost its name or its tip`);
-  assert.match(switcher, /triggerAttrs=\{\{ title: "Open a surface" \}\}/);
+  // Show and Hide the panel name its key in the tip since board 4 topic 3 (tip("Hide the panel", "panel")).
+  for (const words of ["Fill the window", "Hide the panel", "Show the panel"]) assert.match(switcher, new RegExp(`aria-label="${words}" title="${words}"|aria-label=\\{[^}]*"${words}"[^}]*\\} title=|aria-label="${words}" title=\\{tip\\("${words}", "panel"\\)\\}`), `${words} lost its name or its tip`);
+  // + says what it does in the app's own words (board 4 topic 3): "Open a tab", not "surface", a word the UI never shows.
+  assert.match(switcher, /triggerAttrs=\{\{ title: "Open a tab" \}\}/);
   assert.match(src("Sidebar.tsx"), /aria-label="Hide the sidebar" title="Hide the sidebar"/);
   assert.match(src("Composer.tsx"), /triggerClass="lc-plus-b" tip="Add files, commands and skills"/);
   assert.match(src("Pane.tsx"), /className="lc-pane-tool l-focus" aria-label=\{label\} title=\{label\}/);
@@ -361,7 +367,7 @@ test("A fold opens and shuts over 240ms on the settling curve, its content fadin
 
 /* ---------- 7. Sidebar and panel ---------- */
 
-test("With Full the sidebar and panel open over 300ms and shut over 240 on the settling curve, and Quick keeps its 180ms", () => {
+test("With Full the sidebar and panel open over 300ms and shut over 240 on the settling curve, and Quick keeps its 180ms but for the panel opening", () => {
   assert.equal(first(app, ".lc-app", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle)");
   assert.equal(one(app, ".lc-app[data-sidebar]", "transition-duration"), "var(--lc-side-open)");
   assert.equal(first(app, ".lc-body", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle), grid-template-rows var(--lc-side-shut) var(--lc-ease-settle)");
@@ -375,13 +381,15 @@ test("With Full the sidebar and panel open over 300ms and shut over 240 on the s
   assert.equal(first(app, ".lc-panel", "animation"), "lc-panel-in var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after) backwards");
   assert.equal(one(app, ".lc-panel[data-leaving]", "animation"), "lc-panel-out var(--lc-panel-hide) var(--l-ease-out) forwards");
   assert.doesNotMatch(keyframes(app, "lc-panel-in") + keyframes(app, "lc-panel-out"), /transform|translate/, "the panel slides");
-  // Quick as it was: widths 180ms on Liner's smooth spring, the panel 180 in with no wait and 220 out, the sidebar fading whole 320 / 260.
+  // Quick as it was: widths 180ms on Liner's smooth spring, the panel 220 out, the sidebar fading whole 320 / 260.
   const quick = blocks(app, 'html[data-motion="quick"] .lc-app')[0] ?? "";
   assert.equal(value(quick, "transition-duration"), "180ms");
   assert.equal(value(quick, "transition-timing-function"), "var(--l-spring-smooth)");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])', "animation-duration"), "180ms");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])', "animation-delay"), "0ms");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-panel[data-leaving]', "animation-duration"), "220ms");
+  // But the panel opens at Quick as at Full: its column glides 300ms on the settling curve (180 on the spring read as a jump), and its content keeps Full's fade.
+  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-duration"), "var(--lc-side-open)");
+  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-timing-function"), "var(--lc-ease-settle)");
+  assert.equal(blocks(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])').length, 0, "Quick still cuts the panel's fade in short");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-side', "transition"), "opacity 320ms var(--l-ease-out)");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-app:not([data-sidebar]) .lc-side', "transition-duration"), "260ms");
   assert.doesNotMatch(app, /grid-template-columns 520ms/, "the sidebar still takes 520ms at Full");

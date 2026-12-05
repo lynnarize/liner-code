@@ -29,51 +29,32 @@ test("The session details card floats from the top row's first toggle, one choic
   assert.match(read("pinned.ts"), /localStorage\.setItem\(KEY, v \? "1" : "0"\)/, "the toggle's state isn't kept across launches");
 });
 
-test("While the details card shows, the chat stays centred in the sheet and moves aside only as far as the card needs", () => {
+test("While the details card shows, the chat and the message box step left of it by the thread's word, not the old gutter", () => {
+  // Board 4 topic 2 (2026-12-04): the old gutter beside the card squeezed the message box to 330px, under the chat's own 420
+  // floor. Since 2026-12-05 (the owner: the card no longer hovers over the chat) the chat steps left by data-card, floored
+  // at 420 (polish-b-session-card.test.ts).
   const css = read("app.css");
-  const shift = "clamp(0px, calc(var(--lc-measure) + 60px + 2 * var(--lc-pin-gutter) - 100cqi), var(--lc-pin-gutter))";
-  const at = css.indexOf("@container lc-thread (min-width: 640px)");
-  const block = css.slice(at, css.indexOf("\n}\n", at));
-  assert.match(block, /\.lc-thread:has\(\.lc-pin > \*\) > \* \{\s*--lc-pin-gutter: calc\(var\(--lc-pin-w\) \+ 34px\);/, "the gutter is not the card's width and 34");
-  assert.ok(block.includes(`--lc-pin-shift: ${shift};`), "the shift is not the card's need and no more, so the chat sits too far left in a wide window");
-  // The chat's box always ends one gutter short, so its scrollbar is beside the card and never comes out from under it (the
-  // owner's picture, 2026-11-29: a wide window showed the thumb under the card's foot); its inside is set back to the same centre.
-  assert.ok(block.includes(`.lc-thread:has(.lc-pin > *) .lc-scroll {\n    margin-right: var(--lc-pin-gutter);`), "the chat's scrollbar can run under the card");
-  assert.ok(block.includes(`.lc-thread:has(.lc-pin > *) .lc-scroll-in {\n    position: relative;\n    left: calc((var(--lc-pin-gutter) - var(--lc-pin-shift)) / 2);`), "the chat's inside is not set back to the sheet's centre");
-  assert.ok(block.includes(`.lc-thread:has(.lc-pin > *) .lc-thread-foot {\n    right: var(--lc-pin-shift);`), "the message box doesn't move with the chat");
-  // In numbers: the inside's centre is where it was when the box itself moved by the shift.
-  const centre = (thread: number, measure: number) => (thread - 318) / 2 + (318 - Math.min(318, Math.max(0, measure + 60 + 636 - thread))) / 2;
-  assert.equal(centre(1700, 840), 850, "a wide sheet's chat is off the sheet's centre");
-  assert.equal(centre(1000, 720), (1000 - 318) / 2, "a narrow sheet's chat is not centred in the room beside the card");
-  // The same sum in numbers: the box is the measure + 60, the gutter 318. Wide, nothing moves; narrower, the box's right edge keeps 318 clear; narrow, it is centred in the room left.
-  const moved = (thread: number, measure: number) => Math.min(318, Math.max(0, measure + 60 + 636 - thread));
-  const right = (thread: number, measure: number) => thread - moved(thread, measure) - (thread - moved(thread, measure) - (measure + 60)) / 2;
-  assert.equal(moved(1700, 840), 0, "a wide sheet still pushes the chat aside");
-  assert.equal(right(1300, 754), 1300 - 318, "the box's edge is not one gutter from the card");
-  assert.equal(moved(1000, 720), 318, "a narrow sheet gives the card less than its gutter");
-  // The chat's own box narrows, so what is in it (margin: 0 auto) centres in what is left; a padding would leave its scrollbar under the card.
-  assert.doesNotMatch(css, /\.lc-thread:has\(\.lc-pin > \*\) \.lc-scroll \{\s*padding-right/, "the chat is padded, so its scrollbar runs under the card");
+  assert.doesNotMatch(css, /\[data-pinned\]|--lc-pin-gutter|--lc-pin-shift/, "the chat still keeps a gutter beside the card");
+  assert.doesNotMatch(read("Session.tsx"), /data-pinned=/, "the thread still says the card is up by the old word");
+  assert.match(css, /\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{/, "the message box doesn't step left of the card");
   assert.match(css, /\n\.lc-thread \{\s*--lc-pin-w: 284px;/, "the card is not the board's 284 wide");
   assert.match(rule(css, ".lc-pin"), /z-index: 4;/, "the column isn't under the message box's 5");
 });
 
-test("The details card is flat: its own fill and a 0.5px edge, no drop shadow, and scrolling never cuts its corner", () => {
-  // The owner, 2026-11-27: "side session remove shadow". The card is parted from the
-  // chat by the card fill (white on the light sheet, a step off the dark one) and its 0.5px edge alone. What the old
-  // shadow test protected still holds: the scroller is the card itself, whose ring is drawn outside it, and the column
-  // round it doesn't clip.
+test("The details card floats as every pop-up does: the float fill, the one float shadow, the card corner, and scrolling never cuts its corner", () => {
+  // Board 4 topic 2 (option A): it lost its shadow when it sat flat beside the chat; over the chat it really floats, so it
+  // takes the system's own rule for floating things. The scroller is still the card itself, whose shadow (ring included) is
+  // drawn outside it, and the column round it doesn't clip.
   const css = read("app.css");
   const card = rule(css, ".lc-dcard");
-  assert.match(card, /background: var\(--lc-card\);/, "the card is not in the card fill");
-  assert.match(card, /box-shadow: 0 0 0 0\.5px var\(--lc-line2\);/, "the card's edge is not one 0.5px ring");
-  const shadows = [...css.matchAll(/\n([^{}\n]*\.lc-dcard[^{}\n]*) \{([^{}]*)\}/g)].map((m) => /box-shadow:\s*([^;]+);/.exec(m[2])?.[1]).filter(Boolean) as string[];
-  for (const sh of shadows) assert.ok(sh.split(/,(?![^(]*\))/).every((part) => /^\s*0 0 0 0\.5px /.test(part)), `the card casts a shadow again: ${sh}`);
-  assert.doesNotMatch(card, /--lc-float-shadow|--lc-raise/, "the card floats like a menu again");
+  assert.match(card, /background: var\(--lc-float\);/, "the card is not in the float fill");
+  assert.match(card, /box-shadow: var\(--lc-float-shadow\);/, "the card has no float shadow");
+  assert.match(card, /border-radius: var\(--lc-r-card\);/);
   assert.match(card, /overflow: hidden auto;/, "the card doesn't scroll itself");
-  assert.match(rule(css, ".lc-pin"), /overflow: visible;/, "the column clips the card's corner and edge");
+  assert.match(rule(css, ".lc-pin"), /overflow: visible;/, "the column clips the card's corner and shadow");
 });
 
-test("The details card is as lean as a menu: 30px rows at 13 regular on a 6px corner, a card with a 12px corner 4 in, and no money anywhere in it", () => {
+test("The details card is as lean as a menu: 30px rows at 13 regular on the row corner, a card with a 12px corner 4 in, and no money anywhere in it", () => {
   // The owner, 2026-11-27: make it leaner. It was 34px rows at 13.5/500 on a 16px corner, 6 in.
   const css = read("app.css");
   const box = rule(css, ".lc-dcard");
@@ -83,7 +64,8 @@ test("The details card is as lean as a menu: 30px rows at 13 regular on a 6px co
   assert.match(rule(css, ".lc-dr"), /height: 30px;/);
   const main = rule(css, ".lc-dr-main");
   assert.match(main, /height: 30px;/);
-  assert.match(main, /border-radius: 6px;/);
+  // A menu's rows are 8, 4 in from its 12 (board 1), and so are the card's.
+  assert.match(main, /border-radius: var\(--lc-r-row\);/);
   assert.match(main, /font-size: 13px;\s*font-weight: 400;/, "a row's words are heavier than a menu row's");
   assert.match(rule(css, ".lc-dr-main > svg"), /width: 14px;\s*height: 14px;\s*color: var\(--lc-icon\);/, "a row's icon isn't 14 in the muted grey");
   assert.match(rule(css, ".lc-dr-sep"), /height: 0\.5px;\s*margin: 4px -4px;/, "a rule doesn't run edge to edge of the card's 4px");

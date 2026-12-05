@@ -146,7 +146,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
             icon={<I.folder size={16} />}
             title="No project yet"
             action={
-              <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => void addFolder()}>
+              <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => void addFolder()}>
                 Add a project
               </button>
             }
@@ -519,7 +519,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
             {/* What will happen, in one sentence that follows the choices, and the one action beside it. */}
             <div className="lsc-go">
               <p aria-live="polite">{choices ? sentence : ""}</p>
-              <button type="button" className="lc-btn l-focus" data-kind="ink" disabled={!ready} onClick={() => void start()}>
+              <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={!ready} onClick={() => void start()}>
                 {starting ? "Starting" : "Start the scan"}
               </button>
             </div>

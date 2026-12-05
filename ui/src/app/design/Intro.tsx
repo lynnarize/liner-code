@@ -84,13 +84,17 @@ const Who = ({ name, className }: { name: string; className: string }) => (
   </div>
 );
 
-/** 1 · The switch to Design, and the agent drawing a frame beside two others. */
+/**
+  1 · The switch to Design, as the app has it: the faces' menu at the sidebar's foot (Code, Design, Security), its pick
+  moving from Code to Design; then the agent drawing a frame beside two others.
+*/
 function Canvas({ agent }: { agent: string }) {
   return (
     <>
       <div className="ld-in-sw">
-        <b><G d="M8 7l-5 5 5 5M16 7l5 5-5 5" />Code</b>
-        <b className="on"><G d="M4 20l4-1L19 8l-3-3L5 16l-1 4z" />Design</b>
+        <b><i><G d="M6 8l4 4-4 4M12 16h6" /></i>Code</b>
+        <b className="on"><i><G d="M4 20l4-1L19 8l-3-3L5 16l-1 4z" /></i>Design<G d={TICK} /></b>
+        <b><i><G d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" /></i>Security</b>
       </div>
       <div className="ld-in-fr ld-in-p1a"><div className="ld-in-fr-n">Web / Launch</div><img src={landing} alt="" /></div>
       <div className="ld-in-fr ld-in-p1b"><div className="ld-in-fr-n">Brand / Board</div><img src={brand} alt="" /></div>
@@ -205,14 +209,16 @@ export function DesignIntro({ agent }: { agent?: string }) {
   const [round, setRound] = useState(0);
   const still = useStill();
   const ref = useRef<HTMLDialogElement>(null);
-  const start = useRef<HTMLButtonElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const pressedOutside = useRef(false);
 
+  // The keyboard starts on the sheet itself, not on Start drawing: a button given the focus as the sheet opens wore its
+  // focus ring before any key was pressed. Tab reaches the points and Start drawing, and Enter on the sheet still starts.
   useEffect(() => {
     const d = ref.current;
     if (!open || !d) return;
     openSheet(d);
-    start.current?.focus();
+    frame.current?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -254,7 +260,7 @@ export function DesignIntro({ agent }: { agent?: string }) {
       onPointerDown={(e) => (pressedOutside.current = e.target === ref.current)}
       onClick={(e) => e.target === ref.current && pressedOutside.current && close()}
     >
-      <div className="lc-sheet-frame ld-in-frame">
+      <div ref={frame} className="lc-sheet-frame ld-in-frame" tabIndex={-1} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && (e.preventDefault(), close())}>
         <div key={tab} className="ld-in-pic" aria-hidden>
           {tab === 0 ? <Canvas agent={agentName} /> : tab === 1 ? <Change agent={agentName} /> : tab === 2 ? <Lean /> : <Build />}
         </div>
@@ -278,7 +284,7 @@ export function DesignIntro({ agent }: { agent?: string }) {
           </div>
         </div>
         <div className="ld-in-foot">
-          <button ref={start} type="button" className="lc-btn" data-kind="ink" autoFocus onClick={close}>
+          <button type="button" className="lc-btn" data-kind="accent" onClick={close}>
             Start drawing
           </button>
         </div>

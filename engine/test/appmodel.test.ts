@@ -142,7 +142,7 @@ test("guidance: every Workshop session hears of access.ai, a page's refusal poin
   assert.match(topicText("bridge", { draftRoot: null, n: (t) => t }), /A model in an app \(access\.ai\)/);
   assert.match(topicText("apps", { draftRoot: null, n: (t) => t }), /AI in it, when the person asks for any/);
   assert.throws(() => checkManifest(page({ composer: true })), /For AI on the page, ask for "ai": true/);
-  for (const h of ["api.openai.com", "api.anthropic.com", "openrouter.ai", "api.deepseek.com", "generativelanguage.googleapis.com", "opencode.ai"]) assert.match(modelHostRefusal(h) ?? "", /Ask for "ai": true instead/, h);
+  for (const h of ["api.openai.com", "api.anthropic.com", "openrouter.ai", "api.deepseek.com", "generativelanguage.googleapis.com", "opencode.ai", "api.experientiallabs.ai"]) assert.match(modelHostRefusal(h) ?? "", /Ask for "ai": true instead/, h);
   for (const h of ["api.github.com", "api.linear.app", undefined]) assert.equal(modelHostRefusal(h), null, String(h));
   // A kept manifest that reaches one still reads, so nothing you have goes.
   assert.equal((checkManifest(page({ network: "api.openai.com" })) as { access: PanelAccess }).access.network, "api.openai.com");

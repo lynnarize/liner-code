@@ -28,7 +28,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Access, BuiltinProvider, CheckState, CheckTier, Endpoint, EndpointProtocol, ModelInfo, ProviderId, ProviderInfo, ToolCheck, ToolCheckRow } from "../../contracts/src/index.ts";
 import { ACCESS_NAMES, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf } from "../../contracts/src/index.ts";
-import { run, which } from "./exec.ts";
+import { noEscapes, run, which } from "./exec.ts";
 import { endpointModels, endpointProvider, hostOf } from "./providers/endpoint.ts";
 import { askEndpoint } from "./providers/plain.ts";
 import type { ApprovalRequest, ProviderSession, ToolUpdate, TurnSink } from "./providers/types.ts";
@@ -96,8 +96,8 @@ const pass = (detail?: string): Outcome => ({ state: "passed", detail });
 const failed = (detail: string): Outcome => ({ state: "failed", detail });
 const skip = (detail: string): Outcome => ({ state: "skipped", detail });
 const tilde = (p: string) => (p.startsWith(homedir()) ? `~${p.slice(homedir().length)}` : p);
-/** An error's words, on one line and short. */
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").trim().slice(0, 220);
+/** An error's words, on one line and short, without the colour codes a tool's own error may carry from its terminal output. */
+export const words = (e: unknown) => noEscapes(e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").trim().slice(0, 220);
 /** Words that end as a sentence does. */
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const viaOf = (c: Ctx) => LABEL[c.family] ?? c.family;
@@ -115,7 +115,7 @@ export const CHECKS: Check[] = [
       if (c.kind === "demo") return pass("Built into Liner Code");
       const where = d.whereOf(c);
       if (c.info.available) return pass(where ? tilde(where) : c.info.detail);
-      if (c.kind === "endpoint") return failed(`Install ${viaOf(c)} in Models above: this endpoint's models run through it.`);
+      if (c.kind === "endpoint") return failed(`Install ${viaOf(c)} in Agent tools: this endpoint's models run through it.`);
       return failed(c.info.install ? `Not installed. Install it with ${c.info.install}, then press Check again.` : `${c.info.detail ?? "Not found"}. Install it, then press Check again.`);
     },
   },
@@ -152,12 +152,12 @@ export const CHECKS: Check[] = [
           return ids.length ? pass(`${hostOf(c.endpoint.url)} lists ${ids.length} model${ids.length === 1 ? "" : "s"}`) : skip("It lists no models; the ones you typed are used.");
         } catch (e) {
           // One that doesn't list its models works from the ones you typed.
-          return / 404: /.test(words(e)) ? skip("It doesn't list its models; the ones you typed are used.") : failed(`${sentence(words(e))} Check its address and key in Models above.`);
+          return / 404: /.test(words(e)) ? skip("It doesn't list its models; the ones you typed are used.") : failed(`${sentence(words(e))} Check its address and key on its page in Agent tools.`);
         }
       }
       if (!c.info.available) return skip("Not installed.");
       const p = providers[c.id];
-      if (!p?.models) return c.info.models.length ? pass(`${c.info.models.length} model${c.info.models.length === 1 ? "" : "s"} it's known to run`) : failed("It has no models Liner Code knows of. Press Look again in Models above.");
+      if (!p?.models) return c.info.models.length ? pass(`${c.info.models.length} model${c.info.models.length === 1 ? "" : "s"} it's known to run`) : failed("It has no models Liner Code knows of. Press Check again in Agent tools.");
       try {
         // Given up at 30 seconds, the tool's process it started goes too (models' signal), not only the wait.
         const stop = new AbortController();
@@ -608,7 +608,7 @@ export class Doctor {
     if (tier === 1) await this.shared("look", async () => this.deps.look?.()).catch(() => {});
     const all = this.tools();
     const targets = tool ? all.filter((c) => c.id === tool) : all;
-    if (tool && !targets.length) throw new Error("Liner Code doesn't know that tool. Press Look again in Models.");
+    if (tool && !targets.length) throw new Error("Liner Code doesn't know that tool. Press Check again in Agent tools.");
     // A tool's tier 1 starts processes (its model list) and fetches with your key: overlapping asks for it share one run.
     await Promise.all(targets.map((c) => (tier === 1 ? this.shared(`tier1:${c.id}`, () => this.runTier(c, 1)) : this.runTier(c, tier))));
     return this.rows(targets.map((c) => c.id));
@@ -777,7 +777,7 @@ export class Doctor {
   /** A one-off turn on the real tool, in an empty scratch folder, refusing every step; what it said, its tool calls, and the first error. */
   private async once(id: ProviderId, model: string, prompt: string, files: Record<string, string> = {}) {
     const p = providers[id];
-    if (!p) throw new Error("This tool isn't known to the engine any more. Press Look again in Models.");
+    if (!p) throw new Error("This tool isn't known to the engine any more. Press Check again in Agent tools.");
     const dir = join(this.deps.store.home, "check", uid("msg"));
     mkdirSync(dir, { recursive: true });
     for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
@@ -827,7 +827,7 @@ export class Doctor {
     const e = c.endpoint;
     if (!e) return skip("This endpoint isn't in Settings any more.");
     const model = e.models[0];
-    if (!model) return skip("It has no models: add one in Models above.");
+    if (!model) return skip("It has no models: add one on its page in Agent tools.");
     const started = Date.now();
     const used = emptyUsage();
     try {
@@ -835,7 +835,7 @@ export class Doctor {
       used.inputTokens = r.inputTokens;
       used.outputTokens = r.outputTokens;
       const text = r.text.trim();
-      return text ? pass(`${model} answered “${text.length > 60 ? `${text.slice(0, 59)}…` : text}”`) : failed(`${model} answered nothing. Check the model's name in Models above.`);
+      return text ? pass(`${model} answered “${text.length > 60 ? `${text.slice(0, 59)}…` : text}”`) : failed(`${model} answered nothing. Check the model's name on its page in Agent tools.`);
     } catch (err) {
       return failed(`${words(err)}`);
     } finally {
@@ -848,7 +848,7 @@ export class Doctor {
     if (!e) return skip("This endpoint isn't in Settings any more.");
     if (!c.info.available) return skip(`${viaOf(c)} isn't installed, and its models run through it.`);
     const model = e.models[0];
-    if (!model) return skip("It has no models: add one in Models above.");
+    if (!model) return skip("It has no models: add one on its page in Agent tools.");
     // A word it can only know by reading the file.
     const word = `harbour${Math.floor(1000 + Math.random() * 9000)}`;
     const said = await this.once(c.id, model, "Liner Code is checking that tool calls work. Use your file reading tool to read the file liner-check.txt in this folder, then reply with the word written in it and nothing else.", { "liner-check.txt": `${word}\n` });

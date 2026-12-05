@@ -13,7 +13,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { readableFrame, type DesignFile, type Item, type Thread } from "@contracts";
 import { useItems, useItemsWhere } from "../engine";
-import { isDockable } from "../Ask";
+import { isDockable, isDockPlan } from "../Ask";
 import { I, StateMark } from "../icons";
 import { PANE_TOOL, PaneHead } from "../Pane";
 import { CardLines } from "../CardLines";
@@ -341,8 +341,8 @@ function Slot({ host, className, style }: { host: HTMLElement; className?: strin
   return <div ref={ref} className={className} style={style} />;
 }
 
-/** Something waiting on you that the composer doesn't hold (a plan, a question, an add-on's card, the PR card's tests): it is in the conversation. */
-const isUndocked = (it: Item) => ((it.kind === "question" || it.kind === "proposal") && it.state === "asking") || (it.kind === "approval" && it.state === "asking" && !isDockable(it));
+/** Something waiting on you that the composer doesn't hold (a question, an add-on's card, the PR card's tests): it is in the conversation. A plan waiting on you docks at the composer, so it doesn't open the small chat. */
+const isUndocked = (it: Item) => (it.kind === "question" && it.state === "asking") || (it.kind === "proposal" && it.state === "asking" && !isDockPlan(it)) || (it.kind === "approval" && it.state === "asking" && !isDockable(it));
 
 /*
   The size shown. Something waiting on you that isn't docked at the composer shows a small chat open, the size kept

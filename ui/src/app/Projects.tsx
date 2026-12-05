@@ -18,6 +18,7 @@ import { BackRow, FindField, rove } from "./Models";
 import { MenuFoot, Row, Sep } from "./ui";
 import { PaneNote } from "./Pane";
 import * as os from "./os";
+import { parentHint } from "./path-hint";
 import "./models.css";
 
 type Tab = "here" | "mac" | "github";
@@ -100,7 +101,7 @@ export function ProjectQuickPick({ value, onPick, more = [], close }: { value?: 
         {/* No label over it: the list is only your projects, the last used first, found or not. */}
         <div className="lc-qp-list" role="group" aria-label="Your projects">
           {shown.map((p) => (
-            <Row key={p.id} rove keepIcon title={p.name} which={tilde(p.path)} whichPath on={p.id === value} icon={<I.folder size={16} />} onPick={() => onPick(p)} />
+            <Row key={p.id} rove keepIcon title={p.name} which={parentHint(p.name, tilde(p.path))} whichPath on={p.id === value} icon={<I.folder size={16} />} onPick={() => onPick(p)} />
           ))}
           {q && shown.length === 0 && <p className="lc-quiet lc-qp-none">No project matches that.</p>}
           {!q && projects.length === 0 && <p className="lc-quiet lc-qp-none">No projects yet.</p>}
@@ -244,7 +245,7 @@ export function ProjectChooser({ value, onPick, need, extra, initialTab = "here"
               icon={<I.pr size={20} />}
               title="Connecting GitHub needs the GitHub CLI"
               action={
-                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => bridge.runInTerminal(ghInstall())}>
+                <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => bridge.runInTerminal(ghInstall())}>
                   Install it in Terminal
                 </button>
               }
@@ -260,7 +261,7 @@ export function ProjectChooser({ value, onPick, need, extra, initialTab = "here"
                   <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => loadGh(true)}>
                     I've signed in
                   </button>
-                  <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => bridge.runInTerminal("gh auth login")}>
+                  <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => bridge.runInTerminal("gh auth login")}>
                     Sign in in Terminal
                   </button>
                 </span>

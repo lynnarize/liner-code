@@ -1,12 +1,17 @@
 ---
 import Base from '../layouts/Base.astro';
 ---
-<Base noindex title="Not found" description="Nothing was written at this address on the Liner Code site.">
-  <section class="page-head lost" aria-labelledby="lost-title">
-    <div class="wrap">
-      <p class="tag"><i></i>404</p>
-      <h1 class="h2" id="lost-title"><span class="dim">Nothing here.</span>Nothing was written at this address.</h1>
-      <a class="btn" href="/">Back to the start</a>
+<Base title="Not found" noindex>
+  <section style="min-height:calc(100svh - 140px); display:flex; align-items:center; padding-top:64px;">
+    <div class="wrap" style="max-width:640px;">
+      <p class="eyebrow"><span class="eyebrow-sq eyebrow-sq--red"></span><span>404 · Not found</span></p>
+      <h1 class="h1">This route does not exist.</h1>
+      <div class="rule-tick" style="margin-bottom:20px;"></div>
+      <p style="color:var(--muted); margin:0 0 24px;">Return to the Liner Code desktop app overview, Features, Workshop, Changelog, or Brand showcase.</p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn btn--primary" href="/">Back to home</a>
+        <a class="btn btn--outline" href="/brand/">Brand kit</a>
+      </div>
     </div>
   </section>
 </Base>

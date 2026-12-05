@@ -80,10 +80,13 @@ export function Shadow({ t }: { t: Target }) {
           <Row>
             <Num prefix="X" name="Shadow across" value={s.x} onChange={(v, k) => write({ x: v }, k)} />
             <Num prefix="Y" name="Shadow down" value={s.y} onChange={(v, k) => write({ y: v }, k)} />
+          </Row>
+          {/* Two numbers to a row, then the colour and its opacity: three across were too cramped to read. */}
+          <Row>
             <Num prefix="Blur" name="Shadow blur" value={s.blur} min={0} onChange={(v, k) => write({ blur: v }, k)} />
+            <Num prefix="Spread" name="Shadow spread" value={s.spread} onChange={(v, k) => write({ spread: v }, k)} />
           </Row>
           <Row>
-            <Num prefix="Spread" name="Shadow spread" value={s.spread} onChange={(v, k) => write({ spread: v }, k)} />
             <Text prefix="#" name="Shadow colour, hex" mono value={c ? c.hex.slice(1) : ""} onChange={(v) => {
               const h = colour(v.startsWith("#") ? v : `#${v}`);
               if (h) write({ colour: withAlpha(h.hex, c?.a ?? 1) }, "shadow-colour");

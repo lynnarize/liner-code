@@ -32,11 +32,17 @@
 }
 
 /* ---------- The canvas ---------- */
+/* The dots are the canvas's, under the stage that scrolls and the strip at its foot where Zoom sits: the stage ends over the
+   strip, so a board taller than the panel scrolls up past Zoom and never runs under it. */
 .lc-dz-canvas {
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
+  padding-bottom: 40px;
+  background-color: var(--lc-ground);
+  background-image: radial-gradient(circle, var(--lc-line2) 1px, transparent 1.4px);
+  background-size: 16px 16px;
 }
 .lc-dz-stage {
   position: relative;
@@ -45,9 +51,6 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background-color: var(--lc-ground);
-  background-image: radial-gradient(circle, var(--lc-line2) 1px, transparent 1.4px);
-  background-size: 16px 16px;
 }
 /* Centred while it fits; scrolls from its edge when it doesn't (auto margins never cut it off). */
 .lc-dz-wrap {
@@ -59,21 +62,17 @@
   padding: 24px 24px 56px;
 }
 /* No white behind the design: the frame is the design's own page, so its edges (rounded, or a
-   sub-pixel off) meet the canvas with nothing showing between. */
+   sub-pixel off) meet the canvas with nothing showing between. The board is a flat card at every size, a phone's and a
+   tablet's too: the card corner and its 0.5px ring, no shadow (it lies on the canvas; only Zoom floats). Design.tsx sizes
+   it so centring leaves it on a whole pixel. */
 .lc-dz-board {
   position: relative;
   overflow: hidden;
-  border-radius: 10px;
-  box-shadow:
-    0 0 0 0.5px var(--l-line),
-    0 22px 56px -22px oklch(0.15 0.02 265 / 0.45);
+  border-radius: var(--lc-r-card);
+  box-shadow: var(--lc-card-ring);
   transition:
     width 420ms var(--l-spring-smooth),
     height 420ms var(--l-spring-smooth);
-}
-.lc-dz-stage[data-size="phone"] .lc-dz-board,
-.lc-dz-stage[data-size="tablet"] .lc-dz-board {
-  border-radius: 22px;
 }
 .lc-dz-frame {
   position: absolute;
@@ -105,29 +104,29 @@
 .lc-dz-cap {
   font-family: var(--l-font-mono);
   font-size: 11px;
+  line-height: 14px;
   color: var(--l-ink-3);
 }
 .lc-dz-cap [data-stale] {
   color: var(--l-warn-text);
 }
-/* Zoom: a small bar in the canvas's corner, in the menus' shape (board Menus): a 10px corner, 4px in, 28px buttons with a 6px corner.
-   Solid, with no backdrop blur: a blur over the canvas was drawn again for every frame of a live page under it. */
+/* Zoom: a 28px control in the strip at the canvas's foot, clear of the board, as the panel's other controls are 28: its
+   buttons fill its height at a row's corner. It sits in its own strip on the paper rather than over the board, so it
+   doesn't float: no fill, no ring and no shadow, as the panel's other 28px controls. */
 .lc-dz-zoom {
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  bottom: 6px;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 1px;
-  height: 36px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 4px;
-  border-radius: 10px;
-  background: var(--lc-float);
-  box-shadow:
-    inset 0 0 0 0.5px var(--lc-line2),
-    var(--lc-float-shadow);
+  padding: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  box-shadow: none;
 }
 .lc-dz-zoom > button {
   display: grid;
@@ -136,7 +135,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-3);
   cursor: pointer;
@@ -162,10 +161,12 @@
   color: var(--l-ink-2);
   text-align: center;
 }
+/* The rule between the zoom and Fit: 0.5px, with margins that add up to a whole pixel, so the control's left edge (it is
+   placed from the right) stays on the pixel grid. */
 .lc-dz-zoom > i {
   width: 0.5px;
   height: 14px;
-  margin: 0 3px;
+  margin: 0 3px 0 2.5px;
   background: var(--l-line-2);
 }
 .lc-dz-code {
@@ -246,12 +247,11 @@
 .lc-dz-open {
   color: var(--l-accent-text);
 }
-/* In the chat: wider than the text (to 880), centred on it, the design with nothing round it. In
-   whole pixels, width and place, so the scaled design's edges land on the pixel grid. */
+/* In the chat: flush with the text's column, as every card in it is, in whole pixels so the scaled design's edges land on
+   the pixel grid. The board is a card of the chat's own: the card corner and its 0.5px ring, no shadow, a phone's or a
+   tablet's too (it sits in the page; only the full-screen view floats). */
 .lc-dz-inline {
-  --w: round(down, min(880px, calc(100cqi - 48px)), 1px);
-  width: var(--w);
-  margin-left: round(down, calc((100% - var(--w)) / 2), 1px);
+  width: round(down, 100%, 1px);
 }
 .lc-dz-in-band {
   display: flex;
@@ -262,10 +262,7 @@
   flex: none;
   overflow: hidden;
   border-radius: var(--lc-r-card);
-  box-shadow: 0 22px 54px -30px oklch(0.15 0.02 265 / 0.55);
-}
-.lc-dz-inline:not([data-size="desktop"]) .lc-dz-in-board {
-  border-radius: 24px;
+  box-shadow: var(--lc-card-ring);
 }
 .lc-dz-in-f {
   position: absolute;

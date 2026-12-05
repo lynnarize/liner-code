@@ -9,7 +9,7 @@
   or the tunnel's public host, and an Origin, when one is sent, only when it's one of those: a web page that points a name of
   its own at 127.0.0.1 (DNS rebinding) is turned away. The engine's own server takes no public host at all.
 
-  LinerMcp below ties it together for the engine: the apps, the gate, OAuth, the tunnel and Tell an app, started and stopped
+  LinerMcp below ties it together for the engine: the apps, the gate, OAuth, the tunnel and Ping an app, started and stopped
   as Settings › Liner MCP says, and what Settings and the app's cards read.
 */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -263,7 +263,7 @@ export type LinerMcpOptions = {
   command?: () => Promise<string>;
   runsOn?: (threadId: string) => string;
   runsOnRef?: (threadId: string) => string | undefined;
-  /** The Tell an app secret, from the keychain. */
+  /** The Ping an app secret, from the keychain. */
   secret?: () => string | undefined;
   tunnelDeps?: TunnelDeps;
   port?: number;
@@ -416,7 +416,7 @@ export class LinerMcp {
     if (!Object.hasOwn(MCP_KIND_NAMES, p.kind) || p.kind === "terminal") throw new Error("That isn't an app Liner can add with a key.");
     if (!MCP_LEVELS.includes(p.level)) throw new Error("That isn't a level.");
     // With apps kept out there's no address to give it, and a key made then would be one nobody can use yet.
-    if (!this.on || !this.port) throw new Error("Let apps outside Liner Code in first, in Settings › Liner MCP. Then add the app.");
+    if (!this.on || !this.port) throw new Error("Let other apps in first, in Settings › Liner MCP. Then add the app.");
     // Two of the same kind are told apart: Another app, Another app 2… unless you named it.
     const { app, key } = this.apps.create({ name: p.name?.trim() || this.apps.freeName(MCP_KIND_NAMES[p.kind]), kind: p.kind, level: p.level });
     return { app, key, url: this.tunnel.now.url ?? `http://127.0.0.1:${this.port}/mcp` };
@@ -438,7 +438,7 @@ export function checkMcpPatch(patch: Record<string, unknown>) {
   if (patch.mcpReach !== undefined && !["off", "tailscale", "cloudflare", "own"].includes(String(patch.mcpReach))) throw new Error("That isn't a way in from the internet.");
   if (patch.mcpOwnUrl !== undefined && patch.mcpOwnUrl !== "" && !ownAddress(String(patch.mcpOwnUrl))) throw new Error("Your own address must be an https address, like https://liner.example.com.");
   if (patch.mcpStdioLevel !== undefined && !MCP_LEVELS.includes(patch.mcpStdioLevel as McpLevel)) throw new Error("That isn't a level.");
-  if (patch.mcpWebhook !== undefined && patch.mcpWebhook !== "" && !webhookOk(patch.mcpWebhook)) throw new Error("Tell an app needs an https address on the internet, not one on this computer or a private network.");
+  if (patch.mcpWebhook !== undefined && patch.mcpWebhook !== "" && !webhookOk(patch.mcpWebhook)) throw new Error("Ping an app needs an https address on the internet, not one on this computer or a private network.");
   if (patch.mcpOwnUrl === "") patch.mcpOwnUrl = undefined;
   if (patch.mcpWebhook === "") patch.mcpWebhook = undefined;
 }

@@ -221,6 +221,12 @@ function onWhom(tools: Tool[]) {
 }
 /** "waiting on its sidekick · 2 in the background", "waiting on 1 agent", or either half, or nothing. */
 const waitWords = (waited: Tool[], back: number) => [waited.length ? `waiting on ${onWhom(waited)}` : "", back ? `${back} in the background` : ""].filter(Boolean).join(" · ");
+/**
+  The agents sent, counted as the chat's trail ("Sent 3"), the panel's start page and the details card count them (every
+  "task" row, session-pop.ts agentsWorked): the latest message's, and those of earlier ones still at work. The models and the
+  Reviewers are not agents sent, so the Agents surface no longer says "4 worked on it" over three agents and their lead.
+*/
+export const sentOf = (crew: Crew) => crew.agents.length + crew.earlier.length;
 /** Everyone on it: the models, the agents (a pair's sidekick once, however many briefs), the Reviewers. */
 const countOf = (crew: Crew) => crew.members.length + crew.agents.filter((t) => !isSidekick(t)).length + crew.earlier.length + (crew.pair ? 1 : 0) + new Set(crew.reviews.map((r) => r.reviewer)).size;
 const stopAll = (threadId: string, tools: Tool[]) => {
@@ -531,7 +537,7 @@ function CrewPop({ thread, crew, close }: { thread: Thread; crew: Crew; close: (
       <Row title="Every agent, in the panel" icon={<I.panel size={14} />} chevron onPick={() => (close(), showAgent(thread.id, null), openSurface(thread.id, "agents"))} />
       {atWork(crew).some((t) => t.agent?.taskId) && <Row title={stopWord(atWork(crew), "Stop all agents")} icon={<I.stop size={14} />} red onPick={() => (close(), stopAll(thread.id, atWork(crew)))} />}
       <Sep />
-      <MenuFoot>{waitWords(atWork(crew).filter(holding), atWork(crew).filter(behind).length) || (working ? `${working} working` : "Nobody works now")}</MenuFoot>
+      <MenuFoot>{waitWords(atWork(crew).filter(holding), atWork(crew).filter(behind).length) || (working ? `${plural(working, "agent")} working` : "Nobody works now")}</MenuFoot>
     </div>
   );
 }
@@ -954,7 +960,7 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
       <button type="button" className="lc-fan-h l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
         <StepMark size={14} state={head} label={HEAD_WORD[head]} />
         {ongoing ? (handed ? "Handed work to its sidekick" : `Started ${whom}`) : handed ? `Handed ${plural(tools.length, "brief")} to its sidekick` : `With ${whom}`}
-        <span className="lc-quiet">· {ongoing ? (handed && tools.length === 1 ? "at work" : [done && `${done} finished`, working && `${working} working`, back && `${back} in the background`].filter(Boolean).join(", ")) : tools.length === 1 ? "what it sent back" : "what each sent back"}</span>
+        <span className="lc-quiet">· {ongoing ? (handed && tools.length === 1 ? "at work" : [done && `${done} finished`, working && `${plural(working, "agent")} working`, back && `${back} in the background`].filter(Boolean).join(", ")) : tools.length === 1 ? "what it sent back" : "what each sent back"}</span>
         <I.chevR size={12} className="lc-sum-chev" />
       </button>
       {open && <div className="lc-fan-kids">{branch(roots)}</div>}
@@ -1041,7 +1047,7 @@ export function AgentsSurface({ thread }: { thread: Thread }) {
   if (swarmOn && swarm) return <SwarmSurface thread={thread} swarm={swarm} view={view} onView={setView} />;
   return (
     <>
-      <PaneHead name="Agents" shows={crew ? <PaneWords>{crew.members.some((m) => m.status === "running") || atWork(crew).length ? `${countOf(crew)} on it` : `${countOf(crew)} worked on it`}</PaneWords> : undefined} />
+      <PaneHead name="Agents" shows={crew && sentOf(crew) > 0 ? <PaneWords>{`${plural(sentOf(crew), "agent")} ${crew.members.some((m) => m.status === "running") || atWork(crew).length ? "on it" : "worked on it"}`}</PaneWords> : undefined} />
       <div className="lc-agents-panel lc-cr">
         <CrewView thread={thread} crew={crew} />
       </div>
@@ -1139,7 +1145,8 @@ function CrewView({ thread, crew }: { thread: Thread; crew: Crew | null }) {
   return (
     <>
       <div className="lc-cr-h">
-        Who's on it<span className="lc-cr-rule" />
+        {working ? "Who's on it" : "Who worked on it"}
+        <span className="lc-cr-rule" />
         <span>{working ? `${working} working` : "finished"}</span>
       </div>
       <div className="lc-cr-tree">

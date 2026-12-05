@@ -21,7 +21,9 @@
   (the canvas is clear), so a theme of your own carries them.
 
   The panel, Behind Home, opens over Home on the right (lc:behind-home): from the sea's card and
-  this one's, and from Settings, Appearance. Every change in it applies at once (look.ts, dots).
+  this one's, and from Settings, Appearance. It is a preview: every change in it shows at once
+  (look.ts, dots), Done keeps them, and Escape, × or a press outside it puts back what was there.
+  A picture you give it reaches the engine only with Done; a drawn one the engine keeps at once.
 */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Segmented } from "@liner/components/segmented/segmented";
@@ -41,6 +43,9 @@ const FRAME_MS = { here: 1000 / 15, away: 1000 / 10 };
 /** The thumbnails' cell, in CSS pixels. */
 const THUMB_CELL = 3;
 const TAU = Math.PI * 2;
+
+/** Where Home's words sit (the headline, the chips over the box, the box, or the ask to add a project): the sea and the dots keep down under them. */
+export const HOME_WORDS = ".lc-home-h, .lc-home-top, .lc-ask-h, .lc-home-compose, .lc-noproj";
 
 /** Whether a move landed on the paper, not on something to use: the sea and the dots stir only there. */
 export const onWater = (target: EventTarget | null) => target instanceof Element && !target.closest("button, a, input, textarea, select, [role='button'], [role='menu'], [role='dialog'], .lc-home-compose, .lc-home-top, .lc-sea-hello, .lc-bh, .lc-up-home, .lc-noproj");
@@ -117,23 +122,14 @@ function paintMoon(c: CanvasRenderingContext2D, W: number, H: number) {
   s.addColorStop(1, "#04050c");
   c.fillStyle = s;
   c.fillRect(0, hz, W, H - hz);
-  // The moon's road on the water.
-  for (let k = 0; k < 28; k++) {
+  // The moon's road on the water, gone before the water's own light is: one that ran on to the foot was left there as an
+  // island of dots under the fade. No headland either: a black shape in a field of dots read as a hole (2026-12-04).
+  for (let k = 0; k < 18; k++) {
     const yy = hz + H * 0.004 + k * H * 0.012 + R() * H * 0.003;
     const len = r * (1.6 - k * 0.045) * (0.5 + R() * 0.6);
-    c.fillStyle = `rgba(255,248,225,${Math.max(0, 0.9 - k * 0.03)})`;
+    c.fillStyle = `rgba(255,248,225,${0.9 * (1 - k / 18) ** 1.6})`;
     c.fillRect(mx - len / 2 + (R() - 0.5) * r * 0.35, yy, len, H * 0.005);
   }
-  // A headland on the right.
-  c.fillStyle = "#07081a";
-  c.beginPath();
-  c.moveTo(W, hz + 1);
-  for (let xx = W; xx >= W * 0.6; xx -= W / 80) {
-    const u = (W - xx) / (W * 0.4);
-    c.lineTo(xx, hz - H * 0.07 * Math.sin(u * 3.6) ** 2 * (1 - u));
-  }
-  c.lineTo(W * 0.6, hz + 1);
-  c.fill();
 }
 
 function paintRidges(c: CanvasRenderingContext2D, W: number, H: number) {
@@ -506,6 +502,17 @@ type Draw = { cell: number; style: DotStyle; tone: DotTone; ink: string; light: 
 type Calm = [number, number, number, number] | null;
 /** How much of the dots shows in the calm zone, as the sea's 0.72 round the box; the light look's dark dots against dark text need it calmer. */
 const CALM = { dark: 0.72, light: 0.5 };
+/**
+  The calm zone is as calm as "Fades under the box" makes the foot (70%, the default, leaves 30%): what keeps the dots off
+  the box keeps them off the headline and the chips over it too, so the words there are never read over a full picture.
+*/
+const calmOf = (o: Pick<Draw, "paper" | "fade">) => Math.min(CALM[o.paper], 1 - o.fade / 100);
+/**
+  Below this light a cell's faint dot is drawn only where the light clears the cell's step of the 4×4 dither scaled to it,
+  so a dark part of a picture thins out to bare paper over a few rows: a faint dot for every cell that had any light at
+  all ended a dark sea in a hard edge where its light ran out (the moon over water, 2026-12-04).
+*/
+const FAINT_THIN = 0.12;
 /** How far past the heading and the box the calm reaches before the dots are whole again, in CSS pixels. */
 const CALM_REACH = 56;
 /** The most a dot can be on light paper: the darkest parts print as a strong tint, not a solid field. */
@@ -568,7 +575,7 @@ function drawDots(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number, 
   if (n <= 0) return;
   grow(n);
   const cell = o.cell;
-  // On light paper more light is less ink; the fade and the calm zone are laid over the layer afterwards (soften).
+  // On light paper more light is less ink, and the fade is laid over the layer afterwards; so is the calm zone, in both looks (soften).
   const gain = light ? 1.9 - o.light / 100 : 0.55 + o.light / 100;
   const fa = light ? 0 : o.fade / 100;
   const edge = Math.max(2, 20 / cell);
@@ -584,17 +591,10 @@ function drawDots(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number, 
   const faintAt = picture ? src.tints.length : 8;
   const counts = new Int32Array(faintAt + 2);
   const most = light ? LIGHT_MOST : 1;
-  // The calm zone in cells, and how much shows in it.
-  const calm = light ? null : o.calm;
-  const cx0 = calm ? calm[0] / cell : 0;
-  const cy0 = calm ? calm[1] / cell : 0;
-  const cx1 = calm ? calm[2] / cell : 0;
-  const cy1 = calm ? calm[3] / cell : 0;
-  const calmReach = CALM_REACH / cell;
-  const calmBy = CALM[o.paper];
+  // Where faint dots start to thin: at most the light below which a cell's dot is a faint one in this style.
+  const thin = dither ? FAINT_THIN : Math.min(FAINT_THIN, (0.24 / swell) ** 2);
   for (let j = j0; j < j1; j++) {
     const fr = 1 - fa * smooth((j / rows - o.from) / o.span);
-    const cdy = calm ? Math.max(cy0 - j - 0.5, 0, j + 0.5 - cy1) : 0;
     const ey = Math.min(1, (j + 0.5) / edge, (rows - j - 0.5) / edge);
     for (let i = i0; i < i1; i++) {
       const q = (j - j0) * bw + (i - i0);
@@ -618,10 +618,6 @@ function drawDots(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number, 
       const L = light ? src.ink[idx] ** LIGHT_GAMMA : lum[idx];
       let v = ((L * gain - 0.03) * Math.min(ey, (i + 0.5) / edge, (cols - i - 0.5) / edge) + boost) * fr;
       if (breathe) v *= 0.82 + 0.18 * Math.sin(t * 0.9 + i * 0.06 - j * 0.045);
-      if (calm && cdy < calmReach) {
-        const cdx = Math.max(cx0 - i - 0.5, 0, i + 0.5 - cx1);
-        if (cdx < calmReach) v *= calmBy + (1 - calmBy) * smooth(Math.sqrt(cdx * cdx + cdy * cdy) / calmReach);
-      }
       if (v <= 0.006) {
         K[q] = -1;
         continue;
@@ -642,7 +638,7 @@ function drawDots(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number, 
           S[q] = sz;
         }
       }
-      if (k === 8 && light) {
+      if (k === 8 && (light || v < thin * BAYER[((j & 3) << 2) | (i & 3)])) {
         K[q] = -1;
         continue;
       }
@@ -776,16 +772,19 @@ function drawMosaic(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number
 }
 
 /**
-  Over light paper: the paper back toward the foot, and round the heading and the box. Worked out
-  once a size (a quarter size, it's all soft) and laid over each draw as one image, within `clip`:
-  a blur and a gradient each frame cost Breathes half a core at 2 px.
+  Over light paper the paper back toward the foot, and in both looks round the headline, the chips
+  and the box: the whole layer thinned there alike, rather than each dot dimmed, since dimmed dots
+  still fill every cell under the words with faint ones. Worked out once a size (a quarter size,
+  it's all soft) and laid over each draw as one image, within `clip`: a blur and a gradient each
+  frame cost Breathes half a core at 2 px.
 */
 let veil: { key: string; canvas: HTMLCanvasElement } | null = null;
 const VEIL_SCALE = 4;
 function soften(c: CanvasRenderingContext2D, o: Draw, W: number, H: number, clip: [number, number, number, number]) {
-  const strength = Math.min(1, o.fade / 70);
+  // In the dark the fade is in the dots themselves (drawDots): only the calm zone is laid over them.
+  const strength = o.paper === "light" ? Math.min(1, o.fade / 70) : 0;
   if (strength <= 0 && !o.calm) return;
-  const key = `${W}|${H}|${strength}|${o.calm?.map(Math.round).join(",")}`;
+  const key = `${W}|${H}|${strength}|${calmOf(o)}|${o.calm?.map(Math.round).join(",")}`;
   if (veil?.key !== key) {
     const canvas = veil?.canvas ?? document.createElement("canvas");
     canvas.width = Math.max(1, Math.ceil(W / VEIL_SCALE));
@@ -802,7 +801,7 @@ function soften(c: CanvasRenderingContext2D, o: Draw, W: number, H: number, clip
       const [x0, y0, x1, y1] = o.calm;
       const r = CALM_REACH;
       v.filter = `blur(${r / 2.5 / VEIL_SCALE}px)`;
-      v.fillStyle = `rgba(0,0,0,${1 - CALM.light})`;
+      v.fillStyle = `rgba(0,0,0,${1 - calmOf(o)})`;
       v.fillRect(x0 - r / 4, y0 - r / 4, x1 - x0 + r / 2, y1 - y0 + r / 2);
     }
     veil = { key, canvas };
@@ -817,10 +816,10 @@ function soften(c: CanvasRenderingContext2D, o: Draw, W: number, H: number, clip
   c.restore();
 }
 
-/** One part of the grid: the dark look's dots as built, or on light paper the mosaic (Squares) or dots, then the paper over them. */
+/** One part of the grid: the dark look's dots as built, or on light paper the mosaic (Squares) or dots; then the paper over them where it comes back (soften). */
 function paint(c: CanvasRenderingContext2D, src: Sample, o: Draw, t: number, p: Point, box: Box, dpr: number) {
-  if (o.paper !== "light") return drawDots(c, src, o, t, p, box, dpr);
-  if (o.style === "squares") drawMosaic(c, src, o, t, p, box);
+  if (o.paper !== "light") drawDots(c, src, o, t, p, box, dpr);
+  else if (o.style === "squares") drawMosaic(c, src, o, t, p, box);
   else drawDots(c, src, o, t, p, box, dpr);
   soften(c, o, src.cols * o.cell, src.rows * o.cell, [box[0] * o.cell, box[1] * o.cell, box[2] * o.cell, box[3] * o.cell]);
 }
@@ -865,6 +864,38 @@ function pictureOf(pic: number) {
   // The one it replaces is never drawn again. One that failed has nothing to close, and its failure was the caller's to hear.
   void old?.at.then((b) => b?.close(), () => {});
   return at;
+}
+
+/**
+  A picture shown before it's kept: Behind Home's preview draws one you gave it from the page, under a `pic` of its own,
+  until Done sends it to the engine. A cancel moves `pic` on, so what the engine keeps is asked for again (BehindHome).
+*/
+function showPicture(pic: number, bm: ImageBitmap) {
+  const old = held;
+  held = { pic, at: Promise.resolve(bm) };
+  void old?.at.then((b) => b !== bm && b?.close(), () => {});
+}
+/** A picture shown before it's kept, no longer wanted: let go, and never drawn again. */
+function forgetPicture(pic: number) {
+  if (held?.pic !== pic) return;
+  const old = held;
+  held = null;
+  void old.at.then((b) => b?.close(), () => {});
+}
+/** The engine keeps the dots' picture no longer than this on its long side (backgrounds.ts), so one shown before it's kept is made that size too. */
+const PICTURE_LONG = 2000;
+/** A picture the page can draw itself, decoded at the size the engine would keep; null for one it can't (HEIC, TIFF), which only the engine reads. */
+async function decodePicture(file: Blob): Promise<ImageBitmap | null> {
+  try {
+    const bm = await createImageBitmap(file);
+    const k = PICTURE_LONG / Math.max(bm.width, bm.height);
+    if (k >= 1) return bm;
+    const small = await createImageBitmap(bm, { resizeWidth: Math.round(bm.width * k), resizeHeight: Math.round(bm.height * k), resizeQuality: "high" });
+    bm.close();
+    return small;
+  } catch {
+    return null;
+  }
 }
 
 /** The saved picture, once it's decoded, while `want` holds. */
@@ -929,7 +960,7 @@ function run(canvas: HTMLCanvasElement) {
     const at = canvas.getBoundingClientRect();
     const box = home.querySelector(".lc-home-compose")?.getBoundingClientRect();
     let zone: Calm = null;
-    for (const el of home.querySelectorAll(".lc-home-top, .lc-ask-h, .lc-home-compose, .lc-noproj")) {
+    for (const el of home.querySelectorAll(HOME_WORDS)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
       const z: [number, number, number, number] = [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top];
@@ -1123,6 +1154,51 @@ export function Dots({ look }: { look: Look }) {
   return <canvas ref={ref} className="lc-sea lc-dots" aria-hidden />;
 }
 
+/**
+  The sea kept down under Home's words, so nothing is read over moving dots: one rectangle round the headline, the
+  chips and the box (HOME_WORDS), in the canvas's own pixels, handed to `onCalm`, and the sea draws the water inside it
+  at 15% with a soft edge (Sea.tsx). In the drawing, not a CSS mask over the canvas: the same look, but a mask the
+  compositor lays over a canvas that moves kept the graphics process about 1.3% of a core busier (2026-12-04, focused,
+  1440 by 900 at 2x). Measured when the canvas, the column or any of the words changes size (the box grows with what's
+  typed in it, the headline wraps), when the window does, and when the page shows again; never on a timer. Returns its stop.
+*/
+export function keepOffWords(canvas: HTMLCanvasElement, onCalm: (z: number[] | null) => void) {
+  const home = canvas.parentElement;
+  if (!home) return () => {};
+  let was = "";
+  const ro = new ResizeObserver(() => measure());
+  const watched = new Set<Element>();
+  const watch = (el: Element) => void (watched.has(el) || (watched.add(el), ro.observe(el)));
+  const measure = () => {
+    if (document.hidden) return;
+    const at = canvas.getBoundingClientRect();
+    let z: number[] | null = null;
+    for (const el of home.querySelectorAll(HOME_WORDS)) {
+      // Words that come later (the chips, the ask to add a project) are watched from the first time they're seen.
+      watch(el);
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const b = [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top];
+      z = z ? [Math.min(z[0], b[0]), Math.min(z[1], b[1]), Math.max(z[2], b[2]), Math.max(z[3], b[3])] : b;
+    }
+    const key = z ? z.map(Math.round).join(",") : "";
+    if (key === was) return;
+    was = key;
+    onCalm(z && z.map(Math.round));
+  };
+  watch(canvas);
+  const column = home.querySelector(".lc-home-in");
+  if (column) watch(column);
+  window.addEventListener("resize", measure);
+  document.addEventListener("visibilitychange", measure);
+  measure();
+  return () => {
+    ro.disconnect();
+    window.removeEventListener("resize", measure);
+    document.removeEventListener("visibilitychange", measure);
+  };
+}
+
 /* ---------- Opening the panel ---------- */
 
 let wanted = false;
@@ -1143,7 +1219,7 @@ export function useBehindHome() {
   return [open, setOpen] as const;
 }
 
-/** The dots' small card on Home, as the sea has: what's there, Change, Settings, and × to close it for good. */
+/** The dots' small card on Home, as the sea has: what's there, Change… (Behind Home, a preview until its Done), and × to close it for good. */
 export function DotsHello({ onChange }: { onChange: () => void }) {
   const [shown, setShown] = useState(() => {
     try {
@@ -1166,12 +1242,9 @@ export function DotsHello({ onChange }: { onChange: () => void }) {
       <span className="lc-sea-hello-mark" aria-hidden />
       <span className="lc-sea-hello-words">Your dots</span>
       <button type="button" className="lc-sea-hello-act" onClick={onChange}>
-        Change
+        Change…
       </button>
-      <button type="button" className="lc-sea-hello-act" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "appearance" }))}>
-        Settings
-      </button>
-      <button type="button" className="lc-sea-hello-x" aria-label="Close this for good, and keep the dots" title="Close" onClick={seen}>
+      <button type="button" className="lc-sea-hello-x" aria-label="Close this card for good, and keep the dots" title="Close this card for good" onClick={seen}>
         <I.close size={16} />
       </button>
     </div>
@@ -1306,11 +1379,16 @@ type Info = { picture: boolean; models: { id: string; name: string }[] };
 /*
   The one picture being drawn, if any, and what was last kept: here rather than in the panel, so
   a panel closed and opened again while a picture is on its way says "Drawing…" and can't send a
-  second one (each is billed; the engine refuses a second too).
+  second one (each is billed; the engine refuses a second too). Each opening of the panel has a
+  number (`openNow` while it's open, 0 when none), and a drawing remembers the one that asked
+  (`drewFor`): only that opening, still open, switches Home to what was drawn.
 */
 let drawing = false;
 let drewWith = "";
 let pictureName = "";
+let openings = 0;
+let openNow = 0;
+let drewFor = 0;
 const drawWatchers = new Set<() => void>();
 const drawNews = () => drawWatchers.forEach((f) => f());
 function useDrawing() {
@@ -1322,16 +1400,24 @@ function useDrawing() {
   }, []);
   return { asking: drawing, drew: drewWith, name: pictureName };
 }
-function drawPicture(prompt: string, model: string) {
+/** The engine's picture changed with no panel open that asked for it: nothing switches to it, and a picture of yours already showing is asked for again, so Home shows the one kept now. */
+function keptBehind() {
+  const now = dotsOf(readLook());
+  if (now.source === "picture") updateDots({ pic: now.pic + 1 });
+}
+/** Has the picture drawn. The engine keeps what it draws as the dots' picture, in place of yours, whatever the panel does after: the opening that asked shows it, if it is still open. */
+function drawPicture(prompt: string, model: string, asker: number) {
   if (drawing) return;
   drawing = true;
   drewWith = "";
+  drewFor = asker;
   drawNews();
   void rpc("wallpaper.draw", { prompt, model })
     .then((r) => {
       drewWith = r.model;
       pictureName = `“${prompt.split("\n")[0]}”`;
-      updateDots({ source: "picture", pic: dotsOf(readLook()).pic + 1, focus: { x: 0.5, y: 0.5 } });
+      if (asker === openNow) updateDots({ source: "picture", pic: dotsOf(readLook()).pic + 1, focus: { x: 0.5, y: 0.5 } });
+      else keptBehind();
     })
     .catch((e: unknown) => toast.error("Couldn't draw it", { description: e instanceof Error ? e.message : String(e) }))
     .finally(() => {
@@ -1363,10 +1449,40 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
   const [name, setNameHere] = useState(drawnName);
   const setName = (n: string) => ((pictureName = n), setNameHere(n));
   const [model, setModel] = useState("");
+  // This opening's number: a drawing it asks for switches Home to itself only while it is open (drawPicture).
+  const me = useRef(0);
+  me.current ||= ++openings;
+  // Gone from the page: work that ends after (a picture read, or kept) changes nothing here.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    openNow = me.current;
+    return () => {
+      gone.current = true;
+      if (openNow === me.current) openNow = 0;
+    };
+  }, []);
+  /*
+    A picture you gave it that the page can draw is shown from the page and sent to the engine only by Done, so a cancel
+    leaves the engine's picture as it was. One the page can't read (HEIC, TIFF), and one drawn, the engine keeps at once:
+    those stay as Yours, Done or not, and the panel says so (`keptNow`).
+  */
+  const trial = useRef<{ data: string; name: string; pic: number } | null>(null);
+  const [onTrial, setOnTrial] = useState(false);
+  const hold = (t: typeof trial.current) => ((trial.current = t), setOnTrial(Boolean(t)));
+  const [keptNow, setKeptNow] = useState(false);
   // A drawing that finished while the panel was open: the picture is there now, and Yours with it.
   const wasAsking = useRef(asking);
   useEffect(() => {
-    if (wasAsking.current && !asking) (setAsked((n) => n + 1), setNameHere(pictureName));
+    if (wasAsking.current && !asking) {
+      setAsked((n) => n + 1);
+      if (drewWith) {
+        // What this opening asked for takes the place of a picture still on trial here.
+        if (drewFor === me.current) hold(null);
+        setKeptNow(true);
+      }
+      setNameHere(trial.current?.name ?? pictureName);
+    }
     wasAsking.current = asking;
   }, [asking]);
   // Size, light, fade and the focus point while they're dragged: shown at once, and the look written once a frame at most.
@@ -1374,8 +1490,72 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
   const pending = useRef<Partial<DotLook>>({});
   const frame = useRef(0);
   const panel = useRef<HTMLElement>(null);
-  const hasPicture = info?.picture === true;
+  const hasPicture = info?.picture === true || onTrial;
   const img = usePicture(d.pic, hasPicture || d.source === "picture");
+  /*
+    A preview: what was behind Home as the panel opened is put back by Escape, × or a press outside the panel, by the panel
+    going any way but Done (Home left with it open), and by the page going away (quitting or reloading the app mid-preview).
+    Done keeps what you changed, and only then sends a picture you gave it to the engine. A picture the engine already
+    keeps (drawn, or one only it can read) stays among the thumbnails either way: only what is picked goes back.
+  */
+  const before = useRef<Pick<Look, "home" | "homeIn" | "dots"> | null>(null);
+  before.current ??= (({ home, homeIn, dots }) => ({ home, homeIn, dots }))(readLook());
+  const kept = useRef(false);
+  // Done sending a picture on trial to the engine: a cancel waits, and what the engine says decides (done, below).
+  const keeping = useRef(false);
+  const [keepingShown, setKeeping] = useState(false);
+  const putBack = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    pending.current = {};
+    const t = trial.current;
+    trial.current = null;
+    const was = before.current!;
+    const now = readLook();
+    // When the picture changed here (one on trial, or one the engine kept meanwhile), `pic` moves on, so what the engine keeps now is what's asked for.
+    const pic = dotsOf(now).pic;
+    const back = pic === dotsOf({ ...now, ...was }).pic ? was : { ...was, dots: { ...was.dots, pic: pic + 1 } };
+    if (JSON.stringify([now.home, now.homeIn, now.dots]) !== JSON.stringify([back.home, back.homeIn, back.dots])) updateLook(back);
+    if (t) forgetPicture(t.pic);
+  };
+  const cancel = () => keeping.current || (putBack(), onClose());
+  const done = () => {
+    const t = trial.current;
+    if (!t) return void ((kept.current = true), onClose());
+    if (keeping.current) return;
+    keeping.current = true;
+    setKeeping(true);
+    void rpc("wallpaper.save", { data: t.data, name: t.name })
+      .then(() => {
+        trial.current = null;
+        pictureName = t.name;
+        kept.current = true;
+        onClose();
+      })
+      .catch((e: unknown) => {
+        toast.error("Couldn't keep that picture", { description: e instanceof Error ? e.message : String(e) });
+        // Still open, it stays a preview to keep or cancel; gone meanwhile, it is a cancel.
+        if (gone.current) putBack();
+      })
+      .finally(() => ((keeping.current = false), setKeeping(false)));
+  };
+  const cancelNow = useRef(cancel);
+  cancelNow.current = cancel;
+  useEffect(() => () => void (kept.current || keeping.current || putBack()), []);
+  useEffect(() => {
+    const away = () => void (kept.current || putBack());
+    window.addEventListener("pagehide", away);
+    return () => window.removeEventListener("pagehide", away);
+  }, []);
+  // A press anywhere else is a cancel, except in what floats over the page: a toast, or a dialog such as Settings.
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const at = e.target instanceof Element ? e.target : null;
+      if (at && !at.closest(".lc-bh, .l-toaster, dialog, [role='dialog']")) cancelNow.current();
+    };
+    document.addEventListener("pointerdown", down, true);
+    return () => document.removeEventListener("pointerdown", down, true);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -1414,31 +1594,58 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
     else if (f === "picture") set({ source: lastPic.current });
   };
 
-  /** Your own picture: kept by the engine as the dots' picture, then drawn. */
+  /** Your own picture: shown from the page until Done keeps it in the engine; one only the engine can read, kept by it at once. */
   const save = (file: File) => {
-    if (busy) return;
+    if (busy || keeping.current) return;
     if (!file.type.startsWith("image/") && !/\.(heic|heif|tiff?)$/i.test(file.name)) return void toast.error("That isn't a picture", { description: file.name || undefined });
     setBusy(true);
     const r = new FileReader();
     r.onload = () => {
       const data = String(r.result).split(",")[1] ?? "";
       const called = file.name || "Pasted picture";
-      void rpc("wallpaper.save", { data, name: called })
-        .then(() => {
-          setName(called);
-          lastPic.current = "picture";
-          setFrom("picture");
-          // A new picture starts with its middle in view.
-          updateDots({ source: "picture", pic: dotsOf(readLook()).pic + 1, focus: { x: 0.5, y: 0.5 } });
-          setAsked((n) => n + 1);
-        })
-        .catch((e: unknown) => toast.error("Couldn't keep that picture", { description: e instanceof Error ? e.message : String(e) }))
-        .finally(() => setBusy(false));
+      const take = (pic: number) => {
+        setNameHere(called);
+        lastPic.current = "picture";
+        setFrom("picture");
+        // A new picture starts with its middle in view.
+        updateDots({ source: "picture", pic, focus: { x: 0.5, y: 0.5 } });
+        setAsked((n) => n + 1);
+      };
+      void decodePicture(file).then((bm) => {
+        if (gone.current) return void bm?.close();
+        if (bm) {
+          const pic = dotsOf(readLook()).pic + 1;
+          showPicture(pic, bm);
+          hold({ data, name: called, pic });
+          take(pic);
+          return setBusy(false);
+        }
+        return rpc("wallpaper.save", { data, name: called })
+          .then(() => {
+            pictureName = called;
+            if (gone.current) return keptBehind();
+            hold(null);
+            setKeptNow(true);
+            take(dotsOf(readLook()).pic + 1);
+          })
+          .catch((e: unknown) => toast.error("Couldn't keep that picture", { description: e instanceof Error ? e.message : String(e) }))
+          .finally(() => setBusy(false));
+      });
     };
     r.onerror = () => (setBusy(false), toast.error("Liner Code couldn't read that file."));
     r.readAsDataURL(file);
   };
-  const remove = () =>
+  const remove = () => {
+    const t = trial.current;
+    if (!t) return removeKept();
+    // A picture on trial was never kept, so nothing is deleted: it goes, and the one the engine keeps, if any, is Yours again.
+    hold(null);
+    setNameHere(pictureName);
+    lastPic.current = info?.picture ? "picture" : "moon";
+    updateDots({ source: lastPic.current, pic: dotsOf(readLook()).pic + 1 });
+    forgetPicture(t.pic);
+  };
+  const removeKept = () =>
     void rpc("wallpaper.remove", {})
       .then(() => {
         setName("");
@@ -1473,7 +1680,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
     if (asking || !drawWith) return;
     if (!prompt) return void toast.error("Say what to draw first");
     lastPic.current = "picture";
-    drawPicture(prompt, drawWith.id);
+    drawPicture(prompt, drawWith.id, me.current);
   };
 
   const thumbs: { kind: DotSource; label: string }[] = hasPicture ? [{ kind: "picture", label: "Yours" }, ...SAMPLES] : SAMPLES;
@@ -1495,19 +1702,19 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M12 15V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
       </svg>
-      <span className="lc-bh-drop-t">{busy ? <span className="l-shimmer">Keeping it…</span> : name || "Drop a picture here"}</span>
+      <span className="lc-bh-drop-t">{busy ? <span className="l-shimmer">Reading it…</span> : name || "Drop a picture here"}</span>
       <span className="lc-bh-sub">or paste one, or click to choose</span>
     </label>
   );
 
   return (
-    <section ref={panel} className="lc-bh" aria-label="Behind Home" tabIndex={-1} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), onClose())}>
+    <section ref={panel} className="lc-bh" aria-label="Behind Home" tabIndex={-1} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), cancel())}>
       <header className="lc-bh-head">
         <span>
           <h2>Behind Home</h2>
           <p className="lc-bh-sub">Anything you give it, drawn in dots.</p>
         </span>
-        <button type="button" className="lc-bh-x l-focus" aria-label="Close" title="Close" onClick={onClose}>
+        <button type="button" className="lc-bh-x l-focus" aria-label="Close, and keep what was there" title="Close, and keep what was there" onClick={cancel}>
           <I.close size={16} />
         </button>
       </header>
@@ -1545,6 +1752,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
               {from === "picture" && (
                 <>
                   {drop}
+                  {keptNow && <p className="lc-bh-sub">Your new picture is kept already, even if you close this without Done.</p>}
                   <div className="lc-bh-thumbs">
                     {thumbs.map((t) => (
                       <Thumb key={t.kind} kind={t.kind} d={d} img={t.kind === "picture" ? img : null} label={t.label} on={d.source === t.kind} onPick={() => pick(t.kind)} />
@@ -1554,7 +1762,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
                     <>
                       <Focus img={img} focus={v.focus} onFocus={(focus) => soon({ focus })} />
                       {/* The engine deletes the saved file, so it asks first. */}
-                      <SureButton className="lc-linkbtn l-focus lc-bh-remove" sure="Press again to delete your picture" onConfirm={remove}>
+                      <SureButton className="lc-linkbtn l-focus lc-bh-remove" sure={onTrial ? "Press again to leave it out" : "Press again to delete your picture"} onConfirm={remove}>
                         Remove your picture
                       </SureButton>
                     </>
@@ -1571,7 +1779,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
                 (info && !models.length ? (
                   <p className="lc-bh-sub">
                     To have one drawn, add an AI pictures model in{" "}
-                    <button type="button" className="lc-linkbtn l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "models" }))}>
+                    <button type="button" className="lc-linkbtn l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "pictures" }))}>
                       Settings › Agent tools
                     </button>
                     .
@@ -1587,7 +1795,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
                         </button>
                         {drew && !asking && <p className="lc-bh-sub">Drew it with {drew}</p>}
                       </div>
-                      <p className="lc-bh-sub">Your words go to {drawWith?.name ?? "your AI pictures model"}, which may charge for one picture. Then it's a picture like any other.</p>
+                      <p className="lc-bh-sub">Your words go to {drawWith?.name ?? "your AI pictures model"}, which may charge for one picture. What it draws takes the place of Yours and is kept, even if you close this without Done.</p>
                     </>
                   )
                 ))}
@@ -1661,8 +1869,8 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
       </div>
       <footer className="lc-bh-foot">
         <p className="lc-bh-sub">{home === "dots" && from === "ask" ? "Kept on this Mac. Only Draw it sends your words." : "Kept on this Mac. Nothing is sent."}</p>
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={onClose}>
-          Done
+        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={keepingShown} onClick={done}>
+          {keepingShown ? <span className="l-shimmer">Keeping it…</span> : "Done"}
         </button>
       </footer>
     </section>

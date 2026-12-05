@@ -10,7 +10,7 @@
 
   The sidebar beside it lists every design, here as beside a design's canvas (Drawer.tsx).
 */
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type CSSProperties } from "react";
 import type { DesignFile, DesignSize, Project } from "@contracts";
 import { DESIGNS_FOLDER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -18,7 +18,10 @@ import { ChoiceChip, Composer, type PlusChoice, type RunSettings } from "../Comp
 import { rpc, useEngine } from "../engine";
 import { openTab } from "../face";
 import { I } from "../icons";
+import { tileLetters } from "../letters";
 import { codeProjects } from "../model";
+import { projectTint } from "../project-tint";
+import { ChipFace } from "../system";
 import { ProjectChooser } from "../Projects";
 import { MenuFoot, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu } from "../ui";
 import { HomeLive } from "./Live";
@@ -85,12 +88,17 @@ const OWN = "";
 /** The composer needs a project to read; a design on its own has none yet, so it reads this stand-in (no git, no files). */
 const NOWHERE: Project = { id: "", name: "On its own", path: "", git: false, createdAt: 0, kind: "design" };
 
-/** Where this design lives: the name over the box, as Home's project name (press it to change it). A menu in the app's one shape; Another folder opens the chooser to its side. */
+/**
+  Where this design lives: the 28 chip under the headline, as Code Home's project chip (board 6, FACES-44), so it reads as a
+  choice and not a heading; the folder icon on its own, a project's tile in a project. A menu in the app's one shape; Another
+  folder opens the chooser to its side.
+*/
 function PlaceChip({ place, onPlace }: { place: string; onPlace: (id: string) => void }) {
   const projects = codeProjects(useEngine((s) => s.projects));
   const here = projects.find((p) => p.id === place);
+  const icon = here ? <span className="lc-home-tile" style={{ "--lc-tile": projectTint(here.id) } as CSSProperties} aria-hidden>{tileLetters(here.name)}</span> : <I.folder size={14} />;
   return (
-    <Pop label={`Where this design lives: ${here?.name ?? "on its own"}. Change it`} menu width={300} triggerClass="lc-home-name" keep trigger={<><span>{here?.name ?? "On its own"}</span><I.chevD size={14} /></>}>
+    <Pop label={`Where this design lives: ${here?.name ?? "on its own"}. Change it`} menu width={300} triggerClass="lc-chip ld-place" keep trigger={<ChipFace icon={icon} caret><span className="lc-home-cap">{here?.name ?? "On its own"}</span></ChipFace>}>
       {(close) => (
         <>
           <PanelHead>Where this design lives</PanelHead>
@@ -242,10 +250,10 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
   */
   const choices: PlusChoice[] = [
     { key: "lean", label: "Lean", icon: <LeanMark {...lean} />, value: lean.name ?? "None", say: lean.name ?? "none", body: () => <LeanNote name={lean.name} />, chip: lean.name ? <Pop label={`Lean: ${lean.name}`} width={320} triggerClass="lc-seg-b ld-lean-chip" trigger={<><LeanMark {...lean} /><span className="lc-chip-name">{lean.name}</span><I.chevD size={12} /></>}>{() => <LeanNote name={lean.name} />}</Pop> : undefined },
-    ...(Skills && skillsCwd ? [{ key: "skills", label: "Design skills", icon: <I.sparkle size={16} />, value: <Skills.Value cwd={skillsCwd} />, body: (done: () => void) => <Skills.Rows cwd={skillsCwd} done={done} />, chip: <Skills.Chip cwd={skillsCwd} /> }] : []),
-    { key: "size", label: "Drawn for", icon: <I.monitor size={16} />, value: sizeLabel, say: sizeLabel, body: (done) => SIZES.map((x) => <Row key={x.id} title={x.label} on={x.id === size} onPick={() => (setSize(x.id), done())} />), chip: size !== SIZES[0].id ? <ChoiceChip icon={<I.monitor size={14} />} label={sizeLabel} clear={{ label: `Back to ${SIZES[0].label.toLowerCase()}`, onClear: () => setSize(SIZES[0].id) }} /> : undefined },
-    { key: "pictures", label: "AI pictures", icon: <D.picture size={16} />, value: pictures.name, say: pictures.name, body: () => <PicturesPanel home /> },
-    { key: "start", label: "Start another way", icon: <D.frame size={16} />, body: (done) => <StartRows project={project} cwd={skillsCwd} empty={() => void empty()} seed={(text) => setSeed({ text, at: Date.now() })} done={done} /> },
+    ...(Skills && skillsCwd ? [{ key: "skills", label: "Design skills", icon: <I.sparkle size={14} />, value: <Skills.Value cwd={skillsCwd} />, body: (done: () => void) => <Skills.Rows cwd={skillsCwd} done={done} />, chip: <Skills.Chip cwd={skillsCwd} /> }] : []),
+    { key: "size", label: "Drawn for", icon: <I.monitor size={14} />, value: sizeLabel, say: sizeLabel, body: (done) => SIZES.map((x) => <Row key={x.id} title={x.label} on={x.id === size} onPick={() => (setSize(x.id), done())} />), chip: size !== SIZES[0].id ? <ChoiceChip icon={<I.monitor size={14} />} label={sizeLabel} clear={{ label: `Back to ${SIZES[0].label.toLowerCase()}`, onClear: () => setSize(SIZES[0].id) }} /> : undefined },
+    { key: "pictures", label: "AI pictures", icon: <D.picture size={14} />, value: pictures.name, say: pictures.name, body: () => <PicturesPanel home /> },
+    { key: "start", label: "Start another way", icon: <D.frame size={14} />, body: (done) => <StartRows project={project} cwd={skillsCwd} empty={() => void empty()} seed={(text) => setSeed({ text, at: Date.now() })} done={done} /> },
   ];
 
   return (
@@ -255,9 +263,10 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
         <TabTitle />
         <span className="lc-grow" data-drag />
       </header>
-      {/* Laid out as Code's Home: where it lives on top of the box, the box in the middle. */}
+      {/* Laid out as Code's Home: its headline, where it lives as a chip under it, the box in the middle (board 6, FACES-44). */}
       <div className="lc-home-in ld-home-in" data-mid="">
-        <div className="ld-home-head">
+        <div className="lc-home-head ld-home-head">
+          <h1 className="lc-home-h">What should we draw?</h1>
           <div className="lc-home-top">
             <PlaceChip place={project ? place : OWN} onPlace={setPlace} />
             <span className="lc-grow" />
@@ -279,6 +288,12 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
             seed={seed}
             choices={choices}
           />
+        </div>
+        {/* An empty design starts here, quietly, under the box (board 6, FACES-20): New design in the sidebar opens this page and makes nothing. */}
+        <div className="ld-home-foot">
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => void empty()}>
+            Start an empty design
+          </button>
         </div>
       </div>
     </div>

@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
-test("The picker is one card 340 wide and 440 high, a 37px rail and the list beside it, the list standing over its chip", () => {
+test("The picker is one card 340 wide and 400 high, whatever the tool, a 37px rail and the list beside it, the list standing over its chip", () => {
   // Board B at the app's own menu sizes: room for 28px rows, the 32px search line and the one 24px Effort track.
   assert.equal(PICKER.width, 340);
-  assert.equal(PICKER.height, 440);
+  assert.equal(PICKER.height, 400);
   assert.equal(PICKER.rail, 37);
   assert.equal(PICKER.rail + PICKER.list, PICKER.width, "the rail and the list don't make the card's width");
   assert.equal(pickerOut("start"), 37, "hung by its left, the rail doesn't go before the chip's left edge");
@@ -188,7 +188,8 @@ test("A model's effort levels are its own in its tool's order, Claude Code's ext
   const claude = [{ id: "low", label: "Low" }, { id: "ultrathink", label: "Ultrathink", extra: true }, { id: "high", label: "High" }, { id: "ultracode", label: "Ultracode" }];
   const { levels, extras } = effortParts(claude);
   assert.deepEqual(levels.map((e) => e.id), ["low", "high"]);
-  assert.deepEqual(extras.map((e) => e.id), ["ultrathink", "ultracode"]);
+  // Ultrathink is never offered (the owner's ask, 2026-12-05): of the extras, only Ultracode is listed.
+  assert.deepEqual(extras.map((e) => e.id), ["ultracode"]);
   assert.equal(levelName("minimal"), "Minimal");
 });
 
@@ -281,8 +282,9 @@ test("The Effort slider shows what the engine runs: an empty track for the tool'
   assert.deepEqual(effortShown(glm53, "medium", undefined), { at: 0, level: "low", extra: undefined, chosen: false });
   // claude.ts sdkEffort sends "xhigh" with ultracode on.
   assert.deepEqual(effortShown(opus, "ultracode", undefined), { at: 3, level: "xhigh", extra: "ultracode", chosen: false }, "Ultracode doesn't show the level it runs at");
-  // Ultrathink sends no level (sdkEffort gives none), only its word in each message: the tool's own default runs.
-  assert.deepEqual(effortShown(opus, "ultrathink", undefined), { at: -1, level: undefined, extra: "ultrathink", chosen: false }, "Ultrathink shows a level the engine doesn't send");
+  // Ultrathink sends no level (sdkEffort gives none), only its word in each message: the tool's own default runs, and as the
+  // picker no longer offers it, a place still holding it shows just that, with no extra on.
+  assert.deepEqual(effortShown(opus, "ultrathink", undefined), { at: -1, level: undefined, extra: undefined, chosen: false }, "Ultrathink shows a level the engine doesn't send");
   // An extra's word on a model that doesn't list it is no extra there.
   assert.equal(effortShown(glm53, "ultracode", undefined).extra, undefined);
   assert.deepEqual(effortShown([], "high", undefined), { at: -1, level: undefined, extra: undefined, chosen: false }, "a model of no levels shows one");
@@ -302,10 +304,7 @@ test("An extra switched on is the session's one effort, and switched off goes ba
   const before = effortShown(opus, effort, undefined).level;
   effort = switchExtra("ultracode", true, before);
   assert.equal(effort, "ultracode");
-  // Ultrathink on turns Ultracode off: the engine holds one value.
-  effort = switchExtra("ultrathink", true, before);
-  assert.equal(effort, "ultrathink");
-  assert.equal(switchExtra("ultrathink", false, before), "high", "an extra switched off didn't go back to the level before it");
+  assert.equal(switchExtra("ultracode", false, before), "high", "an extra switched off didn't go back to the level before it");
   assert.equal(switchExtra("ultracode", false, undefined), "", "with no level known an extra switched off didn't go back to the tool's own default");
 });
 
@@ -375,7 +374,7 @@ test("The tool's named default shows unchosen while the stored word is empty, so
   assert.equal(own.chosen, false, "the tool's default reads as a level chosen");
   assert.equal(pressStop(glm53, own, 1), "high", "the default pressed sent the empty word again");
   // Nothing was chosen, so the level remembered for a switch stays unknown and off goes back to "".
-  assert.equal(switchExtra("ultrathink", false, own.chosen ? own.level : undefined), "", "a switch turned off saved the tool's default as a level picked");
+  assert.equal(switchExtra("ultracode", false, own.chosen ? own.level : undefined), "", "a switch turned off saved the tool's default as a level picked");
 });
 
 test("The Effort slider always has an aria-valuenow, the lowest stop on an empty track where its text says the tool's own default", () => {
@@ -413,6 +412,13 @@ test("The Effort knob stays on the stop let go in until the place holds the new 
   // The slider holds the pick until the place says otherwise, lets a press slide and only a drag follow the pointer at once.
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
   assert.match(models, /const at = knobAt\(drag\?\.at \?\? null, sent, shown\.at\);/);
+  // The track holds only levels, so a pick lands on its own stop, or the tool's default's for "".
   assert.match(models, /setSent\(\{ to: pickedStop\(levels, id, fallback\), from: shown\.at \}\);\s*onPick\(id\);/);
   assert.match(models, /data-drag=\{drag\?\.moved \|\| undefined\}/);
+});
+
+test("The picker's card stands still at one height whatever the tool, its list scrolling inside it, so the rail never resizes the card", () => {
+  const css = readFileSync(new URL("../../ui/src/app/models.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const block = css.match(/\.lc-pk\[data-side\] \.lc-pk-mid \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(block, /height:\s*var\(--lc-pk-tall\);/, "the card's list is as tall as its rows again, so a tool with few models shrinks it");
 });

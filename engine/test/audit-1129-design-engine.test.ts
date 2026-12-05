@@ -259,7 +259,8 @@ test("What changed names the list a new item went into, even when the item befor
 
 test("A copy of your own edits between turns is named as yours in the versions list, not as a bring-back", () => {
   const versions = readFileSync(new URL("../../ui/src/app/design/Versions.tsx", import.meta.url), "utf8");
-  assert.match(versions, /v\.backKind === "yours" \? `Your changes before turn \$\{v\.back\}`/);
+  // Turns count from 1 (the polish build, 2026-12-04, FACES-09): edits made before the first turn say so, never "turn 0".
+  assert.match(versions, /v\.backKind === "yours" \? \(v\.back \? `Your changes before turn \$\{v\.back\}` : "Your changes before the first turn"\)/);
   const design = readFileSync(new URL("../../contracts/src/design.ts", import.meta.url), "utf8");
   assert.match(design, /backKind\?: "turn" \| "before" \| "yours"/);
 });

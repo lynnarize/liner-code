@@ -35,12 +35,6 @@ html[data-native="mac"] .lc-wel {
   background: var(--lc-paper);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
 }
-.lc-wel .lc-wel-ht {
-  inset: 0 0 auto auto;
-  width: min(980px, 80%);
-  height: 520px;
-  border-radius: 0;
-}
 
 /* The page: the sheet's whole height, the welcome and the foot at their own size and the two columns taking the rest. */
 .lc-wel-main {
@@ -186,7 +180,7 @@ html[data-native="mac"] .lc-wel {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   color: var(--l-ink);
 }
@@ -228,19 +222,19 @@ html[data-native="mac"] .lc-wel {
   letter-spacing: 0;
 }
 
-/* A small button at a row's end (Install, Sign in, Clone): 24 high, a wash. */
+/* A row's action (Install, Sign in, Clone, Add a folder): one button per job (board 5), a wash 28 high, the field's height. */
 .lc-wel-tb {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--lc-r-row);
-  background: var(--l-wash);
+  background: var(--l-wash-2);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   color: var(--l-ink);
@@ -269,7 +263,8 @@ html[data-native="mac"] .lc-wel {
 .lc-wel-rows > .lc-wel-more {
   height: 36px;
 }
-/* Pills: what you can do under Add more. */
+/* What you can do under Add more, and which key: chips (board 5, no pill buttons), 28 at the row corner with a 0.5px
+   line; picked is ink, the second wash. */
 .lc-wel-pill {
   display: inline-flex;
   flex: none;
@@ -277,13 +272,13 @@ html[data-native="mac"] .lc-wel {
   gap: 8px;
   height: 28px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--lc-r-row);
   background: none;
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   color: var(--l-ink);
   cursor: pointer;
@@ -291,6 +286,7 @@ html[data-native="mac"] .lc-wel {
 }
 .lc-wel-pill[data-on] {
   background: var(--l-wash-2);
+  box-shadow: none;
 }
 @media (hover: hover) {
   .lc-wel-tb:hover:not(:disabled) {
@@ -368,15 +364,19 @@ html[data-native="mac"] .lc-wel {
   align-items: center;
   gap: 6px;
   min-width: 160px;
-  height: 30px;
+  height: 28px;
   box-sizing: border-box;
   padding: 0 10px;
   border-radius: var(--lc-r-field);
   background: var(--l-wash);
-  box-shadow:
-    inset 0 0 0 0.5px var(--l-accent),
-    0 0 0 3px var(--l-accent-soft);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-4);
+}
+/* The one field (.lc-input): the accent ring only while you type in it. */
+.lc-wel-keyf:focus-within {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-wel-keyf input {
   flex: 1;
@@ -412,7 +412,7 @@ html[data-native="mac"] .lc-wel {
 .lc-wel-repo b {
   max-width: 220px;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -453,11 +453,11 @@ html[data-native="mac"] .lc-wel {
   box-sizing: border-box;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--l-ink);
   transition: box-shadow 160ms ease;
 }
@@ -467,7 +467,7 @@ html[data-native="mac"] .lc-wel {
 .lc-wel-clone input:focus {
   outline: none;
   box-shadow:
-    inset 0 0 0 0.5px var(--l-accent),
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
     0 0 0 3px var(--l-accent-soft);
 }
 
@@ -524,7 +524,7 @@ html[data-native="mac"] .lc-wel {
   animation: lc-wel-out 220ms 1150ms var(--l-ease-out) forwards;
 }
 .lc-wel-wm {
-  font-size: 26px;
+  font-size: 26px; /* The wordmark, drawn at its own size, off the type scale. */
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--l-ink);

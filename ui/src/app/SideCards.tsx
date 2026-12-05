@@ -8,11 +8,13 @@
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
   Styles: app.css, the block headed "Left tab: lines with live sessions" (class prefix lc-sb-).
 */
-import { forwardRef, useRef, useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { forwardRef, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { McpAsk, Thread } from "@contracts";
 import { cx } from "@liner/lib/hooks";
 import { I } from "./icons";
 import { listArrows } from "./SideList";
+import { tileLetters } from "./letters";
+import { projectTint } from "./project-tint";
 import { stepWords, type Stop } from "./side-folders.ts";
 import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
 import { keyPressTooSoon } from "./ask-text";
@@ -28,6 +30,15 @@ export function StepSquares({ steps }: { steps: NonNullable<CardSteps> }) {
       </span>
       <span className="lc-sb-stp">{stepWords(steps)}</span>
     </>
+  );
+}
+
+/** A working card's plan on its second line, at the end after its words (the owner, 2026-12-05: every row two lines), not a line of its own under them. */
+export function RowSteps({ steps }: { steps: NonNullable<CardSteps> }) {
+  return (
+    <span className="lc-sb-ln-steps">
+      <StepSquares steps={steps} />
+    </span>
   );
 }
 
@@ -47,13 +58,14 @@ export function takeAnswered() {
 
 /**
   A card's third line, only when there is something for it: the buttons that answer what it asks, by the Wall's gate
-  (card-live.ts), the first the solid one; or, while it works with a plan, its steps. With neither, nothing: a press on the
-  card opens the session as always. Its own part, so the timelines are read only for the cards that ask for them.
+  (card-live.ts: a step, a question asked alone, or a plan's Approve and start and Not this), the first the solid one; or, while it works with a plan, its steps (`plan`: Code's rows draw those at their
+  second line's end instead, RowSteps). With neither, nothing: a press on the card opens the session as always. Its own part,
+  so the timelines are read only for the cards that ask for them.
 */
-export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: McpAsk; working: boolean; title: string }) {
+export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread; appAsk?: McpAsk; working: boolean; title: string; plan?: boolean }) {
   const ask = useCardAsk(t, appAsk);
   // Its plan's steps come on the thread (the engine counts them), so a working card reads no timeline.
-  const steps = working ? (t.steps ?? null) : null;
+  const steps = working && plan ? (t.steps ?? null) : null;
   // A press is on its way: the buttons wait for it, and the card's own state takes over once it lands.
   const [sending, setSending] = useState(false);
   // When the ask under the buttons came into view: they are keyed by label, so the keyboard stays on them as the next one swaps in.
@@ -66,8 +78,10 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
           <button
             key={c.label}
             type="button"
-            className="lc-sb-bt l-focus"
-            data-primary={c.primary || undefined}
+            // The app's small buttons, as The Wall's: the first the one main button in the action red (board 2), an approval's or a plan's Not this as words alone, a question's other options soft.
+            className="lc-btn lc-sb-bt l-focus"
+            data-size="sm"
+            data-kind={c.primary ? "accent" : ask.kind !== "question" ? "ghost" : undefined}
             // Off while its answer is on its way, and after the engine took it until the item's new state arrives (card-live.ts answerHeld).
             disabled={sending || answerHeld(ask.itemId)}
             aria-label={`${c.label}, ${title}`}
@@ -79,7 +93,8 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
               const el = e.currentTarget;
               // From the keyboard (a click with no pointer) or with the keyboard on it: remember where its row stood among the others.
               if (e.detail === 0 || document.activeElement === el) {
-                const ids = [...(el.closest(".lc-sl-list")?.querySelectorAll<HTMLElement>(".lc-sb-ln[data-row]") ?? [])].map((x) => x.dataset.row ?? "");
+                // Every session's row, on a folder's line or in three lines grouped by status (Sidebar.tsx), so the keyboard's next home is in either.
+                const ids = [...(el.closest(".lc-sl-list")?.querySelectorAll<HTMLElement>(".lc-sb-row[data-row]") ?? [])].map((x) => x.dataset.row ?? "");
                 answered = { el, threadId: t.id, after: ids.slice(ids.indexOf(t.id) + 1) };
               }
               setSending(true);
@@ -93,7 +108,8 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
     );
   if (working && steps && steps.total > 0)
     return (
-      <div className="lc-sb-go">
+      // Its plan sits as a second line does, straight under the words (app.css .lc-sb-go[data-k="steps"]).
+      <div className="lc-sb-go" data-k="steps">
         <StepSquares steps={steps} />
       </div>
     );
@@ -118,6 +134,8 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   tone?: string;
   /** At the second line's end, where no folder over the row names its project (grouped by status): the project's tile or name. */
   where?: ReactNode;
+  /** A working card's plan at its second line's end, after its words (RowSteps), so the card stays two lines as it works. */
+  steps?: ReactNode;
   /** A card's third line (CardLive), when there is one. */
   third?: ReactNode;
   current?: boolean;
@@ -135,7 +153,7 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   third line sits outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its
   padding or beside its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, third, current, acts, pick, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, steps, third, current, acts, pick, children, className, ...rest }, ref) {
   const two = facts !== undefined || words !== undefined;
   return (
     <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
@@ -154,6 +172,7 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
                 {words}
               </span>
             )}
+            {steps}
             {where}
           </span>
         )}
@@ -200,5 +219,20 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
       </div>
       {open && <div className="lc-sb-rows">{children}</div>}
     </section>
+  );
+}
+
+/**
+  A project's tile in the sidebar and its hover card, as the session's header and Home draw it (.lc-crumb-tile): its letters
+  (letters.ts tileLetters) in white on the project's own colour (project-tint.ts projectTint, from its id), so one project
+  never shows two colours; a grey one with its letters for a design, and with a dash for no project.
+*/
+export function ProjectTile({ id, name, neutral }: { id?: string; name: string; neutral?: boolean }) {
+  return (
+    <span className="lc-crumb-tile" data-neutral={neutral || !id || undefined} style={id && !neutral ? ({ "--lc-tile": projectTint(id) } as CSSProperties) : undefined} aria-hidden>
+      <span className="lc-tile-l">{id ? tileLetters(name) : "–"}</span>
+      {/* The usual folder icon, shown in the letters' place where the sidebar asks for it (app.css, .lc-sb[data-tile="folder"]). */}
+      <I.folder size={16} className="lc-tile-f" />
+    </span>
   );
 }

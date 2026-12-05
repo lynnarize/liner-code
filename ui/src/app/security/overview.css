@@ -2,19 +2,19 @@
    Drawn on the app's tokens from the plain-words boards (2026-12-02): one card that answers first, To do and the right
    column under it; the shared boxes, tags and the orb are security.css's. Builder U1. */
 
-/* The top row's pickers and its one dark button. */
+/* The top row's pickers, 28 high at 13px as the Code face's top-row picks are. */
 .lo-cb {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--l-ink-3);
   white-space: nowrap;
@@ -27,9 +27,6 @@
 }
 .lo-cb svg {
   color: var(--l-ink-3);
-}
-.ls-top .lo-go {
-  margin-left: 4px;
 }
 
 /* The page column: 1080 wide at most, centred. While the first answer comes the boxes stand at their size, quiet. */
@@ -76,7 +73,7 @@
 }
 .lo-stt {
   flex: none;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
   white-space: nowrap;
 }
@@ -112,7 +109,7 @@
   padding: 12px 16px;
 }
 .lo-run .lo-tt b {
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
 }
 .lo-run-track {
   position: relative;
@@ -165,36 +162,36 @@
   background: var(--l-ink);
   pointer-events: none;
 }
+/* The words are the app's tooltip (app.css .lc-tip: 12/500 on the float with its shadow), over the line rather than
+   beside it, so they never lie on the caption under the chart. They run on from the day towards the middle. */
 .lo-tip {
   position: absolute;
   z-index: 2;
-  top: 6px;
+  bottom: calc(100% + 6px);
   display: block;
-  padding: 8px 11px;
+  box-sizing: border-box;
+  padding: 4px 8px;
   border-radius: var(--lc-r-row);
   background: var(--lc-float);
-  box-shadow: var(--lc-card-ring), 0 8px 22px oklch(0.2 0.02 265 / 0.12);
+  box-shadow: var(--lc-float-shadow);
   font-size: 12px;
-  line-height: 1.5;
+  font-weight: 500;
+  line-height: 16px;
   color: var(--l-ink-3);
   white-space: nowrap;
   pointer-events: none;
-  transform: translateX(12px);
+  transform: translateX(-12px);
 }
 .lo-tip[data-side="left"] {
-  transform: translateX(calc(-100% - 12px));
+  transform: translateX(calc(-100% + 12px));
 }
 .lo-tip b {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--l-ink);
 }
 .lo-tip span {
   display: block;
-}
-.lo-tip span + span {
-  color: var(--l-ink-2);
 }
 
 /* Nothing scanned yet: the one empty state (PaneNote), in the column's place with room round it, no card. */
@@ -224,10 +221,12 @@
 .lo-tabs {
   margin: 16px 0 14px;
 }
-/* Find a project: the panel's own field (PaneField), a fixed width in the top row. */
+/* Find a project: the panel's own field (PaneField), under the tabs at the list's width (board 6, FACES-32), 10 under them. */
+.lo-tabs:has(+ .lo-find) {
+  margin-bottom: 10px;
+}
 .lo-find {
-  flex: 0 1 220px;
-  margin-right: 6px;
+  margin: 0 0 14px;
 }
 /* SECURITY.md drafted in place: the text, then Cancel and Save at its right. */
 .lo-md {
@@ -317,11 +316,11 @@
   line-height: 1.35;
 }
 .lo-tl1 b {
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
 }
 .lo-tl1 small {
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 .lo-td-act {
@@ -345,7 +344,7 @@
 }
 /* What to protect's file, small and grey beside the tile's name. */
 .lo-file {
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 400;
 }
 .lo-chev {
@@ -560,9 +559,9 @@
 }
 .lo-hero-h {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--lc-t-page);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: var(--lc-lh-page);
   letter-spacing: -0.01em;
   color: var(--l-ink);
   text-wrap: balance;
@@ -609,7 +608,7 @@
 }
 /* What a count covers, under its word: "now", or the period ("in 30 days"). */
 .lo-kv small {
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-4);
 }
 .lo-spark-cap {
@@ -834,18 +833,10 @@
 .lo-pj {
   gap: 12px;
 }
-.lo-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
+/* The project's tile is the app's one (SideCards.tsx ProjectTile, 16), level with the name's line. */
+.lo-pj > .lc-crumb-tile {
   align-self: flex-start;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: #fff;
+  margin-top: 2px;
 }
 .lo-pj .ls-sevbar {
   max-width: 100%;
@@ -886,7 +877,7 @@
 }
 .lo-hello h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--lc-t-display);
   font-weight: 600;
   letter-spacing: -0.015em;
   text-align: center;
@@ -920,7 +911,7 @@
   box-sizing: border-box;
   min-height: 186px;
   padding: 18px;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
 }
@@ -931,7 +922,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 15px;
+  font-size: var(--lc-t-title);
   font-weight: 600;
   color: var(--l-ink);
 }

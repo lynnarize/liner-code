@@ -3,19 +3,21 @@
   you were last in (none offered when that isn't a code project: never another project's), and the sessions in Claude
   Code and Codex in your projects not brought in yet, newest first (sessions.recent, one read of both tools for every
   project). Sessions that wait on you are in the list's own groups already, so they aren't here.
-  It shows in two places, from one list (useCarry): the first three as cards under Home's box (HomeCarry, "All N" opens
-  the whole list there), and the whole list as a panel beside the sidebar, from its Folders menu, Sessions while grouped by status
-  (CarryOn). A switch in Settings ("Show Carry on on Home", Settings.carryOn, on unless turned off) takes both away,
-  and with them every read behind them: neither is mounted while it is off.
+  It shows in two places, from one list (useCarry): the sessions as an import banner at the foot of Home, which opens a
+  pop-up to bring them in (HomeImport), and the whole list as a panel beside the sidebar, from its Folders menu, Sessions
+  while grouped by status (CarryOn). A switch in Settings ("Show Carry on on Home", Settings.carryOn, on unless turned
+  off) takes both away, and with them every read behind them: neither is mounted while it is off.
 */
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import type { RecentSession } from "@contracts";
 import { carryOnOn } from "@contracts";
+import { Checkbox } from "@liner/components/checkbox/checkbox";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
-import { I, ModelMark, StateMark, type MarkKind } from "./icons";
+import { I, ModelMark, type MarkKind } from "./icons";
 import { ago, codeProjects, plural, since } from "./model";
 import { Pop } from "./ui";
+import { Chip, Dialog } from "./system";
 
 /**
   What Carry on found last, kept while the app is open: within a minute nothing is asked again. The
@@ -35,11 +37,9 @@ const changedPending = new Map<string, Promise<Changed>>();
 const RECENT_FOR = 60_000;
 /** Rows Carry on holds at most. */
 const RECENT_MAX = 6;
-/** Cards Home shows at most. */
-export const HOME_CARDS = 3;
 const fresh = (x: { at: number } | null | undefined) => Boolean(x && Date.now() - x.at < RECENT_FOR);
 /** The tools Carry on knows by name, in the order their groups come; any other is named after its id and comes after them. */
-const TOOLS: Record<string, { name: string; mark: MarkKind }> = { claude: { name: "Claude Code", mark: "claudecode" }, codex: { name: "Codex", mark: "codex" } };
+const TOOLS: Record<string, { name: string; mark: MarkKind }> = { claude: { name: "Claude Code", mark: "claudecode" }, codex: { name: "Codex", mark: "codex" }, opencode: { name: "OpenCode", mark: "opencode" }, hermes: { name: "Hermes", mark: "hermes" } };
 const toolOf = (tool: string) => TOOLS[tool] ?? { name: tool.charAt(0).toUpperCase() + tool.slice(1), mark: "other" as const };
 const toolOrder = (tool: string) => (tool in TOOLS ? Object.keys(TOOLS).indexOf(tool) : 99);
 
@@ -190,12 +190,46 @@ function useCarry(projectId: string | undefined, canCarry: boolean, onOpen: (id:
       )
       .finally(() => bringing.delete(key));
   };
+  // Those brought in from the import's pop-up, so its longer list lets them go as well.
+  const [brought, setBrought] = useState<ReadonlySet<string>>(() => new Set());
+  /**
+    The import's pop-up brings several in one after another: each brought in leaves Carry on. One opens; more land in the
+    sidebar, with a toast to say so. True when every one came in.
+  */
+  const bringAll = async (xs: RecentSession[]) => {
+    const ids: string[] = [];
+    const got = new Set<string>();
+    let failed = 0;
+    for (const x of xs) {
+      const key = `${x.tool}:${x.id}`;
+      if (bringing.has(key)) continue;
+      bringing.add(key);
+      try {
+        ids.push((await rpc("sessions.import", { projectId: x.projectId, tool: x.tool, id: x.id })).id);
+        got.add(key);
+      } catch (e) {
+        failed++;
+        toast.error((e as Error).message);
+      } finally {
+        bringing.delete(key);
+      }
+    }
+    if (got.size) {
+      const left = (list: RecentSession[]) => list.filter((y) => !got.has(`${y.tool}:${y.id}`));
+      if (recentFound) recentFound = { ...recentFound, theirs: left(recentFound.theirs) };
+      setFound((f) => f && left(f));
+      setBrought((b) => new Set([...b, ...got]));
+    }
+    if (ids.length === 1 && !failed) onOpen(ids[0]);
+    else if (ids.length) toast.success(`Brought in ${plural(ids.length, "session")}`, { description: "They're in the sidebar." });
+    return !failed;
+  };
   const carry = canCarry && project ? (changed?.n ?? 0) : 0;
   const theirs = found ? found.slice(0, RECENT_MAX - (carry ? 1 : 0)) : [];
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "a project";
   // Known once the sessions are; until then, or with nothing to carry on, it counts none.
   const count = found ? theirs.length + (carry ? 1 : 0) : 0;
-  return { project, carry, changed, theirs, count, nameOf, bring, again: () => setAsked((a) => a + 1) };
+  return { project, carry, changed, theirs, count, nameOf, bring, bringAll, brought, again: () => setAsked((a) => a + 1) };
 }
 type Carry = ReturnType<typeof useCarry>;
 
@@ -225,7 +259,7 @@ function CarryList({ c, now, intro, close, onCarryOn }: { c: Carry; now: number;
       {/* Its title is the panel's label already; the line under it is its description (aria-describedby). */}
       <div className="lc-carry-h">
         <b aria-hidden>Carry on</b>
-        <span id={intro}>Work you can pick up here: changes not committed, and sessions in Claude Code and Codex.</span>
+        <span id={intro}>Work you can pick up here: changes not committed, and sessions in your other agent tools.</span>
       </div>
       {/* The row the keyboard was on went with the rest: it lands here, so Escape and Tab still start from the panel. */}
       {!count && (
@@ -351,7 +385,7 @@ function CarryPanel({ onShow, onHide, children }: { onShow: () => void; onHide: 
   return <div className="lc-carry">{children}</div>;
 }
 
-/** The time, once a minute, for the cards' ages. */
+/** The time, once a minute, for the ages in the import's list. */
 function useMinute() {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -361,90 +395,226 @@ function useMinute() {
   return now;
 }
 
-/**
-  Carry on on Home (board Home, the owner's ruling of 2026-11-27): a grey "Carry on" with "All N" at its end, then the
-  first three of the list as cards under the box. A card: the tool's mark and the project in grey with the state mark at
-  its end, the title, two grey lines of where it stands, and a foot with the lines not committed or the branch, and its
-  age. The dots sit in its top right corner in its state's colour: green for work not committed here, blue for a session
-  that's new to Liner Code. "All N" opens the whole list, as the sidebar's panel has it. Nothing to carry on, no cards.
-*/
-export function HomeCarry({ projectId, onOpen, onCarryOn }: { projectId?: string; onOpen: (id: string) => void; onCarryOn: (projectId: string, text: string) => void }) {
-  const c = useCarry(projectId, true, onOpen);
-  const now = useMinute();
-  const intro = useId();
-  // The uncommitted work's age, from what the app already holds: the last session in the project still leaving files to review. None known, no age.
-  const touched = useEngine((s) => s.threads.reduce((at, t) => (t.projectId === projectId && (t.toReview ?? 0) > 0 ? Math.max(at, t.updatedAt) : at), 0));
-  const { project, carry, changed, theirs, count, nameOf, bring } = c;
-  if (!count) return null;
-  const files = plural(carry, "file");
-  const cards: ReactNode[] = [];
-  if (carry > 0 && project)
-    cards.push(
-      <button key="carry" type="button" className="lc-hc-card l-focus" title={`${files} not committed in ${project.name}: write the ask to finish it`} onClick={() => onCarryOn(project.id, carryAsk(files))}>
-        <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-ok" aria-hidden />
-        <span className="lc-hc-top">
-          <I.changes size={12} />
-          {/* No mark in its head: work not committed isn't finished, and the done mark (a green tick) would say it is. Cards for sessions that work, wait or are new to you keep theirs. */}
-          <span className="lc-hc-proj">{project.name}</span>
-        </span>
-        <b>Continue uncommitted work</b>
-        <p>
-          {files} not committed in {project.name}. The agent reads what changed, then finishes it.
-        </p>
-        <span className="lc-hc-foot">
-          {changed && (changed.added > 0 || changed.removed > 0) ? (
-            <span className="lc-hc-lines">
-              <span className="lc-hc-add">+{changed.added}</span>
-              <span className="lc-hc-del">−{changed.removed}</span>
-            </span>
-          ) : changed?.branch ? (
-            <span className="lc-hc-branch">
-              <I.branch size={12} />
-              <span className="lc-mono">{changed.branch}</span>
-            </span>
-          ) : null}
-          <span className="lc-grow" />
-          {touched > 0 && <span>{ago(touched, now)}</span>}
-        </span>
-      </button>,
-    );
-  for (const x of theirs) {
-    if (cards.length >= HOME_CARDS) break;
-    const { name, mark } = toolOf(x.tool);
-    cards.push(
-      <button key={`${x.tool}:${x.id}`} type="button" className="lc-hc-card l-focus" title={`Bring it in from ${name} · ${nameOf(x.projectId)} · ${agoLong(x.at, now)}`} onClick={() => bring(x)}>
-        <i className="lc-ht lc-ht-corner lc-ht-soft lc-ht-blue" aria-hidden />
-        <span className="lc-hc-top">
-          <ModelMark kind={mark} size={12} />
-          <span className="lc-hc-proj">{nameOf(x.projectId)}</span>
-          <StateMark state="fresh" size={14} label="New to Liner Code" />
-        </span>
-        <b>{x.title}</b>
-        <p>
-          A session in {name}, last moved {agoLong(x.at, now)}. Bring it in to carry on here.
-        </p>
-        <span className="lc-hc-foot">
-          <span>From {name}</span>
-          <span className="lc-grow" />
-          <span>{ago(x.at, now)}</span>
-        </span>
-      </button>,
-    );
-  }
+/** Liner Code's mark, the slanted ribbon (site/public/brand/logo-mono.svg), in one ink with its second stroke lighter. */
+function Ribbon({ size = 16 }: { size?: number }) {
   return (
-    <section className="lc-hc" aria-label="Carry on">
-      <div className="lc-hc-head">
-        <span>Carry on</span>
-        <span className="lc-grow" />
-        <Pop label={`All ${count} to carry on`} describedBy={intro} menu align="end" width={276} triggerClass="lc-hc-all" trigger={<>All {count}<I.chevR size={12} /></>}>
-          {(close) => (
-            <CarryPanel onShow={c.again} onHide={() => {}}>
-              <CarryList c={c} now={now} intro={intro} close={close} onCarryOn={onCarryOn} />
-            </CarryPanel>
-          )}
-        </Pop>
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="currentColor" aria-hidden>
+      <g transform="translate(32 32) skewX(-22) translate(-32 -32)">
+        <path d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z" />
+        <rect x="30.5" y="12" width="10.5" height="40" rx="2.6" fillOpacity="0.52" />
+      </g>
+    </svg>
+  );
+}
+
+/**
+  Where the sessions come from and where they go: the tools' marks in one tile (one mark alone; several overlap as small
+  rounds, three at most and the count of the rest), a dotted line, and Liner Code's mark in the other.
+*/
+function ImportPair({ tools, size }: { tools: string[]; size: "sm" | "lg" }) {
+  const mark = size === "sm" ? 14 : 20;
+  const shown = tools.slice(0, 3);
+  return (
+    <span className="lc-imp-pair" data-size={size} aria-hidden>
+      <span className="lc-imp-tile" data-many={tools.length > 1 || undefined}>
+        {tools.length > 1
+          ? shown.map((t) => (
+              <span key={t} className="lc-imp-round">
+                <ModelMark kind={toolOf(t).mark} size={mark - 2} />
+              </span>
+            ))
+          : shown.map((t) => <ModelMark key={t} kind={toolOf(t).mark} size={mark} />)}
+        {tools.length > 3 && <span className="lc-imp-round lc-imp-more">+{tools.length - 3}</span>}
+      </span>
+      <span className="lc-imp-dots" />
+      <span className="lc-imp-tile">
+        <Ribbon size={mark + 2} />
+      </span>
+    </span>
+  );
+}
+
+/** What the banner says, by how many tools have sessions: one or two by name, more as "other tools". */
+const offerOf = (tools: string[]) => {
+  const names = tools.map((t) => toolOf(t).name);
+  if (names.length === 1) return `Import your ${names[0]} sessions`;
+  if (names.length === 2) return `Import your ${names[0]} and ${names[1]} sessions`;
+  return "Import your sessions from other tools";
+};
+const toolsIn = (xs: RecentSession[]): string[] => [...new Set(xs.map((x) => x.tool))].sort((a, b) => toolOrder(a) - toolOrder(b));
+
+/**
+  Closing the banner keeps which sessions it offered: it comes back only once a session it hasn't offered turns up in
+  one of your agent tools. Not by time, as a session still going on in Claude Code moves on every turn and would bring it
+  straight back. Kept on this computer, as it's only about what Home offers.
+*/
+const SHUT = "lc.import.shut";
+const SHUT_MAX = 200;
+const shutOnes = (): ReadonlySet<string> => {
+  try {
+    const xs: unknown = JSON.parse(localStorage.getItem(SHUT) ?? "[]");
+    return new Set(Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+};
+
+/** Sessions the import's list holds at most from each tool: the engine reads no more than this many in one go. */
+const IMPORT_MAX = 50;
+
+/**
+  Carry on on Home (the owner's ruling of 2026-12-03, after another app's import offer): no cards under the box, one
+  quiet banner at the foot of Home while an agent tool (Claude Code, Codex, OpenCode, Hermes) has sessions not brought in
+  yet: the tools' marks, a dotted line, Liner Code's mark, what it offers, and a close at its end. Pressing it opens the import as a
+  pop-up (ImportDialog). Closed, it stays away until a newer session turns up. The work not committed stays in the
+  sidebar's Carry on panel, where it always was.
+*/
+export function HomeImport({ projectId, onOpen }: { projectId?: string; onOpen: (id: string) => void }) {
+  const c = useCarry(undefined, false, onOpen);
+  const [shut, setShut] = useState(shutOnes);
+  const [open, setOpen] = useState(false);
+  const keyOf = (x: RecentSession) => `${x.tool}:${x.id}`;
+  const fresh_ = c.theirs.filter((x) => !shut.has(keyOf(x)));
+  // The pop-up stays while it is open, even once everything in it has been brought in.
+  if (!fresh_.length && !open) return null;
+  const tools = toolsIn(c.theirs);
+  const close = () => {
+    const ones = [...new Set([...c.theirs.map(keyOf), ...shut])].slice(0, SHUT_MAX);
+    try {
+      localStorage.setItem(SHUT, JSON.stringify(ones));
+    } catch {}
+    setShut(new Set(ones));
+  };
+  return (
+    <>
+      {fresh_.length > 0 && (
+        <section className="lc-imp" aria-label="Import sessions">
+          <button type="button" className="lc-imp-open l-focus" onClick={() => setOpen(true)}>
+            <ImportPair tools={tools} size="sm" />
+            <span className="lc-imp-words">
+              <b>{offerOf(tools)}</b>
+              <span>Bring them into Liner Code and carry on where you left off</span>
+            </span>
+          </button>
+          <button type="button" className="lc-imp-x l-focus" aria-label="Not now" title="Not now: it comes back when there's a newer session" onClick={close}>
+            <I.close size={16} />
+          </button>
+        </section>
+      )}
+      {open && <ImportDialog c={c} here={projectId} picked={fresh_} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/**
+  The import's pop-up, for any number of tools, on the one dialog (system.tsx Dialog, board 5): "Import sessions" and one
+  line at its top left, then (only when more than one tool has sessions) a row of chips to show one tool's sessions or
+  all of them; the tools' marks are on the chips, so no picture leads it. Under them, one quiet list, newest first, up to
+  fifty from each tool (read when it opens, so a busy tool doesn't crowd the others out). A row is a box to tick, the
+  title and its age; the tool's mark shows only where tools are mixed, and the project only when it isn't the one open
+  on Home. The first row ticks what's shown. The ones the banner offered come ticked. The foot says how many are ticked
+  and brings them in from its right end, after Cancel: one opens, several land in the sidebar.
+*/
+function ImportDialog({ c, here, picked, onClose }: { c: Carry; here?: string; picked: RecentSession[]; onClose: () => void }) {
+  const now = useMinute();
+  const keyOf = (x: RecentSession) => `${x.tool}:${x.id}`;
+  const [list, setList] = useState<RecentSession[] | null>(null);
+  const [ticked, setTicked] = useState(() => new Set(picked.map(keyOf)));
+  const [only, setOnly] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    rpc("sessions.recent", { limit: IMPORT_MAX, each: true }).then(
+      (xs) => live && setList(xs),
+      (e: Error) => live && (toast.error(e.message), setList([])),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  // Until the whole list is read, the sessions the banner had stand in for it.
+  const rows = (list ?? c.theirs).filter((x) => !c.brought.has(keyOf(x)));
+  const from = toolsIn(rows.length ? rows : c.theirs);
+  // A chip whose tool has nothing left shows all again.
+  const tool = from.includes(only) ? only : "";
+  const shown = tool ? rows.filter((x) => x.tool === tool) : rows;
+  const on = rows.filter((x) => ticked.has(keyOf(x)));
+  const onHere = shown.filter((x) => ticked.has(keyOf(x)));
+  const mixed = !tool && from.length > 1;
+  // Three tools or more, a chip is the tool's mark and its count, its name in the tooltip, so the row stays one line.
+  const named = from.length <= 2;
+  const tick = (ks: string[], yes: boolean) =>
+    setTicked((t) => {
+      const n = new Set(t);
+      for (const k of ks) yes ? n.add(k) : n.delete(k);
+      return n;
+    });
+  const go = async () => {
+    setBusy(true);
+    const done = await c.bringAll(on);
+    setBusy(false);
+    if (done) onClose();
+  };
+  const chip = (id: string, icon: ReactNode, label: ReactNode, n: number, name?: string) => (
+    <Chip key={id || "all"} icon={icon} count={n} on={tool === id} aria-pressed={tool === id} aria-label={name && `${name}, ${n}`} title={name} onClick={() => setOnly(id)}>
+      {label}
+    </Chip>
+  );
+  return (
+    <Dialog
+      onClose={onClose}
+      locked={busy}
+      width={480}
+      className="lc-imp-dlg"
+      title="Import sessions"
+      description="Bring sessions in from your other agent tools, then send a follow-up to carry on with the conversation so far."
+      summary={on.length ? `${on.length} selected` : list ? plural(shown.length, "session") : ""}
+      primary={{ label: busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in", disabled: !on.length || busy, onClick: () => void go() }}
+    >
+      {from.length > 1 && (
+        <div className="lc-imp-chips" role="group" aria-label="Show sessions from">
+          {chip("", undefined, "All", rows.length)}
+          {from.map((t) => chip(t, <ModelMark kind={toolOf(t).mark} size={14} />, named && toolOf(t).name, rows.filter((x) => x.tool === t).length, toolOf(t).name))}
+        </div>
+      )}
+      <div className="lc-imp-box">
+        <Checkbox
+          className="lc-imp-row lc-imp-all"
+          checked={shown.length > 0 && onHere.length === shown.length ? true : onHere.length ? "mixed" : false}
+          disabled={!shown.length || busy}
+          onCheckedChange={(yes) => tick(shown.map(keyOf), yes)}
+          label={
+            <>
+              <span className="lc-imp-t">Select all</span>
+            </>
+          }
+        />
+        <div className="lc-imp-list">
+          {!shown.length && list && <p className="lc-imp-none">Nothing left to bring in</p>}
+          {shown.map((x) => {
+            const k = keyOf(x);
+            return (
+              <Checkbox
+                key={k}
+                className="lc-imp-row"
+                checked={ticked.has(k)}
+                disabled={busy}
+                onCheckedChange={(yes) => tick([k], yes)}
+                label={
+                  <>
+                    {mixed && <ModelMark kind={toolOf(x.tool).mark} size={14} />}
+                    <span className="lc-imp-t">
+                      <b>{x.title}</b>
+                      {x.projectId !== here && <span>{c.nameOf(x.projectId)}</span>}
+                    </span>
+                    <span className="lc-imp-n">{ago(x.at, now)}</span>
+                  </>
+                }
+              />
+            );
+          })}
+        </div>
       </div>
-      <div className="lc-hc-cards">{cards}</div>
-    </section>
+    </Dialog>
   );
 }

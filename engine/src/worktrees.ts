@@ -107,6 +107,15 @@ export async function localChanges(root: string): Promise<string | null> {
   return count ? `it has changes that aren't committed (${count} ${count === 1 ? "file" : "files"})` : null;
 }
 
+/** A folder as the disk has it, links followed, so two ways of writing it compare equal; as written once it's gone. */
+const real = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
+
 /**
   Why a worktree has to stay for another worktree inside it: a Teamwork writer's, put in a session's own worktree when
   worktrees live inside. `.worktrees/` is in the shared exclude, so the session's status doesn't see it, and `git worktree
@@ -116,13 +125,6 @@ export async function localChanges(root: string): Promise<string | null> {
 async function heldInside(repo: string, root: string): Promise<string | null> {
   const r = await git(repo, ["worktree", "list", "--porcelain"]);
   if (r.code !== 0) return null;
-  const real = (p: string) => {
-    try {
-      return realpathSync(p);
-    } catch {
-      return resolve(p);
-    }
-  };
   const top = real(root);
   for (const block of r.stdout.split(/\r?\n\r?\n/)) {
     const lines = block.split(/\r?\n/);
@@ -138,8 +140,40 @@ async function heldInside(repo: string, root: string): Promise<string | null> {
 }
 
 /**
+  Why git itself won't remove a worktree, in git's own words: it's locked (`git worktree lock`), or it holds submodules
+  that are set up in it (`git submodule status` marks one that isn't with "-"). null when git would let it go.
+*/
+async function gitRefuses(repo: string, root: string): Promise<string | null> {
+  const r = await git(repo, ["worktree", "list", "--porcelain"]);
+  if (r.code === 0) {
+    const top = real(root);
+    for (const block of r.stdout.split(/\r?\n\r?\n/)) {
+      const lines = block.split(/\r?\n/);
+      const path = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+      if (!path || real(path) !== top) continue;
+      const lock = lines.find((l) => l === "locked" || l.startsWith("locked "));
+      if (lock) return lock === "locked" ? "cannot remove a locked working tree" : `cannot remove a locked working tree, lock reason: ${lock.slice(7)}`;
+    }
+  }
+  const s = await git(root, ["submodule", "status"]);
+  if (s.code === 0 && s.stdout.split(/\r?\n/).some((l) => l.trim() && !l.startsWith("-"))) return "working trees containing submodules cannot be moved or removed";
+  return null;
+}
+
+/**
+  Why a worktree would stay were it removed now (work not committed, another worktree inside it, or git refusing it:
+  locked, or holding submodules), else null: every check removeWorktree makes before it removes anything, with nothing
+  touched, so a clean-up can say first what it would take.
+*/
+export async function wouldKeep(repo: string, root: string): Promise<string | null> {
+  if (!existsSync(root)) return null;
+  return (await localChanges(root)) ?? (await heldInside(repo, root)) ?? (await gitRefuses(repo, root));
+}
+
+/**
   Removes a worktree once nothing in it would be lost, and never with --force: one with changes
-  stays, and git itself refuses one that's locked or holds submodules. Its branch stays either way.
+  stays, and so does one git itself refuses, locked or holding submodules (wouldKeep, so a dry run
+  counts the same). Its branch stays either way.
   Returns why it stayed, or null once it's gone. `repo` is the project's own checkout.
 */
 export async function removeWorktree(repo: string, root: string): Promise<string | null> {
@@ -147,10 +181,8 @@ export async function removeWorktree(repo: string, root: string): Promise<string
     await git(repo, ["worktree", "prune"]);
     return null;
   }
-  const changes = await localChanges(root);
-  if (changes) return changes;
-  const held = await heldInside(repo, root);
-  if (held) return held;
+  const kept = await wouldKeep(repo, root);
+  if (kept) return kept;
   // git's own check passes untracked files over when status.showUntrackedFiles is "no", and would delete them.
   const r = await git(repo, ["-c", "status.showUntrackedFiles=normal", "worktree", "remove", "--", root]);
   return r.code === 0 ? null : lastLine(r) || "git wouldn't remove it";

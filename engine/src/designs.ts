@@ -151,14 +151,18 @@ export class Designs {
     const root = this.root(threadId);
     const all = this.items(threadId);
     const asked = a.path?.trim() ? designPath(root, a.path) : undefined;
-    const named = a.title?.trim().toLowerCase();
+    // A title's spaces are made single, as a design file's title is (canvas.ts createFile), so the file Open in Liner Design
+    // makes of it is found by the same title the next time, and design.all knows the design brought in.
+    const one = (t: string) => t.replace(/\s+/g, " ").trim();
+    const given = a.title ? one(a.title) : undefined;
+    const named = given?.toLowerCase();
     const had =
       (a.design ? all.find((x) => x.design === a.design) : undefined) ??
       (asked ? all.find((x) => x.path === asked) : undefined) ??
-      (!asked && named ? all.find((x) => x.title.toLowerCase() === named) : undefined);
+      (!asked && named ? all.find((x) => one(x.title).toLowerCase() === named) : undefined);
     if (a.design && !had) throw new Error(`There's no design ${a.design} in this session. Leave design out to start a new one.`);
     const prev = had ? this.latest(threadId, had.design) : undefined;
-    const title = (a.title?.trim() || prev?.title || "A design").slice(0, 120);
+    const title = (given || (prev && one(prev.title)) || "A design").slice(0, 120);
     const path = asked ?? prev?.path ?? this.freePath(root, title, all);
     const abs = join(root, path);
 

@@ -41,8 +41,8 @@ test("The panel open with no tabs draws the start page, with no tabs and no rule
   assert.match(css, /\n\.lc-ptabs\[data-empty\] \{\s*border-bottom-color: transparent;\s*\}/, "the hairline stays under an empty panel's head");
   assert.match(css, /\n\.lc-ptabs-list\[hidden\] \{\s*display: none;\s*\}/);
   // The head keeps +, Fill the window and Hide the panel.
-  const head = sw.slice(sw.indexOf("export function PanelTabs("), sw.indexOf("/**\n  +, as lean"));
-  assert.match(head, /<SurfaceMenu [\s\S]*"Fill the window"[\s\S]*aria-label="Hide the panel"/);
+  const head = sw.slice(sw.indexOf("export function PanelTabs("), sw.indexOf("function SurfaceMenu("));
+  assert.match(head, /"Fill the window"[\s\S]*aria-label="Hide the panel"[\s\S]*<SurfaceMenu [\s\S]*\{fill\}\s*\{hide\}/);
 });
 
 test("Closing the last tab still hides the panel, and the start page shows only while it is open", () => {
@@ -80,11 +80,12 @@ test("Start here lists Changes, Files, Browser, New side chat and New terminal, 
   assert.equal((sw.match(/runScript\(/g) ?? []).length, 1, "Switcher starts a shell in more than one place");
 });
 
-test("A Start here row ends in a live fact when the app holds one: changed files and lines, a server this session started; else nothing, never its key", () => {
+test("A Start here row says a live fact after its name when the app holds one: changed files and lines, a server this session started; and ends in its key", () => {
   const plain = startPage(input()).here;
-  assert.deepEqual(plain.map((r) => r.end), [undefined, undefined, undefined, undefined, undefined], "a row with no live fact ends in something, as its key once did");
+  assert.deepEqual(plain.map((r) => r.end), [undefined, undefined, undefined, undefined, undefined], "a row with no live fact says something");
   assert.deepEqual(plain.map((r) => r.name), ["Changes", "Files", "Browser", "New side chat", "New terminal"]);
-  assert.doesNotMatch(read("PanelStart.tsx"), /e\.kind === "key"|keyOf/, "the start page still draws a surface's key");
+  // Board 4 topic 3: the + menu's rows laid open, each surface's real key at its end.
+  assert.deepEqual(plain.map((r) => r.key), ["changes", "files", "browser", "side", "terminal"], "a row doesn't end in its surface's key");
   const busy = startPage(input({ changes: { files: 3, added: 27, removed: 6 }, servers: [{ port: 3000, owner: "project" }, { port: 5179, owner: "session" }, { port: 5180, owner: "session" }] })).here;
   assert.deepEqual(busy[0].end, { kind: "changes", files: 3, added: 27, removed: 6 }, "Changes doesn't end in its files and lines");
   assert.equal(busy[0].name, "Changes, 3 files, 27 lines added, 6 removed");
@@ -93,8 +94,8 @@ test("A Start here row ends in a live fact when the app holds one: changed files
   assert.equal(busy[1].end, undefined, "Files ends in something with no fact to say");
   const others = startPage(input({ servers: [{ port: 3000, owner: "project" }, { port: 8080, owner: null }] })).here;
   assert.equal(others[2].end, undefined, "a server another session or tool started is shown as this session's");
-  // The numbers are the commit tab's, handed down from the session.
-  assert.match(read("Session.tsx"), /changes=\{\{ files: openFiles \|\| wtChanges, added: openFiles > 0 \? lines\.added : 0, removed: openFiles > 0 \? lines\.removed : 0 \}\}/);
+  // The numbers are the commit tab's, handed down from the session; with no checkpoint of the session's own, the working tree's lines, as Changes shows them on each file.
+  assert.match(read("Session.tsx"), /changes=\{\{ files: openFiles \|\| wtChanges, added: openFiles > 0 \? lines\.added : wtLines\.added, removed: openFiles > 0 \? lines\.removed : wtLines\.removed \}\}/);
   assert.deepEqual(startPage(input({ changes: { files: 2, added: 0, removed: 0 } })).here[0].end, { kind: "changes", files: 2, added: 0, removed: 0 });
 });
 
@@ -106,14 +107,15 @@ test("In this session is left out with nothing, and lists agents, a pull request
   assert.deepEqual(all.map((r) => r.id), surfaceRows(IDS, { agents: true, pr: true, canvas: true, device: true, open: [] }).top.filter((id) => !["changes", "files", "browser"].includes(id)), "In this session disagrees with +");
   assert.deepEqual(all.map((r) => r.pick), all.map((r) => pickOf(r.id)));
   for (const k of ["agents", "pr", "canvas", "device"] as const) assert.equal(startPage(input({ now: { agents: false, pr: false, canvas: false, device: false, [k]: true } })).session.length, 1, `${k} alone`);
-  // Agents: Fusion's mark and mode, working while any work, else how many worked.
+  // Agents: working while any work, else how many worked, as + says it; the way they work is said to a screen reader only
+  // (board 4 topic 3: the row shows what +'s row shows, and its fact).
   const fusion = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { sidekick: "codex:gpt", agentsAtWork: 2 } })).session[0];
-  assert.deepEqual([fusion.title, fusion.note, fusion.fusion, fusion.end], ["Agents", "Fusion", true, { kind: "agents", n: 2, working: true }]);
+  assert.deepEqual([fusion.title, fusion.note, fusion.fusion, fusion.end, fusion.name], ["Agents", undefined, true, { kind: "agents", n: 2, working: true }, "Agents, Fusion, 2 working"]);
   const done = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: {}, worked: 3 })).session[0];
-  assert.deepEqual([done.note, done.fusion, done.end], ["Subagents", false, { kind: "agents", n: 3, working: false }]);
+  assert.deepEqual([done.note, done.fusion, done.end, done.name], [undefined, false, { kind: "agents", n: 3, working: false }, "Agents, Subagents, 3 worked"]);
   const swarm = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { sidekick: "x", swarm: { enabled: true, mode: "swarm" } as never } })).session[0];
-  assert.deepEqual([swarm.note, swarm.fusion], ["Swarm", false]);
-  assert.equal(startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { swarm: { enabled: true } as never } })).session[0].note, "Teamwork");
+  assert.deepEqual([swarm.name, swarm.fusion], ["Agents, Swarm", false]);
+  assert.equal(startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { swarm: { enabled: true } as never } })).session[0].name, "Agents, Teamwork");
   // Pull request: its number, its state in its colour.
   const pr = startPage(input({ now: { agents: false, pr: true, canvas: false, device: false }, thread: { pr: { number: 412, url: "u", state: "OPEN", checks: { state: "passed" } } } })).session[0];
   assert.deepEqual([pr.title, pr.note, pr.end], ["Pull request", "#412", { kind: "pr", word: "Checks pass", tone: "ok" }]);
@@ -159,12 +161,14 @@ test("The start page's rules have no shadow, blur, animation or transition, and 
   for (const b of blocks) assert.doesNotMatch(b, /box-shadow|filter|animation|transition|transform|backdrop|radial-gradient/, `a start page rule moves or floats: ${b.trim().slice(0, 80)}`);
   assert.match(css, /\n\.lc-start-r:focus-visible \{\s*background: var\(--lc-menu-hl\);\s*\}/, "keyboard focus doesn't fill the row");
   assert.match(css, /\n {2}\.lc-start-r:hover \{\s*background: var\(--lc-menu-hl\);\s*\}/, "the pointer doesn't fill the row");
+  // Board 4 topic 3: the + menu's rows, 28 high, 8 in, the row corner, 13 at 400, 14 icons; group labels 24 high at 12.
   const row = blocksOf(css, ".lc-start-r {")[0] ?? css.slice(css.indexOf("\n.lc-start-r {"), css.indexOf("}", css.indexOf("\n.lc-start-r {")));
-  assert.match(row, /height: 34px;[\s\S]*padding: 0 10px;[\s\S]*border-radius: var\(--lc-r-menu\);[\s\S]*font-size: 14px;\s*font-weight: 400;/);
-  assert.match(css, /\n\.lc-start-in \{\s*width: 100%;\s*max-width: 388px;/);
+  assert.match(row, /height: 28px;[\s\S]*padding: 0 8px;[\s\S]*border-radius: var\(--lc-r-row\);[\s\S]*font-size: 13px;\s*font-weight: 400;/);
+  assert.match(css, /\n\.lc-start-r > svg \{[^}]*width: 14px;\s*height: 14px;/, "the start page's icons are not the menu's 14");
+  assert.match(css, /\n\.lc-start-in \{\s*width: 100%;\s*max-width: 320px;/);
   assert.match(css, /\n\.lc-start \{[^}]*overflow-y: auto;[^}]*padding: 64px 28px 32px;/, "the page doesn't scroll inside the panel or start 64 under the head");
-  assert.match(css, /\n\.lc-start-l \{[^}]*height: 26px;[^}]*font-size: 12\.5px;/);
-  assert.match(css, /\n\.lc-start-g \+ \.lc-start-g \{\s*margin-top: 26px;/);
+  assert.match(css, /\n\.lc-start-l \{[^}]*height: 24px;[^}]*font-size: var\(--lc-t-meta\);/);
+  assert.match(css, /\n\.lc-start-g \+ \.lc-start-g \{\s*margin-top: 12px;/);
 });
 
 test("The start page asks the engine nothing the details card and + don't already ask", () => {

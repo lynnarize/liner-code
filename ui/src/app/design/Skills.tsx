@@ -197,9 +197,9 @@ function SideSkills({ cwd }: { cwd: string }) {
           <NamedSwitch name={`/${n}, loaded for this design`} size="sm" checked onCheckedChange={(on) => !on && setSkill(n, false, cwd)} />
         </div>
       ))}
-      {/* Skills load with or without a DESIGN.md: the list, with how many more there are. */}
+      {/* Skills load with or without a DESIGN.md: the list, with how many more there are ("1 more", never a bare number that could read as a count of something else). */}
       {skills && mine.length > 0 && (
-        <Pop label="Load a skill for this design" width={340} triggerClass="ld-tr ld-tr-add" trigger={loaded.length ? <><I.more size={14} /><span className="ld-ell">{rest > 0 ? `${rest} more ${rest === 1 ? "skill" : "skills"}` : "Every skill is loaded"}</span></> : <><I.plus size={14} /><span className="ld-ell">Load a skill</span>{rest > 0 && <span className="ld-m">{rest}</span>}</>} menu>
+        <Pop label="Load a skill for this design" width={340} triggerClass="ld-tr ld-tr-add" trigger={loaded.length ? <><I.more size={14} /><span className="ld-ell">{rest > 0 ? `${rest} more ${rest === 1 ? "skill" : "skills"}` : "Every skill is loaded"}</span></> : <><I.plus size={14} /><span className="ld-ell">Load a skill</span>{rest > 0 && <span className="ld-m">{rest} more</span>}</>} menu>
           {() => (
             <>
               {mine.map((s) => (

@@ -3,8 +3,8 @@
   folders' lines (sidebar-lines-live.test.ts has the line, the cards and the rows on it): a flat row of three lines in a
   put-away list, a finished row told apart by colour alone; a folder is its label, the project's tile in its own colour, its
   name and a chevron; only the ··· on a row (Pin and Settle are in its menu); the state line carries the state alone; the
-  Folders menu over the list holds what the view menu did; The Wall sits beside the Search field; Add-ons and Settled are rows
-  at the list's foot. Read from the source and from session-state.ts, which plain Node runs. Run with
+  Folders menu over the list holds what the view menu did; The Wall and Add-ons are places under New; Settled opens from
+  the Sessions menu. Read from the source and from session-state.ts, which plain Node runs. Run with
   `node --test engine/test/sidebar-rows.test.ts`.
 */
 import { test } from "node:test";
@@ -72,7 +72,9 @@ test("A pull request on a row says its number first, then how it stands, after i
   assert.equal(prLine(pr("MERGED")), "#131 merged");
   // The row hands its words, mark and colour over to it only when rowWords' words are the pull request's.
   assert.match(row, /const text = said\.pr && t\.pr \? prLine\(t\.pr\) : said\.text;/);
-  assert.match(row, /const lead = said\.pr && !appAsk \? <N\.pr size=\{14\} \/> : undefined;/, "the pull request's mark doesn't lead its words");
+  assert.match(row, /const lead = here \? <PlaceIcon place=\{here\} \/> : said\.pr && !appAsk \? <N\.pr size=\{14\} \/> : undefined;/, "the pull request's mark doesn't lead its words");
+  // A put-away row's pull request keeps its own words and mark: it never says where it runs in their place.
+  assert.match(row, /const here = !appAsk && !said\.pr && saysPlace\(/);
   assert.match(list, /return \{ text: pr\.text, tone: pr\.tone, pr: true \};/);
 });
 
@@ -84,7 +86,7 @@ test("Every row of a put-away list has one shape and never loses a line: three l
   assert.match(list, /shape\?: "flat";/);
   assert.doesNotMatch(row, /kind=/, "a row still takes a quiet kind");
   // The state line is drawn on every row, whatever it says.
-  assert.match(shaped, /<span className="lc-sl-at">\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}<\/span>\s*<span className="lc-sl-l2">/);
+  assert.match(shaped, /<span className="lc-sl-at">\s*\{end && <span className="lc-sl-mark">\{end\}<\/span>\}\s*\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}\s*<\/span>\s*<span className="lc-sl-l2">/);
   assert.doesNotMatch(shaped, /kind === "live"|shape === "nested" &&/);
   // 8 above and below, three lines, not indented: its words 10 in.
   for (const r of rulesFor("[data-shape")) assert.doesNotMatch(r.body, /padding(-left)?: [^;]*\b(36|26)px/, `"${r.sel}" indents a row`);
@@ -93,7 +95,8 @@ test("Every row of a put-away list has one shape and never loses a line: three l
   assert.match(flat, /grid-template-rows: 20px 22px 20px;/);
   assert.match(flat, /padding: 8px 10px;/);
   const title = block(".lc-sl-row[data-shape] .lc-sl-title");
-  assert.match(title, /font-size: 14px;/);
+  // Board 2's one sidebar scale: every title 13/500.
+  assert.match(title, /font-size: var\(--lc-t-ui\);/);
   assert.match(title, /font-weight: 500;/);
   assert.match(title, /color: var\(--l-ink-2\);/);
   // Nothing sets a row's height or lines by whether it is finished (data-quiet) or live (data-loud).
@@ -132,10 +135,10 @@ test("The state line carries the state alone: not the app that started the sessi
   assert.match(card, /#\{t\.pr\.number\} · \{prSaid\(t\.pr\)\.text\}/);
   // The 12px state mark leads it only for the states that say something; files to review and a pull request carry none of their own.
   assert.match(row, /const leadMark = [^\n]*<SideMark state=\{mark\} size=\{12\}/);
-  assert.match(row, /!said\.pr && \(mark === "working" \|\| mark === "needs" \|\| mark === "limit" \|\| mark === "problem" \|\| mark === "fresh"\)/);
+  assert.match(row, /!said\.pr && \(mark === "working" \|\| mark === "needs" \|\| mark === "limit" \|\| mark === "problem" \|\| mark === "fresh" \|\| mark === "stopped"\)/);
 });
 
-test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 12/600, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point, focus, or while it is folded", () => {
+test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 13/500, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point, focus, or while it is folded", () => {
   // Every folder, Pinned, your groups, Designs and No project too, is drawn by FolderLabel with a tile before its name (Pinned's, the groups', Designs' and No project's grey).
   assert.doesNotMatch(side, /<SideFolder\b/, "a folder in Code's sidebar is still the shared section label");
   assert.match(side, /tile: <ProjectTile id=\{x\.id \|\| undefined\} name=\{x\.name\} neutral=\{x\.id === DESIGNS\} \/>,/);
@@ -145,10 +148,11 @@ test("A project's folder is its label: its 16px tile in the project's colour on 
   assert.match(block(".lc-sb-fd-b"), /height: 32px;/);
   assert.match(block(".lc-sb-fd-b"), /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;\s*height: 16px;/);
+  // A row, not a heading (board 2): 13/500 in the third ink, a size above the Sessions heading's 12.
   const name = block(".lc-sb-fd-n");
-  assert.match(name, /font-size: 12px;/);
-  assert.match(name, /font-weight: 600;/);
-  assert.match(name, /color: var\(--l-ink-4\);/);
+  assert.match(name, /font-size: var\(--lc-t-ui\);/);
+  assert.match(name, /font-weight: 500;/);
+  assert.match(name, /color: var\(--l-ink-3\);/);
   // The chevron turns down while open; it shows on the label you point at, the one the keyboard is in and a folded one, and is never taken out of the label's layout.
   for (const r of rulesFor(".lc-sb-fd-b")) if (/> svg/.test(r.sel)) assert.doesNotMatch(r.body, /visibility: hidden|display: none/, `"${r.sel}" takes the chevron out`);
   // ··· and + come just left of the chevron, and the folded mark leaves them its room.
@@ -238,18 +242,19 @@ test("⌘1 to ⌘9 sit on a flat row's first line, in the time's place, with its
   assert.match(block(".lc-sl-row[data-shape]:has(.lc-sl-l2) > .lc-sl-acts"), /margin-top: 6px;/);
 });
 
-test("The top row is the lights, then Hide, Back and Forward at 16 in 28px buttons, and nothing else", () => {
+test("The top row is the lights, then Hide and Search beside them and Back and Forward at its end, at 16 in 28px buttons, and nothing else", () => {
   const head = side.slice(side.indexOf('<div className="lc-sb-head" data-drag>'), side.indexOf("</div>", side.indexOf('<div className="lc-sb-head" data-drag>')));
-  assert.deepEqual([...head.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Hide the sidebar", "Back", "Forward"]);
-  for (const icon of ["N.sidebar", "N.back", "N.forward"]) assert.ok(head.includes(`<${icon} size={16} />`), `${icon} isn't 16`);
-  // The buttons come first, beside the lights; the drag area after them.
-  assert.ok(head.indexOf('aria-label="Forward"') < head.indexOf('<span className="lc-grow" data-drag />'), "the buttons are pushed to the row's end");
+  assert.deepEqual([...head.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Hide the sidebar", "Search", "Back", "Forward"]);
+  for (const icon of ["N.sidebar", "N.search", "N.back", "N.forward"]) assert.ok(head.includes(`<${icon} size={16} />`), `${icon} isn't 16`);
+  // Hide and Search beside the lights, the drag area, then Back and Forward at the row's end (2026-12-03).
+  const drag = head.indexOf('<span className="lc-grow" data-drag />');
+  assert.ok(head.indexOf('aria-label="Search"') < drag && drag < head.indexOf('aria-label="Back"'), "Search isn't beside the lights or Back and Forward aren't at the row's end");
   assert.doesNotMatch(head, /<Pop/, "a menu is in the top row");
 });
 
-test("The Wall and Add-ons live in the top nav strip under Search, above a hairline, with a waiting pill while a session needs you", () => {
+test("The Wall and Add-ons live in the top nav strip under New, above a hairline, with a waiting pill while a session needs you", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
-  assert.doesNotMatch(tools, /lc-sb-wall|puzzle/, "The Wall or Add-ons is beside the Search field");
+  assert.doesNotMatch(tools, /lc-sb-wall|puzzle/, "The Wall or Add-ons is in the New row");
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"/);
   assert.match(places, /<N\.wall size=\{14\} \/>\s*<span>The Wall<\/span>/);
@@ -265,53 +270,56 @@ test("The Sessions header holds the view switcher on the left and ··· options
   assert.doesNotMatch(side, /lc-sb-view|VIEW_WORDS|"By status"|"By folder"/, "the old view menu or By status is still in the sidebar");
   assert.equal(css.includes(".lc-sb-view"), false, "the old view menu's styles are still in the stylesheet");
   const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("<CarryOn "));
-  for (const r of ["Active sessions", "Settled", "Snoozed", "Archive", "Carry on", "Folder", "Status", "Last activity", "Date started", "Initials", "Folder icon", "No icon", "Session line", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
+  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Folder", "Status", "Needs you first", "Last activity", "Date started", "Initials", "None", "Line down each folder", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
   assert.doesNotMatch(lrow, /Filter the list/);
   assert.match(lrow, /\{putAwayAll\.snoozed > 0 && <Row title="Snoozed"/);
   assert.doesNotMatch(side, /lc-sb-ladd|lc-sb-lmore|lc-sb-filter/);
   assert.match(read("CarryOn.tsx"), /side\(\)\?\.querySelector<HTMLElement>\("\.lc-sb-vw"\)/);
+  // The sidebar's one heading (board 2): 12/500 in the third ink, a small button's 24 at the row corner.
   const vw = block(".lc-sb-vw");
   assert.match(vw, /height: 24px;/);
-  assert.match(vw, /font-size: 12px;/);
-  assert.match(vw, /font-weight: 600;/);
+  assert.match(vw, /font-size: var\(--lc-t-meta\);/);
+  assert.match(vw, /font-weight: 500;/);
+  assert.match(vw, /border-radius: var\(--lc-r-row\);/);
   assert.match(vw, /color: var\(--l-ink-3\);/);
   assert.match(block(".lc-sb-scroll"), /margin: calc\(2px - var\(--lc-ring\)\)/);
 });
 
-test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or the Add-ons page when there are none), and Settled is a quiet 28px toggle at the list's foot with no chevron", () => {
+test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or the Add-ons page when there are none), and Code's list has no foot row", () => {
   const apps = side.slice(side.indexOf('{view === "addons" && onAddons && ('), side.indexOf('{view === "snoozed"'));
   assert.ok(apps.length > 0, "the Add-ons list shows nothing");
-  // Your apps (More's before): their own icon at 16, a grey puzzle where there is none, then Build an add-on, then the page itself.
+  // Your apps (More's before): their own icon at 14 as icons in rows are (board 2), a grey puzzle where there is none, then Build an add-on, then the page itself.
   assert.match(apps, /const Icon = a\.panel\?\.icon \? appIcon\(a\.panel\.icon\) : I\.puzzle;/);
-  assert.match(apps, /onClick=\{\(\) => onApp\(a\.id\)\} onKeyDown=\{listArrows\}>\s*<Icon size=\{16\} \/>/);
-  assert.match(apps, /data-make[^\n]*onClick=\{onMakeAddon \?\? onAddons\} onKeyDown=\{listArrows\}>\s*<I\.plus size=\{16\} \/>\s*<span>Build an add-on<\/span>/);
-  assert.match(apps, /aria-current=\{addonsOn \? "page" : undefined\}[^\n]*onClick=\{onAddons\} onKeyDown=\{listArrows\}>\s*<N\.puzzle size=\{16\} \/>/);
+  assert.match(apps, /onClick=\{\(\) => onApp\(a\.id\)\} onKeyDown=\{listArrows\}>\s*<Icon size=\{14\} \/>/);
+  assert.match(apps, /data-make[^\n]*onClick=\{onMakeAddon \?\? onAddons\} onKeyDown=\{listArrows\}>\s*<I\.plus size=\{14\} \/>\s*<span>Build an add-on<\/span>/);
+  assert.match(apps, /aria-current=\{addonsOn \? "page" : undefined\}[^\n]*onClick=\{onAddons\} onKeyDown=\{listArrows\}>\s*<N\.puzzle size=\{14\} \/>/);
   assert.match(read("App.tsx"), /onMakeAddon=\{\(\) => void createAddon\(\)\}/, "App doesn't hand the sidebar Build an add-on");
   // No counter of news is made up for an app.
   assert.doesNotMatch(apps, /new<\/|\bnew\b`/);
   assert.match(block(".lc-sb-app"), /height: 32px;/);
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /<span>Add-ons<\/span>/);
-  assert.match(places, /\{ROUTINES_ON && \(\s*<button type="button" className="lc-sb-place l-focus"/);
-  const feet = side.slice(side.indexOf('<div className="lc-sb-feet">'), side.indexOf("{/* Several rows picked"));
-  assert.ok(side.indexOf('<div className="lc-sb-feet">') > side.indexOf('className="lc-sb-scroll"'), "the foot scrolls with the list");
-  assert.doesNotMatch(feet, /chevR|Add-ons/);
+  assert.match(places, /\{ROUTINES_ON && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus"/);
+  // Settled left the foot (2026-12-03) and opens from the Sessions menu; the foot row's style stays for Liner Design's own.
+  assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Code's list still has a foot row");
   const frow = block(".lc-sb-frow");
   assert.match(frow, /height: 28px;/);
-  assert.match(frow, /font-size: 12px;/);
+  // At 13 with 8 between icon and words, as the place rows over the list (.lc-sb-place).
+  assert.match(frow, /font-size: 13px;/);
+  assert.match(frow, /gap: 8px;/);
   assert.match(frow, /color: var\(--l-ink-3\);/);
   assert.match(block(".lc-sb-feet"), /flex: none;/);
 });
 
 test("Everything the old sidebar did is still reachable from the new one", () => {
   const reach: [string, RegExp][] = [
-    ["New session", /\{ label: "New session", on: homeOn, onClick: \(\) => onNew\(\) \}/],
+    ["New chat", /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/],
     ["Search", /aria-label="Search"[^\n]*onClick=\{onSearch\}/],
     ["The Wall", /onClick=\{onWall\}/],
     ["the Add-ons page", /onClick=\{onAddons\}/],
     ["each app", /onClick=\{\(\) => onApp\(a\.id\)\}/],
     ["Carry on", /carryOpen\.current\?\.\(\)/],
-    ["Settled, from the foot's row", /\(\(focusNext\.current = "\.lc-sb-backb"\), setView\("settled"\)\)/],
+    ["Settled, from the Sessions menu", /pick\("settled"\)/],
     ["the way back from a put-away place", /aria-label="Back to sessions"[^\n]*onClick=\{backToFolders\}/],
     ["Snoozed", /pick\("snoozed"\)/],
     ["Archive", /pick\("archive"\)/],

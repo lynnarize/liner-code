@@ -393,7 +393,7 @@ test("Add an app makes no key while apps are kept out, since there's no address 
   const mcp = new LinerMcp({ store, outside, env: {}, port: 0, log: () => {}, tunnelDeps: { which: async () => null, run: async () => ({ code: 0, stdout: "", stderr: "" }), spawn: () => { throw new Error("no"); } } });
   try {
     await mcp.apply();
-    assert.throws(() => mcp.addApp({ kind: "other", level: "read" }), /Let apps outside Liner Code in first/);
+    assert.throws(() => mcp.addApp({ kind: "other", level: "read" }), /Let other apps in first/);
     assert.equal((await mcp.status()).apps.length, 0, "none was made");
     store.setSettings({ outside: true });
     await mcp.apply();

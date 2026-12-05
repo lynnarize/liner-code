@@ -34,10 +34,11 @@ test("A scan's message box stands on the paper, so nothing scrolled up shows thr
 });
 
 test("A question that waits never shows a clock that stood still: the scan's live line says it waits, with no number", () => {
-  // The live line's clock, waiting on you, is where the work stopped (Timeline.tsx liveOf): a span after "Waiting for you".
+  // Since the polish audit (CHAT-10) no live line shows a number while it waits: "Waiting for you" stands alone everywhere,
+  // the work time it stopped at in its tooltip. The scan's own rule below still holds for any number put back.
   const timeline = app("Timeline.tsx");
   assert.match(timeline, /<span className="lc-ll-clock l-num" data-wait=\{waiting \|\| undefined\}/, "the live line's clock no longer says it waits, so the scan's rule can't find it");
-  assert.match(timeline, /<b>Waiting for you<\/b> <Tick text=\{secs\} \/>/, "the waiting clock is drawn another way, so the scan's rule may not reach its number");
+  assert.match(timeline, /\{waiting \? \(\s*<b>Waiting for you<\/b>\s*\) : \(/, "the waiting words carry a number again");
   // The scan's live line carries its own class, and under it the waiting clock's number isn't drawn.
   assert.match(app("security/ScanSession.tsx"), /<LiveLine threadId=\{thread\.id\}[^\n]*className="lsc-ll"/, "the scan's live line has no class of its own for the rule to hold");
   assert.ok(blocks(sheet("security/scan.css"), ".lsc-ll .lc-ll-clock[data-wait] > span").some((b) => value(b, "display") === "none"), "a scan waiting on your answer still shows the seconds it had worked before it asked");
@@ -87,7 +88,8 @@ test("A fix whose change isn't committed yet asks to commit first, since its pul
   assert.match(app("Pr.tsx"), /if \(!pic\.ahead\) \{[\s\S]{0,200}Nothing is committed on this branch yet/, "the pull request step commits for you now: the card's commit step would be one too many");
   const card = span(app("security/ScanSession.tsx"), "function FixCard(", "\n}\n");
   assert.match(card, /filter\(\(c\) => !c\.committed\)/, "the card doesn't know what is still to commit");
-  assert.match(card, /\{toCommit \? \([\s\S]*data-kind="ink"[^>]*onClick=\{\(\) => open\("changes"\)\}>\s*Review and commit/, "with work to commit, the card's one primary step isn't Review and commit");
+  // The one main step is the red primary since board 1 retired the ink kind (the polish build's second phase).
+  assert.match(card, /\{toCommit \? \([\s\S]*data-kind="accent"[^>]*onClick=\{\(\) => open\("changes"\)\}>\s*Review and commit/, "with work to commit, the card's one primary step isn't Review and commit");
 });
 
 test("Start a scan says another maker's double-check shares no blind spots only when the makers differ", () => {

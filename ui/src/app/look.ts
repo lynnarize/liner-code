@@ -44,7 +44,7 @@ export type DotMove = "still" | "breathe" | "stir";
   `pic` goes up when the saved picture changes, so it's fetched again.
 */
 export type DotLook = { source: DotSource; words: string; prompt: string; style: DotStyle; tone: DotTone; ink: string; cell: number; light: number; fade: number; move: DotMove; focus: { x: number; y: number }; pic: number };
-export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; v?: number };
+export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; v?: number };
 export const LOOK_KEY = "liner-code:look";
 const MOTIONS: Motion[] = ["full", "quick"];
 const HOMES: BehindHome[] = ["sea", "dots", "none"];
@@ -94,6 +94,31 @@ export const dotsOf = (l: Look, paper: "light" | "dark" = "dark"): DotLook => {
     pic: within(d.pic, 0, Number.MAX_SAFE_INTEGER, 0),
   };
 };
+/** Text contrast in Appearance, in steps of 5: 100 is Liner's own inks, less mixes them toward the sheet, more away from it. */
+export const CONTRAST_MIN = 60;
+export const CONTRAST_MAX = 150;
+export const contrastOf = (l: Look) => Math.round(within(l.contrast, CONTRAST_MIN, CONTRAST_MAX, 100) / 5) * 5;
+/** The inks words are set in; the fifth is for marks and rules and keeps its own. */
+const TEXT_INKS = ["--l-ink", "--l-ink-2", "--l-ink-3", "--l-ink-4"];
+/**
+  One ink at a contrast: under 100 that share of the ink over the sheet, so the words fade into the page; over 100 the ink
+  moves that far past itself toward black in the light look and white in the dark one. Written as color-mix, so any ink a
+  theme of your own sets is mixed the same way, with nothing to parse.
+*/
+export const inkAt = (ink: string, sheet: string, dark: boolean, c: number) =>
+  c < 100 ? `color-mix(in oklab, ${ink} ${c}%, ${sheet})` : c > 100 ? `color-mix(in oklab, ${ink}, ${dark ? "#fff" : "#000"} ${c - 100}%)` : ink;
+/** Sets the text inks at the look's contrast, over whatever inks the page has now (clearTheme has already taken the last ones off). */
+function applyContrast(h: HTMLElement, l: Look) {
+  const c = contrastOf(l);
+  if (c === 100) return;
+  const css = getComputedStyle(h);
+  const sheet = css.getPropertyValue("--l-surface").trim();
+  const dark = h.dataset.theme === "dark";
+  for (const k of TEXT_INKS) {
+    const ink = css.getPropertyValue(k).trim();
+    if (ink && sheet) h.style.setProperty(k, inkAt(ink, sheet, dark, c));
+  }
+}
 /* Line and dot (2026-11-27) has no blur anywhere, so the message box is solid unless you chose its glass. */
 export const LOOK_DEFAULT: Look = { theme: "system", accent: "blue", composer: "solid", designs: "panel", designsAuto: true, action: "red", motion: "quick" };
 export const readLook = (): Look => {
@@ -160,7 +185,7 @@ export function applyLook(l: Look) {
   // A new theme or accent changes every colour at once. With each control's own fade it crossed
   // the window in a hundred fades out of step, a flicker; it lands in one frame instead, with
   // transitions held while the new colours are worked out.
-  const colours = [dark, l.custom, l.accent, l.accentColor, l.action, l.actionColor].join("|");
+  const colours = [dark, l.custom, l.accent, l.accentColor, l.action, l.actionColor, contrastOf(l)].join("|");
   const still = painted !== "" && colours !== painted;
   painted = colours;
   if (still) h.dataset.still = "";
@@ -204,6 +229,8 @@ export function applyLook(l: Look) {
     h.style.removeProperty("--lc-see");
   }
   h.toggleAttribute("data-frost", desk && l.bgFrost === true);
+  // Last, so the inks it mixes are the ones the theme and the desktop leave.
+  applyContrast(h, l);
   bridge.setMaterial(!desk ? "solid" : l.bgFrost === true ? "frost" : "clear", desk ? deskGround(l) : undefined);
   // The backdrop behind the session follows along.
   window.dispatchEvent(new CustomEvent("lc:look", { detail: l }));

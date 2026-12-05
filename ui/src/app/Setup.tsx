@@ -23,6 +23,7 @@ import { Badge, LookAgain } from "./ui";
 import { markOf, modelLabel, pairReady, plural, since } from "./model";
 import { startModel, StartPick } from "./Models";
 import * as os from "./os";
+import { AGENT_TOOLS } from "./settings/tools";
 import "./setup.css";
 
 type Start = NonNullable<Settings["start"]>;
@@ -30,16 +31,8 @@ type Opened = "tools" | "projects" | null;
 type Opens = { opened: Opened; toggle: (o: Exclude<Opened, null>) => void };
 type Adds = { count: number; run: () => Promise<void>; looked?: boolean };
 
-/** Each tool shows its own mark, in the same ink as in the model picker. */
-const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: boolean }[] = [
-  { id: "claude", mark: "claudecode", name: "Claude Code" },
-  { id: "codex", mark: "codex", name: "Codex CLI" },
-  { id: "opencode", mark: "opencode", name: "OpenCode" },
-  { id: "hermes", mark: "hermes", name: "Hermes" },
-  { id: "cursor", mark: "cursor", name: "Cursor", beta: true },
-  { id: "grok", mark: "grok", name: "Grok Build", beta: true },
-  { id: "antigravity", mark: "antigravity", name: "Antigravity CLI", beta: true },
-];
+/** Each tool shows its own mark, in the same ink as in the model picker; the tools, their order and names are the one list every place uses (settings/tools.ts). */
+const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: boolean }[] = AGENT_TOOLS.map((t) => ({ id: t.id, mark: t.id === "claude" ? "claudecode" : t.id, name: t.name, beta: t.beta }));
 /** The API key that stands in for a tool's own sign-in. */
 const KEY_OF: Partial<Record<string, string>> = { claude: "anthropic", codex: "openai" };
 /** A tool's state, the way its line says it: a tool still asking you to sign in (with no key standing in) isn't ready. */
@@ -107,7 +100,6 @@ export function Setup({ onDone }: { onDone: () => void }) {
     <div className="lc-wel" data-intro={played || undefined}>
       <div className="lc-wel-drag" data-drag />
       <div className="lc-wel-sheet">
-        <i className="lc-ht lc-ht-corner lc-ht-big lc-ht-faint lc-wel-ht" aria-hidden />
         <main className="lc-wel-main" aria-label="Set up Liner Code">
           <header className="lc-wel-head" style={{ "--i": 1 } as CSSProperties}>
             <h1>
@@ -135,16 +127,16 @@ export function Setup({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <div className="lc-wel-foot" style={{ "--i": 5 } as CSSProperties}>
-            {/* With no agent ready the way on is the outlined one; with one, the white button brings the projects in and starts. */}
+            {/* Start is Setup's one main button, in the action colour (board 5); with no agent ready the way on is a plain one. */}
             {!tool && (
-              <button type="button" className="lc-btn" data-kind="outline" disabled={busy} onClick={() => void go()}>
+              <button type="button" className="lc-btn" data-kind="plain" disabled={busy} onClick={() => void go()}>
                 {starting ?? "Start without an agent"}
               </button>
             )}
             <span className="lc-grow" />
             <span className="lc-wel-later">You can change all of this in Settings</span>
             {tool && (
-              <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void go()}>
+              <button type="button" className="lc-btn" data-kind="accent" disabled={busy} onClick={() => void go()}>
                 {starting ?? (adds.count ? `Bring in ${plural(adds.count, "project")} and start` : "Start")}
               </button>
             )}
@@ -360,7 +352,7 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
                 <I.lock size={12} />
                 <input autoFocus type="password" placeholder={keyFor === "anthropic" ? "sk-ant-…" : "sk-…"} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void save() : e.key === "Escape" && (setKeyFor(null), setValue("")))} aria-label={`${KEYS.find((k) => k.id === keyFor)?.name} key`} />
               </span>
-              <button type="button" className="lc-btn" data-size="sm" disabled={!value.trim()} onClick={() => void save()}>
+              <button type="button" className="lc-btn" disabled={!value.trim()} onClick={() => void save()}>
                 Save
               </button>
             </div>

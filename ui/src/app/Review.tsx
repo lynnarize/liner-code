@@ -35,7 +35,7 @@ import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { FindBar } from "./Find";
 import { MoreFiles, SurfaceNote, TurnPicker } from "./Surfaces";
 import { SideKeys } from "./TopBar";
-import { PANE_PICK, PANE_TOOL, PaneButton, PaneCheck, PaneFile, PaneFoot, PaneHead, PaneStatus, PaneTool, PaneWords } from "./Pane";
+import { PANE_PICK, PANE_TOOL, PaneButton, PaneCheck, PaneFile, PaneFoot, PaneHead, PaneStatus, PaneTool, PaneWords, useWrap, WrapTool } from "./Pane";
 import { linesSaid, moreFilesSaid, SPLIT_CHANGE, SPLIT_LINE, viewedSaid } from "./review-words.ts";
 import { undoTurn } from "./undo";
 
@@ -180,8 +180,8 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   const [view, setView] = useState<"unified" | "split">(() => wordRead(localStorage, "lc:changes-view", ["unified", "split"], wordRead(localStorage, "lc:view", ["unified", "split"], "unified")) as "unified" | "split");
   useEffect(() => wordWrite(localStorage, "lc:changes-view", view), [view]);
   const [marks, setMarks] = useState<Record<string, number>>(readViewed);
-  // Wrapping starts on for someone who never chose; a saved choice stands.
-  const [wrap, setWrap] = usePref("lc:review:wrap", true);
+  // Wrapping starts on for someone who never chose; a saved choice stands. One switch with Files' (Pane.tsx useWrap).
+  const [wrap, setWrap] = useWrap();
   const [spaces, setSpaces] = usePref("lc:review:spaces");
   const [hideTests, setHideTests] = usePref("lc:review:hide-tests");
   const [sel, setSel] = useState<Anchor | null>(null);
@@ -222,14 +222,17 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
 
   // All turns and This branch have no one checkpoint to watch: any turn added or undone changes what they show. One turn's own diff doesn't.
   const whole = pick === "all" || pick === "branch";
-  const key = `${pick}:${cp?.reverted}:${cp?.committed}:${whole ? `${cps.length}:${cps.filter((c) => c.reverted).length}` : ""}`;
+  // Before any turn changed a file, the working tree's own edits against the last commit (board 4 topic 5): the lines its
+  // rows count, asked again whenever what git.status says of it changes.
+  const wtSaid = !cps.length ? (wtStatus?.changes ?? []).map((f) => `${f.path}:${f.added}:${f.removed}`).join("|") : "";
+  const key = `${pick}:${cp?.reverted}:${cp?.committed}:${whole ? `${cps.length}:${cps.filter((c) => c.reverted).length}` : ""}:${wtSaid}`;
   useEffect(() => {
-    // No turn has changed a file yet: there's no diff to ask for.
-    if (!cps.length) return setDiff([]);
+    // No turn has changed a file yet, and the working tree hasn't either: there's no diff to ask for.
+    if (!cps.length && !wtSaid) return setDiff([]);
     let live = true;
     setDiff(null);
     setDiffErr(null);
-    void rpc("checkpoint.diff", { threadId: thread.id, itemId: pick })
+    void rpc("checkpoint.diff", { threadId: thread.id, itemId: cps.length ? pick : "worktree" })
       .then((d) => {
         if (!live) return;
         setDiff(d.files);
@@ -436,10 +439,31 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
             }
             tools={<PaneTool label="Look again" icon={<I.refresh size={16} />} onClick={() => setWtTick((n) => n + 1)} />}
           />
-          <div className="lc-rv-files">
-            {wtFiles.map((f) => (
-              <PaneFile key={f.path} path={f.path} status={f.status[0]?.toUpperCase() || "M"} lines={{ added: f.added, removed: f.removed }} onOpen={() => window.dispatchEvent(new CustomEvent("lc:open-file", { detail: { path: f.path, threadId: thread.id } }))} />
-            ))}
+          {/* The lines behind each row's "+4 −2", in the view a turn's diff uses; where git couldn't give them, each row says
+              where a press takes it instead, and goes there (Files, on that file). */}
+          <div ref={box} className="lc-rv-files" data-wrap={wrap || undefined}>
+            {diff === null ? (
+              <div className="lc-diff-wait">
+                <span className="l-shimmer">Reading the changes</span>
+              </div>
+            ) : shown.length > 0 ? (
+              shown.map((p) => {
+                const mine = sel?.file === p.file.path;
+                return <FileBody key={p.file.path} p={p} threadId={thread.id} open={open} setOpen={setOpen} sel={mine ? sel : null} setSel={setSel} ask={mine ? ask : ""} setAsk={setAsk} send={send} asks={askedAt.get(p.file.path)} notes={notesAt.get(p.file.path)} reviewer={reviewer} coder={coder.name} folded={folded.has(p.file.path)} onFold={fold} viewed={viewed.has(p.file.path)} onViewed={setViewed} onOpen={canOpen ? openFile : undefined} wrap={wrap} spaces={spaces} />;
+              })
+            ) : (
+              wtFiles.map((f) => {
+                const inFiles = () => window.dispatchEvent(new CustomEvent("lc:open-file", { detail: { path: f.path, threadId: thread.id } }));
+                return (
+                  <PaneFile key={f.path} path={f.path} status={f.status[0]?.toUpperCase() || "M"} lines={{ added: f.added, removed: f.removed }} onOpen={inFiles}>
+                    <PaneButton onClick={inFiles}>
+                      Open in Files
+                      <I.chevR size={12} />
+                    </PaneButton>
+                  </PaneFile>
+                );
+              })
+            )}
           </div>
           {/* The message box's commit tab steps aside while Changes shows, so the white Commit is here, in this view too. */}
           <PaneFoot say={plural(wtFiles.length, "file") + " in the working tree"}>
@@ -476,9 +500,9 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
       )}
     </Pop>
   );
-  // How the diff is drawn, under one options button (board Menus): a choice among several is "Label  Value ›".
+  // How the diff is drawn, under the ··· every surface's bar ends in (board Menus): a choice among several is "Label  Value ›".
   const options = (
-    <Pop label="How it's shown" menu align="end" width={260} triggerClass={PANE_TOOL} trigger={<I.sliders size={16} />}>
+    <Pop label="How it's shown" menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
       {(close) => (
         <>
           {/* One column or side by side, and Wrap, are on the bar itself (line and dot, board Main); both remembered.
@@ -540,7 +564,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               <PaneTool label="One column" icon={<I.unified size={16} />} pressed={view === "unified"} onClick={() => setView("unified")} />
               <PaneTool label="Side by side" icon={<I.split size={16} />} pressed={view === "split"} onClick={() => setView("split")} />
             </span>
-            <PaneTool label="Wrap long lines" icon={<I.wrap size={16} />} pressed={wrap} onClick={() => setWrap(!wrap)} />
+            <WrapTool on={wrap} onFlip={setWrap} />
             {options}
           </>
         }

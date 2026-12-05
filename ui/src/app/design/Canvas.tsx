@@ -37,6 +37,7 @@ import { design, frameOf, getDesign, isBlank, isGone, keepsView, useDesign, type
 import { onLanding, takeLanding } from "../face";
 import { StateMark } from "../icons";
 import { tagInside } from "./tag-place";
+import { LABEL_H, sayPlace } from "./say-place";
 
 const DRAG = 3;
 // A frame's label chips take only the frame: a pan or a zoom (a new place on screen, the same frame) draws none of them again.
@@ -575,12 +576,38 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
 
   const firstSel = sel[0];
   const selFrame = frameOf({ file } as never, firstSel?.frame);
+  // How far down the canvas shows above the dock, as the bar is clamped by it after (SayBar.tsx useInCanvas): measured while
+  // something is picked, and again when the canvas or the dock changes size, never in a render.
+  const [floor, setFloor] = useState(Infinity);
+  const picking = Boolean(firstSel);
+  useLayoutEffect(() => {
+    const cv = root.current;
+    if (!picking || !cv) return;
+    const dock = cv.parentElement?.querySelector(".ld-dock-in");
+    const read = () => {
+      const c = cv.getBoundingClientRect();
+      const d = dock?.getBoundingClientRect();
+      const f = (d && d.height ? d.top - c.top : c.height) - 8;
+      setFloor((was) => (was === f ? was : f));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(cv);
+    if (dock) ro.observe(dock);
+    return () => ro.disconnect();
+  }, [picking]);
   const sayAt = (() => {
     if (!firstSel || !selFrame) return undefined;
     const r = firstSel.node ? rects[`${firstSel.frame}:${firstSel.node}`] : undefined;
     if (firstSel.node && !r) return undefined;
-    const b = boxOf(selFrame, r);
-    return { x: b.left + b.width / 2, y: b.top + b.height + 10, above: b.top - 10 };
+    // Never on what it is about: not on the pick, not on another frame or any frame's name (say-place.ts).
+    const others = onPage.flatMap((f, i) => {
+      const b = boxOf(f);
+      const name = { left: b.left, top: b.top - LABEL_H, width: Math.max(0, labelRoom(i)), height: 18 };
+      return f.id === selFrame.id ? [name] : [b, name];
+    });
+    const at = sayPlace({ pick: boxOf(selFrame, r), frame: boxOf(selFrame), whole: !firstSel.node, others, floor });
+    return { x: at.x, y: at.top, above: at.above };
   })();
   const cursor = space || tool === "hand" ? (drag.current?.kind === "pan" ? "grabbing" : "grab") : tool === "frame" ? "crosshair" : "default";
   const EDGES: Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
@@ -637,6 +664,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
           const p = presence[f.id];
           const picked = sel.some((x) => x.frame === f.id && !x.node);
           const blank = blanks.split(",").includes(f.id);
+          // The size is said while the frame is picked or pointed at (its label too, by CSS: design-face.css .ld-num[data-shy]).
+          const sized = picked || hover?.frame === f.id;
           return (
             <div key={f.id}>
               <div className="ld-label" data-ld-ui hidden={room <= 0 || undefined} style={{ left: b.left, top: b.top - 22, maxWidth: room }} data-on={picked || undefined} onPointerDown={naming === f.id ? (e) => e.stopPropagation() : startLabel(f)} onDoubleClick={() => setNaming(f.id)}>
@@ -672,8 +701,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
                 {isGone(f) ? (
                   <span className="ld-ly-gone">File gone</span>
                 ) : blank ? (
-                  // Nothing drawn in it yet: its name and size, no checks or build state it hasn't earned.
-                  <span className="ld-num">
+                  // Nothing drawn in it yet: its name (and size while pointed at or picked), no checks or build state it hasn't earned.
+                  <span className="ld-num" data-shy={sized ? undefined : ""}>
                     {f.w} × {f.h}
                   </span>
                 ) : (
@@ -682,7 +711,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
                     <LiveChip frame={f} />
                     <CheckChip frame={f} />
                     <BuildChip frame={f} />
-                    <span className="ld-num">
+                    {/* Its size only while pointed at or picked (board 6, FACES-49): the name and the checks' sign fit at any zoom. */}
+                    <span className="ld-num" data-shy={sized ? undefined : ""}>
                       {f.w} × {f.h}
                     </span>
                   </>

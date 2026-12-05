@@ -1,8 +1,7 @@
 /*
-  The sidebar in line and dot (2026-11-27): what the person asked for by name, read from the source. Search and New
-  under the lights (since lines with live sessions, 2026-11-29, New is a small button at the field's end), the name at the foot, a session's
-  rich second line, the open row as a raised card, Settled at each folder's foot, and the traffic lights on the top rows'
-  one centre line.
+  The sidebar in line and dot (2026-11-27): what the person asked for by name, read from the source. Search in the lights'
+  row and New as a row under it (since 2026-12-03), the name at the foot, a session's rich second line, the open row as a
+  raised card, Settled in the Sessions menu, and the traffic lights on the top rows' one centre line.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,27 +19,21 @@ const side = read("Sidebar.tsx");
 const list = read("SideList.tsx");
 const css = read("app.css");
 
-test("Search and New sit in the open under the lights' row: one field opening Search, its ⌘K in its title, with New at its end", () => {
-  // Lines with live sessions (2026-11-29): the solid New beside the field went back inside the field's fill as a small icon
-  // button at its end, and the key cap went (the title says ⌘K). The Wall took the room beside the field (sidebar-lines-live.test.ts).
-  const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
-  assert.ok(tools.length > 0, "there is no tools row");
-  assert.match(tools, /<button type="button" className="lc-sb-fs l-focus" aria-label="Search" title=\{`Search sessions, projects and commands \(\$\{os\.keys\("mod\+k"\)\}\)`\} onClick=\{onSearch\}>\s*<N\.search size=\{16\} \/>\s*<span>Search<\/span>\s*<\/button>/, "the field doesn't open Search or doesn't name ⌘K");
-  assert.match(tools, /<button type="button" className="lc-ib lc-sb-fnew l-focus" aria-label=\{fresh\.label\}[^\n]*onClick=\{fresh\.onClick\}>\s*<I\.compose size=\{16\} \/>\s*<\/button>/, "New isn't the small button at the field's end");
-  assert.ok(tools.indexOf("lc-sb-fnew") > tools.indexOf("</button>"), "New is inside Search's button");
-  assert.match(side, /\{ label: "New session", on: homeOn, onClick: \(\) => onNew\(\) \}/, "Code's New isn't New session");
-  assert.doesNotMatch(tools, /<kbd|<Kbd|lc-sb-kcap/);
-  // Search left the head row, and the separate New session place is gone.
+test("Search is an icon beside Hide in the lights' row, Back and Forward at its end, and New is a row of its own under it", () => {
+  // A cleaner top (2026-12-03): no Search field. The head row reads Hide, Search, the drag area, then Back and Forward,
+  // and the face's New is the first row under it in the places' shape, its icon and its name.
   const head = side.slice(side.indexOf('<div className="lc-sb-head" data-drag>'), side.indexOf("</div>", side.indexOf('<div className="lc-sb-head" data-drag>')));
-  assert.doesNotMatch(head, /aria-label="Search"/, "Search is still in the lights' row");
-  for (const kept of ['aria-label="Hide the sidebar"', 'aria-label="Back"', 'aria-label="Forward"']) assert.ok(head.includes(kept), `${kept} left the lights' row`);
-  assert.doesNotMatch(side, /<span>New session<\/span>/, "New session is still a place row of its own");
-  // The field 32 high on a ground one step up, New a 24 square at its end.
-  const box = block(css, ".lc-sb-field");
-  assert.match(box, /height: 32px;/);
-  assert.match(box, /background: color-mix\(in oklab, var\(--l-ink\) 5%, var\(--lc-ground\)\);/);
-  assert.match(block(css, ".lc-sb-field > .lc-sb-fnew"), /width: 24px;\s*height: 24px;/);
-  assert.equal(/\.lc-sb-field-new|\.lc-sb-search\b|\.lc-sb-new\b|\.lc-sb-kcap/.test(css), false, "the old field's parts are still in the stylesheet");
+  const at = (s: string) => head.indexOf(s);
+  for (const kept of ['aria-label="Hide the sidebar"', 'aria-label="Search"', 'aria-label="Back"', 'aria-label="Forward"']) assert.ok(at(kept) >= 0, `${kept} isn't in the lights' row`);
+  assert.ok(at('aria-label="Hide the sidebar"') < at('aria-label="Search"') && at('aria-label="Search"') < at('<span className="lc-grow" data-drag />') && at('<span className="lc-grow" data-drag />') < at('aria-label="Back"') && at('aria-label="Back"') < at('aria-label="Forward"'), "the row isn't Hide, Search, the drag area, Back, Forward");
+  assert.match(head, /aria-label="Search" title=\{`Search sessions, projects and commands \(\$\{os\.keys\("mod\+k"\)\}\)`\} onClick=\{onSearch\}>\s*<N\.search size=\{16\} \/>/, "Search doesn't open the palette or doesn't name ⌘K");
+  const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
+  assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/, "New isn't a row with its icon and name");
+  assert.match(side, /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/, "Code's New row doesn't say New chat");
+  assert.doesNotMatch(side, /<span>New (session|chat)<\/span>/, "New chat is still a place row written out of its own");
+  // The places follow New 2 under, as their own rows stand (board 2: places 28, 2 apart); the field's parts are gone from the stylesheet.
+  assert.match(css, /\.lc-sb > \.lc-sb-tools \+ \.lc-sb-places \{\s*margin-top: 2px;/);
+  assert.equal(/\.lc-sb-field\b|\.lc-sb-fs\b|\.lc-sb-fnew\b|\.lc-sb-kcap/.test(css), false, "the old field's parts are still in the stylesheet");
 });
 
 test("The name at the foot stays: Liner in ink and the face in grey, the small arrow, Instrument Sans 16/600, with Pull requests, Issues and Settings beside it in Code", () => {
@@ -79,21 +72,24 @@ test("A session's row has a rich state line: what it does on the left, blue whil
   assert.match(css, /\.lc-sl-sub\[data-tone="warn"\] \{\s*color: var\(--l-warn-text\);/);
   assert.match(css, /\.lc-sl-sub\[data-tone="ok"\] \{\s*color: var\(--l-ok-text\);/, "an open pull request's words aren't green");
   // The title and the time on every row (a flat row's time is on its first line, by the project); the state mark leads the state line, which every row has.
-  assert.match(list, /<span className="lc-sl-title">\{title\}<\/span>\s*<span className="lc-sl-at">\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}<\/span>\s*<span className="lc-sl-l2">\s*\{mark && <span className="lc-sl-lead">\{mark\}<\/span>\}/);
+  // Grouped by status (2026-12-05) the model's mark stands before the time's place on the first line (`end`).
+  assert.match(list, /<span className="lc-sl-title">\{title\}<\/span>\s*<span className="lc-sl-at">\s*\{end && <span className="lc-sl-mark">\{end\}<\/span>\}\s*\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}\s*<\/span>\s*<span className="lc-sl-l2">\s*\{mark && <span className="lc-sl-lead">\{mark\}<\/span>\}/);
   assert.match(row, /ago=\{ago\(t\.updatedAt, now\)\}/);
 });
 
-test("The open session's row is a raised card in both looks: the card fill and a half-pixel ring, not the deep black of before", () => {
+test("The open session's row is a flat tint of the ink in both looks, with no ring or lift that reads as glass", () => {
   const plate = block(css, ".lc-sb-plate");
-  assert.match(plate, /background: var\(--lc-well\);/);
-  assert.match(plate, /box-shadow: var\(--lc-card-ring\);/);
-  assert.match(block(css, ".lc-sl-row[data-current]"), /background: var\(--lc-well\);/);
+  assert.match(plate, /background: var\(--l-wash-2\);/);
+  assert.doesNotMatch(plate, /box-shadow/);
+  assert.match(block(css, ".lc-sl-row[data-current]"), /background: var\(--l-wash-2\);/);
+  assert.doesNotMatch(block(css, ".lc-sl-row[data-current]"), /box-shadow/);
   assert.doesNotMatch(css, /\[data-theme="dark"\] \.lc-sb-plate/, "the dark look still paints the open row its own colour");
 });
 
-test("Settled is the foot's row with every project's count; The Wall's label says how many on it need you and work", () => {
-  // One quiet row at the list's foot toggles Settled for every project, with its count; the Sessions scope menu offers it too.
-  assert.match(side, /className="lc-sb-frow lc-sb-fset l-focus"[^\n]*onClick=\{\(\) => \(view === "settled" \? backToFolders\(\) : \(\(focusNext\.current = "\.lc-sb-backb"\), setView\("settled"\)\)\)\}>/);
+test("Settled is in the Sessions menu alone, with no row at the list's foot; The Wall's label says how many on it need you and work", () => {
+  // Since 2026-12-03 Code's foot has no Settled row: the Sessions scope menu is where Settled opens.
+  assert.doesNotMatch(side, /lc-sb-fset/, "Settled still has a row at the foot");
+  assert.match(side, /<Row title="Settled" icon=\{<I\.settle size=\{16\} \/>\} keepIcon end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>/);
   assert.match(side, /const wallLive = onWallNow\.filter\(worksNow\)\.length;/);
   assert.match(side, /aria-label=\{`The Wall\$\{wallWaits \? `, \$\{wallWaits\} \$\{wallWaits === 1 \? "needs" : "need"\} you` : ""\}\$\{wallLive \? `, \$\{wallLive\} working` : ""\}`\}/);
 });
@@ -133,19 +129,20 @@ test("With Carry on switched off in Settings the sidebar names it nowhere: the S
   assert.equal((side.match(/title="Carry on"/g) ?? []).length, 1, "Carry on is named somewhere else in the sidebar");
 });
 
-test("Design and Security put their own new thing in the New at the field's end as Code does, New design and Start a scan, and keep no separate row for it", () => {
-  // The New at the field's end is Code's New session, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says.
-  assert.match(side, /const fresh: FieldNew \| null = faceBody \? faceNew : \{ label: "New session", on: homeOn, onClick: \(\) => onNew\(\) \};/);
-  assert.match(side, /\{fresh && \(\s*<button type="button" className="lc-ib lc-sb-fnew l-focus" aria-label=\{fresh\.label\} aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the New at the field's end");
+test("Design and Security put their own new thing in the New row under the lights as Code does, New design and Start a scan, and keep no separate row for it", () => {
+  // The New row is Code's New chat, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says.
+  assert.match(side, /const fresh: FieldNew \| null = faceBody \? \(face === "design" && faceNew \? \{ \.\.\.faceNew, on: faceHomeOn \} : faceNew\) : \{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \};/);
+  assert.match(side, /\{fresh && \(\s*<div className="lc-sb-tools">\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the New row");
   const security = read("security/Side.tsx");
-  assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
+  assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: !away && page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
   assert.doesNotMatch(security, /<span>Start a scan<\/span>/, "Security still has a Start a scan row of its own");
   // Liner Design's sidebar body is its list of designs since 2026-12-02 (Drawer.tsx), which says New design for the field.
   const design = read("design/Drawer.tsx");
-  assert.match(design, /useFieldNew\(\{ label: "New design", onClick: \(\) => void newDesign\(\)\.catch\(fail\) \}\);/, "Design doesn't put New design in the field");
+  // Since board 6 (FACES-20) New design opens Design Home, where you say what to draw, as New chat opens Code's Home.
+  assert.match(design, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => showTab\(HOME_TAB\) \}\);/, "Design doesn't put New design in the field");
   assert.doesNotMatch(design, /<span>New design<\/span>/, "Design still has a New design row of its own");
-  // ⌘N still makes each face's new thing (App.tsx's "new" goes by the face), so the key the rows named is kept.
-  assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*newDesign\(\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
+  // ⌘N is each face's row 1 (App.tsx's "new" goes by the face): Design Home, Start a scan, or a new session.
+  assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*showTab\(HOME_TAB\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
 });
 
 test("A session's row shows no count of lines left not committed: its second line says how many files, and Changes says the lines", () => {
@@ -183,7 +180,7 @@ test("A project's tile letters follow one rule wherever they are drawn: two word
   assert.equal(tileLetters(""), "?");
   assert.equal(tileLetters(" - "), "?");
   // Home's chip, the session's top row and the sidebar's card all take it, and none keeps a rule of its own.
-  for (const file of ["Home.tsx", "Session.tsx", "Sidebar.tsx"]) {
+  for (const file of ["Home.tsx", "Session.tsx", "SideCards.tsx"]) {
     const src = read(file);
     assert.match(src, /import \{ tileLetters \} from "\.\/letters";/, `${file} doesn't use the shared letters`);
     assert.doesNotMatch(src, /function (tileOf|badgeLetters)\(|const tileLetters = /, `${file} keeps letters of its own`);
@@ -206,10 +203,11 @@ test("The face menu at the sidebar's foot shows each face's line whole at the si
   assert.ok(room >= 142, `the first row's line has ${room}px, and needs 142`);
 });
 
-test("The empty list is the plain empty shape: its own small icon, what is missing, one sentence, and at most one white button", () => {
-  const none = side.slice(side.indexOf("const none = ("), side.indexOf(");\n", side.indexOf("const none = (")));
-  assert.equal((none.match(/<button/g) ?? []).length, 1, "the empty list has more than one button");
-  assert.match(none, /className="lc-btn l-focus" data-kind="ink" data-size="sm"/);
-  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New session"/);
+test("The empty list is the one empty state at the left: its own small icon, what is missing, one sentence, and at most one small button", () => {
+  // The one empty state since board 2 topic 4 (system.tsx Empty): one action at most, its button the part's own.
+  const none = side.slice(side.indexOf("const none = ("), side.indexOf(";\n", side.indexOf("const none = (")));
+  assert.match(none, /<Empty className="lc-sb-none" align="left" icon=\{icon\} title=\{what\} line=\{how\} action=\{next\} \/>/);
+  assert.doesNotMatch(none, /<button|data-kind="ink"/, "the empty list draws a button of its own");
+  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New chat"/);
   assert.doesNotMatch(side, /none\(<I\.[a-z]+ size=\{20\}/, "an empty list's icon is still the big one");
 });

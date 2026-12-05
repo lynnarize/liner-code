@@ -5,8 +5,9 @@
   folder. It opens on its own only what is this session's: a server its agent or its Terminal
   started, one running in its folder, or the folder's own HTML; other servers on the Mac are
   offered, never picked. Pick an element and ask the agent about it; the question goes with the element's
-  place in the page and its HTML. Desktop, Tablet and Phone set the page's width (a panel narrower
-  than the page shows it zoomed out, as it lays out on the device); Offline makes
+  place in the page and its HTML. The page is as wide as the panel at first (Panel width, board 4 topic 5), drawn
+  at its own pixels; Desktop, Tablet and Phone set the page's width (a panel narrower than the page shows it zoomed
+  out, as it lays out on the device, and the menu says how far: "Desktop · 39%"); Offline makes
   the page's requests fail the way they would without a network. The ⋯ menu zooms the page and
   shows it light or dark. Where an agent clicks, its pointer glides there and pulses. A launch.json
   entry nobody has said yes to as it is now shows what it runs before it runs: its command, folder,
@@ -18,14 +19,14 @@ import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "./bridge";
 import { onAgentBrowser, useHiddenBrowsers } from "./agentBrowser";
-import { frameBox, widthUnseen } from "./browserFrame";
+import { DESKTOP, frameBox, panelBox, scaleWord, widthUnseen } from "./browserFrame";
 import { rpc, useEngine } from "./engine";
 import { I, StateMark } from "./icons";
 import { launchNote, useLaunch } from "./launch";
 import { SurfaceNote } from "./Surfaces";
 import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_TOOL, PaneButton, PaneHead, PaneTool } from "./Pane";
-import { elsewhere, runningNote, serverValue } from "./browser-list.ts";
+import { PANE_TOOL, PaneButton, PaneField, PaneHead, PaneTool } from "./Pane";
+import { elsewhere, runningNote, serverValue, sessionPorts } from "./browser-list.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
 import { ChoiceChip, SendBox } from "./Composer";
 import * as os from "./os";
@@ -34,8 +35,9 @@ import * as os from "./os";
 type Log = { level: string; text: string; at: number; n: number };
 let logSeq = 0;
 type Picked = { selector: string; path: string; text: string; html: string; rect: { x: number; y: number; w: number; h: number } };
-type Width = "desktop" | "tablet" | "phone";
-const WIDTH: Record<Width, number | null> = { desktop: null, tablet: 820, phone: 390 };
+type Width = "panel" | "desktop" | "tablet" | "phone";
+/** A page width's own size; null for the panel's width and for Desktop, which browserFrame.ts sizes for the stage. */
+const WIDTH: Record<Width, number | null> = { panel: null, desktop: null, tablet: 820, phone: 390 };
 
 /** What the Browser shows: a page of a local port, or (port null) a page of the session's own folder; `server`, the launch.json server it's of, followed to another port if it moves. */
 type Target = { port: number | null; path: string; server?: string };
@@ -118,7 +120,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   const [served, setServed] = useState<{ at: string | number; url: string } | null>(null);
   const connected = useEngine((s) => s.connected);
   const [address, setAddress] = useState("");
-  const [width, setWidth] = useState<Width>("desktop");
+  // The panel's own width first: a page in a 500px panel reads as a page (board 4 topic 5); Desktop is one pick away.
+  const [width, setWidth] = useState<Width>("panel");
   const [offline, setOffline] = useState(false);
   const [picking, setPicking] = useState(false);
   // Where this server's page has been, so Back and Forward show only with somewhere to go (browser-trail.ts).
@@ -174,6 +177,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   const [pressing, setPressing] = useState<string | null>(null);
   // The address's list, opened by a press on the address or by the start page's note.
   const [listOpen, setListOpen] = useState(false);
+  // The address field, for its list to open at its width.
+  const field = useRef<HTMLDivElement>(null);
   // A Run or Restart the engine answered with what it would run, waiting on a yes.
   const [asked, setAsked] = useState<{ name: string; again: boolean; ask: LaunchAsk } | null>(null);
   useEffect(() => setAsked(null), [thread.id]);
@@ -553,7 +558,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
     return () => ro.disconnect();
   }, [target !== null]);
   // What a page pixel is drawn at (its zoom, times the fit), and the frame's size and zoom for it.
-  const { fit, scale, style: box } = frameBox(w, zoom, room);
+  const { fit, scale, style: box } = width === "panel" ? panelBox(zoom) : frameBox(w, zoom, room);
   // Offline from the ··· and from its chip in the top row alike.
   const setOff = (on: boolean) => {
     setOffline(on);
@@ -595,38 +600,35 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   };
 
   /*
-    The head (Pane.tsx), the board's Browser: one field holding Back, Forward, Reload, a dot while its
-    server runs, the address and the chips of what differs from the default; pressing the address opens
-    its list (dev servers, pages in this folder, elsewhere on this Mac). Then Pick an element and ···.
+    The head (Pane.tsx), the board's Browser: Back, Forward and Reload as the bar's own tools, then the field, built as Files'
+    find is (its icon, then what it holds as its own text): a dot while its server runs, the address and the chips of what
+    differs from the default. Pressing the address opens its list at the field's width (dev servers, pages in this folder,
+    elsewhere on this Mac). Then Pick an element and ···.
   */
   const head = (
     <PaneHead
+      lead={
+        target ? (
+          <>
+            {/* Back and Forward only with somewhere to go, Reload only with a page open: in a narrow panel the address keeps the room. */}
+            {canBack(trail) && <PaneTool label="Back" icon={<I.chevL size={16} />} onClick={() => ((stepped.current = { at: Date.now(), step: -1 }), cmd("back"))} />}
+            {canForward(trail) && <PaneTool label="Forward" icon={<I.chevR size={16} />} onClick={() => ((stepped.current = { at: Date.now(), step: 1 }), cmd("forward"))} />}
+            <PaneTool label="Reload" icon={<I.refresh size={16} />} onClick={reload} />
+          </>
+        ) : undefined
+      }
       shows={
-        <div className="lc-pane-field lc-br-field">
-          {/* Back and Forward only with somewhere to go, Reload only with a page open: in a narrow panel the address keeps the room. */}
-          {target && canBack(trail) && (
-            <button type="button" className="lc-br-nav l-focus" aria-label="Back" title="Back" onClick={() => ((stepped.current = { at: Date.now(), step: -1 }), cmd("back"))}>
-              <I.chevL size={16} />
-            </button>
-          )}
-          {target && canForward(trail) && (
-            <button type="button" className="lc-br-nav l-focus" aria-label="Forward" title="Forward" onClick={() => ((stepped.current = { at: Date.now(), step: 1 }), cmd("forward"))}>
-              <I.chevR size={16} />
-            </button>
-          )}
-          {target && (
-            <button type="button" className="lc-br-nav l-focus" aria-label="Reload" title="Reload" onClick={reload}>
-              <I.refresh size={16} />
-            </button>
-          )}
+        <PaneField className="lc-br-field" icon={<I.globe size={14} />} boxRef={field}>
           {up && <span className="lc-br-dot" aria-label="Its server is running" />}
           <Pop
             label="Address and servers"
             open={listOpen}
             onOpenChange={setListOpen}
-            width={340}
+            width="within"
+            // The list is the field's width: kept within the field's holder, which is the field's own box with no padding.
+            within={() => field.current?.parentElement ?? null}
             className="lc-br-addrpop"
-            triggerClass="lc-br-addrb lc-mono"
+            triggerClass="lc-br-addrb"
             trigger={target ? shown(target) : <span className="lc-br-addr0">Enter an address</span>}
           >
             {(close) => (
@@ -637,6 +639,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
                 servers={servers}
                 pressing={pressing}
                 pages={pages}
+                own={sessionPorts(ports, servers)}
                 others={elsewhere(ports)}
                 error={launch?.error}
                 // Run closes the list: a run that needs a yes shows its card under where the list was.
@@ -649,9 +652,9 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
             )}
           </Pop>
           {/* The message box's rule: a choice under the ··· that differs from its default shows as a chip you can cross off. Offline shows nowhere in the page, and a phone or tablet drawn smaller to fit looks like Desktop (browserFrame.ts widthUnseen); zoom and the theme show in the page. */}
-          {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to Desktop width", onClear: () => setWidth("desktop") }} />}
+          {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to the panel's width", onClear: () => setWidth("panel") }} />}
           {offline && <ChoiceChip className="lc-br-chip" icon={<I.offline size={14} />} label="Offline" clear={{ label: "Go back online", onClear: () => setOff(false) }} />}
-        </div>
+        </PaneField>
       }
       tools={
         <>
@@ -673,8 +676,9 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
               <>
                 <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!target || (target.port === null && !proxy)} onPick={() => (close(), target && bridge.openExternal(target.port === null ? `${proxy}${target.path}` : `http://localhost:${target.port}${target.path}`))} />
                 <Sep />
-                <SubMenu title="Width" icon={<I.device size={14} />} value={WIDTH_WORD[width]} label="Page width" width={200}>
-                  {() => (["desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={WIDTH[v] ? `${WIDTH[v]}px` : undefined} on={width === v} onPick={() => (close(), setWidth(v))} />)}
+                {/* Each width with its size; one drawn smaller than its pixels says by how much, here and in Zoom, so no number in the menu is wrong. */}
+                <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width" width={220}>
+                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? `${room}px` : undefined) : `${WIDTH[v] ?? DESKTOP}px`} on={width === v} onPick={() => (close(), setWidth(v))} />)}
                 </SubMenu>
                 <SubMenu title="Theme" icon={<I.contrast size={14} />} value={SCHEME_WORD[scheme]} label="Page theme" width={220}>
                   {() => (
@@ -685,7 +689,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
                     </>
                   )}
                 </SubMenu>
-                <SubMenu title="Zoom" icon={<I.search size={14} />} value={`${Math.round(zoom * 100)}%`} label="Page zoom" width={180}>
+                <SubMenu title="Zoom" icon={<I.search size={14} />} value={scaleWord(scale)} label="Page zoom" width={180}>
                   {() => ZOOMS.map((z) => <Row key={z} title={`${Math.round(z * 100)}%`} on={zoom === z} onPick={() => (close(), setZoom(z))} />)}
                 </SubMenu>
                 <Row title="Offline" icon={<I.offline size={14} />} on={offline} onPick={() => (close(), setOff(!offline))} />
@@ -720,8 +724,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         {head}
         <SurfaceNote
           icon={<I.globe size={20} />}
-          title={ports === null ? "Looking for a dev server" : "Nothing of this session's is running yet"}
-          action={ports === null ? undefined : <PaneButton ink onClick={() => setListOpen(true)}>{servers.length ? "Run a dev server" : "Open a page"}</PaneButton>}
+          title={ports === null ? "Looking for a dev server" : "No dev server running in this session yet"}
+          action={ports === null ? undefined : <PaneButton onClick={() => setListOpen(true)}>{servers.length ? "Run a dev server" : "Open a page"}</PaneButton>}
         >
           {ports === null ? null : launch?.error ? launch.error : servers.length ? <>Run one of the dev servers in its .claude/launch.json, open a page, or type an address.</> : <>Start the dev server in the Terminal or ask {agentName} to build a page; plain HTML opens without one.</>}
         </SurfaceNote>
@@ -798,7 +802,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
       <div className="lc-br-console" data-open={consoleOpen || undefined}>
         {consoleOpen && (
           <div className="lc-br-logs" role="log" aria-label="Console">
-            {logs.length === 0 ? <p className="lc-quiet">What the page logs shows here.</p> : logs.map((l) => <LogLine key={l.n} l={l} />)}
+            {logs.length === 0 ? <p className="lc-quiet">What the page logs shows up here.</p> : logs.map((l) => <LogLine key={l.n} l={l} />)}
           </div>
         )}
         <button type="button" className="lc-br-console-h l-focus" aria-expanded={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
@@ -814,7 +818,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   );
 }
 
-const WIDTH_WORD: Record<Width, string> = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
+const WIDTH_WORD: Record<Width, string> = { panel: "Panel width", desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
 const SCHEME_WORD: Record<Scheme, string> = { system: "As the app", light: "Light", dark: "Dark" };
 
 /** One console line, drawn once: a new line doesn't redraw the 199 before it. */
@@ -842,7 +846,7 @@ function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; 
   return (
     <ApprovalCard
       key={ask.key}
-      className="lc-br-ask"
+      className="lc-br-run-ask"
       ask="From .claude/launch.json"
       title={`Run ${name}?`}
       description="Liner Code hasn't run this entry as it is now."
@@ -885,12 +889,16 @@ function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; 
 }
 
 /**
-  The address's list (board Menus, "The address in Browser, when pressed"): the address itself to type
-  into, then the folder's launch.json servers (each opens to the side: Open, Run, Restart, Stop), the
-  folder's own pages, the servers elsewhere on this Mac, and a grey foot line on where servers come from.
+  The address's list (board 4 topic 5): it answers "where is my app?". The address itself to type into, then this session's
+  own servers first (what its agent, its Terminal or its folder started; "No server listening yet" while there is none),
+  the folder's launch.json servers (each opens to the side: Open, Run, Restart, Stop) and its own pages; ports other apps
+  hold on this Mac wait behind one row, Other ports on this Mac, since they are almost never it; and a grey foot line on
+  where this session's servers come from.
 */
-function AddressList({ address, setAddress, onGo, servers, pressing, pages, others, error, onRun, onStop, onStopAll, onOpenServer, onOpenPage }: { address: string; setAddress: (a: string) => void; onGo: (a: string) => void; servers: LaunchServer[]; pressing: string | null; pages: string[]; others: LocalServer[]; error?: string; onRun: (name: string, again?: boolean) => void; onStop: (name: string) => void; onStopAll: () => void; onOpenServer: (s: LaunchServer) => void; onOpenPage: (t: Target) => void }) {
+function AddressList({ address, setAddress, onGo, servers, pressing, pages, own, others, error, onRun, onStop, onStopAll, onOpenServer, onOpenPage }: { address: string; setAddress: (a: string) => void; onGo: (a: string) => void; servers: LaunchServer[]; pressing: string | null; pages: string[]; own: LocalServer[]; others: LocalServer[]; error?: string; onRun: (name: string, again?: boolean) => void; onStop: (name: string) => void; onStopAll: () => void; onOpenServer: (s: LaunchServer) => void; onOpenPage: (t: Target) => void }) {
   const running = servers.filter((s) => s.status !== "stopped" && !s.problem).length;
+  // With a launch.json server up, the Dev servers group says where the app is; else the first group says nothing listens yet.
+  const none = own.length === 0 && running === 0;
   return (
     <>
       <form
@@ -902,6 +910,16 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, othe
       >
         <input className="lc-br-addr lc-mono" data-autofocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="5173, localhost:3000 or index.html" aria-label="Address" spellCheck={false} />
       </form>
+      {(own.length > 0 || none) && (
+        <>
+          <Sep />
+          <PanelHead>This session</PanelHead>
+          {own.map((p) => (
+            <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />
+          ))}
+          {own.length === 0 && <Row title="No server listening yet" icon={<I.globe size={14} />} disabled />}
+        </>
+      )}
       {servers.length > 0 && (
         <>
           <Sep />
@@ -950,14 +968,15 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, othe
       {others.length > 0 && (
         <>
           <Sep />
-          <PanelHead>Elsewhere on {os.here}</PanelHead>
-          {others.slice(0, 8).map((p) => (
-            <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />
-          ))}
+          <SubMenu title={`Other ports on ${os.here}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${os.here}`} width={280}>
+            {() =>
+              others.map((p) => <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />)
+            }
+          </SubMenu>
         </>
       )}
       <Sep />
-      <MenuFoot>{error ?? "Servers come from .claude/launch.json"}</MenuFoot>
+      <MenuFoot>{error ?? "Servers come from .claude/launch.json and what this session starts."}</MenuFoot>
     </>
   );
 }

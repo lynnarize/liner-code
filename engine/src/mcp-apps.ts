@@ -193,7 +193,7 @@ export class McpApps {
     return a;
   }
 
-  /** Terminal agents let in again (Let apps outside Liner Code in, switched on): the ones you turned away are forgotten. */
+  /** Terminal agents let in again (Let other apps in, switched on): the ones you turned away are forgotten. */
   unblockStdio() {
     const before = this.data.apps.length;
     this.data.apps = this.data.apps.filter((a) => !(a.via === "stdio" && a.blocked));
@@ -244,7 +244,7 @@ export class McpApps {
     /*
       A terminal agent has no key of its own to take back: it's refused by the name it gives from now on, and stays listed so
       you can let it in again. That's a request, not a lock: anything running as you can read outside.json and call under
-      another name, and a new key wouldn't change it (the stdio server reads the file at every call). Switching Let apps in
+      another name, and a new key wouldn't change it (the stdio server reads the file at every call). Switching Let other apps in
       off is what stops every terminal agent.
     */
     if (a.via === "stdio") a.blocked = true;

@@ -1,0 +1,170 @@
+/*
+  The review round of the board build (Phase B of the 2026-12-04 polish build), its styling: the plan card's last line, the
+  chat no longer showing under the line below the box, the main button in red, every pick in ink, flat knobs, one rule
+  where layers of them fought, one type scale and the corner tokens everywhere. Read from the stylesheets as written. Run
+  with `node --test engine/test/polish-b-review-css.test.ts`.
+*/
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const appDir = fileURLToPath(new URL("../../ui/src/app/", import.meta.url));
+const raw = (file: string) => readFileSync(join(appDir, file), "utf8");
+const sheet = (file: string) => raw(file).replace(/\/\*[\s\S]*?\*\//g, "");
+// Every block whose selector list holds exactly this selector, in file order: its declarations as text.
+const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(/,(?![^()]*\))/).map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
+const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim();
+const one = (css: string, selector: string, property: string) => {
+  const found = blocks(css, selector).map((b) => value(b, property)).filter((v) => v !== undefined);
+  return found[found.length - 1];
+};
+// Every stylesheet of the app, not the vendored library (ui/src/liner sits outside this folder).
+const sheets = (dir = appDir): string[] => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name);
+  return statSync(path).isDirectory() ? sheets(path) : name.endsWith(".css") ? [path.slice(appDir.length)] : [];
+});
+
+test("A stopped plan's line under its rows is a grey 12px line with the step's name a step brighter, not a bare paragraph", () => {
+  const crew = sheet("crew.css");
+  assert.equal(one(crew, ".lc-ccard-foot", "margin"), "0", "the plan card's foot still has a paragraph's margins");
+  assert.equal(one(crew, ".lc-ccard-foot", "font-size"), "var(--lc-t-meta)");
+  assert.equal(one(crew, ".lc-ccard-foot", "line-height"), "var(--lc-lh-meta)");
+  assert.equal(one(crew, ".lc-ccard-foot", "color"), "var(--l-ink-3)");
+  assert.equal(one(crew, ".lc-ccard-foot", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
+  assert.equal(one(crew, ".lc-ccard-foot b", "font-weight"), "500");
+  assert.equal(one(crew, ".lc-ccard-foot b", "color"), "var(--l-ink-2)");
+});
+
+test("With a session scrolled up, the chat fades out above the line under the box and never reads through beside This Mac", () => {
+  const css = sheet("app.css");
+  // The line under the box is 30 high and the foot keeps 8 under it: the end is clear for those 38 and fades above them.
+  assert.equal(one(css, ".lc-under", "height"), "30px");
+  const fade = blocks(css, "html:not([data-bg]) .lc-thread .lc-stage::after").find((b) => value(b, "height")) ?? "";
+  const height = Number.parseFloat(value(fade, "height") ?? "0");
+  const solidAt = Number.parseFloat((value(fade, "background") ?? "").match(/var\(--lc-paper\) (\d+)px/)?.[1] ?? "NaN");
+  assert.ok(height - solidAt >= 38, `the paper is solid for only ${height - solidAt}px at the stage's foot`);
+  const mask = one(css, ".lc-thread .lc-scroll", "mask-image") ?? "";
+  const clear = Number.parseFloat(mask.match(/transparent calc\(100% - (\d+)px\)\)$/)?.[1] ?? "0");
+  assert.ok(clear >= 38, `over a picture the chat is masked out only ${clear}px from the foot`);
+  // The same with the bottom panel open, where the foot stands on the panel's top line.
+  const surfaces = sheet("surfaces.css");
+  const below = blocks(surfaces, "html:not([data-bg]) .lc-thread[data-below] .lc-stage::after")[0] ?? "";
+  const belowSolid = Number.parseFloat(value(below, "height") ?? "0") - Number.parseFloat((value(below, "background") ?? "").match(/var\(--lc-paper\) (\d+)px/)?.[1] ?? "NaN");
+  assert.ok(belowSolid >= 38, `with the bottom panel open the paper is solid for only ${belowSolid}px`);
+  const belowMask = one(surfaces, "html[data-bg] .lc-thread[data-below] .lc-scroll", "mask-image") ?? "";
+  assert.ok(Number.parseFloat(belowMask.match(/transparent calc\(100% - (\d+)px\)\)$/)?.[1] ?? "0") >= 38, "over a picture with the bottom panel open the chat still shows under the box");
+});
+
+test("The main button is the action red with its own ink, ink and primary alike, and it brightens under the pointer as accent does", () => {
+  const css = sheet("app.css");
+  for (const kind of ["primary", "ink", "accent"]) {
+    assert.equal(one(css, `.lc-btn[data-kind="${kind}"]`, "background"), "var(--lc-act)", `a ${kind} button is not the action colour`);
+    assert.equal(one(css, `.lc-btn[data-kind="${kind}"]`, "color"), "var(--lc-act-ink)");
+  }
+  assert.doesNotMatch(css, /\.lc-btn[^{]*data-kind="(?:ink|primary)"[^{]*\{[^}]*background: (?:var\(--l-ink\)|color-mix\(in oklab, var\(--l-ink\))/, "an ink button is still the inverted ink");
+  assert.equal(one(css, '.lc-btn:is([data-kind="accent"], [data-kind="ink"], [data-kind="primary"]):hover:not(:disabled)', "filter"), "brightness(1.08)");
+});
+
+test("Every pick in the review's list is ink: the second wash or the ink, never the accent's tint, ring or raised plate", () => {
+  const pane = sheet("pane.css");
+  assert.equal(one(pane, '.lc-pane-check[aria-checked="true"]', "background"), "var(--l-ink)");
+  assert.equal(one(pane, ".lc-pane-check", "color"), "var(--l-surface)", "the tick is not the paper's on the ink");
+  assert.equal(one(pane, ".lc-pane-check", "border-radius"), "var(--lc-r-tick)");
+  const app = sheet("app.css");
+  assert.equal(one(app, ".lc-opt[data-on]", "background"), "var(--l-wash-2)");
+  assert.equal(one(app, ".lc-opt[data-on]", "box-shadow"), "none", "the picked answer still wears the accent ring");
+  assert.equal(one(app, ".lc-radio[data-on]", "box-shadow"), "inset 0 0 0 5px var(--l-ink)", "a picked radio is still red");
+  assert.equal(one(app, ".lc-dots i[data-on]", "background"), "var(--l-ink)");
+  assert.equal(one(app, ".lc-sb .lc-sb-row[data-picked]", "background"), "var(--l-wash-2)");
+  assert.equal(one(app, ".lc-sb .lc-sb-row[data-picked]", "box-shadow"), "none");
+  const ask = sheet("app-ask.css");
+  assert.equal(one(ask, ".lc-appask-level[data-on]", "background"), "var(--l-wash-2)");
+  assert.equal(one(ask, ".lc-appask-level[data-on]", "box-shadow"), "none");
+  assert.equal(one(ask, ".lc-appask-level[data-on] > i", "box-shadow"), "inset 0 0 0 4px var(--l-ink)");
+  const models = sheet("models.css");
+  assert.equal(one(models, ".lc-mp-row[data-on]", "background"), "var(--l-wash-2)");
+  assert.equal(one(models, ".lc-mp-row[data-hl]", "background"), "var(--l-wash)", "the row under the pointer looks picked");
+  assert.equal(one(models, ".lc-mp-row[data-on] .lc-mp-t b .lc-model", "color"), "var(--l-ink)");
+  const surfaces = sheet("surfaces.css");
+  assert.equal(one(surfaces, ".lc-kb-rec[data-on]", "background"), "var(--l-wash-2)", "the key recorder is still a raised plate");
+  assert.doesNotMatch(one(surfaces, ".lc-kb-rec[data-on]", "box-shadow") ?? "", /accent-soft/, "the recorder still has the accent's halo");
+  assert.equal(one(surfaces, ".lc-rv-l[data-sel]", "background"), "var(--l-wash-2)");
+  assert.equal(one(surfaces, ".lc-rv-l[data-sel]", "box-shadow"), "inset 2px 0 0 var(--l-ink)");
+  // Liner's segmented control: its pick the second wash with no edge, its words 13 like every control.
+  assert.equal(one(app, ".l-scope .l-seg .l-seg__pill", "background"), "var(--l-wash-2)");
+  assert.equal(one(app, ".l-scope .l-seg .l-seg__pill", "box-shadow"), "none");
+  assert.equal(one(app, ".l-scope .l-seg[data-size]", "--sg-fs"), "var(--lc-t-ui)");
+});
+
+test("The Settings slider's knob is flat, as the Effort knob is: an edge and no drop under it", () => {
+  const knob = one(sheet("settings.css"), ".lc-st-c .l-slider__edge", "box-shadow") ?? "";
+  assert.doesNotMatch(knob, /,/, "the knob still has a second shadow");
+  assert.doesNotMatch(knob, /0 1px 2px/, "the knob still casts a drop");
+});
+
+test("No rule fights another: the dead sheet head and foot are gone and each Settings place, title and group head has one rule", () => {
+  const app = sheet("app.css");
+  for (const sel of [".lc-sheet-head", ".lc-sheet-head b", ".lc-sheet-head small", ".lc-sheet-foot"]) assert.equal(blocks(app, sel).length, 0, `${sel} is still in app.css`);
+  const settings = sheet("settings.css");
+  for (const sel of [".lc-st-place", ".lc-st-place[aria-current]", ".lc-st-place-i svg", ".lc-st-head h1", ".lc-st-paper .lc-st-group > header h2", ".lc-st-place:not([aria-current]):hover"]) {
+    assert.equal(blocks(settings, sel).length, 1, `${sel} is set by more than one rule`);
+  }
+  assert.equal(one(settings, ".lc-st-place", "height"), "28px");
+  assert.equal(one(settings, ".lc-st-place", "font-weight"), "400");
+  assert.equal(one(settings, ".lc-st-head h1", "font-size"), "var(--lc-t-title)");
+  assert.equal(one(settings, ".lc-st-paper .lc-st-group > header h2", "font-size"), "13px");
+  assert.equal(blocks(sheet("design/design-face.css"), ".ld-home-head > .ld-fit").length, 1, "the fit row has two rules");
+  assert.equal(one(sheet("design/drawer.css"), ".ld-dr-from", "top"), "calc(var(--lc-sb-pad) + 1px)");
+});
+
+test("Every app stylesheet keeps to the seven sizes, but for a drawn picture or wordmark that says why on its line", () => {
+  const off: string[] = [];
+  for (const file of sheets()) {
+    raw(file).split("\n").forEach((line, i) => {
+      const size = line.match(/\bfont-size:\s*(\d+(?:\.\d+)?)px/)?.[1] ?? line.match(/\bfont:\s*\d+\s+(\d+(?:\.\d+)?)px/)?.[1];
+      if (size && !["28", "20", "16", "14", "13", "12", "11"].includes(size) && !/off the type scale/.test(line)) off.push(`${file}:${i + 1} ${size}px`);
+    });
+  }
+  assert.deepEqual(off, [], "sizes off the scale");
+  const app = sheet("app.css");
+  assert.equal(one(app, ".lc-plan-top b", "font-size"), "var(--lc-t-read)", "the plan's title is still 15");
+  assert.equal(one(app, ".lc-plan-top b", "line-height"), "20px");
+  assert.equal(one(app, ".lc-cmd-foot", "font-size"), "var(--lc-t-meta)");
+  // Security's severity is the one tag: 18 high, 11 at 500, the tag corner; no list sets it back to 22.
+  const sev = blocks(sheet("security/security.css"), ".ls-sev")[0];
+  assert.equal(value(sev, "height"), "18px");
+  assert.equal(value(sev, "font-size"), "var(--lc-t-tag)");
+  assert.equal(value(sev, "border-radius"), "var(--lc-r-tag)");
+  const scan = sheet("security/scan.css");
+  for (const sel of [".lsc-tl-rw .ls-sev", ".lsr-row .ls-sev", ".lsf-pin .ls-sev"]) {
+    assert.equal(one(scan, sel, "height"), undefined, `${sel} sets its own height`);
+    assert.equal(one(scan, sel, "font-size"), undefined, `${sel} sets its own size`);
+  }
+});
+
+test("Corners come from the tokens: no 5, 6, 7, 10 or 14px corner is left in the app's stylesheets but one drawn shape that says why", () => {
+  const off: string[] = [];
+  for (const file of sheets()) {
+    const lines = raw(file).split("\n");
+    lines.forEach((line, i) => {
+      if (/border(?:-[a-z]+)?-radius:[^;]*(?<![\d.])(?:5|6|7|10|14)px/.test(line) && !/\*\//.test(lines[i - 1] ?? "")) off.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(off, [], "literal corners");
+});
+
+test("A repository's label is a filled tag with no ring, and the plan's run picker is a 24px button", () => {
+  const wl = sheet("worklists.css");
+  assert.equal(one(wl, ".lc-wl-lbl", "box-shadow"), undefined, "a label still wears a ring");
+  assert.match(one(wl, ".lc-wl-lbl", "background") ?? "", /var\(--lbl/, "a label's fill is not its own colour");
+  assert.equal(one(sheet("surfaces.css"), ".lc-plan-modeb", "height"), "24px");
+});
+
+test("The import offer's picked place wears the second wash and a quiet ring, and the plan's facts sit one small gap apart, not a doubled one", () => {
+  const dock = sheet("dock.css");
+  assert.equal(one(dock, '.lc-offer-place[aria-checked="true"]', "background"), "var(--l-wash-2)", "the picked place has no fill of its own");
+  assert.doesNotMatch(one(dock, '.lc-offer-place[aria-checked="true"]', "box-shadow") ?? "", /1\.5px/, "the picked place still wears the heavy ink ring");
+  assert.equal(one(sheet("surfaces.css"), ".lc-plan-meta", "gap"), "4px", "the plan's facts keep an 8px gap before the dot that already separates them");
+});

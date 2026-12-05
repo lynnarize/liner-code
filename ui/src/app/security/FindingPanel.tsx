@@ -227,7 +227,7 @@ const ACT_WORDS: Record<PanelAct, string> = { fix: "Fix it", "open-fix": "Open t
 /** The icon a history row is drawn with, by what happened. */
 const ACT_ICON: Record<string, (p: { size?: number }) => ReactNode> = { found: I.search, "raised-again": I.refresh, looked: I.settle, dismissed: I.close, reopened: I.undo, "fix-started": I.tool, fixed: I.check, note: I.comment };
 
-/** A short chip of how a problem stands, on its row and in its head: a tone (`ok` green, `warn` amber) and a mark or icon before the words. */
+/** How a problem stands in a few words, on its row and in its head, as Overview says it (no chip): a tone (`ok` green, `warn` amber) and a mark or icon before the words. */
 function Chip({ tone, icon, children }: { tone?: "ok" | "warn"; icon?: ReactNode; children: ReactNode }) {
   return (
     <span className="lf-chip" data-tone={tone}>
@@ -539,7 +539,6 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
           {/* What can happen: the lead sentence, in a block tinted by how bad it is, with that colour's halftone in its corner. */}
           {ex ? (
             <div className="lf-x-leadbox" data-sev={f.severity}>
-              <i className="lc-ht lc-ht-corner lc-ht-soft" aria-hidden />
               <div className="lf-x-lab">What can happen</div>
               <p className="lf-x-lead"><Inline text={tidyEnd(ex.lead || f.title)} /></p>
             </div>

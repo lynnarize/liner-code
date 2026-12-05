@@ -208,10 +208,16 @@ export async function setScreen(f: DesignFrame, screen: boolean) {
   }
 }
 
-/** Beside a frame's name on the canvas: In step, 3 ahead, Code ahead, Not built, Not for code. */
+/**
+  Beside a frame's name on the canvas: In step, 3 ahead, Code ahead, Not built, Not for code. Only once some frame of the
+  file is built (board 6, FACES-49): before that every frame would say "Not built", and the top row's Build already counts
+  them. "Not for code" is a build fact too, so it comes with the rest; the Build pop-over always lists it.
+*/
 export function FrameMark({ frame }: { frame: DesignFrame }) {
-  const b = useBuilds()[frame.id];
+  const all = useBuilds();
+  const b = all[frame.id];
   if (frame.kind === "live" || !b) return null;
+  if (!Object.values(all).some((x) => x.state !== "none")) return null;
   if (notScreen(frame, b)) return <span className="ld-bmark" data-state="sheet" title="Not a screen: Build leaves it out">Not for code</span>;
   const n = linesOf(b).length;
   const text = b.state === "design-ahead" ? (n ? `${n} ahead` : "Design ahead") : STATE[b.state];
@@ -317,10 +323,11 @@ export function BuildTab() {
   const sheets = drawn.filter((f) => !built.includes(f) && notScreen(f, builds[f.id]));
   const rest = drawn.filter((f) => !built.includes(f) && !sheets.includes(f));
   const last = Math.max(0, ...built.map((f) => file.frames.find((x) => x.id === f.id)?.built?.turn ?? 0));
-  // The project is the first section's label and how far it is built its note; each frame a card under an inset rule.
+  // The project is the first section's label and how far it is built its note; each frame a card under an inset rule. With
+  // nothing built yet the state isn't said here at all: the foot says it once ("6 frames, none built yet").
   return (
     <div className="ld-body ld-build">
-      <PaneSection label={project ?? file.title} note={built.length ? (last ? `Built in turn ${last}` : `${plural(built.length, "frame")} built`) : "Nothing built yet"}>
+      <PaneSection label={project ?? file.title} note={built.length ? (last ? `Built in turn ${last}` : `${plural(built.length, "frame")} built`) : undefined}>
         {mock && <p className="ld-note ld-bt-p">The mock has no project files: build states come from the engine.</p>}
         {built.map((f) => (
           <Built key={f.id} f={f} b={builds[f.id]} />
@@ -333,7 +340,7 @@ export function BuildTab() {
                 <StateIcon state="none" size={14} />
               </span>
               <span className="ld-bt-n">{rest.length === 1 ? rest[0].name : built.length ? `${plural(rest.length, "more frame")}` : plural(rest.length, "frame")}</span>
-              <span className="ld-bt-s">Not built</span>
+              {built.length > 0 && <span className="ld-bt-s">Not built</span>}
             </div>
             <div className="ld-bt-rows">
               {rest.map((f) => (
@@ -426,10 +433,11 @@ function BuildFoot() {
 }
 
 /**
-  The design's top row's end, as board A draws it: Compare as an outlined chip and Build as the one white button, the
-  only place Build is said. Compare lays the running app over the picked frame, or over the first built one, as a built
-  frame's own Compare does. Build opens a popover holding everything the inspector's Build tab held: each frame and its
-  state, what changed, the live changes waiting, and the foot with the one action that sends (so nothing goes to the
+  The design's top row's end, as board A draws it: Compare as a ghost and Build as the one ink button, the only place
+  Build is said, both 28 high as the row's other controls. Compare lays the running app over the picked frame, or over the
+  first built one, as a built frame's own Compare does; it is there only once a frame is built (or while it compares), as
+  what can't act yet isn't shown. Build opens a popover holding everything the inspector's Build tab held: each frame and
+  its state, what changed, the live changes waiting, and the foot with the one action that sends (so nothing goes to the
   agent from two places), with how many frames are ahead of their code or not built yet beside its word.
 */
 export function TopBuild() {
@@ -448,27 +456,27 @@ export function TopBuild() {
   const note = ahead ? `${ahead} ahead` : notBuilt ? `${notBuilt} to build` : "";
   return (
     <>
-      <button
-        type="button"
-        className="lc-btn ld-top-cmp l-focus"
-        data-kind="outline"
-        data-size="sm"
-        aria-pressed={Boolean(comparing)}
-        aria-label={comparing ? "Stop comparing" : "Compare"}
-        disabled={!comparing && !target}
-        title={comparing ? "Stop comparing" : target ? `Compare ${target.name} with the running app` : "Build a frame first: Compare lays the running app over a built one"}
-        onClick={() => void openCompare(comparing ? undefined : target?.id)}
-      >
-        <I.eye size={14} />
-        {/* Its word gives way in a narrow top row (design-face.css, ld-bar); the label keeps it. */}
-        <span className="ld-top-w">{comparing ? "Stop comparing" : "Compare"}</span>
-      </button>
+      {(comparing || target) && (
+        <button
+          type="button"
+          className="lc-btn ld-top-cmp l-focus"
+          data-kind="ghost"
+          aria-pressed={Boolean(comparing)}
+          aria-label={comparing ? "Stop comparing" : "Compare"}
+          title={comparing ? "Stop comparing" : `Compare ${target!.name} with the running app`}
+          onClick={() => void openCompare(comparing ? undefined : target?.id)}
+        >
+          <I.eye size={14} />
+          {/* Its word gives way in a narrow top row (design-face.css, ld-bar); the label keeps it. */}
+          <span className="ld-top-w">{comparing ? "Stop comparing" : "Compare"}</span>
+        </button>
+      )}
       <Pop
         label="Build: the frames into the project's code"
         width={360}
         align="end"
         triggerClass="lc-btn ld-top-build"
-        triggerAttrs={{ "data-kind": "ink", "data-size": "sm", title: "Build: the frames into the project's code" }}
+        triggerAttrs={{ "data-kind": "ink", title: "Build: the frames into the project's code" }}
         trigger={
           <>
             Build

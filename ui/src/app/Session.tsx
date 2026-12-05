@@ -5,11 +5,12 @@
   three toggles (Switcher.tsx TopToggles): the session details card, the terminal, the panel. Then the timeline and the
   composer. The row heads the thread's column only: the panel beside it is a full-height column of the paper with its own
   head row of tabs on the same line (Panel.tsx), and a 0.5px rule between them that is the resize grip. The full canvas
-  gives the panel the paper under this row, and so does a window too narrow for both.
-  The details card (Env.tsx DetailsCard) floats under the row's right end; while it shows, the chat and the message box
-  keep a gutter clear of it and centre in the room that is left. Shown or hidden is one choice for every session, kept
-  across launches (pinned.ts). It shows whether or not the panel is open, in the chat's column: since the Session surface
-  went from the panel (2026-11-27) the card is the one place for the session's details.
+  gives the panel the paper under this row, and the panel's tabs, + and Back and Hide go into it (board 4 topic 1); so
+  does a window too narrow for both, with the panel's own head row.
+  The details card (Env.tsx DetailsCard) is a pop-up under the row's right end (board 4 topic 2): it floats with the float
+  shadow and the chat steps left of it; Escape, a press in the chat or its toggle puts it away. Shown or hidden is one
+  choice for every session, kept across launches (pinned.ts). It shows whether or not the panel is open: since the Session
+  surface went from the panel (2026-11-27) the card is the one place for the session's details.
 */
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { isPair, isSwarm, makerOf, reviewOn, type Item, type Project, type ProjectScript, type Thread } from "@contracts";
@@ -23,9 +24,8 @@ import { Composer, type RunSettings } from "./Composer";
 import { AskDock, useDockAsk } from "./Ask";
 import { DetailsCard, EnvMenu } from "./Env";
 import { ShipCard } from "./Ship";
-import { heldMessage } from "./commit-held";
 import { I, ModelMark } from "./icons";
-import { agentOf, checkpointsOf, markOf, modelLabel, plural, sumLines, threadModel } from "./model";
+import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
 import { ModelPicker } from "./Models";
@@ -39,10 +39,10 @@ import { revealFile } from "./reveal";
 import { onBrowserWanted } from "./agentBrowser";
 import { is, matches } from "./keymap";
 import { entering, readLook } from "./look";
-import { keepDock, keptDock, PANE_MIN, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
+import { keepDock, keptDock, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
 import { useSeen } from "./launch";
 import { useReadWhileShown } from "./unread";
-import { closeTab, closeWhere, openTab, paneOf, replaceTab, showDock, toggleTab, type DockState } from "./dock";
+import { closeTab, closeWhere, hideDock, openTab, paneOf, replaceTab, showDock, toggleTab, type DockState } from "./dock";
 import { AddonView, appIcon, appsFor, isPanelAsk } from "./Addon";
 import { toComposer as putInComposer } from "./Find";
 import { onOpenSurface, SideKeys } from "./TopBar";
@@ -50,9 +50,9 @@ import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
-import { settingsOver } from "./menu-keys";
+import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
 type Props = {
   thread: Thread;
@@ -90,11 +90,6 @@ export type SessionSlot = { title?: string; pin?: ReactNode; end?: (open: (tab: 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 /** Before the timeline has loaded, nothing has been seen. */
 const NONE_SEEN = new Set<string>();
-/** Where Changes' own width is kept, and what the chat keeps beside it. */
-const CHANGES_W = "lc:panel-w-changes";
-const CHANGES_CHAT_MIN = 480;
-/** The panel's width until you drag it, the same 500 as app.css's default (board Main), Changes included. */
-const PANEL_DEFAULT_W = 500;
 /** How long a shut dock stays while its column closes (the body's shutting transition, app.css). */
 const PANEL_EXIT_MS = 400;
 
@@ -187,19 +182,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
-  // The panel's width, while you drag its edge and after.
+  // The panel's width, while you drag its edge and after: one width for every surface (the one you dragged it to, else 500),
+  // so going from one surface to another never moves the edge. Changes once kept a width of its own, and the panel jumped each
+  // time you went to it or from it.
   const body = useRef<HTMLDivElement>(null);
   const [panelW, setPanelW] = usePanelWidth();
-  // Changes keeps a width of its own (CHANGES_W) once you drag it: until then the panel's 500, as every surface's (board Main).
-  const [changesW, setChangesW] = usePanelWidth(CHANGES_W);
-  const [bodyW, setBodyW] = useState(0);
-  useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBodyW(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const [resizing, setResizing] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const { ref: scroller, contentRef, away, jump, stick, follow } = useStickToBottom();
@@ -209,7 +196,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const d = foot.current;
     if (!d) return;
-    const ro = new ResizeObserver(() => threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`));
+    // A session kept on the page while another shows (display: none) measures 0: that would take the text's room under the
+    // box away, so the last real height stands until it shows again.
+    const ro = new ResizeObserver(() => {
+      if (d.offsetHeight > 0) threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
+    });
     ro.observe(d);
     return () => ro.disconnect();
   }, []);
@@ -332,11 +323,13 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const lines = sumLines(open.flatMap((c) => c.files));
   const openFiles = new Set(open.flatMap((c) => c.files.map((f) => f.path))).size;
   const [wtChanges, setWtChanges] = useState(0);
+  // The working tree's lines too, which Changes shows on each file, so the panel's start page says them as well ("2 files +4 −2").
+  const [wtLines, setWtLines] = useState({ added: 0, removed: 0 });
   useEffect(() => {
     if (!project?.git || openFiles > 0) return void setWtChanges(0);
     let live = true;
     void rpc("git.status", { projectId: project.id, threadId: thread.id })
-      .then((st) => live && setWtChanges(st.changes.length))
+      .then((st) => live && (setWtChanges(st.changes.length), setWtLines(sumLines(st.changes))))
       .catch(() => live && setWtChanges(0));
     return () => {
       live = false;
@@ -531,6 +524,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       if (!keysOn.current) return;
       // The Session key (its id kept, so a binding of yours still works) is the details toggle: the card, wherever the panel stands.
       if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && toggleDetails());
+      // The panel's own key (⌥⌘\) is its toggle at the top row's right end, and Hide the panel in its head.
+      if (is(e, "panel")) return void (e.preventDefault(), !e.repeat && setDock((d) => (d.open ? hideDock(d) : showDock(d))));
       const s = SURFACES.find((x) => is(e, `surface.${x.id}`));
       if (!s) return;
       e.preventDefault();
@@ -589,32 +584,51 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const detailsOn = sessionOpen;
   const cardShown = sessionOpen;
   /*
-    Beside the thread, Changes shows at its own width: the one you dragged it to, else the panel's 500 (line and dot:
-    no wider default for Changes), never leaving the chat under CHANGES_CHAT_MIN. A window too narrow for that has the usual width.
-    The grip, while Changes shows, moves and keeps Changes' width; while another surface shows, the usual one.
-    Two panes show the panel 1.6 times the kept width (dock.css), so the kept width is worked out in those terms.
+    While the card is up the chat and the message box step left of it (the owner, 2026-12-05: it no longer hovers over the
+    chat), the room said on the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]).
+    "on" is a card that was up as the session opened, so nothing slides each time one opens; "open" and "shut" are a
+    toggle seen here, and ease the chat over (the same rules).
   */
-  const paneK = dock.panes.length > 1 ? 1.6 : 1;
-  const changesFit = bodyW > 0 ? Math.floor(Math.min(changesW ?? panelW ?? PANEL_DEFAULT_W, (bodyW - CHANGES_CHAT_MIN) / paneK)) : 0;
-  const changesOwn = beside && dock.panes[dock.at]?.tab === "changes" && changesFit >= PANE_MIN;
-  const widthNow = changesOwn ? changesFit : panelW;
-  /*
-    Going between Changes and another surface with the panel open, the width changes at once, as a drag of the grip does
-    (no glide of the thread across the paper). Set in the render that changes the width, so the attribute and the width
-    land in one commit: set from an effect, a style read in between (the panel's strip measures its tabs) could start the
-    glide first. It comes off two frames later.
-  */
-  const [shownOwn, setShownOwn] = useState({ own: changesOwn, beside });
-  const [snap, setSnap] = useState(false);
-  if (shownOwn.own !== changesOwn || shownOwn.beside !== beside) {
-    setShownOwn({ own: changesOwn, beside });
-    if (shownOwn.own !== changesOwn && shownOwn.beside && beside) setSnap(true);
+  const cardWas = useRef(cardShown);
+  const cardMoved = useRef(false);
+  if (cardWas.current !== cardShown) {
+    cardWas.current = cardShown;
+    cardMoved.current = true;
   }
+  const cardRoom = cardShown ? (cardMoved.current ? "open" : "on") : cardMoved.current ? "shut" : undefined;
+  /*
+    The details card is a pop-up (board 4 topic 2, the owner's choice): it floats under the top row's right end, so Escape
+    and a press in the chat put it away, as they do any pop-up; its toggle does too. A press in the card
+    itself, or on the top row (its toggle, a menu), leaves it. Escape is left to an open menu or dialog first; past those it
+    puts the card away before anything else hears it (the capture phase), the message box stopping a turn included, the same
+    whether the card was open as the session mounted or opened after. An Escape that ends a composition (an input method's)
+    is the input method's.
+  */
   useEffect(() => {
-    if (!snap) return;
-    let f = requestAnimationFrame(() => (f = requestAnimationFrame(() => setSnap(false))));
-    return () => cancelAnimationFrame(f);
-  }, [snap]);
+    const el = threadRef.current;
+    if (!cardShown || !el) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest(".lc-stage, .lc-thread-foot") && !t.closest(".lc-pin")) setSessionOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || !keysOn.current || anyModal(document.querySelectorAll(MODAL))) return;
+      // A shell has its own use for Escape.
+      if (e.target instanceof Element && e.target.closest(".xterm")) return;
+      e.preventDefault();
+      setSessionOpen(false);
+    };
+    el.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [cardShown]);
+  // Over the whole window the panel's head row goes into the top row (Switcher.tsx PanelTabs `into`): its two places there.
+  const [tabsAt, setTabsAt] = useState<HTMLElement | null>(null);
+  const [endAt, setEndAt] = useState<HTMLElement | null>(null);
+  const wide = dock.open && dock.full;
   // A pair is spoken to through its lead, which hands its sidekick the work.
   const placeholder = `Ask ${pair?.lead ?? coder.name} for changes, or point at a file with @`;
   // An ask waiting on you sits at the composer, over the rest of the tray's head (Ask.tsx).
@@ -663,11 +677,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       data-panes={dock.open && dock.panes.length > 1 ? 2 : undefined}
       data-beside={beside || undefined}
       data-resizing={resizing || undefined}
-      data-snap={snap || undefined}
-      style={widthNow ? ({ "--lc-panel-w": `${widthNow}px` } as CSSProperties) : undefined}
+      style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} data-card={cardRoom} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -760,10 +773,14 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 ))}
               </div>
             )}
+            {/* Over the whole window: the panel's tabs and + after the title (board 4 topic 1). */}
+            {wide && <span ref={setTabsAt} className="lc-top-tabs" />}
             <span className="lc-grow" data-drag />
             <ReviewerSwitch thread={thread} />
             {/* The branch, before the toggles; the details card has its own branch row, so the chip steps aside while it shows. */}
             <TopToggles details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }} />
+            {/* …and Back beside the chat and Hide the panel at its end, where Fill the window and Hide were. */}
+            {wide && <span ref={setEndAt} className="lc-top-end" />}
             {onCloseSide && (
               <button type="button" className="lc-tb l-focus" aria-label="Close this side" title="Close this side" onClick={onCloseSide}>
                 <I.close size={16} />
@@ -771,32 +788,40 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
           </header>
           {slot?.pin}
+          {/*
+            The session details card, a pop-up under the top row's right end while its toggle is on, the panel open or not,
+            over the whole window too (board 4 topic 2): it floats with the float shadow, and the chat and the message box step
+            left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle, Escape
+            or a press in the chat shuts it; a row that opens something else leaves it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
+            An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.
+          */}
+          <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"}>
+            {cardShown && project && (
+              <DetailsCard
+                thread={thread}
+                project={project}
+                files={openFiles || wtChanges}
+                lines={lines}
+                onChanges={() => setDock((d) => openTab(d, "changes"))}
+                onPr={() => setDock((d) => openTab(d, "pr"))}
+                onAgents={() => openAgents(thread.id)}
+                onTerminal={() => setBelow(true)}
+              />
+            )}
+          </aside>
           <div className="lc-stage" hidden={view !== "chat"}>
-            {/*
-              The session details card, floating under the top row's right end while its toggle is on, the panel open or
-              not: it is in the chat's column, so it stands at the chat's right beside the panel. It stays until its toggle
-              shuts it; a row that opens something else leaves it up. The chat and the message box keep a gutter clear of it
-              (app.css). A Teamwork or a Swarm is not here: the Agents panel holds it.
-            */}
-            <aside className="lc-pin" aria-label="Session details">
-              {cardShown && project && (
-                <DetailsCard
-                  thread={thread}
-                  project={project}
-                  files={openFiles || wtChanges}
-                  lines={lines}
-                  onChanges={() => setDock((d) => openTab(d, "changes"))}
-                  onPr={() => setDock((d) => openTab(d, "pr"))}
-                  onAgents={() => openAgents(thread.id)}
-                  onTerminal={() => setBelow(true)}
-                />
-              )}
-            </aside>
             <div ref={scroller} className="lc-scroll">
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
                   <div className="lc-fresh">
-                    <Disc agent={coder} size={34} />
+                    {/* A model picked by itself, or leading a pair, shows its maker's mark as the picker draws it; one of your agents its own glyph. */}
+                    {thread.agent.startsWith("@") ? (
+                      <span className="lc-disc" style={{ width: 34, height: 34 }} aria-hidden>
+                        <ModelMark kind={markOf(coder.model)} size={20} />
+                      </span>
+                    ) : (
+                      <Disc agent={coder} size={34} />
+                    )}
                     <b>A new session with {pair?.name ?? coder.name}</b>
                     <span>{pair ? `${pair.lead} leads and hands ${pair.side} the work it can spell out. ` : ""}Say what you need below. Anything that needs you will wait here as a card.</span>
                   </div>
@@ -854,7 +879,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 Latest
               </button>
             )}
-            {/* A working turn's one live line, the last thing in the chat's column, over the tray and what heads it. */}
+            {/* A working turn's live line, pinned over the tray only while the turn's own first row is scrolled out of view (Timeline.tsx TurnLive). */}
             {loaded && <LiveLine threadId={thread.id} end={<LoneStop thread={thread} />} />}
             {thread.goal?.status === "active" && (
               <div className="lc-goal" role="status">
@@ -885,17 +910,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   placeholder={busy ? `Write while it works: it goes when the turn ends` : (slot?.placeholder ?? placeholder)}
                   autoFocus={!wall}
                   ask={asking ?? undefined}
-                  // The tray's head: an ask waiting on you, over what's waiting to commit. Who the work waits on is the
-                  // card at the chat's end now (Crew.tsx CrewCard), not a strip here (SPEC rule 6).
-                  // While Changes is the surface showing, its own foot has Commit, so the row steps aside.
-                  // Only this session's own turns put the row here: files left uncommitted on purpose, or changed by you
-                  // or another session, would keep it over every message box of the project. Changes' badge counts those.
-                  top={
-                    <>
-                      {asking && <AskDock dock={asking} />}
-                      {openFiles > 0 && !(dock.open && dock.panes[dock.at]?.tab === "changes") && <ToCommit files={openFiles} lines={lines} held={heldMessage(thread.id, cps, openFiles)} onView={() => setDock((d) => openTab(d, "changes"))} />}
-                    </>
-                  }
+                  // The tray's head: an ask waiting on you. Who the work waits on is the card at the chat's end now (Crew.tsx
+                  // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
+                  // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
+                  top={asking ? <AskDock dock={asking} /> : undefined}
                 />
               </div>
             )}
@@ -905,21 +923,21 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               <TerminalGrip thread={threadRef} height={belowH} onHeight={setBelowH} onDrag={setResizing} />
               <Boundary label="Terminal" quiet>
                 <Suspense fallback={null}>
-                  <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} />
+                  <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} onHide={() => setBelow(false)} />
                 </Suspense>
               </Boundary>
             </div>
           )}
         </section>
-        {beside && (changesOwn ? <PanelGrip key="changes" body={body} width={widthNow} onWidth={setChangesW} onDrag={setResizing} store={CHANGES_W} threadMin={CHANGES_CHAT_MIN} /> : <PanelGrip key="usual" body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />)}
+        {beside && <PanelGrip body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />}
         {(dock.open || leaving) && (
           <SessionPanel
             thread={thread}
             dock={dock.open ? dock : leaving!}
             onDock={fromPanel}
             counts={{ changes: openFiles || wtChanges || undefined }}
-            // The same numbers as the commit tab: the lines only when they are the checkpoints' own.
-            changes={{ files: openFiles || wtChanges, added: openFiles > 0 ? lines.added : 0, removed: openFiles > 0 ? lines.removed : 0 }}
+            // The checkpoints' lines when the session's turns made the changes, else the working tree's, as Changes shows them.
+            changes={{ files: openFiles || wtChanges, added: openFiles > 0 ? lines.added : wtLines.added, removed: openFiles > 0 ? lines.removed : wtLines.removed }}
             onBelow={setBelow}
             onMake={() => putInComposer(thread.id, "Make me a panel that ")}
             focus={focus}
@@ -928,6 +946,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             onOpenSession={onOpenSession}
             onRoutine={onRoutine}
             leaving={!dock.open}
+            head={wide && tabsAt && endAt ? { tabs: tabsAt, end: endAt } : null}
           />
         )}
       </div>
@@ -936,34 +955,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     </MarkdownLinks.Provider>
   );
 });
-
-/**
-  What this session's turns changed and nobody committed or undid yet, as a row of the composer
-  tray's head, so it stays in sight with the panel closed (the rail's dot said it before). Its words open the Changes surface, and its small
-  Commit does too. The session leaves it out while Changes shows: Changes' foot commits.
-*/
-function ToCommit({ files, lines, held, onView }: { files: number; lines: { added: number; removed: number }; held?: string; onView: () => void }) {
-  return (
-    <div className="lc-trow">
-      <I.commit size={16} />
-      <button type="button" className="lc-trow-t lc-trow-open l-focus" aria-label={`${plural(files, "file")} to commit. Open Changes`} onClick={onView}>
-        {plural(files, "file")} to commit
-      </button>
-      <Lines {...lines} />
-      <span className="lc-grow" />
-      {/* What the commit would say, dim, only when the app already holds it (Commit.tsx heldMessage): never asked of a model here. */}
-      {held && (
-        <span className="lc-trow-dim" title={held}>
-          {held}
-        </span>
-      )}
-      {/* A small soft button, as the board draws it: the send button stays the box's one filled control. */}
-      <button type="button" className="lc-btn lc-trow-commit l-focus" data-size="sm" onClick={onView}>
-        Commit
-      </button>
-    </div>
-  );
-}
 
 /** The dock: each of its surfaces reads only the part of the timeline it shows (Panel.tsx), so a reply's words don't redraw it. */
 function SessionPanel(props: ComponentProps<typeof Panel>) {
@@ -1115,19 +1106,24 @@ function Announcer({ status, turns, who, held }: { status: Thread["status"]; tur
   and its shield after, else "Reviewer", or "Reviewer off" when it doesn't read here; it stays in
   sight either way. Pressed, its own menu: read each change or not, for this session
   (thread.update's review), who reads (your pick for every session, or Automatic), what it does,
-  and the way to its settings. Its findings stay on each turn's last line.
+  and the way to its settings. Its findings stay on each turn's last line. On, with nobody ready to
+  read (the menu's "Nobody ready", reviewerNow), it says so as "Reviewer: nobody ready", without its
+  shield, rather than promise a reading that won't come.
 */
 function ReviewerSwitch({ thread }: { thread: Thread }) {
   const settings = useEngine((s) => s.settings);
+  const providers = useEngine((s) => s.providers);
+  const agents = useEngine((s) => s.agents);
   const on = reviewOn(thread, settings);
   const v = thread.verdict;
-  const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state;
-  const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Reviewer off" : "Reviewer";
-  const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
+  const nobody = on && !reviewerNow(thread, myPicks(settings), agents, providers).now;
+  const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state ?? (nobody ? "nobody" : undefined);
+  const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Reviewer off" : state === "nobody" ? "Reviewer: nobody ready" : "Reviewer";
+  const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : state === "nobody" ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
   return (
     <Pop
       // Its name carries the word in sight (Verified, Reviewer off), which a bare "Reviewer" would hide.
-      label={state === "off" ? "Reviewer off. Change it" : `Reviewer: ${word === "Reviewer" ? "on" : word.toLowerCase()}. Change it`}
+      label={state === "off" ? "Reviewer off. Change it" : state === "nobody" ? "Reviewer: nobody ready. Change it" : `Reviewer: ${word === "Reviewer" ? "on" : word.toLowerCase()}. Change it`}
       align="end"
       width={330}
       className="lc-rvw-pop"
@@ -1136,7 +1132,7 @@ function ReviewerSwitch({ thread }: { thread: Thread }) {
       trigger={
         <>
           {/* Its shield and its word, also while it reads ("Reading"): the Reviewer's chip at the chat's foot is the one that moves. */}
-          {state !== "off" && <I.shield size={14} />}
+          {state !== "off" && state !== "nobody" && <I.shield size={14} />}
           <span key={state ?? "on"}>{word}</span>
           <I.chevD size={12} />
         </>
@@ -1145,6 +1141,14 @@ function ReviewerSwitch({ thread }: { thread: Thread }) {
       {() => <ReviewerMenu thread={thread} on={on} />}
     </Pop>
   );
+}
+
+/** Who reads this session's changes now: your pick, else the one Automatic finds; null when nobody is ready. The bar's word and its menu read it alike. */
+function reviewerNow(thread: Thread, picks: ReturnType<typeof myPicks>, agents: Parameters<typeof threadModel>[1], providers: Parameters<typeof threadModel>[2]) {
+  // The lead writes the change, and in a pair its sidekick too: the Reviewer is chosen against both, the lead first.
+  const lead = threadModel(thread, agents, providers);
+  const writers = lead ? [lead, ...(isPair(thread) ? [thread.sidekick!] : [])] : [];
+  return { lead, writers, now: writers.length ? reviewerFor(writers, providers, picks) : null };
 }
 
 function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
@@ -1163,10 +1167,7 @@ function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
   // The list closing takes the focus it had back to Who reads (a pick unmounts the row that had it).
   const shut = () => (setChoosing(false), requestAnimationFrame(() => who.current?.focus({ preventScroll: true })));
   const picks = myPicks(settings);
-  // The lead writes the change, and in a pair its sidekick too: the Reviewer is chosen against both, the lead first.
-  const lead = threadModel(thread, agents, providers);
-  const writers = lead ? [lead, ...(isPair(thread) ? [thread.sidekick!] : [])] : [];
-  const now = writers.length ? reviewerFor(writers, providers, picks) : null;
+  const { lead, writers, now } = reviewerNow(thread, picks, agents, providers);
   const auto = writers.length ? reviewerFor(writers, providers, picks, true) : null;
   const mine = picks.checker && now === picks.checker ? picks.checker : undefined;
   const label = (ref: string) => modelLabel(ref, providers);
@@ -1222,10 +1223,11 @@ function ScriptsPick({ project, onRun }: { project: Project; onRun: (s: { name: 
   const [npm, setNpm] = useState<string[] | null>(null);
   const scripts = project.scripts ?? [];
   const add = (name: string) => void rpc("project.update", { id: project.id, scripts: [...scripts, { id: `s${Date.now().toString(36)}`, name, command: `npm run ${name}` }] }).catch((e) => toast.error(String(e?.message ?? e)));
+  // Run is the first thing in the bottom panel's row, at its left end, so its menu opens from there rightwards.
   return (
     <Pop
       label="Run a script"
-      align="end"
+      align="start"
       width={300}
       triggerClass="lc-ib lc-terms-run"
       trigger={
@@ -1255,14 +1257,18 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
   const fresh = (npm ?? []).filter((n) => !scripts.some((x) => x.command === `npm run ${n}`));
   return (
     <>
-      <PanelHead>Run in the Terminal</PanelHead>
+      {/* With none pinned yet, package.json's own head says what the rows are; two heads would stand over one list. */}
+      {(scripts.length > 0 || fresh.length === 0) && <PanelHead>Run in the Terminal</PanelHead>}
       {scripts.map((x) => (
         <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
       ))}
-      {scripts.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
+      {/* Until package.json has been read there may be scripts to offer: it says it is reading, not that there are none. */}
+      {scripts.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">Reading package.json</p>}
+      {/* "No scripts yet" only when there are none to run and none to add: over package.json's own scripts it said the opposite of the rows under it. */}
+      {scripts.length === 0 && npm !== null && fresh.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
       {fresh.length > 0 && (
         <>
-          <Sep />
+          {scripts.length > 0 && <Sep />}
           <PanelHead>From package.json</PanelHead>
           {fresh.slice(0, 6).map((n) => (
             <Row key={n} title={`npm run ${n}`} note="Add it as a script" icon={<I.plus size={16} />} onPick={() => onAdd(n)} />

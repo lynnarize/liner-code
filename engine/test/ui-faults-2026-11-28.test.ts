@@ -46,7 +46,8 @@ test("Restore defaults in Settings asks for a second press, since what it puts b
 test("Removing a Bitbucket or Linear key, or your wallpaper picture, asks for a second press", async () => {
   const sc = await uiSrc("settings/SourceControl.tsx");
   assert.doesNotMatch(sc, /onClick=\{\(\) => void forget\(/, "a key goes from the keychain on one press");
-  assert.equal(sc.match(/<SureButton[^>]*onConfirm=\{\(\) => void forget\(/g)?.length, 2);
+  // The shared two-press button since board 5 (system.tsx TwoPress, the owner's choice 2).
+  assert.equal(sc.match(/<TwoPress[^>]*onConfirm=\{\(\) => void forget\(/g)?.length, 2);
   const dots = await uiSrc("Dots.tsx");
   assert.doesNotMatch(dots, /onClick=\{remove\}/, "your picture is deleted on one press");
   assert.match(dots, /<SureButton[^>]*onConfirm=\{remove\}/);

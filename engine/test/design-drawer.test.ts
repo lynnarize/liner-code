@@ -25,17 +25,17 @@ const side = read("Sidebar.tsx");
 const drawer = read("design/Drawer.tsx");
 const css = read("design/drawer.css");
 
-test("The Design sidebar shows Code's places, the same group Code draws, with Design Home first", () => {
+test("The Design sidebar shows Code's places, the same group Code draws, under New design, which opens Design Home", () => {
   // One group, defined once and drawn in both faces: Code's list and Liner Design's body each put it under the field.
   assert.equal((side.match(/<div className="lc-sb-places">/g) ?? []).length, 1, "the places are drawn twice");
   assert.match(side, /const places = \(onWall \|\| onAddons \|\| ROUTINES_ON\) && \(/);
   const branch = span(side, "{faceBody ? (", ") : (");
-  assert.match(branch, /\{face === "design" && places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
-  // Design Home, before The Wall, lit while it's the page on screen.
+  assert.match(code(branch), /\{places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
+  // Board 6 (FACES-20): no Home row of its own; New design opens Design Home and is lit while it shows, as New chat is on Code's Home.
   const places = span(side, "const places = ", "const out = (");
-  assert.match(places, /\{face === "design" && onFaceHome && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{faceHomeOn \? "page" : undefined\}[^\n]*onClick=\{onFaceHome\}>\s*<I\.home size=\{14\} \/>\s*<span>Home<\/span>/);
-  assert.ok(places.indexOf("<span>Home</span>") < places.indexOf("<span>The Wall</span>"), "Home isn't first among the places");
-  assert.match(app, /onFaceHome=\{\(\) => \(setSettings\(false\), showTab\(HOME_TAB\)\)\}/, "App doesn't hand the sidebar Design Home");
+  assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row besides New design");
+  assert.match(side, /face === "design" && faceNew \? \{ \.\.\.faceNew, on: faceHomeOn \} : faceNew/);
+  assert.match(drawer, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => showTab\(HOME_TAB\) \}\)/);
   assert.match(app, /faceHomeOn=\{face === "design" && \(view\.kind === "home" \|\| view\.kind === "session"\) && !settings && designTabs\.at === HOME_TAB\}/);
   // Add-ons in Liner Design opens the page: its body has no place for the list of your apps.
   assert.match(side, /const ownApps = !faceBody && Boolean\(onApp\) && pages\.length > 0;/);
@@ -45,7 +45,7 @@ test("The Design sidebar holds only your designs: no open-design tabs and no lea
   const live = code(app);
   assert.doesNotMatch(live, /OpenDesigns|DesignSide|DesignFiles/, "the open tabs, the design's layers or Design Home's list are still in the sidebar");
   assert.match(app, /const DesignDrawer = lazyAgain\(\(\) => import\("\.\/design\/Drawer"\)\.then\(\(m\) => m\.DesignDrawer\)\);/);
-  assert.match(span(app, "faceBody={", "onFaceHome="), /<DesignDrawer shown=\{sidebar && !settings\} \/>/, "the drawer isn't the Design face's body, or isn't told when the sidebar hides");
+  assert.match(span(app, "faceBody={", "faceHomeOn="), /<DesignDrawer shown=\{sidebar && !settings\} \/>/, "the drawer isn't the Design face's body, or isn't told when the sidebar hides");
   assert.doesNotMatch(read("design/Tabs.tsx"), /export function OpenDesigns/, "the open designs are still listed as a group");
   assert.doesNotMatch(read("design/DesignHome.tsx"), /export function DesignFiles/, "Design Home still has its own list of designs");
   assert.doesNotMatch(code(drawer), /DesignSide|Layers/, "the drawer draws the design's own column");
@@ -80,13 +80,15 @@ test("A design is drawn with Code's parts: folders on a line, a live design a ca
   assert.match(app, /if \(row\.dataset\.designTab\) \(row\.querySelector<HTMLElement>\("\.lc-sb-ln-p"\) \?\? row\)\.click\(\);/);
 });
 
-test("The list header is the shape of Code's Sessions: Designs with its menu, ··· with Group by, sort and Thumbnails, and + for a new design in a folder", () => {
+test("The list header is the shape of Code's Sessions: Designs with its menu, and ··· with Group by, sort, Thumbnails and a new design in a folder", () => {
   const head = span(drawer, '<div className="lc-sb-lrow">', "{filtering && (");
   assert.match(head, /triggerClass="lc-sb-vw"/);
   assert.match(head, /<span>Designs<\/span>/);
   for (const r of ["Active designs", "Settled", "Filter designs", "Folder", "Status", "Last changed", "Name", "Thumbnails", "On its own"]) assert.ok(head.includes(`title="${r}"`), `the header menus have no ${r}`);
-  assert.equal((head.match(/triggerClass="lc-ib lc-sb-lopt"/g) ?? []).length, 2, "the header hasn't ··· and + at its end");
-  assert.match(head, /newDesign\(\{ projectId: p\.id \}\)/, "+ can't make a design in a project");
+  // One New design control in the list (the polish build, 2026-12-04): the head keeps only ···, which holds "in a folder".
+  assert.equal((head.match(/triggerClass="lc-ib lc-sb-lopt"/g) ?? []).length, 1, "the header has more than ··· at its end");
+  assert.match(head, /<SubMenu title="New design in a folder"/, "··· has no way to start a design in a folder");
+  assert.match(head, /newDesign\(\{ projectId: p\.id \}\)/, "··· can't make a design in a project");
 });
 
 test("Thumbnails are cheap: no origin and no scripts, CSS zoom and never a transform, only rows in view, twelve at most, none while hidden", () => {

@@ -11,10 +11,6 @@
   flex-direction: column;
   min-height: 0;
 }
-/* With thumbnails a row's words start 40 in, clear of the 26 wide thumbnail centred on the line; cards keep in step with them. */
-.ld-dr[data-thumbs] {
-  --lc-sb-words: 40px;
-}
 /* On its own's folder: the folder icon, plain, in the tile's place. */
 .ld-dr-own {
   display: grid;
@@ -22,26 +18,32 @@
   color: var(--l-ink-3);
 }
 /*
-  A design's first frame at its stop, 26 by 18 (Drawer.tsx TW), centred on the line. Clipped square, never round: a
-  rounded clip round a page costs a pass a frame. The line stops short of it by its half height and 2 more.
+  A design's first frame at its stop, 16 by 11 (Drawer.tsx TW), in the 16 slot where Code draws a session's mark, so a design's
+  name starts 40 in as every row's does in Code and Security (board 6, FACES-43). Clipped square, never round: a rounded clip
+  round a page costs a pass a frame. The line stops short of it by its half height and 2 more.
 */
 .lc-sb-ln[data-thumb] {
-  --lc-sb-gap: 11px;
-}
-/* The stop's box is 16 wide on the axis; for a thumbnail it is 26, still centred on the axis. */
-.lc-sb-ln[data-thumb] .lc-sb-nd-s {
-  left: -5px;
-  width: 26px;
+  --lc-sb-gap: 7.5px;
 }
 .ld-dr-th {
   position: relative;
   display: block;
   flex: none;
-  width: 26px;
-  height: 18px;
+  width: 16px;
+  height: 11px;
   overflow: hidden;
   background: color-mix(in oklab, var(--l-ink) 8%, transparent);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+/* A design with nothing drawn yet: the pen in the slot, in the third ink, not a dark box. */
+.ld-dr-th[data-empty] {
+  display: grid;
+  place-items: center;
+  height: 16px;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  color: var(--l-ink-3);
 }
 /* The page at its own size, made small by CSS zoom (inline, from Drawer.tsx): no transform, so no full-size layer is kept. A page that sets no background is white, as in a browser. */
 .ld-dr-thf {
@@ -71,6 +73,19 @@
 }
 .lc-sb-ln:is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) > .ld-dr-end {
   visibility: hidden;
+}
+/* A design a Code session drew, not brought in yet: "from Code" at the row's end, on its title's line, in the meta size. */
+.ld-dr-from {
+  position: absolute;
+  top: calc(var(--lc-sb-pad) + 1px);
+  right: 10px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+  pointer-events: none;
+}
+.lc-sb-ln:has(> .ld-dr-from) .lc-sb-ln-t {
+  padding-right: 72px;
 }
 /* Checks to fix on the open design, while the checks are on. */
 .ld-dr-warn {

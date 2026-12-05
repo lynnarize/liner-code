@@ -19,7 +19,7 @@
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
-import type { Access, CommandInfo, SkillInfo, Effort, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, SessionMode, SidekickClass, Thread } from "@contracts";
+import type { Access, CommandInfo, SkillInfo, Effort, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, SessionInfo, SessionMode, SidekickClass, Thread } from "@contracts";
 import { castOf, frontierClass, listedHere, openCodeHasGo, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { is } from "./keymap";
@@ -36,13 +36,14 @@ import { SideKeys } from "./TopBar";
 import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
 import * as os from "./os";
 import { drawingOf, setFace } from "./face";
-import type { DockAsk } from "./Ask";
+import { Rules, type BoxAsk } from "./Ask";
+import { ACCESS_ICONS } from "./access-icons";
 import { usePrecheck, type SendHow } from "./Precheck";
 import { draftRead, draftSaves, wordRead } from "./kept";
 import { coldCompact, commandIconOf, commandsAsk, compactButton, stashKeyOf, steersHere } from "./composer-rules";
 import { UsageRing } from "./UsageRing";
-import { useCompact } from "./DetailsParts";
-import { showDetails } from "./pinned";
+import { CardContext, useCompact } from "./DetailsParts";
+import { setContextOpen } from "./pinned";
 
 /**
   Who works on a session and how. `agent` is the lead (a model, "@<provider>:<model>", or one of
@@ -91,9 +92,10 @@ type Props = {
   top?: ReactNode;
   /**
     A session: the ask at the composer (Ask.tsx), which `top` shows. While it's up the box is
-    where you tell the agent what to do instead, and Enter and Esc answer it as askKey says.
+    where you tell the agent what to do instead, and Enter and Esc answer it as askKey says. A plan
+    docked there takes the box's words as your changes, from Enter or Send.
   */
-  ask?: DockAsk;
+  ask?: BoxAsk;
   /**
     Liner Design's dock (design/Dock.tsx) passes these. `chips`: what's selected on the canvas, in
     the input row before the text. `canvas`: this composer is the canvas's own, so it doesn't offer
@@ -139,7 +141,7 @@ export function ChoiceChip({ icon, label, clear, className }: { icon?: ReactNode
 
 /**
   A box to write to an agent outside the message box (a line in Changes, an agent at work, a comment
-  on the canvas, a picture, an add-on to make): the same field with the same round Send inside it,
+  on the canvas, a picture, an add-on to make): the same field with the same square Send inside it,
   which is Stop while `stop` is given and nothing is written. Enter sends (Shift-Enter is a new line
   in a box of several lines); Escape runs `onEscape`. Nothing goes under it: Send is the one button.
   With `enter="line"` (a box whose Send costs money each press, a paid picture) Enter is a new line and
@@ -742,6 +744,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   box.current = { text, files };
   const send = async (how = mode, way: SendHow = {}) => {
     if ((!text.trim() && !files.length) || sending.current) return;
+    // A plan docked over the box takes its words as your changes to it, not as a message.
+    if (ask?.kind === "plan" && ask.takeSend()) return;
     // OpenClaw-style `/steer <message>` forces mid-turn steering without switching the sticky mode.
     const steerCmd = /^\/steer\s+([\s\S]+)$/i.exec(text.trim());
     if (steerCmd) {
@@ -917,6 +921,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // Compact: the tool sums up what came before, pressed as the details card's Compact is (one press at a time). Every tool takes it but the Demo.
   const { compacting, compactNow } = useCompact(thread);
   const tool = splitModel(model).provider;
+  /** The session's tool by its own name ("Demo", "Codex CLI"), for what it can't do. */
+  const toolName = providers.find((p) => p.id === tool)?.label ?? coder.name;
   // Past the cache's end, the next message re-reads the whole thread at full price. It shows once
   // the time comes, without waiting for anything else to change.
   const [, tick] = useState(0);
@@ -1088,7 +1094,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </>
       }
     >
-      {(close) => <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && autoOff ? autoOff : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />}
+      {(close) => (
+        <AccessMenu threadId={variant === "session" ? thread?.id : undefined}>
+          {(more) => <PermissionRows levels={picks} apart={full} value={settings.access} more={more} noteOf={(l) => (l.id === "auto" && autoOff ? autoOff : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />}
+        </AccessMenu>
+      )}
     </Pop>
   );
 
@@ -1109,17 +1119,17 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       {working > 0 && (
         <span className="lc-under-u">
           <I.agents size={12} />
-          {plural(working, "agent")} {working === 1 ? "works" : "work"}
+          {plural(working, "agent")} working
           <i className="lc-under-dot" aria-hidden />
         </span>
       )}
       <span className="lc-grow" />
-      {/* Pressed, the session details card shows with its Context unfolded: what fills it, and Compact. */}
+      {/* Pressed, what fills the context opens as a small pop-up over the meter (board 3 topic 6), as every other menu here
+          opens: nothing docks, so the chat never moves. The whole of the session's details stay in the header. */}
       {ctxPct !== undefined && (
-        <button type="button" className="lc-under-u lc-under-b l-focus" title={`${compact(usage!.contextTokens!)} of ${compact(usage!.contextWindow!)} tokens in the context. Show what fills it`} onClick={() => showDetails({ context: true })}>
-          <i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />
-          {ctxPct}% of context
-        </button>
+        <Pop label="Context" side="top" align="end" width={280} triggerClass="lc-under-u lc-under-b" tip={`${compact(usage!.contextTokens!)} of ${compact(usage!.contextWindow!)} tokens in the context. Show what fills it`} trigger={<><i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />{ctxPct}% of context</>}>
+          {() => <ContextPop thread={thread} />}
+        </Pop>
       )}
       {/* Compact in one press, beside the share it frees: the same act as the details card's. */}
       {compactBtn.shown && (
@@ -1139,12 +1149,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     words left of who works, and the button's name says what it does.
   */
   const turning = busy && variant === "session";
+  // Steer is offered only while the tool running the turn can take a message mid-turn (the engine says so, Thread.steers);
+  // with one that can't, Enter queues whatever was last picked, and a ⌘Enter steer waits in the queue saying why.
+  const canSteer = turning && Boolean(thread?.steers);
+  const enterMode = canSteer ? mode : "queue";
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
-  const sendTitle = editing || comparing || !turning ? `${sendSay} (Enter)` : mode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
-  const sendButton = <SendButton ready={ready} disabled={Boolean(editing) && !ready} stop={turning && !editing ? { title: "Stop (Esc)", onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send()} />;
+  const sendTitle = editing || comparing || !turning ? `${sendSay} (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
+  const sendButton = <SendButton ready={ready} disabled={Boolean(editing) && !ready} stop={turning && !editing ? { title: "Stop (Esc)", onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
-  const steerNote = !editing && turning && (
+  const steerNote = !editing && canSteer && (
     <span className="lc-seg" role="group" aria-label="Mid-turn delivery">
       <button
         type="button"
@@ -1183,13 +1197,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   };
   const slashOff = Boolean(text.trim()) && !text.startsWith("/");
   const plusRows: PlusRow[] = [
-    { key: "attach", label: "Attach files…", icon: <I.attach size={16} />, onPick: () => clip.current?.click() },
-    { key: "/", label: "Commands", icon: <I.slash size={16} />, disabled: slashOff, title: slashOff ? "Commands start a message: clear the box first" : undefined, onPick: () => typeKey("/") },
-    { key: "$", label: "Skills", icon: <I.notes size={16} />, onPick: () => typeKey("$") },
-    { key: "@", label: "A file in the project", icon: <I.file size={16} />, onPick: () => typeKey("@") },
+    { key: "attach", label: "Attach files…", icon: <I.attach size={14} />, onPick: () => clip.current?.click() },
+    { key: "/", label: "Commands", icon: <I.slash size={14} />, disabled: slashOff, title: slashOff ? "Commands start a message: clear the box first" : undefined, onPick: () => typeKey("/") },
+    { key: "$", label: "Skills", icon: <I.notes size={14} />, onPick: () => typeKey("$") },
+    { key: "@", label: "A file in the project", icon: <I.file size={14} />, onPick: () => typeKey("@") },
   ];
   const plus = (
-    <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} width={272} triggerClass="lc-plus-b" tip="Add files, commands and skills" trigger={<I.plus size={16} />}>
+    // out: the + stands 8 in from the box's edge (its row reaches 8 past the box's 16 padding), and the menu starts on the
+    // box's edge, where the / and @ lists start.
+    <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} width={272} out={8} triggerClass="lc-plus-b" tip="Add files, commands and skills" trigger={<I.plus size={16} />}>
       {(close) => <PlusMenu rows={plusRows} choices={choices} close={close} />}
     </Pop>
   );
@@ -1239,27 +1255,30 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           </span>
           {/* A line Liner wrote for you: the whole of what the agent will be told is its tooltip (a fold has no room in the row). */}
           <span className="lc-queued-t" title={q.shown ? q.text : undefined}>{q.shown?.text || designPart(q.text).said}</span>
-          {editing?.id === q.id && <span className="lc-queued-tag">Editing</span>}
-          <button
-            type="button"
-            className="lc-queued-now l-focus"
-            title={busy ? "Steer it into this turn now" : "Send it now"}
-            onClick={() => sendNow(q)}
-          >
-            Send now
-          </button>
+          {/* Sent to steer, but the tool couldn't take it mid-turn: the row says why it waits. Editing it is said once, by the box. */}
+          {q.unsteered && (
+            <span className="lc-queued-why" title={`${toolName} can't take a message mid-turn: it goes when the turn ends`}>
+              {toolName} can't take a message mid-turn: queued
+            </span>
+          )}
+          {/* Mid-turn, sending now is a steer: with a tool that can't take one it would only queue the message again, at the end. */}
+          {(!busy || thread?.steers) && (
+            <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
+              Send now
+            </button>
+          )}
           {i > 0 && (
             <button type="button" className="lc-ib l-focus" aria-label="Move up" onClick={() => setQueue([...queue.slice(0, i - 1), q, queue[i - 1], ...queue.slice(i + 1)])}>
-              <I.chevU size={16} />
+              <I.chevU size={14} />
             </button>
           )}
           {i < queue.length - 1 && (
             <button type="button" className="lc-ib l-focus" aria-label="Move down" onClick={() => setQueue([...queue.slice(0, i), queue[i + 1], q, ...queue.slice(i + 2)])}>
-              <I.chevD size={16} />
+              <I.chevD size={14} />
             </button>
           )}
           <button type="button" className="lc-ib l-focus" aria-label="Edit" aria-pressed={editing?.id === q.id} title="Edit it in place" onClick={() => (editing?.id === q.id ? stopEditing() : editQueued(q))}>
-            <I.edit size={16} />
+            <I.edit size={14} />
           </button>
           <button
             type="button"
@@ -1270,7 +1289,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               setQueue(queue.filter((x) => x.id !== q.id));
             }}
           >
-            <I.close size={16} />
+            <I.close size={14} />
           </button>
         </div>
       ))}
@@ -1354,7 +1373,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             onScroll={(e) => mirrorRef.current && (mirrorRef.current.scrollTop = e.currentTarget.scrollTop)}
             rows={variant === "home" ? 3 : 1}
             value={text}
-            placeholder={ask ? (ask.mode === "back" ? `Tell ${ask.who} what to do instead` : `Or tell ${ask.who} what to do instead`) : placeholder}
+            placeholder={ask ? (ask.kind === "plan" ? ask.hint : ask.mode === "back" ? `Tell ${ask.who} what to do instead` : `Or tell ${ask.who} what to do instead`) : !editing && enterMode === "steer" ? "Write to steer: read at the turn's next step" : placeholder}
             aria-label="Message"
             onChange={(e) => {
               // The first key into an empty box while an ask is up starts sending it back: what you write is what to do instead.
@@ -1466,7 +1485,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void send(busy && (e.metaKey || e.ctrlKey) ? "steer" : busy ? mode : "queue");
+                void send(busy && (e.metaKey || e.ctrlKey) ? "steer" : busy ? enterMode : "queue");
               } else if (e.key === "Escape" && busy) {
                 // Taken: a session opened from the Wall goes back to it on an Escape nothing here used (App.tsx).
                 e.preventDefault();
@@ -1555,6 +1574,27 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
 
 /** `solo`: one model answers here (a side chat), so the panel offers no Fusion and nothing that makes a pair. */
 type PanelProps = { project: Project; settings: RunSettings; onSettings: (patch: Partial<RunSettings>) => void; compare: string[]; onCompare?: (refs: string[]) => void; onNewAgent?: () => void; close: () => void; solo?: boolean };
+
+/**
+  The context meter's pop-up (board 3 topic 6): the details card's own Context part (DetailsParts.tsx CardContext), open on
+  what fills it, read from the session's info when it opens.
+*/
+function ContextPop({ thread }: { thread: Thread }) {
+  const [info, setInfo] = useState<SessionInfo | null>(null);
+  useEffect(() => {
+    let on = true;
+    setContextOpen(true);
+    rpc("thread.info", { id: thread.id }).then((i) => on && setInfo(i), () => {});
+    return () => {
+      on = false;
+    };
+  }, [thread.id]);
+  return (
+    <div className="lc-ctx-pop">
+      <CardContext thread={thread} info={info} />
+    </div>
+  );
+}
 
 /*
   How a pair works, as six lines a session can change for itself: four follow the sidekick's class
@@ -1809,13 +1849,13 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
         <button ref={sideBtn} type="button" className="lc-who-row l-focus" data-rove aria-pressed={open === "side"} aria-label={`Sidekick: ${label(side)}. Change it`} title="Pick the sidekick from the list" onClick={() => (open === "side" ? shut() : pickSidekick())}>
           <span className="lc-pk-k">Sidekick</span>
           <ModelMark kind={markOf(side)} size={14} />
-          <span className="lc-who-row-t">{label(side)}</span>
+          <span className="lc-who-row-t lc-pk-name">{label(side)}</span>
           <I.chevR size={14} />
         </button>
         {ways && (
           <HoverNote note={howSaid(ways, isModelAgent(lead) ? nameAlone(leadName) : leadName, nameAlone(label(side)))}>
             <button ref={howBtn} type="button" className="lc-who-row l-focus" data-rove data-own={changed > 0 || undefined} aria-pressed={open !== "" && open !== "side"} aria-label={`How Fusion works here: ${CLASS_TAG[ways.cls]}${changed ? `, ${changed} changed for this session` : ""}. Change it for this session`} onClick={() => (open !== "" && open !== "side" ? shut() : toLines())}>
-              <span className="lc-who-row-t lc-pk-word">How it works</span>
+              <span className="lc-pk-k lc-pk-how">How it works</span>
               <span className="lc-who-row-n lc-pk-note-n">{howNote(CLASS_TAG[ways.cls], changed)}</span>
               <I.chevR size={14} />
             </button>
@@ -1991,7 +2031,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
         {
           id: AGENTS_TAB,
           label: "Your agents",
-          icon: <I.agents size={16} />,
+          icon: <I.agents size={14} />,
           on: agentsOn,
           note: yours.length === 0 ? "None yet" : undefined,
           body: (
@@ -2022,7 +2062,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
                   <button type="button" className="lc-who-row l-focus" data-rove data-on={way === "demo" || undefined} aria-pressed={way === "demo"} title="A scripted Fusion run, no account" onClick={() => (onSettings({ agent: "demo", sidekick: "demo:demo", model: undefined }), close())}>
                     <ModelMark kind="demo" size={14} />
                     <span className="lc-who-row-t">Demo run</span>
-                    {way === "demo" && <I.check size={16} className="lc-who-tick" />}
+                    {way === "demo" && <I.check size={14} className="lc-who-tick" />}
                   </button>
                 ),
               },
@@ -2058,33 +2098,48 @@ function WatchCanvas({ thread }: { thread: Thread }) {
   );
 }
 
-/** Each access level's icon, in the permissions picker and on its chip. */
-export const ACCESS_ICONS: Record<Access, (p: { size?: number }) => ReactNode> = { read: I.eye, ask: I.lock, edits: I.edit, auto: I.auto, review: I.shield, full: I.shieldOff };
-
 /**
   Permissions as a short list, Claude Code's own, the same wherever a level is picked (the message
-  box, a new agent, Settings), in board Menus' shape: a grey line on top, each level as its small icon
-  on a tile, its name and one grey line of what it does, a tick on the chosen one, and a grey foot
-  line saying the number keys pick a level while the list is open. `apart` (Full access) is last, a
-  row of its own that you enable. `noteOf` changes a level's note where it reads otherwise (Auto on a
-  model that isn't Anthropic's).
+  box, a new agent, Settings), in board Menus' shape: a grey line on top, each level as its bare 14px
+  icon (as every composer menu draws its icons), its name and one grey line of what it does, its
+  number key and then a tick on the chosen one, and a grey foot line saying the number keys pick a
+  level while the list is open. `apart` (Full access) is last, kept off the number keys, so its row
+  shows none. `noteOf` changes a level's note where it reads otherwise (Auto on a model that isn't
+  Anthropic's). `more` goes under the levels, over the foot (a session's grants, Composer's AccessMenu).
 */
 /** `off`: a level that can't be picked here (Claude Code's Auto where its settings turn auto mode off); one you're already at stays, checked, its note saying why. */
-export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, off = () => false, onPick }: { levels: AccessLevel[]; apart?: AccessLevel; value: Access; noteOf?: (l: AccessLevel) => string; off?: (l: AccessLevel) => boolean; onPick: (a: Access) => void }) {
-  const tile = (a: Access) => {
+export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, off = () => false, more, onPick }: { levels: AccessLevel[]; apart?: AccessLevel; value: Access; noteOf?: (l: AccessLevel) => string; off?: (l: AccessLevel) => boolean; more?: ReactNode; onPick: (a: Access) => void }) {
+  const icon = (a: Access) => {
     const Icon = ACCESS_ICONS[a] ?? I.ahead;
     return (
-      <span className="lc-perm-tile" aria-hidden>
+      <span className="lc-perm-i" aria-hidden>
         <Icon size={14} />
       </span>
     );
   };
+  // The tick has a column of its own on every row, empty where it isn't, so picking a level never reflows a row.
+  const tick = (a: Access) => (
+    <span className="lc-perm-tick" aria-hidden>
+      {value === a && <I.check size={14} />}
+    </span>
+  );
   return (
+    <>
     <div
       className="lc-perm"
       role="radiogroup"
       aria-label="Permissions"
       onKeyDown={(e) => {
+        // The levels are radios, not a menu's rows, so the menu's own arrow keys pass them by: they move between them here.
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+          const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[role='radio']:not(:disabled)")];
+          if (!rows.length) return;
+          const i = rows.indexOf(document.activeElement as HTMLElement);
+          const to = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+          rows[to]?.focus();
+          e.preventDefault();
+          return;
+        }
         const l = levels[Number(e.key) - 1];
         if (!l || e.metaKey || e.ctrlKey || e.altKey || (off(l) && value !== l.id)) return;
         e.preventDefault();
@@ -2094,24 +2149,47 @@ export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, o
       <PanelHead>Permissions</PanelHead>
       {levels.map((l, i) => (
         <button key={l.id} type="button" role="radio" aria-checked={value === l.id} aria-keyshortcuts={String(i + 1)} className="lc-perm-r l-focus" data-on={value === l.id || undefined} data-off={off(l) || undefined} disabled={off(l) && value !== l.id} onClick={() => onPick(l.id)}>
-          {tile(l.id)}
+          {icon(l.id)}
           <span className="lc-perm-t">
             <b>{l.label}</b>
             <small>{noteOf(l)}</small>
           </span>
-          {value === l.id && <I.check size={14} />}
+          {/* Its number key, as the + menu shows its keys: the ones the foot line counts. */}
+          {levels.length > 1 && <span className="lc-perm-k" aria-hidden>{i + 1}</span>}
+          {tick(l.id)}
         </button>
       ))}
       {apart && (
-        <button type="button" role="radio" aria-checked={value === apart.id} className="lc-perm-r lc-perm-full l-focus" data-on={value === apart.id || undefined} title={apart.note} onClick={() => onPick(apart.id)}>
-          {tile(apart.id)}
+        <button type="button" role="radio" aria-checked={value === apart.id} className="lc-perm-r lc-perm-full l-focus" data-on={value === apart.id || undefined} onClick={() => onPick(apart.id)}>
+          {icon(apart.id)}
           <span className="lc-perm-t">
             <b>{apart.label}</b>
+            <small>{noteOf(apart)}</small>
           </span>
-          {value === apart.id ? <I.check size={14} /> : <span className="lc-perm-on">Enable</span>}
+          {tick(apart.id)}
         </button>
       )}
-      {levels.length > 1 && <MenuFoot>{`1 to ${levels.length} picks a level while this is open`}</MenuFoot>}
     </div>
+      {more}
+      {levels.length > 1 && <MenuFoot>{`1 to ${levels.length} picks a level while this is open`}</MenuFoot>}
+    </>
+  );
+}
+
+/**
+  The message box's access menu: the levels, and in a session a row for what it no longer asks about (the grants given
+  at its asks), which opens in the menu's place. It sits with the levels because each grant is an exception to the level,
+  and the ask's own menu then only holds ways to say yes.
+*/
+function AccessMenu({ threadId, children }: { threadId?: string; children: (more: ReactNode) => ReactNode }) {
+  const [rules, setRules] = useState(false);
+  if (threadId && rules) return <Rules threadId={threadId} back="Back to the permissions" onBack={() => setRules(false)} />;
+  return children(
+    threadId && (
+      <>
+        <Sep />
+        <Row title="What this session no longer asks about" icon={<I.list size={14} />} opens="rules" onPick={() => setRules(true)} />
+      </>
+    ),
   );
 }

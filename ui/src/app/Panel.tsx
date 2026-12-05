@@ -4,7 +4,8 @@
   Since line and dot (board Main, 2026-11-27) its own head row, on the chat's top row's line, names the
   surfaces it holds as tabs, then + for every surface, Fill the window and Hide the panel (Switcher.tsx
   PanelTabs), with a hairline under it; under that each surface draws its own 40px bar where it needs one
-  (Pane.tsx PaneHead). In the full canvas the panel takes the paper under the chat's top row.
+  (Pane.tsx PaneHead). In the full canvas the panel takes the paper under the chat's top row, and its head row
+  goes into that row (board 4 topic 1): one 44 row, then the surface's own bar.
   Open with nothing in it, the panel shows its start page (PanelStart.tsx), with no tabs and no hairline.
   Every surface you open is mounted once and kept while the panel holds it, so going to another
   never reloads a page or restarts a shell.
@@ -94,6 +95,7 @@ export function Panel({
   changes = NO_CHANGES,
   onBelow = () => {},
   onMake = () => {},
+  head,
 }: {
   thread: Thread;
   dock: DockState;
@@ -113,6 +115,8 @@ export function Panel({
   onBelow?: (on: boolean) => void;
   /** New add-on, from +'s Your apps: asks the agent for one in the composer. */
   onMake?: () => void;
+  /** Over the whole window, the session's top row's places the head row goes into (Switcher.tsx PanelTabs `into`). */
+  head?: { tabs: HTMLElement; end: HTMLElement } | null;
 }) {
   const runs = useEngine((s) => s.runs);
   const addons = useEngine((s) => s.addons);
@@ -207,7 +211,7 @@ export function Panel({
 
   return (
     <aside ref={box} className="lc-panel" aria-label="Panel" data-tab={shown} data-wide-review={wideReview || undefined} data-leaving={leaving || undefined} inert={leaving || undefined}>
-      <PanelTabs thread={thread} dock={dock} onDock={onDock} nameOf={nameOf} counts={counts} onBelow={onBelow} onMake={onMake} />
+      <PanelTabs thread={thread} dock={dock} onDock={onDock} nameOf={nameOf} counts={counts} onBelow={onBelow} onMake={onMake} into={head} />
       {/* Open with nothing in it, the panel is its start page rather than an empty frame; what it opens takes its place as a tab. */}
       {all.length === 0 && <PanelStart thread={thread} dock={dock} onDock={onDock} changes={changes} onBelow={onBelow} onMake={onMake} />}
       {all.map((t) => {

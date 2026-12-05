@@ -22,7 +22,7 @@ const one = (css: string, sel: string) => {
 
 /* ---------- One lean surface ---------- */
 
-test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the float fill, a 0.5px edge and a very soft shadow, with no blur", () => {
+test("Every menu and pop-up floats on one lean surface: the menu corner, 4 in, the float fill, a 0.5px edge and a very soft shadow, with no blur", () => {
   const css = read("app.css");
   const panel = blocks(css, ".l-pop.lc-pop-panel").find((b) => value(b, "padding") === "4px") ?? "";
   assert.equal(value(panel, "border-radius"), "var(--lc-r-menu)");
@@ -30,8 +30,8 @@ test("Every menu and pop-up floats on one lean surface: an 8px corner, 4 in, the
   assert.equal(value(panel, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(panel, "backdrop-filter"), "none");
   assert.equal(value(panel, "font-weight"), "400", "a menu's words are not regular unless a part says so");
-  // The fields keep their 10: the menu has a corner token of its own.
-  assert.ok(css.includes("--lc-r-menu: 8px;") && css.includes("--lc-r-field: 10px;"));
+  // Board 1: a menu is 12 with its 8 rows 4 in; a field is 8, the button's corner. Each has a token of its own.
+  assert.ok(css.includes("--lc-r-menu: 12px;") && css.includes("--lc-r-field: 8px;"));
   // The shadow is three short layers under a 0.5px edge, in both looks; the big 22px drop is gone.
   const light = /--lc-float-shadow: ([^;]+);/.exec(css)?.[1] ?? "";
   assert.equal(light, "0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05)");
@@ -120,12 +120,13 @@ const lum = (c: number[]) => {
 const contrast = (x: number[], y: number[]) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
 const hex = (c: number[]) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
 
-test("Icons in menus, pop-ups and the details card are 14px in a muted grey drawn at 0.8 of the stroke, from one rule, and still read at 3:1", () => {
-  // One rule: the wrappers scale their stroke by --lc-stroke, and the menu surface, ⌘K, the picker's cards and the details card set it.
+test("Icons in menus, pop-ups and the details card are 14px in a muted grey, a mark drawn by hand there takes 0.8 of the stroke from one rule, and they still read at 3:1", () => {
+  // One rule: the hand-drawn wrapper scales its stroke by --lc-stroke, and the menu surface, ⌘K, the picker's cards and the details card set it.
+  // The icons themselves are Phosphor's filled outlines, already lighter than the old menu stroke, so the rule no longer reaches them.
   const icons = read("icons.tsx");
   assert.match(icons, /export const lean = \(sw: number, style\?: CSSProperties\): CSSProperties => \(\{ strokeWidth: `calc\(\$\{sw\}px \* var\(--lc-stroke, 1\)\)`, \.\.\.style \}\);/);
   assert.match(icons, /const S = [^\n]*\n[^\n]*style=\{w === 1\.5 \? lean\(wt\(size, 16\), style\) : style\}/, "the 16 grid's icons don't take the place's stroke, or a mark drawn heavier does");
-  assert.match(icons, /const L = [^\n]*\n[^\n]*style=\{lean\(wt\(size, 20\), style\)\}/, "the 20 grid's icons don't take the place's stroke");
+  assert.match(icons, /const n = \(Glyph: PhosphorIcon[^\n]*=> ph\(Glyph, \{ \.\.\.o, fallback: 20 \}\);/, "the navigation icons aren't the same Phosphor glyphs as the rest");
   const css = read("app.css");
   assert.match(css, /--lc-menu-stroke: 0\.8;/);
   const panel = blocks(css, ".l-pop.lc-pop-panel").find((b) => value(b, "padding") === "4px") ?? "";
@@ -145,12 +146,12 @@ test("Icons in menus, pop-ups and the details card are 14px in a muted grey draw
   assert.match(css, /\.lc-row:is\(\[data-danger\], \[data-for-good\]\) \.lc-row-tick,[^{]*\{\s*color: var\(--l-danger-text\);/);
   // Every icon grey reads at 3:1 or more on the menu's fill, in both looks (the light ink on white; the dark on the float).
   const pct = (name: string) => [...css.matchAll(new RegExp(`${name}: color-mix\\(in oklab, var\\(--l-ink\\) ([\\d.]+)%, var\\(--lc-float\\)\\);`, "g"))].map((m) => Number(m[1]) / 100);
-  const darkFloat = hex(mix("#f4f4f5", "#101012", 0.065));
+  const darkFloat = hex(mix("#d0d0d4", "#101012", 0.065));
   for (const name of ["--lc-icon", "--lc-icon-faint"]) {
     const [l, d] = pct(name);
     assert.ok(l && d, `${name} is not set in both looks`);
-    assert.ok(contrast(mix("#18181b", "#ffffff", l), rgb("#ffffff")) >= 3, `${name} is under 3:1 on the light menu`);
-    assert.ok(contrast(mix("#f4f4f5", darkFloat, d), rgb(darkFloat)) >= 3, `${name} is under 3:1 on the dark menu`);
+    assert.ok(contrast(mix("#333338", "#ffffff", l), rgb("#ffffff")) >= 3, `${name} is under 3:1 on the light menu`);
+    assert.ok(contrast(mix("#d0d0d4", darkFloat, d), rgb(darkFloat)) >= 3, `${name} is under 3:1 on the dark menu`);
   }
   // The details card hands its icons 14, so the lighter stroke lands at 1.2px.
   const env = read("Env.tsx");
@@ -163,34 +164,26 @@ test("Icons in menus, pop-ups and the details card are 14px in a muted grey draw
 const ids = ["session", "side", "browser", "design", "terminal", "files", "changes", "pr", "linked", "device", "agents"];
 const none: SurfaceNow = { agents: false, pr: false, canvas: false, device: false, open: [] };
 
-test("+ for a session with nothing on lists Changes, Files and Browser, then More with the rest, New side chat, Terminals and its foot; never Session, whose rows the details card holds", () => {
+test("+ for a session with nothing on is the start page as a menu: Open in the panel, Changes, Files, Browser, New side chat, New terminal, then More and its foot; never Session, whose rows the details card holds", () => {
   // `ids` still names Session, as a list kept from before would: + leaves it out all the same.
   const { top, more } = surfaceRows(ids, none);
   assert.deepEqual(top, ["changes", "files", "browser"]);
   assert.ok(!more.includes("session"), "Session is under More");
   assert.deepEqual(ALWAYS, top);
   assert.deepEqual(more, ["agents", "pr", "design", "device"], "More doesn't hold the rest in the board's order, or holds Side chat, the Terminal or Linked");
-  // The menu's parts, in order: the title as a grey label, the list, More, a rule, New side chat, a rule, Terminals with New terminal, a rule and the foot.
+  // The menu's parts, in the start page's order (board 4 topic 3): its head, the first group with New side chat and New
+  // terminal, In this session, More, and the foot saying what listens.
   const sw = read("Switcher.tsx");
-  const list = sw.slice(sw.indexOf("function SurfaceList("), sw.indexOf("/** The menu's shells part"));
-  const at = (s: string) => {
-    const i = list.indexOf(s);
-    assert.ok(i >= 0, `+ has no ${s}`);
-    return i;
-  };
-  const order = ["<PanelHead>{thread.title}</PanelHead>", "{top.map(surface)}", '<SubMenu title="More"', "<Sep />", 'title="New side chat"', "<Shells "];
+  const list = sw.slice(sw.indexOf("function SurfaceList("), sw.indexOf("/** The menu's foot"));
+  const order = ["<PanelHead>Open in the panel</PanelHead>", ".map(surface)", 'title="New side chat"', 'title="New terminal"', "<PanelHead>In this session</PanelHead>", '<SubMenu title="More"', "<Listens "];
   order.reduce((was, s) => {
     const i = list.indexOf(s, was);
     assert.ok(i > was, `${s} is out of place in +`);
     return i;
   }, -1);
-  assert.ok(at('title="New side chat"') < at("<Shells "));
-  const shells = sw.slice(sw.indexOf("function Shells("));
-  assert.match(shells, /<PanelHead end=\{shells \? <span className="lc-ptab-live">\{plural\(shells, "shell"\)\}<\/span> : undefined\}>Terminals<\/PanelHead>/, "the Terminals label has no live count with its dot");
-  assert.match(shells, /title="New terminal"/);
-  assert.match(shells, /<Sep \/>\s*<MenuFoot>\{ports\.length === 0 \? "Nothing of this session's listens yet"/, "the foot line is gone");
-  // The title is one line: the label cuts it (lean-menus' label test), and no rule follows it.
-  assert.doesNotMatch(list, /<PanelHead>\{thread\.title\}<\/PanelHead>\s*<Sep \/>/, "a rule still follows the title");
+  assert.doesNotMatch(list, /<PanelHead>\{thread\.title\}<\/PanelHead>/, "the menu's head is still the session's cut-off title");
+  const foot = sw.slice(sw.indexOf("function Listens("));
+  assert.match(foot, /<Sep \/>\s*<MenuFoot>\{ports\.length === 0 \? "No server listening yet"/, "the foot line is gone");
   // More also holds Your apps, with New add-on.
   const more2 = list.slice(list.indexOf('<SubMenu title="More"'));
   assert.match(more2, /\{more\.map\(surface\)\}\s*<SubMenu title="Your apps"[\s\S]*?title="New add-on"/, "Your apps and New add-on are not under More");

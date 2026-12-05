@@ -385,6 +385,10 @@ export class Store {
         t.status = asking ? "waiting" : "idle";
         if (!asking) t.held = undefined;
         t.unread = true;
+        // The turn it was in the middle of was cut off, and timeline() settles its mark as stopped: its row says Stopped, not
+        // Finished. Not when only a review of a turn that had finished was.
+        const mark = this.peek(t.id, ["turn"]).findLast((x) => x.kind === "turn");
+        if (mark?.kind === "turn" && (mark.status === "running" || mark.status === "stopped")) t.stopped = true;
         // A review it was in the middle of ended with it (its item settles as an error when read).
         if (t.verdict?.state === "checking") t.verdict = undefined;
       }
@@ -392,6 +396,10 @@ export class Store {
     for (const t of this.state.threads) if (t.agentsAtWork) t.agentsAtWork = undefined;
     // What it was doing went with its turn: a line saved by chance alongside a later save is never read back.
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
+    // So did the tool that could take a message mid-turn: no turn runs, so nothing offers Steer.
+    for (const t of this.state.threads) if (t.steers) delete t.steers;
+    // And a steer it couldn't take only waits in the queue now, like any message: its row stops saying why.
+    for (const t of this.state.threads) if (t.queue?.some((q) => q.unsteered)) t.queue = t.queue.map(({ unsteered: _, ...q }) => q);
     // So did its plan's count, which is the timeline's: worked out again as the next turn's mark is put (putSteps).
     for (const t of this.state.threads) if (t.steps) delete t.steps;
     // What it asked goes with the ask: only a question still open keeps its session waiting, and its words. The saved words

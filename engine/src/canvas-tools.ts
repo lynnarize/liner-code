@@ -18,10 +18,11 @@ export const TOOLS: ToolDef[] = [
   {
     name: "design_frame",
     description: [
-      "Creates or replaces a frame on Liner Design's canvas: one whole HTML page at a fixed size (phone 390 × 844, desktop 1280 × 800, or any), from html or an HTML file's path. The same name replaces it.",
-      "For a small change, edit its file (design_files) or use design_node. Follow the lean and loaded skills; keep each data-l id.",
-      "screen: false for a frame that isn't an app screen, so Build leaves it out.",
-      "Returns its id, path and a picture with console errors: fix what's off first.",
+      "Creates or replaces a frame on Liner Design's canvas: one whole HTML page, from html or an HTML file's path. The same name replaces it.",
+      "Size it for what it holds: width 390 phone, 1280 desktop, or what a board needs. No height: it fits the page, never cut off. A height only for a screen at a fixed window, where the rest scrolls.",
+      "Without html or path it resizes that frame.",
+      "Small changes: edit its file or design_node. Follow the lean and skills; keep data-l ids. screen: false if not an app screen.",
+      "Returns its id, size and a picture with console errors: fix what's off.",
     ].join(" "),
     inputSchema: {
       type: "object",
@@ -34,7 +35,7 @@ export const TOOLS: ToolDef[] = [
         path: { type: "string" },
         screen: { type: "boolean" },
       },
-      required: ["name", "width", "height"],
+      required: ["name"],
     },
   },
   {

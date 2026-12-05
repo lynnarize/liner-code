@@ -129,9 +129,20 @@ function visibleBounds(b?: Rectangle) {
 // gap, so their centre is 30px from the top (y is their top edge; they're 14px high), the line the
 // sidebar's top row and the sheet's top row share. (The older Swift shell, mac/, still puts them at 28.)
 const LIGHTS = { x: 20, y: 23 };
-// The line sits where the page's own boot screen keeps it, under the name, so it doesn't jump when that loads.
-// Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
-const bootPage = (ground: string) => `<html><body style="margin:0;height:100vh;background:${ground};font:13px -apple-system,system-ui,sans-serif;color:#8a8f98"><span style="position:fixed;top:calc(50% + 30px);left:50%;translate:-50% 0;white-space:nowrap">Starting the engine</span></body></html>`;
+// The app's mark, where the page's own boot screen keeps it (App.tsx, Boot), under the name, so it doesn't jump when that loads.
+// It comes in here, the L rising and its blue stroke dropping in beside it, and the stroke breathes until the page takes over,
+// which only goes on breathing. Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
+const bootPage = (ground: string) => `<html><head><style>
+body{margin:0;height:100vh;background:${ground}}
+svg{position:fixed;top:calc(50% + 24px);left:50%;width:30px;height:30px;translate:-50% 0;overflow:visible}
+path{fill:#0a0b0d;animation:rise 640ms cubic-bezier(.16,1,.3,1) backwards}
+rect{fill:#0055ff;fill-opacity:.84;animation:drop 640ms cubic-bezier(.16,1,.3,1) 140ms backwards,breathe 1.8s ease-in-out 800ms infinite alternate}
+@media (prefers-color-scheme:dark){path{fill:rgb(240 245 255/.92)}rect{fill:#2e77ff}}
+@media (prefers-reduced-motion:reduce){path,rect{animation:none}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-12px)}}
+@keyframes breathe{to{fill-opacity:.4}}
+</style></head><body role="status" aria-label="Starting the engine"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g transform="translate(32 32) skewX(-22) translate(-32 -32)"><path d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z"/><rect x="30.5" y="12" width="10.5" height="40" rx="2.6"/></g></svg></body></html>`;
 
 let material: Material = "solid";
 
@@ -1181,13 +1192,15 @@ app.on("window-all-closed", () => {
 /**
   The Dock icon, light or dark as the system is. macOS 26 and later (Darwin 25) do that themselves
   with the icon in Assets.car, so the Dock is left alone there; before that it only knows the .icns,
-  which is light, so the app puts the build's own PNG in (the brand PNGs when run from source).
+  which is light, so the app puts the build's own PNG in. Run from source it's Electron's own app,
+  with Electron's icon on every macOS, so there it always puts the brand PNGs in (docs/brand/ribbon,
+  drawn by scripts/make-icon.swift).
 */
-const ownDockIcon = isMac && Number(release().split(".")[0]) < 25;
+const ownDockIcon = isMac && (!app.isPackaged || Number(release().split(".")[0]) < 25);
 function setDockIcon() {
   if (!ownDockIcon) return;
   const look = systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark" ? "dark" : "light";
-  const file = app.isPackaged ? join(app.getAppPath(), "icons", `${look}.png`) : join(__dirname, "../..", "docs/brand/line-comment", `liner-code-icon-${look}.png`);
+  const file = app.isPackaged ? join(app.getAppPath(), "icons", `${look}.png`) : join(__dirname, "../..", "docs/brand/ribbon", `liner-code-icon-${look}.png`);
   if (existsSync(file)) app.dock?.setIcon(nativeImage.createFromPath(file));
 }
 
@@ -1196,9 +1209,50 @@ nativeTheme.on("updated", () => {
   setDockIcon();
 });
 
+/*
+  The engine starts before Electron is ready, as soon as your shell's environment and your name are known (both started
+  above, at launch): reading its own code, about a tenth of a second, then runs beside Electron's start and the window's
+  instead of after them. The keys need Electron (safeStorage), so they're read first thing once it's ready and go to the
+  engine with the token over its stdin, as before; it waits for that line before it starts anything. A dev run
+  (LINER_UI_URL) starts no engine of its own.
+*/
+let keysFor: (keys: Record<string, string>) => void = () => {};
+const keysAtLaunch = new Promise<Record<string, string>>((r) => (keysFor = r));
+const enginePaths = firstCopy && !devUrl ? resources() : null;
+if (firstCopy) loadPrefs();
+if (enginePaths && envAtLaunch && whoAtLaunch) {
+  engine.onReady = (port) => {
+    // A restarted engine keeps its port and token, and the page reconnects by itself; one that
+    // couldn't have its port back (something took it) is somewhere else, where the page must go too.
+    const origin = `http://127.0.0.1:${port}`;
+    if (loaded && origin === appOrigin) return;
+    loaded = true;
+    if (prefs.port !== port) {
+      prefs.port = port;
+      savePrefs();
+    }
+    boot.token = engine.token;
+    appOrigin = origin;
+    // Every window, a New Window too: one left on the old address would be talking to nothing.
+    for (const w of windows.values()) if (!w.isDestroyed()) void w.loadURL(`${appOrigin}/`);
+  };
+  // Asked before Electron is ready (the engine can't be started at all), it says so once it can.
+  engine.onFail = (m) => void app.whenReady().then(() => fail(m));
+  engine.port = prefs.port ?? 0;
+  // A packaged app says which version it is and where it sits, so the engine can tell whether it can update in place.
+  const bundle = bundlePath();
+  // A packaged app with no .app to swap (Windows) still says it isn't a copy run from source.
+  const self = bundle ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_BUNDLE: bundle } : app.isPackaged ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_PACKAGED: "1" } : {};
+  void Promise.all([envAtLaunch, whoAtLaunch]).then(([env, who]) => {
+    shellEnv = env;
+    engine.start(enginePaths, { ...env, ...self, LINER_USER_NAME: who.user, LINER_MACHINE: who.machine }, keysAtLaunch);
+  });
+}
+
 void app.whenReady().then(async () => {
   if (!firstCopy) return;
-  loadPrefs();
+  // The engine, started already, waits for its keys: they're read before anything else here.
+  if (enginePaths) void keys.all().catch(() => ({})).then(keysFor);
   // A shell.json from before Glass and Vibrancy went may still name one of them: those are solid now.
   material = materialOf(prefs.material);
   setDockIcon();
@@ -1225,31 +1279,5 @@ void app.whenReady().then(async () => {
   }
   // Over the desktop, the ground the page last painted (its tint and blur), so the page takes over without a jump.
   void win?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(bootPage(mac && seeThrough(material) ? (prefs.ground ?? `${windowColor()}99`) : "transparent"))}`);
-  const paths = resources();
-  if (!paths) return fail("Liner Code can't find its engine. Reinstall the app.");
-  // The keys need Electron (safeStorage), so they're read only now; the shell and whoami have been going since launch.
-  const [env, own, who] = await Promise.all([envAtLaunch ?? loginEnvironment(), keys.all().catch(() => ({})), whoP]);
-  shellEnv = env;
-  engine.onReady = (port) => {
-    // A restarted engine keeps its port and token, and the page reconnects by itself; one that
-    // couldn't have its port back (something took it) is somewhere else, where the page must go too.
-    const origin = `http://127.0.0.1:${port}`;
-    if (loaded && origin === appOrigin) return;
-    loaded = true;
-    if (prefs.port !== port) {
-      prefs.port = port;
-      savePrefs();
-    }
-    boot.token = engine.token;
-    appOrigin = origin;
-    // Every window, a New Window too: one left on the old address would be talking to nothing.
-    for (const w of windows.values()) if (!w.isDestroyed()) void w.loadURL(`${appOrigin}/`);
-  };
-  engine.onFail = (m) => void fail(m);
-  engine.port = prefs.port ?? 0;
-  // A packaged app says which version it is and where it sits, so the engine can tell whether it can update in place.
-  const bundle = bundlePath();
-  // A packaged app with no .app to swap (Windows) still says it isn't a copy run from source.
-  const self = bundle ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_BUNDLE: bundle } : app.isPackaged ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_PACKAGED: "1" } : {};
-  engine.start(paths, { ...env, ...self, LINER_USER_NAME: who.user, LINER_MACHINE: who.machine }, own);
+  if (!enginePaths) return fail("Liner Code can't find its engine. Reinstall the app.");
 });

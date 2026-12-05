@@ -284,7 +284,8 @@ export class Outside {
         case "liner_stop": {
           const t = this.thread(args.session);
           if (t.status !== "running") return text("It isn't working, so there was nothing to stop.");
-          await this.api.call("thread.stop", { id: t.id });
+          // Stopped by the app, not by the person: the turn is news in Liner Code, and doesn't say they stopped it.
+          await this.api.call("thread.stop", { id: t.id, app: true });
           return text("Stopped.");
         }
         default:

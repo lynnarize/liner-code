@@ -9,10 +9,8 @@
   --ld-cv: var(--lc-ground);
   --ld-lead: var(--lc-act);
   --ld-side: var(--lc-blue);
-  --ld-pop: 0 0 0 0.5px var(--lc-hair), 0 14px 34px -10px oklch(0 0 0 / 0.22), 0 2px 6px oklch(0 0 0 / 0.06);
-}
-html[data-theme="dark"] {
-  --ld-pop: 0 0 0 0.5px var(--lc-hair), 0 14px 34px -10px oklch(0 0 0 / 0.6);
+  /* What floats over the canvas (the say bar, a take's keep bar, the checks' spot list) is lifted as every floating part of the app is. */
+  --ld-pop: var(--lc-float-shadow);
 }
 
 .lc-sb-design {

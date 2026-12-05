@@ -1,7 +1,11 @@
 ---
-// The mark, in one place: the nav, the footer tile and (by hand, in public/favicon.svg and scripts/icons.cjs)
-// the icons. Provisional: two slanted strokes, the second in the accent; the owner is choosing among options.
-interface Props { class?: string }
-const { class: cls } = Astro.props;
+// Liner Code slanted (-22 deg) interlocking translucent L/ ribbon mark.
+interface Props { size?: number; class?: string }
+const { size = 22, class: cls } = Astro.props;
 ---
-<svg class:list={['mark', cls]} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M5.2 19.6 10.6 4.4"/><path class="mark-accent" d="M13.4 19.6 18.8 4.4" stroke="#2a6fe8"/></svg>
+<svg class:list={['brand-mark', cls]} width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+  <g transform="translate(32 32) skewX(-22) translate(-32 -32)">
+    <path d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z" fill="currentColor" />
+    <rect x="30.5" y="12" width="10.5" height="40" rx="2.6" fill="var(--cobalt)" fill-opacity="0.86" />
+  </g>
+</svg>

@@ -32,7 +32,7 @@ const SURFACE_KEYS: [string, string, string][] = [
 const SURFACE_SAID: Record<string, string> = { session: "Show or hide session details", agents: "Open the agents", linked: "Pull request, with the project's pull requests to pick from" };
 
 export const COMMANDS: Command[] = [
-  { id: "new", label: "New session (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
+  { id: "new", label: "New chat (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
   { id: "commands", label: "Command menu: sessions, projects, everything", group: "Anywhere", keys: ["mod+k"] },
   { id: "settings", label: "Settings", group: "Anywhere", keys: ["mod+,"] },
   { id: "sidebar", label: "Show or hide the sidebar", group: "Anywhere", keys: ["mod+\\"] },
@@ -46,6 +46,8 @@ export const COMMANDS: Command[] = [
   { id: "focus.next", label: "Move to the next area: sidebar, thread, composer, panel", group: "Anywhere", keys: ["f6"] },
   { id: "focus.prev", label: "Move to the area before", group: "Anywhere", keys: ["shift+f6"] },
   { id: "find", label: "Find in the session, or in Changes", group: "In a session", keys: ["mod+f"], when: "session || review" },
+  // ⌥⌘\: the sidebar's ⌘\ with ⌥, for the panel on the other side (board 4 topic 3); nothing else used it.
+  { id: "panel", label: "Show or hide the panel", group: "In a session", keys: ["mod+alt+\\"], when: "session" },
   // Linked pull requests went into Pull request's picker (2026-11-25): its key keeps its id, so a binding of yours still works, and opens that.
   // Session and Agents open popups now (SPEC rules 1 and 5), not surfaces: their keys say so. Agents opens the panel's surface when its chip isn't in the header.
   ...SURFACE_KEYS.map(([id, label, k]) => ({ id: `surface.${id}`, label: SURFACE_SAID[id] ?? `Show or hide ${label}`, group: "In a session", keys: [`mod+shift+${k}`], when: "session" })),
@@ -130,11 +132,14 @@ export function specOf(e: KeyboardEvent): string | null {
   return [...parts, base].join("+");
 }
 
+/** The backslash by its place, as letters are: with ⌥ held a Mac types « for it, which no spec names (the panel's ⌥⌘\). */
+const PLACES: Record<string, string> = { Backslash: "\\" };
+
 function same(e: KeyboardEvent, c: Chord) {
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod !== c.mod || e.altKey !== c.alt || e.shiftKey !== c.shift || (mac && e.ctrlKey !== c.ctrl)) return false;
   // Letters by their place on the keyboard, so ⌥ and other layouts still match.
-  const k = e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.code.startsWith("Digit") ? e.code.slice(5) : e.key.toLowerCase();
+  const k = e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.code.startsWith("Digit") ? e.code.slice(5) : (PLACES[e.code] ?? e.key.toLowerCase());
   return k === c.key || e.key.toLowerCase() === c.key;
 }
 

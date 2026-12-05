@@ -15,7 +15,7 @@
   ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−. They're heard first (before the app's ⌘1 to
   ⌘9) and only while nothing that takes typing has the keyboard.
 */
-import { Component, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import type { Project, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
@@ -120,7 +120,7 @@ function Unreadable({ thread, cwd, broken }: { thread?: Thread; cwd?: string; br
               .catch((e: Error) => toast.error(e.message))
               .finally(() => setBusy(false));
           }}>
-            Bring back the copy from turn {last.turn}
+            {last.turn > 0 ? `Bring back the copy from turn ${last.turn}` : "Bring back the copy from before the first turn"}
           </PaneButton>
         ) : undefined
       }
@@ -269,14 +269,94 @@ function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
   );
 }
 
+/** How many steps the top row can give way by (design-face.css, .ld-bar[data-fold]): the crumb, the words beside icons, then the kept copies and the zoom's chevron. */
+const FOLDS = 3;
+/** The title keeps at least this much of itself (or all of it, if shorter) before the row gives way another step. */
+const TITLE_KEEPS = 160;
+
+/**
+  The top row gives way by what it holds, not by a guessed width: it folds one step at a time (design-face.css,
+  .ld-bar[data-fold]) until its content fits and the title still shows enough of itself, and unfolds when there is room
+  again. Measured whenever the row's width or its content changes (a frame built brings Compare, a rename the title), and
+  only then: from the fold it has, a step further or a step back, never from the top each time.
+*/
+function useFold(bar: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    let frame = 0;
+    let was = "";
+    const title = () => el.querySelector<HTMLElement>(".lc-tt .lc-title");
+    const fits = () => {
+      const t = title();
+      const cut = t ? t.scrollWidth > t.clientWidth + 0.5 && t.clientWidth < TITLE_KEEPS : false;
+      return el.scrollWidth <= el.clientWidth + 0.5 && !cut;
+    };
+    // What the fold depends on: the row's width, and how wide each thing in it would be, the title's whole name too.
+    const widths = () => [el.clientWidth, title()?.scrollWidth ?? 0, ...[...el.children].map((c) => c.scrollWidth)].join(",");
+    const fit = () => {
+      cancelAnimationFrame(frame);
+      if (widths() === was) return;
+      let level = Math.min(FOLDS, Number(el.dataset.fold) || 0);
+      if (fits()) {
+        // Room again, perhaps: a step back while the row would still fit.
+        while (level > 0) {
+          el.dataset.fold = String(level - 1);
+          if (!fits()) break;
+          level--;
+        }
+      } else while (level < FOLDS && ((el.dataset.fold = String(++level)), !fits()));
+      el.dataset.fold = String(level);
+      was = widths();
+    };
+    fit();
+    const later = () => (cancelAnimationFrame(frame), (frame = requestAnimationFrame(fit)));
+    const ro = new ResizeObserver(later);
+    ro.observe(el);
+    // Its content changing (Compare coming, a count, the title) is heard as a change of what is in it, never of the fold it
+    // sets. The zoom's number changes at every step of a pinch, and never folds the row: it isn't listened to.
+    const zoom = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest(".ld-zoom");
+    const mo = new MutationObserver((list) => list.some((m) => !zoom(m.target)) && later());
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => (cancelAnimationFrame(frame), ro.disconnect(), mo.disconnect());
+  }, []);
+}
+
+/**
+  While Play is on, a banner where the versions banner speaks (Versions.tsx ScrubBar, the same .ld-scrub): a press now runs
+  the screen instead of picking it, so the canvas says so, with Esc as a key cap and Stop beside it (board 6, FACES-12). The
+  Say-what-should-change bar and a frame's handles stay away meanwhile (design-face.css [data-ld-play]).
+*/
+function PlayBar() {
+  const play = useDesign((s) => s.tool === "play");
+  useEffect(() => {
+    const face = document.querySelector(".ld-face");
+    face?.toggleAttribute("data-ld-play", play);
+    return () => face?.removeAttribute("data-ld-play");
+  }, [play]);
+  if (!play) return null;
+  return (
+    <div className="ld-scrub ld-play" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
+      <I.play size={14} />
+      <span className="ld-ell">
+        <b>Playing:</b> try the screens as they would run.
+      </span>
+      <kbd className="ld-kc">esc</kbd>
+      <PaneButton onClick={() => design.setTool("select")}>Stop</PaneButton>
+    </div>
+  );
+}
+
 function TopRow({ sidebar, onSidebar, cv, tab, project, inspShown, inspOff, onToggleInsp, colOpen, onToggleCol }: { sidebar: boolean; onSidebar: () => void; cv: React.RefObject<HTMLDivElement | null>; tab: DesignTab; project: Project; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void; colOpen: boolean; onToggleCol: () => void }) {
   const zoom = useDesign((s) => s.zoom);
   const play = useDesign((s) => s.tool === "play");
   const cwd = useDesign((s) => s.cwd);
   const fileId = useDesign((s) => s.file?.id);
   const adopted = adoptedOriginOf(cwd, fileId);
+  const bar = useRef<HTMLElement>(null);
+  useFold(bar);
   return (
-    <header className="ld-bar" data-drag>
+    <header ref={bar} className="ld-bar" data-drag>
       {!sidebar && (
         <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={`Show the sidebar (${os.mod}\\)`} onClick={onSidebar}>
           <N.sidebar size={16} />
@@ -303,7 +383,7 @@ function TopRow({ sidebar, onSidebar, cv, tab, project, inspShown, inspOff, onTo
             window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: adopted.threadId } }));
           }}
         >
-          From Code
+          <span>From Code</span>
           <I.chevR size={12} />
         </button>
       )}
@@ -550,6 +630,7 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
                   </div>
                 )}
                 <EmptyHint />
+                <PlayBar />
                 {size !== "pinned" && <DockFloat />}
               </div>
             </div>

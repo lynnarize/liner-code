@@ -12,11 +12,13 @@ const sheet = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(",").map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
 const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim();
 
-test("A project never scanned shows its Scan on Projects without being pointed at, filled, since a scan is what it wants", () => {
+test("A project never scanned shows its Scan on Projects without being pointed at, since a scan is what it wants", () => {
   const tsx = read("security/Projects.tsx");
-  // The row says it was never scanned, and its Scan is the filled button there (ghost on the others).
+  // The row says it was never scanned. Its Scan has the one look every row's action has (the polish build, 2026-12-04,
+  // FACES-25): never filled on one row and plain on the next; the row's words say it was never scanned.
   assert.match(tsx, /<div className="lo-tr-wrap" data-open=\{open \|\| undefined\} data-never=\{never \|\| undefined\} role="rowgroup">/, "a never-scanned row doesn't say so");
-  assert.match(tsx, /className="lc-btn lo-scan l-focus" data-kind=\{never \? undefined : "ghost"\}/, "a never-scanned project's Scan is not filled");
+  assert.match(tsx, /className="lc-btn lo-scan l-focus" data-size="sm"/, "a project's Scan is not the one row action look");
+  assert.doesNotMatch(tsx, /lo-scan l-focus" data-kind=/, "a project's Scan changes its look by the row");
   const css = sheet("security/overview.css");
   // The actions hide until hover (opacity 0); the never-scanned row's Scan is the exception, after that rule.
   assert.equal(value(blocks(css, ".lo-tr-wrap[data-never] .lo-td-act > .lo-scan")[0] ?? "", "opacity"), "1", "a never-scanned project's Scan still waits for the pointer");
@@ -29,7 +31,9 @@ test("The Overview answers first: the orb, one sentence and one next step, then 
   // Open, Fixing and the three groups come from one list with the contract's rule, so they can't disagree.
   assert.match(tsx, /const k = problemGroup\(f\);/, "To do isn't grouped by the contract's one rule");
   assert.match(tsx, /open: loaded \? open\.length : o\.open, fixing: loaded \? g\.fixing\.length : \(o\.fixing \?\? 0\)/, "Open and Fixing aren't counted from To do's own list");
-  for (const words of ["open", "fixing", "fixed", "not a problem"]) assert.match(tsx, new RegExp(`</b>${words}\\n`), `the counts have no "${words}"`);
+  for (const words of ["open", "of them", "fixed", "not a problem"]) assert.match(tsx, new RegExp(`</b>${words}\\n`), `the counts have no "${words}"`);
+  // A fix at work is counted among the open ones (board 6, FACES-13): "1 of them being fixed".
+  assert.match(tsx, /<small>being fixed<\/small>/);
   for (const words of ["Needs a fix", "Not sure", "Fixing"]) assert.ok(tsx.includes(`"${words}"`), `To do has no group "${words}"`);
   // The old sentence about last week is unambiguous now, and the big chart is the small line.
   assert.doesNotMatch(tsx, /more than a week ago/);
@@ -52,15 +56,17 @@ test("The first visit offers the quick checks and a full scan with the real defa
 
 test("Security's sidebar is Scans and fixes, rows named by kind, and no line in it ends in an ellipsis", () => {
   const tsx = read("security/Side.tsx");
-  assert.match(tsx, /<SideHead title="Scans and fixes"[^>]*onFilter=\{/, "Security's heading isn't Scans and fixes with its Filter");
+  assert.match(tsx, /triggerClass="lc-sb-vw"[\s\S]{0,200}<span>Scans and fixes<\/span>/, "Security's heading isn't Scans and fixes in Code's shape");
   assert.match(tsx, /const name = scanName\(s\);/, "a scan's row is not named by its kind");
   assert.match(tsx, /const name = f && covers <= 1 \? fixName\(f\)/, "a fix's row is not named by its problem");
-  assert.match(tsx, /<SideLabel name="Import" \/>/);
+  assert.match(tsx, /<div className="lc-sb-feet" role="group" aria-label="Import">/, "Import isn't at the foot as Code's foot rows");
+  for (const words of ["Import GitHub alerts", "Import a report file"]) assert.ok(tsx.includes(`<span>${words}</span>`), `the foot has no "${words}"`);
   assert.ok(tsx.includes("Nothing yet. Your scans and the fixes you start show up here."), "the empty list's line is not board D's");
   // Words are picked to fit, and the sheet never draws the ellipsis glyph on a row's title or words.
-  assert.match(tsx, /title=\{<span title=\{name\}>\{fit\.title\(/, "a row's name is not picked to fit");
+  assert.match(tsx, /title=\{<span title=\{o\.name\}>\{fit\.title\(o\.title\)\}<\/span>\}/, "a row's name is not picked to fit");
+  assert.match(tsx, /words=\{fit\.sub\(o\.say, where\)\}/, "a row's words are not picked to fit");
   // (Its selector has a comma inside :is(), so it is matched whole rather than through blocks().)
-  assert.match(sheet("security/side.css"), /\.ls-side-list \.lc-sl-row\[data-compact\] :is\(\.lc-sl-title, \.lc-sl-words\) \{\s*text-overflow: clip;/, "a row's words can still end in an ellipsis");
+  assert.match(sheet("security/side.css"), /\.ls-side \.lc-sb-ln :is\(\.lc-sb-ln-t, \.lc-sb-ln-w\) \{\s*text-overflow: clip;/, "a row's words can still end in an ellipsis");
   for (const old of ["new finding", "Bring in", "Pick a SARIF file"]) assert.ok(!tsx.includes(old), `the sidebar still says "${old}"`);
 });
 
@@ -117,7 +123,30 @@ test("A scan that found nothing new says Nothing new everywhere, and a day's rea
   const chart = read("security/OpenChart.tsx");
   assert.match(chart, /: "Nothing new"\}`;/);
   assert.match(chart, /const fresh = d\.fresh \?\? d\.found;/, "the readout doesn't read the day's new problems");
-  // Security's own time words in the sidebar too ("8 Nov", never "Nov 8").
-  assert.match(side, /import \{ whenShort \} from "\.\/when";/);
-  assert.doesNotMatch(side, /\bago\(/);
+  // No time on a row, as Code's rows have none (2026-12-04): the scan's own page says when.
+  assert.doesNotMatch(side, /whenShort|\bago\(/, "a row in Security's sidebar still says its time");
+});
+
+test("Security's sidebar is drawn as Code's and Design's are: its places in Code's place rows, one flat list per session by default, Group by Folder on Code's folder lines, and no time or count on a row", () => {
+  // The owner, 2026-12-04: "make the whole left tab design consistent ... in case of security default are per session not folder".
+  const tsx = read("security/Side.tsx");
+  assert.match(tsx, /<div className="lc-sb-places">[\s\S]*?<span>Overview<\/span>[\s\S]*?<ProblemsNav[\s\S]*?<span>Projects<\/span>/, "Security's places aren't Code's place rows");
+  assert.doesNotMatch(tsx, /lc-sb-nav|ls-num/, "a place still uses the older nav row");
+  // Session is the default group: nothing stored, or anything else stored, reads as Session.
+  assert.match(tsx, /return v === "folder" \|\| v === "kind" \? v : "session";/, "Security's list isn't per session by default");
+  assert.match(tsx, /catch \{\s*return "session";\s*\}/);
+  for (const g of ["Session", "Folder", "Kind"]) assert.ok(tsx.includes(`<Row title="${g}" keepIcon on={group === "${g.toLowerCase()}"}`), `Group by has no ${g}`);
+  // Per session: Code's flat list, each row naming its project by its tile; by folder: Code's folder label and line.
+  assert.match(tsx, /group === "session" && flatList\(all, "Scans and fixes"\)/);
+  assert.match(tsx, /<section className="lc-sb-rows" data-flat aria-label=\{label\}>\s*\{\[\.\.\.items\]\.sort\(byPress\)\.map\(\(x\) => x\.draw\("loose"\)\)\}/);
+  assert.match(tsx, /<ProjectTile id=\{o\.projectId\} name=\{project\} \/>/, "a flat row doesn't name its project by its tile");
+  assert.match(tsx, /<FolderLabel\s+key=\{p\.id\}/, "a folder isn't Code's folder label");
+  // No time, no count on a row: the row is handed neither.
+  const row = tsx.slice(tsx.indexOf("<LineRow"), tsx.indexOf("/>", tsx.indexOf("<LineRow")));
+  assert.doesNotMatch(row, /ago=|count=/, "a row in Security's sidebar says a time or a count");
+  // Its body takes the sidebar's height, its list scrolls as Code's, and its places sit 1 under Start a scan.
+  assert.match(tsx, /<div ref=\{scroll\} className="lc-sb-scroll"/);
+  const css = sheet("security/side.css");
+  assert.equal(value(blocks(css, ".ls-side")[0], "flex"), "1");
+  assert.equal(value(blocks(css, ".ls-side > .lc-sb-places")[0], "margin-top"), "1px");
 });

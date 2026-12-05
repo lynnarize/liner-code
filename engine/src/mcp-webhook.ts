@@ -1,5 +1,5 @@
 /*
-  Tell an app (Settings › Liner MCP): when a session starts waiting on you, one line goes to an https address you set, such
+  Ping an app (Settings › Liner MCP): when a session starts waiting on you, one line goes to an https address you set, such
   as a Grok Bot routine's webhook, so it can reach you on your phone. It says that a session needs you and the session's
   title, and nothing else: no code, no message, no answer. The optional secret goes as a bearer token from the keychain
   (keys.set "mcp.webhook"). A post that fails is tried twice more, then dropped quietly. Like a picture's link (pictures.ts),
@@ -11,6 +11,7 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 import { isIP } from "node:net";
 import type { EngineEvent, Thread } from "../../contracts/src/index.ts";
 import { LOOPBACK, addressesOf, normalIp, privateIp } from "./ip.ts";
+import { titleBefore } from "./memory.ts";
 
 /** This computer or a private network by how the host is written: an address there, localhost or a name under it. */
 const nearby = (host: string) => {
@@ -103,14 +104,15 @@ export class Webhook {
     if (!u) return false;
     const secret = this.o.secret();
     const delays = this.o.delays ?? [2000, 10_000];
-    const body = JSON.stringify({ event: "needs_you", session: title.slice(0, 200), app: "Liner Code" });
+    // A name its first message gave keeps 120 characters now (memory.ts titleFrom): what goes out is cut at 44 as it was.
+    const body = JSON.stringify({ event: "needs_you", session: titleBefore(title), app: "Liner Code" });
     const say = this.o.log ?? ((l: string) => console.error(l));
     for (let i = 0; i <= delays.length; i++) {
       if (i) await new Promise((r) => setTimeout(r, delays[i - 1]));
       try {
         // Looked up once per try and pinned for the connection so DNS rebinding can't redirect after the check.
         const ips = await (this.o.lookup ?? addressesOf)(u.hostname);
-        if (ips.some(privateIp)) return (say(`[mcp] Tell an app: ${u.host} leads to this computer or a private network, so nothing was sent`), false);
+        if (ips.some(privateIp)) return (say(`[mcp] Ping an app: ${u.host} leads to this computer or a private network, so nothing was sent`), false);
         if (!ips.length) throw new Error("not found");
         const headers = { "content-type": "application/json", ...(secret ? { authorization: `Bearer ${secret}` } : {}) };
         const ok = this.o.fetch
@@ -121,7 +123,7 @@ export class Webhook {
         // Unreachable or slow: tried again below.
       }
     }
-    say(`[mcp] Tell an app: ${u.host} didn't take it after three tries`);
+    say(`[mcp] Ping an app: ${u.host} didn't take it after three tries`);
     return false;
   }
 }

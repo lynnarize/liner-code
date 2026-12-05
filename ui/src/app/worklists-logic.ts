@@ -113,13 +113,51 @@ export function checksSaid(c: PrItem["checks"]): ChecksSaid | null {
 export const reviewSaid = (pr: PrItem) => (pr.mine ? "Yours, so not yours to review" : pr.reviewRequested ? "Waits for yours" : "Not asked of you");
 
 const STATE_WORD: Record<string, string> = { open: "open", merged: "merged", closed: "closed", all: "" };
-/** The page's head after its name: "6 open in 3 projects", "2 merged in 1 project", "Nothing open". */
-export function headCount(items: { projectId: string; project?: string }[], state: string) {
+/**
+  The page's head after its name: "6 open in 3 projects", "2 merged in 1 project", "Nothing open". It counts the whole
+  list, not what a search leaves: while one narrows it (`matched`, the rows that show), "· 2 matches" follows, so a
+  search that hides everything never reads as nothing open.
+*/
+export function headCount(items: { projectId: string; project?: string; tracker?: string }[], state: string, matched?: number) {
   const word = STATE_WORD[state] ?? "";
   if (items.length === 0) return word ? `Nothing ${word}` : "None";
-  // By name, as the rows say them: one folder can hold several repositories' lists (the Demo's sample does).
-  const projects = new Set(items.map((x) => x.project ?? x.projectId)).size;
-  return `${items.length}${word ? ` ${word}` : ""} in ${projects} ${projects === 1 ? "project" : "projects"}`;
+  // Your projects, by id, as the Projects filter lists them; one project can hold several repositories (the rows name
+  // them, prWhere). Linear's teams all come under one id, so a team counts as a project of its own.
+  const projects = new Set(items.map((x) => (x.tracker === "linear" ? `linear:${x.project}` : x.projectId))).size;
+  const all = `${items.length}${word ? ` ${word}` : ""} in ${projects} ${projects === 1 ? "project" : "projects"}`;
+  return matched === undefined ? all : `${all} · ${matched} ${matched === 1 ? "match" : "matches"}`;
+}
+
+/**
+  What an empty list says (board 2 topic 4), as the one empty state's title and line. Under a search that hides every row:
+  "No issue matches “zzz”" and how many it hides, "All 6 open issues are hidden by this search.", so the rows it hides
+  are never out of mind (the empty state's button clears it). With no search: none in this state or project (or a
+  project couldn't be read, `unread`, and says why under the list), or none in your projects at all, with where they
+  would come from (`from`).
+*/
+export function listEmptyWords({ noun, query, total, state, project, unread, from }: { noun: string; query: string; total: number; state: string; project?: boolean; unread?: boolean; from: string }): { title: string; line?: string } {
+  const word = STATE_WORD[state] ?? "";
+  const q = query.trim();
+  if (q) {
+    const hidden = total === 0 ? undefined : total === 1 ? `The one ${word ? `${word} ` : ""}${noun} is hidden by this search.` : `All ${total} ${word ? `${word} ` : ""}${noun}s are hidden by this search.`;
+    return { title: `No ${noun} matches “${q}”`, line: hidden };
+  }
+  if (total > 0 || project || unread) return { title: `No ${word ? `${word} ` : ""}${noun}s${project ? " in this project" : ""}` };
+  return { title: `No ${noun}s in your projects`, line: from };
+}
+
+/**
+  Where a pull request is, on its row: its repository's name, or "Sample project · foreshore" when its project holds more
+  than one repository among the list's rows, so a name the Projects filter doesn't list is never left unexplained.
+  `names`: your projects' names by id.
+*/
+export function prWhere(all: { projectId: string; project: string }[], names: Map<string, string>) {
+  const repos = new Map<string, Set<string>>();
+  for (const x of all) repos.set(x.projectId, (repos.get(x.projectId) ?? new Set()).add(x.project));
+  return (pr: { projectId: string; project: string }) => {
+    const name = names.get(pr.projectId);
+    return name && name !== pr.project && (repos.get(pr.projectId)?.size ?? 0) > 1 ? `${name} · ${pr.project}` : pr.project;
+  };
 }
 
 /** "now", "9m", "5h", "2d", "3w", "4mo", "2y": a row's age, short. */

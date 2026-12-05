@@ -41,7 +41,7 @@ test("Changes on the full canvas leaves j, k, Esc and ⌘F to Settings while it 
 });
 
 test("Adding an agent from the registry is one add at a time: Enter pressed again or held while it is checked adds nothing more", () => {
-  const registry = span(app("Settings.tsx"), "function Registry(", "\n}\n");
+  const registry = span(app("settings/AgentTools.tsx"), "function Registry(", "\n}\n");
   // The guard is in add() itself, so the command field's Enter, its Add button and the registry's rows all go through it.
   assert.match(registry, /const adding = useRef\(false\);/);
   assert.match(span(registry, "const add = async", "\n  };"), /if \(adding\.current\) return;\s*adding\.current = true;/, "a second Enter starts a second add while the first is still checking the tools");

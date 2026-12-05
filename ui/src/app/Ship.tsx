@@ -265,10 +265,16 @@ export function ShipCard({ thread }: { thread: Thread }) {
                 </span>
               </span>
             )}
+            {/* Why it didn't go through, in words on the card: a tooltip on Dismiss was the only place it was said. */}
+            {s.error && (
+              <span className="lc-ship-err" title={s.error}>
+                {s.error}
+              </span>
+            )}
           </div>
         </div>
         {s.error ? (
-          <PaneButton className="lc-ship-next" inert={!live.next || undefined} title={s.error} onClick={() => dismiss(thread.id)}>
+          <PaneButton className="lc-ship-next" inert={!live.next || undefined} onClick={() => dismiss(thread.id)}>
             Dismiss
           </PaneButton>
         ) : (

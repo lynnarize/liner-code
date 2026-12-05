@@ -63,17 +63,14 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
+/* A plain card, drawn as the Settings cards round it are (settings.css): the default one isn't filled, which read as off. */
 .lc-mode-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
   border-radius: var(--lc-r-card);
-  background: var(--l-surface);
-  box-shadow: var(--lc-card-ring);
-}
-/* The default for new sessions is filled grey; the rest are white. */
-.lc-mode-card[data-default] {
-  background: var(--l-wash);
+  background: var(--lc-st-card, var(--lc-card));
+  box-shadow: var(--lc-st-ring, var(--lc-card-ring));
 }
 .lc-mode-card > header {
   display: flex;
@@ -82,26 +79,14 @@
   min-width: 0;
   padding: 16px 16px 0;
 }
+/* Its name on the type scale (board 5): 13 at 500, as a Settings row's. */
 .lc-mode-card > header > b {
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lc-mode-badge {
-  flex: none;
-  padding: 1px 8px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-mode-badge[data-on] {
-  background: var(--l-ink);
-  box-shadow: none;
-  color: var(--l-surface);
 }
 .lc-mode-card > header > code {
   margin-left: auto;
@@ -111,9 +96,9 @@
 }
 .lc-mode-card > p {
   flex: 1;
-  margin: 10px 16px 14px;
-  font-size: 14px;
-  line-height: 1.55;
+  margin: 8px 16px 14px;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
   color: var(--l-ink-2);
 }
 .lc-mode-card > footer {
@@ -140,14 +125,6 @@
 .lc-mode-link {
   white-space: nowrap;
 }
-/* Make it the default for new sessions: the document icon at the card's foot, its words in a tooltip. */
-.lc-mode-set {
-  color: var(--l-ink-3);
-}
-.lc-mode-set[aria-pressed="true"] {
-  color: var(--l-ink);
-  cursor: default;
-}
 .lc-modes-make {
   display: flex;
   align-items: center;
@@ -168,85 +145,58 @@
   color: var(--l-ink);
 }
 
-/* A mode's guide: Mode details, or How to use with tasks to copy. */
+/*
+  A mode's guide, on the one dialog (system.tsx Dialog): its two sections as chips (system.tsx Chip), the picked one on
+  the second wash like every pick, under the dialog's 16 title; then the section, its headings 14 at 600 and its words
+  13, so nothing in it outranks the title.
+*/
 .lc-mode-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin: 6px 0 18px;
-  padding: 3px;
-  border-radius: var(--lc-r-field);
-  background: var(--l-wash);
-}
-.lc-mode-tabs > button {
-  height: 30px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .lc-mode-tabs > button:hover {
-    color: var(--l-ink);
-  }
-}
-.lc-mode-tabs > button[aria-selected="true"] {
-  background: var(--l-surface);
-  box-shadow:
-    0 0 0 0.5px var(--l-line-2),
-    0 1px 2px var(--l-drop);
-  font-weight: 600;
-  color: var(--l-ink);
+  display: flex;
+  gap: 4px;
 }
 .lc-mode-guide-body {
   display: grid;
-  gap: 26px;
-  max-height: min(62vh, 560px);
-  overflow: auto;
-  padding-bottom: 4px;
+  gap: 20px;
   text-align: left;
 }
 .lc-mode-guide-body h3 {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 10px;
-  font-size: 16px;
+  margin: 0 0 6px;
+  font-size: var(--lc-t-read);
+  line-height: var(--lc-lh-read);
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
 .lc-mode-guide-body p {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--l-ink);
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+  color: var(--l-ink-2);
 }
 .lc-mode-guide-body blockquote {
   margin: 0;
-  padding: 14px 18px;
-  border-radius: 14px;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-card);
   background: var(--l-wash);
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
   color: var(--l-ink);
 }
 .lc-mode-guide-body .lc-mode-expect {
-  margin-top: 10px;
-  font-size: 14px;
+  margin-top: 8px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
 }
 .lc-mode-example {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
-  padding: 0 10px;
+  height: 24px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--lc-r-row);
   background: var(--l-wash);
   font: inherit;
   font-size: 13px;

@@ -42,6 +42,12 @@ export type DesignFrame = {
   built?: FrameBuilt;
   /** false: not a screen of the app (a brand board, a reference sheet): Build leaves it out and Checks treat it as a sheet. Absent: a screen. */
   screen?: false;
+  /**
+    Its height follows its page's, so the canvas never cuts it: each time the engine looks at the frame (design_frame, design_shot) it draws the page at a screen's height (fitFloor) and sets `h` to the page's full height.
+    Always measured from that same height, so a page laid out to the window's height can't grow the frame a little more each time; the canvas never measures it.
+    Set when the agent leaves a frame's height out; a height the agent or the person gives takes it off.
+  */
+  fit?: true;
   /** Its file isn't there now (moved away, mid-rename): set by the engine as it reads, never written to design.json. The entry stays, with all it holds, and the frame is itself again when the file is back at `path`. */
   missing?: true;
 };
@@ -61,12 +67,18 @@ export type DesignFile = {
 
 /** A design file as Home and the sidebar list it. `id` is its folder's slug; `thumb`, the frame its picture is of. */
 export type DesignFileInfo = { id: string; title: string; frames: number; updated: number; thumb?: string; /** design.json is there but can't be read: why, in one plain sentence (also what canvas.open refuses with, after DESIGN_UNREADABLE). Nothing writes over it. */ unreadable?: string };
+/**
+  A design a Code session showed (design_show) that its project's folder holds no design file of the same name for yet: the
+  Design sidebar lists it under its project, marked "from Code", and opening it brings it in as Open in Liner Design does.
+  `title` has its spaces made single, as the design file made of it is named.
+*/
+export type CodeDesignInfo = { threadId: string; design: string; title: string; size: DesignSize; updated: number };
 
 /** What canvas.save may change: the index fields, and each frame's place, size, name and page (by id). */
-export type DesignPatch = Partial<Pick<DesignFile, "title" | "pages" | "lean" | "pictures">> & { frames?: ({ id: string } & Partial<Pick<DesignFrame, "x" | "y" | "w" | "h" | "name" | "page">> & { /** false marks it not a screen; true makes it one again. */ screen?: boolean })[] };
+export type DesignPatch = Partial<Pick<DesignFile, "title" | "pages" | "lean" | "pictures">> & { frames?: ({ id: string } & Partial<Pick<DesignFrame, "x" | "y" | "w" | "h" | "name" | "page">> & { /** false marks it not a screen; true makes it one again. */ screen?: boolean; /** true: its height follows its page's; false: it keeps the height it has. Left out, a new height takes it off. */ fit?: boolean })[] };
 
 /** A frame to add: drawn by default (with the html it starts with, else an empty page), or live with its url. The engine picks its id, path and, when left out, its place and page. */
-export type NewFrame = { name: string; w: number; h: number; kind?: "drawn" | "live"; url?: string; page?: string; x?: number; y?: number; by?: FrameBy; /** false: not a screen (a brand board, a reference sheet). */ screen?: false; /** Adopt an old single-HTML design of a session (the Design surface): its page, and its size and title when w, h or name are left 0 or empty. */ adopt?: { threadId: string; design: string; version?: number } };
+export type NewFrame = { name: string; w: number; h: number; kind?: "drawn" | "live"; url?: string; page?: string; x?: number; y?: number; by?: FrameBy; /** false: not a screen (a brand board, a reference sheet). */ screen?: false; /** Its height follows its page's (DesignFrame.fit). */ fit?: true; /** Adopt an old single-HTML design of a session (the Design surface): its page, and its size and title when w, h or name are left 0 or empty. */ adopt?: { threadId: string; design: string; version?: number } };
 
 /**
   A kept state of a design file, to scrub back to. kind "turn": the copy taken at the end of `turn`
@@ -219,6 +231,8 @@ export const UNTITLED_DESIGN = "Untitled design";
 
 /** The size a new frame is drawn at, by what it's for: the same frames as the Design surface's. */
 export const FRAME_SIZES: Record<DesignSize, { w: number; h: number }> = { desktop: { w: 1280, h: 800 }, tablet: { w: 834, h: 1112 }, phone: { w: 390, h: 844 } };
+/** The least a frame that fits its page is, by its width: a screen's height, so a page laid out to the window's height still looks like one. */
+export const fitFloor = (w: number) => (w <= 500 ? FRAME_SIZES.phone.h : w <= 1000 ? FRAME_SIZES.tablet.h : FRAME_SIZES.desktop.h);
 
 /**
   A picture model as Settings › Agent tools › AI pictures keeps it (settings.pictures): an endpoint that

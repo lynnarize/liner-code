@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
+import { isWeightTable, keepWeights } from "./phosphor-weights.ts";
 
 // In dev the engine runs on 7317 with the "liner-dev" token (npm run dev:engine); the proxy adds
 // the token, so the app is one origin and nothing about the engine is baked into the bundle.
@@ -52,8 +53,15 @@ const dshPlatform = (): Plugin => ({
   },
 });
 
+/** Phosphor's icons in the build carry only the weights the app draws (phosphor-weights.ts). The dev server's are left whole. */
+const phosphorWeights = (): Plugin => ({
+  name: "phosphor-weights",
+  apply: "build",
+  transform: (code, id) => (isWeightTable(id) ? { code: keepWeights(code), map: null } : null),
+});
+
 export default defineConfig({
-  plugins: [react(), dshPlatform(), ownCallers()],
+  plugins: [react(), dshPlatform(), ownCallers(), phosphorWeights()],
   base: "./",
   resolve: {
     alias: {

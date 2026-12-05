@@ -7,7 +7,7 @@
   the panel's head row. A surface keeps its state while another shows, so a terminal keeps running and
   a page stays loaded, and each session keeps its own panel.
 */
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { ROUTINES_ON, type Item, type Thread } from "@contracts";
 import { closeWhere, emptyDock, readDock, type DockState, type DockTab } from "./dock";
 import { useEngine } from "./engine";
@@ -58,8 +58,22 @@ export function keptDock(threadId: string): DockState {
   }
   return emptyDock();
 }
+/*
+  Who watches a session's dock (useKeptDock): the chat's design card offers what the panel isn't showing. Told after the
+  change, not inside it: keepDock runs within the session's state update, where another part may not be redrawn.
+*/
+const dockWatchers = new Set<() => void>();
+// A dock read from storage, once: a snapshot read must be the same object until the dock changes.
+const readDocks = new Map<string, DockState>();
+export function useKeptDock(threadId: string): DockState {
+  return useSyncExternalStore(
+    (w) => (dockWatchers.add(w), () => void dockWatchers.delete(w)),
+    () => docks.get(threadId) ?? readDocks.get(threadId) ?? (readDocks.set(threadId, keptDock(threadId)), readDocks.get(threadId)!),
+  );
+}
 export function keepDock(threadId: string, d: DockState) {
   docks.set(threadId, d);
+  queueMicrotask(() => dockWatchers.forEach((w) => w()));
   try {
     // Previews are of a card that's gone when the app next opens.
     const lasting = { ...d, panes: d.panes.map((p) => ({ tabs: p.tabs.filter((t) => !t.startsWith("preview:")), tab: p.tab })) };

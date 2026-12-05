@@ -25,16 +25,6 @@
   color: var(--l-ink);
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
-/* Line and dot: an app waiting on you reads as every ask does (board Light), its amber halftone in the corner; what the card holds sits over it. */
-.lc-appask-ht {
-  inset: 0 0 auto auto;
-  width: 240px;
-  height: 80px;
-  border-radius: 0;
-}
-.lc-appask-card > :not(.lc-appask-ht) {
-  position: relative;
-}
 .lc-appask-card > header {
   height: 46px;
   flex: none;
@@ -43,7 +33,7 @@
   gap: 8px;
   padding: 0 14px;
   border-bottom: 0.5px solid var(--lc-hair);
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
 }
 .lc-appask-card > header b {
   font-weight: 600;
@@ -54,7 +44,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--l-ink-4);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
 }
 .lc-appask-logo {
   width: 20px;
@@ -62,7 +52,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   color: var(--l-ink-3);
 }
 .lc-appask-body {
@@ -71,7 +61,7 @@
   min-height: 0;
   overflow: auto;
   padding: 12px 14px;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
 }
 .lc-appask-body p {
   margin: 0;
@@ -94,9 +84,9 @@
 .lc-appask-body blockquote {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--l-wash);
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -135,7 +125,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: none;
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-2);
@@ -146,9 +136,11 @@
 .lc-appask-level:hover {
   background: var(--l-wash);
 }
+/* The picked level is ink (the owner's choice 3): the second wash, its dot filled in ink; no accent tint or ring. */
 .lc-appask-level[data-on] {
-  background: color-mix(in oklab, var(--l-accent) 10%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--l-accent);
+  background: var(--l-wash-2);
+  box-shadow: none;
+  color: var(--l-ink);
 }
 .lc-appask-level > i {
   width: 14px;
@@ -159,7 +151,7 @@
   box-shadow: inset 0 0 0 1.5px var(--l-line-2);
 }
 .lc-appask-level[data-on] > i {
-  box-shadow: inset 0 0 0 4px var(--l-accent);
+  box-shadow: inset 0 0 0 4px var(--l-ink);
 }
 .lc-appask-level > span {
   display: grid;
@@ -171,7 +163,7 @@
   color: var(--l-ink);
 }
 .lc-appask-level small {
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 @media (prefers-reduced-motion: reduce) {

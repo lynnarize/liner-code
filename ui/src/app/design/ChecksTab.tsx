@@ -214,8 +214,9 @@ export function ChecksChip() {
       align="end"
       width={248}
       className="ld-ck-chip-pop"
-      triggerClass="lc-btn ld-ck-chip"
-      triggerAttrs={{ "data-kind": all.length ? "plain" : "ghost", "data-size": "sm", "data-warn": all.length ? true : undefined, title: "Checks run on this Mac: no agent, no tokens" }}
+      // A pick of the top row, as "Now" and the zoom are (design-face.css .ld-zoom): its icon and words, amber while something is to fix.
+      triggerClass="ld-zoom ld-ck-chip"
+      triggerAttrs={{ "data-warn": all.length ? true : undefined, title: "Checks run on this Mac: no agent, no tokens" }}
       // In a narrow top row the words give way and the icon and the count stay (design-face.css, ld-bar); the label says it whole.
       trigger={
         <>
@@ -345,10 +346,18 @@ export function CheckMarks({ frames, boxOf }: { frames: DesignFrame[]; boxOf: (f
   );
 }
 
-/** Beside a frame in Layers: its count, or a tick when it passed. */
+/** Beside a frame in Layers: what is to fix, read as the frame's label on the canvas reads it (the warn glyph, in amber), or a tick when it passed. */
 export function LayerChecks({ frame }: { frame: string }) {
   const on = useChecksOn();
   const r = useChecks((s) => s.byFrame[frame]);
   if (!on || !r || r.skipped || r.failed) return null;
-  return r.findings.length ? <span className="ld-ck-ly" aria-label={`${r.findings.length} to fix`}>{r.findings.length}</span> : <span className="ld-ck-ly" data-ok aria-label="Passed"><I.check size={12} /></span>;
+  const n = r.findings.length;
+  return n ? (
+    <span className="ld-ck-ly" data-bad role="img" aria-label={`${n} to fix`} title={`${n} to fix`}>
+      <I.alert size={12} />
+      {n}
+    </span>
+  ) : (
+    <span className="ld-ck-ly" data-ok aria-label="Passed"><I.check size={12} /></span>
+  );
 }

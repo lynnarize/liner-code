@@ -19,6 +19,7 @@ import { toast } from "@liner/components/toast/toast";
 import { EngineAway, getState, onStream, rpc, subscribe as subscribeEngine } from "../engine";
 import { agentOf } from "../model";
 import { frames, lockEditing } from "./bridge";
+import { nameIn, nameLayers } from "./layer-names";
 import { getFace, setFace, subscribeFace, type Face } from "../face";
 
 export type Sel = { frame: string; node?: string };
@@ -522,7 +523,7 @@ async function runSteps(from: Step[], to: Step[], back: boolean) {
   if (!file) return;
   const byId = new Map(list.map((f) => [f.id, f]));
   setNow({ file: { ...file, frames: file.frames.map((f) => byId.get(f.id) ?? f) } });
-  saveFrames(list.map((f) => ({ id: f.id, x: f.x, y: f.y, w: f.w, h: f.h })));
+  saveFrames(list.map((f) => ({ id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, ...(f.fit ? { fit: true } : {}) })));
 }
 
 /**
@@ -957,7 +958,9 @@ export const design = {
       return;
     }
     try {
-      const node = await frames.read(first.frame, first.node!);
+      const read = await frames.read(first.frame, first.node!);
+      // Called as Layers calls it (layer-names.ts), so the inspector's head and the dock's chip say the same name.
+      const node = { ...read, name: nameIn(state.tree[first.frame], read.id) ?? read.name };
       const now = state.sel.find((x) => x.node);
       if (now?.frame === first.frame && now.node === first.node) setNow({ node });
     } catch {
@@ -969,7 +972,8 @@ export const design = {
   /** A frame's outline again, for Layers. */
   async refreshTree(frame: string) {
     try {
-      const root = await frames.tree(frame);
+      // Each layer named by what it is, never twice among its siblings (layer-names.ts).
+      const root = nameLayers(await frames.tree(frame));
       setNow({ tree: { ...state.tree, [frame]: root } });
     } catch {
       // kept as it was
@@ -985,7 +989,10 @@ export const design = {
     patchFrames((f) => {
       const c = byId.get(f.id);
       if (!c) return f;
-      return { ...f, x: Math.round(c.x ?? f.x), y: Math.round(c.y ?? f.y), w: Math.max(40, Math.round(c.w ?? f.w)), h: Math.max(40, Math.round(c.h ?? f.h)) };
+      const h = Math.max(40, Math.round(c.h ?? f.h));
+      // A height of the person's own: the frame no longer follows its page's (the engine drops it the same way).
+      const { fit: _fit, ...rest } = f;
+      return { ...(h === f.h ? f : rest), x: Math.round(c.x ?? f.x), y: Math.round(c.y ?? f.y), w: Math.max(40, Math.round(c.w ?? f.w)), h };
     }, dragging && !done);
     if (done) {
       const after = (state.file?.frames ?? []).filter((f) => byId.has(f.id));
@@ -1269,9 +1276,12 @@ export const adoptedOriginOf = (cwd?: string, fileId?: string) => (cwd && fileId
 /** In-flight adopt calls per folder (serialised) and identical concurrent calls (shared). */
 const adoptQueue = new Map<string, Promise<void>>();
 const adoptingSame = new Map<string, Promise<string | undefined>>();
+/** A design's title as the engine keeps it (one line, spaces squashed, 120 at most), so a title given here meets the one it stored. */
+const keptTitle = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 120);
 async function adoptOne(cwd: string, d: { title: string; html: string; size: DesignSize; threadId?: string }) {
   const files = await rpc("canvas.list", { cwd });
-  const was = files.find((f) => f.title === d.title);
+  // Both sides squashed: a card titled over two lines or past 120 is stored squashed, and was made again on every Open in Liner Design.
+  const was = files.find((f) => keptTitle(f.title) === keptTitle(d.title));
   const df = was ? (await rpc("canvas.open", { cwd, file: was.id })).file : await rpc("canvas.create", { cwd, title: d.title });
   if (d.threadId) {
     try {

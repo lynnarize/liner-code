@@ -7,19 +7,12 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { feedback } from "@liner/lib/feedback";
 import "@liner/components/tree-view/tree-view.css";
+import { I } from "./icons";
+import { PaneStatus } from "./Pane";
 import { focusOf, TREE_ROWS, treeRows, type TreeNode } from "./treeRows";
 
-const FOLDER = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
-    <path d="M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5Z" />
-  </svg>
-);
-const FILE = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
-    <path d="M4 2.5h5l3 3v8H4v-11Z" />
-    <path d="M9 2.5v3h3" />
-  </svg>
-);
+const FOLDER = <I.folder size={16} />;
+const FILE = <I.file size={16} />;
 
 export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelect }: { nodes: TreeNode[]; label: string; defaultExpanded?: string[]; selected: string | null; onSelect: (node: TreeNode) => void }) {
   const [open, setOpen] = useState(new Set(defaultExpanded));
@@ -82,6 +75,8 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
       // Past the rows drawn this time: "Show more" brings them.
       if (!shown.has(n.id)) return null;
       const has = !!n.children?.length;
+      // A folder is one by having a list of children, even an empty one: it keeps the folder's icon, not a file's.
+      const isDir = Array.isArray(n.children);
       const isOpen = open.has(n.id);
       return (
         <li key={n.id} role="treeitem" aria-level={level} aria-setsize={list.length} aria-posinset={i + 1} aria-expanded={has ? isOpen : undefined} aria-selected={selected === n.id} className="l-tree__item" data-open={isOpen || undefined}>
@@ -99,13 +94,12 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
             }}
           >
             <span className="l-tree__chev" aria-hidden data-hidden={!has || undefined}>
-              <svg viewBox="0 0 16 16" fill="none">
-                <path d="M6.25 4.5 9.75 8l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <I.chevR size={16} />
             </span>
-            <span className="l-tree__icon">{has ? FOLDER : FILE}</span>
+            <span className="l-tree__icon">{isDir ? FOLDER : FILE}</span>
             <span className="l-tree__label">{n.label}</span>
-            {n.meta && <span className="l-tree__meta">{n.meta}</span>}
+            {/* A changed file's letter in its strip's tones (M amber, A green, D red), as Changes and Files' own strip show it. */}
+            {n.meta && <PaneStatus status={n.meta} />}
           </div>
           {/* What a folder holds is on the page only while it is open. */}
           {has && isOpen && (

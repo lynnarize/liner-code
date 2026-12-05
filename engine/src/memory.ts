@@ -10,11 +10,26 @@ import { join, relative, resolve } from "node:path";
 import type { Thread } from "../../contracts/src/index.ts";
 import { writeAtomic, type Store } from "./store.ts";
 
-/** The first words of a first message, as a session's name. */
+/** The most of a first message a session's name keeps: the sidebar and the header cut what they can't show with their own ellipsis. */
+export const TITLE_MAX = 120;
+
+/** The first words of a first message, as a session's name: its first 120 characters, so a wide sidebar or header shows more of it. */
 export function titleFrom(text: string) {
   const t = text.replace(/\s+/g, " ").trim();
-  return t.length > 44 ? `${t.slice(0, 42).trimEnd()}…` : t || "New session";
+  return t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1).trimEnd()}…` : t || "New session";
 }
+
+/**
+  The name titleFrom gave before it kept 120 characters (cut at 42 with "…"), as sessions saved then still carry it. Ping an
+  app sends a session's name cut so too (mcp-webhook.ts), so it carries no more of a first message than it did before.
+*/
+export const titleBefore = (text: string) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > 44 ? `${t.slice(0, 42).trimEnd()}…` : t || "New session";
+};
+
+/** Whether a session's name is the one its first message gave it, now or as titleFrom cut it before (so it is still read as given by that message). */
+export const titledBy = (title: string, text: string) => title === titleFrom(text) || title === titleBefore(text);
 
 /**
   A session's name as an agent or an outside tool reads it. A session named by its first message is named by what the
@@ -30,7 +45,7 @@ export function titleForAgents(store: Store, t: Thread): string {
   }
   // A stand-in store (a test's, an outside tool's view) may keep no timeline: its name is then as it is.
   const first = (typeof store.peek === "function" ? store.peek(t.id, ["user"]) : []).find((x) => x.kind === "user");
-  if (first?.kind === "user" && first.shown?.text && t.title === titleFrom(first.shown.text)) return titleFrom(first.text);
+  if (first?.kind === "user" && first.shown?.text && titledBy(t.title, first.shown.text)) return titleFrom(first.text);
   return t.title;
 }
 

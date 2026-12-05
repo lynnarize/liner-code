@@ -341,7 +341,7 @@ button.ld-bt-n {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border-radius: var(--lc-r-row);
   font-size: 13px;
@@ -369,7 +369,8 @@ button.ld-bt-n {
   padding: 0 6px 0 14px;
   border-radius: var(--lc-r-card);
   background: var(--lc-paper);
-  box-shadow: 0 0 0 0.5px var(--lc-hair, var(--l-line)), 0 12px 32px -16px oklch(0 0 0 / 0.3);
+  /* It floats over the canvas, so it is lifted as the app's other floating parts are. */
+  box-shadow: var(--lc-float-shadow);
   font-size: 13px;
   color: var(--l-ink-2);
   transform: translateX(-50%);
@@ -434,7 +435,7 @@ button.ld-bt-n {
   bottom: 8px;
   height: 22px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: oklch(0.2 0 0 / 0.82);
   font-size: 12px;
   font-weight: 500;
@@ -468,7 +469,7 @@ button.ld-bt-n {
   height: 20px;
   padding: 0 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tag);
   outline: none;
   background: var(--l-wash);
   font-family: var(--l-font-mono);
@@ -500,6 +501,22 @@ button.ld-bt-n {
   opacity: 0.45;
 }
 [data-ld-scrub] :is(.ld-say, .ld-way-keep) {
+  display: none;
+}
+
+/* While playing (DesignFace.tsx PlayBar): Esc as a small key cap, and what would change the file stays away, as for a kept copy. */
+.ld-play .ld-kc {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--lc-r-tick);
+  background: var(--l-wash-2);
+  font: 500 11px/1 var(--l-font-mono);
+  color: var(--l-ink-2);
+}
+[data-ld-play] :is(.ld-say, .ld-way-keep, .ld-sel) {
   display: none;
 }
 

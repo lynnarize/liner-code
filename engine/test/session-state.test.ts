@@ -110,7 +110,7 @@ test("A session that waits on your answer is amber until you have seen it, then 
   // No caller turns a seen question into done, the green tick: not the state, Code's rows, The Wall, Security's or Design's.
   assert.doesNotMatch(read("session-state.ts"), /seenAsk\(t, o\.looking\) \? "done"/);
   for (const file of ["Sidebar.tsx", "Wall.tsx", "App.tsx", "security/Side.tsx", "design/Tabs.tsx", "design/Drawer.tsx"]) assert.doesNotMatch(read(file), /seen(Q|Ask\([^)]*\))? \? "done"/, `${file} draws a seen question as done`);
-  assert.match(read("security/Side.tsx"), /state=\{seen \? "seen" : state\}/, "Security's seen question isn't drawn as nothing");
+  assert.match(read("security/Side.tsx"), /const mark: MarkState = o\.seen \? "seen" : /, "Security's seen question isn't drawn as nothing");
   // Home's Carry on card for work not committed draws no done tick: that work isn't finished.
   assert.doesNotMatch(read("CarryOn.tsx"), /<StateMark state="done"/, "the card for work not committed shows a finished tick");
 });
@@ -147,11 +147,14 @@ test("the session you are looking at is never news, but its problem or its plan'
   assert.equal(newsForYou(asking, Date.now(), false), true);
 });
 
-test("Needs you means one thing: The Wall's filter counts a finished session you haven't read under Needs you, as the sidebar's By status does", () => {
+test("Needs you means one thing: The Wall's filter, its pill and the sidebar's status headings count only what asks you, and a finished session you haven't read is under Finished", () => {
   const unread = t({ status: "done", unread: true });
   const read = t({ status: "done" });
-  // The sidebar said "Needs you 1 · Finished 1" for these two; The Wall must say the same.
-  assert.deepEqual([statusKind(unread), statusKind(read)], ["needs", "done"]);
+  // The pill said "7 waiting" over two questions (2026-12-04): news is not a need, in either list.
+  assert.deepEqual([statusKind(unread), statusKind(read)], ["done", "done"]);
+  assert.equal(statusKind(t({ status: "error" })), "needs");
+  assert.equal(statusKind(t({ status: "limited" })), "needs");
+  assert.equal(statusKind(t({ status: "waiting", unread: true })), "needs");
   assert.equal(statusKind(t({ status: "running" })), "working");
   assert.equal(statusKind(t({ status: "waiting" })), "needs");
   assert.equal(statusKind(t({ status: "done", agentsAtWork: 2 })), "working");

@@ -44,11 +44,20 @@ const KEPT: [file: string, mark: string][] = [
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],
   ["Pane.tsx", "lc-pane-check"],
-  ["AddonsPage.tsx", "lc-ao-info"],
   ["Models.tsx", "lc-mp-star"],
   ["Models.tsx", "lc-pk-ib"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
   ["ui.tsx", 'className={cx("lc-send l-focus"'],
+  // The Pull requests and Issues search's × in its 20px button, and the title menu's › beside Open in, a disclosure chevron
+  // as the menu's rows draw theirs at 14 (polish SHELL-07 and SHELL-12, 2026-12-04).
+  ["worklists-parts.tsx", "lc-wl-clear"],
+  ["Env.tsx", "lc-envp-more"],
+  // Buttons in a card are 24 with 14px icons (board 3 topic 5, 2026-12-05): a queued message's own and an error's Copy.
+  ["Composer.tsx", 'aria-label="Move up" onClick={() => setQueue('],
+  ["Composer.tsx", 'aria-label="Move down" onClick={() => setQueue('],
+  ["Composer.tsx", 'title="Edit it in place"'],
+  ["Composer.tsx", 'aria-label="Remove"'],
+  ["Timeline.tsx", 'aria-label="Copy the error"'],
 ];
 
 // An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).

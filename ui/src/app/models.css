@@ -645,7 +645,11 @@
 .lc-pk-scroll {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
+  /*
+    Short of room, the list gives way first, down to its three rows, and only then the foot: shrink is shared by size, so a
+    long list of a tool with many models shrinking at 1 beside the foot took its Effort line away with it.
+  */
+  flex: 1 100000 auto;
   flex-direction: column;
   /* Three 28px rows at least, and the 4 it stands in from each edge, whatever the foot under it holds. */
   min-height: 92px;

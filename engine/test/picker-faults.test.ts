@@ -130,7 +130,7 @@ test("The picker's card is never taller than the room its bare Pop was given, on
   assert.equal(value(blocks(css, ".lc-pk-mid")[0], "max-height"), "var(--lc-pk-tall)");
   assert.equal(value(blocks(css, ".lc-pk[data-side] .lc-pk-rail")[0], "align-self"), "stretch", "the rail doesn't run the card's height");
   assert.equal(value(blocks(css, ".lc-pk-rail")[0], "max-height"), "var(--lc-pk-tall)");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 1 auto", "the models' part doesn't give way");
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 100000 auto", "the models' part doesn't give way before the foot does");
 });
 test("The Effort head is one line: the label, whose levels they are going whole when there is no room, and the level at the right, never cut", () => {
   const css = sheet("models.css");

@@ -556,7 +556,7 @@ test("The model picker is one card, the rail and the list side by side with the 
   // Only the middle scrolls: every other part keeps its height, and the scroller takes what is left.
   assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows or the foot row give up height to the list");
   const scroll = one(".lc-pk-scroll");
-  assert.equal(value(scroll, "flex"), "1 1 auto", "the models don't take the list's room, or don't give way past it");
+  assert.equal(value(scroll, "flex"), "1 100000 auto", "the models don't take the list's room, or don't give way before the foot does");
   assert.equal(value(scroll, "overflow"), "hidden auto", "the models don't scroll inside the card");
   // The picker's rows are the app's lean menu rows (app.css .lc-row): the same height, inset, gap and corner, and the
   // app's text size at 400. Read from the menu's own rule, so a picker that sizes its rows apart again fails here.

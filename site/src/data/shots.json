@@ -1,157 +1,157 @@
 {
- "face-code": {
-  "w": 2200,
-  "h": 1376,
-  "scale": 2
- },
- "face-design": {
-  "w": 2200,
-  "h": 1376,
-  "scale": 2
- },
- "face-security": {
-  "w": 2200,
-  "h": 1376,
-  "scale": 2
- },
- "design-draw": {
-  "w": 2000,
-  "h": 1360,
-  "scale": 2
- },
- "design-point": {
-  "w": 1672,
-  "h": 1180,
-  "scale": 2
- },
- "design-check": {
-  "w": 2000,
-  "h": 1360,
-  "scale": 2
- },
- "d-canvas": {
-  "w": 1162,
-  "h": 1196,
-  "scale": 2
- },
- "sec-findings": {
-  "w": 2200,
-  "h": 1375,
-  "scale": 2
- },
- "sec-panel": {
-  "w": 1028,
-  "h": 1776,
-  "scale": 2
- },
- "s-finding": {
-  "w": 822,
-  "h": 720,
-  "scale": 2
- },
- "fusion": {
-  "w": 1280,
-  "h": 1280,
-  "scale": 2
- },
- "c-fusion": {
-  "w": 820,
-  "h": 382,
-  "scale": 2
- },
- "wall": {
-  "w": 2200,
-  "h": 1375,
-  "scale": 2
- },
- "c-wall": {
-  "w": 784,
-  "h": 528,
-  "scale": 2
- },
- "f-d-side": {
-  "w": 512,
-  "h": 1098,
-  "scale": 2
- },
- "f-d-style": {
-  "w": 584,
-  "h": 1776,
-  "scale": 2
- },
- "f-d-code": {
-  "w": 584,
-  "h": 1776,
-  "scale": 2
- },
- "f-d-checks": {
-  "w": 584,
-  "h": 1776,
-  "scale": 2
- },
- "f-sec-howfar": {
-  "w": 1768,
-  "h": 274,
-  "scale": 2
- },
- "f-sec-howfar-m": {
-  "w": 580,
-  "h": 274,
-  "scale": 2
- },
- "f-sec-second": {
-  "w": 704,
-  "h": 176,
-  "scale": 2
- },
- "f-sec-free": {
-  "w": 704,
-  "h": 340,
-  "scale": 2
- },
- "f-sec-chart": {
-  "w": 1440,
-  "h": 596,
-  "scale": 2
- },
- "f-c-agents": {
-  "w": 1380,
-  "h": 652,
-  "scale": 2
- },
- "f-c-session": {
-  "w": 640,
-  "h": 924,
-  "scale": 2
- },
- "f-plan": {
-  "w": 1472,
-  "h": 576,
-  "scale": 2
- },
- "f-ask": {
-  "w": 1536,
-  "h": 318,
-  "scale": 2
- },
- "f-diff": {
-  "w": 2200,
-  "h": 1376,
-  "scale": 2
- },
- "addons": {
-  "w": 2200,
-  "h": 1376,
-  "scale": 2
- },
- "ws-home": {
-  "w": 1544,
-  "h": 262,
-  "scale": 2
- },
- "c-team": {
-  "w": 680,
-  "h": 482,
-  "scale": 2
- }
+  "face-code": {
+    "w": 2200,
+    "h": 1376,
+    "scale": 2
+  },
+  "face-design": {
+    "w": 2200,
+    "h": 1376,
+    "scale": 2
+  },
+  "face-security": {
+    "w": 2200,
+    "h": 1376,
+    "scale": 2
+  },
+  "design-draw": {
+    "w": 2000,
+    "h": 1360,
+    "scale": 2
+  },
+  "design-point": {
+    "w": 1672,
+    "h": 1180,
+    "scale": 2
+  },
+  "design-check": {
+    "w": 2000,
+    "h": 1360,
+    "scale": 2
+  },
+  "d-canvas": {
+    "w": 1162,
+    "h": 1196,
+    "scale": 2
+  },
+  "sec-findings": {
+    "w": 2200,
+    "h": 1375,
+    "scale": 2
+  },
+  "sec-panel": {
+    "w": 1028,
+    "h": 1776,
+    "scale": 2
+  },
+  "s-finding": {
+    "w": 822,
+    "h": 720,
+    "scale": 2
+  },
+  "fusion": {
+    "w": 1280,
+    "h": 1280,
+    "scale": 2
+  },
+  "c-fusion": {
+    "w": 820,
+    "h": 382,
+    "scale": 2
+  },
+  "wall": {
+    "w": 2200,
+    "h": 1375,
+    "scale": 2
+  },
+  "c-wall": {
+    "w": 784,
+    "h": 528,
+    "scale": 2
+  },
+  "f-d-side": {
+    "w": 512,
+    "h": 1098,
+    "scale": 2
+  },
+  "f-d-style": {
+    "w": 584,
+    "h": 1776,
+    "scale": 2
+  },
+  "f-d-code": {
+    "w": 584,
+    "h": 1776,
+    "scale": 2
+  },
+  "f-d-checks": {
+    "w": 584,
+    "h": 1776,
+    "scale": 2
+  },
+  "f-sec-howfar": {
+    "w": 1768,
+    "h": 274,
+    "scale": 2
+  },
+  "f-sec-howfar-m": {
+    "w": 580,
+    "h": 274,
+    "scale": 2
+  },
+  "f-sec-second": {
+    "w": 704,
+    "h": 176,
+    "scale": 2
+  },
+  "f-sec-free": {
+    "w": 704,
+    "h": 340,
+    "scale": 2
+  },
+  "f-sec-chart": {
+    "w": 1440,
+    "h": 596,
+    "scale": 2
+  },
+  "f-c-agents": {
+    "w": 1380,
+    "h": 652,
+    "scale": 2
+  },
+  "f-c-session": {
+    "w": 640,
+    "h": 924,
+    "scale": 2
+  },
+  "f-plan": {
+    "w": 1472,
+    "h": 548,
+    "scale": 2
+  },
+  "f-ask": {
+    "w": 1536,
+    "h": 318,
+    "scale": 2
+  },
+  "f-diff": {
+    "w": 2200,
+    "h": 1376,
+    "scale": 2
+  },
+  "addons": {
+    "w": 2200,
+    "h": 1376,
+    "scale": 2
+  },
+  "ws-home": {
+    "w": 1544,
+    "h": 240,
+    "scale": 2
+  },
+  "c-team": {
+    "w": 680,
+    "h": 482,
+    "scale": 2
+  }
 }

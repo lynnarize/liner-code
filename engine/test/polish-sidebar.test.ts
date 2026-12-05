@@ -146,7 +146,7 @@ test("An ask is answered in the chat's words everywhere: Run it for a command, A
   assert.match(src("Ask.tsx"), /const yes = yesWord\(shell\);/);
   const cards = src("SideCards.tsx");
   // The first is the one main button in the action red (board 2), no longer the inverted ink.
-  assert.match(cards, /className="lc-btn lc-sb-bt l-focus"\s*data-size="sm"\s*data-kind=\{c\.primary \? "accent" : ask\.kind === "approval" \? "ghost" : undefined\}/);
+  assert.match(cards, /className="lc-btn lc-sb-bt l-focus"\s*data-size="sm"\s*data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
   assert.equal(value(block(".lc-btn"), "border-radius"), "var(--lc-r-row)");
   assert.equal(value(block(".lc-sb-bt"), "border-radius"), undefined, "the card's buttons keep a corner of their own");
 });

@@ -49,7 +49,7 @@ test("A working card's plan is a second line straight under its words, its runni
   assert.equal(one(".lc-sb-stp", "font-size"), "var(--lc-t-meta)");
   // A card's answers sit 6 under its words, the first the one main button in the action red.
   assert.equal(one(".lc-sb-go", "margin-top"), "6px");
-  assert.match(src("SideCards.tsx"), /data-kind=\{c\.primary \? "accent" : ask\.kind === "approval" \? "ghost" : undefined\}/);
+  assert.match(src("SideCards.tsx"), /data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
 });
 
 test("The sidebar keeps one type scale: places, titles and folder names 13/500, second lines 12, and one heading 12/500 in the third ink", () => {

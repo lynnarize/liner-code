@@ -2199,10 +2199,14 @@
 }
 
 /* Long sessions: turns well above the fold skip layout and paint until you scroll near them.
-   The last two always render, so following the newest turn stays exact. */
+   The last two always render, so following the newest turn stays exact. Skipping also clips what the turn paints to its
+   own box, which is the 720 column: the cards' 0.5px rings are drawn just outside it, so an older turn's plan, file and
+   error cards lost their sides and the ends of their corners (the owner, 2026-12-05). The clip stands 12 out, past the
+   rings, the steps' washes (6) and a focus ring (4). */
 .lc-turn:not(:nth-last-child(-n + 2)) {
   content-visibility: auto;
   contain-intrinsic-size: auto 480px;
+  overflow-clip-margin: 12px;
 }
 /* Skipping paints only inside the turn's own box: a design shown in the chat, wider than the text, would be cut to it. */
 .lc-turn:has(.lc-dz-inline) {

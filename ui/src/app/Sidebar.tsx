@@ -2006,8 +2006,9 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     const steps = card && busy && !appAsk && t.steps && t.steps.total > 0 ? <RowSteps steps={t.steps} /> : undefined;
     /*
       Grouped by status (the owner, 2026-12-05: "three row, just like in archived"), a put-away row's three lines and parts:
-      the stop it wears on a folder's line where a put-away row has its project's tile, the project's name, and the model's mark in
-      the time's place; the title; then the same words a row on the line says (a question, what it does with its plan's steps at
+      its project's tile (the folder icon where the list draws folders) and name as a put-away row has them, and the model's mark
+      in the time's place; while it works, its moving state mark in the tile's place (the owner, 2026-12-05: the mark only while
+      it runs; needs you, a problem, Stopped and the rest are said by line three's words and colour); the title; then the same words a row on the line says (a question, what it does with its plan's steps at
       the end, a problem, Stopped), else where it runs with its icon and its pull request's number at the end. What a card answers
       in place (a command, an edit, a plan to approve: CardLive) follows under them, as on a folder's line, so both say and do the same.
     */
@@ -2023,13 +2024,19 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
           onClick={(e) => !(e.target as HTMLElement).closest("button, input, a, .lc-sl-pick") && pick.onClick?.(e)}
           compact
           shape="flat"
-          // Its stop leads line one here, so the state line has no mark of its own.
+          // Line one leads with its project's tile, or its moving mark while it works: the state line has no mark of its own, its words say the rest.
           mark={undefined}
           place={
-            <>
-              <span className="lc-sl-place-i">{stop === "mark" ? stopMark : <span className="lc-sl-stop" role="img" aria-label={MARK_WORD[mark]}><i className="lc-sb-st" data-k={stop} /></span>}</span>
-              <span className="lc-sl-place-n">{loose}</span>
-            </>
+            mark === "working" && !appAsk ? (
+              <>
+                <span className="lc-sl-place-i">
+                  <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} />
+                </span>
+                <span className="lc-sl-place-n">{loose}</span>
+              </>
+            ) : (
+              place
+            )
           }
           end={<ModelWho mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} />}
           current={current}

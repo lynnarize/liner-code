@@ -11,11 +11,11 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, loadItems, rpc, useItemsWhere } from "./engine";
 import { answerLedger, cardAskOf, isAskItem, type CardCall } from "./card-live-logic";
 
-export { aloneQuestion, answersHere, asksOf, cardAskOf, lastTurnOf, planStepsOf, stepsOf, waitingOn, type Asks } from "./card-live-logic";
+export { aloneQuestion, answersHere, asksOf, cardAskOf, lastTurnOf, PLAN_YES, planCall, planStepsOf, stepsOf, waitingOn, type Asks } from "./card-live-logic";
 
 export type CardChoice = { label: string; primary?: boolean; send: () => Promise<void> };
 /** The ask a session is waiting on, when it may be answered without opening it; otherwise null. */
-export type CardAsk = { itemId: string; kind: "approval" | "question"; choices: CardChoice[] } | null;
+export type CardAsk = { itemId: string; kind: "approval" | "question" | "plan"; choices: CardChoice[] } | null;
 /** A session's plan, counted: how many steps are done, which one is running (0-based, or null), how many there are. */
 export type CardSteps = { done: number; current: number | null; total: number } | null;
 
@@ -33,10 +33,13 @@ const ledger = answerLedger();
 /** Whether a card's buttons for this item stay off: its answer is on its way, or taken and not yet off the stream. */
 export const answerHeld = (itemId: string) => ledger.held(itemId);
 
+/** One press's call, sent as the chat sends it: a plan's through proposal.answer, as the plan docked on the box sends it (Ask.tsx). */
+const sendCall = (call: CardCall) => (call.method === "approval.answer" ? rpc("approval.answer", call.params) : call.method === "question.answer" ? rpc("question.answer", call.params) : rpc("proposal.answer", call.params));
+
 /** Sends one press's answer. A refusal is said as the Wall says it, in a toast, and never thrown into the card that pressed it. */
 function answer(call: CardCall): Promise<void> {
   return ledger.send(call.params.itemId, () =>
-    (call.method === "approval.answer" ? rpc("approval.answer", call.params) : rpc("question.answer", call.params)).then(
+    sendCall(call).then(
       () => true,
       (e: unknown) => (toast.error(e instanceof Error ? e.message : String(e)), false),
     ),

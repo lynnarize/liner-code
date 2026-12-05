@@ -208,7 +208,7 @@ test("A live session is a row like any other on the line, with no fill, ring or 
   assert.match(row, /third=\{card \? <CardLive t=\{t\} appAsk=\{appAsk\} working=\{busy\} title=\{t\.title \|\| "New session"\} plan=\{false\} \/> : undefined\}/);
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
   assert.match(live, /const ask = useCardAsk\(t, appAsk\);[\s\S]*?const steps = working && plan \? \(t\.steps \?\? null\) : null;/);
-  assert.match(live, /data-kind=\{c\.primary \? "accent" : ask\.kind === "approval" \? "ghost" : undefined\}/);
+  assert.match(live, /data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
   assert.match(live, /if \(working && steps && steps\.total > 0\)/);
   assert.equal(stepWords({ done: 2, current: 2, total: 5 }), "Step 3 of 5");
   assert.equal(stepWords({ done: 2, current: null, total: 5 }), "Step 3 of 5");

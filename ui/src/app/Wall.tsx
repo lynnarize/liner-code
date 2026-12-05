@@ -4,7 +4,7 @@
   title and the time since it last did something; under it the project, what it does or wants in
   the row's words, and the row's facts (its own worktree, its model, its pull request's number);
   then, while it works, the session's own live line (its mark, steps, newest step and clock). What one press settles is done on
-  the tile (allow it or say no, pick an answer, try again, settle it); anything longer opens the
+  the tile (allow it or say no, pick an answer, approve a plan, try again, settle it); anything longer opens the
   session. Tiles draw text only, no live pictures, so a wall of them costs about what one session does.
   The order and the filter are By status's (statusKind): what needs you, then what works, then what's finished, each
   newest first and steady while it works; while the pointer is over the tiles they don't move at
@@ -28,7 +28,7 @@ import { Lines, ShowSidebar } from "./ui";
 import { Chip, Empty, PageHead } from "./system";
 import { PaneStatus } from "./Pane";
 import { CardLines } from "./CardLines";
-import { aloneQuestion, answersHere, asksOf, lastTurnOf, waitingOn } from "./card-live";
+import { aloneQuestion, answersHere, asksOf, lastTurnOf, PLAN_YES, waitingOn } from "./card-live";
 import * as os from "./os";
 import { wordRead, wordWrite } from "./kept";
 import { settingsOver } from "./menu-keys";
@@ -537,14 +537,16 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
   const askHere = ask && answersHere(ask);
   const command = ask?.fields.find((f) => f.label === "Command" || f.label === "File")?.value;
   const first = question?.questions[0];
-  // Only a question asked alone is answered here; several open the session, as a high-risk step or a plan does.
+  // Only a question asked alone is answered here; several open the session, as a high-risk step does.
   const q = aloneQuestion(question);
   // When what it asks came into view: a key press on a button too soon after was meant for the ask before it (ask-text.ts keyPressTooSoon).
   const came = useRef({ id: "", at: 0 });
-  const asking = ask?.id ?? question?.id;
+  const asking = ask?.id ?? question?.id ?? plan?.id;
   if (asking && came.current.id !== asking) came.current = { id: asking, at: Date.now() };
   const answer = (allow: boolean) => act(() => rpc("approval.answer", { threadId: t.id, itemId: ask!.id, allow }));
   const choose = (label: string) => act(() => rpc("question.answer", { threadId: t.id, itemId: question!.id, answers: { [q!.question]: label } }));
+  // A plan as the plan docked on the box answers it with the box empty and its steps as proposed (card-live-logic.ts planCall): Edit steps is the session's.
+  const decide = (approve: boolean) => act(() => rpc("proposal.answer", { threadId: t.id, itemId: plan!.id, approve }));
 
   const settle = () =>
     act(() =>
@@ -683,9 +685,13 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                   Has a plan for you
                 </span>
                 <b className="lc-wt-what">{plan.title}</b>
+                {/* A step's pair in the docked plan's words (the owner, 2026-12-05): Not this as words alone, then Approve and start, the one main button. */}
                 <div className="lc-wt-acts">
-                  <button type="button" className="lc-btn" data-size="sm" onClick={() => onOpen(t.id)}>
-                    Open it
+                  <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && decide(false)}>
+                    {NO_WORD}
+                  </button>
+                  <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && decide(true)}>
+                    {PLAN_YES}
                   </button>
                 </div>
               </div>

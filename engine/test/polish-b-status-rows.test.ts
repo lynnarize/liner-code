@@ -1,8 +1,8 @@
 /*
   Grouped by status, Code's sessions are three lines, as a put-away row (Archive, Snoozed, Settled) is (the owner, 2026-12-05:
-  "session by status make it three row. just like in archived", and "adapt it the animation progress"): line one the stop the
-  row wears on a folder's line where a put-away row has its project's tile, the project's name and the model's mark in the time's
-  place; line two the title; line three the words a row on the line says (a question, what it does with its plan's steps, a
+  "session by status make it three row. just like in archived", and "adapt it the animation progress"): line one the project's
+  tile and name as a put-away row has them (its moving state mark in the tile's place only while it works, the owner's later
+  word the same day) and the model's mark in the time's place; line two the title; line three the words a row on the line says (a question, what it does with its plan's steps, a
   problem, Stopped), else where it runs with its icon and its pull request's number. What a card answers in place follows under
   them, the same part the folder view's cards draw. The rows' drawing is read from the source as written (precedent:
   polish-b-rows.test.ts). Run with `node --test engine/test/polish-b-status-rows.test.ts`.
@@ -46,16 +46,26 @@ test("Grouped by status, a row is the put-away row's three-line part, not a row 
   assert.match(block(".lc-sl-row[data-shape] .lc-sl-pick"), /grid-template-rows: 20px 22px 20px;/);
 });
 
-test("Line one is the row's stop where a put-away row has its tile, then its project's name, and the model's mark at its end", () => {
-  // The same stop a row wears on a folder's line: its moving state mark on a card, else the grey dot, filled dot or ring.
-  assert.match(loose, /<span className="lc-sl-place-i">\{stop === "mark" \? stopMark : <span className="lc-sl-stop" role="img" aria-label=\{MARK_WORD\[mark\]\}><i className="lc-sb-st" data-k=\{stop\} \/><\/span>\}<\/span>\s*<span className="lc-sl-place-n">\{loose\}<\/span>/);
-  assert.match(row, /const stopMark = appAsk \? leadMark : stop === "mark" \? <SideMark state=\{mark\} size=\{12\} brand=\{markOf\(on\.ref\)\} label=\{markLabelOf\(t, mark\)\} still=\{!card\} \/> : undefined;/);
+test("Line one is its project's tile and name as a put-away row has them, and the model's mark at its end", () => {
+  // The put-away row's own place: the tile (the folder icon where the list draws folders) and the project's name.
+  assert.match(row, /const place = loose \? \(\s*<>\s*<ProjectTile id=\{whereId \|\| undefined\} name=\{loose\} neutral=\{whereNeutral\} \/>\s*<span className="lc-sl-place-n">\{loose\}<\/span>/);
   assert.match(loose, /end=\{<ModelWho mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/>\}/);
   assert.match(span(side, "function ModelWho(", "\n}\n"), /<span className="lc-sl-who" role="img" aria-label=\{model\}[^\n]*>\s*<ModelMark kind=\{mark\} size=\{12\} \/>/);
   // No time on it, and its project named where a put-away row names it.
   assert.doesNotMatch(loose, /\bago=/);
   assert.match(block(".lc-sl-place-i"), /width: 16px;/);
   assert.match(block(".lc-sl-place-i"), /height: 16px;/);
+});
+
+test("Only while it works does a status row's moving state mark stand in its tile's place; needs you, a problem, Stopped and finished keep the tile", () => {
+  // The owner, 2026-12-05: the 3x3 mark only while it runs, every other state said by line three's words.
+  assert.match(loose, /place=\{\s*mark === "working" && !appAsk \? \(\s*<>\s*<span className="lc-sl-place-i">\s*<SideMark state=\{mark\} size=\{12\} brand=\{markOf\(on\.ref\)\} label=\{markLabelOf\(t, mark\)\} \/>\s*<\/span>\s*<span className="lc-sl-place-n">\{loose\}<\/span>\s*<\/>\s*\) : \(\s*place\s*\)\s*\}/);
+  // The working mark moves: it is never held still here.
+  assert.doesNotMatch(span(loose, "place={", "end={"), /still=/);
+  // No stop of the folder's line is drawn here any more: no dot, ring or held mark in the tile's place.
+  assert.doesNotMatch(loose, /lc-sl-stop|stopMark|data-k=\{stop\}/, "a status row still wears its folder line's stop in the tile's place");
+  // Its state line has no mark of its own: its words carry the state.
+  assert.match(loose, /mark=\{undefined\}/);
 });
 
 test("Line two is the title, in full ink while the row is live and the second ink once it is finished", () => {

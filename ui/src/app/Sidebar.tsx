@@ -805,8 +805,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const whereOf = (t: Thread) => (t.design ? designWhere(t, projects) : (projects.find((p) => p.id === t.projectId)?.name ?? "No project"));
   /**
     A session's row (SessionRow, below the sidebar), with what it needs from here, in one of its shapes: on its open folder's
-    line, in the flat list grouped by status (`loose`: no folder sits over it, so it names its project at its second line's
-    end), or a flat row in a put-away list (which names it on its first line). Every row carries data-row: a session is on
+    line, in the flat list grouped by status (`loose`: no folder sits over it, so it names its project on its first line, in a
+    put-away row's three lines), or a flat row in a put-away list (which names it on its first line too). Every row carries data-row: a session is on
     the screen once, so ⌘1 to ⌘9 count each session once.
   */
   const row = (t: Thread, shelf: Bucket, shape: RowShape, forks?: { n: number; open: boolean }) => {
@@ -1509,7 +1509,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     if (!side) return;
     const into = (e: FocusEvent) => {
       const t = e.target as HTMLElement;
-      lastRow.current = t.classList.contains("lc-sb-ln-p") ? (t.closest<HTMLElement>(".lc-sb-ln[data-row]")?.dataset.row ?? null) : null;
+      // A session's row in any shape (on a folder's line, or three lines grouped by status): its pick is .lc-sb-pick.
+      lastRow.current = t.classList.contains("lc-sb-pick") ? (t.closest<HTMLElement>(".lc-sb-row[data-row]")?.dataset.row ?? null) : null;
     };
     const out = (e: FocusEvent) => (e.target as Node).isConnected && !side.contains(e.relatedTarget as Node | null) && (lastRow.current = null);
     side.addEventListener("focusin", into);
@@ -1536,11 +1537,11 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     }
     // A row moved in place lost the keyboard to nowhere: back onto it (never from the message box or anything outside the sidebar).
     const gone = document.activeElement === document.body || !document.activeElement;
-    if (side && gone && lastRow.current) side.querySelector<HTMLElement>(`.lc-sb-ln[data-row="${CSS.escape(lastRow.current)}"] .lc-sb-ln-p`)?.focus({ preventScroll: true });
+    if (side && gone && lastRow.current) side.querySelector<HTMLElement>(`.lc-sb-row[data-row="${CSS.escape(lastRow.current)}"] .lc-sb-pick`)?.focus({ preventScroll: true });
     const done = takeAnswered();
     if (!done || !side || !homeless()) return;
     if (done.el.isConnected) return done.el.focus();
-    const rowOf = (id: string) => side.querySelector<HTMLElement>(`.lc-sb-ln[data-row="${CSS.escape(id)}"] .lc-sb-ln-p`);
+    const rowOf = (id: string) => side.querySelector<HTMLElement>(`.lc-sb-row[data-row="${CSS.escape(id)}"] .lc-sb-pick`);
     (rowOf(done.threadId) ?? done.after.map(rowOf).find(Boolean) ?? side.querySelector<HTMLElement>(".lc-sb-wall"))?.focus();
   });
 
@@ -1759,7 +1760,7 @@ function exportSession(threadId: string) {
   card while it is live, its state mark as its stop, the title, the state words in their tone (what it waits on you for in
   its own words, what it does now, a problem) and, when there is one, what can be answered or watched from here (CardLive); or
   a quiet row, its stop a mark, a filled dot or a hollow ring (side-folders.ts stopOf), its title, and a second line only when
-  that says something the stop does not. Grouped by status the same shapes, each naming its project at its second line's end.
+  that says something the stop does not. Grouped by status (2026-12-05) a put-away row's three lines with the same words and answers.
   In a put-away list (SideRow, three-line shapes since 2026-11-28) three lines: the project's tile and name with the time, the
   title, the state line, led by the state mark or its pull request's mark (rowWords; a pull request as "#131 open, checks
   passed", prLine), and while you point at it or the keyboard is on it the tool that runs it and where at its end (SideFacts).
@@ -1787,15 +1788,15 @@ type RowCtl = {
   toggleForks: (id: string) => void;
 };
 /**
-  Where a session's row stands in Code's list: on its open folder's line, in the flat list grouped by status (`loose`, the same
-  shapes naming their project), or a flat row in Snoozed, Settled and Archive.
+  Where a session's row stands in Code's list: on its open folder's line, in the flat list grouped by status (`loose`, three
+  lines as a put-away row has, saying what a row on the line says), or a flat row in Snoozed, Settled and Archive.
 */
 type RowShape = "flat" | "line" | "loose";
 type RowProps = {
   t: Thread;
   shelf: Bucket;
   shape: RowShape;
-  /** Its project's name, when no folder over the row says it (grouped by status, the put-away views): a flat row names it on its first line, a loose one at its second line's end. */
+  /** Its project's name, when no folder over the row says it (grouped by status, the put-away views): both name it on their first line. */
   where?: string;
   /** That project's id ("" for none), for its tile's colour, and whether its tile is the grey one (a design). */
   whereId?: string;
@@ -2003,6 +2004,58 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     const facts = where ? <RowFacts t={t} mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} /> : undefined;
     // A working card's plan at its second line's end, so the card keeps its two lines as it works (no line of steps under them).
     const steps = card && busy && !appAsk && t.steps && t.steps.total > 0 ? <RowSteps steps={t.steps} /> : undefined;
+    /*
+      Grouped by status (the owner, 2026-12-05: "three row, just like in archived"), a put-away row's three lines and parts:
+      the stop it wears on a folder's line where a put-away row has its project's tile, the project's name, and the model's mark in
+      the time's place; the title; then the same words a row on the line says (a question, what it does with its plan's steps at
+      the end, a problem, Stopped), else where it runs with its icon and its pull request's number at the end. What a card answers
+      in place (a command, an edit, a plan to approve: CardLive) follows under them, as on a folder's line, so both say and do the same.
+    */
+    if (shape === "loose") {
+      const runs = placeOf(t);
+      const pr = t.pr && prSaid(t.pr);
+      return (
+        <SideRow
+          className="lc-sb-row"
+          {...root}
+          data-fresh={fresh || undefined}
+          // A press beside its answers opens it, as a press on its words does (a button keeps its own).
+          onClick={(e) => !(e.target as HTMLElement).closest("button, input, a, .lc-sl-pick") && pick.onClick?.(e)}
+          compact
+          shape="flat"
+          // Its stop leads line one here, so the state line has no mark of its own.
+          mark={undefined}
+          place={
+            <>
+              <span className="lc-sl-place-i">{stop === "mark" ? stopMark : <span className="lc-sl-stop" role="img" aria-label={MARK_WORD[mark]}><i className="lc-sb-st" data-k={stop} /></span>}</span>
+              <span className="lc-sl-place-n">{loose}</span>
+            </>
+          }
+          end={<ModelWho mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} />}
+          current={current}
+          quiet={!live}
+          loud={live}
+          title={title}
+          sub={where ? runs.name : second}
+          // A card's words in its state's colour, except what it does now: grey, as on a folder's line, its moving mark says it works.
+          tone={where || (card && busy && !appAsk) ? undefined : tone}
+          lead={where ? <PlaceIcon place={runs} /> : undefined}
+          after={
+            where
+              ? t.pr && pr && (
+                  <span className="lc-sl-pr" data-s={pr.num} aria-label={`Pull request #${t.pr.number}, ${pr.text.toLowerCase()}`} title={pr.text}>
+                    #{t.pr.number}
+                  </span>
+                )
+              : steps
+          }
+          acts={renaming ? undefined : acts}
+          pick={pick}
+        >
+          {card && <CardLive t={t} appAsk={appAsk} working={busy} title={t.title || "New session"} plan={false} />}
+        </SideRow>
+      );
+    }
     return (
       <LineRow
         className="lc-sb-row"
@@ -2017,15 +2070,6 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
         facts={facts}
         // A card's words in its state's colour, as the card on top had them; a quiet row's in the third ink.
         tone={card ? tone : undefined}
-        where={
-          shape === "loose" ? (
-            // The project's tile; with folder icons a tile would say nothing of which project, so its name stands there (app.css).
-            <span className="lc-sb-ln-pj" title={loose}>
-              <ProjectTile id={whereId || undefined} name={loose ?? "No project"} neutral={whereNeutral} />
-              <span className="lc-sb-ln-pn">{loose}</span>
-            </span>
-          ) : undefined
-        }
         steps={steps}
         third={card ? <CardLive t={t} appAsk={appAsk} working={busy} title={t.title || "New session"} plan={false} /> : undefined}
         acts={renaming ? undefined : acts}
@@ -2116,6 +2160,15 @@ function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: 
         <ModelMark kind={mark} size={12} />
       </span>
     </>
+  );
+}
+
+/** A row's model at line one's end grouped by status: the mark of its model's maker alone, a step dimmer than the words, its model and tool in its tip, as RowFacts ends a row on a folder's line. */
+function ModelWho({ mark, model, tool }: { mark: MarkKind; model: string; tool: string }) {
+  return (
+    <span className="lc-sl-who" role="img" aria-label={model} title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
+      <ModelMark kind={mark} size={12} />
+    </span>
   );
 }
 

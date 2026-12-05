@@ -86,7 +86,7 @@ test("Every row of a put-away list has one shape and never loses a line: three l
   assert.match(list, /shape\?: "flat";/);
   assert.doesNotMatch(row, /kind=/, "a row still takes a quiet kind");
   // The state line is drawn on every row, whatever it says.
-  assert.match(shaped, /<span className="lc-sl-at">\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}<\/span>\s*<span className="lc-sl-l2">/);
+  assert.match(shaped, /<span className="lc-sl-at">\s*\{end && <span className="lc-sl-mark">\{end\}<\/span>\}\s*\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}\s*<\/span>\s*<span className="lc-sl-l2">/);
   assert.doesNotMatch(shaped, /kind === "live"|shape === "nested" &&/);
   // 8 above and below, three lines, not indented: its words 10 in.
   for (const r of rulesFor("[data-shape")) assert.doesNotMatch(r.body, /padding(-left)?: [^;]*\b(36|26)px/, `"${r.sel}" indents a row`);

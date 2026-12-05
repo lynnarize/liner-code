@@ -125,7 +125,7 @@ test("The picker's card is never taller than the room its bare Pop was given, on
   assert.match(ui, /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room": `\$\{at\.max\}px` \}/, "the room isn't handed to the picker's card");
   assert.match(ui, /p\.style\.removeProperty\("--lc-pop-room"\)/, "the card is measured at the room it was fitted to");
   const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 440px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 440 whatever room it was given");
+  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 400px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 400 whatever room it was given");
   // The list hugs its rows up to that room since the 2026-12-04 polish (CHAT-22); the rail runs the card's height, whichever is taller.
   assert.equal(value(blocks(css, ".lc-pk-mid")[0], "max-height"), "var(--lc-pk-tall)");
   assert.equal(value(blocks(css, ".lc-pk[data-side] .lc-pk-rail")[0], "align-self"), "stretch", "the rail doesn't run the card's height");

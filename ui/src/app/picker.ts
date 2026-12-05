@@ -7,9 +7,9 @@ import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
 
 /**
   The picker as one card, in px: the rail of tools (its hairline at its right inside it), then the list, the model picked
-  in the foot under it, 440 high: room for the app's own menu rows (28) and the one Effort track (24). In a menu or a dialog it is drawn flat at the place's own size instead.
+  in the foot under it, 400 high whatever the tool: room for the app's own menu rows (28) and the one Effort track (24). In a menu or a dialog it is drawn flat at the place's own size instead.
 */
-export const PICKER = { rail: 37, list: 303, width: 340, height: 440 } as const;
+export const PICKER = { rail: 37, list: 303, width: 340, height: 400 } as const;
 /**
   How far the picker hangs out past the edge of its chip it is aligned on (Pop's `out`), so that the list is the part that
   stands over the chip: hung by its left, the rail goes before the chip's left edge; hung by its right, nothing hangs out.

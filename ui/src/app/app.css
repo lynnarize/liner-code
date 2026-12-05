@@ -10123,6 +10123,28 @@ span.lc-sb-name {
   right: 10px;
   line-height: 20px;
 }
+/*
+  Grouped by status (the owner, 2026-12-05: "three row, just like in archived") Code's rows are these three lines too
+  (Sidebar.tsx, shape "loose"): the stop the row wears on a folder's line, centred in the tile's 16 square before the project's
+  name; the model's mark at line one's end in the time's place, a step dimmer (.lc-sl-who); and what a card answers in place
+  (.lc-sb-go) under the state line, in from the row's edge as its words are. The rows are 1px apart, as a put-away list's.
+*/
+.lc-sl-place-i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.lc-sl-row[data-shape] > .lc-sb-go {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: -2px;
+  padding: 0 10px 8px;
+}
+.lc-sb-rows[data-band] {
+  gap: 0;
+}
 /* ---------- Left tab: lines with live sessions (2026-11-29, the owner's "ok this are good. build it" on the fused mockup) ---------- */
 /*
   Code's list (Sidebar.tsx, SideCards.tsx): one menu button over the list, then a label for each folder and, open, its sessions

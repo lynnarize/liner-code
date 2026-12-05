@@ -274,10 +274,16 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
     session elsewhere in Code is a card or a line, SideCards.tsx): "flat", three lines, `place` (the project's tile and name)
     with the time at its end, the title, then the state line. The state line is the mark, then the words in their tone, and
     the facts at its end only while you point at the row or the keyboard is on it. A finished row differs by colour alone (`quiet`).
+    Since 2026-12-05 Code's rows grouped by status take this shape too, their stop before the project's name, the model's mark
+    at line one's end (`end`) and a working row's steps or its pull request's number after the words (`after`).
   */
   shape?: "flat";
   /** With `shape="flat"`: line one's start, the project's tile and name. */
   place?: ReactNode;
+  /** With `shape="flat"`: what stands at line one's end before the time, and gives way to the buttons as the time does (grouped by status, the model's mark). */
+  end?: ReactNode;
+  /** With `shape="flat"`: what follows the words at the state line's end, never cut (grouped by status, a working row's steps or its pull request's number). */
+  after?: ReactNode;
 };
 
 /**
@@ -286,7 +292,7 @@ type SideRowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   with its facts at the line's end. The open one (`current`) is a small card (app.css). Its root
   takes a ref and any props (drag, a context menu, a hover card); its words are in `pick`.
 */
-export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow({ mark, title, ago, sub, tone, where, lead, facts, current, quiet, wrap, acts, pick, compact, loud, shape, place, children, className, ...rest }, ref) {
+export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow({ mark, title, ago, sub, tone, where, lead, facts, current, quiet, wrap, acts, pick, compact, loud, shape, place, end, after, children, className, ...rest }, ref) {
   const words = where ? (sub ? `${where} · ${sub}` : where) : sub;
   // The second line is drawn anew when it says something else ("Reading a.ts", then "Running npm test"), so the new words fade in
   // over the old one's place; a line other than the one the row came with is a swap, which fades even where the row came without its fade (data-fresh, app.css).
@@ -305,10 +311,14 @@ export const SideRow = forwardRef<HTMLDivElement, SideRowProps>(function SideRow
         <div {...pick} className={cx("lc-sl-pick", pick?.className)} onKeyDown={(e) => (pick?.onKeyDown?.(e), listArrows(e))}>
           <span className="lc-sl-place">{place}</span>
           <span className="lc-sl-title">{title}</span>
-          <span className="lc-sl-at">{ago && <span className="lc-sl-ago">{ago}</span>}</span>
+          <span className="lc-sl-at">
+            {end && <span className="lc-sl-mark">{end}</span>}
+            {ago && <span className="lc-sl-ago">{ago}</span>}
+          </span>
           <span className="lc-sl-l2">
             {mark && <span className="lc-sl-lead">{mark}</span>}
             {second}
+            {after}
             {facts && <span className="lc-sl-facts">{facts}</span>}
           </span>
         </div>

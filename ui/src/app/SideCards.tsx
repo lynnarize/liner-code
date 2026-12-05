@@ -93,7 +93,8 @@ export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread
               const el = e.currentTarget;
               // From the keyboard (a click with no pointer) or with the keyboard on it: remember where its row stood among the others.
               if (e.detail === 0 || document.activeElement === el) {
-                const ids = [...(el.closest(".lc-sl-list")?.querySelectorAll<HTMLElement>(".lc-sb-ln[data-row]") ?? [])].map((x) => x.dataset.row ?? "");
+                // Every session's row, on a folder's line or in three lines grouped by status (Sidebar.tsx), so the keyboard's next home is in either.
+                const ids = [...(el.closest(".lc-sl-list")?.querySelectorAll<HTMLElement>(".lc-sb-row[data-row]") ?? [])].map((x) => x.dataset.row ?? "");
                 answered = { el, threadId: t.id, after: ids.slice(ids.indexOf(t.id) + 1) };
               }
               setSending(true);

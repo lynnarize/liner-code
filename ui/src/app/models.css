@@ -395,20 +395,20 @@
 }
 
 /*
-  The model picker (Models.tsx ModelPicker; sizes in picker.ts PICKER): one card 340 wide and 440 high in the menu shape
+  The model picker (Models.tsx ModelPicker; sizes in picker.ts PICKER): one card 340 wide and 400 high in the menu shape
   (the menu's fill and float shadow, no blur), a 37px rail of tools with a hairline at its right, then the list: the Find
   row with the tool's plan and its sources' chip at its end, the pinned rows, the models (the only part that scrolls),
   the foot about the model picked, and the foot row (Older versions, Fusion's switch). Inside a menu or a dialog (no
   `data-side`) the same parts are drawn flat, the list as wide as the place, with no foot. Its rows, labels, search line,
   chips and corners are the app's lean menu's (app.css .lc-row, .lc-pop-head, .l-pop.lc-pop-panel): 28px rows 8 in, 8
   between their parts, the row corner, the app's text size at 400, so the picker reads as every other menu. Its icons are
-  14 throughout, the rail's marks and Find's too. The list is as tall as its rows, up to 440; the rail sets its least.
+  14 throughout, the rail's marks and Find's too. The card keeps one height whatever the tool; its list scrolls inside it.
 */
-/* The card's one height: 440, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
+/* The card's one height: 400, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
 .lc-pk {
   /* A row's corner, everywhere in the picker: the lean menu row's (app.css .lc-row), 4 in from the card's 8. */
   --lc-pk-r: var(--lc-r-row);
-  --lc-pk-tall: min(var(--lc-pk-h, 440px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
+  --lc-pk-tall: min(var(--lc-pk-h, 400px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
   display: grid;
   grid-template-columns: 37px minmax(0, 1fr);
   align-items: start;
@@ -516,6 +516,14 @@
 }
 .lc-pk:not([data-side]) .lc-pk-mid {
   box-shadow: inset 0.5px 0 0 var(--l-line);
+}
+/*
+  The card stands still: one height whatever the tool, not as tall as its rows, so moving along the rail from a tool with
+  three models to one with thirty never resizes it under the pointer (the owner's ask, 2026-12-05). 400 sits between the
+  two: a short list leaves room under its rows, a long one scrolls, and the picked model's foot keeps its place at the bottom.
+*/
+.lc-pk[data-side] .lc-pk-mid {
+  height: var(--lc-pk-tall);
 }
 .lc-pk-mid > * {
   flex: none;

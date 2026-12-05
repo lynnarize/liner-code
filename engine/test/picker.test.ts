@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
-test("The picker is one card 340 wide and 440 high, a 37px rail and the list beside it, the list standing over its chip", () => {
+test("The picker is one card 340 wide and 400 high, whatever the tool, a 37px rail and the list beside it, the list standing over its chip", () => {
   // Board B at the app's own menu sizes: room for 28px rows, the 32px search line and the one 24px Effort track.
   assert.equal(PICKER.width, 340);
-  assert.equal(PICKER.height, 440);
+  assert.equal(PICKER.height, 400);
   assert.equal(PICKER.rail, 37);
   assert.equal(PICKER.rail + PICKER.list, PICKER.width, "the rail and the list don't make the card's width");
   assert.equal(pickerOut("start"), 37, "hung by its left, the rail doesn't go before the chip's left edge");
@@ -415,4 +415,10 @@ test("The Effort knob stays on the stop let go in until the place holds the new 
   // The track holds only levels, so a pick lands on its own stop, or the tool's default's for "".
   assert.match(models, /setSent\(\{ to: pickedStop\(levels, id, fallback\), from: shown\.at \}\);\s*onPick\(id\);/);
   assert.match(models, /data-drag=\{drag\?\.moved \|\| undefined\}/);
+});
+
+test("The picker's card stands still at one height whatever the tool, its list scrolling inside it, so the rail never resizes the card", () => {
+  const css = readFileSync(new URL("../../ui/src/app/models.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const block = css.match(/\.lc-pk\[data-side\] \.lc-pk-mid \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(block, /height:\s*var\(--lc-pk-tall\);/, "the card's list is as tall as its rows again, so a tool with few models shrinks it");
 });

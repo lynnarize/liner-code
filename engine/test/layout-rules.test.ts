@@ -537,7 +537,7 @@ test("The model picker is one card, the rail and the list side by side with the 
   // Board B: one card 340 wide, a 37px rail with a hairline at its right, then the list; one fill and shadow, no gaps.
   assert.equal(value(one(".lc-pk"), "grid-template-columns"), "37px minmax(0, 1fr)", "the rail isn't 37 wide beside the list");
   assert.equal(value(one(".lc-pk"), "gap"), undefined, "the picker's parts stand apart");
-  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 440px\)/, "the card isn't 440 high");
+  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 400px\)/, "the card isn't 400 high");
   assert.equal(value(one(".lc-pk"), "align-items"), "start");
   const card = one(".lc-pk[data-side]");
   assert.equal(value(card, "width"), "340px", "the card isn't 340 wide");
@@ -623,7 +623,7 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.match(pop, /align="start" width=\{PICKER\.width\} out=\{pickerOut\("start"\)\} bare/, "the who chip doesn't open the picker at its width, its list over the chip, drawing its own card");
   assert.match(composer, /side="foot"/, "the who panel isn't the one card");
   const picker_ = readFileSync(new URL("../../ui/src/app/picker.ts", import.meta.url), "utf8");
-  assert.match(picker_, /export const PICKER = \{ rail: 37, list: 303, width: 340, height: 440 \} as const;/, "the picker's sizes moved");
+  assert.match(picker_, /export const PICKER = \{ rail: 37, list: 303, width: 340, height: 400 \} as const;/, "the picker's sizes moved");
   assert.doesNotMatch(picker_, /PICKER_WIDE|PICKER_NARROW|pickerWide/, "the wide and narrow forms are left behind");
 });
 

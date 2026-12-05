@@ -273,11 +273,12 @@ test("Pointing at a row brings its one ··· at the title's end, and the arrow 
 test("After you answer an ask from its card the keyboard stays on that session's row, else the next row, else The Wall, and is never taken from anywhere else", () => {
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
   assert.match(live, /if \(e\.detail === 0 \|\| document\.activeElement === el\) \{/);
-  assert.match(live, /querySelectorAll<HTMLElement>\("\.lc-sb-ln\[data-row\]"\)/);
+  // Every session's row, on a folder's line or in three lines grouped by status.
+  assert.match(live, /querySelectorAll<HTMLElement>\("\.lc-sb-row\[data-row\]"\)/);
   assert.match(live, /disabled=\{sending \|\| answerHeld\(ask\.itemId\)\}/);
   const home = side.slice(side.indexOf("const focusNext = useRef<string | string[] | null>(null);"), side.indexOf("const layout = drawn.join"));
   assert.match(home, /return !at \|\| at === document\.body \|\| Boolean\(side\?\.contains\(at\)\);/);
-  assert.match(home, /const rowOf = \(id: string\) => side\.querySelector<HTMLElement>\(`\.lc-sb-ln\[data-row="\$\{CSS\.escape\(id\)\}"\] \.lc-sb-ln-p`\);/);
+  assert.match(home, /const rowOf = \(id: string\) => side\.querySelector<HTMLElement>\(`\.lc-sb-row\[data-row="\$\{CSS\.escape\(id\)\}"\] \.lc-sb-pick`\);/);
   assert.match(home, /\(rowOf\(done\.threadId\) \?\? done\.after\.map\(rowOf\)\.find\(Boolean\) \?\? side\.querySelector<HTMLElement>\("\.lc-sb-wall"\)\)\?\.focus\(\);/);
   // A card and a quiet row are one part, so a session that stops being live keeps its row and the keyboard on it.
   assert.match(row, /shape=\{card \? "card" : "quiet"\}/);
@@ -341,7 +342,7 @@ test("No row stands for folders not shown: the more-folders row, lc:sb-more, the
 
 /* ---------- 5. Grouped by status ---------- */
 
-test("Grouped by status there are no folders and no line: one flat list under The Wall's headings, live first, then pinned, then the rest, each row naming its project", () => {
+test("Grouped by status there are no folders and no line: one flat list under The Wall's headings, live first, then pinned, then the rest, each row naming its project on its first line", () => {
   const ask = t("ask", { status: "waiting", unread: true });
   const run = t("run", { status: "running" });
   const idle = t("idle");
@@ -353,9 +354,10 @@ test("Grouped by status there are no folders and no line: one flat list under Th
   assert.deepEqual(flatOrder([idle, pin, run, grouped, ask, gone, snz, boxed], now).map((x) => x.id), ["ask", "run", "pin", "idle", "grouped"]);
   assert.match(side, /<section key=\{b\.kind\} className="lc-sb-rows" data-flat data-band=\{b\.kind\} aria-label=\{b\.name\}>\s*<h3 className="lc-sb-bh">\{b\.name\}<\/h3>\s*\{b\.list\.map\(\(t\) => row\(t, place\(t\), "loose"\)\)\}/);
   assert.doesNotMatch(side, /block\("Pinned"|block\("Open"|looseOf/);
-  // Every row has its second line there (as everywhere: its words or where it runs), and its project at that line's end: its tile, or its name with no initials.
+  // Every row says its words or where it runs (as everywhere), in three lines since 2026-12-05 with its project's name on the first
+  // (polish-b-status-rows.test.ts); Code's rows no longer name it at a line's end. Liner Design's and Security's still do.
   assert.match(row, /const second = card \? words : where \? undefined : /);
-  assert.match(row, /<span className="lc-sb-ln-pj" title=\{loose\}>/);
+  assert.doesNotMatch(row, /lc-sb-ln-pj/);
   assert.match(bare, /\.lc-sb:is\(\[data-tile="folder"\], \[data-tile="none"\]\) \.lc-sb-ln-pj > \.lc-sb-ln-pn \{\s*display: block;/);
   // No line in it.
   assert.match(bare, /\.lc-sb-rows\[data-flat\] \.lc-sb-nd::before,\n\.lc-sb-rows\[data-flat\] \.lc-sb-nd::after/);
@@ -412,7 +414,7 @@ test("A row React moves keeps the keyboard: the last focused row is put back whe
   // A blur to somewhere real lets it go; one from a row taken out of the page keeps it.
   assert.match(home, /const out = \(e: FocusEvent\) => \(e\.target as Node\)\.isConnected && !side\.contains\(e\.relatedTarget as Node \| null\) && \(lastRow\.current = null\);/);
   assert.match(home, /const gone = document\.activeElement === document\.body \|\| !document\.activeElement;/);
-  assert.match(home, /if \(side && gone && lastRow\.current\) side\.querySelector<HTMLElement>\(`\.lc-sb-ln\[data-row="\$\{CSS\.escape\(lastRow\.current\)\}"\] \.lc-sb-ln-p`\)\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(home, /if \(side && gone && lastRow\.current\) side\.querySelector<HTMLElement>\(`\.lc-sb-row\[data-row="\$\{CSS\.escape\(lastRow\.current\)\}"\] \.lc-sb-pick`\)\?\.focus\(\{ preventScroll: true \}\);/);
 });
 
 test("A question's choices wrap inside the card, and a long one is cut short rather than run past it", () => {

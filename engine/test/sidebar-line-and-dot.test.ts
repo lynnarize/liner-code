@@ -72,7 +72,8 @@ test("A session's row has a rich state line: what it does on the left, blue whil
   assert.match(css, /\.lc-sl-sub\[data-tone="warn"\] \{\s*color: var\(--l-warn-text\);/);
   assert.match(css, /\.lc-sl-sub\[data-tone="ok"\] \{\s*color: var\(--l-ok-text\);/, "an open pull request's words aren't green");
   // The title and the time on every row (a flat row's time is on its first line, by the project); the state mark leads the state line, which every row has.
-  assert.match(list, /<span className="lc-sl-title">\{title\}<\/span>\s*<span className="lc-sl-at">\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}<\/span>\s*<span className="lc-sl-l2">\s*\{mark && <span className="lc-sl-lead">\{mark\}<\/span>\}/);
+  // Grouped by status (2026-12-05) the model's mark stands before the time's place on the first line (`end`).
+  assert.match(list, /<span className="lc-sl-title">\{title\}<\/span>\s*<span className="lc-sl-at">\s*\{end && <span className="lc-sl-mark">\{end\}<\/span>\}\s*\{ago && <span className="lc-sl-ago">\{ago\}<\/span>\}\s*<\/span>\s*<span className="lc-sl-l2">\s*\{mark && <span className="lc-sl-lead">\{mark\}<\/span>\}/);
   assert.match(row, /ago=\{ago\(t\.updatedAt, now\)\}/);
 });
 

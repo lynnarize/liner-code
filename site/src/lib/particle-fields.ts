@@ -1,11 +1,14 @@
 /**
- * Parametric 3D dot-matrix particle fields for Liner Code (hero orbital sweep,
- * topology 3D undulating wave, bottom Cobalt wedge sweep, and full-bleed footer horizon).
+ * Liner Code original 3D dot-matrix particle sculpture engine.
  *
- * Performance & accessibility:
- * - Offscreen canvases pause via IntersectionObserver.
- * - Honors prefers-reduced-motion, ?static=1, and user Pause/Play toggle (html[data-motion="paused"]).
- * - Zero allocations inside the hot draw loop (pre-allocated color bins & single-pass projection).
+ * Keeps the crisp, luminous dot-matrix particle medium (Electric Cobalt #0055FF,
+ * Ice-Cobalt crest highlights, and Signal Red #FF1A1A telemetry threads — zero purple),
+ * sculpted into an original 3D interlocking dual-ribbon topographic silk field rather
+ * than a single SpaceX-style orbital arc.
+ *
+ * On first-launch Home (html.hero-opening), the particle sculpture unfolds smoothly
+ * from a taut center-horizon filament into full 3D amplitude during the first ~700ms
+ * BEFORE the Hero copy and app stage reveal over it.
  */
 
 type FieldKind = 'hero' | 'wave' | 'sweep' | 'footer';
@@ -29,6 +32,8 @@ let pointerY = 0;
 let targetPointerX = 0;
 let targetPointerY = 0;
 let scrollNorm = 0;
+let openingStartTs = 0;
+let isOpeningActive = false;
 
 function isDark(): boolean {
   return document.documentElement.classList.contains('dark');
@@ -52,130 +57,185 @@ function resizeInstance(inst: FieldInstance) {
   inst.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+function easeOutExpo(x: number): number {
+  return x >= 1 ? 1 : 1 - Math.pow(2, -9 * x);
+}
+
 /**
- * 1. HERO ORBITAL SWEEP
- * A dense 3D-projected twisted parametric ribbon sweeping from lower-left up to a razor-sharp
- * converging upper-right horizon crest, with particles continuously streaming along streamlines,
- * Cobalt upper crest + Signal Red interior telemetry filaments, plus subtle pointer & scroll parallax.
+ * 1. HERO: 3D INTERLOCKING DUAL-RIBBON SILK SCULPTURE
+ * Two counter-flowing harmonic 3D dot-matrix surfaces projected in true perspective:
+ * - Ribbon A (Primary Silk Cloth): broad undulating Cobalt & Ice-Blue 3D topographic folds
+ *   draping gracefully across the entire hero viewport with shimmering ridge highlights.
+ * - Ribbon B (Interlocking Counter-Current): slimmer harmonic stream weaving across Ribbon A
+ *   in luminous Electric Cobalt & Signal Red threads, creating an organic moire dance.
  */
-function drawHero(inst: FieldInstance, t: number) {
+function drawHero(inst: FieldInstance, t: number, bloom: number) {
   const { ctx, width: W, height: H } = inst;
   ctx.clearRect(0, 0, W, H);
   const dark = isDark();
 
-  // Streamline resolution tuned for silky 60fps on Retina screens
-  const cols = W < 640 ? 96 : 168;
-  const rows = W < 640 ? 28 : 44;
+  // Perspective camera parameters gently steered by cursor & scroll
+  const fov = Math.min(W, H) * 1.15;
+  const camDist = 3.15;
+  const pitch = 0.42 + pointerY * 0.14 + scrollNorm * 0.16;
+  const yaw = -0.14 + pointerX * 0.16;
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
 
-  // Damped pointer tilt + scroll drift
-  const tiltY = pointerY * 26 - scrollNorm * 38;
-  const tiltX = pointerX * 22;
-  const flow = t * 0.085; // Continuous forward velocity along the orbital ribbon
+  // Opening bloom unfolds amplitude (0.08 -> 1) and sweeps horizontally across canvas
+  const ampScale = 0.08 + bloom * 0.92;
+  const sweepLimit = 0.18 + bloom * 1.05;
 
-  // Pre-compute shared opacity buckets? No, batched direct fillRect is ~1.2ms for ~6500 dots.
-  // Even faster: group into 12 discrete opacity/color layers to minimize fillStyle string switches!
-  const blueLayers: number[][] = Array.from({ length: 8 }, () => []);
-  const cyanLayers: number[][] = Array.from({ length: 4 }, () => []);
-  const redLayers: number[][] = Array.from({ length: 5 }, () => []);
+  // Batched color/opacity buckets for ultra-fast 60fps draw
+  const deepBlue: number[][] = Array.from({ length: 7 }, () => []);
+  const iceBlue: number[][] = Array.from({ length: 4 }, () => []);
+  const signalRed: number[][] = Array.from({ length: 5 }, () => []);
 
-  for (let r = 0; r < rows; r++) {
-    const v = r / (rows - 1); // 0 = upper converging crest, 1 = deep lower fanning skirt
-    const vPow = Math.pow(v, 1.32);
-    // Perspective ribbon twist: shifts stream curvature across depth rows
-    const rowSpeed = 0.72 + (1 - v) * 0.56;
+  const project = (wx: number, wy: number, wz: number) => {
+    // Rotate around Y (yaw), then X (pitch)
+    const rx = wx * cosY - wz * sinY;
+    const rz1 = wx * sinY + wz * cosY;
+    const ry = wy * cosP - rz1 * sinP;
+    const rz = wy * sinP + rz1 * cosP;
+    const depth = camDist + rz;
+    if (depth <= 0.35) return null;
+    const scale = fov / depth;
+    return {
+      sx: W * 0.50 + rx * scale * 1.38,
+      sy: H * 0.50 + ry * scale * 0.96,
+      depth,
+      scale,
+    };
+  };
 
-    for (let c = 0; c < cols; c++) {
-      // Continuously stream dots forward along u (0 -> 1)
-      const rawU = (c / cols + flow * rowSpeed) % 1;
+  // --- Ribbon A: Primary 3D Sculpted Silk Sheet ---
+  const colsA = W < 640 ? 92 : 156;
+  const rowsA = W < 640 ? 24 : 36;
+  const flowA = t * 0.072;
+
+  for (let r = 0; r < rowsA; r++) {
+    const v = r / (rowsA - 1); // 0..1 across cloth depth
+    const vc = (v - 0.5) * 2; // -1..1
+    const rowSpeed = 0.85 + (1 - v) * 0.35;
+
+    for (let c = 0; c < colsA; c++) {
+      const rawU = (c / colsA + flowA * rowSpeed) % 1;
       const u = rawU < 0 ? rawU + 1 : rawU;
+      if (u > sweepLimit) continue;
 
-      // Sweeping orbital crest curve: rises from left (~0.56H) to razor-thin upper-right (~0.10H)
-      const crestY = H * (0.09 + Math.pow(1 - u, 1.92) * 0.44);
+      const uc = (u - 0.5) * 2; // -1..1 along horizontal span
 
-      // Fanning width collapses sharply toward upper-right convergence point
-      const fanWidth = H * (0.055 + Math.pow(1 - u, 1.48) * 0.78);
+      // Organic sculpted 3D silk geometry: gentle diagonal S-drape + harmonic standing ripples
+      const wx = uc * 2.55;
+      const baseTilt = -uc * 0.34 + Math.sin(uc * 2.15 - 0.4) * 0.24;
+      const fold1 = Math.sin(uc * 3.8 - t * 0.92 + vc * 2.15) * 0.30 * ampScale;
+      const fold2 = Math.cos(uc * 6.2 + t * 0.58 - vc * 3.1) * 0.11 * ampScale;
+      const twist = Math.sin(uc * 2.6 - t * 0.48) * vc * 0.26 * ampScale;
 
-      // 3D sinusoidal twist & traveling orbital wave along the sheet
-      const wave1 = Math.sin(u * 6.4 - t * 1.45 + v * 3.8) * (7 + (1 - u) * 14) * (0.35 + v * 0.65);
-      const wave2 = Math.cos(u * 10.5 - t * 0.95 - v * 5.2) * (3 + (1 - u) * 7) * v;
+      const wy = baseTilt + fold1 + fold2 + twist;
+      const wz = vc * 1.18 + Math.cos(uc * 3.2 - t * 0.72 + vc * 1.9) * 0.22 * ampScale;
 
-      // Perspective x-shift creates authentic 3D foreshortening
-      const x = -W * 0.03 + u * W * 1.06 + (v - 0.5) * tiltX * (1 - u * 0.55);
-      const y = crestY + vPow * fanWidth + wave1 + wave2 + (0.4 + v * 0.6) * tiltY * (1 - u * 0.35);
+      const p = project(wx, wy, wz);
+      if (!p || p.sx < -4 || p.sx > W + 4 || p.sy < -4 || p.sy > H + 4) continue;
 
-      if (x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
+      // Soft horizontal & depth edge fade + crest luminance on raised folds
+      const edgeU = Math.min(1, u * 5.0) * Math.min(1, (1 - u) * 5.0);
+      const edgeV = 1 - Math.pow(Math.abs(vc), 2.4) * 0.72;
+      const crest = Math.max(0, Math.min(1, 0.52 - (fold1 + fold2) * 1.15));
+      const depthFade = Math.max(0.18, Math.min(1, (4.3 - p.depth) / 2.3));
+      const shimmer = Math.pow(Math.max(0, Math.sin(u * 13.5 - t * 2.3 + v * 5.2)), 6);
 
-      // Horizon fade at left/right boundaries + crisp density on upper crest
-      const edgeIn = Math.min(1, u * 4.5);
-      const edgeOut = Math.min(1, (1 - u) * 5.2);
-      const crestWeight = Math.pow(1 - v, 0.88) * 0.85 + 0.15;
-
-      // Traveling telemetry shimmer pulse racing up the streamlines
-      const pulse = Math.pow(Math.max(0, Math.sin(u * 14 - t * 2.8 + v * 4.5)), 6);
-
-      const alpha = Math.max(0, Math.min(1, edgeIn * edgeOut * crestWeight * (0.74 + pulse * 0.36)));
+      const alpha = Math.max(0, Math.min(1, edgeU * edgeV * depthFade * (0.58 + crest * 0.42 + shimmer * 0.32) * (0.25 + bloom * 0.75)));
       if (alpha < 0.05) continue;
 
-      // Dot size scales subtly with 3D proximity (brighter & crisp on upper crest & pulse)
-      const sz = v < 0.18 || pulse > 0.55 ? 2.0 : 1.5;
+      const sz = p.depth < 2.65 || shimmer > 0.48 ? 2.0 : p.depth < 3.35 ? 1.55 : 1.15;
 
-      // Signal Red telemetry filaments woven into the mid-interior band (like SpaceXSI hero)
-      const isRedFilament =
-        v > 0.22 &&
-        v < 0.74 &&
-        (r % 5 === 1 || r % 7 === 3) &&
-        ((c + r * 2) % 3 === 0);
-
-      if (isRedFilament) {
-        const b = Math.min(4, Math.floor(alpha * 5));
-        redLayers[b].push(x, y, sz);
-      } else if (v < 0.14 && pulse > 0.32) {
-        const b = Math.min(3, Math.floor(alpha * 4));
-        cyanLayers[b].push(x, y, sz);
+      // Raised illuminated silk ridges glow luminous Ice-Cobalt; interior bands weave deep Cobalt
+      if ((crest > 0.74 && p.depth < 3.1) || shimmer > 0.52) {
+        iceBlue[Math.min(3, Math.floor(alpha * 4))].push(p.sx, p.sy, sz);
       } else {
-        const b = Math.min(7, Math.floor(alpha * 8));
-        blueLayers[b].push(x, y, sz);
+        deepBlue[Math.min(6, Math.floor(alpha * 7))].push(p.sx, p.sy, sz);
       }
     }
   }
 
-  // Render batched Cobalt blue layers
-  for (let i = 0; i < blueLayers.length; i++) {
-    const pts = blueLayers[i];
-    if (!pts.length) continue;
-    const a = ((i + 1) / blueLayers.length) * (dark ? 0.78 : 0.66);
-    ctx.fillStyle = dark ? `rgba(38, 118, 255, ${a.toFixed(3)})` : `rgba(0, 85, 255, ${a.toFixed(3)})`;
-    for (let j = 0; j < pts.length; j += 3) {
-      ctx.fillRect(pts[j], pts[j + 1], pts[j + 2], pts[j + 2]);
+  // --- Ribbon B: Interlocking Counter-Current Filament Stream (Cobalt + Signal Red) ---
+  const colsB = W < 640 ? 78 : 132;
+  const rowsB = W < 640 ? 12 : 18;
+  const flowB = t * 0.095;
+
+  for (let r = 0; r < rowsB; r++) {
+    const v = r / (rowsB - 1);
+    const vc = (v - 0.5) * 2;
+    const isRedRow = r % 3 === 1;
+
+    for (let c = 0; c < colsB; c++) {
+      // Flows in gentle counter-phase creating living parallax weave
+      const rawU = (c / colsB + flowB * (0.78 + v * 0.32)) % 1;
+      const u = rawU < 0 ? rawU + 1 : rawU;
+      if (u > sweepLimit) continue;
+
+      const uc = (u - 0.5) * 2;
+      const wx = uc * 2.58;
+      // Counter-arching harmonic wave that intersects Ribbon A cleanly in 3D space
+      const arch = uc * 0.20 + Math.cos(uc * 2.4 + 0.35) * 0.28;
+      const weaveY = Math.cos(uc * 4.4 - t * 1.12 - vc * 2.2) * 0.24 * ampScale;
+      const wy = arch + weaveY + vc * 0.15 * ampScale;
+      const wz = vc * 0.62 + Math.sin(uc * 3.6 - t * 0.88) * 0.48 * ampScale;
+
+      const p = project(wx, wy, wz);
+      if (!p || p.sx < -4 || p.sx > W + 4 || p.sy < -4 || p.sy > H + 4) continue;
+
+      const edgeU = Math.min(1, u * 4.6) * Math.min(1, (1 - u) * 4.6);
+      const edgeV = 1 - Math.abs(vc) * 0.62;
+      const depthFade = Math.max(0.22, Math.min(1, (4.35 - p.depth) / 2.2));
+      const pulse = Math.pow(Math.max(0, Math.sin(u * 11 - t * 2.6 - v * 3.5)), 5);
+
+      const alpha = Math.max(0, Math.min(1, edgeU * edgeV * depthFade * (0.64 + pulse * 0.36) * (0.2 + bloom * 0.8)));
+      if (alpha < 0.05) continue;
+
+      const sz = p.depth < 2.8 || pulse > 0.5 ? 1.9 : 1.35;
+
+      if (isRedRow && (c + r) % 2 === 0) {
+        signalRed[Math.min(4, Math.floor(alpha * 5))].push(p.sx, p.sy, sz);
+      } else if (pulse > 0.45) {
+        iceBlue[Math.min(3, Math.floor(alpha * 4))].push(p.sx, p.sy, sz);
+      } else {
+        deepBlue[Math.min(6, Math.floor(alpha * 7))].push(p.sx, p.sy, sz);
+      }
     }
   }
 
-  // Render luminous crest highlight pulses (ice-cobalt)
-  for (let i = 0; i < cyanLayers.length; i++) {
-    const pts = cyanLayers[i];
+  // Paint batched Electric Cobalt layers
+  for (let i = 0; i < deepBlue.length; i++) {
+    const pts = deepBlue[i];
     if (!pts.length) continue;
-    const a = ((i + 1) / cyanLayers.length) * (dark ? 0.92 : 0.72);
-    ctx.fillStyle = dark ? `rgba(116, 174, 255, ${a.toFixed(3)})` : `rgba(0, 85, 255, ${a.toFixed(3)})`;
-    for (let j = 0; j < pts.length; j += 3) {
-      ctx.fillRect(pts[j], pts[j + 1], pts[j + 2], pts[j + 2]);
-    }
+    const a = ((i + 1) / deepBlue.length) * (dark ? 0.78 : 0.64);
+    ctx.fillStyle = dark ? `rgba(34, 114, 255, ${a.toFixed(3)})` : `rgba(0, 85, 255, ${a.toFixed(3)})`;
+    for (let j = 0; j < pts.length; j += 3) ctx.fillRect(pts[j], pts[j + 1], pts[j + 2], pts[j + 2]);
   }
 
-  // Render Signal Red interior telemetry filaments
-  for (let i = 0; i < redLayers.length; i++) {
-    const pts = redLayers[i];
+  // Paint luminous Ice-Cobalt ridge crests
+  for (let i = 0; i < iceBlue.length; i++) {
+    const pts = iceBlue[i];
     if (!pts.length) continue;
-    const a = ((i + 1) / redLayers.length) * (dark ? 0.76 : 0.68);
+    const a = ((i + 1) / iceBlue.length) * (dark ? 0.94 : 0.76);
+    ctx.fillStyle = dark ? `rgba(130, 184, 255, ${a.toFixed(3)})` : `rgba(0, 85, 255, ${a.toFixed(3)})`;
+    for (let j = 0; j < pts.length; j += 3) ctx.fillRect(pts[j], pts[j + 1], pts[j + 2], pts[j + 2]);
+  }
+
+  // Paint Signal Red interlocking telemetry filaments
+  for (let i = 0; i < signalRed.length; i++) {
+    const pts = signalRed[i];
+    if (!pts.length) continue;
+    const a = ((i + 1) / signalRed.length) * (dark ? 0.80 : 0.70);
     ctx.fillStyle = dark ? `rgba(255, 58, 42, ${a.toFixed(3)})` : `rgba(255, 26, 26, ${a.toFixed(3)})`;
-    for (let j = 0; j < pts.length; j += 3) {
-      ctx.fillRect(pts[j], pts[j + 1], pts[j + 2], pts[j + 2]);
-    }
+    for (let j = 0; j < pts.length; j += 3) ctx.fillRect(pts[j], pts[j + 1], pts[j + 2], pts[j + 2]);
   }
 }
 
 /**
- * 2. TOPOLOGY 3D UNDULATING WAVE (inspired by SpaceXSI's dark Grok 4.7 particle wave)
- * A double-sheet twisted sinusoidal ribbon of glowing Cobalt & Signal Red dots behind dark panels.
+ * 2. TOPOLOGY PANEL: 3D DOUBLE-HELIX DOT-MATRIX RIBBON WAVE
  */
 function drawWave(inst: FieldInstance, t: number) {
   const { ctx, width: W, height: H } = inst;
@@ -189,32 +249,25 @@ function drawWave(inst: FieldInstance, t: number) {
   const redLayers: number[][] = Array.from({ length: 4 }, () => []);
 
   for (let r = 0; r < rows; r++) {
-    const v = r / (rows - 1); // 0..1 across ribbon width
-    const vCentered = (v - 0.5) * 2; // -1..1
-
+    const v = r / (rows - 1);
+    const vCentered = (v - 0.5) * 2;
     for (let c = 0; c < cols; c++) {
       const u = c / (cols - 1);
-      // Horizontal ribbon with graceful S-curve elevation & 3D helical twist
-      const twist = u * 4.4 - flow * 2.1;
-      const spineY = H * 0.54 + Math.sin(u * 4.8 - flow * 1.6) * H * 0.22 + Math.cos(u * 2.3 + flow * 0.7) * H * 0.08;
-      const ribbonSpan = H * (0.24 + 0.12 * Math.sin(u * 3.1 + flow));
-
-      // Project 3D helix cross-section onto (x, y, zDepth)
+      const twist = u * 4.6 - flow * 2.0;
+      const spineY = H * 0.52 + Math.sin(u * 4.5 - flow * 1.5) * H * 0.21 + Math.cos(u * 2.2 + flow * 0.7) * H * 0.08;
+      const ribbonSpan = H * (0.24 + 0.11 * Math.sin(u * 3.1 + flow));
       const yOffset = Math.sin(twist + vCentered * 1.35) * ribbonSpan * vCentered;
-      const zDepth = Math.cos(twist + vCentered * 1.35); // -1 (back) to +1 (front)
+      const zDepth = Math.cos(twist + vCentered * 1.35);
 
       const x = u * W;
       const y = spineY + yOffset;
-
       const edgeFade = Math.sin(u * Math.PI);
-      const depthAlpha = 0.25 + (zDepth + 1) * 0.375;
-      const ridge = 1 - Math.abs(vCentered) * 0.35;
-      const alpha = Math.max(0, Math.min(1, edgeFade * depthAlpha * ridge * 0.78));
+      const depthAlpha = 0.26 + (zDepth + 1) * 0.37;
+      const alpha = Math.max(0, Math.min(1, edgeFade * depthAlpha * (1 - Math.abs(vCentered) * 0.35) * 0.78));
       if (alpha < 0.06) continue;
 
       const sz = zDepth > 0.35 ? 1.7 : 1.25;
-      const isRed = Math.abs(vCentered) < 0.28 && (r + c) % 4 === 0;
-      if (isRed) {
+      if (Math.abs(vCentered) < 0.26 && (r + c) % 4 === 0) {
         redLayers[Math.min(3, Math.floor(alpha * 4))].push(x, y, sz);
       } else {
         blueLayers[Math.min(5, Math.floor(alpha * 6))].push(x, y, sz);
@@ -239,30 +292,29 @@ function drawWave(inst: FieldInstance, t: number) {
 }
 
 /**
- * 3. COBALT BOTTOM SWEEP (inspired by SpaceXSI Colossus bottom blue dot-matrix wedge)
- * Sweeps gracefully up from bottom-left toward lower-right corner under cards.
+ * 3. SUPPORT & FUND DOCK: FLOWING COBALT DOT-MATRIX WAVE HORIZON
  */
 function drawSweep(inst: FieldInstance, t: number) {
   const { ctx, width: W, height: H } = inst;
   ctx.clearRect(0, 0, W, H);
   const dark = isDark();
 
-  const cols = W < 640 ? 64 : 118;
-  const rows = 18;
-  const flow = t * 0.065;
+  const cols = W < 640 ? 64 : 112;
+  const rows = 16;
+  const flow = t * 0.068;
 
   const layers: number[][] = Array.from({ length: 6 }, () => []);
   for (let r = 0; r < rows; r++) {
     const v = r / (rows - 1);
     for (let c = 0; c < cols; c++) {
-      const u = (c / cols + flow * (0.7 + (1 - v) * 0.45)) % 1;
-      // Rises from bottom-left (1.05H) up toward upper-right (0.16H)
-      const topY = H * (1.02 - Math.pow(u, 1.35) * 0.84);
-      const y = topY + Math.pow(v, 1.15) * (H - topY + 14) + Math.sin(u * 7.2 - t * 1.2 + v * 2.8) * 3.2;
+      const u = (c / cols + flow * (0.72 + (1 - v) * 0.42)) % 1;
+      const wave = Math.sin(u * 5.8 - t * 1.15 + v * 2.4) * 14 * (0.4 + u * 0.6);
+      const topY = H * (0.86 - Math.sin(u * Math.PI * 0.62) * 0.58) + wave;
+      const y = topY + Math.pow(v, 1.18) * (H - topY + 18);
       const x = u * W;
       if (y > H + 2 || y < -2) continue;
 
-      const fade = Math.pow(u, 0.85) * Math.min(1, (1 - u) * 14) * (1 - v * 0.55);
+      const fade = Math.pow(u, 0.9) * Math.min(1, (1 - u) * 10) * (1 - v * 0.55);
       if (fade < 0.05) continue;
       layers[Math.min(5, Math.floor(fade * 6))].push(x, y);
     }
@@ -278,8 +330,7 @@ function drawSweep(inst: FieldInstance, t: number) {
 }
 
 /**
- * 4. FOOTER MONOCHROME HORIZON ARC (inspired by SpaceXSI full-bleed footer trajectory arc)
- * Sweeps serenely behind the footer across every page on the site.
+ * 4. FOOTER: FULL-BLEED MONOCHROME 3D UNDULATING DOT-MATRIX SILK HORIZON
  */
 function drawFooter(inst: FieldInstance, t: number) {
   const { ctx, width: W, height: H } = inst;
@@ -287,22 +338,23 @@ function drawFooter(inst: FieldInstance, t: number) {
   const dark = isDark();
 
   const cols = W < 640 ? 84 : 156;
-  const rows = 26;
-  const flow = t * 0.038;
+  const rows = 24;
+  const flow = t * 0.042;
 
   const layers: number[][] = Array.from({ length: 6 }, () => []);
   for (let r = 0; r < rows; r++) {
     const v = r / (rows - 1);
+    const vc = (v - 0.5) * 2;
     for (let c = 0; c < cols; c++) {
-      const u = (c / cols + flow * (0.75 + (1 - v) * 0.4)) % 1;
-      const crestY = H * (0.08 + Math.pow(1 - u, 1.85) * 0.52);
-      const spread = Math.pow(v, 1.28) * H * (0.08 + Math.pow(1 - u, 1.4) * 0.92);
-      const y = crestY + spread + Math.sin(u * 5.0 - t * 0.75 + v * 3.2) * 3.5;
+      const u = (c / cols + flow * (0.76 + (1 - v) * 0.36)) % 1;
+      const fold = Math.sin(u * 5.2 - t * 0.65 + v * 3.1) * 18 + Math.cos(u * 8.4 + t * 0.42 - v * 2.2) * 7;
+      const spine = H * (0.48 - Math.sin(u * Math.PI) * 0.16);
+      const y = spine + vc * H * (0.28 + Math.sin(u * 3.1 + 0.5) * 0.10) + fold;
       const x = u * W;
       if (y > H + 2 || y < -2) continue;
 
-      const edge = Math.min(1, u * 4) * Math.min(1, (1 - u) * 5);
-      const alpha = edge * Math.pow(1 - v, 0.92);
+      const edge = Math.min(1, u * 4.5) * Math.min(1, (1 - u) * 4.5);
+      const alpha = edge * (1 - Math.abs(vc) * 0.68);
       if (alpha < 0.05) continue;
       layers[Math.min(5, Math.floor(alpha * 6))].push(x, y);
     }
@@ -311,17 +363,28 @@ function drawFooter(inst: FieldInstance, t: number) {
   for (let i = 0; i < layers.length; i++) {
     const pts = layers[i];
     if (!pts.length) continue;
-    const a = ((i + 1) / layers.length) * (dark ? 0.30 : 0.24);
+    const a = ((i + 1) / layers.length) * (dark ? 0.32 : 0.25);
     ctx.fillStyle = dark ? `rgba(255, 255, 255, ${a.toFixed(3)})` : `rgba(10, 11, 13, ${a.toFixed(3)})`;
     for (let j = 0; j < pts.length; j += 2) ctx.fillRect(pts[j], pts[j + 1], 1.4, 1.4);
   }
 }
 
-function renderOne(inst: FieldInstance, t: number) {
+function getHeroBloom(ts: number): number {
+  if (!isOpeningActive) return 1;
+  if (!openingStartTs) openingStartTs = ts;
+  const elapsed = (ts - openingStartTs) / 920;
+  if (elapsed >= 1) {
+    isOpeningActive = false;
+    return 1;
+  }
+  return easeOutExpo(Math.max(0, elapsed));
+}
+
+function renderOne(inst: FieldInstance, t: number, ts = performance.now()) {
   if (!inst.width || !inst.height) return;
   switch (inst.kind) {
     case 'hero':
-      drawHero(inst, t);
+      drawHero(inst, t, getHeroBloom(ts));
       break;
     case 'wave':
       drawWave(inst, t);
@@ -336,6 +399,7 @@ function renderOne(inst: FieldInstance, t: number) {
 }
 
 function renderAllStatic() {
+  isOpeningActive = false;
   for (const inst of instances) {
     renderOne(inst, inst.phase);
   }
@@ -347,16 +411,15 @@ function tick(ts: number) {
   const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
   lastTs = ts;
 
-  // Smooth spring-damped pointer parallax
-  pointerX += (targetPointerX - pointerX) * Math.min(1, dt * 6);
-  pointerY += (targetPointerY - pointerY) * Math.min(1, dt * 6);
+  pointerX += (targetPointerX - pointerX) * Math.min(1, dt * 5.5);
+  pointerY += (targetPointerY - pointerY) * Math.min(1, dt * 5.5);
 
   let anyVisible = false;
   for (const inst of instances) {
     if (!inst.visible) continue;
     anyVisible = true;
     inst.phase += dt;
-    renderOne(inst, inst.phase);
+    renderOne(inst, inst.phase, ts);
   }
 
   if (anyVisible) {
@@ -386,6 +449,9 @@ export function bootParticleFields() {
   const canvases = Array.from(document.querySelectorAll<HTMLCanvasElement>('canvas[data-field]'));
   if (!canvases.length) return;
 
+  isOpeningActive = document.documentElement.classList.contains('hero-opening') && !isMotionPaused();
+  openingStartTs = 0;
+
   const io = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -413,7 +479,7 @@ export function bootParticleFields() {
       height: 0,
       dpr: 1,
       visible: true,
-      phase: kind === 'hero' ? 1.8 : kind === 'wave' ? 0.9 : 0.4,
+      phase: kind === 'hero' ? 1.4 : kind === 'wave' ? 0.9 : 0.4,
     };
     resizeInstance(inst);
     renderOne(inst, inst.phase);
@@ -421,7 +487,6 @@ export function bootParticleFields() {
     io.observe(canvas);
   }
 
-  // Subtle hero pointer tracking
   const heroEl = document.querySelector<HTMLElement>('.hero');
   if (heroEl) {
     heroEl.addEventListener(
@@ -444,14 +509,12 @@ export function bootParticleFields() {
     );
   }
 
-  // Track subtle hero scroll depth
   const updateScroll = () => {
     scrollNorm = Math.max(0, Math.min(1, window.scrollY / Math.max(400, window.innerHeight)));
   };
   updateScroll();
   window.addEventListener('scroll', updateScroll, { passive: true });
 
-  // Resize observer keeps crisp 2x DPR on window resize
   let resizeTimer = 0;
   window.addEventListener('resize', () => {
     window.clearTimeout(resizeTimer);
@@ -463,7 +526,6 @@ export function bootParticleFields() {
     }, 90);
   });
 
-  // Repaint instantly on theme switch or motion toggle
   window.addEventListener('liner-theme', () => {
     for (const inst of instances) renderOne(inst, inst.phase);
   });
@@ -476,7 +538,6 @@ export function bootParticleFields() {
     }
   });
 
-  // Pause cleanly when tab is backgrounded
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopLoop();
     else startLoop();

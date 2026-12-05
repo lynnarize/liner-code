@@ -26,6 +26,7 @@
   --surface: #ffffff;
   --surface-hover: #eceef0;
   --inset: #eef0f3;
+  --app-surface: #fdfdfd;
   --panel: #090a0d;
 
   --ink: #0a0b0d;
@@ -65,6 +66,7 @@
     --surface: #0e1014;
     --surface-hover: #171a21;
     --inset: #13161c;
+    --app-surface: #101014;
     --panel: #08090c;
 
     --ink: #f5f6f8;
@@ -98,6 +100,7 @@ html.dark {
   --surface: #0e1014;
   --surface-hover: #171a21;
   --inset: #13161c;
+  --app-surface: #101014;
   --panel: #08090c;
 
   --ink: #f5f6f8;
@@ -882,7 +885,7 @@ dialog.lightbox::backdrop {
 .topo-card:hover { background: var(--surface-hover); }
 .topo-card h3 { margin: 0 0 4px; font-size: 14.5px; font-weight: 600; }
 .topo-card p { margin: 0; font-size: 13px; line-height: 19px; color: var(--muted); }
-.topo-thumb { border: 1px solid var(--rule); background: var(--inset); padding: 5px; overflow: hidden; }
+.topo-thumb { border: 1px solid var(--rule); background: var(--app-surface); overflow: hidden; }
 .topo-thumb img { width: 100%; height: auto; display: block; }
 
 /* SECTION 4: DESIGN + SECURITY */
@@ -895,13 +898,12 @@ dialog.lightbox::backdrop {
 }
 .pillar {
   background: var(--surface);
-  padding: 32px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 24px;
+  overflow: hidden;
 }
-.pillar--dark { background: var(--panel); color: #fff; }
+.pillar-head { padding: 30px 32px 24px; }
+.pillar--dark { background: #0c0d10; color: #fff; }
 .mini-tabs { display: inline-flex; gap: 16px; }
 .mini-tab {
   position: relative;
@@ -922,39 +924,53 @@ dialog.lightbox::backdrop {
 }
 
 .pillar-stage {
-  height: 276px;
-  border: 1px solid var(--rule);
-  background: var(--inset);
-  padding: 16px;
+  flex: 1;
+  min-height: 368px;
+  border-top: 1px solid var(--rule);
+  background: var(--app-surface);
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: center;
   overflow: hidden;
   position: relative;
 }
-.pillar-stage .dtab-view { display: none; width: 100%; height: 100%; align-items: flex-start; justify-content: center; }
+.pillar-stage .dtab-view { display: none; width: 100%; min-height: 100%; }
 .pillar-stage .dtab-view.active { display: flex; }
-.pillar-stage .dtab-view picture { display: flex; justify-content: center; max-height: 100%; max-width: 100%; }
-.pillar-stage .dtab-view img {
-  max-height: 242px;
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
-  border: 1px solid var(--rule);
+.pillar-stage .dtab-view--canvas { align-items: stretch; }
+.pillar-stage .dtab-view--canvas picture { width: 100%; height: 100%; display: block; }
+.pillar-stage .dtab-view--canvas img {
+  width: 100%;
+  height: 100%;
+  min-height: 368px;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
 }
+.pillar-stage .dtab-view--narrow {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px 24px 0;
+  background-image: radial-gradient(var(--rule) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.pillar-stage .dtab-view--narrow picture { display: block; }
 .pillar-stage .dtab-view--narrow img {
-  width: 274px;
-  max-height: none;
-  height: auto;
+  width: 292px;
+  max-height: 348px;
+  object-fit: cover;
+  object-position: top center;
+  box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.22);
+  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
 }
 
-.boundary-box {
-  border: 1px solid rgba(255,255,255,0.12);
-  background: #0d0f14;
-  padding: 16px;
+.sec-trust {
+  border-top: 1px solid rgba(255,255,255,0.08);
+  background: #08090c;
+  padding: 16px 32px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 .boundary-row {
   display: grid;
@@ -964,7 +980,7 @@ dialog.lightbox::backdrop {
   font-family: var(--font-mono);
   font-size: 11px;
 }
-.b-node { padding: 9px 11px; border: 1px solid rgba(255,255,255,0.12); background: #07080a; }
+.b-node { padding: 9px 11px; border: 1px solid rgba(255,255,255,0.12); background: #0e1015; }
 .b-node b { display: block; color: #fff; font-weight: 500; margin-bottom: 2px; }
 .b-node span { color: rgba(255,255,255,0.50); font-size: 10.5px; }
 .b-node--ok { border-color: rgba(41,199,116,0.42); }
@@ -981,14 +997,24 @@ dialog.lightbox::backdrop {
   color: #ff6e66;
 }
 .sec-shot {
-  border: 1px solid rgba(255,255,255,0.10);
-  background: #141414;
-  padding: 12px 14px;
+  flex: 1;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  background: #101014;
+  padding: 24px 32px 0;
   overflow: hidden;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
 }
-.sec-shot img { width: auto; max-width: 100%; max-height: 224px; object-fit: contain; object-position: center top; }
+.sec-shot img {
+  width: 100%;
+  max-width: 440px;
+  max-height: 274px;
+  object-fit: cover;
+  object-position: top center;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+}
 
 /* SECTION 5: INSTALL + SUPPORT & FUND + VELOCITY */
 .install-grid {
@@ -1135,6 +1161,28 @@ dialog.lightbox::backdrop {
   white-space: nowrap;
 }
 
+/* Full-window edge-to-edge showcase (single architectural frame, zero nested moat) */
+.shot-bleed {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+.shot-bleed__head {
+  padding: 20px 26px;
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.shot-bleed__head h3 { margin: 0 0 4px; font-size: 17px; font-weight: 500; }
+.shot-bleed__head p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.shot-bleed__media { background: var(--app-surface); }
+.shot-bleed__media img { width: 100%; height: auto; display: block; }
+
+/* Two-up seamless UI card stage (card background matches app surface directly — zero nested box) */
 .shot-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1143,11 +1191,55 @@ dialog.lightbox::backdrop {
   border: 1px solid var(--border);
   margin-bottom: 24px;
 }
-.shot-card { background: var(--surface); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
-.shot-card h3 { margin: 0 0 4px; font-size: 17px; font-weight: 500; }
-.shot-card p { margin: 0; color: var(--muted); font-size: 13.5px; }
-.shot-frame { border: 1px solid var(--rule); background: var(--inset); padding: 12px; }
-.shot-frame img { width: 100%; height: auto; display: block; }
+.shot-card {
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+.shot-card__head {
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.shot-card__head h3 { margin: 0 0 4px; font-size: 17px; font-weight: 500; }
+.shot-card__head p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.shot-surface {
+  flex: 1;
+  background: var(--app-surface);
+  padding: 24px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shot-surface picture { width: 100%; display: block; }
+.shot-surface img { width: 100%; height: auto; display: block; }
+
+/* Horizontal split showcase for wide slim controls (e.g. Workshop composer) */
+.shot-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.shot-wide__copy {
+  background: var(--surface);
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.shot-wide__copy h3 { margin: 0 0 6px; font-size: 17px; font-weight: 500; }
+.shot-wide__copy p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.shot-wide__media {
+  background: var(--app-surface);
+  padding: 26px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shot-wide__media picture { width: 100%; display: block; }
+.shot-wide__media img { width: 100%; height: auto; display: block; }
 
 .four-grid {
   display: grid;
@@ -1250,16 +1342,20 @@ dialog.lightbox::backdrop {
 .foot-controls { display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
 
 /* ========================================================================
-   MOTION & SCROLL-DRIVEN CHOREOGRAPHY
+   MOTION & BACKGROUND-FIRST HOME OPENING CHOREOGRAPHY
    Opt-in inside prefers-reduced-motion: no-preference; paused cleanly via
    html[data-motion='paused'] or ?static=1. Compositor properties only.
    ======================================================================== */
 @keyframes rise-settle {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nav-settle {
+  from { opacity: 0; transform: translateY(-8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes stage-settle {
-  from { opacity: 0; transform: translateY(18px) scale(0.992); }
+  from { opacity: 0; transform: translateY(22px) scale(0.986); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes rule-sweep {
@@ -1272,20 +1368,49 @@ dialog.lightbox::backdrop {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > * {
-    animation: rise-settle 540ms var(--ease) both;
+  /* First launch on main top /: display the live 3D particle pattern alone first, then reveal the UI */
+  html.hero-opening:not(.hero-reveal) .site-header {
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
   }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > :nth-child(1) { animation-delay: 0ms; }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > :nth-child(2) { animation-delay: 55ms; }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > :nth-child(3) {
-    animation: rule-sweep 760ms var(--ease) 110ms both;
+  html.hero-opening:not(.hero-reveal) .hero-copy > *,
+  html.hero-opening:not(.hero-reveal) .hero-stage,
+  html.hero-opening:not(.hero-reveal) .hero-foot {
+    opacity: 0;
+    transform: translateY(18px);
+    animation: none !important;
+    pointer-events: none;
+  }
+  html.hero-reveal .site-header {
+    animation: nav-settle 520ms var(--ease) 40ms both;
+  }
+  html.hero-reveal .hero-foot {
+    animation: rise-settle 540ms var(--ease) 360ms both;
+  }
+
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > *,
+  html.hero-reveal .hero-copy > * {
+    animation: rise-settle 580ms var(--ease) both;
+  }
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > :nth-child(1),
+  html.hero-reveal .hero-copy > :nth-child(1) { animation-delay: 20ms; }
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > :nth-child(2),
+  html.hero-reveal .hero-copy > :nth-child(2) { animation-delay: 85ms; }
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > :nth-child(3),
+  html.hero-reveal .hero-copy > :nth-child(3) {
+    animation: rule-sweep 760ms var(--ease) 145ms both;
     transform-origin: left center;
   }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > :nth-child(4) { animation-delay: 145ms; }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > :nth-child(5) { animation-delay: 205ms; }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-copy > :nth-child(6) { animation-delay: 265ms; }
-  html:not([data-motion='paused']):not([data-static='1']) .hero-stage {
-    animation: stage-settle 660ms var(--ease) 130ms both;
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > :nth-child(4),
+  html.hero-reveal .hero-copy > :nth-child(4) { animation-delay: 185ms; }
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > :nth-child(5),
+  html.hero-reveal .hero-copy > :nth-child(5) { animation-delay: 245ms; }
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-copy > :nth-child(6),
+  html.hero-reveal .hero-copy > :nth-child(6) { animation-delay: 305ms; }
+  html:not([data-motion='paused']):not([data-static='1']):not(.hero-opening):not(.hero-ready) .hero-stage,
+  html.hero-reveal .hero-stage {
+    animation: stage-settle 720ms var(--ease) 140ms both;
   }
   html:not([data-motion='paused']):not([data-static='1']) .pillar-stage .dtab-view.active {
     animation: dtab-in 240ms var(--ease) both;
@@ -1325,7 +1450,7 @@ dialog.lightbox::backdrop {
   .hero { min-height: auto; }
   .hero-main { padding: 28px 0 28px; }
   .site-footer { padding: 76px 0 28px; }
-  .hero-split, .compare-grid, .topo-wrap, .pillars-grid, .install-grid, .vel-strip, .fund-bar, .shot-grid, .four-grid, .spec-grid, .palette-row {
+  .hero-split, .compare-grid, .topo-wrap, .pillars-grid, .install-grid, .vel-strip, .fund-bar, .shot-grid, .shot-wide, .four-grid, .spec-grid, .palette-row {
     grid-template-columns: 1fr;
   }
   .b-card--third, .b-card--half { grid-column: span 6; }

@@ -52,6 +52,13 @@ const jsonLd = {
         d.style.colorScheme = dark ? 'dark' : 'light';
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', dark ? '#000000' : '#f4f5f6');
+        var isHomeTop = (location.pathname === '/' || location.pathname === '/index.html') && !location.hash;
+        var reducedSys = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var seenIntro = false;
+        try { seenIntro = sessionStorage.getItem('lc:intro') === '1'; } catch (e) {}
+        if (isHomeTop && !reducedSys && d.dataset.static !== '1' && d.dataset.motion !== 'paused' && (q.get('intro') === '1' || !seenIntro)) {
+          d.classList.add('hero-opening');
+        }
       })();
     </script>
     <script is:inline>

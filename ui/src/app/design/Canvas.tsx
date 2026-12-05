@@ -664,6 +664,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
           const p = presence[f.id];
           const picked = sel.some((x) => x.frame === f.id && !x.node);
           const blank = blanks.split(",").includes(f.id);
+          // The size is said while the frame is picked or pointed at (its label too, by CSS: design-face.css .ld-num[data-shy]).
+          const sized = picked || hover?.frame === f.id;
           return (
             <div key={f.id}>
               <div className="ld-label" data-ld-ui hidden={room <= 0 || undefined} style={{ left: b.left, top: b.top - 22, maxWidth: room }} data-on={picked || undefined} onPointerDown={naming === f.id ? (e) => e.stopPropagation() : startLabel(f)} onDoubleClick={() => setNaming(f.id)}>
@@ -699,8 +701,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
                 {isGone(f) ? (
                   <span className="ld-ly-gone">File gone</span>
                 ) : blank ? (
-                  // Nothing drawn in it yet: its name and size, no checks or build state it hasn't earned.
-                  <span className="ld-num">
+                  // Nothing drawn in it yet: its name (and size while pointed at or picked), no checks or build state it hasn't earned.
+                  <span className="ld-num" data-shy={sized ? undefined : ""}>
                     {f.w} × {f.h}
                   </span>
                 ) : (
@@ -709,7 +711,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
                     <LiveChip frame={f} />
                     <CheckChip frame={f} />
                     <BuildChip frame={f} />
-                    <span className="ld-num">
+                    {/* Its size only while pointed at or picked (board 6, FACES-49): the name and the checks' sign fit at any zoom. */}
+                    <span className="ld-num" data-shy={sized ? undefined : ""}>
                       {f.w} × {f.h}
                     </span>
                   </>

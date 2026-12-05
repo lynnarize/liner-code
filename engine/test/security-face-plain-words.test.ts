@@ -31,7 +31,9 @@ test("The Overview answers first: the orb, one sentence and one next step, then 
   // Open, Fixing and the three groups come from one list with the contract's rule, so they can't disagree.
   assert.match(tsx, /const k = problemGroup\(f\);/, "To do isn't grouped by the contract's one rule");
   assert.match(tsx, /open: loaded \? open\.length : o\.open, fixing: loaded \? g\.fixing\.length : \(o\.fixing \?\? 0\)/, "Open and Fixing aren't counted from To do's own list");
-  for (const words of ["open", "fixing", "fixed", "not a problem"]) assert.match(tsx, new RegExp(`</b>${words}\\n`), `the counts have no "${words}"`);
+  for (const words of ["open", "of them", "fixed", "not a problem"]) assert.match(tsx, new RegExp(`</b>${words}\\n`), `the counts have no "${words}"`);
+  // A fix at work is counted among the open ones (board 6, FACES-13): "1 of them being fixed".
+  assert.match(tsx, /<small>being fixed<\/small>/);
   for (const words of ["Needs a fix", "Not sure", "Fixing"]) assert.ok(tsx.includes(`"${words}"`), `To do has no group "${words}"`);
   // The old sentence about last week is unambiguous now, and the big chart is the small line.
   assert.doesNotMatch(tsx, /more than a week ago/);

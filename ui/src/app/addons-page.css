@@ -19,61 +19,8 @@
   margin: 0 auto;
   padding: 32px 32px 96px;
 }
-.lc-ao-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.lc-ao-head > div {
-  display: grid;
-  flex: 1;
-  gap: 6px;
-  min-width: 0;
-}
-.lc-ao-head h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--l-ink);
-}
-.lc-ao-head p {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  font-size: 14px;
-  color: var(--l-ink-3);
-}
-.lc-ao-info {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-block: -4px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  color: var(--l-ink-3);
-  cursor: help;
-}
-@media (hover: hover) {
-  .lc-ao-info:hover {
-    background: var(--lc-well);
-    color: var(--l-ink);
-  }
-}
-/* Look again and Add one, centred on one line level with the title's, whatever the line under the title does: the row is the
-   buttons' own 28. */
-.lc-ao-acts {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-}
-/* "+ Add one" and, past a pixel's gap, the other ways to add one: the page's one action, the app's primary button (.lc-btn, 28
-   high), split as the ask's Run it and its arrow are (surfaces.css .lc-dask-split). */
+/* "+ Add one" and, past a pixel's gap, the other ways to add one, at the top row's end: the page's one action in the action
+   colour (.lc-btn accent, 28 high), split as the ask's Run it and its arrow are (surfaces.css .lc-dask-split). */
 .lc-ao-split {
   display: inline-flex;
   flex: none;
@@ -91,7 +38,7 @@
   padding: 0;
 }
 .lc-btn.lc-ao-split-more[data-open] {
-  background: color-mix(in oklab, var(--l-ink) 86%, var(--lc-paper));
+  filter: brightness(1.08);
 }
 .lc-ao-banner {
   margin: -12px 0 0;
@@ -108,11 +55,18 @@
   flex-direction: column;
   gap: 6px;
 }
-.lc-ao-list h2 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--l-ink);
+/* Nothing added: the one empty state (system.tsx Empty) in the middle of the page's room. */
+.lc-ao-none {
+  display: grid;
+  min-height: 360px;
+}
+/* The list's heading is the one list heading (board 2, SHELL-25): 12/500 in the third ink. */
+.lc-ao-list .lc-ao-h {
+  margin: 0 0 6px 8px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  font-weight: 500;
+  color: var(--l-ink-3);
 }
 .lc-ao-row {
   display: flex;
@@ -234,8 +188,8 @@ button.lc-ao-open {
 .lc-ao-sheet-body > .lc-ao-sum {
   margin: 0;
   padding: 16px 16px 4px;
-  font-size: 13.5px;
-  line-height: 20px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
   color: var(--l-ink-2);
 }
 .lc-ao-sheet-body .lc-pane-row {
@@ -263,7 +217,7 @@ button.lc-ao-open {
 }
 .lc-ao-sheet-body .lc-pane-row code {
   font-family: var(--l-font-mono);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
 }
 .lc-ao-link {
   padding: 0;
@@ -291,15 +245,15 @@ button.lc-ao-open {
 }
 .lc-ao-from > p {
   margin: 0;
-  font-size: 15px;
-  line-height: 22px;
+  font-size: var(--lc-t-read);
+  line-height: var(--lc-lh-read);
   color: var(--l-ink);
 }
 .lc-ao-from > .lc-input {
   height: 36px;
   padding: 0 14px;
   border-radius: var(--lc-r-field);
-  font-size: 15px;
+  font-size: var(--lc-t-read);
 }
 .lc-ao-from > .lc-input:focus {
   box-shadow: inset 0 0 0 1.5px var(--l-accent);
@@ -321,7 +275,7 @@ button.lc-ao-open {
   gap: 6px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   font: inherit;
   font-size: 14px;
@@ -344,7 +298,7 @@ button.lc-ao-open {
   display: flex;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: color-mix(in oklab, var(--l-warn) 10%, transparent);
   font-size: 14px;
   line-height: 20px;

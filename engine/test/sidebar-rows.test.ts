@@ -93,7 +93,8 @@ test("Every row of a put-away list has one shape and never loses a line: three l
   assert.match(flat, /grid-template-rows: 20px 22px 20px;/);
   assert.match(flat, /padding: 8px 10px;/);
   const title = block(".lc-sl-row[data-shape] .lc-sl-title");
-  assert.match(title, /font-size: 14px;/);
+  // Board 2's one sidebar scale: every title 13/500.
+  assert.match(title, /font-size: var\(--lc-t-ui\);/);
   assert.match(title, /font-weight: 500;/);
   assert.match(title, /color: var\(--l-ink-2\);/);
   // Nothing sets a row's height or lines by whether it is finished (data-quiet) or live (data-loud).
@@ -132,10 +133,10 @@ test("The state line carries the state alone: not the app that started the sessi
   assert.match(card, /#\{t\.pr\.number\} · \{prSaid\(t\.pr\)\.text\}/);
   // The 12px state mark leads it only for the states that say something; files to review and a pull request carry none of their own.
   assert.match(row, /const leadMark = [^\n]*<SideMark state=\{mark\} size=\{12\}/);
-  assert.match(row, /!said\.pr && \(mark === "working" \|\| mark === "needs" \|\| mark === "limit" \|\| mark === "problem" \|\| mark === "fresh"\)/);
+  assert.match(row, /!said\.pr && \(mark === "working" \|\| mark === "needs" \|\| mark === "limit" \|\| mark === "problem" \|\| mark === "fresh" \|\| mark === "stopped"\)/);
 });
 
-test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 12/600, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point, focus, or while it is folded", () => {
+test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 13/500, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point, focus, or while it is folded", () => {
   // Every folder, Pinned, your groups, Designs and No project too, is drawn by FolderLabel with a tile before its name (Pinned's, the groups', Designs' and No project's grey).
   assert.doesNotMatch(side, /<SideFolder\b/, "a folder in Code's sidebar is still the shared section label");
   assert.match(side, /tile: <ProjectTile id=\{x\.id \|\| undefined\} name=\{x\.name\} neutral=\{x\.id === DESIGNS\} \/>,/);
@@ -145,10 +146,11 @@ test("A project's folder is its label: its 16px tile in the project's colour on 
   assert.match(block(".lc-sb-fd-b"), /height: 32px;/);
   assert.match(block(".lc-sb-fd-b"), /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;\s*height: 16px;/);
+  // A row, not a heading (board 2): 13/500 in the third ink, a size above the Sessions heading's 12.
   const name = block(".lc-sb-fd-n");
-  assert.match(name, /font-size: 12px;/);
-  assert.match(name, /font-weight: 600;/);
-  assert.match(name, /color: var\(--l-ink-4\);/);
+  assert.match(name, /font-size: var\(--lc-t-ui\);/);
+  assert.match(name, /font-weight: 500;/);
+  assert.match(name, /color: var\(--l-ink-3\);/);
   // The chevron turns down while open; it shows on the label you point at, the one the keyboard is in and a folded one, and is never taken out of the label's layout.
   for (const r of rulesFor(".lc-sb-fd-b")) if (/> svg/.test(r.sel)) assert.doesNotMatch(r.body, /visibility: hidden|display: none/, `"${r.sel}" takes the chevron out`);
   // ··· and + come just left of the chevron, and the folded mark leaves them its room.
@@ -271,10 +273,12 @@ test("The Sessions header holds the view switcher on the left and ··· options
   assert.match(lrow, /\{putAwayAll\.snoozed > 0 && <Row title="Snoozed"/);
   assert.doesNotMatch(side, /lc-sb-ladd|lc-sb-lmore|lc-sb-filter/);
   assert.match(read("CarryOn.tsx"), /side\(\)\?\.querySelector<HTMLElement>\("\.lc-sb-vw"\)/);
+  // The sidebar's one heading (board 2): 12/500 in the third ink, a small button's 24 at the row corner.
   const vw = block(".lc-sb-vw");
   assert.match(vw, /height: 24px;/);
-  assert.match(vw, /font-size: 12px;/);
-  assert.match(vw, /font-weight: 600;/);
+  assert.match(vw, /font-size: var\(--lc-t-meta\);/);
+  assert.match(vw, /font-weight: 500;/);
+  assert.match(vw, /border-radius: var\(--lc-r-row\);/);
   assert.match(vw, /color: var\(--l-ink-3\);/);
   assert.match(block(".lc-sb-scroll"), /margin: calc\(2px - var\(--lc-ring\)\)/);
 });
@@ -282,18 +286,18 @@ test("The Sessions header holds the view switcher on the left and ··· options
 test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or the Add-ons page when there are none), and Code's list has no foot row", () => {
   const apps = side.slice(side.indexOf('{view === "addons" && onAddons && ('), side.indexOf('{view === "snoozed"'));
   assert.ok(apps.length > 0, "the Add-ons list shows nothing");
-  // Your apps (More's before): their own icon at 16, a grey puzzle where there is none, then Build an add-on, then the page itself.
+  // Your apps (More's before): their own icon at 14 as icons in rows are (board 2), a grey puzzle where there is none, then Build an add-on, then the page itself.
   assert.match(apps, /const Icon = a\.panel\?\.icon \? appIcon\(a\.panel\.icon\) : I\.puzzle;/);
-  assert.match(apps, /onClick=\{\(\) => onApp\(a\.id\)\} onKeyDown=\{listArrows\}>\s*<Icon size=\{16\} \/>/);
-  assert.match(apps, /data-make[^\n]*onClick=\{onMakeAddon \?\? onAddons\} onKeyDown=\{listArrows\}>\s*<I\.plus size=\{16\} \/>\s*<span>Build an add-on<\/span>/);
-  assert.match(apps, /aria-current=\{addonsOn \? "page" : undefined\}[^\n]*onClick=\{onAddons\} onKeyDown=\{listArrows\}>\s*<N\.puzzle size=\{16\} \/>/);
+  assert.match(apps, /onClick=\{\(\) => onApp\(a\.id\)\} onKeyDown=\{listArrows\}>\s*<Icon size=\{14\} \/>/);
+  assert.match(apps, /data-make[^\n]*onClick=\{onMakeAddon \?\? onAddons\} onKeyDown=\{listArrows\}>\s*<I\.plus size=\{14\} \/>\s*<span>Build an add-on<\/span>/);
+  assert.match(apps, /aria-current=\{addonsOn \? "page" : undefined\}[^\n]*onClick=\{onAddons\} onKeyDown=\{listArrows\}>\s*<N\.puzzle size=\{14\} \/>/);
   assert.match(read("App.tsx"), /onMakeAddon=\{\(\) => void createAddon\(\)\}/, "App doesn't hand the sidebar Build an add-on");
   // No counter of news is made up for an app.
   assert.doesNotMatch(apps, /new<\/|\bnew\b`/);
   assert.match(block(".lc-sb-app"), /height: 32px;/);
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /<span>Add-ons<\/span>/);
-  assert.match(places, /\{ROUTINES_ON && \(\s*<button type="button" className="lc-sb-place l-focus"/);
+  assert.match(places, /\{ROUTINES_ON && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus"/);
   // Settled left the foot (2026-12-03) and opens from the Sessions menu; the foot row's style stays for Liner Design's own.
   assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Code's list still has a foot row");
   const frow = block(".lc-sb-frow");

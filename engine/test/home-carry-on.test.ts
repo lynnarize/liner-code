@@ -87,7 +87,9 @@ test("The import pop-up reads every tool's sessions, comes with the banner's ses
   assert.match(carry, /const IMPORT_MAX = 50;/, "it asks for more than the engine gives");
   assert.match(dlg, /useState\(\(\) => new Set\(picked\.map\(keyOf\)\)\)/, "the banner's sessions don't come ticked");
   assert.match(dlg, /c\.bringAll\(on\)/);
-  assert.match(dlg, /disabled=\{!on\.length \|\| busy\}/, "Bring in can be pressed with nothing ticked");
+  // Bring in is the one dialog's primary (system.tsx Dialog, board 5), at the foot's right, never a full-width bar.
+  assert.match(dlg, /disabled: !on\.length \|\| busy/, "Bring in can be pressed with nothing ticked");
+  assert.doesNotMatch(dlg, /lc-imp-go/, "Bring in is still a full-width bar in the dialog's body");
   // One brought in opens; several land in the sidebar.
   assert.match(span(carry, "const bringAll = async", "\n  };"), /if \(ids\.length === 1 && !failed\) onOpen\(ids\[0\]\);/);
 });

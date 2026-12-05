@@ -21,7 +21,7 @@
 .ls-side-none {
   margin: 0;
   padding: 4px 8px 6px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   line-height: 1.45;
   color: var(--l-ink-3);
 }

@@ -88,7 +88,8 @@ test("A fix whose change isn't committed yet asks to commit first, since its pul
   assert.match(app("Pr.tsx"), /if \(!pic\.ahead\) \{[\s\S]{0,200}Nothing is committed on this branch yet/, "the pull request step commits for you now: the card's commit step would be one too many");
   const card = span(app("security/ScanSession.tsx"), "function FixCard(", "\n}\n");
   assert.match(card, /filter\(\(c\) => !c\.committed\)/, "the card doesn't know what is still to commit");
-  assert.match(card, /\{toCommit \? \([\s\S]*data-kind="ink"[^>]*onClick=\{\(\) => open\("changes"\)\}>\s*Review and commit/, "with work to commit, the card's one primary step isn't Review and commit");
+  // The one main step is the red primary since board 1 retired the ink kind (the polish build's second phase).
+  assert.match(card, /\{toCommit \? \([\s\S]*data-kind="accent"[^>]*onClick=\{\(\) => open\("changes"\)\}>\s*Review and commit/, "with work to commit, the card's one primary step isn't Review and commit");
 });
 
 test("Start a scan says another maker's double-check shares no blind spots only when the makers differ", () => {

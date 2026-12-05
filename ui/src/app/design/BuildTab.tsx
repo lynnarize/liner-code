@@ -209,15 +209,16 @@ export async function setScreen(f: DesignFrame, screen: boolean) {
 }
 
 /**
-  Beside a frame's name on the canvas: In step, 3 ahead, Code ahead, Not built, Not for code. "Not built" only once some
-  frame of the file is built: before that every frame would say it, and the top row's Build already counts them.
+  Beside a frame's name on the canvas: In step, 3 ahead, Code ahead, Not built, Not for code. Only once some frame of the
+  file is built (board 6, FACES-49): before that every frame would say "Not built", and the top row's Build already counts
+  them. "Not for code" is a build fact too, so it comes with the rest; the Build pop-over always lists it.
 */
 export function FrameMark({ frame }: { frame: DesignFrame }) {
   const all = useBuilds();
   const b = all[frame.id];
   if (frame.kind === "live" || !b) return null;
+  if (!Object.values(all).some((x) => x.state !== "none")) return null;
   if (notScreen(frame, b)) return <span className="ld-bmark" data-state="sheet" title="Not a screen: Build leaves it out">Not for code</span>;
-  if (b.state === "none" && !Object.values(all).some((x) => x.state !== "none")) return null;
   const n = linesOf(b).length;
   const text = b.state === "design-ahead" ? (n ? `${n} ahead` : "Design ahead") : STATE[b.state];
   return (

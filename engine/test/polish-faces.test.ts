@@ -165,7 +165,7 @@ test("A design's thumbnail is given its page without scripts, so its empty sandb
   assert.equal(noScripts("<p>a</p><script>never closed"), "<p>a</p>", "a script left open at the end stays in");
   assert.equal(noScripts("<p>No script here</p>"), "<p>No script here</p>");
   const drawer = src("app/design/Drawer.tsx");
-  assert.match(drawer, /function docOf\(html: string, base: string\) \{[\s\S]*?html = noScripts\(html\);/, "the thumbnail's page keeps its scripts");
+  assert.match(drawer, /function docOf\(html: string, base: string(?:, under = "frames\/")?\) \{[\s\S]*?html = noScripts\(html\);/, "the thumbnail's page keeps its scripts");
   assert.match(drawer, /<iframe\s+className="ld-dr-thf"[^>]*?\ssandbox=""\s/, "the thumbnail's sandbox is no longer empty");
 });
 
@@ -232,12 +232,9 @@ test("Overview's top row has no Start a scan of its own: the sidebar and ⌘N st
   assert.equal(blocks(sheet("app/security/overview.css"), ".ls-top .lo-go").length, 0);
 });
 
-test("Security's titles are the Code face's: 13.5 at 500 in the ink, and a scan's head is Code's crumb and title pick", () => {
-  const t = one(sheet("app/security/security.css"), ".ls-top .lc-title");
-  assert.equal(value(t, "font-size"), "13.5px");
-  assert.equal(value(t, "font-weight"), "500");
-  assert.equal(value(t, "letter-spacing"), "0");
-  assert.equal(value(t, "color"), undefined, "a page's title is greyed where Code's is in the ink");
+test("Security's titles are the Code face's: the shared page title, and a scan's head is Code's crumb and title pick", () => {
+  // Since the polish build's second phase the shared .lc-title is 13/500 on the type tokens, and Security sets nothing of its own on it.
+  assert.equal(blocks(sheet("app/security/security.css"), ".ls-top .lc-title").length, 0, "Security's page titles keep a size of their own");
   const scan = src("app/security/ScanSession.tsx");
   assert.match(scan, /<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileLetters\(project\.name\)\}<\/span>/, "the scan's crumb has no project tile");
   assert.match(scan, /className="lc-tt-pop" triggerClass="lc-tt" trigger=\{<><span className="lc-title">\{name\}<\/span><I\.caret size=\{16\} \/><\/>\}/, "the scan's title is no pick");
@@ -259,16 +256,16 @@ test("Every row action in Security has the one wash look, never filled on one ro
   for (const file of ["Overview.tsx", "Projects.tsx", "ScanSession.tsx"]) assert.doesNotMatch(src(`app/security/${file}`), /data-kind=\{[^}]*"ghost"/, `${file} picks a row action's look by the row`);
 });
 
-test("A problem's status is words with their mark, as Overview says it, and the severity tag is the one chip at 22, 12/500 on the row's corner", () => {
+test("A problem's status is words with their mark, as Overview says it, and the severity tag is the app's one tag at 18, 11/500 on the tag corner", () => {
   const chip = one(sheet("app/security/findings.css"), ".lf-chip");
   assert.equal(value(chip, "background"), undefined, "a problem's status is still a chip");
   assert.equal(value(chip, "padding"), undefined);
   assert.equal(value(one(sheet("app/security/findings.css"), '.lf-chip[data-tone="warn"]'), "color"), "var(--l-warn-text)");
   const sev = one(sheet("app/security/security.css"), ".ls-sev");
-  assert.equal(value(sev, "height"), "22px");
-  assert.equal(value(sev, "font-size"), "12px");
+  assert.equal(value(sev, "height"), "18px");
+  assert.equal(value(sev, "font-size"), "var(--lc-t-tag)");
   assert.equal(value(sev, "font-weight"), "500");
-  assert.equal(value(sev, "border-radius"), "var(--lc-r-row)");
+  assert.equal(value(sev, "border-radius"), "var(--lc-r-tag)");
 });
 
 test("A project's mark in Security is the app's one tile, not a folder icon or a bigger tile of its own", () => {
@@ -282,7 +279,8 @@ test("A project's mark in Security is the app's one tile, not a folder icon or a
 test("Overview's chart readout is the app's tooltip, over the line, so it never lies on the caption", () => {
   const tip = one(sheet("app/security/overview.css"), ".lo-tip");
   assert.equal(value(tip, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(tip, "border-radius"), "var(--lc-r-menu)");
+  // A tooltip is at the row corner (board 1), the menu's 12 being for menus.
+  assert.equal(value(tip, "border-radius"), "var(--lc-r-row)");
   assert.equal(value(tip, "padding"), "4px 8px");
   assert.equal(value(tip, "font-size"), "12px");
   assert.equal(value(tip, "font-weight"), "500");

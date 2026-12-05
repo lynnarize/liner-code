@@ -16,7 +16,7 @@
   border-radius: var(--lc-r-row);
   background: color-mix(in oklab, var(--l-ink) 6%, transparent);
   box-shadow: none;
-  font-size: 12.5px;
+  font-size: 12px;
   transition: background 140ms ease;
 }
 .lc-ag .lc-mpop[data-open] {
@@ -57,10 +57,7 @@
   color: var(--l-ink-3);
 }
 
-/* The boxes' roles in small capitals, as the boards set them. Off, the Reviewer's box goes grey the same way. */
-.lc-ag .lc-st-box-k {
-  text-transform: uppercase;
-}
+/* The boxes' roles in sentence case at 12/500 (board 5: the only capitals in the app went). Off, the Reviewer's box goes grey. */
 .lc-ag .lc-st-box:has(> .lc-st-box-k > [data-ag-off]) :is(.lc-st-box-h, .lc-mpop) {
   color: var(--l-ink-3);
 }
@@ -162,7 +159,7 @@ button.lc-ag-cls-h:focus-visible {
 }
 .lc-ag-ways dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--l-ink-2);
 }
 .lc-ag-models {
@@ -171,7 +168,7 @@ button.lc-ag-cls-h:focus-visible {
   align-items: center;
   gap: 5px;
   min-height: 22px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 /* A model as a chip, which opens a small menu that moves it; one you moved carries the accent's dot. */
 .lc-ag .lc-ag-mchip {

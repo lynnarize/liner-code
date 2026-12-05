@@ -129,7 +129,8 @@ type Shape = "line" | "loose";
 */
 type Item = { key: string; projectId: string; rank: 0 | 1 | 2; at: number; mark: MarkState; seen?: boolean; name: string; draw: (shape: Shape) => ReactElement };
 
-export function SecuritySide() {
+/** `away`: a page of the app's own shows instead of Security's (The Wall, row 2 here too since board 6): no row of this list is lit then. */
+export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   const page = useSecurityPage();
   // Asked again for what it shows: its scans, the open problems (GitHub's and reports' among them) and projects (gh's reach).
   const { data, error, loading } = useSecurity("security.side", {}, ["findings", "scans", "projects"]);
@@ -144,9 +145,9 @@ export function SecuritySide() {
   const [search, setSearch] = useState<string | null>(null);
   const fit = useFit();
   const now = Date.now();
-  const on = (kind: SecurityPage["kind"]) => (page.kind === kind ? "page" : undefined);
+  const on = (kind: SecurityPage["kind"]) => (!away && page.kind === kind ? "page" : undefined);
   // Liner Security's new thing sits in the sidebar's field, where Code's New session is: Start a scan, lit while its page is open.
-  useFieldNew({ label: "Start a scan", on: page.kind === "start", onClick: () => goSecurity({ kind: "start" }) });
+  useFieldNew({ label: "Start a scan", on: !away && page.kind === "start", onClick: () => goSecurity({ kind: "start" }) });
   // Archived fixes/asks are hidden by default; Archived in the list's menu shows them under its back row.
   const fixes = showArchived
     ? threads.filter((t) => !t.sideOf && t.archived && !hidden(t.projectId) && t.security?.kind === "fix").sort((a, b) => b.updatedAt - a.updatedAt)
@@ -160,9 +161,9 @@ export function SecuritySide() {
   // How many are archived, for the menu's Archived row.
   const archivedCount = threads.filter((t) => !t.sideOf && t.archived && !hidden(t.projectId) && (t.security?.kind === "fix" || t.security?.kind === "ask")).length;
   const problemOf = (t: Thread): SecurityFinding | undefined => (t.security?.finding ? problems?.find((f) => f.id === t.security!.finding) : undefined);
-  const opened = (threadId?: string) => Boolean(threadId) && page.kind === "scan" && page.threadId === threadId;
+  const opened = (threadId?: string) => !away && Boolean(threadId) && page.kind === "scan" && page.threadId === threadId;
   // The scan whose problems Problems shows alone, when its row is in the list: that row is lit, not the Problems place.
-  const shownScan = page.kind === "findings" && page.scan && !showArchived && (data?.scans ?? []).some((s) => s.id === page.scan && !hidden(s.projectId)) ? page.scan : undefined;
+  const shownScan = !away && page.kind === "findings" && page.scan && !showArchived && (data?.scans ?? []).some((s) => s.id === page.scan && !hidden(s.projectId)) ? page.scan : undefined;
   // The open session in a focused window is being looked at: never amber, in its row or its folder (seenAsk).
   const focused = useWindowFocused();
   const looking = (threadId?: string) => focused && opened(threadId);

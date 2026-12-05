@@ -35,10 +35,12 @@ test("A confirm asks on the first press, ignores the second click of a double-cl
   assert.equal(confirmPress(1000, 1000 + 3000), "do");
 });
 
-test("Settings' Archive keeps no ask of its own, so Delete for good goes when the row's menu closes or another opens", () => {
+test("Settings' Archive asks Delete in the small dialog, not in a row of its menu, and the confirm row still keeps its ask with the menu", () => {
+  // Since board 5 (the owner's choice 2) Archive's Delete opens the dialog every Delete asks in; its only state is which session asks.
   const archive = span(app("Settings.tsx"), "function Archive()", "/* ----------------------------------- Updates");
-  assert.ok(!/useState/.test(archive), "Archive still keeps the ask in its own state, which outlives the menu");
-  assert.ok(/<ConfirmRow\s+title="Delete"\s+sure="Delete for good"/.test(archive), "Delete is not the confirm row that keeps its ask inside the menu");
+  assert.ok(/const \[deleting, setDeleting\] = useState<Thread \| null>\(null\);/.test(archive), "Archive doesn't know which session is asking");
+  assert.ok(/<Row title="Delete…" icon=\{<I\.trash size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setDeleting\(t\)\)\} \/>/.test(archive), "Delete doesn't close the menu and open the ask");
+  assert.ok(/\{deleting && <DeleteSession thread=\{deleting\} onClose=\{\(\) => setDeleting\(null\)\} \/>\}/.test(archive));
   const ui = app("ui.tsx");
   const row = span(ui, "export function ConfirmRow(", "export const PanelHead");
   assert.ok(/const \[askedAt, setAskedAt\] = useState<number \| null>\(null\)/.test(row), "the confirm row keeps no ask of its own, which would go with the menu");
@@ -166,8 +168,8 @@ test("Settings says what a new session really starts with when the saved model's
   assert.ok(/^Fusion: claude-opus-5-5 leads/.test(said), `Settings doesn't say what Home starts instead: ${said}`);
   assert.ok(/gpt-6\.1-sol, waits until its tool is ready/.test(said), "the note doesn't say the saved model's tool isn't ready");
   assert.equal(startSaid({ start: "@codex:gpt-6.1-sol" }, [claude, codex], label), "gpt-6.1-sol alone.", "a ready saved model isn't what starts");
-  // Since 2026-12-02 the note also carries a link to Fusion and the Reviewer after the words; the words are still startSaid's.
-  assert.ok(/note=\{\s*<>\s*\{startSaid\(s, providers, label, shortName\)\}/.test(span(app("Settings.tsx"), "function General(")), "Settings doesn't read the start the way Home does");
+  // Since board 5 General shows only what starts and a › to Fusion and review, where the pick lives; it reads the start as Home does.
+  assert.ok(/const real = startOf\(s, providers\);/.test(span(app("Settings.tsx"), "function General(")), "Settings doesn't read the start the way Home does");
 });
 
 /* 11. The Wall's step count */
@@ -182,7 +184,7 @@ test("A working tile on The Wall says its step count once, on the live line, not
 
 test("Settings' empty Archive says a session's row archives, before the command menu", () => {
   const archive = span(app("Settings.tsx"), "function Archive()", "/* ----------------------------------- Updates");
-  assert.ok(/Archive a session from its row's ··· or the command menu \(\{os\.mod\}K\)/.test(archive), "the empty Archive names only the command menu");
+  assert.ok(/Archive a session from its row's ··· or the command menu \(\$\{os\.mod\}K\)/.test(archive), "the empty Archive names only the command menu");
 });
 
 /* 2026-11-25: Settings › Projects broke with "Maximum update depth exceeded" whenever no worktree hook was trusted. */

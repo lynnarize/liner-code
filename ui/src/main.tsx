@@ -7,6 +7,8 @@ import "@fontsource/geist-mono/400.css";
 import "@fontsource/geist-mono/500.css";
 import "./liner/foundation.css";
 import "./app/app.css";
+// The shared parts of board 1 (system.tsx): after app.css, for the whole app, so a part looks the same wherever it is used.
+import "./app/system.css";
 import "./app/halftone.css";
 import { App } from "./app/App";
 import { Boundary } from "./app/Boundary";

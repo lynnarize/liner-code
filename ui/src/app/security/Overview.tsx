@@ -293,7 +293,7 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
         {loaded && line && <p className="lo-hero-p">{line}</p>}
         {loaded && (
           <div className="lo-hero-acts">
-            <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={main.go}>
+            <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={main.go}>
               {main.label}
             </button>
             {more && (
@@ -312,9 +312,10 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
             <b>{counts.open}</b>open
             <small>now</small>
           </span>
+          {/* A fix at work is a state of an open problem, not a place of its own (board 6, FACES-13): counted among the open ones. */}
           <span className="lo-kv" title="Open, with a fix at work or ready to review">
-            <b>{counts.fixing}</b>fixing
-            <small>now</small>
+            <b>{counts.fixing}</b>of them
+            <small>being fixed</small>
           </span>
           <span className="lo-kv" title={`Fixed in the last ${o.days} days`}>
             <b>{o.fixed}</b>fixed
@@ -591,7 +592,7 @@ function Running({ s, projects }: { s: ScanRecord; projects: SecurityProject[] }
           Open
         </button>
       )}
-      <button type="button" className="lc-btn l-focus" data-kind="outline" data-size="sm" disabled={busy} onClick={stop}>
+      <button type="button" className="lc-btn l-focus" data-size="sm" disabled={busy} onClick={stop}>
         Stop
       </button>
     </section>
@@ -628,7 +629,7 @@ function FirstVisit({ projects, picked, noProject }: { projects: SecurityProject
             <p>Pick a folder you work on. Then run the quick checks or a full scan on it.</p>
             <span className="lo-start-f">
               <span className="lc-grow" />
-              <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => void addFolder()}>
+              <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => void addFolder()}>
                 Add a project
               </button>
             </span>
@@ -740,7 +741,7 @@ function Starts({ projects, one }: { projects: SecurityProject[]; one?: Security
           <span className="lo-start-cost">
             {full?.cost ?? "Minutes"} {plan && <span className="lo-q">· {plan}</span>}
           </span>
-          <button type="button" className="lc-btn l-focus" data-kind="ink" disabled={busy !== null} onClick={() => void scan()}>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={busy !== null} onClick={() => void scan()}>
             Start a full scan
           </button>
         </span>

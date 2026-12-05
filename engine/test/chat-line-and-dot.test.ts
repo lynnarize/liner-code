@@ -39,7 +39,8 @@ test("The Plan card is a bordered card: the card fill, a 0.5px edge at the card 
   // 32 both since the polish audit (CHAT-49): the head was taller than its rows.
   assert.equal(one(crew, ".lc-ccard-h", "height"), "32px");
   assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
-  assert.equal(one(crew, ".lc-ccard-r", "border-top"), "0.5px solid var(--lc-hair)");
+  // The hairline is an inset 0.5px shadow since board 3 (CHAT-55): a 0.5px border draws a whole pixel on a newer Chromium.
+  assert.equal(one(crew, ".lc-ccard-r", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
   // Done in grey, the step in work in ink.
   assert.match(blocks(crew, '.lc-ccard-r[data-s="done"] .lc-ccard-t').join(""), /color: var\(--l-ink-3\)/);
   assert.match(blocks(crew, '.lc-ccard-r[data-s="working"] .lc-ccard-t').join(""), /color: var\(--l-ink\)/);
@@ -67,30 +68,35 @@ test("The chat keeps the board's measure and type at every width: a 720 column, 
   // Liner's .l-md (15/1.65) loads after app.css: in the thread the pair of classes holds the board's 14/22.
   assert.equal(one(css, ".lc-thread .l-md.lc-md", "font-size"), "14px");
   assert.equal(one(css, ".lc-thread .l-md.lc-md", "line-height"), "22px");
-  assert.equal(one(css, ".lc-thread .l-md.lc-md :where(:not(pre)) > code", "font"), "500 12px/1.4 var(--l-font-mono)");
+  // Inline code at reading size in 400 since board 3 (topic 5): the tag's corner and fill, not set bolder than the words.
+  assert.equal(one(css, ".lc-thread .l-md.lc-md :where(:not(pre)) > code", "font"), "400 13px/1 var(--l-font-mono)");
   assert.equal(one(css, ".lc-you p", "font-size"), "14px");
 });
 
-test("The agent's inline code is a small chip in the mono face, a file's name a blue chip, and a code block has a 0.5px edge and a 32px head", () => {
+test("The agent's inline code is a small chip in the mono face, a file's name a blue chip, and a code block is an inset with a 28px head", () => {
   const css = sheet("app.css");
-  assert.equal(one(css, ".lc-md :where(:not(pre)) > code", "font"), "500 12px/1.4 var(--l-font-mono)");
+  assert.equal(one(css, ".lc-md :where(:not(pre)) > code", "font"), "400 13px/1 var(--l-font-mono)");
   assert.equal(one(css, ".lc-md .l-md-link[data-file] > code", "color"), "var(--lc-blue)");
   assert.match(blocks(css, ".lc-md .l-md-link[data-file] > code::before").join(""), /mask: url\("data:image\/svg\+xml/, "the file chip has no file icon");
-  assert.equal(one(css, ".lc-md .l-md-code", "box-shadow"), "inset 0 0 0 0.5px var(--lc-line2)");
-  assert.equal(one(css, ".lc-md .l-md-code-bar", "height"), "32px");
+  // An inset since board 3 (topic 1): the wash, no ring, a 28 head.
+  assert.equal(one(css, ".lc-md .l-md-code", "box-shadow"), "none");
+  assert.equal(one(css, ".lc-md .l-md-code-bar", "height"), "28px");
 });
 
 test("A finished stretch of work folds to one line with a hairline under it, and what was done as small tags at its end", () => {
   const tl = src("Timeline.tsx");
   const sum = fn(tl, "Summary");
   assert.match(sum, /const tags = didTags\(tools, sent\);/, "the folded line doesn't say what was done");
-  assert.match(sum, /className="lc-trail-tag"/);
+  // Drawn by DidTags since board 4's "+2" for what doesn't fit; each the app's one Tag.
+  assert.match(sum, /<DidTags tags=\{tags\} failed=\{failed\} \/>/);
+  assert.match(fn(tl, "DidTags"), /className="lc-trail-tag">/);
   // The tags' words are trail-words.ts didTags's since the polish audit (CHAT-26): in the order done, "Read 1 · Edited 1".
   assert.match(tl, /import \{ didTags,[^}]*\} from "\.\/trail-words";/);
   assert.match(fn(src("trail-words.ts"), "didTags"), /`\$\{verb\} \$\{verb === "Read" \|\| verb === "Edited" \? files\(calls\) : calls\.length\}`/);
   const css = sheet("surfaces.css");
-  assert.equal(one(css, ".lc-trail", "border-bottom"), "0.5px solid var(--lc-hair)");
-  assert.equal(one(css, ".lc-trail-tag", "border-radius"), "5px");
+  // The hairline an inset 0.5px shadow (CHAT-55), the tags the app's one Tag (board 3 topic 5), with no corner of their own.
+  assert.equal(one(css, ".lc-trail", "box-shadow"), "inset 0 -0.5px 0 var(--lc-hair)");
+  assert.equal(one(css, ".lc-badge.lc-trail-tag", "border-radius"), undefined);
 });
 
 test("Changed files are one bordered card: a head with the count, the lines and Review, then a row a file with its letter, its folder in grey and five bars", () => {
@@ -103,7 +109,7 @@ test("Changed files are one bordered card: a head with the count, the lines and 
   const css = sheet("timeline.css");
   assert.equal(one(css, ".lc-ledger", "box-shadow"), "var(--lc-card-ring)");
   assert.equal(one(css, ".lc-ledger", "border-radius"), "var(--lc-r-card)");
-  assert.equal(one(css, ".lc-ledger-r", "border-top"), "0.5px solid var(--lc-hair)");
+  assert.equal(one(css, ".lc-ledger-r", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
   assert.equal(one(css, ".lc-ledger-sq > i", "width"), "5px");
   // Nothing else draws the old ruled lines over the card.
   assert.equal(blocks(sheet("app.css"), ".lc-ledger").length, 0, "app.css still rules the changed files above and below");
@@ -120,17 +126,19 @@ test("A hand-over and a switch to another tool are one centred grey line between
   assert.equal(one(app, ".lc-switched-h", "font-size"), "12px");
 });
 
-test("The ask on the message box is drawn as the board's: an amber edge and no dots, the white button first and the box under it the way to say something else", () => {
+test("The ask on the message box is drawn as the board's: an amber edge and no dots, the red button first and the box under it the way to say something else", () => {
   const ask = src("Ask.tsx");
-  const dock = fn(ask, "AskDock");
+  // A command's ask is CommandAsk since a plan docks there too (AskDock draws one or the other).
+  const dock = fn(ask, "CommandAsk");
   assert.doesNotMatch(dock, /lc-ht/, "the ask carries dots again");
   // Since the 2026-12-04 polish the box's own words ("Or tell Demo what to do instead") are the one way to say something else.
   assert.doesNotMatch(dock, /Say something else/);
-  // In the choosing row the white button (Run it with its arrow, or at high risk a plain press since the hold went) comes before Not this.
+  // In the choosing row the red button (Run it with its arrow, or at high risk a plain press since the hold went) comes before
+  // Not this: the one main action on the box is red since board 3 (topic 5), and the ask takes the card corner (board 1).
   const acts = dock.slice(dock.lastIndexOf('<div className="lc-dask-acts">'));
-  assert.ok(acts.indexOf("lc-dask-split") < acts.indexOf("Not this") && acts.indexOf('className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}') < acts.indexOf("Not this"), "the white button isn't first");
+  assert.ok(acts.indexOf("lc-dask-split") < acts.indexOf("Not this") && acts.indexOf('className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}') < acts.indexOf("Not this"), "the red button isn't first");
   const css = sheet("surfaces.css");
-  assert.equal(one(css, ".lc-dask", "border-radius"), "var(--lc-r-sheet)");
+  assert.equal(one(css, ".lc-dask", "border-radius"), "var(--lc-r-card)");
   assert.match(one(css, ".lc-dask", "box-shadow") ?? "", /^0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%, var\(--lc-line2\)\)/);
   // The other answers are the app's plain buttons; the Security question card's Skip keeps the outlined one.
   assert.match(acts, /className="lc-btn l-focus" data-kind="plain" onClick=\{\(\) => \(dock\.setMode\("back"\)[^\n]*\n\s*Not this/, "Not this isn't a plain button");
@@ -145,7 +153,7 @@ test("The ask on the message box is drawn as the board's: an amber edge and no d
 test("No ask card's head carries a state mark, and what the card holds starts at the box's 16px text edge, with the waiting said in words", () => {
   // The owner circled the amber mark before "Demo asks to run a command" and wrote "remove this": the edge says it waits.
   const heads = [
-    ["Ask.tsx", fn(src("Ask.tsx"), "AskDock")],
+    ["Ask.tsx", fn(src("Ask.tsx"), "CommandAsk")],
     ["security/Questions.tsx", src("security/Questions.tsx")],
   ] as const;
   for (const [file, code] of heads) {

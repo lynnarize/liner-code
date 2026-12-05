@@ -68,10 +68,10 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
           <button
             key={c.label}
             type="button"
-            // The app's small buttons, as The Wall's: the first solid, an approval's Not this as words alone, a question's other options soft.
+            // The app's small buttons, as The Wall's: the first the one main button in the action red (board 2), an approval's Not this as words alone, a question's other options soft.
             className="lc-btn lc-sb-bt l-focus"
             data-size="sm"
-            data-kind={c.primary ? "ink" : ask.kind === "approval" ? "ghost" : undefined}
+            data-kind={c.primary ? "accent" : ask.kind === "approval" ? "ghost" : undefined}
             // Off while its answer is on its way, and after the engine took it until the item's new state arrives (card-live.ts answerHeld).
             disabled={sending || answerHeld(ask.itemId)}
             aria-label={`${c.label}, ${title}`}
@@ -97,7 +97,8 @@ export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: Mc
     );
   if (working && steps && steps.total > 0)
     return (
-      <div className="lc-sb-go">
+      // Its plan sits as a second line does, straight under the words (app.css .lc-sb-go[data-k="steps"]).
+      <div className="lc-sb-go" data-k="steps">
         <StepSquares steps={steps} />
       </div>
     );

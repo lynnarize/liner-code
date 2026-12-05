@@ -25,9 +25,10 @@
   PaneHead is then the 44px head it always was, with no Full canvas and no Close unless it is handed
   `onClose`, so the same surface can be drawn in the panel, the full canvas and a popup.
 */
-import { createContext, forwardRef, useContext, useLayoutEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type Ref } from "react";
+import { createContext, forwardRef, useContext, useEffect, useLayoutEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { cx } from "@liner/lib/hooks";
 import { I } from "./icons";
+import { wordRead, wordWrite } from "./kept.ts";
 import { Lines } from "./ui";
 import "./pane.css";
 
@@ -113,6 +114,28 @@ export function PaneTool({ label, icon, pressed, disabled, onClick }: { label: s
     </button>
   );
 }
+
+/*
+  Wrap long lines: one switch for Changes and Files (board 4 topic 5), so the same code reads the same way in both and
+  turning it off in one turns it off in the other, at once where both are open. It starts on for someone who never chose;
+  a choice is kept through kept.ts under Changes' own key, so one made before Files had the switch stands.
+*/
+const WRAP_KEY = "lc:review:wrap";
+const wrapHeard = new Set<(on: boolean) => void>();
+export function useWrap() {
+  const [on, set] = useState(() => wordRead(localStorage, WRAP_KEY, ["1", "0"], "1") === "1");
+  useEffect(() => {
+    wrapHeard.add(set);
+    return () => void wrapHeard.delete(set);
+  }, []);
+  const flip = (v: boolean) => {
+    wordWrite(localStorage, WRAP_KEY, v ? "1" : "0");
+    for (const f of wrapHeard) f(v);
+  };
+  return [on, flip] as const;
+}
+/** The wrap switch, the same tool in Changes' bar and on Files' file strip. */
+export const WrapTool = ({ on, onFlip }: { on: boolean; onFlip: (v: boolean) => void }) => <PaneTool label="Wrap long lines" icon={<I.wrap size={16} />} pressed={on} onClick={() => onFlip(!on)} />;
 
 /** Quiet words in the head or a foot ("2 files", "+12 −1", "Knows up to turn 4"). */
 export const PaneWords = ({ children }: { children: ReactNode }) => (
@@ -267,7 +290,7 @@ export function PaneFoot({ say, children, className }: { say?: ReactNode; childr
   );
 }
 
-/** A foot's button, 28 high: quiet, or `ink` for the one action of the surface (white on dark, dark on light). */
+/** A foot's button, 28 high: quiet, or `ink` for the one main action of the surface, in the red primary (board 1). */
 export function PaneButton({ ink, icon, children, className, ...rest }: { ink?: boolean; icon?: ReactNode; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...rest} className={cx("lc-pane-btn l-focus", className)} data-ink={ink || undefined}>
@@ -278,9 +301,11 @@ export function PaneButton({ ink, icon, children, className, ...rest }: { ink?: 
 }
 
 /**
-  The one empty or waiting state of every surface: centred, an icon, what is missing, a line on how to
-  fill it, and at most one action. (Surfaces.tsx's SurfaceNote is this part.) `loading`: what it waits for
-  is on its way ("Reading the findings"), so its title shimmers as the app's other waits do, with no icon.
+  The one empty or waiting state of every surface: an icon, what is missing, a line on how to fill it, and at
+  most one action. (Surfaces.tsx's SurfaceNote is this part.) `loading`: what it waits for is on its way
+  ("Reading the findings"), so its title shimmers as the app's other waits do, with no icon. In the panel a surface
+  showing only this draws no bar over it, and its one action is the note's button (board 4 topic 4): every such
+  note starts on the same line (app.css), so going from one empty surface to another nothing jumps.
 */
 export function PaneNote({ icon, title, children, action, loading }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode; loading?: boolean }) {
   return (

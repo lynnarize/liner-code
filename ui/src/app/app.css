@@ -31,14 +31,36 @@
      halo. A list that clips its rows (it scrolls, or folds) keeps this much room inside its edge
      and gives it back with a negative margin, so the rows stay put and no ring is cut. */
   --lc-ring: 4px;
-  /* Corners, four sizes (line and dot, 2026-11-27): a row, chip, icon button or session row 8; a field 10; a card or the
-     sheet 12; the message box and a large pop-up 16. Where the board says 7, 9 or 11 the next token up is used. A menu or
-     pop-up is 8, since the owner asked for lean menus (2026-11-27); its own token, so the fields keep their 10. */
+  /* Corners, six sizes (board 1 "One system", 2026-12-04; the inner corner is the outer less its inset, never larger):
+     a checkbox, key cap or swatch 4 (tick); a tag, inline code or a pick inside a track 6 (tag); a row, button, icon
+     button, field, menu row or tooltip 8; a card, panel, menu, ⌘K, dialog or the sheet 12; the Settings sheet 16; a
+     switch, dot or Send round. A menu is 12 again, its 8 rows 4 in from its edge; a field is 8, the corner of the button
+     beside it. Where a part says 5, 7, 9 or 11 it takes the next token by what it is. */
+  --lc-r-tick: 4px;
+  --lc-r-tag: 6px;
   --lc-r-row: 8px;
-  --lc-r-menu: 8px;
-  --lc-r-field: 10px;
+  --lc-r-menu: 12px;
+  --lc-r-field: 8px;
   --lc-r-card: 12px;
   --lc-r-sheet: 16px;
+  /* Type, seven sizes and no others (board 1): 28 the Home and Setup headline, 20 a page's title in the page, 16 a dialog's,
+     sheet's or Settings page's title, 14 reading (the chat, your message), 13 every control and row, 12 second lines and
+     labels, 11 tags, counts and keys. Each has its line. 400 text, 500 a label or a row's title, 600 titles only. Mapping
+     for what is off the scale: 12.5 → 12, 13.5 → 13, 11.5 → 12, 9 to 10.5 → 11, 14.5 to 15 → 14, 17 to 19 → 16, 22 to 26 → 20. */
+  --lc-t-display: 28px;
+  --lc-lh-display: 34px;
+  --lc-t-page: 20px;
+  --lc-lh-page: 28px;
+  --lc-t-title: 16px;
+  --lc-lh-title: 22px;
+  --lc-t-read: 14px;
+  --lc-lh-read: 22px;
+  --lc-t-ui: 13px;
+  --lc-lh-ui: 18px;
+  --lc-t-meta: 12px;
+  --lc-lh-meta: 16px;
+  --lc-t-tag: 11px;
+  --lc-lh-tag: 14px;
   --lc-add: color-mix(in oklab, var(--l-ok) 11%, transparent);
   --lc-del: color-mix(in oklab, var(--l-danger) 10%, transparent);
   /* The action colour: the most important button wherever it is (Send, Commit and push, a card's
@@ -170,6 +192,10 @@ html[data-action="ink"] {
   /* What floats (a menu, a pop-up, ⌘K, a dialog): a 0.5px edge and a very soft overlay shadow, three short layers that
      lift it without a dark pool under it (the owner, 2026-11-27: leaner). */
   --lc-float-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05);
+  /* The one scrim under a dialog or the Settings sheet, a dark tint in both looks (board 1): Liner's own light scrim is a
+     white wash, which melts a white dialog into the page behind it. Liner's dialogs read it through --l-scrim. */
+  --lc-scrim: oklch(0.2 0.01 265 / 0.28);
+  --l-scrim: var(--lc-scrim);
   /* Inside a menu: the row under the pointer (black 4%), an icon in a muted grey (3.3:1 on the menu;
      #919193 is 3.2), a › fainter still (3.1:1), the shares raised with the softer ink of 2026-12-03, and icons drawn at 0.8 of the family's stroke (icons.tsx), so a 14px icon's
      line is 1.2px. */
@@ -224,6 +250,7 @@ html[data-action="ink"] {
   --lc-progress: oklch(0.85 0.14 95);
   --l-ink-4: #848489;
   --lc-float-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.13), 0 2px 5px rgba(0, 0, 0, 0.13), 0 1px 1px rgba(0, 0, 0, 0.13);
+  --lc-scrim: oklch(0 0 0 / 0.55);
   --lc-menu-hl: color-mix(in oklab, var(--l-ink) 6.5%, transparent);
   --lc-icon: color-mix(in oklab, var(--l-ink) 50%, var(--lc-float));
   --lc-icon-faint: color-mix(in oklab, var(--l-ink) 46%, var(--lc-float));
@@ -681,55 +708,58 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   color: var(--l-ink-3);
   white-space: nowrap;
 }
-/* Code in words: the mono face at 12 on a washed plate with a small corner. */
+/* Code in words: the mono face at 12 on a washed plate with the tag's corner. */
 .lc-code {
   padding: 1.5px 5px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
   font-family: var(--l-font-mono);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
 }
-/* A tag (line and dot's .tagp): 18 high, round sides, 11px at 500, its tone's colour on a tint of it with a 0.5px edge. */
+/*
+  The one tag (board 1, board 3 topic 5, board 5 topic 4; ui.tsx Tag and Badge): 18 high, 11 at 500, the tag corner (6),
+  a fill and no ring. A tag tells, a button does, so nothing pressable wears it. Its tones: neutral (Beta, a trail's
+  count, a size) on the second wash in the second ink; new (New, once per feature) on a tint of your accent; ok (In use,
+  Up to date); warn (2 waiting); danger; muted (Default, No token) on the first wash in the third ink. "accent" is new's
+  old name.
+*/
 .lc-badge {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 4px;
   height: 18px;
+  box-sizing: border-box;
   padding: 0 6px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--lc-r-tag);
+  background: var(--l-wash-2);
+  font-size: var(--lc-t-tag);
   font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
-  --lc-tag: var(--l-ink-3);
-  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--lc-tag) 28%, transparent);
+  color: var(--l-ink-2);
   animation: l-swap-in 280ms var(--l-ease-out) backwards;
 }
 .lc-badge[data-tone="ok"] {
-  --lc-tag: var(--l-ok);
-  background: color-mix(in oklab, var(--l-ok) 13%, transparent);
+  background: color-mix(in oklab, var(--l-ok) 14%, transparent);
   color: var(--l-ok-text);
 }
 .lc-badge[data-tone="warn"] {
-  --lc-tag: var(--l-warn);
-  background: color-mix(in oklab, var(--l-warn) 14%, transparent);
+  background: color-mix(in oklab, var(--l-warn) 16%, transparent);
   color: var(--l-warn-text);
 }
 .lc-badge[data-tone="danger"] {
-  --lc-tag: var(--l-danger);
   background: color-mix(in oklab, var(--l-danger) 12%, transparent);
   color: var(--l-danger-text);
 }
-.lc-badge[data-tone="neutral"] {
+.lc-badge[data-tone="muted"] {
   background: var(--l-wash);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  color: var(--l-ink-2);
+  color: var(--l-ink-3);
 }
-.lc-badge[data-tone="accent"] {
-  --lc-tag: var(--l-accent);
-  background: var(--l-accent-soft);
+.lc-badge:is([data-tone="new"], [data-tone="accent"]) {
+  background: color-mix(in oklab, var(--l-accent) 18%, transparent);
   color: var(--l-accent-text);
 }
 .lc-model {
@@ -765,9 +795,10 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 }
 
 /* Buttons (line and dot's .btn): 28 high (small 24, large 32), the row corner, 13 at 500. The soft one (no kind, plain,
-   secondary) is a wash; ink is the one white button a surface has, ink on the paper and inverted in dark, as primary is
-   now in both looks; outline is no fill with a 0.5px edge; ghost is words alone; accent is the action colour (Send's);
-   danger is words on a tint of red. */
+   secondary) is a wash; ink and primary are the one main action a surface has, in the action colour as accent is (board 1
+   and the owner's choice 3 retired the inverted ink button: red is the main button and the switches, and nothing else);
+   outline is no fill with a 0.5px edge; ghost is words alone; accent is the action colour (Send's); danger is words on a
+   tint of red. */
 .lc-btn {
   display: inline-flex;
   flex: none;
@@ -775,7 +806,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: var(--l-wash-2);
@@ -810,10 +841,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   cursor: default;
 }
 .lc-btn[data-kind="primary"],
-.lc-btn[data-kind="ink"] {
-  background: var(--l-ink);
-  color: var(--lc-ground);
-}
+.lc-btn[data-kind="ink"],
 .lc-btn[data-kind="accent"] {
   background: var(--lc-act);
   color: var(--lc-act-ink);
@@ -841,11 +869,8 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
     background: var(--l-wash-3);
     color: var(--l-ink);
   }
-  .lc-btn[data-kind="accent"]:hover:not(:disabled) {
+  .lc-btn:is([data-kind="accent"], [data-kind="ink"], [data-kind="primary"]):hover:not(:disabled) {
     filter: brightness(1.08);
-  }
-  .lc-btn:is([data-kind="ink"], [data-kind="primary"]):hover:not(:disabled) {
-    background: color-mix(in oklab, var(--l-ink) 86%, var(--lc-paper));
   }
 }
 .lc-btn[data-size="sm"] {
@@ -890,10 +915,14 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
     box-shadow: 0 0 0 1px var(--l-line-strong);
   }
 }
-/* A text field (line and dot's .in): 30 high, the field corner, a wash with a 0.5px edge, 13px. */
+/*
+  The one field (board 5 topic 2): the field corner, a wash with a 0.5px edge, 13px, and the accent ring only while you
+  type in it. 28 high in a row or a toolbar, beside the 28 buttons there; 32 in a form or a dialog (.lc-input[data-size="lg"],
+  and every one in .lc-st-form or a dialog's body), beside the form's 32 buttons.
+*/
 .lc-input {
   min-width: 0;
-  height: 30px;
+  height: 28px;
   box-sizing: border-box;
   padding: 0 10px;
   border: 0;
@@ -908,6 +937,10 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 }
 .lc-input::placeholder {
   color: var(--l-ink-3);
+}
+.lc-input[data-size="lg"],
+.lc-dlg-body .lc-input {
+  height: 32px;
 }
 .lc-input:focus {
   box-shadow:
@@ -934,13 +967,16 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   box-shadow: inset 0 0 0 1.5px var(--l-ink-4);
   transition: box-shadow 260ms var(--l-spring-smooth);
 }
+/* Picked, the ink fills the ring round a dot of the card, as Security's radios do (a pick is ink, the owner's choice 3: red
+   is for an on switch and the one main button). */
 .lc-radio[data-on] {
-  box-shadow: inset 0 0 0 5px var(--lc-act);
+  background: var(--lc-card);
+  box-shadow: inset 0 0 0 5px var(--l-ink);
 }
 /*
   Liner's Switch and Segmented, drawn as line and dot's: the switch 26 by 16 on the fourth grey, the action colour
-  when on, a white thumb with no glass; the segmented control a wash 2 in, its picked option a raised tile with a
-  0.5px edge. Liner's sheets load after this one, so each selector is a step more specific.
+  when on, a white thumb with no glass; the segmented control a wash 2 in, its picked option the second wash in ink
+  with no edge (a pick is ink, board 1 and the owner's choice 3), its words at 13 like every control. Liner's sheets load after this one, so each selector is a step more specific.
 */
 .l-scope .l-switch,
 .l-scope .l-switch[data-size] {
@@ -963,7 +999,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 .l-scope .l-seg[data-size] {
   --sg-h: 24px;
   --sg-px: 10px;
-  --sg-fs: 12.5px;
+  --sg-fs: var(--lc-t-ui);
   --sg-r: var(--lc-r-row);
   --sg-pad: 2px;
   background: var(--l-wash);
@@ -981,8 +1017,8 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   box-shadow: inset 0 -0.5px 0 var(--lc-line2);
 }
 .l-scope .l-seg .l-seg__pill {
-  background: var(--l-raised);
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  background: var(--l-wash-2);
+  box-shadow: none;
 }
 .l-scope .l-seg[data-variant="underline"] .l-seg__pill {
   background: var(--l-ink);
@@ -1013,7 +1049,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
-  /* One lean menu shape in the app (2026-11-27): an 8px corner, 4px above and below and at the sides, its rows
+  /* One lean menu shape in the app (2026-11-27; its corner 12 since board 1, 2026-12-04): the menu corner, 4px above and below and at the sides, its rows
      touching, each 28 high with the row corner 4px in; the menu's own fill, a 0.5px edge and a very soft shadow, no blur; its
      icons muted and drawn lighter (--lc-stroke, icons.tsx). Liner's own sheet loads after this one, so the selector carries
      Liner's class to outweigh it. */
@@ -1415,14 +1451,14 @@ svg.lc-mark {
   flex-direction: column;
 }
 .lc-sb > .lc-sb-tools + .lc-sb-places {
-  margin-top: 1px;
+  margin-top: 2px;
 }
 /* Top workspace destinations (The Wall, Add-ons, and Routines while on): compact 28px rows above a hairline. */
 .lc-sb-places {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   margin-top: 8px;
   padding-bottom: 8px;
   border-bottom: 0.5px solid var(--lc-hair);
@@ -1492,9 +1528,35 @@ svg.lc-mark {
 }
 .lc-sb-pcount {
   flex: none;
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-4);
+}
+/*
+  The sidebar hidden (ui.tsx ShowSidebar, board 2 SHELL-14): Show the sidebar, the face's New and Search, three 28 buttons 2
+  apart at the header's start, 10 before what follows; an amber dot on the first while something needs you, ringed in the
+  sheet's colour so it reads apart from the icon.
+*/
+.lc-sb-hid {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+}
+.lc-sw-b:has(> .lc-sb-hid-dot) {
+  position: relative;
+}
+.lc-sb-hid-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--l-warn);
+  box-shadow: 0 0 0 1.5px var(--lc-paper);
+  pointer-events: none;
 }
 /* The head row's centre sits on the traffic lights' centre, which the shell reports from the
    window's top: the window's gap is above the sidebar already. The lights sit 30 down, on the
@@ -1523,7 +1585,7 @@ html[data-native="mac"] .lc-sb-head {
   align-items: center;
   gap: 9px;
   min-width: 0;
-  font-size: 17px;
+  font-size: 17px; /* The wordmark, drawn at its own size, off the type scale. */
   font-weight: 600;
   font-family: var(--lc-font-name);
   letter-spacing: -0.025em;
@@ -1536,7 +1598,7 @@ html[data-native="mac"] .lc-sb-head {
   gap: 8px;
   height: 32px;
   padding: 0 3px 0 10px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-field);
   background: var(--lc-well);
   color: var(--l-ink-4);
 }
@@ -1749,34 +1811,12 @@ html[data-native="mac"] .lc-sb-head {
   line-height: 18px;
   color: var(--l-ink-3);
 }
-/* A list with nothing in it: in the middle of its room, an icon, what's missing and how to fill it. */
-.lc-sb-none {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin: 40px 0 0;
+/* A list with nothing in it: the one empty state (system.tsx Empty) at the sidebar's left, 12 under the list's heading and
+   16 in from its sides (written past system.css's own margin for a left empty state, which loads after this file). */
+.lc-empty.lc-sb-none[data-align] {
+  margin: 12px 0 0;
   padding: 0 16px;
-  text-align: center;
   animation: lc-row-in 220ms ease-out backwards;
-}
-/* The plain empty shape (board Empty): its own small icon in grey, what's missing in ink, one grey sentence, at most one white button. */
-.lc-sb-none > svg {
-  margin-bottom: 4px;
-  color: var(--l-ink-3);
-}
-.lc-sb-none > b {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-sb-none > span {
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--l-ink-3);
-}
-.lc-sb-none > .lc-btn {
-  margin-top: 8px;
 }
 /* Along the foot, 48 high under a half-pixel hairline across the whole sidebar: the name, which
    switches the face, and Settings at the end. */
@@ -1894,9 +1934,12 @@ html[data-native="mac"] .lc-sb-head {
    icons.tsx StateMark (line and dot, 2026-11-27): a compact 3×3 box of square pixels, the one mark for how anything
    stands (a session, turn, agent, scan, design, add-on build, pull request). A state is which pixels are lit and in
    what colour (pixels 1 to 9, row by row); the box keeps its size in its place (--mk-box) with the pixels centred in it.
-   Working lights three of the nine in the working yellow, travelling round the outer eight in steps, the rest at rest:
-   the one mark that moves. Needs you and every warning (limit) light all nine in amber; Failed (problem) all nine in red;
-   New to you (fresh) is a blue cross. A change of state runs across the pixels corner to corner, 35ms a diagonal.
+   One shape per state (board 2, 2026-12-04), so colour is never the only difference: Working lights three of the nine
+   in the live blue, travelling round the outer eight in steps, the rest at rest: the one mark that moves. Needs you and
+   every warning (limit) light all nine in amber; Failed (problem) is an × in red, the corners and the middle; finished
+   and not opened (fresh) is a cross in ink, news but no alarm; Stopped is the middle row in grey, halted and not news.
+   The pixels a shape leaves out stay faintly there, so the box still reads as a box. A change of state runs across the
+   pixels corner to corner, 35ms a diagonal.
    The mark keeps moving whatever Reduce motion and the app's Motion setting say: it is how a person reads state, not
    decoration (the block's end holds it against foundation.css; look.ts HINTS keeps Quick's entering window off it). */
 .lc-mk {
@@ -1932,7 +1975,9 @@ html[data-native="mac"] .lc-sb-head {
 .lc-mk > i:nth-child(9) {
   transition-delay: 140ms;
 }
-.lc-mk:is([data-s="needs"], [data-s="limit"], [data-s="problem"]) > i,
+.lc-mk:is([data-s="needs"], [data-s="limit"]) > i,
+.lc-mk[data-s="problem"] > i:nth-child(odd),
+.lc-mk[data-s="stopped"] > i:is(:nth-child(4), :nth-child(5), :nth-child(6)),
 .lc-mk[data-s="fresh"] > i:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(8)),
 .lc-mk[data-s="pr"] > i:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(6)),
 .lc-mk[data-s="ready"] > i:not(:nth-child(5)),
@@ -1940,8 +1985,10 @@ html[data-native="mac"] .lc-sb-head {
   opacity: 1;
   transform: none;
 }
-/* The pixels a cross leaves out stay faintly there, so the box still reads as a box. */
-.lc-mk[data-s="fresh"] > i:is(:nth-child(1), :nth-child(3), :nth-child(7), :nth-child(9)) {
+/* The pixels a cross, an × or a row leaves out stay faintly there, so the box still reads as a box. */
+.lc-mk[data-s="fresh"] > i:is(:nth-child(1), :nth-child(3), :nth-child(7), :nth-child(9)),
+.lc-mk[data-s="problem"] > i:nth-child(even),
+.lc-mk[data-s="stopped"] > i:is(:nth-child(1), :nth-child(2), :nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9)) {
   opacity: 0.24;
   transform: none;
 }
@@ -1953,9 +2000,13 @@ html[data-native="mac"] .lc-sb-head {
 .lc-mk:is([data-s="needs"], [data-s="limit"]) {
   color: var(--l-warn);
 }
-/* New to you: a cross in the board's blue. */
+/* Finished and not opened: a cross in the second ink, news but not an alarm; blue is Working's alone. */
 .lc-mk[data-s="fresh"] {
-  color: var(--lc-blue);
+  color: var(--l-ink-2);
+}
+/* Stopped: the middle row in grey. A stop is not news, so it is the quietest of the marks. */
+.lc-mk[data-s="stopped"] {
+  color: var(--l-ink-3);
 }
 /* Done is no box of pixels: the step mark's tick in the ok green (icons.tsx StateMark, data-step="tick" data-tone="ok"). */
 .lc-mk[data-s="checks"] {
@@ -1968,20 +2019,20 @@ html[data-native="mac"] .lc-sb-head {
 .lc-mk[data-s="merged"] {
   color: var(--lc-merged);
 }
-/* Failed: all nine in red. */
+/* Failed: an × in red. */
 .lc-mk[data-s="problem"] {
   color: var(--l-danger);
 }
-/* Working: three lit pixels travel round the box in the progress yellow, the rest of the box at rest under them. No tint by
-   model or agent, whatever the holder passes. */
+/* Working: three lit pixels travel round the box in the live blue, the rest of the box at rest under them; blue means
+   only this. No tint by model or agent, whatever the holder passes. */
 .lc-mk[data-s="working"] {
   --mk-loop: 1.2s;
-  color: var(--lc-progress);
+  color: var(--lc-blue);
 }
-/* Working, held (StateMark `still`): the same yellow box with its top row lit and nothing moving, where another mark of the
+/* Working, held (StateMark `still`): the same blue box with its top row lit and nothing moving, where another mark of the
    same session is the one that moves. A variant of its own, never the moving one put to sleep. */
 .lc-mk[data-s="held"] {
-  color: var(--lc-progress);
+  color: var(--lc-blue);
 }
 .lc-mk[data-s="held"] > i {
   opacity: 0.22;
@@ -2276,7 +2327,7 @@ html[data-native="mac"] .lc-sb-head {
   gap: 8px;
   min-width: 0;
   margin-right: 8px;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
   white-space: nowrap;
 }
@@ -2295,7 +2346,7 @@ html[data-native="mac"] .lc-sb-head {
   border-radius: 4.5px;
   background: var(--lc-tile, color-mix(in oklab, var(--l-ink) 12%, transparent));
   color: #fff;
-  font: 600 8.5px/1 var(--l-font-body);
+  font: 600 8.5px/1 var(--l-font-body); /* A project tile is a 16px picture; its letter is drawn to fit it, off the type scale. */
   letter-spacing: 0;
 }
 .lc-crumb-tile[data-neutral],
@@ -2326,14 +2377,17 @@ html[data-native="mac"] .lc-sb-head {
 .lc-thread > .lc-top ~ .lc-find {
   top: calc(var(--lc-head) + 8px);
 }
+/* The one header title (board 2 topic 3): 13 at 500 in the ink on every page and in every face, as PageHead's (system.css .lc-phead-t). */
 .lc-title {
   flex: 0 1 auto;
   min-width: 72px;
   overflow: hidden;
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--l-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
   animation: l-swap-in 280ms var(--l-ease-out) backwards;
@@ -2352,8 +2406,8 @@ html[data-native="mac"] .lc-sb-head {
   box-shadow: 0 0 0 1.5px var(--l-accent);
   color: var(--l-ink);
   font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
 }
 /*
   The title is its menu's button: medium weight in the second ink with a small
@@ -2388,9 +2442,6 @@ html[data-native="mac"] .lc-sb-head {
 }
 .lc-tt .lc-title {
   min-width: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: 0;
 }
 .lc-tt > svg {
   flex: none;
@@ -2578,36 +2629,40 @@ html[data-native="mac"] .lc-sb-head {
   container: lc-thread / inline-size;
 }
 /*
-  The session details card (line and dot, board Details): it floats under the top row's right end, 6px under the row and
-  10px in from the sheet's edge, in the column .lc-pin holds (Session.tsx). Flat (the owner, 2026-11-27:
-  "side session remove shadow"): the card's own fill on the sheet and a 0.5px edge, no drop shadow. Inside it is as lean as a
-  menu (the owner, 2026-11-27: leaner): a 12px corner, 4px in, rows 30 high on a 6px corner, words at
-  13 regular in ink with their notes in grey, icons 14 in the muted grey drawn lighter. While it shows, the chat and the message
-  box keep a gutter clear of it (its width, its 10px and 24 more) and centre in the room that is left; hidden, they
-  centre across the sheet. Under 640px of thread there is no room for both, and it stands over the chat's right edge.
+  The session details card (line and dot, board Details): a pop-up under the top row's right end, 6px under the row and
+  10px in from the sheet's edge, in the column .lc-pin holds over the thread (Session.tsx). Since board 4 topic 2 (the
+  owner's choice, 2026-12-04) it floats as every pop-up does: the float fill and the one float shadow, the card corner, and
+  the chat and the message box keep their whole width under it, at every window width. Inside it is as lean as a menu (the
+  owner, 2026-11-27: leaner): 4px in, rows 30 high, words at 13 regular in ink with their notes in grey, icons 14 in the
+  muted grey drawn lighter. The column runs from under the top row to the thread's foot (over the terminal, when it is up,
+  it stops at the terminal), and keeps the message box's height clear at its end, so a tall card scrolls inside above it.
 */
 .lc-pin {
   position: absolute;
   z-index: 4;
-  top: 0;
+  top: var(--lc-head);
   right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: calc(var(--lc-pin-w) + 20px);
   max-width: 100%;
-  max-height: 100%;
-  padding: 6px 10px 12px;
+  padding: 6px 10px calc(var(--lc-dock-h, 132px) + 12px);
   /* Not a scroller itself: one would cut the card's corner and edge at the column's edge. The card inside scrolls (below). */
   overflow: visible;
   pointer-events: none;
 }
-.lc-pin:empty {
+.lc-pin:empty,
+.lc-pin[hidden] {
   display: none;
 }
-/* The card is as tall as its rows up to the room the column leaves it (the stage less the column's padding, which in a
-   narrow thread keeps it clear of the message box), and scrolls inside past that: its own overflow clips its rows at its
-   12px corner, and its 0.5px edge is a ring drawn outside it, which nothing clips. */
+/* With the terminal up, the column ends where the terminal starts (surfaces.css .lc-below's height). */
+.lc-thread[data-below] > .lc-pin {
+  bottom: max(120px, round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px));
+}
+/* The card is as tall as its rows up to the room the column leaves it, and scrolls inside past that: its own overflow clips
+   its rows at its 12px corner, and its shadow, ring included, is drawn outside it, which nothing clips. */
 .lc-dcard {
   --lc-stroke: var(--lc-menu-stroke);
   display: grid;
@@ -2620,8 +2675,8 @@ html[data-native="mac"] .lc-sb-head {
   grid-template-columns: minmax(0, 1fr);
   padding: 4px;
   border-radius: var(--lc-r-card);
-  background: var(--lc-card);
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow);
   text-align: left;
   pointer-events: auto;
   animation: lc-dcard-in 200ms var(--l-ease-out) backwards;
@@ -2646,7 +2701,7 @@ html[data-native="mac"] .lc-sb-head {
   height: 30px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
@@ -2717,7 +2772,7 @@ button.lc-dr-main {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   color: var(--lc-icon);
   cursor: pointer;
@@ -2793,7 +2848,7 @@ button.lc-dr-main {
   height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
@@ -2842,7 +2897,7 @@ button.lc-dr-main {
   margin-right: 4px;
   padding: 0 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   font: inherit;
   font-size: 12px;
@@ -2882,7 +2937,7 @@ button.lc-dr-main {
   unfolded. Compact is a small soft button, 22 high at 12/500. The chevron turns down as the row unfolds.
 */
 .lc-dc-ctx {
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
 }
 .lc-dc-ctxw[data-open] > .lc-dc-ctx {
   background: var(--lc-menu-hl);
@@ -2902,7 +2957,7 @@ button.lc-dr-main {
   margin-left: 4px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: var(--lc-menu-hl);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
@@ -2966,7 +3021,7 @@ button.lc-dr-main {
   gap: 9px;
   height: 26px;
   padding: 0 8px 0 30px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
   white-space: nowrap;
 }
@@ -3023,38 +3078,6 @@ button.lc-dr-main {
 .lc-dr-v[data-tone="merged"] {
   color: var(--lc-merged);
 }
-@container lc-thread (max-width: 639.98px) {
-  /* The message box stands over the column's foot here, so the card's end scrolls up clear of it, as the chat's does. */
-  .lc-pin {
-    padding-bottom: calc(var(--lc-dock-h, 132px) + 12px);
-  }
-}
-@container lc-thread (min-width: 640px) {
-  /* The chat's own box always ends one gutter short of the sheet's edge, so its scrollbar runs down beside the card and
-     never under it (in a wide window it used to come out from behind the card). What is in the chat still
-     stays centred in the whole sheet and moves aside only as far as the card needs (--lc-pin-shift): a wide window keeps
-     it in the middle, a narrower one slides it left until it is centred in the room beside the card, and no further. So
-     the inside is set back right by half of what the box gave up and the shift did not ask for.
-     The shift is what puts the message box's right edge (the measure + 60) one gutter clear of the card. */
-  /* Both are set on the thread's children: a container's own rule can't sit inside its own container query.
-     Whether the card is up is said by the thread itself (data-pinned, Session.tsx), not found with :has(.lc-pin > *):
-     the browser looked at a :has() on the thread again for every line an answer added, and now and then restyled the
-     whole chat. */
-  .lc-thread[data-pinned] > * {
-    --lc-pin-gutter: calc(var(--lc-pin-w) + 34px);
-    --lc-pin-shift: clamp(0px, calc(var(--lc-measure) + 60px + 2 * var(--lc-pin-gutter) - 100cqi), var(--lc-pin-gutter));
-  }
-  .lc-thread[data-pinned] .lc-scroll {
-    margin-right: var(--lc-pin-gutter);
-  }
-  .lc-thread[data-pinned] .lc-scroll-in {
-    position: relative;
-    left: calc((var(--lc-pin-gutter) - var(--lc-pin-shift)) / 2);
-  }
-  .lc-thread[data-pinned] .lc-thread-foot {
-    right: var(--lc-pin-shift);
-  }
-}
 .lc-scroll {
   flex: 1;
   min-height: 0;
@@ -3075,16 +3098,20 @@ button.lc-dr-main {
   }
 }
 
-/* A tooltip is a solid ink pill, with the item's keys. */
+/* One tooltip look (board 5): Liner's tooltip is drawn as the app's own tip (.lc-tip), a floating card at the row corner,
+   12 at 500 in the ink with its keys in the third ink, not an ink pill with a drop of its own. */
 .l-tip.l-glass {
-  border-radius: 999px;
-  background: var(--lc-ctl);
-  box-shadow: 0 4px 12px -4px oklch(0 0 0 / 0.3);
-  color: var(--lc-ctl-ink);
-  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow);
+  color: var(--l-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
 }
 .l-tip.l-glass kbd {
-  color: var(--lc-ctl-ink-2);
+  color: var(--l-ink-3);
 }
 .l-tip.l-glass::after {
   content: none;
@@ -3123,9 +3150,11 @@ button.lc-dr-main {
 .lc-thread-foot > * {
   pointer-events: auto;
 }
-/* No line under the bar: what scrolls up under it fades out, as the end fades under the composer. */
+/* No line under the bar: what scrolls up under it fades out, as the end fades under the composer. The end is clear for the
+   whole line under the box and the foot's 8 below it (38), and fades in the box's last 14, so no word of the chat reads
+   through beside "This Mac" with the session scrolled up; it faded in 28 before and the line under the box is 30. */
 .lc-thread .lc-scroll {
-  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 28px), transparent calc(100% - 2px));
+  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 52px), transparent calc(100% - 38px));
 }
 /* On the plain paper the same fades are painted over the edges in the paper's colour: the same
    pixels (but for the gradients' dithering, a step of 1 in 255), without the mask. A mask on what
@@ -3153,8 +3182,8 @@ html:not([data-bg]) .lc-thread .lc-stage::before {
 }
 html:not([data-bg]) .lc-thread .lc-stage::after {
   bottom: 0;
-  height: 28px;
-  background: linear-gradient(transparent, var(--lc-paper) calc(100% - 2px));
+  height: 52px;
+  background: linear-gradient(transparent, var(--lc-paper) 14px);
 }
 .lc-jump {
   position: absolute;
@@ -3188,7 +3217,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-fresh b {
   margin-top: 8px;
   font-family: var(--l-font-display);
-  font-size: 17px;
+  font-size: var(--lc-t-title);
   font-weight: 600;
   color: var(--l-ink);
 }
@@ -3201,8 +3230,8 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   margin: 18vh auto 0;
   text-align: center;
   color: var(--l-ink-3);
-  font-size: 13.5px;
-  line-height: 20px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
 }
 .lc-tl-wait b {
   font-weight: 500;
@@ -3456,23 +3485,25 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-md > :last-child {
   margin-bottom: 0;
 }
+/* A bare pre is an inset (board 3 topic 1): the machine's own text on the wash, no ring, the row corner. */
 .lc-md pre {
   overflow: auto;
   padding: 10px 12px;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-row);
   background: var(--l-wash);
   font-size: 13px;
   line-height: 19px;
 }
-/* Inline code is a small chip in the mono face (board Main): 12/500 on the stronger wash. Only inline: a fenced block's
-   code (its parent a pre) is plain lines, or each line would be drawn as a chip of its own. The :where keeps the weight
-   the plain selectors had, so a file's chip below still wins. */
+/* Inline code wears the tag's corner and fill at reading size, in 400 (board 3 topic 5): a tag says, so it is not set
+   bolder than the words round it. Only inline: a fenced block's code (its parent a pre) is plain lines, or each line
+   would be drawn as a chip of its own. The :where keeps the weight the plain selectors had, so a file's chip below still
+   wins. */
 .lc-md :where(:not(pre)) > code,
 .lc-thread .l-md.lc-md :where(:not(pre)) > code {
-  padding: 1.5px 5px;
-  border-radius: 5px;
+  padding: 2px 4px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
-  font: 500 12px/1.4 var(--l-font-mono);
+  font: 400 13px/1 var(--l-font-mono);
   letter-spacing: 0;
 }
 /* A file's name that opens in the app is a blue-tinted chip with the file icon, not underlined code. */
@@ -3503,25 +3534,24 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
     box-shadow: none;
   }
 }
-/* A code block (board Light): a 0.5px edge on the ground's colour (the well in light), a 32px head with its name and Copy, the code under it. */
+/* A code block is an inset (board 3 topic 1): the wash at the row corner with no ring, a 28px head with its language in
+   11 mono and Copy, and the code under it with nothing between. A card is a thing you act on; the machine's own text
+   sits in the page. */
 .lc-md .l-md-code {
-  border-radius: var(--lc-r-card);
-  background: var(--lc-ground);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-}
-html[data-theme="light"] .lc-md .l-md-code {
-  background: var(--lc-well);
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  box-shadow: none;
 }
 .lc-md .l-md-code-bar {
-  height: 32px;
-  padding: 0 4px 0 12px;
-  border-bottom: 0.5px solid var(--lc-hair);
-  font: 400 12px/1 var(--l-font-mono);
+  height: 28px;
+  padding: 0 2px 0 12px;
+  font: 400 11px/1 var(--l-font-mono);
   letter-spacing: 0;
+  color: var(--l-ink-3);
 }
-/* The block is one card: its code has no fill or corner of its own inside it (.lc-md pre's are for a bare pre). */
+/* The block is one inset: its code has no fill or corner of its own inside it (.lc-md pre's are for a bare pre). */
 .lc-md .l-md-code pre {
-  padding: 10px 14px;
+  padding: 0 12px 12px;
   border-radius: 0;
   background: none;
 }
@@ -3548,7 +3578,7 @@ html[data-theme="light"] .lc-md .l-md-code {
   border-radius: 0;
   background: none;
   font: 400 12px/20px var(--l-font-mono);
-  color: var(--l-ink-2);
+  color: var(--l-ink);
 }
 .lc-md ul,
 .lc-md ol {
@@ -3575,10 +3605,13 @@ html[data-theme="light"] .lc-md .l-md-code {
   font-weight: 600;
   line-height: 22px;
 }
-/* A table ringed as the code block is (0.5px of --lc-line2), its cells and a rule in the thread's hairline; the cells at 13. */
+/* A table is an inset as the code block is (board 3 topic 1): the wash at the row corner, no ring; its cells at 13. Its
+   rules are inset 0.5px shadows, never 0.5px borders, which a newer Chromium and a 1x screen draw a whole pixel wide
+   (CHAT-55): a cell's rule under it, and one at its left from the second cell on. */
 .lc-thread .l-md.lc-md .l-md-table {
-  border-radius: var(--lc-r-card);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  box-shadow: none;
 }
 .lc-thread .l-md.lc-md .l-md-table table {
   font-size: 13px;
@@ -3586,37 +3619,45 @@ html[data-theme="light"] .lc-md .l-md-code {
 }
 .lc-thread .l-md.lc-md .l-md-table th,
 .lc-thread .l-md.lc-md .l-md-table td {
-  border-bottom: 0.5px solid var(--lc-hair);
+  border: 0;
+  background: none;
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
 }
 .lc-thread .l-md.lc-md .l-md-table th + th,
 .lc-thread .l-md.lc-md .l-md-table td + td {
-  border-left: 0.5px solid var(--lc-hair);
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair), inset 0.5px 0 0 var(--lc-hair);
 }
 .lc-thread .l-md.lc-md .l-md-table tbody tr:last-child td {
-  border-bottom: 0;
+  box-shadow: none;
 }
-/* A rule is a 0.5px border, not a 0.5px box: a box that thin can round to nothing on a 1x screen, a border draws at least a pixel. */
+.lc-thread .l-md.lc-md .l-md-table tbody tr:last-child td + td {
+  box-shadow: inset 0.5px 0 0 var(--lc-hair);
+}
+/* A rule is a 1px box drawn as a 0.5px inset shadow, as every hairline in the thread is (CHAT-55). */
 .lc-thread .l-md.lc-md hr {
-  height: 0;
-  border-top: 0.5px solid var(--lc-hair);
+  height: 1px;
+  border: 0;
   background: none;
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
 }
-/* What went wrong (Timeline.tsx ErrorText): a card at the card corner in the answers' 14/22, what to type in it as inline
-   code, and Copy at its right, its 28 square held inside the first line's height. */
+/* What went wrong (Timeline.tsx ErrorText): a card like the plan's and the file's (board 3 topic 1), the card's fill at the
+   card corner, its words in the ink at the answers' 14/22. Only its 0.5px ring and its warning icon are red, so the words
+   stay readable; what to type in it is inline code as the answer has it. Under the words, its own row: its 24 buttons,
+   Copy, and who said no in grey at the end. */
 .lc-error {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 8px;
   margin: 0;
   padding: 12px 16px;
   border-radius: var(--lc-r-card);
-  background: color-mix(in oklab, var(--l-danger) 9%, transparent);
+  background: var(--lc-card);
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 60%, transparent);
   font-size: 14px;
   line-height: 22px;
-  color: var(--l-danger-text);
+  color: var(--l-ink);
 }
 .lc-error > p {
-  flex: 1;
   min-width: 0;
   margin: 0;
   white-space: pre-wrap;
@@ -3624,17 +3665,41 @@ html[data-theme="light"] .lc-md .l-md-code {
   -webkit-user-select: text;
   user-select: text;
 }
+.lc-error-ic {
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--l-danger-text);
+}
 .lc-error code {
-  padding: 1.5px 5px;
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--l-danger) 12%, transparent);
-  font: 500 12px/1.4 var(--l-font-mono);
+  padding: 2px 4px;
+  border-radius: var(--lc-r-tag);
+  background: var(--l-wash-2);
+  font: 400 13px/1 var(--l-font-mono);
   letter-spacing: 0;
 }
-/* Its 16px icon on the text's right edge: 6 of the 28 button taken back. */
-.lc-error > .lc-ib {
-  margin: -3px -6px -3px 0;
-  color: inherit;
+.lc-error-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.lc-error-acts > .lc-ib {
+  width: 24px;
+  height: 24px;
+}
+/* Copy alone at the row's start puts its 14px icon on the words' edge: 5 of the 24 button taken back. */
+.lc-error-acts > .lc-ib:first-child {
+  margin-left: -5px;
+}
+.lc-error-note {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lc-notice {
   margin: 0;
@@ -3773,7 +3838,7 @@ html[data-theme="light"] .lc-md .l-md-code {
   margin: 0;
   overflow: auto;
   padding: 9px 11px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--l-surface);
   box-shadow: 0 0 0 0.5px var(--l-line);
   font-size: 12px;
@@ -3876,8 +3941,8 @@ html[data-theme="light"] .lc-md .l-md-code {
 .lc-todo-foot {
   margin: 4px 0 0;
   padding-left: 28px;
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-4);
 }
 .lc-todo-foot b {
@@ -3907,7 +3972,7 @@ html[data-theme="light"] .lc-md .l-md-code {
 .lc-tl .lc-plan > .lc-fcard,
 .lc-q > .lc-fcard,
 .lc-plan > .lc-fcard {
-  border-radius: var(--lc-r-sheet);
+  border-radius: var(--lc-r-card);
   background: var(--lc-well);
   box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2));
 }
@@ -3939,10 +4004,10 @@ html[data-theme="light"] .lc-md .l-md-code {
   color: var(--l-ink-3);
 }
 .lc-plan-top b {
-  font-size: 15px;
+  font-size: var(--lc-t-read);
   font-weight: 600;
   letter-spacing: -0.012em;
-  line-height: 21px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 .lc-fields-quiet {
@@ -3966,14 +4031,15 @@ html[data-theme="light"] .lc-md .l-md-code {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--l-accent);
+  /* Ticked in ink, like every pick (board 1): the accent is for focus. */
+  accent-color: var(--l-ink);
 }
 .lc-else {
   min-height: 56px;
   box-sizing: border-box;
   padding: 9px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   outline: none;
   resize: vertical;
   background: var(--l-surface);
@@ -3995,17 +4061,19 @@ html[data-theme="light"] .lc-md .l-md-code {
     0 0 0 4px var(--l-accent-soft);
 }
 /* An answered ask reads as the chat's folded rows (a hand-over, crew.css .lc-hand): 36 high at a 10px corner on the wash. */
+/* An answered ask's receipt is a plain row (board 3 topic 1, option A): no box, its words on the column's edge as the steps
+   round it are, 28 high at 13/18 in the third ink, what was answered in the second. Boxed, it read as something still
+   waiting on you. */
 .lc-answered {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 28px;
   box-sizing: border-box;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: var(--l-wash);
+  padding: 0;
   font-size: 13px;
-  color: var(--l-ink-2);
+  line-height: 18px;
+  color: var(--l-ink-3);
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
 .lc-answered > span {
@@ -4014,16 +4082,11 @@ html[data-theme="light"] .lc-md .l-md-code {
 }
 .lc-answered > svg {
   flex: none;
+  color: var(--l-ink-3);
 }
 .lc-answered b {
-  font-weight: 500;
-}
-.lc-answered[data-state="approved"] > svg {
-  color: var(--l-ok);
-}
-.lc-answered[data-state="denied"] > svg,
-.lc-answered[data-state="expired"] > svg {
-  color: var(--l-ink-4);
+  font-weight: 400;
+  color: var(--l-ink-2);
 }
 .lc-q-top {
   display: flex;
@@ -4043,8 +4106,9 @@ html[data-theme="light"] .lc-md .l-md-code {
   background: var(--l-line-2);
   transition: background 300ms ease;
 }
+/* The questions answered so far in ink, as every pick is; the accent is for focus alone. */
 .lc-dots i[data-on] {
-  background: var(--l-accent);
+  background: var(--l-ink);
 }
 .lc-q-title b {
   font-size: 16px;
@@ -4075,11 +4139,10 @@ html[data-theme="light"] .lc-md .l-md-code {
     background 200ms ease,
     box-shadow 260ms var(--l-spring-smooth);
 }
+/* The picked answer is the second wash with its radio in ink (.lc-choice's look), no ring: the accent ring is focus's. */
 .lc-opt[data-on] {
-  background: var(--l-surface);
-  box-shadow:
-    0 0 0 1.5px var(--l-accent),
-    0 0 0 4px var(--l-accent-soft);
+  background: var(--l-wash-2);
+  box-shadow: none;
 }
 .lc-opt:focus-visible {
   box-shadow: 0 0 0 2px var(--l-accent);
@@ -4177,7 +4240,7 @@ html[data-theme="light"] .lc-md .l-md-code {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  border-radius: var(--lc-r-sheet);
+  border-radius: var(--lc-r-card);
 }
 /* The tab (board Details' .tray): 12 in from the box's sides, its top corners a card's, the box's own card fill and edge, so
    it reads as a part of the box in both looks, resting on the box with no gap; its rows parted by a 0.5px rule. */
@@ -4306,7 +4369,8 @@ button.lc-trow-open {
   min-width: 0;
   /* 12 over the text, 16 before it, 8 at the right and under the control row (28, 4 over it), which starts 6 under the last line. */
   padding: 12px 8px 8px 16px;
-  border-radius: var(--lc-r-sheet);
+  /* The card corner (board 1: the message box and the asks docked on it take 12, not the sheet's 16). */
+  border-radius: var(--lc-r-card);
   /* A card on the sheet, opaque, so nothing scrolled under the box shows through: its fill and its 0.5px edge, no lift. */
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
@@ -4602,7 +4666,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 }
 .lc-seg > .lc-seg-b[aria-pressed] {
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   color: var(--l-ink-3);
 }
 .lc-seg > .lc-seg-b[aria-pressed="true"],
@@ -4990,17 +5054,23 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-size: 12px;
   color: var(--l-ink-3);
 }
+/* A queued message is a card (board 3 topic 1): the card's fill, its 0.5px ring and corner, 40 high, its buttons 24 as
+   every button in a card is, their icons 14. */
 .lc-queued-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--lc-r-field);
-  background: var(--l-surface);
-  box-shadow: 0 0 0 0.5px var(--l-line);
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
   font-size: 13px;
   animation: lc-focus-in 320ms var(--l-ease-enter) backwards;
+}
+.lc-queued-row > .lc-ib {
+  width: 24px;
+  height: 24px;
 }
 .lc-queued-handle {
   color: var(--l-ink-4);
@@ -5169,10 +5239,10 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   position: fixed;
   z-index: 1000;
   padding: 8px 11px;
-  border-radius: 10px;
-  font-size: 12.5px;
+  border-radius: var(--lc-r-card);
+  font-size: var(--lc-t-meta);
   font-weight: 400;
-  line-height: 18px;
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-2);
   /* The app's own float fill and edge, as every menu and pop-up has them, not the library's heavier 1px ring and shadow. */
   background: var(--lc-float);
@@ -5208,7 +5278,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   max-width: min(320px, calc(100vw - 16px));
   width: max-content;
   padding: 4px 8px;
-  border-radius: var(--lc-r-menu);
+  border-radius: var(--lc-r-row);
   background: var(--lc-float);
   box-shadow: var(--lc-float-shadow);
   font-size: 12px;
@@ -5289,7 +5359,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   text-align: left;
   color: inherit;
   cursor: pointer;
@@ -5324,7 +5394,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 }
 .lc-how-sub {
   padding: 6px 9px 1px;
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 .lc-how-reset {
@@ -5365,7 +5435,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-weight: 500;
 }
 .lc-how-opt small {
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 400;
   color: var(--l-ink-3);
 }
@@ -5402,7 +5472,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   width: 100%;
   margin: 0;
   font-family: var(--l-font-display);
-  font-size: clamp(24px, 3.2vw, 34px);
+  font-size: var(--lc-t-display);
   font-weight: 600;
   letter-spacing: -0.035em;
   text-align: center;
@@ -5768,6 +5838,49 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-panel-empty > :is(button, .lc-btn, .lc-pane-btn, .lc-noproj-acts) {
   margin-top: 12px;
 }
+/*
+  In the panel (board 4 topic 4) an empty surface draws no bar, and its note starts on one line, 38% down the room under the
+  tab row whatever the note holds, so going from one empty surface to another nothing jumps. Its words are board 1's empty
+  state: the icon 16 in the fourth ink, 8 over the title at 13/500, its line at 12 in the third ink 4 under, and its one
+  action 12 under that, 32 high on the second wash (the one main action keeps its own colour).
+*/
+.lc-surface > .lc-panel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 24px 40px;
+}
+.lc-surface > .lc-panel-empty::before {
+  content: "";
+  flex: 0 1 38%;
+}
+.lc-panel .lc-panel-empty > svg {
+  margin-bottom: 8px;
+  color: var(--l-ink-4);
+}
+.lc-panel .lc-panel-empty b {
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+}
+.lc-panel .lc-panel-empty p {
+  margin-top: 4px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+}
+.lc-panel .lc-panel-empty :is(.lc-pane-btn, .lc-btn) {
+  height: 32px;
+  padding: 0 14px;
+}
+.lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink]) {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink]):hover:not(:disabled) {
+    background: var(--l-wash-3);
+  }
+}
 .lc-agents-panel {
   overflow: auto;
 }
@@ -5805,7 +5918,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 }
 .lc-usage-big {
   font-family: var(--l-font-display);
-  font-size: 42px;
+  font-size: 42px; /* The one big figure of Usage, drawn as a chart's number is, off the type scale. */
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.1;
@@ -5832,7 +5945,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 }
 .lc-tile-card b {
   font-family: var(--l-font-display);
-  font-size: 22px;
+  font-size: var(--lc-t-page);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -5941,22 +6054,23 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   align-items: center;
   gap: 6px;
 }
+/* The one field (.lc-input) at a row's 28: the wash, a 0.5px line, the field corner; the ring only on the one you type in. */
 .lc-keyin-f {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
+  box-sizing: border-box;
   padding: 0 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-surface);
-  box-shadow: var(--lc-card-ring);
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-4);
 }
-/* It rests as Settings' other fields do (.lc-st-input); the accent ring is for the one that has the keys, so two never look focused at once. */
 .lc-keyin-f:focus-within {
   box-shadow:
-    0 0 0 1.5px var(--l-accent),
-    0 0 0 4px var(--l-accent-soft);
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-keyin-f input {
   width: 150px;
@@ -6022,54 +6136,18 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-sheet-frame {
   display: grid;
   max-height: calc(100vh - 48px);
-  border-radius: var(--lc-r-sheet);
+  /* A dialog takes the card corner (board 5): only the Settings sheet keeps the sheet's 16. */
+  border-radius: var(--lc-r-card);
   background: var(--lc-float);
   box-shadow: var(--lc-float-shadow);
 }
-.lc-sheet-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px 20px 4px 24px;
-}
-.lc-sheet-head > span {
-  display: grid;
-  flex: 1;
-}
-.lc-sheet-head b {
-  font-size: 19px;
-  line-height: 24px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.lc-sheet-head small {
-  font-size: 13px;
-  color: var(--l-ink-3);
-}
-.lc-sheet-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 14px 24px 18px;
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
-}
 
-/* New agent: compact, in two columns, The agent and What it knows. In a short window the body scrolls
-   between the head and the foot, so its buttons stay on screen. */
-.lc-sheet.lc-ad {
-  width: min(1000px, calc(100vw - 48px));
-}
-.lc-ad-frame {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
+/* New agent: compact, in two columns, The agent and What it knows, on the one dialog (system.tsx Dialog), whose body
+   scrolls between the head and the foot in a short window, so its buttons stay on screen. */
 .lc-ad-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 28px;
-  min-height: 0;
-  padding: 16px 24px 6px;
-  overflow: auto;
 }
 .lc-ad-col {
   display: flex;
@@ -6080,7 +6158,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 /* A section's label as a pane's is (Pane.tsx PaneSection): 12.5px, 600, the second ink, in sentence case. */
 .lc-ad-ch {
   margin-bottom: -4px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 600;
   color: var(--l-ink-2);
 }
@@ -6109,18 +6187,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-ad-l .lc-mono {
   font-weight: 500;
 }
-.lc-ad-new {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--l-accent-soft);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--l-accent-text);
-}
 .lc-ad-end {
   flex: none;
   margin-left: auto;
@@ -6133,46 +6199,34 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
+/* What it's good at, as chips (board 5): 28 high at the row corner, a 0.5px line at rest, its glyph 14 in the third ink;
+   picked is ink (system.css .lc-choice), the second wash and the ink at 500, no ring and no accent. */
 .lc-spec {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  height: 36px;
-  padding: 0 10px 0 4px;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 999px;
-  background: var(--lc-well);
+  border-radius: var(--lc-r-row);
+  background: none;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--lc-t-ui);
   white-space: nowrap;
-  color: var(--l-ink);
+  color: var(--l-ink-2);
   cursor: pointer;
-  transition:
-    background 200ms ease,
-    box-shadow 260ms var(--l-spring-smooth);
 }
 .lc-spec[data-on] {
-  background: var(--lc-float);
-  box-shadow: 0 0 0 1.5px var(--l-accent);
+  box-shadow: none;
+  font-weight: 500;
 }
 .lc-spec-g {
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--lc-plate);
-  color: var(--l-ink-2);
-  transition:
-    background 200ms ease,
-    color 200ms ease;
-}
-.lc-spec[data-on] .lc-spec-g {
-  background: var(--l-accent-soft);
-  color: var(--l-accent-text);
+  color: var(--l-ink-3);
 }
 .lc-two {
   display: grid;
@@ -6180,22 +6234,28 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   align-items: end;
   gap: 12px;
 }
+/* Its fields are the one field at a form's 32 (.lc-input): the wash, a 0.5px line, the field corner, 13px, and the
+   field's ring only while you type in one. Its pickers wear the same box with their chevron. */
 .lc-ad-in {
   width: 100%;
   min-width: 0;
-  height: 36px;
+  height: 32px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--lc-r-field);
   outline: none;
-  background: var(--lc-well);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink);
 }
-.lc-ad-in:focus-visible {
-  box-shadow: 0 0 0 1.5px var(--l-accent);
+.lc-ad-in:focus,
+.lc-ad-code:focus {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-ad-dd {
   display: flex;
@@ -6203,16 +6263,17 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 36px;
+  height: 32px;
   box-sizing: border-box;
-  padding: 0 10px 0 12px;
+  padding: 0 10px;
   overflow: hidden;
   border: 0;
   border-radius: var(--lc-r-field);
-  background: var(--lc-well);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--lc-t-ui);
+  font-weight: 400;
   white-space: nowrap;
   color: var(--l-ink);
   cursor: pointer;
@@ -6252,18 +6313,16 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-ad-code {
   width: 100%;
   box-sizing: border-box;
-  padding: 11px 14px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--lc-r-field);
   outline: none;
   resize: vertical;
-  background: var(--lc-well);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font-size: 13px;
   line-height: 19px;
   color: var(--l-ink-2);
-}
-.lc-ad-code:focus-visible {
-  box-shadow: 0 0 0 1.5px var(--l-accent);
 }
 .lc-ad-prompt {
   font-family: inherit;
@@ -6282,10 +6341,11 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   align-items: center;
   gap: 7px;
   max-width: 100%;
-  height: 30px;
+  height: 28px;
   padding: 0 4px 0 10px;
-  border-radius: 999px;
-  background: var(--lc-well);
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font-size: 13px;
   animation: l-swap-in 260ms var(--l-ease-out) backwards;
 }
@@ -6301,12 +6361,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   font-style: normal;
   color: var(--l-ink-3);
 }
-/* In the light look the dialog and the well are both white, so a field in it would vanish: there each one sinks into the
-   wash with a 0.5px line, as .lc-input draws. Held low (:where), so a hover, a focus ring or a picked chip still wins. */
-:where(:root:not([data-theme="dark"]) .lc-ad) :is(.lc-ad-in, .lc-ad-dd, .lc-ad-code, .lc-ad-chip, .lc-subs, .lc-spec:not([data-on])) {
-  background: var(--lc-recess);
-}
-:where(:root:not([data-theme="dark"]) .lc-ad) :is(.lc-ad-in, .lc-ad-dd, .lc-ad-code, .lc-ad-chip, .lc-subs, .lc-spec:not([data-on])):not(:focus-visible) {
+/* The helpers' box sinks into the wash with the fields' 0.5px line, so in the light it doesn't vanish into the white dialog. */
+.lc-ad .lc-subs {
+  background: var(--l-wash);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
 }
 .lc-ad-x {
@@ -6445,7 +6502,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   gap: 16px;
   padding: 0 8px;
 }
-.lc-st-group h2 {
+.lc-st-group > header h2 {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
@@ -6583,7 +6640,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-st-model .lc-model {
   font-size: 12px;
 }
-/* A setting that opens another place reads as the panel's rows do: its value in third ink and a ›, no box round it. */
+/* A setting that lives on another page (board 5 topic 5): its value in the second ink and a › in the third, no box round it. */
 .lc-st-link {
   display: inline-flex;
   align-items: center;
@@ -6594,11 +6651,11 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   border-radius: var(--lc-r-row);
   background: none;
   font-size: 13px;
-  color: var(--l-ink-3);
+  color: var(--l-ink-2);
   cursor: pointer;
 }
 .lc-st-link svg {
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 .lc-st-keys {
   display: inline-flex;
@@ -6618,15 +6675,18 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-st-rulesel[data-w="action"] > .lc-st-sel {
   width: 96px;
 }
-/* A Liner Select in Settings' chrome is drawn as the field beside it, not as Liner's 44px one: in a row, as .lc-st-input
-   (30 high, the row corner, the sheet's fill, a 0.5px line); in a form or beside a rule's pattern, as the .lc-input there
-   (its corner, the wash and an inset line, and the form's 34). Its words are 13px either way. */
-:is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box {
-  --i-h: 30px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-surface);
-  box-shadow: var(--lc-card-ring);
+/* A Liner Select in Settings' chrome is drawn as the field beside it (board 5 topic 2), not as Liner's 44px one: the one
+   field's corner, the wash and an inset 0.5px line, told apart by its chevron alone; 28 in a row or beside a rule's
+   pattern, 32 in a form or a dialog. Its words are 13px either way. */
+:is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box {
+  --i-h: 28px;
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font-size: 13px;
+}
+.lc-dlg .l-select .l-in-box {
+  --i-h: 32px;
 }
 :is(.lc-st-form, .lc-mem-add) .l-select .l-in-box {
   border-radius: var(--lc-r-field);
@@ -6634,45 +6694,45 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
 }
 .lc-st-form .l-select .l-in-box {
-  --i-h: 34px;
+  --i-h: 32px;
+}
+/* A rule's Add stands at the 28 of the pickers and the field beside it. */
+.lc-mem-add > .lc-btn[data-size="sm"] {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .lc-st-c .l-select .l-in-box:hover {
-    box-shadow: 0 0 0 0.5px var(--l-line-strong);
-  }
-  :is(.lc-st-form, .lc-mem-add) .l-select .l-in-box:hover {
+  :is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box:hover {
     box-shadow: inset 0 0 0 0.5px var(--l-line-strong);
   }
 }
-:is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible {
-  box-shadow:
-    0 0 0 1.5px var(--l-accent),
-    0 0 0 4px var(--l-accent-soft);
-}
-/* In a form it rings as the .lc-input beside it does as it is typed in (.lc-input:focus), so a form has one focus ring. */
-:is(.lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible {
+/* It rings as the .lc-input beside it does as it is typed in (.lc-input:focus), so a row or a form has one focus ring. */
+:is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box:focus-visible {
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
     0 0 0 3px var(--l-accent-soft);
 }
-:is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-trigger-value {
+:is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-trigger-value {
   font-size: 13px;
 }
+/* A Settings field with something before its words (a lock, a prefix): the one field (.lc-input), 28 in a row. */
 .lc-st-input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
+  box-sizing: border-box;
   padding: 0 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-surface);
-  box-shadow: 0 0 0 0.5px var(--l-line-2);
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-4);
 }
 .lc-st-input:focus-within {
   box-shadow:
-    0 0 0 1.5px var(--l-accent),
-    0 0 0 4px var(--l-accent-soft);
+    inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent),
+    0 0 0 3px var(--l-accent-soft);
 }
 .lc-st-input input {
   width: 120px;
@@ -6714,10 +6774,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   cursor: pointer;
   transition: box-shadow 200ms var(--l-ease-out);
 }
+/* Picked is ink (board 5, the owner's choice 3): a quiet 1px ring in the third ink, as every picture tile (system.css .lc-choice-tile). */
 .lc-st-mode[data-on] {
-  box-shadow:
-    0 0 0 1.5px var(--l-accent),
-    0 0 0 4px var(--l-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--l-ink-3);
 }
 .lc-st-mode-t b {
   display: block;
@@ -6737,8 +6796,8 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--l-accent);
-  color: var(--l-accent-ink, #fff);
+  background: var(--l-ink);
+  color: var(--l-surface);
   animation: l-swap-in 240ms var(--l-ease-out) backwards;
 }
 /* Text contrast: a slider 280 wide, so a step of 5 is a few pixels of drag, with Reset beside it once it is moved off 100%. */
@@ -6801,7 +6860,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   overflow: hidden;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-well);
   color: var(--l-ink-3);
   cursor: pointer;
@@ -6815,10 +6874,10 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   pointer-events: none;
   transition: background-color 140ms ease;
 }
-/* The accent, with a line of the paper inside it so it holds against a blue picture. */
+/* Picked is ink (board 5), with a line of the paper inside it so it holds against a dark picture. */
 .lc-bgs-t[data-on]::after {
   box-shadow:
-    inset 0 0 0 2px var(--l-accent),
+    inset 0 0 0 2px var(--l-ink),
     inset 0 0 0 3px var(--lc-paper);
 }
 .lc-bgs-t > img {
@@ -6912,7 +6971,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 }
 /* The name comes into focus while the engine starts. */
 .lc-boot-wm {
-  font-size: 26px;
+  font-size: 26px; /* The wordmark, drawn at its own size, off the type scale. */
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--l-ink);
@@ -7074,8 +7133,8 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 .lc-ship-msg p {
   margin: 0 0 2px;
-  font-size: 15px;
-  line-height: 22px;
+  font-size: var(--lc-t-read);
+  line-height: var(--lc-lh-read);
   color: var(--l-ink-2);
   opacity: 0;
   filter: blur(5px);
@@ -7093,7 +7152,7 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 .lc-ship-msg code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tag);
   background: var(--lc-plate);
   font-size: 13px;
 }
@@ -7108,7 +7167,7 @@ html[data-shell="electron"] .lc-boot-bar,
   width: 168px;
   overflow: hidden;
   border: 0.5px solid var(--l-line-2);
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: none;
   transition:
     width calc(620ms * var(--k)) var(--l-spring-smooth),
@@ -7118,7 +7177,7 @@ html[data-shell="electron"] .lc-boot-bar,
 .lc-ship:is([data-p="1"], [data-p="2"], [data-p="3"]) .lc-ship-morph {
   width: 100%;
   box-sizing: border-box;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
 }
 /* Folding back is quicker than opening: the exit runs ahead of the entrance. */
 /* Folded, it says how it ended by its tick or cross and its words, with no tint. */
@@ -7154,7 +7213,7 @@ html[data-shell="electron"] .lc-boot-bar,
   align-items: center;
   gap: 8px;
   min-height: 24px;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   white-space: nowrap;
 }
 .lc-ship-ttl {
@@ -7472,7 +7531,7 @@ html[data-shell="electron"] .lc-boot-bar,
   min-width: 0;
   padding: 12px 14px;
   border: 0.5px solid var(--l-line-2);
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: none;
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
@@ -7481,7 +7540,7 @@ html[data-shell="electron"] .lc-boot-bar,
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   white-space: nowrap;
 }
 .lc-prc-ttl {
@@ -7513,7 +7572,7 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 .lc-prc-title b {
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--lc-t-title);
   font-weight: 600;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -7611,7 +7670,7 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 .lc-prc-note code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tag);
   background: var(--lc-plate);
   font-size: 12px;
 }
@@ -7626,7 +7685,7 @@ html[data-shell="electron"] .lc-boot-bar,
   height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   background: color-mix(in oklab, var(--l-warn) 12%, transparent);
   font: inherit;
   font-size: 13px;
@@ -7657,7 +7716,7 @@ html[data-shell="electron"] .lc-boot-bar,
   display: grid;
   gap: 2px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-well);
   animation: lc-chunk-in 300ms var(--l-ease-out) backwards;
 }
@@ -7674,7 +7733,7 @@ html[data-shell="electron"] .lc-boot-bar,
   gap: 8px;
   overflow: hidden;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   font-size: 12px;
   white-space: pre;
 }
@@ -7879,7 +7938,7 @@ html[data-shell="electron"] .lc-boot-bar,
    field keeps its place, washed as a pressed row is, over its own fill so the thread under it never shows through; the box
    says it is being edited, once. */
 .lc-queued-row[data-editing] {
-  background: linear-gradient(var(--l-wash-2) 0 0), var(--l-surface);
+  background: linear-gradient(var(--l-wash-2) 0 0), var(--lc-card);
 }
 .lc-queued-row[data-editing] .lc-queued-t {
   color: var(--l-ink-3);
@@ -7922,7 +7981,7 @@ html[data-shell="electron"] .lc-boot-bar,
   height: 26px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   font: inherit;
   font-weight: 500;
@@ -7951,9 +8010,9 @@ html[data-shell="electron"] .lc-boot-bar,
   transform-origin: 50% 100%;
   transform: translateY(calc(var(--i) * 10px)) scale(calc(1 - var(--i) * 0.05));
 }
-/* Up here they sit over the pages' white cards, so each keeps an edge of its own. */
+/* A toast floats as a menu does, with the one float shadow and its edge (board 1): no heavier drop of its own. */
 .l-toaster.lc-toaster .l-toast__body {
-  box-shadow: var(--lc-card-ring), 0 10px 30px -8px rgb(0 0 0 / 0.22);
+  box-shadow: var(--lc-float-shadow);
 }
 .l-toaster.lc-toaster .l-toast:not([data-mounted]) {
   transform: translateY(-40%) scale(0.96);
@@ -7979,9 +8038,10 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 
 /* ---------- Sidebar: rows picked together, and the bar that acts on them ---------- */
+/* Picked together is ink, as every pick is (the owner's choice 3): the second wash, no accent tint or ring. */
 .lc-sb .lc-sb-row[data-picked] {
-  background: var(--l-accent-soft);
-  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--l-accent) 40%, transparent);
+  background: var(--l-wash-2);
+  box-shadow: none;
 }
 /* A small card of the menus' colour with their half-pixel edge, fading in with no blur (line and dot). */
 .lc-sb-bulk {
@@ -8124,7 +8184,7 @@ html[data-shell="electron"] .lc-boot-bar,
   gap: 1px;
   margin: 0 4px 4px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--l-wash);
 }
 .lc-rvm-note {
@@ -8331,71 +8391,8 @@ html[data-motion="quick"] .lc-session[data-panel] .lc-body {
 .lc-home-top > .lc-pop {
   min-width: 0;
 }
-.lc-home-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  height: 34px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--l-ink);
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-.lc-home-name > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-home-name > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-home-name[data-open] {
-  background: var(--l-wash-2);
-}
-/* Where Home's session works, at the line's right end: the branch icon, its name in mono, a small chevron (a quiet picker, .lc-pb). */
-.lc-home-branch {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--l-ink-2);
-}
-.lc-home-branch > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-home-branch .lc-mono {
-  font-size: 12.5px;
-}
-/* Working on main or master in this checkout: said in grey after the branch, its tooltip says how to keep it apart. */
-.lc-home-direct {
-  margin-left: 6px;
-  font-family: var(--l-font-body);
-  font-size: 12.5px;
-  color: var(--l-ink-4);
-}
 .lc-home-in[data-mid] .lc-home-compose {
   width: 100%;
-}
-@media (hover: hover) {
-  .lc-home-name:hover {
-    background: var(--l-wash-2);
-  }
 }
 
 /* The scripts menu starts the bottom panel's row of shells. */
@@ -8446,31 +8443,30 @@ body,
 /* Tooltips and ⌘K's rows: 13 regular. A menu's rows and head are regular too, the picked one's tick saying it (.lc-row). */
 /* (Liner's own sheets load after this one: these two are a step more specific.) */
 .l-tip-anchor .l-tip {
-  font-size: 13px;
-  font-weight: 400;
+  font-size: 12px;
+  font-weight: 500;
 }
 .l-cmd__item .l-cmd__label {
   font-size: 13px;
 }
+/* ⌘K with nothing found is the one empty state (board 2 topic 4) as a list has it: at the left, 16 in, its title 13/500 in the
+   ink, no icon under the search field (12 past the list's 4 inset). Liner's palette draws it centred in grey (vendored), so
+   this is a step more specific. */
+.l-root .l-cmd__empty {
+  padding: 16px 12px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  text-align: left;
+}
 /* ⌘K's rows that stop a session or delete one for good are in the danger colour, as the row menu's Stop it is (each row's id ends in its own). */
-.l-cmd__item:is([id$="-stop"], [id$="-delete"], [id$="-delete-yes"]) :is(.l-cmd__label, .l-cmd__icon) {
+.l-cmd__item:is([id$="-stop"], [id$="-delete"]) :is(.l-cmd__label, .l-cmd__icon) {
   color: var(--l-danger-text);
-}
-/* ⌘K's delete ask (App.tsx, "Delete this session") is a question, not a list to search: its field shows no magnifier and no
-   "Search delete this session", only the crumb that names it. The keys still work there; it just doesn't read as a search.
-   App.tsx marks the panel with data-delete-ask while that page shows, so nothing here hangs on the words of a label. */
-.l-cmd__panel[data-delete-ask] .l-cmd__search {
-  display: none;
-}
-.l-cmd__panel[data-delete-ask] .l-cmd__input {
-  caret-color: transparent;
-}
-.l-cmd__panel[data-delete-ask] .l-cmd__input::placeholder {
-  color: transparent;
 }
 /* ⌘K's foot says what it searches, in its grey, where Liner's default name was. */
 .lc-cmd-foot {
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
 }
 
 /*
@@ -8549,59 +8545,40 @@ body,
   font-size: 13px;
   color: var(--l-ink-2);
 }
-/* The chips over the box: 26 high, words in the second ink, a quiet chevron; only a hover or an open menu fills one. */
-.lc-home-chip {
-  display: inline-flex;
+/*
+  The chips over the box are the one chip (system.css .lc-chip, board 2 topic 5): 28 high, 13/400 in the second ink, no fill
+  at rest. Here only what Home's row adds: a chip gives up width to its neighbours, its words end in "…", and one that only
+  says where the session works (data-still: no git, a worktree it carries on in) is no control, so it neither fills nor
+  points. Written on both classes, as system.css loads after this file.
+*/
+.lc-chip.lc-home-chip {
   flex: 0 1 auto;
-  align-items: center;
-  gap: 7px;
   min-width: 0;
-  height: 26px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0;
-  white-space: nowrap;
-  color: var(--l-ink-2);
-  cursor: pointer;
-  transition: background 140ms ease;
 }
-.lc-home-chip[data-still] {
+.lc-chip.lc-home-chip[data-still] {
   cursor: default;
 }
-.lc-home-chip > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-home-chip > svg:last-child:not(:first-child) {
-  margin-left: -2px;
-  opacity: 0.7;
+@media (hover: hover) {
+  .lc-chip.lc-home-chip[data-still]:hover {
+    background: none;
+    color: var(--l-ink-2);
+  }
 }
 .lc-home-cap {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lc-home-chip .lc-mono {
-  font-size: 12.5px;
-}
-.lc-home-chip[data-open] {
-  background: var(--l-wash-2);
-}
-@media (hover: hover) {
-  .lc-home-chip:not([data-still]):hover {
-    background: var(--l-wash);
-  }
-}
-/* Home's project chip draws the project's tile: its rule is the session header's (.lc-crumb-tile). */
-.lc-home-crumb {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
+/* The branch after the place chip (board 2 topic 6, option B): a quiet caption, "on main", 12 in the fourth ink, no chip. */
+.lc-home-on {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 2px;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-4);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* Home's foot: Carry on's import banner rests at its bottom, in the middle (CarryOn.tsx HomeImport). */
@@ -8688,8 +8665,8 @@ body,
   color: var(--l-ink);
 }
 .lc-imp-words > span {
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
 }
 .lc-imp-words > b,
@@ -8731,7 +8708,7 @@ body,
   border-radius: 999px;
   background: var(--l-surface);
   box-shadow: 0 0 0 0.5px var(--l-line);
-  font-size: 10px;
+  font-size: var(--lc-t-tag);
   font-weight: 500;
   color: var(--l-ink-3);
 }
@@ -8739,82 +8716,14 @@ body,
   margin-left: -4px;
 }
 /*
-  The pop-up: the tiles in the middle over a centred title and line; the tools' chips, only when there are several;
-  one quiet list of single-line rows; and one wide button inside the card, not on the strip under it.
+  The pop-up, on the one dialog (system.tsx Dialog): the tools' chips (system.tsx Chip), only when there are several, 12
+  over one quiet list of single-line rows; what is ticked and the button that brings it in are the dialog's foot.
 */
-.lc-imp-dlg .l-dialog__icon {
-  justify-self: center;
-  width: auto;
-  height: auto;
-  margin-bottom: 8px;
-  background: none;
-  box-shadow: none;
-}
-.lc-imp-dlg .lc-imp-tile {
-  min-width: 48px;
-  height: 48px;
-  padding: 0 12px;
-  border-radius: var(--lc-r-sheet);
-}
-.lc-imp-dlg .lc-imp-tile[data-many] {
-  padding: 0 9px;
-}
-.lc-imp-dlg .lc-imp-round {
-  width: 28px;
-  height: 28px;
-  margin-left: 0;
-  font-size: 11px;
-}
-.lc-imp-dlg .lc-imp-round + .lc-imp-round {
-  margin-left: -5px;
-}
-.lc-imp-dlg .lc-imp-dots {
-  width: 22px;
-}
-.lc-imp-dlg .l-dialog__title,
-.lc-imp-dlg .l-dialog__desc {
-  padding: 0 16px;
-  text-align: center;
-  text-wrap: balance;
-}
-.lc-imp-dlg .l-dialog__body {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-}
 .lc-imp-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-.lc-imp-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--l-ink-3);
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-.lc-imp-chip[aria-pressed="true"] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-imp-chip:not([aria-pressed="true"]):hover {
-    background: var(--l-wash);
-    color: var(--l-ink-2);
-  }
-}
-.lc-imp-count {
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-4);
+  margin-bottom: -4px;
 }
 .lc-imp-box {
   border-radius: var(--lc-r-card);
@@ -8846,7 +8755,7 @@ body,
   box-shadow: inset 0 -0.5px 0 var(--l-line);
 }
 .lc-imp-row .l-check__box {
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
 }
 .lc-imp-row .l-check__text {
   display: flex;
@@ -8901,13 +8810,8 @@ body,
 .lc-imp-none {
   margin: 0;
   padding: 14px 12px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
-}
-.lc-imp-dlg .lc-imp-go {
-  justify-content: center;
-  width: 100%;
-  margin-top: 4px;
 }
 
 /* ---------- 2026-11-25: the panel is a flush column of the paper (SPEC rule 2, board Main) ---------- */
@@ -8948,9 +8852,50 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 .lc-session[data-wide] .lc-body > .lc-thread {
   grid-area: 1 / 1;
 }
-.lc-session[data-wide] .lc-thread > :not(.lc-top) {
+.lc-session[data-wide] .lc-thread > :not(.lc-top):not(.lc-pin) {
   visibility: hidden;
   pointer-events: none;
+}
+/* Over the whole paper the details card still floats under its toggle, over the panel: the thread is drawn over the panel
+   then, and takes no press but its top row's and the card's (board 4 topic 1: the top row's three buttons stay in reach). */
+.lc-session[data-wide] .lc-body > .lc-thread {
+  z-index: 3;
+  pointer-events: none;
+}
+.lc-session[data-wide] .lc-thread > .lc-top {
+  pointer-events: auto;
+}
+/*
+  Over the whole paper the panel's head row is the top row (board 4 topic 1, Switcher.tsx PanelTabs `into`): after the
+  title a short rule, then the tabs and + taking the room the row's own spacer had; at the row's right end, past the three
+  toggles, another rule, then Back beside the chat and Hide the panel, where Fill the window and Hide were. The rules are
+  drawn in the places' left padding, so the tabs' fitting (which counts padding) leaves them their room.
+*/
+.lc-session[data-wide] .lc-top > .lc-grow {
+  display: none;
+}
+.lc-top-tabs,
+.lc-top-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 28px;
+  padding-left: 13px;
+  background: linear-gradient(var(--l-line-2), var(--l-line-2)) 4px 50% / 1px 16px no-repeat;
+}
+.lc-top-tabs {
+  flex: 1 1 0;
+}
+.lc-top-tabs > :not(.lc-ptabs-list, .lc-grow) {
+  flex: none;
+}
+.lc-top-tabs > .lc-grow {
+  align-self: stretch;
+}
+.lc-top-end {
+  flex: none;
+  padding-left: 9px;
 }
 @container lc-session (max-width: 786px) {
   .lc-session[data-panel]:not([data-wide]) .lc-body > .lc-panel:not([data-leaving]) {
@@ -9067,8 +9012,8 @@ html:not([data-native="mac"]) .lc-sb-head {
   color: var(--l-ink);
 }
 .lc-carry-h > span {
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-4);
 }
 .lc-carry-g {
@@ -9079,8 +9024,8 @@ html:not([data-native="mac"]) .lc-sb-head {
   outline: none;
   margin: 0;
   padding: 2px 10px 8px 40px;
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-4);
 }
 .lc-carry-gh {
@@ -9092,9 +9037,9 @@ html:not([data-native="mac"]) .lc-sb-head {
   box-sizing: border-box;
   margin-top: 8px;
   padding: 0 10px 4px 8px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 400;
-  line-height: 16px;
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-4);
 }
 .lc-carry-h + .lc-carry-g > .lc-carry-gh {
@@ -9137,9 +9082,9 @@ html:not([data-native="mac"]) .lc-sb-head {
   grid-column: 2;
   min-width: 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
-  line-height: 19px;
+  line-height: var(--lc-lh-ui);
   color: var(--l-ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9158,8 +9103,8 @@ html:not([data-native="mac"]) .lc-sb-head {
   grid-row: 2;
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-4);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9342,7 +9287,7 @@ span.lc-sb-name {
   display: flex;
   flex: none;
   align-items: center;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-4);
 }
 .lc-sl-menu .lc-row[data-on] .lc-row-end {
@@ -9406,7 +9351,7 @@ span.lc-sb-name {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   transition: background 140ms ease;
 }
 .lc-sl-fold-b {
@@ -9422,7 +9367,7 @@ span.lc-sb-name {
   box-sizing: border-box;
   padding: 0 10px 0 8px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
@@ -9482,7 +9427,7 @@ span.lc-sb-name {
   flex: none;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   animation: lc-row-in 180ms ease-out backwards;
 }
 /* The open one is a flat tint of the ink (2026-12-03: the raised card read as glass), in both themes. No row has an edge. */
@@ -9506,7 +9451,7 @@ span.lc-sb-name {
   min-height: 44px;
   box-sizing: border-box;
   padding: 0 9px 0 8px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   cursor: pointer;
 }
 .lc-sl-mark {
@@ -9523,7 +9468,7 @@ span.lc-sb-name {
   grid-row: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   line-height: 19px;
   color: var(--l-ink);
@@ -9559,7 +9504,7 @@ span.lc-sb-name {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   line-height: 17px;
   color: var(--l-ink-3);
   /* A new state fades in over the old one's place: no letters sliding or popping. */
@@ -9598,7 +9543,7 @@ span.lc-sb-name {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: var(--lc-t-tag);
   font-weight: 500;
   line-height: 17px;
   font-variant-numeric: tabular-nums;
@@ -9659,7 +9604,7 @@ span.lc-sb-name {
   width: calc(100% + 8px);
   height: 19px;
   box-sizing: border-box;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
 }
 /*
@@ -9758,7 +9703,7 @@ span.lc-sb-name {
   height: 18px;
   padding: 0 5px 0 3px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   font: inherit;
   font-size: 12px;
@@ -9817,7 +9762,7 @@ span.lc-sb-name {
   margin-left: 0;
 }
 .lc-sb .lc-sl-head .lc-sl-head-b {
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
 }
 /* The ··· 4 after the Filter. */
 .lc-sb .lc-sl-head > .lc-pop {
@@ -9830,9 +9775,9 @@ span.lc-sb-name {
   height: 28px;
   margin: 2px 0 4px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   background: var(--lc-well);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
   animation: lc-row-in 160ms ease-out backwards;
 }
@@ -9847,7 +9792,7 @@ span.lc-sb-name {
   gap: 6px;
   height: 28px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   font-size: 12px;
 }
 /* Code's sections carry the space between groups; Design's and Security's labels keep their own 12 above. Code's start 10 in, on its rows' words. */
@@ -9948,7 +9893,7 @@ span.lc-sb-name {
 }
 .lc-sl-row[data-compact] .lc-sl-title {
   grid-column: 1;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   line-height: 18px;
   color: var(--l-ink-2);
@@ -10016,7 +9961,7 @@ span.lc-sb-name {
   margin-left: auto;
 }
 .lc-sl-row[data-compact] .lc-sl-pr {
-  font-size: 11.5px;
+  font-size: var(--lc-t-tag);
   line-height: 16px;
 }
 .lc-sl-row[data-compact] .lc-sl-ago {
@@ -10027,7 +9972,7 @@ span.lc-sb-name {
 }
 .lc-sl-row[data-compact] .lc-sl-title .lc-sb-rename {
   height: 18px;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
 }
 /* Pointing at it, its buttons take the end of the title's line (the mark's and the time's place), level with the title. */
@@ -10081,7 +10026,7 @@ span.lc-sb-name {
   grid-column: 1 / -1;
   grid-row: 2;
   align-self: end;
-  font-size: 14px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   line-height: 20px;
   color: var(--l-ink-2);
@@ -10148,7 +10093,7 @@ span.lc-sb-name {
 }
 .lc-sl-row[data-shape] .lc-sl-title .lc-sb-rename {
   height: 20px;
-  font-size: 14px;
+  font-size: var(--lc-t-ui);
 }
 .lc-sl-row[data-shape]:has(.lc-sl-l2) > .lc-sl-acts {
   margin-top: 6px;
@@ -10188,7 +10133,9 @@ span.lc-sb-name {
   margin-top: 8px;
   padding: 0 2px;
 }
-/* "Sessions" and its small chevron: switches session scope (Active, Settled, Snoozed, Archive, Carry on). */
+/* "Sessions" and its small chevron: switches session scope (Active, Settled, Snoozed, Archive, Carry on). The sidebar's one
+   heading (board 2): 12 at 500 in the third ink, a small button's 24 and corner 8; a place's back row, the status bands and
+   Design's and Security's lists take the same. */
 .lc-sb-vw {
   display: flex;
   flex: none;
@@ -10198,11 +10145,11 @@ span.lc-sb-name {
   box-sizing: border-box;
   padding: 0 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--lc-t-meta);
+  font-weight: 500;
   color: var(--l-ink-3);
   cursor: pointer;
 }
@@ -10223,7 +10170,7 @@ span.lc-sb-name {
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   color: var(--l-ink-4);
 }
 /* A place's back row, "‹ Settled 12": the back button on the label's edge, then its name and count. */
@@ -10234,21 +10181,27 @@ span.lc-sb-name {
   gap: 6px;
   height: 24px;
   padding: 0 0 0 2px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--l-ink-4);
+  font-size: var(--lc-t-meta);
+  font-weight: 500;
+  color: var(--l-ink-3);
 }
 .lc-sb-lab > em {
   font-style: normal;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
 }
 .lc-sb-lab .lc-ib {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-row);
   color: var(--l-ink-4);
+}
+/* The heading's ··· and a place's back are the small buttons of a row (.lc-sb-a): 24 with a 14px icon (board 2: 16 in the top and foot rows, 14 in rows). */
+.lc-sb-lopt > svg,
+.lc-sb-lab .lc-ib > svg {
+  width: 14px;
+  height: 14px;
 }
 .lc-sb-back > span {
   color: var(--l-ink-3);
@@ -10265,7 +10218,7 @@ span.lc-sb-name {
 /* ---------- A folder's label: it folds, and folded it says what waits inside with one mark ---------- */
 .lc-sb-fd {
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
 }
 .lc-sb-fd + .lc-sb-fd {
   margin-top: 12px;
@@ -10277,7 +10230,7 @@ span.lc-sb-name {
 .lc-sb-fd-h {
   position: relative;
 }
-/* 32 high, its 16px tile centred on the axis, its name at 12/600 in the fourth ink, open or folded. */
+/* 32 high, its 16px tile centred on the axis, its name at 13/500 in the third ink, open or folded: a row, not a heading (board 2). */
 .lc-sb-fd-b {
   display: flex;
   align-items: center;
@@ -10314,10 +10267,9 @@ span.lc-sb-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--l-ink-4);
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -10379,24 +10331,24 @@ span.lc-sb-name {
   min-width: var(--lc-sb-acts-w, 24px);
   visibility: hidden;
 }
-/* An open folder draws no card and no ring: its sessions follow under its label, 4 apart. */
+/* An open folder draws no card and no ring: its sessions follow under its label, 2 apart (board 2). */
 .lc-sb-rows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 .lc-sb-rows > .lc-sb-hint {
   margin: 2px 6px 4px var(--lc-sb-words);
 }
-/* Grouped by status, The Wall's headings over their rows ("Needs you", "Working", "Done"), drawn as the Sessions heading is (.lc-sb-vw): 12 at 600 in the third ink, its words on that heading's edge. No counts. */
+/* Grouped by status, The Wall's headings over their rows ("Needs you", "Working", "Done"), drawn as the Sessions heading is (.lc-sb-vw): 12 at 500 in the third ink, its words on that heading's edge. No counts. */
 .lc-sb-bh {
   display: flex;
   align-items: center;
   height: 24px;
   margin: 0;
   padding: 0 8px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--lc-t-meta);
+  font-weight: 500;
   color: var(--l-ink-3);
 }
 .lc-sb-rows[data-band] + .lc-sb-rows[data-band] {
@@ -10419,13 +10371,14 @@ span.lc-sb-name {
 }
 
 /* ---------- A session on the line: live or quiet, one shape ---------- */
-/* Its top padding sets where its stop sits (level with the title's middle, 11 under it), so the line can meet it at any height. */
+/* Its top padding sets where its stop sits (level with the title's middle, 9 under it), so the line can meet it at any height.
+   Board 2's one scale: the title 13/18 and the second line 12/16, 5 above and below, so a two-line row is 44 and a one-line row 28. */
 .lc-sb-ln {
-  --lc-sb-pad: 6px;
+  --lc-sb-pad: 5px;
   --lc-sb-gap: 4.5px;
   position: relative;
   flex: none;
-  padding-bottom: 6px;
+  padding-bottom: 5px;
   border-radius: var(--lc-r-row);
   cursor: pointer;
 }
@@ -10434,9 +10387,9 @@ span.lc-sb-name {
     background: var(--l-wash);
   }
 }
-/* The open session, whichever shape: a flat tint where it stands, never joined to the sheet. */
+/* The open session, whichever shape: a flat tint where it stands at the row corner (board 2), never joined to the sheet. */
 .lc-sb-ln[data-current] {
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   background: var(--l-wash-2);
   box-shadow: none;
 }
@@ -10449,9 +10402,9 @@ span.lc-sb-name {
 .lc-sb-ln-t {
   display: block;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
-  line-height: 22px;
+  line-height: var(--lc-lh-ui);
   color: var(--l-ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -10462,13 +10415,17 @@ span.lc-sb-name {
 .lc-sb-ln-t:has(.lc-sb-rename) {
   overflow: visible;
 }
+/* Renaming keeps the title's 18, so the row doesn't grow as the field comes. */
+.lc-sb-ln-t .lc-sb-rename {
+  height: var(--lc-lh-ui);
+}
 .lc-sb-ln-s {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 18px;
-  font-size: 12px;
-  line-height: 18px;
+  height: var(--lc-lh-meta);
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
 }
 .lc-sb-ln-w {
@@ -10570,7 +10527,7 @@ span.lc-sb-name {
 /* ---------- The stop and the line ---------- */
 /*
   A row's stop column runs its whole height on the axis: the stop sits in it level with the title, and the line is drawn in
-  it a row at a time, from 4 above the row (under the folder's tile, or the row before) to its foot, the last row's ending
+  it a row at a time, from 2 above the row (under the folder's tile, or the row before) to its foot, the last row's ending
   at its stop. Each segment stops short of the stop by its halo (--lc-sb-gap), so the line passes over a row's tint and
   never through a mark, whatever the tint under it.
 */
@@ -10585,7 +10542,7 @@ span.lc-sb-name {
 }
 .lc-sb-nd-s {
   position: absolute;
-  top: calc(var(--lc-sb-pad) + 3px);
+  top: calc(var(--lc-sb-pad) + 1px);
   left: 0;
   display: grid;
   place-items: center;
@@ -10601,11 +10558,11 @@ span.lc-sb-name {
   background: var(--lc-sb-rail);
 }
 .lc-sb-nd::before {
-  top: -4px;
-  height: max(0px, calc(var(--lc-sb-pad) + 15px - var(--lc-sb-gap)));
+  top: -2px;
+  height: max(0px, calc(var(--lc-sb-pad) + 11px - var(--lc-sb-gap)));
 }
 .lc-sb-nd::after {
-  top: calc(var(--lc-sb-pad) + 11px + var(--lc-sb-gap));
+  top: calc(var(--lc-sb-pad) + 9px + var(--lc-sb-gap));
   bottom: 0;
 }
 .lc-sb-ln:last-child .lc-sb-nd::after,
@@ -10637,19 +10594,19 @@ span.lc-sb-name {
 }
 /* Forks: 16 further in, on a short branch off the parent's stop; the parent's line runs on past them to the next row. */
 .lc-sb-kids {
-  --lc-sb-kid-y: 17px;
+  --lc-sb-kid-y: 14px;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 .lc-sb-kids::before {
   content: "";
   position: absolute;
-  top: -4px;
+  top: -2px;
   left: calc(var(--lc-sb-axis) - 16.5px + var(--lc-sb-in));
   width: 11px;
-  height: calc(var(--lc-sb-kid-y) + 4.5px);
+  height: calc(var(--lc-sb-kid-y) + 2.5px);
   box-sizing: border-box;
   border-bottom: 1px solid var(--lc-sb-rail);
   border-left: 1px solid var(--lc-sb-rail);
@@ -10687,8 +10644,13 @@ span.lc-sb-name {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 6px;
   padding: 0 10px 0 calc(var(--lc-sb-words) + var(--lc-sb-in, 0px));
+}
+/* A working card's plan is a second line's size under its words (board 2): 16 high, straight under them. */
+.lc-sb-go[data-k="steps"] {
+  height: var(--lc-lh-meta);
+  margin-top: 0;
 }
 /* An ask is answered where it sits: the first answer solid in the ink. */
 /* A card's answers are the app's small buttons (.lc-btn, 24 high, the row corner), drawn as The Wall's; here only how they fit: a long one is cut short. */
@@ -10702,34 +10664,34 @@ span.lc-sb-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A working session's plan: one square a step, done in the second ink, the running one in the working yellow, none of them blinking. */
+/* A working session's plan: one 3px square a step, done in the second ink, the running one in the live blue as its Working
+   mark is (board 2), none of them blinking. */
 .lc-sb-mt {
   display: flex;
   flex: none;
-  gap: 2px;
+  gap: 1px;
 }
 .lc-sb-mt > i {
-  width: 5px;
-  height: 5px;
-  border-radius: 1px;
+  width: 3px;
+  height: 3px;
   background: color-mix(in oklab, var(--l-ink) 16%, transparent);
 }
 .lc-sb-mt > [data-s="done"] {
   background: var(--l-ink-2);
 }
 .lc-sb-mt > [data-s="cur"] {
-  background: var(--lc-progress);
+  background: var(--lc-blue);
 }
 .lc-sb-stp {
-  font-size: 11.5px;
-  line-height: 16px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-4);
 }
 /* Pointing at a row or the keyboard on it: its ··· takes the title's end, and the title fades out under it. Hidden by sight alone, so Tab still reaches it. */
 .lc-sb-ln-acts {
   position: absolute;
   z-index: 2;
-  top: calc(var(--lc-sb-pad) - 1px);
+  top: calc(var(--lc-sb-pad) - 3px);
   right: 6px;
   display: flex;
   opacity: 0;
@@ -10748,7 +10710,7 @@ span.lc-sb-name {
 }
 /* A row's forks: their toggle on the title's line, left of the ···'s place. */
 .lc-sb-ln > .lc-sb-forks {
-  top: calc(var(--lc-sb-pad) + 2px);
+  top: var(--lc-sb-pad);
   right: 34px;
   bottom: auto;
 }
@@ -10757,7 +10719,7 @@ span.lc-sb-name {
 }
 /* Holding ⌘: each row's number on its title's line, in the ···'s place. */
 .lc-side .lc-sb-ln[data-jump]::after {
-  top: calc(var(--lc-sb-pad) + 2px);
+  top: var(--lc-sb-pad);
   right: 10px;
 }
 .lc-side .lc-sb-ln[data-jump] .lc-sb-ln-t {
@@ -10775,7 +10737,7 @@ span.lc-sb-name {
 /*
   Quiet single-line Settled toggle under the list and never scrolled away: 28 high at 12 medium in the third ink,
   with its count at the right and no chevron. Your add-ons live in the top nav strip (.lc-sb-places), and under
-  "‹ Add-ons" in the list's place: short rows, 32 high, their own icon at 16 in grey and the name at 14.
+  "‹ Add-ons" in the list's place: short rows, 32 high, their own icon at 14 in grey and the name at 13 medium, as the places.
 */
 .lc-sb-feet {
   display: flex;
@@ -10880,7 +10842,8 @@ span.lc-sb-name {
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
   color: var(--l-ink-2);
   text-align: left;
   cursor: pointer;
@@ -10945,7 +10908,7 @@ span.lc-sb-name {
   height: 26px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   font: inherit;
   font-size: 13px;
@@ -10984,7 +10947,7 @@ button.lc-cardl-r {
 .lc-cardl.lc-wt-cards .lc-cardl-r {
   height: 22px;
   padding: 0;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
 }
 /* In Liner Design's small chat, on the live line's left edge. */
 .lc-cardl.ldc-cards {

@@ -25,7 +25,8 @@ import { isStep, LiveLine, trailSteps } from "./Timeline";
 import { pairOf } from "./Crew";
 import { rowWords, SideFacts, SideMark } from "./SideList";
 import { Lines, ShowSidebar } from "./ui";
-import { PaneButton, PaneNote, PaneStatus } from "./Pane";
+import { Chip, Empty, PageHead } from "./system";
+import { PaneStatus } from "./Pane";
 import { CardLines } from "./CardLines";
 import { aloneQuestion, answersHere, asksOf, lastTurnOf, waitingOn } from "./card-live";
 import * as os from "./os";
@@ -430,20 +431,25 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
 
   const projectOf = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const empty = all.length === 0;
-  const none = { needs: "Nothing waits on you", working: "Nothing is working right now", review: "Nothing awaits review right now", done: "Nothing finished waits to be settled" } as const;
+  // What a tab with nothing in it says: what is missing, and one line on what would bring a session here.
+  const none = {
+    all: ["Nothing here", undefined],
+    needs: ["Nothing waits on you", "Sessions show here when an agent asks you something."],
+    working: ["Nothing is working right now", "Sessions show here while an agent works on them."],
+    review: ["Nothing awaits review right now", "Sessions show here when their changes are ready for you to look over."],
+    done: ["Nothing finished waits to be settled", "Sessions show here once their agent finishes, until you settle them."],
+  } as const;
 
   return (
     <div className="lc-wall" data-keys={keys || undefined} onPointerDown={() => setKeys(false)}>
-      <header className="lc-top" data-drag>
-        {!sidebar && (
-          <ShowSidebar onShow={onSidebar} />
-        )}
-        {/* How many there are, and how many work, is the filter's to say: no count beside it to say it twice. Its keys are in its tooltip, and Esc is the way back, as on every page with no Back of its own. */}
-        <h1 className="lc-title" title="1 to 9 opens a tile. Esc goes back to where you were">
-          The Wall
-        </h1>
+      {/* How many there are, and how many work, is the filter's to say: no count beside the title to say it twice. Its keys are in its tooltip, and Esc is the way back, as on every page with no Back of its own. */}
+      <PageHead
+        className="lc-wall-top"
+        title={<span title="1 to 9 opens a tile. Esc goes back to where you were">The Wall</span>}
+        lead={!sidebar && <ShowSidebar onShow={onSidebar} />}
+      >
         {!empty && (
-          // Tabs with their counts, drawn as Liner Security's are (security.css .ls-sg): 28 high, the picked one on a wash, its count grey after its name.
+          // The tabs are the one chip (board 2 topic 5), the picked one on the second wash, its count in the fourth ink after its name.
           <div className="lc-wall-tabs" role="tablist" aria-label="Show">
             {(
               [
@@ -454,26 +460,22 @@ export function Wall({ sidebar, onSidebar, onOpen, onBack, onNew }: Props) {
                 { value: "done", label: "Finished", count: count("done") },
               ] as const
             ).map((o) => (
-              <button key={o.value} type="button" role="tab" aria-selected={filter === o.value} className="lc-wall-tab l-focus" onClick={() => setFilter(o.value)}>
+              <Chip key={o.value} role="tab" aria-selected={filter === o.value} count={o.count} onClick={() => setFilter(o.value)}>
                 {o.label}
-                <span className="l-num">{o.count}</span>
-              </button>
+              </Chip>
             ))}
           </div>
         )}
-        <span className="lc-grow" data-drag />
-      </header>
+      </PageHead>
       <div ref={grid} className="lc-wall-grid" style={{ "--lc-wall-row": `${rowH}px` } as CSSProperties} onPointerEnter={(e) => e.pointerType === "mouse" && hold(true)} onPointerLeave={() => hold(false)}>
         {empty ? (
-          // The one empty state (Pane.tsx PaneNote), in the grid's whole row.
+          // The one empty state (system.tsx Empty), centred in the grid's whole row.
           <div className="lc-wall-empty">
-            <PaneNote icon={<I.wall size={20} />} title="Nothing on the Wall yet" action={<PaneButton onClick={onNew}>New chat</PaneButton>}>
-              Sessions come here while they work, wait on you, or wait for you to settle them.
-            </PaneNote>
+            <Empty icon={<I.wall size={16} />} title="Nothing on the Wall yet" line="Sessions come here while they work, wait on you, or wait for you to settle them." action={{ label: "New chat", onClick: onNew }} />
           </div>
         ) : !shown.length ? (
           <div className="lc-wall-empty">
-            <PaneNote icon={<I.wall size={20} />} title={filter === "all" ? "Nothing here" : none[filter]} action={<PaneButton onClick={() => setFilter("all")}>Show them all</PaneButton>} />
+            <Empty icon={<I.wall size={16} />} title={none[filter][0]} line={none[filter][1]} action={filter === "all" ? undefined : { label: "Show them all", onClick: () => setFilter("all") }} />
           </div>
         ) : (
           shown.map((t, i) => <Tile key={t.id} t={t} n={i + 1} picked={t.id === pick} now={now} project={projectOf.get(t.projectId) ?? ""} roomy={rowH >= ROOMY} onPick={choose} onOpen={open} field={field} />)
@@ -635,12 +637,13 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                       <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(false)}>
                         {NO_WORD}
                       </button>
-                      <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(true)}>
+                      {/* The yes is the card's one main button, in the action colour (board 1: no inverted ink); Open it elsewhere is a plain one, as Review is. */}
+                      <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy} onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && answer(true)}>
                         {yesWord(shell)}
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => onOpen(t.id)}>
+                    <button type="button" className="lc-btn" data-size="sm" onClick={() => onOpen(t.id)}>
                       Open it
                     </button>
                   )}
@@ -665,7 +668,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                 ) : (
                   !q && (
                     <div className="lc-wt-acts">
-                      <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => onOpen(t.id)}>
+                      <button type="button" className="lc-btn" data-size="sm" onClick={() => onOpen(t.id)}>
                         Open it
                       </button>
                     </div>
@@ -681,7 +684,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                 </span>
                 <b className="lc-wt-what">{plan.title}</b>
                 <div className="lc-wt-acts">
-                  <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => onOpen(t.id)}>
+                  <button type="button" className="lc-btn" data-size="sm" onClick={() => onOpen(t.id)}>
                     Open it
                   </button>
                 </div>
@@ -694,7 +697,7 @@ const Tile = memo(function Tile({ t, n, picked, now, project, roomy, onPick, onO
                   Needs you
                 </span>
                 <div className="lc-wt-acts">
-                  <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => onOpen(t.id)}>
+                  <button type="button" className="lc-btn" data-size="sm" onClick={() => onOpen(t.id)}>
                     Open it
                   </button>
                 </div>

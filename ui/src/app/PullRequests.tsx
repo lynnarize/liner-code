@@ -14,12 +14,12 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { plural } from "./model";
-import { ConfirmRow, Row, Sep } from "./ui";
+import { ConfirmRow, Row, Sep, Tag } from "./ui";
 import { openSession } from "./Addon";
 import { ScanChip } from "./security/ScanChip";
-import { age, checksSaid, groupPrs, headCount, missingPick, parseSearch, prBrief, prKey, prMatches, prWhere, PR_SORTS, reviewSaid, splitPath, type PrSort } from "./worklists-logic";
+import { age, checksSaid, groupPrs, headCount, listEmptyWords, missingPick, parseSearch, prBrief, prKey, prMatches, prWhere, PR_SORTS, reviewSaid, splitPath, type PrSort } from "./worklists-logic";
 import { keepPrs, markPrsSeen } from "./worklists-store";
-import { Body, copyLink, Detail, Facts, GroupHead, Label, ListNote, listKeys, pageKeys, PR_WORD, PrMark, SecurityLine, sessionOnPr, Toolbar, Unavailable, useScanStatus, WorkHead, Who, type Choice } from "./worklists-parts";
+import { Body, copyLink, Detail, Facts, GroupHead, Label, ListEmpty, ListNote, listKeys, pageKeys, PR_WORD, PrMark, SecurityLine, sessionOnPr, Toolbar, Unavailable, useScanStatus, WorkHead, Who, type Choice } from "./worklists-parts";
 
 type Shown = "open" | "merged" | "closed" | "all";
 const STATES: Choice<Shown>[] = [
@@ -137,7 +137,7 @@ export function PullRequests({ sidebar, onSidebar, pick }: { sidebar: boolean; o
           ) : !data ? (
             <ListNote shimmer>Asking gh for your pull requests</ListNote>
           ) : groups.length === 0 ? (
-            <ListNote>{q.trim() ? <>No pull request matches that. <button type="button" className="lc-linkbtn l-focus" onClick={clear}>Clear the search</button></> : data.items.length || data.unavailable.length ? `No ${shown === "all" ? "" : `${shown} `}pull requests${project ? " in this project" : ""}.` : "No pull requests in your projects. Projects on GitHub show theirs here."}</ListNote>
+            <ListEmpty {...listEmptyWords({ noun: "pull request", query: q, total: data.items.length, state: shown, project: Boolean(project), unread: data.unavailable.length > 0, from: "Projects on GitHub show theirs here." })} onClear={q.trim() ? clear : undefined} />
           ) : (
             groups.map((g) => (
               <section key={g.id} className="lc-wl-sec" aria-label={g.name}>
@@ -167,7 +167,7 @@ function PrRow({ pr, where, on, onOpen }: { pr: PrItem; where: string; on: boole
         </span>
         <span className="lc-wl-t">
           <span className="lc-wl-cut">{pr.title}</span>
-          {pr.state === "draft" && <span className="lc-wl-tag" data-tone="grey">Draft</span>}
+          {pr.state === "draft" && <Tag>Draft</Tag>}
           {pr.labels.map((l) => (
             <Label key={l.name} name={l.name} color={l.color} />
           ))}
@@ -279,11 +279,11 @@ function PrDetailColumn({ pr, onClose, onMerged }: { pr: PrItem; onClose: () => 
             Check out
           </button>
           {pr.threadId ? (
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => openSession(pr.threadId!)}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => openSession(pr.threadId!)}>
               Open its session
             </button>
           ) : (
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={starting} onClick={() => start(prBrief(full ?? pr))}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={starting} onClick={() => start(prBrief(full ?? pr))}>
               Open a session on it
             </button>
           )}

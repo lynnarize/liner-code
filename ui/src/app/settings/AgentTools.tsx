@@ -19,6 +19,7 @@ import { accessOf, makerName, markOf, since } from "../model";
 import * as os from "../os";
 import { groupOf, SERVICES } from "../services";
 import { LookAgain, NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { Empty } from "../system";
 import { Fold, HostTile, Mono, Pill, Row, Section, Status, Tag, type Tone } from "./parts";
 import { inToolOrder, toolName } from "./tools";
 import "./agent-tools.css";
@@ -226,7 +227,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
         {here.map((p) => (
           <ToolRow key={p.id} p={p} label={p.label} tag={UNTRIED.has(p.id) && p.adapter ? <Tag>Beta</Tag> : undefined} said={sayOf(p, rowOf(p.id))} onOpen={() => onOpen(p.id)} />
         ))}
-        {!here.length && <p className="lc-st-none lc-quiet">No agent tool is on {os.here} yet. Install one below, then press Look again.</p>}
+        {!here.length && <Empty align="left" title={`No agent tool on ${os.here} yet`} line="Install one below, then press Look again." />}
         {missing.length > 0 && <NotInstalled tools={missing} />}
       </Section>
       {yours.length > 0 && (
@@ -240,7 +241,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
       <Section title="Add more" aside="All optional">
         <Row lead={<HostTile><I.globe size={16} /></HostTile>} title="A model from an API key" note={`DeepSeek, Kimi, OpenRouter, or a model running on ${os.here} in LM Studio or Ollama`}>
           {adding !== "endpoint" && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding("endpoint")}>
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding("endpoint")}>
               Add
             </button>
           )}
@@ -248,14 +249,14 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
         {adding === "endpoint" && <EndpointForm taken={endpoints} onDone={() => setAdding(null)} />}
         <Row lead={<HostTile><I.agents size={16} /></HostTile>} title="Another account" note="A second sign-in for a tool you have, such as work and personal, or a router">
           {adding !== "account" && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding("account")}>
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding("account")}>
               Add
             </button>
           )}
         </Row>
         {adding === "account" && <AccountForm tools={providers.filter((p) => !p.id.includes(".") && p.id !== "demo" && p.adapter)} taken={accounts} onDone={() => setAdding(null)} />}
         <Row lead={<HostTile><I.blocks size={16} /></HostTile>} title="Another agent" note="Gemini CLI, Goose, Amp and more from the ACP registry, or a command of your own">
-          <Pop label="Add an agent" align="end" width={440} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger="Add">
+          <Pop label="Add an agent" align="end" width={440} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger="Add">
             {(close) => <Registry onDone={close} />}
           </Pop>
         </Row>
@@ -320,7 +321,7 @@ function ToolRow({ p, id, label, tag, said, noSignIn, onOpen }: { p?: ProviderIn
       pill={<Pill tone={said.tone}>{said.pill}</Pill>}
       action={
         signIn ? (
-          <button type="button" className="lc-btn lc-at-over" data-kind="ink" data-size="sm" title="In the Terminal" onClick={() => bridge.runInTerminal(signIn)}>
+          <button type="button" className="lc-btn lc-at-over" data-kind="accent" data-size="sm" title="In the Terminal" onClick={() => bridge.runInTerminal(signIn)}>
             Sign in
           </button>
         ) : undefined
@@ -343,7 +344,7 @@ function NotInstalled({ tools: found }: { tools: ProviderInfo[] }) {
       <span className="lc-at-foot-t">
         {andList(tools.map((p) => toolName(p.id, p.label)))} {tools.length === 1 ? "isn't" : "aren't"} installed
       </span>
-      <Pop label="Install a tool" menu align="end" width={260} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger="Install…">
+      <Pop label="Install a tool" menu align="end" width={260} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger="Install…">
         {(close) => (
           <>
             {tools.map((p) => (
@@ -432,7 +433,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
         <span className="lc-at-head-c">
           {/* Signed out, its sign-in is the page's first action, as it is on its row. */}
           {login && p?.signedIn === false && (
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" title="In the Terminal" onClick={() => bridge.runInTerminal(login)}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" title="In the Terminal" onClick={() => bridge.runInTerminal(login)}>
               Sign in
             </button>
           )}
@@ -852,7 +853,7 @@ function BillingAndKeys() {
               <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setKeyFor(null)}>
                 Cancel
               </button>
-              <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!keyVal.trim()} onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
+              <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!keyVal.trim()} onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
                 Save
               </button>
             </span>
@@ -907,7 +908,7 @@ function Voucher() {
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy || !code.trim()} onClick={() => void redeem(code.trim())}>
+          <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy || !code.trim()} onClick={() => void redeem(code.trim())}>
             Redeem
           </button>
         </span>
@@ -985,7 +986,7 @@ function AccountForm({ tools, taken, onDone }: { tools: ProviderInfo[]; taken: T
         <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
           Cancel
         </button>
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!id || clash} onClick={add}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!id || clash} onClick={add}>
           Add account
         </button>
       </div>
@@ -1123,7 +1124,7 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
         <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
           Cancel
         </button>
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!slug(label) || clash || !url.trim() || !list.length || busy !== null} onClick={() => void add()}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!slug(label) || clash || !url.trim() || !list.length || busy !== null} onClick={() => void add()}>
           Add endpoint
         </button>
       </div>
@@ -1184,7 +1185,7 @@ function Registry({ onDone }: { onDone: () => void }) {
           <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setOwn(false)}>
             Back to the registry
           </button>
-          <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!command.trim() || busy !== null} onClick={() => void add({ label, command })}>
+          <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!command.trim() || busy !== null} onClick={() => void add({ label, command })}>
             {busy ? "Adding" : "Add"}
           </button>
         </div>

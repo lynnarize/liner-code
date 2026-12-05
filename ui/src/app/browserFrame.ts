@@ -38,6 +38,19 @@ export function frameBox(w: number | null, zoom: number, room: number) {
 }
 
 /**
+  The frame for Panel width, the Browser's own width (board 4 topic 5): the page lays out as wide as the stage and is
+  drawn at its own pixels, at the page's `zoom` only, so a page in a 500px panel reads as a page, not 1280 drawn at 39%.
+*/
+export function panelBox(zoom: number) {
+  const style: { width: string; height: string; zoom?: number } = { width: "100%", height: "100%" };
+  if (zoom !== 1) style.zoom = zoom;
+  return { fit: 1, scale: zoom, style };
+}
+
+/** What a page pixel is drawn at, as the ··· menu says it: "100%", "39%". The Zoom row and Desktop's row say this, never the zoom alone. */
+export const scaleWord = (scale: number) => `${Math.round(scale * 100)}%`;
+
+/**
   Whether a page width other than Desktop needs saying in the Browser's top row. A phone or tablet drawn at its own size
   is a frame narrower than the stage, and that says it; one drawn smaller to fit fills the stage edge to edge, as Desktop
   does, so nothing in the page tells it apart. Not measured yet (`room` 0), the frame says nothing either.

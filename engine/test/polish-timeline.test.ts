@@ -34,7 +34,8 @@ test("A fenced code block's lines are plain: the inline-code chip reaches only c
   const chips = rules(css).filter((r) => r.sel.some((s) => /\.lc-md\b.*\bcode$/.test(s)) && value(r.body, "background") === "var(--l-wash-2)");
   assert.ok(chips.length > 0, "the inline-code chip is gone");
   for (const r of chips) for (const s of r.sel) assert.match(s, /:not\(pre\)\) > code$/, `${s} draws a code block's lines as chips`);
-  assert.equal(one(css, ".lc-thread .l-md.lc-md :where(:not(pre)) > code", "font"), "500 12px/1.4 var(--l-font-mono)");
+  // At reading size in 400 since board 3 (topic 5): the tag's corner and fill.
+  assert.equal(one(css, ".lc-thread .l-md.lc-md :where(:not(pre)) > code", "font"), "400 13px/1 var(--l-font-mono)");
   // The block's own code is plain lines.
   assert.equal(one(css, ".lc-md .l-md-code pre code", "background"), "none");
   assert.equal(one(css, ".lc-md .l-md-code pre code", "padding"), "0");
@@ -49,7 +50,8 @@ test("A code block is one card: its code has no fill or corner of its own, and C
   assert.equal(one(css, ".lc-md .l-md-code-bar .l-btn", "border-radius"), "var(--lc-r-row)");
   // Its word stays for a screen reader, out of sight.
   assert.equal(one(css, ".lc-md .l-md-code-bar .l-btn__label", "clip-path"), "inset(50%)");
-  assert.equal(one(css, ".lc-md .l-md-code-bar", "height"), "32px");
+  // A 28 head since board 3 (topic 1), the code block an inset.
+  assert.equal(one(css, ".lc-md .l-md-code-bar", "height"), "28px");
 });
 
 test("An opened step's output is never cut inside a smaller box: the steps' list is its one scroller and fades where it runs on (CHAT-02)", () => {
@@ -100,8 +102,10 @@ test("A plan opened to edit but left as it was goes as proposed: Approve sends s
   assert.equal(stepsEdited([plan[0], { ...plan[1], who: "Herald" }, plan[2]], plan), true, "a step handed on");
   const proposal = fn(src("Timeline.tsx"), "Proposal");
   assert.match(proposal, /const changed = stepsEdited\(edit, parsed\);/);
-  assert.match(proposal, /plan: approve && edit && changed \? planOf\(it\.title, edit, coder\.name\) : undefined/, "an untouched plan is sent as your changes");
-  assert.match(proposal, /\{edit \? \(changed \? "Undo edits" : "Done editing"\) : "Edit steps"\}/);
+  assert.match(proposal, /const edited = edit && changed \? planOf\(it\.title, edit, coder\.name\) : undefined;/, "an untouched plan is sent as your changes");
+  assert.match(proposal, /plan: approve \? edited : undefined/);
+  assert.match(proposal, /dock\.answer\(true, \{ plan: edited \}\)/, "the docked plan sends an untouched plan as your changes");
+  assert.match(proposal, /const editWord = edit \? \(changed \? "Undo edits" : "Done editing"\) : "Edit steps";/);
   assert.match(proposal, /\{changed \? "Your edits go to the plan as you approve it" : "Nothing runs until you approve"\}/);
 });
 
@@ -147,11 +151,12 @@ test("An error sets what to type as code and can be copied; Try again stays out,
   const box = fn(tl, "ErrorText");
   assert.match(box, /<div className="lc-error" role="alert">/);
   assert.match(box, /r\.code \? <code key=\{i\}>\{r\.text\}<\/code>/);
-  assert.match(box, /className="lc-ib l-focus" aria-label="Copy the error"/, "the error has no Copy");
+  assert.match(box, /className="lc-ib l-focus" data-size="sm" aria-label="Copy the error"/, "the error has no Copy");
   assert.doesNotMatch(box, /tryAgain/);
   assert.match(engineSrc("runtime.ts"), /async tryAgain\(threadId: string\) \{\s*await this\.send\(threadId, CONTINUE\);/, "thread.tryAgain changed: Try again may belong on the error now");
-  // Both of the chat's errors are drawn by it.
-  assert.equal((tl.match(/<ErrorText message=\{it\.message\} \/>/g) ?? []).length, 2);
+  // Both of the chat's errors are drawn by it: a plain one, and a refusal or an overload with its own buttons in its row (board 3).
+  assert.equal((tl.match(/<ErrorText message=\{it\.message\} \/>/g) ?? []).length, 1);
+  assert.equal((tl.match(/<ErrorText message=\{it\.message\} note=/g) ?? []).length, 1);
   assert.doesNotMatch(tl, /<p className="lc-error"/);
 });
 const engineSrc = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
@@ -196,11 +201,12 @@ test("\"Worked for\" starts on the column's edge with its chevron after it, and 
   const tl = src("Timeline.tsx");
   const sum = fn(tl, "Summary");
   assert.ok(sum.indexOf('className="lc-sum-chev"') > sum.indexOf('className="lc-trail-parts l-num"'), "the chevron leads the words, so they move with it");
-  // A turn with no step puts its line after the notices that open the turn, as a turn with steps does.
-  assert.match(tl, /while \(at < blocks\.length && said\.has\(blocks\[at\]\.key\)\) at\+\+;\s*\/\/[^\n]*\n\s*blocks\.splice\(at, 0, \{ key: `sum-\$\{marker\.id\}`/);
+  // Every part's one line goes after the notices that open the turn (board 3 topic 2: the turn's first row), with steps or none.
+  assert.match(tl, /while \(at < blocks\.length && said\.has\(blocks\[at\]\.key\)\) at\+\+;\s*return at;/);
+  assert.match(tl, /blocks\.splice\(rowOf\(part\), 0, \{ key: `line-\$\{part\}`, id: marker\.id, part, still: true, trail: \{ entries: \[\]/);
 });
 
-test("The thread's markdown has headings a step apart, its table ringed as a code block and its rule a 0.5px border (CHAT-44)", () => {
+test("The thread's markdown has headings a step apart, its table an inset as a code block is and its rules inset 0.5px shadows (CHAT-44)", () => {
   const css = sheet("app.css");
   const md = ".lc-thread .l-md.lc-md";
   assert.equal(one(css, `${md} h2`, "font-size"), "16px");
@@ -210,12 +216,14 @@ test("The thread's markdown has headings a step apart, its table ringed as a cod
   assert.equal(one(css, `${md} h3`, "font-weight"), "600");
   assert.equal(one(css, `${md} h4`, "font-size"), "14px");
   assert.equal(one(css, `${md} h4`, "font-weight"), "600");
-  assert.equal(one(css, `${md} .l-md-table`, "box-shadow"), "inset 0 0 0 0.5px var(--lc-line2)", "the table's ring isn't the code block's");
+  // An inset since board 3 (topic 1): the wash, no ring, as the code block; its rules inset 0.5px shadows (CHAT-55).
+  assert.equal(one(css, `${md} .l-md-table`, "box-shadow"), one(css, ".lc-md .l-md-code", "box-shadow"), "the table isn't drawn as the code block is");
+  assert.equal(one(css, `${md} .l-md-table`, "background"), "var(--l-wash)");
   assert.equal(one(css, `${md} .l-md-table table`, "font-size"), "13px");
-  for (const cell of ["th", "td"]) assert.equal(one(css, `${md} .l-md-table ${cell}`, "border-bottom"), "0.5px solid var(--lc-hair)");
-  for (const cell of ["th + th", "td + td"]) assert.equal(one(css, `${md} .l-md-table ${cell}`, "border-left"), "0.5px solid var(--lc-hair)");
-  assert.equal(one(css, `${md} hr`, "height"), "0");
-  assert.equal(one(css, `${md} hr`, "border-top"), "0.5px solid var(--lc-hair)", "a rule can round to nothing on a 1x screen");
+  for (const cell of ["th", "td"]) assert.equal(one(css, `${md} .l-md-table ${cell}`, "box-shadow"), "inset 0 -0.5px 0 var(--lc-hair)");
+  for (const cell of ["th + th", "td + td"]) assert.equal(one(css, `${md} .l-md-table ${cell}`, "box-shadow"), "inset 0 -0.5px 0 var(--lc-hair), inset 0.5px 0 0 var(--lc-hair)");
+  assert.equal(one(css, `${md} hr`, "height"), "1px");
+  assert.equal(one(css, `${md} hr`, "box-shadow"), "inset 0 -0.5px 0 var(--lc-hair)", "the rule is a border a newer Chromium draws a pixel wide");
 });
 
 test("A design shown in the chat is a card of the chat's: the card corner and ring, no shadow, flush with the column (CHAT-45)", () => {

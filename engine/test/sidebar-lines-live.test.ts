@@ -44,8 +44,8 @@ test("The face's New is a row of its own under the lights, with The Wall and Add
   assert.doesNotMatch(tools, /lc-sb-wall/, "The Wall is still squeezed into the New row");
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"\s+aria-current=\{wallOn \? "page" : undefined\}/);
-  assert.match(places, /\{wallWaits > 0 \? <span className="lc-sb-pill" data-k="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/span>/);
-  assert.match(places, /\{onAddons && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
+  assert.match(places, /\{wallWaits > 0 \? <Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
+  assert.match(places, /\{onAddons && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.doesNotMatch(side, /lc-sb-kcap|lc-sb-new\b/, "the key cap or the solid New is still drawn");
   assert.doesNotMatch(css, /\.lc-sb-kcap|\.lc-sb-new\b/, "the key cap's or the solid New's style is left over");
   assert.match(block(".lc-sb-place"), /height: 28px;/);
@@ -90,13 +90,13 @@ test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry
 
 /* ---------- 4. Grouped by folder ---------- */
 
-test("A folder's label is 32 high with its 16px tile on the 24 axis and its name at 12/600 in the fourth ink, and its chevron shows only when pointed at, focused or folded", () => {
+test("A folder's label is 32 high with its 16px tile on the 24 axis and its name at 13/500 in the third ink, and its chevron shows only when pointed at, focused or folded", () => {
   assert.match(label, /<span className="lc-sb-fd-tile">\{tile\}<\/span>\s*<span className="lc-sb-fd-n">\{name\}<\/span>\s*\{!open && mark && <span className="lc-sb-fd-mk">\{mark\}<\/span>\}/);
   assert.match(label, /className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded=\{open\}/);
   const b = block(".lc-sb-fd-b");
   assert.match(b, /height: 32px;/);
   assert.match(b, /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
-  assert.match(block(".lc-sb-fd-n"), /font-size: 12px;\s*font-weight: 600;[\s\S]*color: var\(--l-ink-4\);/);
+  assert.match(block(".lc-sb-fd-n"), /font-size: var\(--lc-t-ui\);\s*font-weight: 500;[\s\S]*color: var\(--l-ink-3\);/);
   assert.match(block(".lc-sb-fd-b > svg"), /opacity: 0;\s*rotate: 90deg;/);
   assert.match(bare, /\.lc-sb-fd-h:is\(:hover, :has\(:focus-visible\), :has\(\[data-open\]\)\) > \.lc-sb-fd-b > svg,\n\.lc-sb-fd:not\(\[data-open\]\) > \.lc-sb-fd-h > \.lc-sb-fd-b > svg \{\s*opacity: 1;/);
   assert.match(block(".lc-sb-fd:not([data-open]) > .lc-sb-fd-h > .lc-sb-fd-b > svg"), /rotate: 0deg;/);
@@ -187,10 +187,10 @@ test("A row's stop is a card's mark or a calm grey dot, and a quiet row's mark, 
   assert.equal(quietSays(t("f", { turns: 0 }), { text: "Not started" }), false);
   assert.equal(quietSays(t("g", { status: "waiting" }), { text: "Waits for your answer", asks: true }), true);
   assert.equal(quietSays(t("h", { status: "waiting", held: "review" }), { text: "Reviewer blocked it" }), true);
-  // One line rows are 34 high, two-line rows 52: the row's padding sets it, from one place.
-  assert.match(block(".lc-sb-ln"), /--lc-sb-pad: 6px;[\s\S]*padding-bottom: 6px;/);
-  assert.match(block(".lc-sb-ln-t"), /line-height: 22px;/);
-  assert.match(block(".lc-sb-ln-s"), /height: 18px;/);
+  // One line rows are 28 high, two-line rows 44 (board 2): the row's padding sets it, from one place, round a 13/18 title and a 12/16 second line.
+  assert.match(block(".lc-sb-ln"), /--lc-sb-pad: 5px;[\s\S]*padding-bottom: 5px;/);
+  assert.match(block(".lc-sb-ln-t"), /font-size: var\(--lc-t-ui\);[\s\S]*line-height: var\(--lc-lh-ui\);/);
+  assert.match(block(".lc-sb-ln-s"), /height: var\(--lc-lh-meta\);/);
   assert.match(lineRow, /const two = facts !== undefined \|\| words !== undefined;[\s\S]*data-two=\{two \|\| undefined\}/);
 });
 
@@ -207,7 +207,7 @@ test("A live session is a row like any other on the line, with no fill, ring or 
   assert.match(row, /third=\{card \? <CardLive t=\{t\} appAsk=\{appAsk\} working=\{busy\} title=\{t\.title \|\| "New session"\} \/> : undefined\}/);
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
   assert.match(live, /const ask = useCardAsk\(t, appAsk\);[\s\S]*?const steps = working \? \(t\.steps \?\? null\) : null;/);
-  assert.match(live, /data-kind=\{c\.primary \? "ink" : ask\.kind === "approval" \? "ghost" : undefined\}/);
+  assert.match(live, /data-kind=\{c\.primary \? "accent" : ask\.kind === "approval" \? "ghost" : undefined\}/);
   assert.match(live, /if \(working && steps && steps\.total > 0\)/);
   assert.equal(stepWords({ done: 2, current: 2, total: 5 }), "Step 3 of 5");
   assert.equal(stepWords({ done: 2, current: null, total: 5 }), "Step 3 of 5");
@@ -215,11 +215,12 @@ test("A live session is a row like any other on the line, with no fill, ring or 
   // The stop sits in the pick, so a press on it opens the session, and the stop's column is on the axis.
   assert.match(lineRow, /<div \{\.\.\.pick\} className=\{cx\("lc-sb-ln-p lc-sb-stop", pick\?\.className\)\} onKeyDown=\{keysThen\(pick\)\}>\s*<span className="lc-sb-nd">/);
   assert.match(block(".lc-sb-nd"), /left: calc\(var\(--lc-sb-axis\) - 8px \+ var\(--lc-sb-in, 0px\)\);\s*width: 16px;/);
-  assert.match(block(".lc-sb-nd-s"), /top: calc\(var\(--lc-sb-pad\) \+ 3px\);/);
+  assert.match(block(".lc-sb-nd-s"), /top: calc\(var\(--lc-sb-pad\) \+ 1px\);/);
 });
 
 test("The open session is a flat tint where it stands, with no ring or lift, joined to nothing, and its working mark keeps moving", () => {
-  assert.match(block(".lc-sb-ln[data-current]"), /border-radius: 10px;\s*background: var\(--l-wash-2\);\s*box-shadow: none;/);
+  // At the row corner, as board 2 draws every row.
+  assert.match(block(".lc-sb-ln[data-current]"), /border-radius: var\(--lc-r-row\);\s*background: var\(--l-wash-2\);\s*box-shadow: none;/);
   assert.match(block(".lc-sb-app[aria-current]"), /background: var\(--l-wash-2\);/);
   assert.doesNotMatch(block(".lc-sb-app[aria-current]"), /box-shadow/);
   assert.doesNotMatch(css, /--lc-sb-open-ring/, "the open row still has a ring and a lift");
@@ -230,7 +231,7 @@ test("The open session is a flat tint where it stands, with no ring or lift, joi
   assert.match(row, /<SideMark state=\{mark\} size=\{12\} brand=\{markOf\(on\.ref\)\} label=\{markLabelOf\(t, mark\)\} still=\{!card\} \/>/);
   assert.doesNotMatch(side, /still=\{current|still=\{m\.id === current\}/, "the open session's mark is held still, so it reads as paused");
   assert.match(read("icons.tsx"), /data-s=\{still && state === "working" \? "held" : state\}/);
-  assert.match(css, /\.lc-mk\[data-s="held"\] \{\s*color: var\(--lc-progress\);\s*\}\s*\.lc-mk\[data-s="held"\] > i \{\s*opacity: 0\.22;\s*transform: none;\s*\}/);
+  assert.match(css, /\.lc-mk\[data-s="held"\] \{\s*color: var\(--lc-blue\);\s*\}\s*\.lc-mk\[data-s="held"\] > i \{\s*opacity: 0\.22;\s*transform: none;\s*\}/);
   assert.doesNotMatch(css, /lc-sb-blink/);
   // In a flat put-away list the open row keeps the plate.
   assert.match(side, /sc\.querySelector<HTMLElement>\(`\.lc-sl-row\[data-row="\$\{CSS\.escape\(current\)\}"\]`\)/);
@@ -239,9 +240,9 @@ test("The open session is a flat tint where it stands, with no ring or lift, joi
 test("The line is 1px of the ink at 16% on the axis, drawn a row at a time round each stop, ending at the last stop, and the Session line switch takes it and the hollow rings away", () => {
   assert.match(css, /--lc-sb-rail: color-mix\(in oklab, var\(--l-ink\) 16%, transparent\);/);
   assert.match(block(".lc-sb-nd::before,\n.lc-sb-nd::after"), /left: 7\.5px;\s*width: 1px;\s*background: var\(--lc-sb-rail\);/);
-  // From 4 above the row to the stop's halo, and from the halo to the row's foot.
-  assert.match(block(".lc-sb-nd::before"), /top: -4px;\s*height: max\(0px, calc\(var\(--lc-sb-pad\) \+ 15px - var\(--lc-sb-gap\)\)\);/);
-  assert.match(block(".lc-sb-nd::after"), /top: calc\(var\(--lc-sb-pad\) \+ 11px \+ var\(--lc-sb-gap\)\);\s*bottom: 0;/);
+  // From 2 above the row (rows stand 2 apart) to the stop's halo, and from the halo to the row's foot; the stop's middle is 9 under the pad.
+  assert.match(block(".lc-sb-nd::before"), /top: -2px;\s*height: max\(0px, calc\(var\(--lc-sb-pad\) \+ 11px - var\(--lc-sb-gap\)\)\);/);
+  assert.match(block(".lc-sb-nd::after"), /top: calc\(var\(--lc-sb-pad\) \+ 9px \+ var\(--lc-sb-gap\)\);\s*bottom: 0;/);
   // The last row's ends at its stop; a fork's first row has the branch instead.
   assert.match(block(".lc-sb-ln:last-child .lc-sb-nd::after,\n.lc-sb-kids > .lc-sb-ln:first-child .lc-sb-nd::before"), /display: none;/);
   // Each stop wears a halo the size of its mark, so the line never runs through it whatever the fill.
@@ -365,7 +366,7 @@ test("Grouped by status there are no folders and no line: one flat list under Th
 test("Add-ons lives in the top nav strip below The Wall, and Code's list has no Settled row at its foot", () => {
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
   assert.ok(places.indexOf("<span>The Wall</span>") > 0 && places.indexOf("<span>The Wall</span>") < places.indexOf("<span>Add-ons</span>"), "Add-ons isn't below The Wall in the top nav strip");
-  assert.match(places, /\{onAddons && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
+  assert.match(places, /\{onAddons && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.match(side, /const openAddons = \(\) => \(!ownApps \? onAddons\?\.\(\) : view === "addons" \? backToFolders\(\) : \(\(focusNext\.current = "\.lc-sb-backb"\), setView\("addons"\)\)\);/);
   // A stored "addons" from before still opens the list.
   assert.match(side, /useStored<View>\("lc:sb-list", "folder", \["folder", "addons", "snoozed", "settled", "archive"\]\)/);

@@ -664,7 +664,7 @@ function PictureForm({ taken, onDone }: { taken: PictureEndpoint[]; onDone: () =
           Cancel
         </button>
         {/* The form's one action is ink, as every form's is; accent is Send's alone. */}
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!ok || busy} onClick={() => void add()}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!ok || busy} onClick={() => void add()}>
           Add a model for AI pictures
         </button>
       </div>

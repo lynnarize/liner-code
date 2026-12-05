@@ -25,17 +25,17 @@ const side = read("Sidebar.tsx");
 const drawer = read("design/Drawer.tsx");
 const css = read("design/drawer.css");
 
-test("The Design sidebar shows Code's places, the same group Code draws, with Design Home first", () => {
+test("The Design sidebar shows Code's places, the same group Code draws, under New design, which opens Design Home", () => {
   // One group, defined once and drawn in both faces: Code's list and Liner Design's body each put it under the field.
   assert.equal((side.match(/<div className="lc-sb-places">/g) ?? []).length, 1, "the places are drawn twice");
   assert.match(side, /const places = \(onWall \|\| onAddons \|\| ROUTINES_ON\) && \(/);
   const branch = span(side, "{faceBody ? (", ") : (");
-  assert.match(branch, /\{face === "design" && places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
-  // Design Home, before The Wall, lit while it's the page on screen.
+  assert.match(code(branch), /\{places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
+  // Board 6 (FACES-20): no Home row of its own; New design opens Design Home and is lit while it shows, as New chat is on Code's Home.
   const places = span(side, "const places = ", "const out = (");
-  assert.match(places, /\{face === "design" && onFaceHome && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{faceHomeOn \? "page" : undefined\}[^\n]*onClick=\{onFaceHome\}>\s*<I\.home size=\{14\} \/>\s*<span>Home<\/span>/);
-  assert.ok(places.indexOf("<span>Home</span>") < places.indexOf("<span>The Wall</span>"), "Home isn't first among the places");
-  assert.match(app, /onFaceHome=\{\(\) => \(setSettings\(false\), showTab\(HOME_TAB\)\)\}/, "App doesn't hand the sidebar Design Home");
+  assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row besides New design");
+  assert.match(side, /face === "design" && faceNew \? \{ \.\.\.faceNew, on: faceHomeOn \} : faceNew/);
+  assert.match(drawer, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => showTab\(HOME_TAB\) \}\)/);
   assert.match(app, /faceHomeOn=\{face === "design" && \(view\.kind === "home" \|\| view\.kind === "session"\) && !settings && designTabs\.at === HOME_TAB\}/);
   // Add-ons in Liner Design opens the page: its body has no place for the list of your apps.
   assert.match(side, /const ownApps = !faceBody && Boolean\(onApp\) && pages\.length > 0;/);
@@ -45,7 +45,7 @@ test("The Design sidebar holds only your designs: no open-design tabs and no lea
   const live = code(app);
   assert.doesNotMatch(live, /OpenDesigns|DesignSide|DesignFiles/, "the open tabs, the design's layers or Design Home's list are still in the sidebar");
   assert.match(app, /const DesignDrawer = lazyAgain\(\(\) => import\("\.\/design\/Drawer"\)\.then\(\(m\) => m\.DesignDrawer\)\);/);
-  assert.match(span(app, "faceBody={", "onFaceHome="), /<DesignDrawer shown=\{sidebar && !settings\} \/>/, "the drawer isn't the Design face's body, or isn't told when the sidebar hides");
+  assert.match(span(app, "faceBody={", "faceHomeOn="), /<DesignDrawer shown=\{sidebar && !settings\} \/>/, "the drawer isn't the Design face's body, or isn't told when the sidebar hides");
   assert.doesNotMatch(read("design/Tabs.tsx"), /export function OpenDesigns/, "the open designs are still listed as a group");
   assert.doesNotMatch(read("design/DesignHome.tsx"), /export function DesignFiles/, "Design Home still has its own list of designs");
   assert.doesNotMatch(code(drawer), /DesignSide|Layers/, "the drawer draws the design's own column");

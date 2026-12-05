@@ -2,7 +2,8 @@
   New agent (or editing one), in two columns. The agent: what it's good at (its name, model,
   effort and what it may change fill in from that), how it runs and its helpers. What it knows:
   its soul.md, a prompt added to every turn, the skills it reads when a task calls for one, and
-  files read at the start of each session. The foot says how it will show in the team.
+  files read at the start of each session. The foot says how it will show in the team. It is the one dialog
+  (system.tsx Dialog, board 5): title and line at the top left, the one main action in the action colour at the foot's end.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Access, AgentGlyph, AgentProfile, Effort, RunMode, SkillInfo, Specialty } from "@contracts";
@@ -15,10 +16,10 @@ import { PermissionRows } from "./Composer";
 import { ACCESS_ICONS } from "./access-icons";
 import { EffortPick, ModelPicker } from "./Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "./picker";
-import { PanelHead, Pop, Row, Sep, SureButton } from "./ui";
+import { PanelHead, Pop, Row, Sep } from "./ui";
 import { whileBusy } from "./busy";
 import * as os from "./os";
-import { closeSheet, openSheet } from "./sheet";
+import { Dialog, TwoPress } from "./system";
 
 type Preset = { id: Specialty; label: string; note: string; glyph: AgentGlyph; name: string; role: string; effort: Effort; access: Access; prefer: string[]; soul: (n: string) => string };
 
@@ -35,9 +36,6 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const models = useMemo(() => allModels(providers), [providers]);
-  const ref = useRef<HTMLDialogElement>(null);
-  // A press that started inside: a selection dragged out past the frame ends on the dialog, and isn't a click outside.
-  const pressedOutside = useRef(false);
   const [spec, setSpec] = useState<Specialty>("coder");
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
@@ -80,12 +78,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
     setTouched(Boolean(agent));
     setError("");
     setBusy(running.current);
-    openSheet(ref.current);
   }, [open, agent?.id]);
-  useEffect(() => {
-    // Shut, it fades with its scrim first (sheet.ts), then closes, giving the focus back.
-    if (!open) closeSheet(ref.current);
-  }, [open]);
 
   function pickModel(p: Preset) {
     for (const want of p.prefer) {
@@ -180,17 +173,47 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
   const summary = [modelLabel(model, providers), accessOf(access).label, skills.length ? plural(skills.length, "skill") : "", contextFiles.length ? plural(contextFiles.length, "file") : ""].filter(Boolean).join(" · ");
 
   return (
-    <dialog ref={ref} className="lc-sheet lc-ad" aria-labelledby="lc-agent-t" onCancel={(e) => (e.preventDefault(), onClose())} onPointerDown={(e) => (pressedOutside.current = e.target === ref.current)} onClick={(e) => e.target === ref.current && pressedOutside.current && onClose()}>
-      <div className="lc-sheet-frame lc-ad-frame">
-        <div className="lc-sheet-head lc-ad-head">
-          <span>
-            <b id="lc-agent-t">{agent ? `Edit ${agent.name}` : "New agent"}</b>
-            <small>Joins your team. Every project can use it.</small>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      locked={busy}
+      width={1000}
+      className="lc-ad"
+      title={agent ? `Edit ${agent.name}` : "New agent"}
+      description="Joins your team. Every project can use it."
+      aside={
+        error ? (
+          <span className="lc-ad-err" role="alert" title={error}>
+            {error}
           </span>
-          <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={onClose}>
-            <I.close size={16} />
+        ) : (
+          <span className="lc-ad-sum">
+            <span className="lc-ad-disc">
+              <Glyph glyph={glyph} size={14} />
+            </span>
+            <b>{name || "Unnamed"}</b>
+            <span>{summary}</span>
+          </span>
+        )
+      }
+      actions={
+        <>
+          {/* Asked twice, as every Remove you can't take back by undo is: one stray press took an agent off the team. */}
+          {agent && (
+            <TwoPress size="lg" sure={`Remove ${agent.name}?`} disabled={busy} onConfirm={() => void remove()}>
+              Remove
+            </TwoPress>
+          )}
+          <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" disabled={busy} onClick={onClose}>
+            Cancel
           </button>
-        </div>
+          {/* The dialog's one main action, in the action colour and last; Remove and Cancel stay quiet before it. */}
+          <button type="button" className="lc-btn" data-kind="accent" data-size="lg" disabled={busy} onClick={() => void save()}>
+            {busy ? "Saving…" : agent ? "Save" : "Add to the team"}
+          </button>
+        </>
+      }
+    >
         <div className="lc-ad-body">
           <div className="lc-ad-col">
             <span className="lc-ad-ch">The agent</span>
@@ -198,7 +221,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
               <span className="lc-ad-l">Good at</span>
               <div className="lc-specs" role="radiogroup" aria-label="Good at">
                 {PRESETS.map((p) => (
-                  <button key={p.id} type="button" role="radio" aria-checked={spec === p.id} title={p.note} className="lc-spec l-focus" data-on={spec === p.id || undefined} onClick={() => choose(p.id)}>
+                  <button key={p.id} type="button" role="radio" aria-checked={spec === p.id} title={p.note} className="lc-spec lc-choice l-focus" data-on={spec === p.id || undefined} onClick={() => choose(p.id)}>
                     <span className="lc-spec-g">
                       <Glyph glyph={p.glyph} size={14} />
                     </span>
@@ -335,14 +358,14 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
             </label>
             <label className="lc-ad-f">
               <span className="lc-ad-l">
-                Prompt<span className="lc-ad-new">New</span>
+                Prompt
                 <small>Added to every turn, after the soul</small>
               </span>
               <textarea className="lc-ad-code lc-ad-prompt" value={prompt} rows={2} placeholder="Keep diffs small. When you touch a file you didn't expect to, say why." onChange={(e) => setPrompt(e.target.value)} />
             </label>
             <div className="lc-ad-f">
               <span className="lc-ad-l">
-                Skills<span className="lc-ad-new">New</span>
+                Skills
                 <small>skill.md files it reads when a task calls for one</small>
               </span>
               {/* The dialog stays mounted: each opening asks for the skills again (one added since, another project). */}
@@ -350,44 +373,14 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
             </div>
             <div className="lc-ad-f">
               <span className="lc-ad-l">
-                Context files<span className="lc-ad-new">New</span>
+                Context files
                 <small>Read at the start of each session</small>
               </span>
               <Paths list={contextFiles} onChange={setContextFiles} kind="file" />
             </div>
           </div>
         </div>
-        <div className="lc-sheet-foot lc-ad-foot">
-          {error ? (
-            <span className="lc-ad-err" role="alert" title={error}>
-              {error}
-            </span>
-          ) : (
-            <span className="lc-ad-sum">
-              <span className="lc-ad-disc">
-                <Glyph glyph={glyph} size={14} />
-              </span>
-              <b>{name || "Unnamed"}</b>
-              <span>{summary}</span>
-            </span>
-          )}
-          <span className="lc-grow" />
-          {/* Asked twice, as every Remove is: one stray press took an agent off the team with nothing to bring it back. */}
-          {agent && (
-            <SureButton className="lc-btn" attrs={{ "data-kind": "ghost" }} sure={`Remove ${agent.name}?`} onConfirm={() => void remove()}>
-              Remove
-            </SureButton>
-          )}
-          <button type="button" className="lc-btn" data-kind="ghost" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-          {/* The dialog's one action is ink and last (RULING 1); Remove and Cancel stay quiet before it. */}
-          <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void save()}>
-            {busy ? "Saving…" : agent ? "Save" : "Add to the team"}
-          </button>
-        </div>
-      </div>
-    </dialog>
+    </Dialog>
   );
 }
 

@@ -39,8 +39,8 @@ test("Security says how bad in the board's colours: High red, Medium amber, Low 
   assert.equal(value(tokens, "--ls-sv-l"), "var(--l-ink-5)", "Low is not grey");
   const tag = blocks(css, ".ls-sev")[0];
   assert.equal(value(tag, "width"), "58px", "the tag is not the list's fixed 58px column");
-  // The one chip of the face (the polish build, 2026-12-04, FACES-27): 22 high.
-  assert.equal(value(tag, "height"), "22px");
+  // The app's one tag (board 1, after FACES-27's 22): 18 high.
+  assert.equal(value(tag, "height"), "18px");
   // (Its selector has commas inside :is(), so it is matched whole rather than through blocks().)
   assert.match(css, /\.ls-sev:is\(\[data-sev="critical"\], \[data-sev="high"\], \[data-sev="medium"\]\) \{\s*background: color-mix\(in oklab, var\(--ls-sv\) 15%, transparent\);\s*color: var\(--ls-sv\);/, "a severity's tag is not its colour on its own tint");
   // A split's key is round dots, and the split itself carries no numbers: they are in the key.
@@ -55,7 +55,7 @@ test("The Overview answers first in one card, To do and a 384 column of Projects
   assert.equal(blocks(css, ".lo-grid").length, 0, "the old three-column grid of boxes is still there");
   const hero = blocks(css, ".ls-card.lo-hero")[0] ?? "";
   assert.equal(value(hero, "display"), "flex", "the answer is not one card in a row");
-  assert.equal(value(blocks(css, ".lo-hero-h")[0] ?? "", "font-size"), "22px", "the one sentence is not the board's 22");
+  assert.equal(value(blocks(css, ".lo-hero-h")[0] ?? "", "font-size"), "var(--lc-t-page)", "the one sentence is not the type scale's 20 (the board's 22 before board 1)");
   assert.equal(value(blocks(css, ".lo-hero-nums")[0] ?? "", "width"), "344px", "the counts and the small line are not the board's 344 beside the answer");
   assert.equal(value(blocks(css, ".lo-right")[0] ?? "", "width"), "384px", "Projects and Quick checks are not the board's 384 column");
   const tsx = read("security/Overview.tsx");

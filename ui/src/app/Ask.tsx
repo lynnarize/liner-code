@@ -8,8 +8,10 @@
   red ring, and a plain press runs it, with no way to say yes for longer.
 
   Session.tsx makes the dock (useDockAsk) and hands it both to the tray's head (AskDock) and to the
-  composer, which keeps the keys: Enter answers only as askKey (ask-text.ts) says. Add-on cards,
-  questions, plans and the PR card's test run stay where they were.
+  composer, which keeps the keys: Enter answers only as askKey (ask-text.ts) says. A plan waiting
+  for your yes docks here too (board 3 topic 3, PlanDock): the box is its only text field, whose
+  words go back as your changes. Add-on cards, questions and the PR card's test run stay where they
+  were.
 */
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
 import { PR_TEST_TOOL, type Access, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
@@ -21,14 +23,18 @@ import { ACCESS_ICONS } from "./access-icons";
 import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
 import { askKey, bitsOf, keyPressTooSoon, rowsOf } from "./ask-text";
 import { yesWord } from "./ask-words";
+import { Proposal } from "./Timeline";
 import * as os from "./os";
 
 type Ask = Extract<Item, { kind: "approval" }>;
+type Plan = Extract<Item, { kind: "proposal" }>;
 
 /** An ask the composer takes: a plain tool, edit or command ask still waiting. Add-ons and the PR card's test run keep their own cards. */
 export const isDockable = (it: Item): it is Ask => it.kind === "approval" && it.state === "asking" && !it.addon && it.tool !== PR_TEST_TOOL;
-/** The view the dock reads: its asks, and the turns' marks for who asks. */
-const isDockView = (it: Item) => it.kind === "turn" || isDockable(it);
+/** A plan waiting for your yes, which the composer takes as it takes a command's ask; one nobody had to approve is only a line in the chat. */
+export const isDockPlan = (it: Item): it is Plan => it.kind === "proposal" && it.state === "asking" && !it.auto;
+/** The view the dock reads: its asks and plans, and the turns' marks for who asks. */
+const isDockView = (it: Item) => it.kind === "turn" || isDockable(it) || isDockPlan(it);
 
 const SHELLS = new Set(["Bash", "shell", "execute", PR_TEST_TOOL]);
 /** The command an ask would run, when it is one. */
@@ -57,6 +63,7 @@ const offersTurn = (it: Ask) => it.turnGrant === true;
 
 /** What the composer and the tray's head share about the ask in view. */
 export type DockAsk = {
+  kind: "command";
   threadId: string;
   it: Ask;
   who: string;
@@ -85,10 +92,26 @@ export type DockAsk = {
   onKey: (e: KeyEvent) => boolean;
 };
 
+/**
+  A plan docked at the composer (board 3 topic 3): what the composer reads of it is what it reads of a command's ask (the
+  box, the keys, who asks), and `hint` is the box's words while it is up. `answer`: yes (with your edited steps) or no (with
+  the box's words as your changes, or none for Not this), out of view at once. `takeSend`: the box's Send, which sends its
+  words back as your changes rather than as a message.
+*/
+export type PlanDock = Pick<DockAsk, "threadId" | "who" | "mode" | "setMode" | "box" | "typedAt" | "shownAt" | "onKey"> & {
+  kind: "plan";
+  it: Plan;
+  hint: string;
+  answer: (approve: boolean, extra?: { note?: string; plan?: string }) => void;
+  takeSend: () => boolean;
+};
+/** Whatever is docked at the composer: a command's (or a tool's) ask, or a plan. */
+export type BoxAsk = DockAsk | PlanDock;
+
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
 /** The oldest ask the composer takes in this session, and what goes with it; null when none waits. */
-export function useDockAsk(thread: Thread, fallbackWho: string): DockAsk | null {
+export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
   const view = useItemsWhere(thread.id, isDockView);
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
@@ -100,12 +123,57 @@ export function useDockAsk(thread: Thread, fallbackWho: string): DockAsk | null 
   const box = useRef<{ text: () => string; take: () => string | undefined; focus: () => void } | null>(null);
   const shown = useRef<{ id: string; at: number } | null>(null);
   const asks = useMemo(() => view.filter((x): x is Ask => isDockable(x) && !gone.has(x.id)).sort((a, b) => a.at - b.at), [view, gone]);
-  const it = asks[0];
+  const plan = useMemo(() => view.find((x): x is Plan => isDockPlan(x) && !gone.has(x.id)), [view, gone]);
+  // The oldest of what waits: a plan before an ask that came after it.
+  const it: Ask | Plan | undefined = plan && (!asks[0] || plan.at <= asks[0].at) ? plan : asks[0];
   if (!it) return null;
   if (shown.current?.id !== it.id) shown.current = { id: it.id, at: Date.now() };
   const mark = view.find((x) => x.kind === "turn" && x.turn === it.turn);
   const who = mark?.kind === "turn" ? agentOf(mark.agent, agents, providers).name : fallbackWho;
   const mode = back === it.id ? "back" : "choose";
+  if (it.kind === "proposal") {
+    const answerPlan = (approve: boolean, extra: { note?: string; plan?: string } = {}) => {
+      const id = it.id;
+      setGone((g) => new Set(g).add(id));
+      rpc("proposal.answer", { threadId: thread.id, itemId: id, approve, note: approve ? undefined : extra.note, plan: approve ? extra.plan : undefined }).catch((e) => {
+        setGone((g) => {
+          const n = new Set(g);
+          n.delete(id);
+          return n;
+        });
+        fail(e);
+      });
+    };
+    // The box's words, sent: they go back as your changes. Words that were there before the plan came are a draft of yours.
+    const changes = () => {
+      const note = box.current?.take();
+      if (!note) return false;
+      answerPlan(false, { note });
+      return true;
+    };
+    return {
+      kind: "plan",
+      threadId: thread.id,
+      it,
+      who,
+      hint: `Or tell ${who} what to change`,
+      mode: "choose",
+      setMode: () => {},
+      box,
+      typedAt,
+      shownAt: shown.current.at,
+      answer: answerPlan,
+      takeSend: changes,
+      // Enter with words in the box sends them back as your changes; with none, Enter is the box's as ever (it sends nothing).
+      onKey: (e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.repeat) return false;
+        if (!changes()) return false;
+        e.preventDefault();
+        e.stopPropagation();
+        return true;
+      },
+    };
+  }
   const answer = (allow: boolean, extra: { reason?: string; grant?: GrantKind | "turn" }) => {
     const id = it.id;
     setGone((g) => new Set(g).add(id));
@@ -120,6 +188,7 @@ export function useDockAsk(thread: Thread, fallbackWho: string): DockAsk | null 
     });
   };
   const dock: DockAsk = {
+    kind: "command",
     threadId: thread.id,
     it,
     who,
@@ -359,8 +428,14 @@ function RunsIn({ path, home }: { path: string; home: DockAsk["home"] }) {
   );
 }
 
-/** The ask in the composer tray's head. */
-export function AskDock({ dock }: { dock: DockAsk }) {
+/** What is docked in the composer tray's head: a plan (Timeline.tsx Proposal, drawn as the ask it is), else a command's or a tool's ask. */
+export function AskDock({ dock }: { dock: BoxAsk }) {
+  if (dock.kind === "plan") return <Proposal threadId={dock.threadId} it={dock.it} who={dock.who} dock={dock} />;
+  return <CommandAsk dock={dock} />;
+}
+
+/** A command's or a tool's ask in the composer tray's head. */
+function CommandAsk({ dock }: { dock: DockAsk }) {
   const { it, who, level, mode } = dock;
   const high = it.risk === "high";
   const command = commandOf(it);
@@ -441,11 +516,11 @@ export function AskDock({ dock }: { dock: DockAsk }) {
         </ul>
       )}
       </div>
-      {/* The answers, the app's 28 buttons: the first the one white button, the rest plain. Saying something else is the box
-          under it, whose words already say so, so the ask has no button of its own for it. */}
+      {/* The answers, the app's 28 buttons: the first the one red button (the main action, board 3 topic 5), the rest plain.
+          Saying something else is the box under it, whose words already say so, so the ask has no button of its own for it. */}
       {mode === "back" ? (
         <div className="lc-dask-acts">
-          <button type="button" className="lc-btn l-focus" data-kind="primary" onClick={dock.sendBack}>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={dock.sendBack}>
             Send it back
           </button>
           <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => dock.setMode("choose")}>
@@ -459,16 +534,16 @@ export function AskDock({ dock }: { dock: DockAsk }) {
           {high ? (
             // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
             // "Can't be undone" line say what it is, and it offers no "don't ask again".
-            <button type="button" className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}>
+            <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
               {shell ? "Run it" : /push/i.test(it.title) ? "Push" : "Allow"}
             </button>
           ) : hasWays(it) ? (
             <>
               <span className="lc-dask-split">
-                <button type="button" className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}>
+                <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
                   {yes}
                 </button>
-                <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "primary" }} trigger={<I.chevU size={12} />}>
+                <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
                   {(close) => <Ways dock={dock} yes={yes} close={close} />}
                 </Pop>
               </span>
@@ -480,7 +555,7 @@ export function AskDock({ dock }: { dock: DockAsk }) {
             </>
           ) : (
             // Nothing to say yes to for longer: the arrow would only open Run it again, so Run it stands alone.
-            <button type="button" className="lc-btn l-focus" data-kind="primary" {...press(() => dock.run())}>
+            <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
               {yes}
             </button>
           )}

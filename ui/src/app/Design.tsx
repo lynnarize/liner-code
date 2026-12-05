@@ -23,7 +23,7 @@ import { I } from "./icons";
 import { setFace } from "./face";
 import { agentOf } from "./model";
 import { updateLook, useLook } from "./look";
-import { SurfaceNote, useCwd } from "./Surfaces";
+import { SurfaceNote, useCwd, useKeptDock } from "./Surfaces";
 import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import { PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
 import * as os from "./os";
@@ -796,6 +796,25 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
   const size = SIZES.find((x) => x.id === it.size)?.label ?? it.size;
   const open = () => openInDesign(threadId, it.design, undefined);
   const agentName = thread ? agentOf(thread.agent, agents, providers).name : "the agent";
+  // One row of actions (board 3 topic 6), each with its icon: where else to see it and Liner Design. Open in the panel only
+  // while the panel is open on something else; Build it only while the panel is shut, as the panel's foot has it otherwise.
+  const dock = useKeptDock(threadId);
+  const inPanel = dock.open && !dock.panes.some((p) => p.tab === "design");
+  const toPanel = inPanel && (
+    <button type="button" className="lc-btn lc-dz-open" data-kind="ghost" data-size="sm" onClick={open}>
+      <I.panel size={14} /> Open in the panel
+    </button>
+  );
+  const toLiner = thread && (
+    <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => void openInLinerDesign(thread, it)} title="Put it on the canvas, as a frame of this folder's design file">
+      <I.external size={14} /> Open in Liner Design
+    </button>
+  );
+  const toBuild = thread && !dock.open && (
+    <button type="button" className="lc-btn lc-dz-buildsm" data-kind="ghost" data-size="sm" onClick={() => void buildDesign(thread, it, agentName)} title={`Ask ${agentName} to build version ${it.version} into the app`}>
+      <I.tool size={14} /> Build it
+    </button>
+  );
 
   if (inline) {
     // A desktop design takes the width; a tablet or phone keeps its screen, no taller than 640.
@@ -833,21 +852,14 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
             {it.note ? ` · ${it.note}` : ""}
           </span>
           <span className="lc-grow" />
+          {toPanel}
           {here && where === "panel" && (
             <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setHere(false)}>
-              Back to a card
+              <I.shrink size={14} /> Back to a card
             </button>
           )}
-          {thread && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => void openInLinerDesign(thread, it)} title="Put it on the canvas, as a frame of this folder's design file">
-              <I.edit size={14} /> Open in Liner Design
-            </button>
-          )}
-          {thread && (
-            <button type="button" className="lc-btn lc-dz-buildsm" data-kind="plain" data-size="sm" onClick={() => void buildDesign(thread, it, agentName)} title={`Ask ${agentName} to build version ${it.version} into the app`}>
-              <I.tool size={14} /> Build it
-            </button>
-          )}
+          {toLiner}
+          {toBuild}
         </figcaption>
         {full && html !== null && <DesignFull it={it} html={html} onOpen={() => (setFull(false), open())} onClose={() => setFull(false)} />}
       </figure>
@@ -876,17 +888,12 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
           {it.note ? ` · ${it.note}` : ""}
         </span>
         <span className="lc-grow" />
-        {thread && (
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => void openInLinerDesign(thread, it)} title="Put it on the canvas, as a frame of this folder's design file">
-            <I.edit size={14} /> Open in Liner Design
-          </button>
-        )}
+        {toPanel}
         <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setHere(true)}>
-          Show it here
+          <I.expand size={14} /> Show it here
         </button>
-        <button type="button" className="lc-btn lc-dz-open" data-kind="ghost" data-size="sm" onClick={open}>
-          <I.panel size={14} /> Open in the panel
-        </button>
+        {toLiner}
+        {toBuild}
       </figcaption>
     </figure>
   );

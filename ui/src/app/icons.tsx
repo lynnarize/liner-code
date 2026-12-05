@@ -21,7 +21,7 @@ import {
   DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
   NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, ParagraphIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PushPinIcon, PuzzlePieceIcon, RadioButtonIcon, SealCheckIcon, ShapesIcon,
-  ShieldCheckIcon, ShieldIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
+  ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
   TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UsersIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
 } from "@phosphor-icons/react";
@@ -283,6 +283,8 @@ export const N = {
   app: n(AppWindowIcon),
   /** Liner Security's Overview: a shield, as the face's own mark. */
   shield: n(ShieldIcon),
+  /** Start a scan: the shield with a plus, so it never reads as Overview's shield (board 6, FACES-20). */
+  shieldPlus: n(ShieldPlusIcon),
   /** Findings: a list being looked through. */
   findings: n(ListMagnifyingGlassIcon),
   comment: n(ChatIcon),
@@ -346,6 +348,7 @@ export const MARK_WORD: Record<MarkState, string> = {
   merged: "Merged",
   problem: "Ran into a problem",
   limit: "Hit its plan's limit",
+  stopped: "Stopped",
 };
 
 /*
@@ -361,15 +364,17 @@ const markGrid = (size: number): [number, number] => {
 
 /**
   How anything stands, as one mark everywhere (session-state.ts MarkState): a compact 3×3 box of square
-  pixels (line and dot, 2026-11-27), each state a pattern and a colour. Working is three lit pixels
-  travelling round the box in steps, in the progress yellow, the rest of the box at rest: the one mark that
-  moves. Needs you and every warning light all nine in amber, Failed all nine in red, New to you is a blue
-  cross. No tint by model. `brand` is still taken (the places that pass a model's mark need no change)
-  but no longer colours it, and nor does `tint`: a Working mark is the same yellow wherever it is. Only a mark on a coloured chip (a Design frame's lead or sidekick tag)
+  pixels (line and dot, 2026-11-27), each state its own shape as well as its colour (board 2, 2026-12-04), so
+  colour is never the only difference. Working is three lit pixels travelling round the box in steps, in the
+  live blue, the rest of the box at rest: the one mark that moves. Needs you and every warning light all nine
+  in amber; Failed is an × in red; finished and not opened is a cross in ink; Stopped is the middle row in
+  grey. Pixels a shape leaves out stay faint. The sidebar's rows, ⌘K, The Wall and the turn's live line all
+  draw this one part, so a state reads the same wherever it is. No tint by model. `brand` is still taken (the places that pass a model's mark need no change)
+  but no longer colours it, and nor does `tint`: a Working mark is the same blue wherever it is. Only a mark on a coloured chip (a Design frame's lead or sidekick tag)
   takes the chip's own white, from app.css, so a dark dot never sits on the lead's colour. Checks is a light
-  crossing corner to corner. A change of `state` plays across the dots, so keep the mark mounted and
+  crossing corner to corner, in the progress yellow. A change of `state` plays across the dots, so keep the mark mounted and
   change the state (don't key it by its state). With a `label` it is an image that says its state;
-  without one it is decoration. `still` draws Working held: its top row lit in the same yellow and nothing moving, for a
+  without one it is decoration. `still` draws Working held: its top row lit in the same blue and nothing moving, for a
   place that says a session works while another mark of the same session moves (the sidebar: its line under its card, and
   the open session's card under the chat's live line). It is the still variant, not a moving mark put to sleep.
   Styles: app.css, the block headed "The state mark".

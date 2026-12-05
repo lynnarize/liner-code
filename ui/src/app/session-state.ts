@@ -86,10 +86,10 @@ export const sideStateOf = (t: Thread, busy = t.status === "running"): SideState
   The state mark's states (icons.tsx StateMark): the one mark for how a session, turn, agent, step, scan, design, add-on build or
   pull request stands, wherever that is shown. Needs is a session that waits on you and you haven't opened since it began to;
   seen is one that still waits and you have seen, which draws nothing (StateMark), named "Waits for your answer"; fresh is
-  finished and not opened yet; done is finished and seen, and never a session that still waits; pr, checks, ready and merged
-  are its pull request's.
+  finished and not opened yet; done is finished and seen, and never a session that still waits; stopped is one whose last
+  turn was stopped before it finished (Thread.stopped); pr, checks, ready and merged are its pull request's.
 */
-export type MarkState = "working" | "needs" | "seen" | "fresh" | "done" | "new" | "pr" | "checks" | "ready" | "merged" | "problem" | "limit";
+export type MarkState = "working" | "needs" | "seen" | "fresh" | "done" | "new" | "pr" | "checks" | "ready" | "merged" | "problem" | "limit" | "stopped";
 
 /** A row's state as the mark draws it. */
 export const MARK_OF: Record<SideState, MarkState> = { working: "working", needs: "needs", limited: "limit", error: "problem", done: "done", new: "new" };
@@ -100,13 +100,16 @@ export type ChecksState = "running" | "passed" | "failed";
 /**
   The mark a session shows, from the session alone. `busy` and `looking` as sideStateOf and seenAsk take them; `checks` is its pull
   request's checks, the session's own (Thread.pr.checks) unless the caller knows better. What asks something of you comes first:
-  amber until you have seen it, then "seen", which draws nothing (never done's tick: it still waits); then news you haven't
+  amber until you have seen it, then "seen", which draws nothing (never done's tick: it still waits); then a turn that was
+  stopped, its own grey mark whether or not you have opened it (the owner, 2026-12-04), wherever its words say Stopped
+  (SideList.tsx rowWords: no pull request and no files left to review, which its words say first); then news you haven't
   opened, then where its pull request stands; a closed one says nothing, so the session reads as finished.
 */
 export function markStateOf(t: Thread, o: { busy?: boolean; looking?: boolean; checks?: ChecksState } = {}): MarkState {
   const side = sideStateOf(t, o.busy ?? t.status === "running");
   if (side === "needs") return seenAsk(t, o.looking) ? "seen" : "needs";
   if (side !== "done" && side !== "new") return MARK_OF[side];
+  if (t.stopped && side === "done" && !t.pr && !t.toReview) return "stopped";
   if (t.unread && !o.looking) return "fresh";
   const pr = t.pr?.state.toUpperCase();
   const checks = o.checks ?? t.pr?.checks?.state;

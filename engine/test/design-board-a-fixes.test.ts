@@ -104,7 +104,7 @@ test("Rows are watched for being in view from the moment each is on the page, so
 });
 
 test("A thumbnail stands still: no animation, no transition, and no video that plays by itself", () => {
-  const doc = span(drawer, "function docOf(html: string, base: string) {", "\n}\n");
+  const doc = span(drawer, "function docOf(html: string, base: string, under = \"frames/\") {", "\n}\n");
   assert.match(doc, /\*,\*::before,\*::after\{animation:none!important;transition:none!important\}/);
   assert.match(doc, /html = html\.replace\(\/<\(\?:video\|audio\)\\b\[\^>\]\*>\/gi, \(tag\) => tag\.replace\(\/\\sautoplay/, "autoplay isn't taken off a video or a sound");
 });

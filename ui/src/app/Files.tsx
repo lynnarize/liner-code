@@ -9,7 +9,7 @@
   names takes it (with none, the side of Open beside you're in) and brings its Files tab up; that
   session's Files takes it now if it's on screen, or as it mounts, for a few seconds (reveal.ts).
 */
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { FileDiff, Item, Thread, TreeEntry } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -22,7 +22,8 @@ import { baseOf, langOf, linesOf, marksOf, tokensOf, Toks } from "./code";
 import { FileTree } from "./FileTree";
 import type { TreeNode } from "./treeRows";
 import { SurfaceNote, useCwd } from "./Surfaces";
-import { PANE_TOOL, PaneButton, PaneField, PaneFile, PaneFoot, PaneHead, PaneNote, PaneTool } from "./Pane";
+import { PANE_TOOL, PaneButton, PaneField, PaneFile, PaneFoot, PaneHead, PaneTool, useWrap, WrapTool } from "./Pane";
+import { Empty } from "./system";
 import { Pop, Row, Sep } from "./ui";
 import { takers, takeWaiting, type Reveal } from "./reveal";
 
@@ -33,14 +34,28 @@ const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|ico|bmp)$/i;
 const MARKDOWN = /\.(md|mdx|markdown)$/i;
 const HTML = /\.html?$/i;
 
-/** An open file's lines, drawn again only when they, their marks or the lit line change: a 10,000-line file is that many rows. */
-const Code = memo(function Code({ at, lines, toks, marks, hl }: { at: RefObject<HTMLPreElement | null>; lines: string[]; toks: ReturnType<typeof tokensOf>; marks: Map<number, "added" | "changed">; hl?: number }) {
+/** How far a wrapped line hangs: its own indent in characters (a tab to the next stop of 8), up to 32, as Changes hangs one. */
+const hangOf = (line: string) => {
+  let n = 0;
+  for (const ch of line) {
+    if (ch === " ") n++;
+    else if (ch === "\t") n += 8 - (n % 8);
+    else break;
+  }
+  return Math.min(32, n);
+};
+
+/**
+  An open file's lines, drawn again only when they, their marks, the lit line or wrapping change: a 10,000-line file is that
+  many rows. Wrapped (Changes' switch, Pane.tsx useWrap), a long line goes on under its own indent, as it does in Changes.
+*/
+const Code = memo(function Code({ at, lines, toks, marks, hl, wrap }: { at: RefObject<HTMLPreElement | null>; lines: string[]; toks: ReturnType<typeof tokensOf>; marks: Map<number, "added" | "changed">; hl?: number; wrap: boolean }) {
   return (
-    <pre ref={at} className="lc-code-view">
-      {lines.map((_, i) => (
+    <pre ref={at} className="lc-code-view" data-wrap={wrap || undefined}>
+      {lines.map((line, i) => (
         <div key={i} className="lc-cl" data-mark={marks.get(i + 1)} data-hl={hl === i + 1 || undefined}>
           <span className="lc-cl-n">{i + 1}</span>
-          <span className="lc-cl-t">
+          <span className="lc-cl-t" style={wrap ? ({ "--hang": `${hangOf(line)}ch` } as CSSProperties) : undefined}>
             <Toks line={toks[i]} />
             {"\n"}
           </span>
@@ -98,6 +113,8 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
   const [tree, setTree] = useState<TreeEntry[] | null>(null);
   const [filter, setFilter] = useState<"all" | "changed">("all");
   const [query, setQuery] = useState("");
+  // Long lines wrap as they do in Changes, under the one switch both share (board 4 topic 5).
+  const [wrap, setWrap] = useWrap();
   const [sel, setSel] = useState<string | null>(null);
   const [file, setFile] = useState<{ path: string; text: string; binary: boolean; size: number } | null>(null);
   const [image, setImage] = useState<{ path: string; src?: string; error?: string } | null>(null);
@@ -271,17 +288,13 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
     />
   );
 
-  // An empty folder has nothing to find or pick: one note fills the surface, not a tree over an empty file view.
+  // An empty folder has nothing to find or pick: one note fills the surface, not a tree over an empty file view, and no bar
+  // (board 4 topic 4: nothing on it to use); Look again is the note's own button.
   if (tree && !tree.length && !err && !sel)
     return (
-      <>
-        {head}
-        <div className="lc-fsv" data-empty="">
-          <SurfaceNote icon={<I.folder size={20} />} title="This folder is empty">
-            Files the agent writes show up here.
-          </SurfaceNote>
-        </div>
-      </>
+      <SurfaceNote icon={<I.folder size={20} />} title="This folder is empty" action={<PaneButton onClick={() => setTreeTick((n) => n + 1)}>Look again</PaneButton>}>
+        Files the agent writes show up here.
+      </SurfaceNote>
     );
 
   const copy = (text: string, said: string) => void navigator.clipboard?.writeText(text).then(() => toast(said), () => {});
@@ -296,8 +309,8 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
             ) : nodes.length ? (
               <FileTree key={`${filter}:${query.trim().toLowerCase()}:${asked}`} nodes={nodes} label="Files" defaultExpanded={openDirs} selected={sel} onSelect={(n) => !n.children && (setSel(n.id), setGoto(null))} />
             ) : query.trim() && !err && !(filter === "changed" && !changed.size) ? (
-              // A find with nothing found is the panel's one empty note, with the way out of it.
-              <PaneNote icon={<I.search size={16} />} title="No file matches" action={<PaneButton onClick={() => setQuery("")}>Clear</PaneButton>} />
+              // A find with nothing found is the one empty state, with the way out of it and no icon: the field over it already says it is a search (the owner's choice 6).
+              <Empty title="No file matches" action={{ label: "Clear the search", onClick: () => setQuery("") }} />
             ) : (
               <p className="lc-quiet lc-files-none">{err ?? (filter === "changed" ? "No turn has changed a file yet." : "This folder is empty.")}</p>
             )}
@@ -310,7 +323,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
             </SurfaceNote>
           ) : (
             <>
-              {/* The file's own strip, as Changes draws one: its letter, its path, Preview or Source, and ··· for the rest. */}
+              {/* The file's own strip, as Changes draws one: its letter, its path, Preview or Source, Changes' wrap switch, and ··· for the rest. */}
               <PaneFile path={sel} status={c ? LETTER[c.status] : undefined}>
                 {twoWays && (
                   <PaneTool
@@ -323,6 +336,8 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                     }}
                   />
                 )}
+                {/* Wrapping is for source: a picture or rendered Markdown has no long lines to wrap. */}
+                {asSource && <WrapTool on={wrap} onFlip={setWrap} />}
                 <Pop label="More for this file" menu align="end" width={220} triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
                   {(close) => (
                     <>
@@ -361,7 +376,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                     <StreamedMarkdown className="lc-md" text={file.text} streaming={false} animate={false} />
                   </div>
                 ) : (
-                  <Code key={file.path} at={code} lines={lines} toks={toks} marks={marks} hl={hl} />
+                  <Code key={file.path} at={code} lines={lines} toks={toks} marks={marks} hl={hl} wrap={wrap} />
                 )}
               </div>
               {/* Where it stands, then what to do with it: the turn that changed it (its lines are tinted as Changes tints what it added), Show changes, your editor. */}

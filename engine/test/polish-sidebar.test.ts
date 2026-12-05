@@ -45,7 +45,8 @@ test("The Wall row's pill, its spoken label and The Wall's Needs you count the s
   assert.equal(statusKind(t({ status: "done", unread: true })), "done", "news is under Finished");
   // The pill and its label count statusKind's needs, and say what they count.
   assert.match(side, /const wallWaits = onWallNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\)\.length;/);
-  assert.match(side, /<span className="lc-sb-pill" data-k="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/span>/);
+  // Drawn as the app's one tag in amber since board 2 (SHELL-29), not a pill of its own.
+  assert.match(side, /<Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
   assert.match(side, /aria-label=\{`The Wall\$\{wallWaits \? `, \$\{wallWaits\} \$\{wallWaits === 1 \? "needs" : "need"\} you` : ""\}/);
   assert.doesNotMatch(side, /\{wallWaits\} waiting/, "the pill still says waiting");
   // The Wall's tab counts through its filter, which is statusKind's.
@@ -144,7 +145,8 @@ test("An ask is answered in the chat's words everywhere: Run it for a command, A
   // The chat's ask takes its yes from the same rule, and the sidebar draws the pair as the app's small buttons.
   assert.match(src("Ask.tsx"), /const yes = yesWord\(shell\);/);
   const cards = src("SideCards.tsx");
-  assert.match(cards, /className="lc-btn lc-sb-bt l-focus"\s*data-size="sm"\s*data-kind=\{c\.primary \? "ink" : ask\.kind === "approval" \? "ghost" : undefined\}/);
+  // The first is the one main button in the action red (board 2), no longer the inverted ink.
+  assert.match(cards, /className="lc-btn lc-sb-bt l-focus"\s*data-size="sm"\s*data-kind=\{c\.primary \? "accent" : ask\.kind === "approval" \? "ghost" : undefined\}/);
   assert.equal(value(block(".lc-btn"), "border-radius"), "var(--lc-r-row)");
   assert.equal(value(block(".lc-sb-bt"), "border-radius"), undefined, "the card's buttons keep a corner of their own");
 });
@@ -260,7 +262,7 @@ test("The sidebar's two rules are one hairline 8 in, a row's menu hangs right-al
   const frow = block(".lc-sb-frow");
   assert.equal(value(frow, "font-size"), value(block(".lc-sb-place"), "font-size"));
   assert.equal(value(frow, "gap"), "8px");
-  assert.match(side, /const NEW_ICON: Record<Face, ReactNode> = \{ code: <I\.compose size=\{14\} \/>, design: <I\.design size=\{14\} \/>, security: <I\.shield size=\{14\} \/> \};/);
+  assert.match(side, /const NEW_ICON: Record<Face, ReactNode> = \{ code: <I\.compose size=\{14\} \/>, design: <I\.design size=\{14\} \/>, security: <N\.shieldPlus size=\{14\} \/> \};/, "Start a scan doesn't wear the shield with a plus (board 6, FACES-20)");
   assert.match(side, /\{fresh\.icon \?\? NEW_ICON\[face\]\}/);
   assert.match(src("SideList.tsx"), /export type FieldNew = \{ label: string; title\?: string; on\?: boolean; icon\?: ReactNode; onClick: \(\) => void \};/);
 });

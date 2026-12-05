@@ -26,7 +26,7 @@ import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
 import type { Routines } from "./routines.ts";
-import { providers, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
+import { providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
 import { fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
 import { picture } from "./prflow.ts";
 import { uid, type Store } from "./store.ts";
@@ -1753,6 +1753,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         const mb = base ? (await git(cwd, ["merge-base", "HEAD", base])).stdout.trim() : "";
         const now = await capture(cwd, `${threadId}/now`);
         return mb && now ? diffOf(cwd, mb, now, await changes(cwd, mb, now)) : { files: [], total: 0 };
+      }
+      // "worktree": what is changed and not committed, against the last commit, for Changes before any turn changed a file:
+      // the lines behind the working tree's "+4 −2" (board 4 topic 5), in the view a turn's diff uses. A side chat and a
+      // Liner Security session that only reads leave no refs/liner/… in the folder, as their turns don't (Runtime). In a
+      // repository with no commit yet every file is new: the diff is against git's empty tree, in the repository's own hash.
+      if (itemId === "worktree") {
+        const t = store.thread(threadId);
+        if (t.sideOf || readsOnlyTag(t)) return { files: [], total: 0 };
+        const cwd = cwdOf(threadId);
+        const head = (await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"])).stdout.trim();
+        const from = head || (await isRepo(cwd) ? (await run("git", ["hash-object", "-t", "tree", "--stdin"], { cwd, input: "" })).stdout.trim() : "");
+        const now = from ? await capture(cwd, `${threadId}/now`) : null;
+        return from && now ? diffOf(cwd, from, now, await changes(cwd, from, now)) : { files: [], total: 0 };
       }
       const it = store.item(threadId, itemId);
       if (it.kind !== "checkpoint" || !it.from || !it.to) return { files: [], total: 0 };

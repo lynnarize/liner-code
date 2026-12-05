@@ -185,7 +185,7 @@
   margin: 0 4px 0 -6px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   background: none;
   color: var(--l-ink-3);
   opacity: 0;
@@ -232,18 +232,10 @@
     color: var(--l-ink);
   }
 }
-/* "2 shells" in the + menu's Terminals line: a live dot before it, in the done green. */
-.lc-ptab-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.lc-ptab-live::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--l-ok);
+/* A row that ends in its key (+'s, Switcher.tsx keyEnd) has its tick before the key (board 4 topic 3): the tick is the row's
+   state, the key how to get there. */
+.lc-row-end:has(> .lc-key-end) > .lc-row-on {
+  order: -1;
 }
 
 /* Open with nothing in it the head is +, Fill and Hide alone, with no rule under it: the start page reads as one sheet. */
@@ -255,10 +247,11 @@
 }
 
 /*
-  The panel's start page (PanelStart.tsx, board Start.dc.html): a centred column at most 388 wide, 64 under the head,
-  scrolling inside the panel when it is taller. Groups of lean rows under a grey 12.5px label 26 high, 26 apart; each row
-  34 high, 10 in, an 8px corner, 14px words in the ink, a 16px icon in the menus' grey drawn at their lighter stroke, and a
-  grey 12.5px right end. Only a row's fill under the pointer or the keyboard changes: no card, shadow, blur or motion.
+  The panel's start page (PanelStart.tsx): the + menu laid open (board 4 topic 3). A centred column at most 320 wide, 64
+  under the head, scrolling inside the panel when it is taller. Groups of the menu's rows under a grey 12px label 24 high,
+  12 apart; each row 28 high, 8 in, an 8px corner, 13px words in the ink, a 14px icon in the menus' grey drawn at their
+  lighter stroke, the row's grey fact after its name and its key at its end in 11px, as + ends its rows. Only a row's fill
+  under the pointer or the keyboard changes: no card, shadow, blur or motion.
 */
 .lc-start {
   --lc-stroke: var(--lc-menu-stroke);
@@ -272,35 +265,37 @@
 }
 .lc-start-in {
   width: 100%;
-  max-width: 388px;
+  max-width: 320px;
   height: max-content;
 }
 .lc-start-g + .lc-start-g {
-  margin-top: 26px;
+  margin-top: 12px;
 }
 .lc-start-l {
   display: flex;
   align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
 }
 .lc-start-r {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--lc-r-menu);
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
+  line-height: 18px;
   color: var(--l-ink);
   white-space: nowrap;
   text-align: left;
@@ -316,8 +311,8 @@
 }
 .lc-start-r > svg {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   color: var(--lc-icon);
 }
 /* An app's name at 500, then its line in grey, cut with an ellipsis rather than pushing the row wider. */
@@ -330,9 +325,8 @@
 }
 .lc-start-r em {
   min-width: 0;
-  margin-left: -4px;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 12px;
   font-style: normal;
   color: var(--l-ink-3);
   text-overflow: ellipsis;
@@ -340,14 +334,15 @@
 .lc-start-r[data-quiet] {
   color: var(--l-ink-3);
 }
+/* The row's fact, right after its name in grey: "2 files · +4 −2", "3 worked", "localhost:5173". */
 .lc-start-k {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 7px;
-  margin-left: auto;
-  padding-left: 12px;
-  font-size: 12.5px;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-3);
 }
@@ -362,6 +357,16 @@
 .lc-start-k [data-tone="merged"] {
   color: var(--lc-merged);
 }
+/* Its key at the row's end, as + ends the same row: plain grey glyphs, no key cap. */
+.lc-start-key {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: var(--lc-t-tag);
+  line-height: var(--lc-lh-tag);
+  letter-spacing: 0.03em;
+  color: var(--l-ink-4);
+}
 /* A server this session started listens: the done green's dot before its address. */
 .lc-start-dot {
   width: 6px;
@@ -369,17 +374,19 @@
   border-radius: 999px;
   background: var(--l-ok);
 }
-/* An app with no icon of its own: an 18px tile with its two letters, in a hue of its own. */
+/* An app with no icon of its own: an 18px tile with its two letters at 11 (no letters under the app's floor), in a hue of
+   its own, laid over the 14px icon's room so the names still start on one edge. */
 .lc-start-tile {
   display: grid;
   flex: none;
   place-items: center;
   width: 18px;
   height: 18px;
-  margin: 0 -1px;
-  border-radius: 5px;
-  font-size: 9px;
+  margin: 0 -2px;
+  border-radius: var(--lc-r-tag);
+  font-size: var(--lc-t-tag);
   font-weight: 600;
+  line-height: 1;
   color: #fff;
   background: oklch(0.6 0.13 var(--h, 215));
 }
@@ -433,7 +440,7 @@
 .lc-addon-view[data-preview] .lc-addon-frame {
   width: calc(100% - 20px);
   margin: 0 10px;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--l-accent) 38%, transparent),
     0 0 0 4px color-mix(in oklch, var(--l-accent) 9%, transparent);
@@ -445,7 +452,7 @@
   gap: 8px;
   margin: var(--lc-card-top, 2px) 10px 10px;
   padding: 7px 10px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: color-mix(in oklch, var(--l-accent) 8%, transparent);
   color: var(--l-ink-2);
   font-size: 13px;
@@ -476,7 +483,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
 }
 .lc-addon-foot .lc-pane-say > svg {
   flex: none;
@@ -547,7 +554,7 @@
   gap: 8px;
   margin: 8px 10px 0;
   padding: 8px 6px 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: oklch(0.75 0.14 70 / 0.16);
   color: var(--l-ink-2);
   font-size: 13px;
@@ -599,7 +606,7 @@
 }
 .lc-addon-crash h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--lc-t-title);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -615,7 +622,7 @@
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--l-wash);
   font-family: var(--l-font-mono);
   font-size: 12px;
@@ -662,7 +669,7 @@
   min-width: 0;
   overflow-x: auto;
   padding: 2px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-row);
   background: var(--l-wash);
   scrollbar-width: none;
 }
@@ -805,7 +812,7 @@
   gap: 3px;
 }
 .lc-offer-what b {
-  font-size: 15px;
+  font-size: var(--lc-t-read);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -884,8 +891,10 @@
   font-size: 12px;
   color: var(--l-ink-3);
 }
+/* Picked the one way the app picks: the second wash and a quiet ring, not a heavy ink outline. */
 .lc-offer-place[aria-checked="true"] {
-  box-shadow: 0 0 0 1.5px var(--l-ink);
+  background: var(--l-wash-2);
+  box-shadow: 0 0 0 1px var(--l-ink-3);
 }
 .lc-offer-custom {
   display: grid;
@@ -898,7 +907,7 @@
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-field);
   outline: none;
   background: var(--l-surface);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
@@ -914,7 +923,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--l-wash);
   font-size: 13px;
   line-height: 1.45;

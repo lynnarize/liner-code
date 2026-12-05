@@ -77,3 +77,19 @@ export function errorRuns(message: string): { text: string; code?: boolean }[] {
   if (at < message.length) runs.push({ text: message.slice(at) });
   return runs;
 }
+
+/**
+  How many of a line's tags fit whole in `room` px, `gap` apart (board 4, "Also in this area"): all when they do, else as many
+  as leave room for a "+N" tag `more` px wide after them, which stands for the rest. Never a tag cut mid-word.
+*/
+export function tagsThatFit(widths: number[], room: number, gap: number, more: number): number {
+  const total = widths.reduce((n, w, i) => n + w + (i ? gap : 0), 0);
+  if (total <= room) return widths.length;
+  let used = 0;
+  for (let i = 0; i < widths.length; i++) {
+    const next = used + (i ? gap : 0) + widths[i];
+    if (next + gap + more > room) return i;
+    used = next;
+  }
+  return widths.length;
+}

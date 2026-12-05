@@ -56,12 +56,7 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
   return (
     <div className="ls-page">
       <PageTop title="Projects" sidebar={sidebar} onSidebar={onSidebar}>
-        {/* The find field is always there, the panel's own (PaneField), as on Problems and in a scan's Found panel: no toggle
-            to get out of step with it. Escape empties it. */}
-        <PaneField className="lo-find" icon={<I.search size={14} />}>
-          <input ref={find} value={query ?? ""} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setQuery(e.target.value || null)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(null))} />
-        </PaneField>
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" onClick={() => void add()}>
+        <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => void add()}>
           Add a project
         </button>
       </PageTop>
@@ -81,6 +76,11 @@ export function Projects({ sidebar, onSidebar, projectId }: { sidebar: boolean; 
               ]}
             />
           </div>
+          {/* The find field right above the list it searches, at its width, as on Problems and in a scan's Found panel (board 6,
+              FACES-32: the top row keeps the title and the one action). Always there, the panel's own (PaneField); Escape empties it. */}
+          <PaneField className="lo-find" icon={<I.search size={14} />}>
+            <input ref={find} value={query ?? ""} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setQuery(e.target.value || null)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(null))} />
+          </PaneField>
           {error && !data ? (
             <PaneNote icon={<I.folder size={16} />} title="The projects didn't load">{error}</PaneNote>
           ) : data && !list.length ? (
@@ -257,7 +257,7 @@ function Inside({ p }: { p: SecurityProject }) {
                 <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={loadTheirs}>
                   Load its new text
                 </button>
-                <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor(mdTheirs.rev)}>
+                <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor(mdTheirs.rev)}>
                   Keep mine
                 </button>
               </div>
@@ -266,7 +266,7 @@ function Inside({ p }: { p: SecurityProject }) {
                 <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={mdSaving} onClick={() => setEditingMd(false)}>
                   Cancel
                 </button>
-                <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor()}>
+                <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={mdSaving} onClick={() => void saveInlineEditor()}>
                   {mdSaving ? "Saving…" : `Save ${p.threatModel.file}`}
                 </button>
               </div>

@@ -127,16 +127,16 @@ export function Setup({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <div className="lc-wel-foot" style={{ "--i": 5 } as CSSProperties}>
-            {/* With no agent ready the way on is the outlined one; with one, the white button brings the projects in and starts. */}
+            {/* Start is Setup's one main button, in the action colour (board 5); with no agent ready the way on is a plain one. */}
             {!tool && (
-              <button type="button" className="lc-btn" data-kind="outline" disabled={busy} onClick={() => void go()}>
+              <button type="button" className="lc-btn" data-kind="plain" disabled={busy} onClick={() => void go()}>
                 {starting ?? "Start without an agent"}
               </button>
             )}
             <span className="lc-grow" />
             <span className="lc-wel-later">You can change all of this in Settings</span>
             {tool && (
-              <button type="button" className="lc-btn" data-kind="ink" disabled={busy} onClick={() => void go()}>
+              <button type="button" className="lc-btn" data-kind="accent" disabled={busy} onClick={() => void go()}>
                 {starting ?? (adds.count ? `Bring in ${plural(adds.count, "project")} and start` : "Start")}
               </button>
             )}
@@ -352,7 +352,7 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
                 <I.lock size={12} />
                 <input autoFocus type="password" placeholder={keyFor === "anthropic" ? "sk-ant-…" : "sk-…"} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void save() : e.key === "Escape" && (setKeyFor(null), setValue("")))} aria-label={`${KEYS.find((k) => k.id === keyFor)?.name} key`} />
               </span>
-              <button type="button" className="lc-btn" data-size="sm" disabled={!value.trim()} onClick={() => void save()}>
+              <button type="button" className="lc-btn" disabled={!value.trim()} onClick={() => void save()}>
                 Save
               </button>
             </div>

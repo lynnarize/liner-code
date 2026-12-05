@@ -20,11 +20,11 @@ import { closeSync, cpSync, fchmodSync, existsSync, lstatSync, mkdirSync, openSy
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { DesignSize, Project } from "../../contracts/src/index.ts";
-import { DESIGNS_FOLDER, FRAME_SIZES, UNTITLED_DESIGN, type DesignFile, type DesignFileInfo } from "../../contracts/src/design.ts";
+import { DESIGNS_FOLDER, FRAME_SIZES, UNTITLED_DESIGN, type CodeDesignInfo, type DesignFile, type DesignFileInfo } from "../../contracts/src/design.ts";
 import { builtCopy } from "./buildlinks.ts";
 import { addFrame, CANVAS_DIR, createFile, designDir, drawingIn, freeSlug, linkFree, listFiles, peekFile, readFile, saveFile, setOpened, writeWhole, type DesignCtx } from "./canvas.ts";
 import { picturesPref, setPicturesPref } from "./design-prefs.ts";
-import { keepOutOfGit } from "./designs.ts";
+import { designsOf, keepOutOfGit } from "./designs.ts";
 import { readLean, safePath } from "./lean.ts";
 import { factsOf, fileOf as memoryFile, remember } from "./memory.ts";
 import { uid, writeAtomic, type Store } from "./store.ts";
@@ -65,6 +65,8 @@ export type StartHost = {
 };
 
 const words = (v: unknown, max = 120) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+/** A title as a design file keeps it (createFile): its spaces made single, at most 120 long. */
+const named = (v: unknown) => words(v) || "Design";
 const SIZES = new Set<string>([...Object.keys(FRAME_SIZES), "desktop+phone"]);
 
 /** A design file with the frames asked for: one empty frame of the size, both for "desktop+phone". */
@@ -115,21 +117,84 @@ export function newDesign(h: StartHost, a: { title?: string; size?: DesignSize |
   }
 }
 
-/** design.all: designs on their own first (always), then each project that has design files; newest first inside each. */
-export function allDesigns(h: StartHost): { project: Project; files: DesignFileInfo[] }[] {
+/**
+  The designs Code sessions showed (design_show) that their folder holds no design file of the same name for yet, by project:
+  Liner Design lists them under the project from its first open, marked "from Code", rather than saying "No designs yet"
+  while a session holds one (the polish board 6, FACES-07). Only sessions with a folder of kept versions under the engine's
+  home are read, and each of those only for its design cards (Store.peek), so listing neither parses nor keeps a whole
+  timeline. A side chat, a session of Liner Security's, an archived one and a design's own session (it draws on the canvas)
+  are left out. Titles are compared with their spaces made single, as a design file's title is made (createFile), and two
+  sessions of one project with a design of the same title list it once, as the one changed last.
+*/
+function codeDesigns(h: StartHost, filesAt: (cwd: string) => DesignFileInfo[]): Map<string, CodeDesignInfo[]> {
+  const out = new Map<string, CodeDesignInfo[]>();
+  let kept: Set<string>;
+  try {
+    kept = new Set(readdirSync(join(h.store.home, "designs")));
+  } catch {
+    return out;
+  }
+  for (const t of h.store.threads) {
+    if (!kept.has(t.id) || t.archived || t.sideOf || t.security || t.design || t.routine) continue;
+    // Peeked in the log's order, which designsOf goes by: a timeline let go of stays out of memory.
+    const shown = designsOf(h.store.peek(t.id, ["design"]));
+    if (!shown.length) continue;
+    let project: Project;
+    try {
+      project = h.store.project(t.projectId);
+    } catch {
+      continue;
+    }
+    if (project.kind === "design") continue;
+    // Open in Liner Design makes the design file in the session's own folder, named by the design's title. Only the project's
+    // folder is listed under the project, so the row stays until a file of its name is there: a worktree session's file (made
+    // in the worktree) would otherwise take the row away with nothing listed in its place, and the row opens that file again.
+    if (!existsSync(project.path)) continue;
+    let titles: Set<string>;
+    try {
+      titles = new Set(filesAt(project.path).map((f) => named(f.title)));
+    } catch {
+      continue;
+    }
+    const list = out.get(project.id) ?? [];
+    for (const { item } of shown) {
+      const title = named(item.title);
+      if (titles.has(title)) continue;
+      const row = { threadId: t.id, design: item.design, title, size: item.size, updated: item.at };
+      const same = list.findIndex((x) => x.title === title);
+      if (same < 0) list.push(row);
+      else if (list[same].updated < row.updated) list[same] = row;
+    }
+    if (list.length) out.set(project.id, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => b.updated - a.updated);
+  return out;
+}
+
+/** design.all: designs on their own first (always), then each project that has design files or designs its Code sessions showed; newest first inside each. */
+export function allDesigns(h: StartHost): { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] }[] {
   const ctx = h.ctx();
-  const out: { project: Project; files: DesignFileInfo[]; at: number }[] = [];
+  // Each folder's files read once, for the projects and for the Code sessions' designs alike.
+  const read = new Map<string, DesignFileInfo[]>();
+  const filesAt = (cwd: string) => {
+    let files = read.get(cwd);
+    if (!files) read.set(cwd, (files = listFiles(ctx, cwd)));
+    return files;
+  };
+  const code = codeDesigns(h, filesAt);
+  const out: { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[]; at: number }[] = [];
   for (const project of h.store.projects) {
     let files: DesignFileInfo[] = [];
     try {
-      if (existsSync(project.path)) files = listFiles(ctx, project.path);
+      if (existsSync(project.path)) files = filesAt(project.path);
     } catch {
       // .liner or .liner/designs is a link: no design files there to list.
     }
-    if (project.kind === "design" || files.length) out.push({ project, files, at: Math.max(project.createdAt, ...files.map((f) => f.updated)) });
+    const shown = code.get(project.id);
+    if (project.kind === "design" || files.length || shown) out.push({ project, files, ...(shown ? { code: shown } : {}), at: Math.max(project.createdAt, ...files.map((f) => f.updated), ...(shown ?? []).map((x) => x.updated)) });
   }
   const rank = (p: Project) => (p.kind === "design" ? 0 : 1);
-  return out.sort((a, b) => rank(a.project) - rank(b.project) || b.at - a.at).map(({ project, files }) => ({ project, files }));
+  return out.sort((a, b) => rank(a.project) - rank(b.project) || b.at - a.at).map(({ at: _at, ...x }) => x);
 }
 
 /** design.rename: the design file's title; a design on its own's project takes it as its name too (its folder keeps its name). */

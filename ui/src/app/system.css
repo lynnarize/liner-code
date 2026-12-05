@@ -1,0 +1,283 @@
+/*
+  The shared parts of board 1 ("One system", 2026-12-04), one set of rules each: the picked look, the checkbox, the chip,
+  the empty state, the page header and the dialog (system.tsx; the tag is app.css .lc-badge, the state mark app.css
+  .lc-mk). Loaded once for the whole app, after app.css (main.tsx). Numbers come from the tokens at the top of app.css.
+*/
+
+/*
+  Picked is ink (the owner's choice 3). Any pick-one choice (a role, a kind, a mode card, a segment that isn't Liner's,
+  a tab drawn by hand) takes .lc-choice: no fill at rest, the wash under the pointer, the second wash and the ink once
+  picked (data-on, or the aria-pressed, aria-checked or aria-selected it already says). Never the accent, never a ring
+  or a raised plate: the accent is for focus alone, the action red for an on switch and the one main button. A picture
+  tile (a layout card, a background) takes .lc-choice-tile instead: it keeps its own fill and, picked, a quiet 1px ring
+  in the third ink, with .lc-choice-tick (an ink disc with a tick) in its corner if it shows one.
+*/
+.lc-choice {
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+@media (hover: hover) {
+  .lc-choice:hover:not(:disabled, [data-on], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+    background: var(--l-wash);
+  }
+}
+.lc-choice:is([data-on], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+  background: var(--l-wash-2);
+  box-shadow: none;
+  color: var(--l-ink);
+}
+.lc-choice-tile {
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  transition: box-shadow 140ms ease;
+}
+@media (hover: hover) {
+  .lc-choice-tile:hover:not(:disabled, [data-on], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+    box-shadow: inset 0 0 0 0.5px var(--l-line-strong);
+  }
+}
+.lc-choice-tile:is([data-on], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+  box-shadow: inset 0 0 0 1px var(--l-ink-3);
+}
+.lc-choice-tick {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--l-ink);
+  color: var(--l-surface);
+}
+
+/*
+  A checkbox, ticked in ink like every pick (board 1): 16 square at the tick corner (4), a 1px ring in the fifth ink when
+  empty, the ink with the paper's tick when ticked; no inner drop or highlight. Over Liner's own (vendored), so these carry
+  the body's .l-root to outweigh it whichever loads last.
+*/
+.l-root .l-check {
+  --c-size: 16px;
+}
+.l-root .l-check__box {
+  border-radius: var(--lc-r-tick);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--l-ink-5);
+}
+.l-root .l-check:not([data-disabled]):hover .l-check__box {
+  box-shadow: inset 0 0 0 1px var(--l-ink-3);
+}
+.l-root .l-check:is([data-on], [data-mixed]) .l-check__box,
+.l-root .l-check:is([data-on], [data-mixed]):not([data-disabled]):hover .l-check__box {
+  background: var(--l-ink);
+  box-shadow: none;
+}
+.l-root .l-check__mark {
+  width: 12px;
+  height: 12px;
+  stroke: var(--l-surface);
+}
+
+/*
+  The chip (system.tsx Chip, board 2 topic 5): 28 high, 13 at 400 in the second ink, 8 at the sides, the row corner; no
+  fill at rest, the wash under the pointer, the second wash and the ink when it is open or picked. Its icon 14 and caret
+  12 in the third ink, a count in the fourth after the words.
+*/
+.lc-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 400;
+  color: var(--l-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.lc-chip-i,
+.lc-chip-c {
+  display: grid;
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-chip-n {
+  color: var(--l-ink-4);
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .lc-chip:hover:not(:disabled, [data-on], [data-open], [aria-selected="true"], [aria-expanded="true"]) {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+.lc-chip:is([data-on], [data-open], [aria-selected="true"], [aria-expanded="true"]) {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+.lc-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/*
+  The empty state (system.tsx Empty, board 2 topic 4): an icon 16 in the fourth ink, 8, what is missing at 13/500, 4, one
+  12 line in the third ink, 12, at most one 24 button. Centred in a page (it centres itself in what holds it), at the left
+  in a list or the sidebar.
+*/
+.lc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 320px;
+  margin: auto;
+  text-align: center;
+}
+.lc-empty[data-align="left"] {
+  align-items: flex-start;
+  max-width: none;
+  margin: 0;
+  text-align: left;
+}
+.lc-empty-i {
+  display: grid;
+  margin-bottom: 8px;
+  color: var(--l-ink-4);
+}
+.lc-empty-i > svg {
+  width: 16px;
+  height: 16px;
+}
+.lc-empty-t {
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-empty-l {
+  margin-top: 4px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+}
+.lc-empty-b {
+  margin-top: 12px;
+}
+
+/*
+  The page header (system.tsx PageHead, board 2 topic 3), on the one top row (app.css .lc-top, 44 high, 16 from the
+  sheet's edge): the title at 13/500 in ink, what it counts at 13/400 in the fourth ink, the page's own controls at the end.
+*/
+.lc-phead {
+  gap: 8px;
+}
+.lc-phead-t {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-phead-n {
+  flex: none;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  font-weight: 400;
+  color: var(--l-ink-4);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lc-phead-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/*
+  The dialog (system.tsx Dialog, board 5 topic 1), on the app's sheet (app.css .lc-sheet: its scrim and motion): the card
+  corner, the head 20 from the top and 24 in, its title 16/600 and one 13 line in the second ink, the close button 28 at
+  the top right; the body 24 in at the sides, 16 between its blocks, scrolling between head and foot in a short window;
+  the foot under a hairline, 12 above and below, the summary at its left in 12, the buttons (32) at its right.
+*/
+.lc-sheet.lc-dlg {
+  width: min(var(--lc-dlg-w, 440px), calc(100vw - 32px));
+}
+.lc-dlg-frame {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--lc-r-card);
+}
+.lc-dlg-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 16px 16px 24px;
+}
+.lc-dlg-words {
+  flex: 1;
+  min-width: 0;
+}
+.lc-dlg-t {
+  margin: 0;
+  font-size: var(--lc-t-title);
+  line-height: var(--lc-lh-title);
+  font-weight: 600;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-dlg-d {
+  margin: 4px 0 0;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-2);
+}
+/* The × sits on the title's line: 28 on a 22 line, 3 up. */
+.lc-dlg-x {
+  margin-top: -3px;
+}
+.lc-dlg-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 24px 20px;
+  overflow: auto;
+}
+.lc-dlg-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 12px 24px;
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-dlg-sum {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A gentler way at a confirm's left ("Archive instead"): its words line up with the title's. */
+.lc-cfm-instead {
+  margin-left: -14px;
+}

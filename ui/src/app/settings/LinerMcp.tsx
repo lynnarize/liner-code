@@ -18,7 +18,7 @@ import { I, StepMark } from "../icons";
 import { ago, plural } from "../model";
 import * as os from "../os";
 import { ConfirmRow, MenuFoot, NamedSwitch, Pop, Row as MenuRow } from "../ui";
-import { closeSheet, openSheet } from "../sheet";
+import { Dialog, Empty } from "../system";
 import { wordRead, wordWrite } from "../kept";
 import { Box, Boxes, Fold, HostTile, Mono, Pill, Row, RowMore, Section, SubRow, Tag } from "./parts";
 import "./liner-mcp.css";
@@ -167,7 +167,6 @@ export function LinerMcpPlace() {
                 </HostTile>
               }
               title="From the internet"
-              tag={<Tag tone="new">New</Tag>}
               note={`For apps in the cloud, such as Grok Bot and Muse: they need an https address that reaches ${os.here}. Liner starts the tunnel you pick and stops it when it quits.`}
               foot={
                 <>
@@ -211,7 +210,7 @@ export function LinerMcpPlace() {
           </button>
         }
       >
-        {s?.apps.length ? s.apps.map((a) => <AppRow key={a.id} a={a} stdioLevel={s.stdioLevel} publicUp={Boolean(s.publicUrl)} />) : <Row title="No apps yet" note={on ? "Add one, or start Liner's server from a terminal agent with the setup command." : "Let other apps in first, then add one."} />}
+        {s?.apps.length ? s.apps.map((a) => <AppRow key={a.id} a={a} stdioLevel={s.stdioLevel} publicUp={Boolean(s.publicUrl)} />) : <Empty align="left" title="No apps yet" line={on ? "Add one, or start Liner's server from a terminal agent with the setup command." : "Let other apps in first, then add one."} />}
       </Section>
 
       <Section title="What each level allows" bare>
@@ -665,7 +664,7 @@ function TellAnApp() {
                   Turn off
                 </button>
               )}
-              <button type="button" className="lc-btn" data-kind="primary" data-size="sm" disabled={!u.trim()} onClick={() => void keep()}>
+              <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!u.trim()} onClick={() => void keep()}>
                 Save
               </button>
             </span>
@@ -700,19 +699,17 @@ function Reaches() {
 
 const KINDS: McpAppKind[] = ["grokbot", "muse", "claude", "chatgpt", "other"];
 
-/** Add an app (boards Pair, PairMuse): which app, what it may do, and how to send it what it needs. The key shows once. */
+/**
+  Add an app (boards Pair, PairMuse), on the one dialog (system.tsx): which app, what it may do, and how to send it what
+  it needs. The key shows once. Every way out (Escape, the scrim, the ×, Done) plays the dialog's exit first.
+*/
 function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  // Every way out (Escape, the scrim, Close, Done) plays the sheet's exit first; then the settings page takes it away.
-  const onClose = (then?: () => void) => closeSheet(ref.current, () => (closed(), then?.()));
-  const pressedOutside = useRef(false);
   const [kind, setKind] = useState<McpAppKind>("grokbot");
   const [level, setLevel] = useState<McpLevel>("ask");
   const [made, setMade] = useState<McpNewKey | null>(null);
   const [named, setNamed] = useState("");
   const [turning, setTurning] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => openSheet(ref.current), []);
   const oauth = kind === "claude" || kind === "chatgpt";
   // An app that signs in itself: Liner takes a sign-in for the next 15 minutes, and none at any other time (mcp-oauth.ts).
   useEffect(() => {
@@ -745,14 +742,13 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
   const turnOn = async () => {
     const last = wordRead(localStorage, REACH_KEY, ["tailscale", "cloudflare", "own"], "");
     if (!last) {
-      // Once the sheet has gone, so the menu opens on the page rather than under a dialog still leaving.
-      onClose(() =>
-        window.setTimeout(() => {
-          const b = document.querySelector<HTMLElement>('[aria-label="From the internet"]');
-          b?.scrollIntoView({ block: "center", behavior: "smooth" });
-          b?.click();
-        }, 80),
-      );
+      // The dialog goes at once, so the menu opens on the page rather than under a dialog still leaving.
+      closed();
+      window.setTimeout(() => {
+        const b = document.querySelector<HTMLElement>('[aria-label="From the internet"]');
+        b?.scrollIntoView({ block: "center", behavior: "smooth" });
+        b?.click();
+      }, 80);
       return;
     }
     setTurning(true);
@@ -763,23 +759,14 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
   const url = made?.url ?? status?.publicUrl ?? "";
   const message = kind === "grokbot" ? `Add the MCP server ${url} with the header Authorization: Bearer ${made?.key ?? "<key>"} and connect it.` : kind === "muse" ? `Create a custom connector for the MCP server ${url}.` : `Add the MCP server ${url} with the header Authorization: Bearer ${made?.key ?? "<key>"}.`;
   return (
-    <dialog ref={ref} className="lc-sheet lc-mcp-add" aria-labelledby="lc-mcp-add-t" onCancel={(e) => (e.preventDefault(), onClose())} onPointerDown={(e) => (pressedOutside.current = e.target === ref.current)} onClick={(e) => e.target === ref.current && pressedOutside.current && onClose()}>
-      <div className="lc-sheet-frame">
-        <div className="lc-sheet-head">
-          <span>
-            <b id="lc-mcp-add-t">Add an app</b>
-          </span>
-          <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => onClose()}>
-            <I.close size={16} />
-          </button>
-        </div>
+    <Dialog onClose={closed} width={620} className="lc-mcp-add" title="Add an app" summary={oauth ? "A sign-in lasts 30 days. Revoke it in Liner MCP." : "The key shows once and lasts 30 days. Revoke it in Liner MCP."} cancel="Done">
         <div className="lc-mcp-add-body">
           <h3>
             <i>1</i>Which app
           </h3>
           <div className="lc-mcp-kinds" role="radiogroup" aria-label="Which app">
             {KINDS.map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={kind === k} className="lc-mcp-kind l-focus" data-on={kind === k || undefined} onClick={() => change(k, level)}>
+              <button key={k} type="button" role="radio" aria-checked={kind === k} className="lc-mcp-kind lc-choice l-focus" data-on={kind === k || undefined} onClick={() => change(k, level)}>
                 <span className="lc-mcp-kind-logo">
                   <AppLogo kind={k} size={20} />
                 </span>
@@ -799,7 +786,7 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
               </h3>
               <div className="lc-mcp-levels" role="radiogroup" aria-label="What it may do">
                 {(["read", "ask", "trusted"] as const).map((l) => (
-                  <button key={l} type="button" role="radio" aria-checked={level === l} className="lc-mcp-level l-focus" data-on={level === l || undefined} onClick={() => change(kind, l)}>
+                  <button key={l} type="button" role="radio" aria-checked={level === l} className="lc-mcp-level lc-choice l-focus" data-on={level === l || undefined} onClick={() => change(kind, l)}>
                     <i className="lc-mcp-radio" />
                     <span>
                       <b>{MCP_LEVEL_NAMES[l]}</b>
@@ -839,7 +826,7 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
           ) : !made ? (
             <div className="lc-mcp-step">
               <p>{kind === "other" ? `A key for an app that speaks MCP over HTTP, on ${os.here} or through your address from the internet. An app that signs in by itself can do so for the next 15 minutes; the sign-in finishes on a card here.` : `${name} works from the cloud, so it reaches Liner through your address from the internet.`}</p>
-              <button type="button" className="lc-btn" data-kind="primary" data-size="sm" disabled={busy} onClick={() => void make()}>
+              <button type="button" className="lc-btn" data-kind="accent" disabled={busy} onClick={() => void make()}>
                 {busy ? "Making the key" : "Make its key"}
               </button>
             </div>
@@ -885,13 +872,6 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
             </div>
           )}
         </div>
-        <div className="lc-sheet-foot lc-mcp-add-foot">
-          <small>{oauth ? "A sign-in lasts 30 days. Revoke it in Liner MCP." : "The key shows once and lasts 30 days. Revoke it in Liner MCP."}</small>
-          <button type="button" className="lc-btn" data-kind="primary" data-size="sm" onClick={() => onClose()}>
-            Done
-          </button>
-        </div>
-      </div>
-    </dialog>
+    </Dialog>
   );
 }

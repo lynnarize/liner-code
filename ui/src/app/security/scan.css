@@ -17,7 +17,7 @@
 }
 .lsc-h1-wrap {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--lc-t-page);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -79,7 +79,10 @@
   color: var(--l-ink-3);
   text-align: center;
 }
-/* An answer as a card: its radio and title, what it reads in grey, its cost at the foot. Picked, a 1.5 ring in the ink. */
+/*
+  An answer as a card: its radio and title, what it reads in grey, its cost at the foot. Picked, the quiet fill a picked row
+  has everywhere (the second wash, flat) and its radio says which: no ring in the ink (board 6, FACES-36).
+*/
 .lsc-opt {
   display: flex;
   flex-direction: column;
@@ -98,11 +101,11 @@
   text-align: left;
   cursor: pointer;
 }
-.lsc-opt:hover:not([data-off]) {
+.lsc-opt:hover:not([data-off], [data-on]) {
   background: color-mix(in oklab, var(--l-ink) 2%, var(--lc-card));
 }
 .lsc-opt[data-on] {
-  box-shadow: 0 0 0 1.5px var(--l-ink);
+  background: var(--l-wash-2);
 }
 .lsc-opt[data-off] {
   cursor: default;
@@ -133,7 +136,7 @@
   font-style: normal;
   color: var(--l-ink-3);
 }
-/* The radio: a ring in the fourth ink; picked, the one accent fills it to a dot. */
+/* The radio: a ring in the fourth ink; picked, the ink fills it round a dot (a pick is ink, the owner's choice 3: red is for an on switch and the one main button). */
 .lsc-rad {
   flex: none;
   width: 16px;
@@ -143,7 +146,8 @@
 }
 [data-on] > .lsc-opt-top > .lsc-rad,
 .lsc-who[data-on] .lsc-rad {
-  box-shadow: inset 0 0 0 4.5px var(--lc-act);
+  background: var(--lc-card);
+  box-shadow: inset 0 0 0 5px var(--l-ink);
 }
 /* A small grey chip: "Everyday", "Specialist scan". */
 .lsc-chip {
@@ -152,7 +156,7 @@
   align-items: center;
   height: 20px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
   font-size: 12px;
   font-weight: 400;
@@ -181,8 +185,9 @@
 .lsc-who[data-radio] {
   cursor: pointer;
 }
+/* Picked among two or more tools: the same quiet fill as a picked card (board 6, FACES-36). */
 .lsc-who[data-on] {
-  box-shadow: 0 0 0 1.5px var(--l-ink);
+  background: var(--l-wash-2);
 }
 .lsc-who-r {
   display: inline-flex;
@@ -338,7 +343,7 @@ button.lsc-who-r {
 }
 .lsc-mono {
   font-family: var(--l-font-mono);
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
 }
 .lsc-kvr .lc-btn.lsc-end {
   margin-right: -6px;
@@ -526,7 +531,7 @@ button.lsc-who-r {
   border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink);
   text-align: left;
   cursor: pointer;
@@ -548,11 +553,10 @@ button.lsc-who-r {
   background: var(--lc-hair, var(--ls-line));
 }
 .lsc-rw .ls-tl2 b {
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
 }
 .lsc-tl-rw .ls-sev {
   width: 120px;
-  font-size: 13.5px;
 }
 .lsc-tl-rw .ls-tl2 b {
   white-space: normal;
@@ -623,14 +627,14 @@ button.lsc-who-r {
   min-width: 0;
   margin-left: auto;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .lsc-ask-at {
   padding: 0 4px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 .lsc-ask-free {
@@ -673,7 +677,7 @@ button.lsc-who-r {
 }
 .lsc-found-lead {
   margin: 10px 0 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   line-height: 1.5;
   color: var(--l-ink);
@@ -692,7 +696,7 @@ button.lsc-who-r {
   align-items: center;
   gap: 8px;
   margin: 8px 0 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
 }
 
@@ -781,11 +785,15 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
   font-size: 12px;
 }
 
-/* The result card: a card on the paper, its head (a round mark, the answer at 17 semibold, a grey line under it), a row per
-   problem over a hairline, what was already known, what it read, and its foot of buttons. */
+/* The result card: a card on the paper, its head (a round mark, the answer at 16 semibold, a grey line under it), a row per
+   problem over a hairline, what was already known, what it read, and its foot of buttons. It comes after the scan's words,
+   20 under them (board 6, FACES-50), with the card corner. */
+.lsc-done > .lsr-card {
+  margin-top: 20px;
+}
 .lsr-card {
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
 }
@@ -801,9 +809,9 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 .lsr-head h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--lc-t-title);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: var(--lc-lh-title);
   letter-spacing: -0.005em;
   color: var(--l-ink);
 }
@@ -848,8 +856,6 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 .lsr-row .ls-sev {
   width: 64px;
-  height: 22px;
-  font-size: 12px;
 }
 .lsr-row-t {
   display: flex;
@@ -882,7 +888,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
   color: var(--l-ink-3);
 }
 .lsr-meta .lsc-mono {
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
 }
 .lsr-meta-w {
   display: inline-flex;
@@ -1011,8 +1017,6 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 .lsf-pin .ls-sev {
   width: 64px;
-  height: 22px;
-  font-size: 12px;
 }
 .lsf-pin-t {
   flex: 1;
@@ -1110,4 +1114,11 @@ html[data-bg] .lsf-fix .lc-thread-foot > .lc-compose {
 .lsf-fix .lc-under .lc-under-b,
 .lsf-fix .lc-under .lc-uring {
   display: none;
+}
+
+/* A scan's Found panel: the find field right above the problems it searches, at the list's width (board 6, FACES-32). */
+.lsc-found-find {
+  /* Its own height in the section's column: the field's flex: 1 would squeeze it there. */
+  flex: none;
+  margin: 2px 16px 10px;
 }

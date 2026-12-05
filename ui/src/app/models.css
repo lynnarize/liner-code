@@ -26,7 +26,7 @@
   height: 32px;
   padding: 0 10px;
   margin-bottom: 4px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-field);
   background: var(--l-wash-2);
   color: var(--l-ink-3);
 }
@@ -67,11 +67,13 @@
   border-radius: var(--lc-r-row);
   transition: background 120ms ease;
 }
+/* The row under the pointer takes the wash and the picked one the second wash in ink, as every pick does (.lc-choice, the
+   owner's choice 3); the accent is for focus alone. */
 .lc-mp-row[data-hl] {
-  background: var(--l-wash-2);
+  background: var(--l-wash);
 }
 .lc-mp-row[data-on] {
-  background: var(--l-accent-soft);
+  background: var(--l-wash-2);
 }
 .lc-mp-row[data-also]::before {
   content: "";
@@ -117,7 +119,7 @@
   text-overflow: ellipsis;
 }
 .lc-mp-row[data-on] .lc-mp-t b .lc-model {
-  color: var(--l-accent-text);
+  color: var(--l-ink);
 }
 /* A model's row in All models, with its star at its end. */
 .lc-who-mrow {
@@ -245,8 +247,8 @@
 .lc-pc-warn {
   margin: 0;
   padding: 4px 8px;
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-warn-text);
 }
 .lc-pb.lc-rb-proj {
@@ -342,7 +344,7 @@
 .lc-file-thumb {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   object-fit: cover;
 }
 .lc-stash-t {
@@ -444,7 +446,7 @@
    as its own tools where the list is shorter, so a short list never leaves an empty column under it. */
 .lc-pk[data-side] .lc-pk-rail {
   align-self: stretch;
-  border-right: 0.5px solid var(--lc-line2);
+  box-shadow: inset -0.5px 0 0 var(--lc-line2);
 }
 .lc-pk:not([data-side]) .lc-pk-rail {
   padding: 0;
@@ -513,7 +515,7 @@
   overflow: hidden;
 }
 .lc-pk:not([data-side]) .lc-pk-mid {
-  border-left: 0.5px solid var(--l-line);
+  box-shadow: inset 0.5px 0 0 var(--l-line);
 }
 .lc-pk-mid > * {
   flex: none;
@@ -524,7 +526,7 @@
   align-items: center;
   height: 32px;
   padding: 0 6px;
-  border-bottom: 0.5px solid var(--lc-line2);
+  box-shadow: inset 0 -0.5px 0 var(--lc-line2);
 }
 /* A search field in the picker takes the focus when its list opens: its caret says so, with no ring round it. */
 .lc-pk .lc-mp-find:focus-within {
@@ -586,7 +588,7 @@
   display: flex;
   flex-direction: column;
   padding: 4px;
-  border-bottom: 0.5px solid var(--lc-line2);
+  box-shadow: inset 0 -0.5px 0 var(--lc-line2);
 }
 /* The tool's plan at the Find row's end: its name in 12px with a green dot while the tool is signed in. */
 .lc-pk-plan {
@@ -818,7 +820,7 @@
   color: var(--l-ink-4);
 }
 .lc-pk-note {
-  border-top: 0.5px solid var(--lc-line2);
+  box-shadow: inset 0 0.5px 0 var(--lc-line2);
 }
 /*
   The foot (Models.tsx ModelFoot, or Fusion's pair): what the place has picked, under a hairline, 4 in as a menu is. Its
@@ -829,7 +831,7 @@
   display: flex;
   flex-direction: column;
   padding: 4px;
-  border-top: 0.5px solid var(--lc-line2);
+  box-shadow: inset 0 0.5px 0 var(--lc-line2);
 }
 /*
   Short of room (a Pop given less than the card's height), the foot is what gives way, scrolling inside itself: the list
@@ -971,16 +973,71 @@
 .lc-pk-det[data-pair] .lc-pk-fl {
   min-height: 28px;
 }
-/* The foot's Effort line and the extras' lines, 24 apart, their labels 12px grey as the app's card facts: the label, the track, the level at the right (grey and plain for the tool's own default). */
+/* The foot's Effort line (board 3 topic 4): 28 high, its label 12px grey as the app's card facts, the track, the level at
+   the right in the ink at 13/500 (grey and plain for the tool's own default); then one grey line of what the level does,
+   under the track. */
 .lc-pk-fl {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 24px;
+  gap: 10px;
+  min-height: 28px;
   padding: 0 8px;
   font-size: 12px;
   color: var(--l-ink-3);
+}
+.lc-pk-fl-say {
+  margin: 0 0 4px;
+  padding: 0 8px 0 58px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-pk-fl-say[data-keyed] {
+  padding-left: 76px;
+}
+.lc-pk-fl-say:empty {
+  display: none;
+}
+.lc-pk-esay {
+  margin: -4px 8px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+/*
+  Claude Code's Ultracode with the track (Models.tsx UltracodeSwitch): one compact row 24 high under the line of what the
+  level does, its name in the same 12px grey from where that line starts, and the picker's switch at the right, under the
+  level's word. The whole row is the switch, as Fusion's is, with no plate of its own.
+*/
+.lc-pk-ux {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 24px;
+  margin: 0 0 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-pk-ux[data-line] {
+  padding-left: 58px;
+}
+.lc-pk-ux[data-keyed] {
+  padding-left: 76px;
+}
+.lc-pk-ux-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* A whole-pixel width, as the level's column is rounded to one (Models.tsx EffortLine), so the track starts and ends on whole pixels. */
 .lc-pk-fl-l {
@@ -999,6 +1056,7 @@
   flex: none;
   justify-items: end;
   white-space: nowrap;
+  font-size: 13px;
   font-weight: 500;
   text-align: right;
   color: var(--l-ink);
@@ -1020,22 +1078,12 @@
 .lc-pk-fl-now[data-own] > span[data-now] {
   font-weight: 400;
 }
-/* An extra under it (Ultracode, Ultrathink): its name at the left, the app's switch at the right. */
-.lc-pk-fx {
-  justify-content: space-between;
-}
-.lc-pk-fx-t {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* The foot row at the card's very bottom: Older versions with its count, and Fusion's switch at the right. */
 .lc-pk-foot {
   display: flex;
   gap: 2px;
   padding: 4px;
-  border-top: 0.5px solid var(--lc-line2);
+  box-shadow: inset 0 0.5px 0 var(--lc-line2);
 }
 .lc-pk-foot > .lc-who-row {
   flex: 1 1 0;
@@ -1149,20 +1197,22 @@
   color: var(--l-ink-3);
 }
 /*
-  Effort's track (board Menus, `.eff`): one round track 24 high, a stop a level of the model's own, the lowest at its start
-  and the highest at its end. The round white knob (20, 2 in) stands on the level it runs at; the fill is solid accent (no
-  dots since 2026-12-04, the owner's ask), and it runs 2px past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
+  Effort's track (board 3 topic 4, the owner's choice 5: today's solid slider holding every level): one round track 20
+  high, a stop a level of the model's own, the lowest at its start and the highest at its end (Ultracode is a switch beside it). The round
+  white knob (16, 2 in, flat: no shadow or bevel) stands on the level it runs at; the fill is solid accent, and it runs 2px
+  past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
   The fill is as wide as the track and the knob is its child at its right end, so the two move as one by transform alone:
-  for a level at share f of the travel the fill is moved left by (1 - f) of the travel (the track less 24), and the track
+  for a level at share f of the travel the fill is moved left by (1 - f) of the travel (the track less 20), and the track
   clips what goes off its start. Nothing is resized or cut while it moves, so it can't jitter. With no level picked the
-  fill is moved wholly off, so it slides in and out. Every stop keeps its small tick (2 by 6), drawn under the fill, which
-  covers and uncovers them as it passes. One move of 320ms; none while a drag follows the pointer; Reduce motion stops it.
+  fill is moved wholly off, so it slides in and out. Every stop keeps a faint dot (2 by 2), drawn under the fill, so the
+  dots ahead of the knob show how far it can go. One move of 320ms; none while a drag follows the pointer; Reduce motion
+  stops it.
 */
 .lc-pk-slide {
   position: relative;
   display: flex;
   flex: none;
-  height: 24px;
+  height: 20px;
   margin: 0 8px 8px;
   border-radius: 999px;
   background: var(--l-wash-2);
@@ -1178,7 +1228,7 @@
   border-radius: 999px;
   background: var(--lc-act);
   pointer-events: none;
-  transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 24px)));
+  transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 20px)));
   transition: transform 320ms var(--l-ease-out);
   will-change: transform;
 }
@@ -1201,55 +1251,27 @@
   content: "";
   position: absolute;
   top: 9px;
-  left: calc(11px + var(--lc-pk-at, 0.5) * (100% - 24px));
+  left: calc(9px + var(--lc-pk-at, 0.5) * (100% - 20px));
   width: 2px;
-  height: 6px;
+  height: 2px;
   border-radius: 1px;
-  background: var(--l-ink-5);
+  background: var(--l-ink-3);
   pointer-events: none;
 }
 .lc-pk-slide-knob {
   position: absolute;
   top: 2px;
   right: 2px;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: oklch(0.995 0 0);
-  box-shadow: var(--l-thumb-shadow);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-pk-slide-fill {
     transition: none;
   }
-}
-/* Claude Code's Ultracode and Ultrathink under the slider: the name and what it does at the left, the app's switch at the right. */
-.lc-pk-xr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 8px;
-}
-.lc-pk-xr-t {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-.lc-pk-xr-t > b {
-  font-size: var(--lc-text);
-  font-weight: 400;
-  color: var(--l-ink);
-}
-.lc-pk-xr-t > span {
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
 }
 .lc-pk-ef {
   display: flex;
@@ -1350,7 +1372,7 @@
 .l-root .l-cmd__hl {
   left: 4px;
   right: 4px;
-  border-radius: var(--lc-r-menu);
+  border-radius: var(--lc-r-row);
   background: var(--lc-menu-hl);
 }
 .l-root .l-cmd__group + .l-cmd__group {
@@ -1369,7 +1391,7 @@
   gap: 10px;
   min-height: 38px;
   padding: 0 10px;
-  border-radius: var(--lc-r-menu);
+  border-radius: var(--lc-r-row);
   color: var(--l-ink);
   font-size: 13px;
   font-weight: 400;

@@ -1,14 +1,13 @@
 /*
-  A session's timeline, turn by turn, kept compact. While a turn works, its steps are not in the
-  chat: they are the live line at the chat's foot, right over the message box (LiveLine, which the
-  session, Liner Design's chat, a scan and the side chat each put there), so the chat never moves
-  while you wait. When a part of the turn ends, its steps fold into the chat as one grey line
-  above the answer ("Worked for 11.4s · 12 steps"), which opens to every step. Anything that needs
-  you (a request, a question, a plan) waits in place. The answer follows, then what changed (each
-  file a row that opens Changes on it) and the Reviewer's verdict, and the answer ends with Copy
-  alone. How long it took and what it cost are on the folded line.
+  A session's timeline, turn by turn, kept compact. A turn's first row is its one line (board 3 topic 2): while it works,
+  the live line (its newest step, its clock, what it did so far), pinned over the message box only while that row is
+  scrolled out of view (LiveLine, which the session, Liner Design's chat, a scan and the side chat each put there); once
+  it ends, the same row says "Worked for 11.4s" and opens to every step. Only its words change, so nothing under it
+  moves. The plan is a card under that row in every turn, above the answer. Anything that needs you (a request, a
+  question) waits in place, or docks on the message box. The answer follows, then what changed (each file a row that
+  opens Changes on it) and the Reviewer's verdict, and the answer ends with Copy alone.
 */
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom } from "@contracts";
 import { appIcon, OfferCard } from "./Addon";
@@ -19,14 +18,13 @@ import { I, MARK_WORD, ModelMark, StateMark, StepMark, type StepState } from "./
 import { PageCard } from "./Page";
 import { DesignCard } from "./Design";
 import { PrChatCard } from "./Pr";
-import { commandOf as askCommand, headlineOf } from "./Ask";
+import { commandOf as askCommand, headlineOf, isDockPlan, type PlanDock } from "./Ask";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { Dialog } from "@liner/components/dialog/dialog";
-import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, Disc, EnvLine, Lines, ModelTag, Num, Pop, Row as PickRow, usePresence, useSteady } from "./ui";
+import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
-import { agentName, CrewCard, Fanout, isSidekick, useCardFold } from "./Crew";
-import { firstSentence, lineCount, planCard, planCount, planLine, reportHead, turnDesigns, type Report } from "./chat-cards";
+import { agentName, CrewCard, Fanout, isSidekick, LoneStop, useCardFold } from "./Crew";
+import { firstSentence, lineCount, planCount, planLine, reportHead, turnDesigns, type Report } from "./chat-cards";
 import { toast } from "@liner/components/toast/toast";
 import { Boundary } from "./Boundary";
 import { EtaLeft } from "./EtaLeft";
@@ -34,10 +32,11 @@ import { SentWith } from "./SentWith";
 import { bridge, isNative } from "./bridge";
 import * as os from "./os";
 import { thoughtLine } from "./live-thought";
-import { didTags, errorRuns, inputShown, stepsEdited } from "./trail-words";
+import { didTags, errorRuns, inputShown, stepsEdited, tagsThatFit } from "./trail-words";
 import { levelName } from "./picker";
 import { answerOf as answerIn, OTHER, seedOf, selectedOf as selectedIn } from "./question-seed";
 import "./timeline.css";
+import { Dialog } from "./system";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -156,21 +155,18 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   const steady = useSteady(onReview);
   const review = onReview ? steady : undefined;
   const grow = useSteady(onGrow);
-  // The newest plan is a card at the chat's end (ChatCards), so its turn leaves it out. Every turn is told its id, not only
-  // the one of its number: a Liner Design build, refine or fix turn folds into the turn before it (model.ts turnsOf).
-  const card = useMemo(() => planCard(items, (t) => planEnd(planStatus(items, t)) === "stopped"), [items]);
   return (
     <ReviewIn.Provider value={reviewIn}>
     <div className="lc-tl">
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
         <Boundary key={turn} label="This turn" quiet>
-          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} hidePlan={card?.plan.id} />
+          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} />
         </Boundary>
       ))}
       <Ahead threadId={threadId} items={items} providers={providers} />
       <Boundary label="The cards" quiet>
-        <ChatCards threadId={threadId} items={items} card={card} teamCard={teamCard} />
+        <ChatCards threadId={threadId} teamCard={teamCard} />
       </Boundary>
     </div>
     </ReviewIn.Provider>
@@ -178,32 +174,30 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
 }
 
 /**
-  The cards that are the last things in the chat (SPEC rule 6, boards Swarm, Tray and Teamwork): the Plan, then the team
-  at work (a Swarm, Teamwork, or a plain crew of agents, Crew.tsx CrewCard). They sit under the newest message, and over
-  the live line at the chat's foot; a newer answer comes in above them. Every face that draws a Timeline has them: the
-  session, Liner Design's chat, a Liner Security scan and the side chat.
+  The card that is the last thing in the chat (SPEC rule 6, boards Swarm, Tray and Teamwork): the team at work (a Swarm,
+  Teamwork, or a plain crew of agents, Crew.tsx CrewCard). It sits under the newest message; a newer answer comes in
+  above it. Every face that draws a Timeline has it: the session, Liner Design's chat, a Liner Security scan and the side
+  chat. The plan is no longer here: it is a card in its own turn, above the answer (board 3 topic 2).
 */
-function ChatCards({ threadId, items, card, teamCard }: { threadId: string; items: Item[]; card: ReturnType<typeof planCard>; teamCard: boolean }) {
+function ChatCards({ threadId, teamCard }: { threadId: string; teamCard: boolean }) {
   return (
     <div className="lc-cards">
-      {card && <PlanCard threadId={threadId} it={card.plan} foldDone={card.foldDone} end={planEnd(planStatus(items, card.plan.turn))} />}
       <CrewCard threadId={threadId} team={teamCard} />
     </div>
   );
 }
 
 /**
-  The Plan card: "Plan · N of M done" with a fold chevron, a row a step (its mark, the step, who owns it at the right end).
-  Folded, one line: the step at work. Once you have sent a newer message, the finished steps fold to "N finished ›". It
-  remembers folded or open per session. `end` reads as Todo's: a run that stopped leaves the steps it never reached skipped.
+  The Plan card, one form in every turn (board 3 topic 2, option A): "Plan · N of M done" with a fold chevron, a row a step
+  (its mark, the step, who owns it at the right end), under the turn's first row and above the answer. Folded, one line: the
+  step at work. It stays as you left it, open or folded, remembered per plan; nothing folds by itself when you send again.
+  `end`: a run that stopped leaves the steps it never reached skipped, and one line names the first of them.
 */
-function PlanCard({ threadId, it, foldDone, end }: { threadId: string; it: Extract<Item, { kind: "plan" }>; foldDone: boolean; end?: PlanEnd }) {
-  const [open, setOpen] = useCardFold(threadId, "plan");
-  const [doneOpen, setDoneOpen] = useState(false);
+function PlanCard({ threadId, it, end }: { threadId: string; it: Extract<Item, { kind: "plan" }>; end?: PlanEnd }) {
+  const [open, setOpen] = useCardFold(threadId, `plan:${it.id}`);
   const shown = (s: PlanEntry["status"]): StepState => (s === "completed" ? "done" : end ? "skipped" : s === "in_progress" ? "working" : "waiting");
   const owned = it.entries.some((e) => e.owner);
-  const done = it.entries.filter((e) => e.status === "completed");
-  const fold = foldDone && done.length > 1 && !doneOpen;
+  const missed = end === "stopped" ? it.entries.find((e) => e.status !== "completed") : undefined;
   const row = (e: PlanEntry, i: number) => (
     <li key={i} className="lc-ccard-r" data-s={shown(e.status)}>
       <StepMark size={14} state={shown(e.status)} label={e.status !== "completed" && end === "open" ? "Left open" : undefined} />
@@ -223,23 +217,11 @@ function PlanCard({ threadId, it, foldDone, end }: { threadId: string; it: Extra
           <I.chevU size={12} className="lc-ccard-chev" />
         </button>
       </div>
-      {open && (
-        <ol className="lc-ccard-rows">
-          {fold ? (
-            <>
-              <li className="lc-ccard-r">
-                <button type="button" className="lc-ccard-more l-focus" onClick={() => setDoneOpen(true)}>
-                  <StepMark size={14} state="done" />
-                  <span className="lc-ccard-t">{done.length} finished</span>
-                  <I.chevR size={14} />
-                </button>
-              </li>
-              {it.entries.map((e, i) => (e.status === "completed" ? null : row(e, i)))}
-            </>
-          ) : (
-            it.entries.map(row)
-          )}
-        </ol>
+      {open && <ol className="lc-ccard-rows">{it.entries.map(row)}</ol>}
+      {open && missed && (
+        <p className="lc-ccard-foot">
+          <b>{missed.title}</b> wasn't reached.
+        </p>
       )}
     </section>
   );
@@ -249,7 +231,7 @@ function PlanCard({ threadId, it, foldDone, end }: { threadId: string; it: Extra
 /** Where the timeline's onReview opens a file, for its rows' labels (Props, reviewIn). */
 const ReviewIn = createContext("in Changes");
 
-const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, hidePlan }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[]; /** The plan the chat's Plan card shows, left out here. */ hidePlan?: string } & Omit<Props, "items" | "threadId">) {
+const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
   // Your turn, and any parts that carried it on (a build, a refine, a fix): one turn, one foot, and
   // a head for each model's part, so who did what reads in order.
@@ -319,6 +301,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     blocks.push({ key: `t${key}`, id: key, part, trail: { entries, ...read, cp: partCp, who: whoOf(at ?? marker, agents, providers) } });
   };
   const offers: Extract<Item, { kind: "offer" }>[] = [];
+  // The turn's plan, its newest form only (a build part's plan carries the lead's on), and the part it came in.
+  let plan: { it: Extract<Item, { kind: "plan" }>; part: string } | undefined;
   for (const [i, it] of items.entries()) {
     if ((it.kind === "tool" || it.kind === "approval") && it.tool === PR_TEST_TOOL) continue;
     // A face that draws this item its own way (Timeline's `draw`): its block, or nothing.
@@ -382,14 +366,15 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
           if (draft.after) blocks.push({ key: `${it.id}-after`, node: <StreamedMarkdown className="lc-md" text={draft.after} streaming={it.streaming} animate={fresh(it.id)} onGrow={onGrow} /> });
         }
       }
-      else if (it.kind === "plan") {
-        if (it.id !== hidePlan) blocks.push({ key: it.id, node: <Todo it={it} end={planEnd(planStatus(items, it.turn))} /> });
-      }
+      else if (it.kind === "plan") plan = { it, part: partNow() };
       else if (it.kind === "page") blocks.push({ key: it.id, node: <PageCard threadId={threadId} it={it} /> });
       else if (it.kind === "design") blocks.push({ key: `dz-${it.design}`, id: designs.first.get(it.design) ?? it.id, node: <DesignCard threadId={threadId} it={it} /> });
       else if (it.kind === "pr") blocks.push({ key: it.id, node: <PrChatCard threadId={threadId} it={it} fresh={fresh(it.id)} run={prRun} ask={prAsk && ((w) => <Approval key={prAsk.id} threadId={threadId} it={prAsk} who={w} />)} /> });
       else if (it.kind === "question") blocks.push({ key: it.id, node: <QuestionCard threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> });
-      else if (it.kind === "proposal") blocks.push({ key: it.id, node: <Proposal threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> });
+      // A plan waiting for your yes is the ask on the message box where the chat docks asks (Ask.tsx): its turn's row says it waits.
+      else if (it.kind === "proposal") {
+        if (!(docked && isDockPlan(it))) blocks.push({ key: it.id, node: <Proposal threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> });
+      }
       // The turn's last line: what changed, and the Reviewer's verdict on it, side by side.
       else if (it.kind === "checkpoint") {
         if (it === lastCp) blocks.push({ key: it.id, node: <TurnFoot cp={shownCp} all={cps.length > 1} review={review} providers={providers} onReview={onReview} reviewing={reviewing} /> });
@@ -437,15 +422,13 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     if (was) (was.entries.push(...b.trail.entries), was.rows.push(...b.trail.rows), was.sent.push(...b.trail.sent));
     else gathered.set(b.part!, { ...b.trail, entries: [...b.trail.entries], rows: [...b.trail.rows], sent: [...b.trail.sent] });
   }
+  // The key of each part's first group: the folded line stands for it, so a turn that ended before the session opened doesn't come in again.
+  const firstOf = new Map<string, string | undefined>();
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i];
     if (!b.trail) continue;
-    const all = gathered.get(b.part!)!;
-    if (blocks.findIndex((x) => x.trail && x.part === b.part) !== i) blocks.splice(i, 1);
-    else if (working(b.part!)) {
-      if (all.sent.length) blocks[i] = { key: b.key, id: b.id, still: true, node: <Fanout threadId={threadId} tools={all.sent} /> };
-      else blocks.splice(i, 1);
-    } else blocks[i] = { ...b, trail: all };
+    firstOf.set(b.part!, b.id);
+    blocks.splice(i, 1);
   }
   // Done, the turn's time leads its last line, unless a part's head says it ("built it in 46s"); a turn that was stopped or
   // ran into a problem says so in its place.
@@ -455,17 +438,31 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   const leadWords = ended === "stopped" ? (took !== undefined ? `Stopped after ${duration(took)}` : "Stopped") : ended === "error" ? (took !== undefined ? `Ran into a problem after ${duration(took)}` : "Ran into a problem") : took !== undefined ? `Worked for ${duration(took)}` : undefined;
   // What the turn cost, its marks' own added up, however it ended (stopped and failed turns cost too); nothing when no tool said.
   const cost = !running ? marks.reduce((n, m) => n + (m.costUsd ?? 0), 0) : 0;
-  // A turn that ended with no step at all still has its line, how long it worked and what it cost, above the answer: the
-  // answer ends with Copy alone.
-  if (!running && marker && !blocks.some((b) => b.trail) && (leadWords || cost > 0)) {
-    const you = blocks.findIndex((b) => b.key === items.find((x) => x.kind === "user")?.id);
-    // After the notices that open the turn (the effort it runs at, a switch of tool), as a turn with steps has them: the
-    // notice first, then "Worked for", in every turn.
-    const said = new Set(items.flatMap((x) => (x.kind === "notice" ? [x.id] : [])));
-    let at = you + 1;
+  // Each part's one line sits in its first row (board 3 topic 2): under its head, or in a turn of one part after your message
+  // and the notices that open the turn (the effort it runs at, a switch of tool). While the part works it is the live line,
+  // with the agents it sent under it; once the part is over it is the folded line in the same place, under the same key:
+  // only its words change, so the answer under it never moves when the turn ends.
+  const said = new Set(items.flatMap((x) => (x.kind === "notice" ? [x.id] : [])));
+  const rowOf = (part: string) => {
+    const head = parts.size > 1 ? blocks.findIndex((b) => b.key === part) : -1;
+    if (head >= 0) return head + 1;
+    let at = blocks.findIndex((b) => b.key === items.find((x) => x.kind === "user")?.id) + 1;
     while (at < blocks.length && said.has(blocks[at].key)) at++;
-    // Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
-    blocks.splice(at, 0, { key: `sum-${marker.id}`, id: marker.id, part: "", trail: { entries: [], rows: [], sent: [], who: whoOf(marker, agents, providers) } });
+    return at;
+  };
+  const busyPart = running ? ([...parts.keys()].findLast(working) ?? partOf.get(marker?.id ?? "") ?? "") : undefined;
+  if (busyPart !== undefined) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} items={items} docked={docked} draw={draw} sent={gathered.get(busyPart)?.sent} /> });
+  for (const [part, all] of gathered) if (part !== busyPart) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
+  // A turn that ended with no step at all still has its line, how long it worked and what it cost, in the same row: the
+  // answer ends with Copy alone. Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
+  if (!running && marker && !gathered.size && (leadWords || cost > 0)) {
+    const part = partOf.get(marker.id) ?? "";
+    blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: marker.id, part, still: true, trail: { entries: [], rows: [], sent: [], who: whoOf(marker, agents, providers) } });
+  }
+  // The plan, one card in its turn under that part's line and above the answer, whether the turn is the newest or not.
+  if (plan) {
+    const line = blocks.findIndex((b) => b.key === `line-${plan!.part}`);
+    blocks.splice(line >= 0 ? line + 1 : rowOf(plan.part), 0, { key: plan.it.id, node: <PlanCard threadId={threadId} it={plan.it} end={planEnd(planStatus(items, plan.it.turn))} /> });
   }
   const lastTrail = blocks.findLastIndex((b) => b.trail);
   // Over, a turn one agent answered ends with Copy alone: who answered is the composer's, how long and what it cost the folded line.
@@ -751,17 +748,123 @@ function Slide({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/**
-  A working turn as one live line, at the foot of the chat right over the message box: the working mark in the model's
-  colour, how many steps so far, the kinds of step used, then under a hairline only the newest step, then the clock.
-  Pressed, it opens the steps so far. A turn with no step yet shows the mark and its clock alone; one that waits on you
-  says so, with no number. A tool gone quiet says so on the clock's line, with Stop. When the turn ends the line goes
-  and the turn's folded line is in the chat (Summary). The session, Liner Design's chat, a scan and the side chat each
-  put it at their chat's foot; `docked`: the chat docks asks at the composer, so they are rows of the work (Timeline's
-  prop); `draw`: the face's own drawing hook, so what it draws its own way stays out, as in its chat; `end`: buttons of the
-  place it sits in, at the head's right (Liner Design's small chat); `extra`: words of the face's own after the clock.
+/*
+  Whether a working turn's own row (TurnLive) is in view in its chat, by thread: the live line over the message box is
+  that row pinned, drawn only while the row is scrolled out of view (board 3 topic 2). A row counts while it is drawn
+  between the top of what scrolls and the top of the box floating over its foot (the session's --lc-dock-h).
 */
-export function LiveLine({ threadId, items: given, docked = true, draw, end, extra, className }: { threadId: string; items?: Item[]; docked?: boolean; draw?: Props["draw"]; end?: ReactNode; extra?: ReactNode; className?: string }) {
+const rowsInView = new Map<string, Set<object>>();
+const rowWatchers = new Set<() => void>();
+const rowsMoved = () => rowWatchers.forEach((w) => w());
+// One subscribe for every reader: a new one each render would have React unsubscribe and subscribe again each time.
+const watchRows = (w: () => void) => (rowWatchers.add(w), () => void rowWatchers.delete(w));
+function useTurnRowInView(threadId: string) {
+  return useSyncExternalStore(watchRows, () => (rowsInView.get(threadId)?.size ?? 0) > 0);
+}
+const scrollerOf = (el: HTMLElement) => {
+  for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+};
+/**
+  Keeps rowsInView told whether this row shows: on mount, as anything scrolls or changes size, and gone when it goes. It is
+  told before the first paint (a layout effect), so the pinned line and the row never show together for a frame. What
+  scrolls is found again when the one it had has left the page (the row moved into another), and scrolls are heard on the
+  document as they pass, so a scroller found late is heard too. The box's height over the foot is kept as it changes
+  size, not read from the style on every scrolled frame.
+*/
+function useTurnRowWatch(threadId: string, row: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const me = {};
+    let scroller: HTMLElement | null = null;
+    let footEl: HTMLElement | null = null;
+    let foot = 0;
+    let frame = 0;
+    // A foot hidden while another view shows measures 0: its last real height stands, as the session's own --lc-dock-h does.
+    const measureFoot = () => void (footEl && footEl.offsetHeight > 0 && (foot = footEl.offsetHeight));
+    const ro = new ResizeObserver(() => (measureFoot(), soon()));
+    // Each is observed once, when it changes: observing again would report its size again and check again, every frame.
+    const find = () => {
+      if (scroller?.isConnected) return;
+      const s = scrollerOf(el);
+      if (s !== scroller) {
+        if (scroller) ro.unobserve(scroller);
+        scroller = s;
+        if (s) ro.observe(s);
+      }
+      const f = el.closest(".lc-thread")?.querySelector<HTMLElement>(".lc-thread-foot") ?? null;
+      if (f === footEl) return;
+      if (footEl) ro.unobserve(footEl);
+      footEl = f;
+      foot = 0;
+      if (f) (ro.observe(f), measureFoot());
+    };
+    const check = () => {
+      frame = 0;
+      find();
+      const r = el.getBoundingClientRect();
+      const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+      // A hidden chat (another view in front) draws nothing, so its row doesn't hold the line off the box.
+      const shows = r.height > 0 && r.bottom > box.top && r.top < box.bottom - foot;
+      const set = rowsInView.get(threadId) ?? new Set<object>();
+      if (shows === set.has(me)) return;
+      if (shows) set.add(me);
+      else set.delete(me);
+      rowsInView.set(threadId, set);
+      rowsMoved();
+    };
+    function soon() {
+      frame ||= requestAnimationFrame(check);
+    }
+    ro.observe(el);
+    check();
+    document.addEventListener("scroll", soon, { capture: true, passive: true });
+    window.addEventListener("resize", soon);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", soon, { capture: true });
+      window.removeEventListener("resize", soon);
+      ro.disconnect();
+      if (rowsInView.get(threadId)?.delete(me)) rowsMoved();
+    };
+  }, [threadId, row]);
+}
+
+/** Stop for the one agent at work, as the session's live line has it (Crew.tsx LoneStop), read from the thread here. */
+function TurnStop({ threadId }: { threadId: string }) {
+  const t = useEngine((s) => threadOf(s, threadId));
+  return t ? <LoneStop thread={t} /> : null;
+}
+
+/**
+  A working turn's first row (board 3 topic 2): the live line in the turn itself, where its folded line will be once it
+  ends, on the folded line's own frame (.lc-trail), so the answer under it never moves; the agents it sent hang under it.
+  Its steps open under it, as the folded line's do. Scrolled out of view, the same line pins over the message box.
+*/
+function TurnLive({ threadId, items, docked, draw, sent }: { threadId: string; items: Item[]; docked?: boolean; draw?: Props["draw"]; sent?: Tool[] }) {
+  const row = useRef<HTMLDivElement>(null);
+  useTurnRowWatch(threadId, row);
+  return (
+    <div ref={row} className="lc-trail" data-live>
+      <LiveLine threadId={threadId} items={items} docked={Boolean(docked)} draw={draw} pin={false} inTurn end={<TurnStop threadId={threadId} />} />
+      {sent && sent.length > 0 && <Fanout threadId={threadId} tools={sent} />}
+    </div>
+  );
+}
+
+/**
+  A working turn as one live line: the working mark, the newest step (which slides up into place as the next one starts),
+  the clock, a ›, and what it did so far as tags at its end; one that waits on you says so first, in the needs-you colour.
+  Pressed, it opens the steps so far. A turn with no step yet shows the mark and its clock alone. A tool gone quiet says
+  so on the clock's line, with Stop. It is the turn's first row in the chat (TurnLive, `inTurn`), and the session, Liner
+  Design's chat, a scan and the side chat each pin it at their chat's foot while that row is out of view (`pin`, on unless
+  told). When the turn ends the row says "Worked for" in its place (Summary). `docked`: the chat docks asks at the
+  composer, so they are rows of the work (Timeline's prop); `draw`: the face's own drawing hook, so what it draws its own
+  way stays out, as in its chat; `end`: buttons of the place it sits in, at the head's right (Liner Design's small chat);
+  `extra`: words of the face's own after the clock.
+*/
+export function LiveLine({ threadId, items: given, docked = true, draw, end, extra, className, pin = true, inTurn = false }: { threadId: string; items?: Item[]; docked?: boolean; draw?: Props["draw"]; end?: ReactNode; extra?: ReactNode; className?: string; pin?: boolean; inTurn?: boolean }) {
   const own = useItemsWhere(given ? undefined : threadId, unsaid);
   const all = given ?? own;
   const names = useContext(FrameNames);
@@ -771,17 +874,20 @@ export function LiveLine({ threadId, items: given, docked = true, draw, end, ext
   const asks = useMemo(() => foldedAsks(turn), [turn]);
   const quietNow = useEngine((s) => quietOf(s.items[threadId] ?? NO_ITEMS));
   const quiet = given ? quietOf(given) : quietNow;
-  if (!work || !read) return null;
-  return <Live threadId={threadId} turn={turn} marks={work.marks} entries={work.entries} {...read} asks={asks} quiet={quiet} end={end} extra={extra} className={className} />;
+  const inView = useTurnRowInView(threadId);
+  if (!work || !read || (pin && inView)) return null;
+  return <Live threadId={threadId} turn={turn} marks={work.marks} entries={work.entries} {...read} asks={asks} quiet={quiet} end={end} extra={extra} className={className} inTurn={inTurn} />;
 }
 
-function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, extra, className }: { threadId: string; turn: Item[]; marks: Mark[]; entries: Entry[]; rows: Row[]; sent: Tool[]; asks: Map<string, Ask>; quiet?: Extract<Item, { kind: "notice" }>; end?: ReactNode; extra?: ReactNode; className?: string }) {
+function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, extra, className, inTurn }: { threadId: string; turn: Item[]; marks: Mark[]; entries: Entry[]; rows: Row[]; sent: Tool[]; asks: Map<string, Ask>; quiet?: Extract<Item, { kind: "notice" }>; end?: ReactNode; extra?: ReactNode; className?: string; inTurn?: boolean }) {
   const [open, setOpen] = useState(false);
   const { waiting, word, clock: secs } = liveOf(marks, turn);
   // Its ETA, as its sidebar row says it (Thread.eta): read as numbers, so a new thread object with the same one redraws nothing.
   const etaFrom = useEngine((s) => threadOf(s, threadId)?.eta?.from);
   const etaMs = useEngine((s) => threadOf(s, threadId)?.eta?.ms);
-  const { steps, n, failed } = countOf(rows, sent);
+  const { steps, n, failed, tools } = countOf(rows, sent);
+  // What it did so far, as the folded line's tags at the row's end, so the row ends the same when the turn does.
+  const tags = didTags(tools, sent);
   // The newest of what it's at: thinking since its last step, else its newest step or agent sent.
   const step = steps.at(-1);
   const agent = sent.at(-1);
@@ -842,20 +948,25 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
         </div>
       </div>
     );
-  // One line under the cards (SPEC rule 6): the newest step, its time and ›; pressed, the steps so far open over it.
+  // The newest step, its time and ›, and the tags at the end; while it waits on you, "Waiting for you" leads and the time
+  // goes to the tooltip. Pressed, the steps so far open: under the row in the turn, over it when it is pinned on the box.
+  const opened = open && list.length > 0 && <StepList rows={list} asks={asks} live />;
   return (
-    <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work">
-      {open && list.length > 0 && <StepList rows={list} asks={asks} live />}
+    <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work" data-in-turn={inTurn || undefined}>
+      {!inTurn && opened}
       <div className="lc-ll-row">
         <button type="button" className="lc-ll-head l-focus" aria-expanded={list.length ? open : undefined} disabled={!list.length} aria-label={`${MARK_WORD[state]}. ${n ? `${plural(n, "step")} so far` : "Thinking"}${failed ? `, ${failed} didn't work` : ""}${list.length ? `. ${open ? "Hide them" : "Show them"}` : ""}`} onClick={() => setOpen(!open)}>
           <StateMark state={state} />
+          {waiting && clock}
           <span className="lc-ll-now">{newest ? <Slide id={newest.key}>{newest.node}</Slide> : <span className="lc-ll-verb">{word}</span>}</span>
-          {clock}
+          {!waiting && clock}
           {list.length > 0 && <I.chevR size={12} className="lc-sum-chev" />}
         </button>
         {stop}
+        {(tags.length > 0 || failed > 0) && <DidTags tags={tags} failed={failed} className="lc-ll-tags" />}
         {end && <span className="lc-ll-end">{end}</span>}
       </div>
+      {inTurn && opened}
     </div>
   );
 }
@@ -1290,27 +1401,61 @@ function Summary({ threadId, rows, sent, asks, cp, lead, cost, onReview }: Trail
         {said && <span className="lc-trail-parts l-num">{said}</span>}
         {cost !== undefined && <span className="l-num">{said ? `· ${money(cost)}` : money(cost)}</span>}
         {has && <I.chevR size={12} className="lc-sum-chev" />}
-        <span className="lc-grow" />
-        {(tags.length > 0 || failed > 0) && (
-          <span className="lc-trail-tags l-num">
-            {tags.map((t) => (
-              <span key={t} className="lc-trail-tag">
-                {t}
-              </span>
-            ))}
-            {failed > 0 && (
-              <span className="lc-trail-tag" data-bad>
-                {failed} didn't work
-              </span>
-            )}
-          </span>
-        )}
+        {tags.length > 0 || failed > 0 ? <DidTags tags={tags} failed={failed} /> : <span className="lc-grow" />}
       </button>
       <div className="lc-fold">
         <div>{steps.mounted && has && <StepList rows={rows} asks={asks} cp={cp} onReview={onReview} />}</div>
       </div>
       <Fanout threadId={threadId} tools={sent} />
     </div>
+  );
+}
+
+/**
+  What a part did, as tags at a line's end (the folded line's and the live line's): the app's one tag (board 3 topic 5), a
+  count reading as one, what didn't work in its red tone. They take the line's room left after its words, at its right end,
+  and as many as fit there whole show; the rest are one "+2" tag whose tooltip names them (board 4), never a tag cut
+  mid-word. Each tag's width is read from a hidden copy of all of them, so the count is right however the room changes.
+*/
+function DidTags({ tags, failed, className }: { tags: string[]; failed: number; className?: string }) {
+  const all = failed > 0 ? [...tags, `${failed} didn't work`] : tags;
+  const bad = (i: number) => failed > 0 && i === all.length - 1;
+  const box = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState(all.length);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const copy = el.querySelector<HTMLElement>(".lc-trail-measure");
+      if (!copy) return;
+      const widths = [...copy.children].map((c) => (c as HTMLElement).offsetWidth);
+      const more = widths.pop() ?? 0;
+      setFit(tagsThatFit(widths, el.clientWidth, 4, more));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [all.join("\n")]);
+  const tag = (t: string, i: number) => (
+    <Tag key={t} tone={bad(i) ? "danger" : "neutral"} className="lc-trail-tag">
+      {t}
+    </Tag>
+  );
+  const rest = all.slice(fit);
+  return (
+    <span ref={box} className={className ? `lc-trail-tags l-num ${className}` : "lc-trail-tags l-num"}>
+      {all.slice(0, fit).map(tag)}
+      {rest.length > 0 && (
+        <Tag tone={rest.some((_, k) => bad(fit + k)) ? "danger" : "neutral"} title={rest.join(", ")} className="lc-trail-tag lc-trail-more">
+          +{rest.length}
+        </Tag>
+      )}
+      <span className="lc-trail-measure" aria-hidden>
+        {all.map(tag)}
+        <Tag className="lc-trail-tag">+{all.length}</Tag>
+      </span>
+    </span>
   );
 }
 
@@ -1350,9 +1495,9 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
         {/* A frame's name in the Design face reads as a name, not code (plainTarget); files and commands stay mono. */}
         {s.target && (s.plainTarget ? <span className="lc-wk-target" data-plain>{s.target}</span> : <code className="lc-wk-target">{s.target}</code>)}
         {tagsOf(said).map((t) => (
-          <span key={t} className="lc-wk-tag">
+          <Tag key={t} tone="muted" className="lc-wk-tag">
             {t}
-          </span>
+          </Tag>
         ))}
         {diff && (
           <span className="lc-wk-go" aria-hidden>
@@ -1401,7 +1546,7 @@ function AskRow({ it, fresh }: { it: Ask; fresh: boolean }) {
         <b className="lc-wk-verb">{verb}</b>
         {command !== undefined && <code className="lc-wk-target">{command.replace(/\s+/g, " ").trim()}</code>}
         {it.reason && <span className="lc-wk-r">“{clip(it.reason, 80)}”</span>}
-        <span className="lc-wk-tag">{it.state === "asking" ? "waiting for you" : tagsOf([it])[0]}</span>
+        <Tag tone={it.state === "asking" ? "warn" : "muted"} className="lc-wk-tag">{it.state === "asking" ? "waiting for you" : tagsOf([it])[0]}</Tag>
         <span className="lc-grow" />
       </button>
     </li>
@@ -1436,52 +1581,6 @@ function HandOver({ r }: { r: Report }) {
     </div>
   );
 }
-
-/**
-  The turn's plan. `end` is how the run that owns it ended (model.ts planEnd, read from the turn
-  item of the plan's own `turn`, so a lead's plan stays as it was when a fix part starts). Stopped
-  or failed: a step still waiting or under way was never reached, so it reads as skipped, the count
-  says where it stopped, and one line names the first step it didn't reach. Finished with steps
-  left: those read as left open, dashed the same, and the count stays "N of M done".
-*/
-function Todo({ it, end }: { it: Extract<Item, { kind: "plan" }>; end?: PlanEnd }) {
-  const total = it.entries.length;
-  const done = it.entries.filter((e) => e.status === "completed").length;
-  const shown = (s: PlanEntry["status"]): StepState => (s === "completed" ? "done" : end ? "skipped" : s === "in_progress" ? "working" : "waiting");
-  const missed = end === "stopped" ? it.entries.find((e) => e.status !== "completed") : undefined;
-  // The words round the count change, the count stays where it is, so it rolls rather than coming in again.
-  const [before, after] = missed ? ["Stopped at ", ` of ${total}`] : done === total && total > 0 ? ["All ", " done"] : ["", ` of ${total} done`];
-  return (
-    // A labelled list on the paper, not a card: "Plan" and its count, then a line a task.
-    <section className="lc-todo" aria-label="Plan">
-      <div className="lc-todo-h">
-        <b>Plan</b>
-        <span className="lc-quiet">
-          {before}
-          <Num value={done} />
-          {after}
-        </span>
-      </div>
-      <ol>
-        {it.entries.map((e, i) => (
-          <li key={i} data-s={shown(e.status)}>
-            <StepMark state={shown(e.status)} label={e.status !== "completed" && end === "open" ? "Left open" : undefined} />
-            <span className="lc-todo-t">
-              {e.title}
-              {e.owner && <span className="lc-todo-own">{e.owner}</span>}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {missed && (
-        <p className="lc-todo-foot">
-          <b>{missed.title}</b> wasn't reached.
-        </p>
-      )}
-    </section>
-  );
-}
-
 
 /** An ask's fields shown as written, in mono and whole, their line breaks kept. */
 const CODE_FIELDS = ["Command", "File", "Environment", "Instructions"];
@@ -2042,8 +2141,14 @@ const ownerOf = (text: string, names: string[]) => {
 const unfiled = (text: string) => text.replace(/\s+(?:—|-)\s*(?:`[^`]+\.\w+`|[\w./-]+\.[a-z]{1,5})(?:,\s*(?:`[^`]+\.\w+`|[\w./-]+\.[a-z]{1,5}))*\s*$/, "");
 const planOf = (title: string, steps: Step[], coder: string) => `${title}\n\n${steps.map((s, i) => `${i + 1}. ${s.text}${s.files.length ? ` — \`${s.files.join("`, `")}\`` : ""}${s.who && s.who !== coder ? ` — @${s.who}` : ""}`).join("\n")}`;
 
-/** A plan to approve: who does each step, what it should cost, and one press to start. Edit steps reorders, drops or hands a step to someone else. */
-function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, { kind: "proposal" }>; who: string }) {
+/**
+  A plan to approve: who does each step, what it should cost, and one press to start. Edit steps turns the steps into fields
+  in place, to reorder, drop or reword them. Docked (`dock`, Ask.tsx PlanDock), it is the ask on the message box as a
+  command's is (board 3 topic 3): the box is its only text field, whose words go back as your changes, and its answers are
+  Approve and start (the one red button), Edit steps and Not this, the box's 28s; a long plan scrolls inside it. Undocked
+  (the side chat, which has no such box), the same plan is a card in the chat with a field of its own.
+*/
+export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Extract<Item, { kind: "proposal" }>; who: string; dock?: PlanDock }) {
   const thread = useEngine((s) => threadOf(s, threadId));
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
@@ -2057,9 +2162,9 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
   const steps: Step[] = edit ?? parsed;
   // Opening the steps to edit changes nothing yet: the plan goes as proposed, and is called yours, only once a step differs.
   const changed = stepsEdited(edit, parsed);
-  // A long plan shows its first steps and folds the rest; editing shows them all.
+  // A long plan in the chat shows its first steps and folds the rest; docked, it scrolls; editing shows them all.
   const [all, setAll] = useState(false);
-  const folds = !edit && steps.length > FIRST_STEPS + 1;
+  const folds = !dock && !edit && steps.length > FIRST_STEPS + 1;
   const files = new Set(steps.flatMap((s) => s.files));
   const [est, setEst] = useState<{ tokens: number; cost: number } | null>(null);
   useEffect(() => {
@@ -2076,7 +2181,11 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
   const alike = !coder.id.startsWith("@") && !claude && modelLabel(thread?.model ?? coder.model, providers) === coder.name;
   const mode = RUN_MODES.find((m) => m.id === (coder.runMode === "single" ? "single" : "helpers")) ?? RUN_MODES[0];
   const setMode = (runMode: (typeof RUN_MODES)[number]["id"]) => void rpc("agents.save", { agents: agents.map((a) => (a.id === coder.id ? { ...a, runMode } : a)) }).catch(fail);
-  const answer = (approve: boolean) => rpc("proposal.answer", { threadId, itemId: it.id, approve, note: approve ? undefined : note.trim(), plan: approve && edit && changed ? planOf(it.title, edit, coder.name) : undefined }).catch(fail);
+  const edited = edit && changed ? planOf(it.title, edit, coder.name) : undefined;
+  const answer = (approve: boolean) => rpc("proposal.answer", { threadId, itemId: it.id, approve, note: approve ? undefined : note.trim() || undefined, plan: approve ? edited : undefined }).catch(fail);
+  // Docked: a yes takes your edited steps; Not this sends back the box's words if there are any, else a plain no.
+  const approve = () => (dock ? dock.answer(true, { plan: edited }) : void answer(true));
+  const decline = () => (dock ? dock.answer(false, { note: dock.box.current?.take() }) : void answer(false));
   const move = (i: number, d: number) => setEdit((e) => {
     const list = [...(e ?? parsed)];
     const j = i + d;
@@ -2097,15 +2206,151 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
         <StreamedMarkdown className="lc-md lc-planned-md" text={it.plan} animate={false} />
       </details>
     );
+  // Answered, a receipt row like the steps round it (board 3 topic 1): a yes, your changes, or a plain no.
   if (it.state !== "asking" && it.state !== "expired")
     return (
       <div className="lc-answered" data-state={it.state === "approved" ? "approved" : "denied"}>
-        {it.state === "approved" ? <I.check size={14} /> : <I.edit size={14} />}
+        {it.state === "approved" ? <I.check size={14} /> : it.note ? <I.edit size={14} /> : <I.close size={14} />}
         <span>
-          {it.state === "approved" ? "You approved the plan: " : "You asked for changes: "}
-          <b>{it.state === "approved" ? it.title : it.note}</b>
+          {it.state === "approved" ? "You approved the plan: " : it.note ? "You asked for changes: " : "You said no to the plan: "}
+          <b>{it.state === "approved" || !it.note ? it.title : it.note}</b>
         </span>
       </div>
+    );
+  const size = (
+    <Tag>
+      {plural(steps.length || 1, "step")}
+      {files.size ? ` · ${plural(files.size, "file")}` : ""}
+    </Tag>
+  );
+  const list = steps.length ? (
+    <>
+      <ol className="lc-psteps" data-edit={edit ? true : undefined}>
+        {(folds && !all ? steps.slice(0, FIRST_STEPS) : steps).map((s, i) => {
+          const owner = team.find((a) => a.name === s.who) ?? coder;
+          // Files the step doesn't already name in its words.
+          const extra = s.files.filter((f) => !s.text.includes(f)).map((f) => f.split("/").pop());
+          return (
+            <li key={s.id}>
+              <span className="lc-pstep-n l-num">{i + 1}</span>
+              {edit ? (
+                <input className="lc-input lc-pstep-edit" value={s.text} aria-label={`Step ${i + 1}`} onChange={(e) => setEdit(steps.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))} />
+              ) : (
+                <span className="lc-pstep-t">
+                  {codeIn(s.text)}
+                  {extra.length > 0 && (
+                    <>
+                      {" "}
+                      <span className="lc-pstep-files">· {extra.join(", ")}</span>
+                    </>
+                  )}
+                </span>
+              )}
+              {edit ? (
+                <span className="lc-pstep-acts">
+                  {team.length > 1 && (
+                    <select className="lc-pstep-who" value={owner.name} aria-label={`Who does step ${i + 1}`} onChange={(e) => setEdit(steps.map((x, k) => (k === i ? { ...x, who: e.target.value } : x)))}>
+                      {team.map((a) => (
+                        <option key={a.id} value={a.name}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button type="button" className="lc-ib l-focus" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+                    <I.chevU size={16} />
+                  </button>
+                  <button type="button" className="lc-ib l-focus" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
+                    <I.chevD size={16} />
+                  </button>
+                  <button type="button" className="lc-ib l-focus" aria-label="Drop this step" onClick={() => setEdit(steps.filter((_, k) => k !== i))}>
+                    <I.close size={16} />
+                  </button>
+                </span>
+              ) : owner.id !== coder.id ? (
+                // Only a step handed to someone else says who; the rest are the coder's, named once below.
+                <span className="lc-pstep-who" title={`${owner.name} · ${modelLabel(owner.model, providers)}`}>
+                  {owner.name}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {folds && (
+        <button type="button" className="lc-plan-more l-focus" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show fewer steps" : `Show ${plural(steps.length - FIRST_STEPS, "more step")}`}
+          <Chev className="lc-trail-chev" />
+        </button>
+      )}
+    </>
+  ) : (
+    <StreamedMarkdown className="lc-md" text={it.plan} animate={false} />
+  );
+  // Who builds it and on what, and what it should cost, on one line.
+  const builds = (
+    <>
+      <span>{coder.id.startsWith("@") ? "Built by" : alike ? `${coder.name} builds it` : `${coder.name} builds it on`}</span>
+      {claude ? (
+        <Pop label={`How ${coder.name} runs`} width={290} triggerClass="lc-btn lc-plan-modeb" trigger={<>{mode.id === "helpers" ? `${modelLabel(thread?.model ?? coder.model, providers)}, with helpers` : `${modelLabel(thread?.model ?? coder.model, providers)} alone`}<I.chevD size={12} /></>}>
+          {(close) => (
+            <>
+              {RUN_MODES.map((m) => (
+                <PickRow key={m.id} title={m.label} note={m.note} on={m.id === mode.id} onPick={() => (setMode(m.id), close())} />
+              ))}
+            </>
+          )}
+        </Pop>
+      ) : !alike ? (
+        <b>{modelLabel(thread?.model ?? coder.model, providers)}{onClaude(coder.model) ? ", with helpers" : ""}</b>
+      ) : null}
+      {est && (
+        <span className="l-num" title="From what your turns cost over the last 30 days">
+          · about {est.cost * n >= 0.005 ? `$${(est.cost * n).toFixed(2)}, ` : ""}
+          {Math.max(1, Math.round(n * 1.5))} min, ~{compactN(est.tokens * n)} tokens
+        </span>
+      )}
+    </>
+  );
+  const editWord = edit ? (changed ? "Undo edits" : "Done editing") : "Edit steps";
+  if (dock)
+    return (
+      <section className="lc-dask lc-dplan" aria-label={`${who}'s plan: ${it.title}`} tabIndex={-1}>
+        <div className="lc-dask-top">
+          {/* No mark at the head, as a command's ask has none: the amber edge says it waits; a screen reader hears it in words. */}
+          <span className="l-sr-only">Waiting for you: </span>
+          <span className="lc-dplan-k">{who}'s plan</span>
+          <span className="lc-grow" />
+          {size}
+        </div>
+        <div className="lc-dask-body lc-dplan-body">
+          <h3 className="lc-dask-h">{it.title}</h3>
+          {list}
+          <div className="lc-dplan-meta">
+            <span className="lc-dplan-fact">
+              <I.lock size={12} />
+              {changed ? "Your edits go to the plan as you approve it" : "Nothing runs until you approve"}
+            </span>
+            <span className="lc-dplan-fact lc-plan-meta">
+              <I.clock size={12} />
+              {builds}
+            </span>
+          </div>
+        </div>
+        <div className="lc-dask-acts">
+          <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={edit !== null && edit.length === 0} onClick={approve}>
+            Approve and start
+          </button>
+          {(edit || steps.length > 0) && (
+            <button type="button" className="lc-btn l-focus" data-kind="plain" aria-pressed={edit !== null} onClick={() => setEdit(edit ? null : parsed)}>
+              {editWord}
+            </button>
+          )}
+          <button type="button" className="lc-btn l-focus" data-kind="plain" title={`Say no to this plan; words in the box go to ${who} with it`} onClick={decline}>
+            Not this
+          </button>
+        </div>
+      </section>
     );
   return (
     <section className="lc-plan lc-frame" aria-label={`${who}'s plan`}>
@@ -2115,98 +2360,10 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
             <small>{who}'s plan</small>
             <b>{it.title}</b>
           </span>
-          <Badge tone="neutral">
-            {plural(steps.length || 1, "step")}
-            {files.size ? ` · ${plural(files.size, "file")}` : ""}
-          </Badge>
+          {size}
         </div>
-        {steps.length ? (
-          <>
-            <ol className="lc-psteps" data-edit={edit ? true : undefined}>
-              {(folds && !all ? steps.slice(0, FIRST_STEPS) : steps).map((s, i) => {
-                const owner = team.find((a) => a.name === s.who) ?? coder;
-                // Files the step doesn't already name in its words.
-                const extra = s.files.filter((f) => !s.text.includes(f)).map((f) => f.split("/").pop());
-                return (
-                  <li key={s.id}>
-                    <span className="lc-pstep-n l-num">{i + 1}</span>
-                    {edit ? (
-                      <input className="lc-input lc-pstep-edit" value={s.text} aria-label={`Step ${i + 1}`} onChange={(e) => setEdit(steps.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))} />
-                    ) : (
-                      <span className="lc-pstep-t">
-                        {codeIn(s.text)}
-                        {extra.length > 0 && (
-                          <>
-                            {" "}
-                            <span className="lc-pstep-files">· {extra.join(", ")}</span>
-                          </>
-                        )}
-                      </span>
-                    )}
-                    {edit ? (
-                      <span className="lc-pstep-acts">
-                        {team.length > 1 && (
-                          <select className="lc-pstep-who" value={owner.name} aria-label={`Who does step ${i + 1}`} onChange={(e) => setEdit(steps.map((x, k) => (k === i ? { ...x, who: e.target.value } : x)))}>
-                            {team.map((a) => (
-                              <option key={a.id} value={a.name}>
-                                {a.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <button type="button" className="lc-ib l-focus" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
-                          <I.chevU size={16} />
-                        </button>
-                        <button type="button" className="lc-ib l-focus" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
-                          <I.chevD size={16} />
-                        </button>
-                        <button type="button" className="lc-ib l-focus" aria-label="Drop this step" onClick={() => setEdit(steps.filter((_, k) => k !== i))}>
-                          <I.close size={16} />
-                        </button>
-                      </span>
-                    ) : owner.id !== coder.id ? (
-                      // Only a step handed to someone else says who; the rest are the coder's, named once below.
-                      <span className="lc-pstep-who" title={`${owner.name} · ${modelLabel(owner.model, providers)}`}>
-                        {owner.name}
-                      </span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ol>
-            {folds && (
-              <button type="button" className="lc-plan-more l-focus" aria-expanded={all} onClick={() => setAll(!all)}>
-                {all ? "Show fewer steps" : `Show ${plural(steps.length - FIRST_STEPS, "more step")}`}
-                <Chev className="lc-trail-chev" />
-              </button>
-            )}
-          </>
-        ) : (
-          <StreamedMarkdown className="lc-md" text={it.plan} animate={false} />
-        )}
-        {/* Who builds it and on what, and what it should cost, on one line. */}
-        <div className="lc-plan-meta">
-          <span>{coder.id.startsWith("@") ? "Built by" : alike ? `${coder.name} builds it` : `${coder.name} builds it on`}</span>
-          {claude ? (
-            <Pop label={`How ${coder.name} runs`} width={290} triggerClass="lc-btn lc-plan-modeb" trigger={<>{mode.id === "helpers" ? `${modelLabel(thread?.model ?? coder.model, providers)}, with helpers` : `${modelLabel(thread?.model ?? coder.model, providers)} alone`}<I.chevD size={12} /></>}>
-              {(close) => (
-                <>
-                  {RUN_MODES.map((m) => (
-                    <PickRow key={m.id} title={m.label} note={m.note} on={m.id === mode.id} onPick={() => (setMode(m.id), close())} />
-                  ))}
-                </>
-              )}
-            </Pop>
-          ) : !alike ? (
-            <b>{modelLabel(thread?.model ?? coder.model, providers)}{onClaude(coder.model) ? ", with helpers" : ""}</b>
-          ) : null}
-          {est && (
-            <span className="l-num" title="From what your turns cost over the last 30 days">
-              · about {est.cost * n >= 0.005 ? `$${(est.cost * n).toFixed(2)}, ` : ""}
-              {Math.max(1, Math.round(n * 1.5))} min, ~{compactN(est.tokens * n)} tokens
-            </span>
-          )}
-        </div>
+        {list}
+        <div className="lc-plan-meta">{builds}</div>
         {it.state === "expired" ? (
           <p className="lc-notice">This plan was waiting when the session stopped. Ask again to get a fresh one.</p>
         ) : (
@@ -2219,12 +2376,19 @@ function Proposal({ threadId, it, who }: { threadId: string; it: Extract<Item, {
                 <button type="button" className="lc-btn" data-kind="plain" onClick={() => void answer(false)}>
                   Send changes
                 </button>
-              ) : edit || steps.length > 0 ? (
-                <button type="button" className="lc-btn" data-kind="plain" onClick={() => setEdit(edit ? null : parsed)}>
-                  {edit ? (changed ? "Undo edits" : "Done editing") : "Edit steps"}
-                </button>
-              ) : null}
-              <button type="button" className="lc-btn" data-kind="primary" disabled={edit !== null && edit.length === 0} onClick={() => void answer(true)}>
+              ) : (
+                <>
+                  {(edit || steps.length > 0) && (
+                    <button type="button" className="lc-btn" data-kind="plain" onClick={() => setEdit(edit ? null : parsed)}>
+                      {editWord}
+                    </button>
+                  )}
+                  <button type="button" className="lc-btn" data-kind="plain" onClick={decline}>
+                    Not this
+                  </button>
+                </>
+              )}
+              <button type="button" className="lc-btn" data-kind="accent" disabled={edit !== null && edit.length === 0} onClick={approve}>
                 Approve and start
               </button>
             </div>
@@ -2266,13 +2430,21 @@ function useOneCall(moved: boolean): [boolean, (call: () => Promise<unknown>) =>
   thread.tryAgain says "Continue where you left off", which doesn't send the message that failed again (an overload's
   card below offers it, as carrying on is what it needs).
 */
-function ErrorText({ message }: { message: string }) {
+function ErrorText({ message, children, note }: { message: string; /** The card's own buttons (Try again, Carry on), before Copy. */ children?: ReactNode; /** Who refused or is overloaded, grey at the row's end. */ note?: string }) {
+  // A card like any other (board 3 topic 1): only its ring and its icon are red, so its words read in the ink.
   return (
     <div className="lc-error" role="alert">
-      <p>{errorRuns(message).map((r, i) => (r.code ? <code key={i}>{r.text}</code> : <Fragment key={i}>{r.text}</Fragment>))}</p>
-      <button type="button" className="lc-ib l-focus" aria-label="Copy the error" title="Copy the error" onClick={() => void navigator.clipboard.writeText(message).then(() => toast("Copied"), fail)}>
-        <I.copy size={16} />
-      </button>
+      <p>
+        <I.alert size={14} className="lc-error-ic" />
+        {errorRuns(message).map((r, i) => (r.code ? <code key={i}>{r.text}</code> : <Fragment key={i}>{r.text}</Fragment>))}
+      </p>
+      <div className="lc-error-acts">
+        {children}
+        <button type="button" className="lc-ib l-focus" data-size="sm" aria-label="Copy the error" title="Copy the error" onClick={() => void navigator.clipboard.writeText(message).then(() => toast("Copied"), fail)}>
+          <I.copy size={14} />
+        </button>
+        {note && <span className="lc-error-note">{note}</span>}
+      </div>
     </div>
   );
 }
@@ -2296,24 +2468,21 @@ function ErrorCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
   const again = it.why === "overloaded";
   const current = again && status === "error" && turns === it.turn;
   const [busy, send] = useOneCall(status !== "error");
+  // Its buttons are the card's own row, 24 high as every button in a card is (board 3 topic 5), with who said no at its end.
   return (
-    <>
-      <ErrorText message={it.message} />
-      <div className="lc-ask-foot">
-        <span className="lc-quiet">{again ? `${vendor} is overloaded right now` : `${who} refused this request`}</span>
-        <span className="lc-grow" />
-        {current && (
-          <button type="button" className="lc-btn" data-kind="primary" data-size="sm" title="Send it to the same model again" disabled={busy} onClick={() => send(() => rpc("thread.tryAgain", { id: threadId }))}>
-            Try again
-          </button>
-        )}
-        {current && it.fallback && (
-          <button type="button" className="lc-btn" data-kind={again ? "plain" : "primary"} data-size="sm" title="Another tool takes over, with the conversation so far" disabled={busy} onClick={() => send(() => rpc("thread.carryOn", { id: threadId, model: it.fallback }))}>
-            Carry on with {modelLabel(it.fallback, providers)}
-          </button>
-        )}
-      </div>
-    </>
+    <ErrorText message={it.message} note={again ? `${vendor} is overloaded right now` : `${who} refused this request`}>
+      {current && (
+        <button type="button" className="lc-btn" data-kind="plain" data-size="sm" title="Send it to the same model again" disabled={busy} onClick={() => send(() => rpc("thread.tryAgain", { id: threadId }))}>
+          <I.refresh size={12} />
+          Try again
+        </button>
+      )}
+      {current && it.fallback && (
+        <button type="button" className="lc-btn" data-kind="plain" data-size="sm" title="Another tool takes over, with the conversation so far" disabled={busy} onClick={() => send(() => rpc("thread.carryOn", { id: threadId, model: it.fallback }))}>
+          Carry on with {modelLabel(it.fallback, providers)}
+        </button>
+      )}
+    </ErrorText>
   );
 }
 
@@ -2663,23 +2832,18 @@ function Picture({ path, all, onPath, onClose }: { path: string; all: string[]; 
     return () => window.removeEventListener("keydown", onKey);
   }, [at, all, onPath]);
   return (
+    // The one dialog (system.tsx, board 5), as large as the window lets it be; Done is its way out.
     <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
+      onClose={onClose}
       title={attachedName(path)}
       description={all.length > 1 ? `${at + 1} of ${all.length}` : undefined}
-      size="lg"
+      width={1040}
       className="lc-picture"
-      actions={
-        <>
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => bridge.reveal(path)}>
-            Show in {os.fileManager}
-          </button>
-          <span className="lc-grow" />
-          <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={onClose}>
-            Done
-          </button>
-        </>
+      cancel="Done"
+      aside={
+        <button type="button" className="lc-btn lc-cfm-instead" data-kind="ghost" data-size="lg" onClick={() => bridge.reveal(path)}>
+          Show in {os.fileManager}
+        </button>
       }
     >
       <div className="lc-picture-frame">{src ? <img src={src} alt={attachedName(path)} /> : <span className="lc-quiet">{failed ? "This picture isn't there any more." : "Opening…"}</span>}</div>

@@ -251,7 +251,8 @@ test("An add-on's versions say their date once, at the row's end", () => {
 test("The key, voucher, budget and MEMORY.md forms each have a Cancel beside their action", () => {
   const tools = code("settings/AgentTools.tsx");
   assert.match(tools, /onClick=\{\(\) => setKeyFor\(null\)\}>\s*Cancel/, "the key's form has no Cancel");
-  assert.match(tools, /onClick=\{\(\) => setOpen\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="button" className="lc-btn" data-kind="ink"[^\n]*\n\s*Redeem/, "the voucher's form has no Cancel");
+  // Its main action is the action colour since board 5 retired the inverted ink button.
+  assert.match(tools, /onClick=\{\(\) => setOpen\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="button" className="lc-btn" data-kind="accent"[^\n]*\n\s*Redeem/, "the voucher's form has no Cancel");
   assert.match(code("Usage.tsx"), /onClick=\{\(\) => onEdit\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="submit"[^>]*>\s*Set it/, "the budget's form has no Cancel");
   assert.match(code("Settings.tsx"), /onClick=\{\(\) => \(setMemDraft\(memFile\?\.text \?\? ""\), setMemOpen\(false\)\)\}>\s*Cancel/, "MEMORY.md's editor has no Cancel");
 });
@@ -297,7 +298,8 @@ test("whileBusy runs one thing at a time and is free again after one that went t
 
 test("Remove in the agent dialog asks twice and leaves the dialog free once it went through, so it never opens again on Saving…", () => {
   const dialog = code("AgentDialog.tsx");
-  assert.match(dialog, /<SureButton className="lc-btn" attrs=\{\{ "data-kind": "ghost" \}\} sure=\{`Remove \$\{agent\.name\}\?`\} onConfirm=\{\(\) => void remove\(\)\}>/, "one stray press removes the agent");
+  // The shared two-press button since board 5 (system.tsx TwoPress).
+  assert.match(dialog, /<TwoPress size="lg" sure=\{`Remove \$\{agent\.name\}\?`\} disabled=\{busy\} onConfirm=\{\(\) => void remove\(\)\}>/, "one stray press removes the agent");
   // The dialog stays on the page shut, so whatever the buttons draw from has to end free whichever way the work went.
   assert.match(dialog, /const save = \(\) =>\s*whileBusy\(running, setBusy, async \(\) =>/);
   assert.match(dialog, /const remove = \(\) =>\s*whileBusy\(running, setBusy, async \(\) =>/, "a Remove that went through leaves the dialog busy");

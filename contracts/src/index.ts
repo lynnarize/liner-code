@@ -12,7 +12,7 @@
   - item: one thing on a thread's timeline: your message, the agent's text, a tool call, a plan,
     an approval it is waiting on, the checkpoint that closed a turn.
 */
-import type { CanvasVersion, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureEndpoint, PictureModel } from "./design.ts";
+import type { CanvasVersion, CodeDesignInfo, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureEndpoint, PictureModel } from "./design.ts";
 import type { HandOver, PairTuning, SidekickClass } from "./tuning.ts";
 import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanChoices, ScanOptions, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, SecuritySide, SecurityTag, SpecialistSource, ThreatModel, SecurityItem } from "./security.ts";
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
@@ -1845,7 +1845,12 @@ export type Rpc = {
   /** The answers so far to a question card that still asks (several questions, paged), kept on the item as `partial`: they survive a reload. Nothing goes to the agent until question.answer. */
   "question.partial": [{ threadId: string; itemId: string; answers: Record<string, string> }, null];
   "proposal.answer": [{ threadId: string; itemId: string; approve: boolean; note?: string; plan?: string }, null];
-  /** `files` stops at the first 60; `total` is how many changed. */
+  /**
+    A checkpoint's diff, by its item id; or one of three of its own: `all`, every turn of the session, from before the first
+    to the folder as it is now; `branch`, what a pull request from this branch would carry, from where it left the main
+    branch; `worktree`, what is changed and not committed, against the last commit (git's empty tree before the first one),
+    none for a side chat or a Liner Security session that only reads. `files` stops at the first 60; `total` is how many changed.
+  */
   "checkpoint.diff": [{ threadId: string; itemId: string }, { files: FileDiff[]; total: number }];
   /** Undoes a turn's changes. Refused when a file it changed was changed again after it, unless `force`. */
   "checkpoint.revert": [{ threadId: string; itemId: string; force?: boolean }, Item];
@@ -2056,8 +2061,8 @@ export type Rpc = {
     "Untitled design"; "desktop+phone" starts with both frames side by side; slugs never collide.
   */
   "design.new": [{ title?: string; size?: DesignSize | "desktop+phone"; projectId?: string }, { project: Project; file: DesignFile }];
-  /** Every project that has design files, designs on their own first (always listed, even with none), then the rest; newest first inside each. */
-  "design.all": [Record<string, never>, { project: Project; files: DesignFileInfo[] }[]];
+  /** Every project that has design files or designs its Code sessions showed, designs on their own first (always listed, even with none), then the rest; newest first inside each. `code`: what its Code sessions showed that its own folder has no design file of that title for yet (CodeDesignInfo), one per title (the session's that changed it last), newest first; a project with only these is listed too. */
+  "design.all": [Record<string, never>, { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] }[]];
   /**
     Build in a project: moves a design on its own (`projectId`, a design project) into a project, an
     existing one or a folder that becomes one as project.add does. Its design files go into the

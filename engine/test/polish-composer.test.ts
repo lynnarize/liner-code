@@ -216,9 +216,10 @@ test("The ask has no Say something else, shows its arrow only when there is a wa
   assert.doesNotMatch(ways, /no longer asks about|<Sep \/>/, "the ask's menu still holds what the session no longer asks about");
   const dock = ask.slice(ask.indexOf("export function AskDock("));
   assert.doesNotMatch(dock, /lc-dask-run|lc-dask-ghost/, "an answer has a look of its own");
-  assert.equal((dock.match(/className="lc-btn l-focus" data-kind="primary"/g) ?? []).length, 4, "Run it, Allow, Push and Send it back aren't the one white button");
+  // The one main answer on the box is red since board 3 (topic 5), not the inverted ink.
+  assert.equal((dock.match(/className="lc-btn l-focus" data-kind="accent"/g) ?? []).length, 4, "Run it, Allow, Push and Send it back aren't the one red button");
   assert.match(dock, /className="lc-btn l-focus" data-kind="plain" onClick=\{\(\) => \(dock\.setMode\("back"\), dock\.box\.current\?\.focus\(\)\)\}>\s*Not this/);
-  assert.match(dock, /triggerClass="lc-btn lc-dask-arrow" triggerAttrs=\{\{ "data-kind": "primary" \}\}/, "the arrow isn't the white button's other half");
+  assert.match(dock, /triggerClass="lc-btn lc-dask-arrow" triggerAttrs=\{\{ "data-kind": "accent" \}\}/, "the arrow isn't the red button's other half");
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-dask-top", "padding"), "12px 16px 4px", "the ask's head isn't on the box's text edge");
   assert.equal(one(css, ".lc-dask-body", "padding"), "0 16px 10px");
@@ -231,7 +232,7 @@ test("The ask has no Say something else, shows its arrow only when there is a wa
 
 test("What this session no longer asks about opens from the access menu, beside the levels its grants are exceptions to", () => {
   const composer = code("Composer.tsx");
-  assert.match(composer, /import \{ Rules, type DockAsk \} from "\.\/Ask";/);
+  assert.match(composer, /import \{ Rules, type BoxAsk \} from "\.\/Ask";/);
   const menu = composer.slice(composer.indexOf("function AccessMenu("));
   assert.match(menu.slice(0, menu.indexOf("\n}\n")), /<Rules threadId=\{threadId\} back="Back to the permissions"[\s\S]*<Row title="What this session no longer asks about"/);
   assert.match(composer, /<AccessMenu threadId=\{variant === "session" \? thread\?\.id : undefined\}>/, "Home's box offers a session's grants");

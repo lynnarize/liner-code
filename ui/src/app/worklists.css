@@ -15,29 +15,11 @@
   min-width: 0;
   min-height: 0;
 }
-.lc-wl-top {
-  gap: 8px;
-}
-.lc-wl-title {
-  flex: none;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  color: var(--l-ink);
-}
-.lc-wl-count {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--l-ink-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
+/* The page's head is the one page header (system.tsx PageHead): "Pull requests  6 open in 3 projects". */
 
-/* The toolbar: the search field takes the room, the two chips and the two icons after it. With the detail open beside a
-   narrow list they wrap onto a second line rather than run out past its edge. */
+/* The toolbar: the search field takes the room, the two chips and the two icons after it, all 28 high (a field in a
+   toolbar, the one chip, 28 icon buttons). With the detail open beside a narrow list they wrap onto a second line rather
+   than run out past its edge. */
 .lc-wl-tools {
   display: flex;
   flex: none;
@@ -54,9 +36,9 @@
   align-items: center;
   gap: 8px;
   min-width: 120px;
-  height: 34px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: var(--lc-r-field);
   background: var(--l-wash);
   color: var(--l-ink-4);
@@ -76,7 +58,7 @@
   outline: none;
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink);
 }
 .lc-wl-field > input::placeholder {
@@ -106,45 +88,18 @@
 .lc-wl-tools .lc-pop {
   flex: none;
 }
-.lc-wl-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* The filters are the one chip (system.css .lc-chip): here only how far a long project name may run before its "…". */
+.lc-chip.lc-wl-chip {
   max-width: 200px;
-  height: 30px;
-  box-sizing: border-box;
-  padding: 0 8px 0 10px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash);
-  box-shadow: 0 0 0 0.5px var(--l-line-2);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--l-ink);
-  white-space: nowrap;
-  cursor: pointer;
 }
-.lc-wl-chip > span {
+.lc-wl-chip-t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lc-wl-chip > svg {
-  flex: none;
-  color: var(--l-ink-4);
-}
-@media (hover: hover) {
-  .lc-wl-chip:hover {
-    background: var(--l-wash-2);
-  }
-}
-.lc-wl-chip[data-open] {
-  background: var(--l-wash-2);
-}
 .lc-wl-ib {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
 .lc-wl-spin {
   animation: lc-wl-spin 900ms linear infinite;
@@ -170,6 +125,7 @@
 .lc-wl-sec + .lc-wl-sec {
   margin-top: 6px;
 }
+/* A group's label: the one list heading (board 2, SHELL-25), 12/500 in the third ink, its count in the fourth. */
 .lc-wl-group {
   display: flex;
   align-items: flex-end;
@@ -177,20 +133,26 @@
   height: 34px;
   box-sizing: border-box;
   padding: 0 24px 7px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--l-ink-2);
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  font-weight: 500;
+  color: var(--l-ink-3);
 }
 .lc-wl-group-n {
-  font-weight: 400;
   color: var(--l-ink-4);
   font-variant-numeric: tabular-nums;
 }
+/* While the list first reads, or why it couldn't: one line in the third ink. */
 .lc-wl-note {
   margin: 0;
-  padding: 18px 24px;
-  font-size: 13.5px;
+  padding: 12px 24px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
   color: var(--l-ink-3);
+}
+/* The empty list (worklists-parts.tsx ListEmpty): the one empty state at the list's left, on the search field's edge. */
+.lc-wl-empty {
+  padding: 12px 24px;
 }
 
 /* A row: the words as one button, the scan chip beside it. */
@@ -245,9 +207,9 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
-  line-height: 20px;
+  line-height: var(--lc-lh-ui);
 }
 .lc-wl-cut {
   min-width: 0;
@@ -265,8 +227,8 @@
   gap: 6px;
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
   white-space: nowrap;
 }
@@ -279,7 +241,7 @@
   grid-row: 1 / 3;
   align-items: center;
   gap: 12px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
   white-space: nowrap;
 }
@@ -330,7 +292,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 10px; /* An avatar's letter, drawn to fit its circle, off the type scale. */
   font-weight: 600;
   line-height: 1;
   color: oklch(0.22 0.01 265);
@@ -338,7 +300,7 @@
 .lc-wl-who[data-small] .lc-wl-av {
   width: 16px;
   height: 16px;
-  font-size: 9.5px;
+  font-size: 9.5px; /* An avatar's letter, drawn to fit its circle, off the type scale. */
 }
 .lc-wl-lbl {
   display: inline-flex;
@@ -346,9 +308,10 @@
   height: 18px;
   box-sizing: border-box;
   padding: 0 6px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px currentColor;
-  font-size: 11px;
+  border-radius: var(--lc-r-tag);
+  /* The one tag's look, a fill and no ring (SHELL-29); the repository's own colour is the fill's tint. */
+  background: color-mix(in oklab, var(--lbl, var(--l-ink-3)) 16%, transparent);
+  font-size: var(--lc-t-tag);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -360,15 +323,16 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* The detail's state ("Open", "Merged"): the one tag's shape (app.css .lc-badge), 18 high at 11/500, in its state's tint. */
 .lc-wl-tag {
   display: inline-flex;
   align-items: center;
-  height: 19px;
+  height: 18px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--lc-t-tag);
+  font-weight: 500;
   color: var(--l-ink-3);
   white-space: nowrap;
 }
@@ -418,7 +382,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 .lc-wl-unav > p > svg {
@@ -496,10 +460,10 @@
 }
 .lc-wl-h {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--lc-t-title);
   font-weight: 600;
   letter-spacing: -0.01em;
-  line-height: 1.3;
+  line-height: var(--lc-lh-title);
   color: var(--l-ink);
 }
 .lc-wl-kv {
@@ -527,7 +491,7 @@
 }
 .lc-wl-branch {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -558,14 +522,14 @@
 }
 .lc-wl-prose {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   line-height: 1.6;
   color: var(--l-ink-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .lc-wl-flab {
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 600;
   color: var(--l-ink-2);
 }
@@ -583,7 +547,7 @@
   min-width: 0;
   height: 30px;
   font-family: var(--l-font-mono);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
 }
 .lc-wl-file-p {
@@ -597,7 +561,7 @@
 }
 .lc-wl-files > .lc-wl-link {
   height: 30px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
 }
 
 /* Security: a severity's square, a finding's row and the issue's "Checked against the code" card. */
@@ -633,7 +597,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 .lc-wl-chk-h > svg {
@@ -683,7 +647,7 @@
   color: var(--l-ink-3);
 }
 .lc-wl-find .lc-mono {
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
 }
 
 /* A narrow window: the detail lies over the list rather than squeezing it. */

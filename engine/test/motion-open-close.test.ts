@@ -200,12 +200,16 @@ test("A sheet closes through its closing state: Escape, the scrim and its button
   // Opened again on the way out: it stays open.
   assert.match(code, /leaving\.get\(d\)\?\.\(\);\s*if \(!d\.open\) d\.showModal\(\);/);
   // Every sheet in the app leaves through it.
+  // New agent and Add an app are the one dialog now (system.tsx Dialog, board 5), which leaves through closeSheet.
+  const part = src("system.tsx");
+  // Each marks the close as its own first, so a close the browser makes by itself is known apart (polish-b-review-ui.test.ts).
+  assert.match(part, /if \(!open\) return void \(\(ours\.current = true\), closeSheet\(ref\.current\)\);/);
+  assert.match(part, /const leave = \(\) => !locked && \(\(ours\.current = true\), closeSheet\(ref\.current, onClose\)\);/);
+  assert.match(part, /onCancel=\{\(e\) => \(e\.preventDefault\(\), leave\(\)\)\}/, "Escape closes the sheet at once");
   const agent = src("AgentDialog.tsx");
-  assert.match(agent, /if \(!open\) closeSheet\(ref\.current\);/);
+  assert.match(agent, /<Dialog\s+open=\{open\}\s+onClose=\{onClose\}/);
   assert.doesNotMatch(agent, /ref\.current\?\.close\(\)/);
-  const mcp = src("settings/LinerMcp.tsx");
-  assert.match(mcp, /const onClose = \(then\?: \(\) => void\) => closeSheet\(ref\.current, \(\) => \(closed\(\), then\?\.\(\)\)\);/);
-  assert.match(mcp, /onCancel=\{\(e\) => \(e\.preventDefault\(\), onClose\(\)\)\}/, "Escape closes the sheet at once");
+  assert.match(src("settings/LinerMcp.tsx"), /<Dialog onClose=\{closed\}/);
   const intro = src("design/Intro.tsx");
   assert.match(intro, /closeSheet\(ref\.current, \(\) => setOpen\(false\)\);/);
   assert.doesNotMatch(intro, /ref\.current\?\.close\(\)/);
@@ -282,8 +286,10 @@ test("Icon-only buttons draw the app's tip from their title through one part, ke
   assert.match(tips, /tipDelay\(performance\.now\(\), lastHidden\.current, showing\.current\)/);
   // The buttons named in the study have a title or a tip to give, and an aria-label.
   const switcher = src("Switcher.tsx");
-  for (const words of ["Fill the window", "Hide the panel", "Show the panel"]) assert.match(switcher, new RegExp(`aria-label="${words}" title="${words}"|aria-label=\\{[^}]*"${words}"[^}]*\\} title=`), `${words} lost its name or its tip`);
-  assert.match(switcher, /triggerAttrs=\{\{ title: "Open a surface" \}\}/);
+  // Show and Hide the panel name its key in the tip since board 4 topic 3 (tip("Hide the panel", "panel")).
+  for (const words of ["Fill the window", "Hide the panel", "Show the panel"]) assert.match(switcher, new RegExp(`aria-label="${words}" title="${words}"|aria-label=\\{[^}]*"${words}"[^}]*\\} title=|aria-label="${words}" title=\\{tip\\("${words}", "panel"\\)\\}`), `${words} lost its name or its tip`);
+  // + says what it does in the app's own words (board 4 topic 3): "Open a tab", not "surface", a word the UI never shows.
+  assert.match(switcher, /triggerAttrs=\{\{ title: "Open a tab" \}\}/);
   assert.match(src("Sidebar.tsx"), /aria-label="Hide the sidebar" title="Hide the sidebar"/);
   assert.match(src("Composer.tsx"), /triggerClass="lc-plus-b" tip="Add files, commands and skills"/);
   assert.match(src("Pane.tsx"), /className="lc-pane-tool l-focus" aria-label=\{label\} title=\{label\}/);

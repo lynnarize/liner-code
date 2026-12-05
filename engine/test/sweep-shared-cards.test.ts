@@ -35,7 +35,7 @@ test("A Working mark is never tinted by the holder, except on a coloured chip wh
   const icons = src("icons.tsx");
   assert.ok(!/"--mk-tint":\s*tint/.test(icons), "StateMark still hands its tint to the dots");
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, '.lc-mk[data-s="working"]')[0], "color"), "var(--lc-progress)");
+  assert.equal(value(blocks(css, '.lc-mk[data-s="working"]')[0], "color"), "var(--lc-blue)");
   for (const chip of [".ld-ptag", ".lc-dm-tag"]) assert.equal(value(blocks(css, `${chip} > .lc-mk[data-s="working"]`)[0] ?? "", "color"), "inherit", `a mark on ${chip} is grey on the chip's colour, not its white`);
 });
 
@@ -90,7 +90,8 @@ test("⌘K's session rows say what the sidebar's row menu says, and Stop it show
   for (const row of ['label: here.pinned ? "Unpin" : "Pin"', "label: unreadRow(here).title", 'label: "Settle"', 'label: "Open beside"', 'label: "Export as Markdown"', 'label: "Archive"']) assert.ok(app.includes(row), `⌘K has no ${row} row`);
   assert.match(app, /\.\.\.\(stopShows\(here\) \? \[\{ id: "stop", label: "Stop it"/, "Stop it is offered while nothing runs");
   assert.match(app, /footer=\{<span className="lc-cmd-foot">/, "⌘K still shows Liner's own name in its foot");
-  assert.match(sheet("app.css"), /\.l-cmd__item:is\(\[id\$="-stop"\], \[id\$="-delete"\], \[id\$="-delete-yes"\]\)/, "Stop it and Delete are not in the danger colour");
+  // Delete asks in the small dialog since board 5, so its row has no "-delete-yes" page row to colour.
+  assert.match(sheet("app.css"), /\.l-cmd__item:is\(\[id\$="-stop"\], \[id\$="-delete"\]\)/, "Stop it and Delete are not in the danger colour");
 });
 
 test("A surface that breaks in the panel shows the pane's one empty state, not a tinted card", () => {
@@ -104,7 +105,7 @@ test("The chat's Ship and pull request cards wear the cards' bordered skin and o
   for (const sel of [".lc-ship-morph", ".lc-prc"]) {
     const b = blocks(css, sel)[0];
     assert.equal(value(b, "border"), "0.5px solid var(--l-line-2)", `${sel} has no 0.5px rule round it`);
-    assert.equal(value(b, "border-radius"), "14px", `${sel} is not at the cards' corner`);
+    assert.equal(value(b, "border-radius"), "var(--lc-r-card)", `${sel} is not at the cards' corner`);
     assert.equal(value(b, "background"), "none", `${sel} is still filled`);
     assert.equal(value(b, "box-shadow"), undefined, `${sel} still has the card ring`);
   }

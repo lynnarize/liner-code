@@ -50,7 +50,7 @@
   gap: 10px;
   min-height: 44px;
   padding: 6px 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--l-ink-3);
 }
 .lc-at-marks {
@@ -66,7 +66,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--l-ink-2);
 }
 
@@ -111,7 +111,7 @@
   gap: 6px;
   margin-top: 24px;
   padding: 14px 16px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--l-ink-3);
 }
@@ -126,7 +126,7 @@
 }
 .lc-at-note code {
   font-family: var(--l-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* Find a model, at the top of the models' card. */
@@ -148,7 +148,7 @@
 }
 /* "Sees pictures" before a model's switch. */
 .lc-at-pics {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--l-ink-3);
   white-space: nowrap;
 }

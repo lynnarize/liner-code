@@ -9,7 +9,7 @@
 */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { Access, AddonInfo, AgentProfile, AppUpdate, KeyBinding, Project, ProjectRules, ProjectScript, Thread, Settings as EngineSettings, ToolUpdate, UpdateMode } from "@contracts";
-import { addonKey, carryOnOn, castOf, ROUTINES_ON, updateModes } from "@contracts";
+import { addonKey, carryOnOn, ROUTINES_ON, startOf, updateModes } from "@contracts";
 import { Breadcrumb } from "@liner/components/breadcrumb/breadcrumb";
 import { RadioGroup } from "@liner/components/radio-group/radio-group";
 import { Segmented } from "@liner/components/segmented/segmented";
@@ -28,10 +28,10 @@ import { appIcon, dayOf } from "./Addon";
 import { rowWords, SideFacts, SideMark, SideRow } from "./SideList";
 import { markLabelOf, markStateOf, prSaid } from "./session-state";
 import { ModesPlace } from "./Modes";
-import { StartPick } from "./Models";
-import { startSaid } from "./start-words";
-import { Badge, ConfirmRow, Disc, Kbd, LookAgain, ModelTag, NamedSwitch, Pop, Row, Sep, SureButton } from "./ui";
+import { Badge, Disc, Kbd, LookAgain, ModelTag, NamedSwitch, Pop, Row, Sep, SureButton } from "./ui";
 import { confirmPress } from "./confirm";
+import { ConfirmDialog, Dialog, Empty } from "./system";
+import { DeleteSession } from "./DeleteSession";
 import { CONFIRM_LAPSE } from "./confirm";
 import { bindingsOf, commandOn, COMMANDS, FIXED, glyphs, onBindings, readBindings, specOf } from "./keymap";
 import { current, fromVSCode, readThemes, saveThemes, type Theme } from "./themes";
@@ -41,13 +41,13 @@ import { applyLook, CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, 
 import { openBehindHome } from "./Dots";
 import { keptWrite, wordRead, wordWrite } from "./kept.ts";
 import { jsonFault } from "./json-words";
-import { PaneCheck, PaneNote } from "./Pane";
+import { PaneCheck } from "./Pane";
 import { Section as Group, Row as Field, Fold, RowMore, SubRow, Tag } from "./settings/parts";
 import { findPlaces, MOVED, PAGE_IDS, PLACES, placeOf, type PlaceGroup, type SettingsPage } from "./settings/places";
 import { SourceControlPlace } from "./settings/SourceControl";
 import { LinerMcpPlace } from "./settings/LinerMcp";
 import { AgentToolsPlace, PICTURES_PAGE, toolPageLabel } from "./settings/AgentTools";
-import { cleanLabel, REMOVE_NOTE, removedToast, removeLabel, sessionsGoing } from "./settings/asks";
+import { cleanLabel, REMOVE_NOTE, removeAsk, removedToast, removeLabel, sessionsGoing } from "./settings/asks";
 import { ALL_TOOLS, orList, UPDATED_TOOLS } from "./settings/tools";
 import "./settings.css";
 
@@ -212,6 +212,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
     if (e.key !== "Tab" || e.defaultPrevented) return;
     const box = sheet.current;
     if (!box || !box.contains(e.target as Node)) return;
+    // A dialog opened from Settings (a confirm) is drawn inside the sheet: Tab is its own there, the browser keeps it inside.
+    if ((e.target as HTMLElement).closest("dialog[open]")) return;
     const all = [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.checkVisibility() && !el.closest("[inert]"));
     if (!all.length) return;
     const first = all[0];
@@ -433,10 +435,10 @@ const New = () => <Tag tone="new">New</Tag>;
 function General({ go, onSetup, enter, setEnter, sound }: { go: (p: SettingsPage) => void; onSetup: () => void; enter: "queue" | "steer"; setEnter: (v: "queue" | "steer") => void; sound: boolean }) {
   const s = useEngine((x) => x.settings);
   const providers = useEngine((x) => x.providers);
-  // Who'd do what, from your picks (Agentic.tsx writes them).
-  const cast = castOf(providers, { picks: s.picks });
-  const label = (ref?: string) => (ref ? modelLabel(ref, providers) : "");
-  const start = s.start ?? (cast && cast.lead !== cast.sidekick ? "pair" : "best");
+  // What a new session really starts with (startOf, as Home reads it): Fusion, the one model, or nothing ready yet.
+  const real = startOf(s, providers);
+  const starts = !real ? "None ready" : real.sidekick ? "Fusion" : shortName(modelLabel(real.agent.slice(1), providers));
+  const where = s.worktrees ? "A new worktree" : "This checkout";
   // What each fold under More holds now, said at its right end, so the page reads whole while they are shut.
   const writing = `${enter === "queue" ? "Enter queues it" : "Enter steers now"} · ${s.precheck !== false ? "checks on" : "checks off"}`;
   const spending = [s.budgetUsd ? `$${s.budgetUsd} a month` : "", s.capUsd ? `stops at $${s.capUsd}` : ""].filter(Boolean).join(" · ") || "No budget set";
@@ -460,32 +462,19 @@ function General({ go, onSetup, enter, setEnter, sound }: { go: (p: SettingsPage
             aria-label="Liner opens in"
           />
         </Field>
-        {/* The message box's own choice: Fusion, or a model picked through the same panel. */}
-        {/* The note says what Home will really start with (startOf, as Home reads it), and when your pick's tool isn't ready, that it waits; Fusion and review, the place that says who leads and who reads each change, is a link at its end, by that place's name. */}
-        <Field
-          title="New sessions start with"
-          note={
-            <>
-              {startSaid(s, providers, label, shortName)}{" "}
-              <button type="button" className="lc-st-inlink l-focus" onClick={() => go("fusion")}>
-                Fusion and review
-              </button>
-            </>
-          }
-        >
-          <StartPick value={start} onPick={(v) => save({ start: v })} />
+        {/* One home per setting (board 5 topic 5): these two are changed on their own pages, beside what explains them, so
+            General shows what's set and a › to that page, as its Permissions row does; two controls can never disagree. */}
+        <Field title="New sessions start with" note="Who works on a new session, and whether a sidekick helps.">
+          <button type="button" className="lc-st-link l-focus" aria-label={`New sessions start with ${starts}. Change it in Fusion and review`} onClick={() => go("fusion")}>
+            {starts}
+            <I.chevR size={14} />
+          </button>
         </Field>
         <Field title="Where they work" note="A worktree is a branch and folder of its own, so sessions never edit the same files.">
-          <Segmented
-            size="sm"
-            value={s.worktrees ? "tree" : "here"}
-            onValueChange={(v) => save({ worktrees: v === "tree" })}
-            options={[
-              { value: "here", label: "This checkout" },
-              { value: "tree", label: "A new worktree" },
-            ]}
-            aria-label="Where new sessions run"
-          />
+          <button type="button" className="lc-st-link l-focus" aria-label={`New sessions work in ${where.toLowerCase()}. Change it in Worktrees`} onClick={() => go("worktrees")}>
+            {where}
+            <I.chevR size={14} />
+          </button>
         </Field>
         {/* The level itself is picked under Permissions, where each one says what it lets through. */}
         <Field title="Permissions" note={accessOf(s.defaultAccess).note}>
@@ -839,7 +828,7 @@ function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) => void
         )}
         <CarryOnField />
       </Group>
-      <Group title="Main buttons" note="Send, and Start in the first-run setup; every other action is in ink.">
+      <Group title="Main buttons" note="Send, and the one main action of a dialog or form, such as Start in the first-run setup.">
         <Field title="Colour">
           <span className="lc-swatches" role="radiogroup" aria-label="Main buttons">
             {ACTIONS.map((a) => (
@@ -1097,7 +1086,7 @@ function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => void }) 
             <button
               type="button"
               className="lc-btn"
-              data-kind="ink"
+              data-kind="accent"
               data-size="sm"
               disabled={!making.name.trim()}
               onClick={() => {
@@ -1119,7 +1108,7 @@ function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => void }) 
             <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setPasting(false)}>
               Cancel
             </button>
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!pasted.trim()} onClick={() => take(pasted)}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!pasted.trim()} onClick={() => take(pasted)}>
               Use it
             </button>
           </div>
@@ -1263,7 +1252,7 @@ function Keyboard() {
                 Back to the defaults
               </button>
             )}
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={json.trim() === JSON.stringify(mine, null, 2).trim()} onClick={saveJson}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={json.trim() === JSON.stringify(mine, null, 2).trim()} onClick={saveJson}>
               Save
             </button>
           </span>
@@ -1501,7 +1490,7 @@ function AddonsPlace() {
             <NamedSwitch name={`${a.name} for every agent tool`} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
           </Field>
         ))}
-        {!shown.length && !adding && <p className="lc-st-none lc-quiet">None yet. Ask an agent to connect a service (“Connect Linear's MCP server”), and it asks you on a card in the session first.</p>}
+        {!shown.length && !adding && <Empty align="left" title="No connections yet" line="Ask an agent to connect a service (“Connect Linear's MCP server”), and it asks you on a card in the session first." />}
         {removed.map((a) => (
           <div key={a.id} className="lc-st-removed">
             <I.box size={14} />
@@ -1533,7 +1522,7 @@ function AddonsPlace() {
             </Field>
           );
         })}
-        {!panels.length && <p className="lc-st-none lc-quiet">None yet. Ask an agent for one (“Make me a panel that lists the TODOs”), and it shows it to you, live, before you add it.</p>}
+        {!panels.length && <Empty align="left" title="No panels yet" line="Ask an agent for one (“Make me a panel that lists the TODOs”), and it shows it to you, live, before you add it." />}
         {gone.map((a) => (
           <div key={a.id} className="lc-st-removed">
             <I.box size={14} />
@@ -1601,7 +1590,7 @@ function AddonKeys({ a }: { a: AddonInfo }) {
             ))}
           </div>
           <div className="lc-st-form-f">
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={!Object.values(values).some((v) => v.trim())} onClick={() => void keep(close)}>
+            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!Object.values(values).some((v) => v.trim())} onClick={() => void keep(close)}>
               Save
             </button>
           </div>
@@ -1613,9 +1602,10 @@ function AddonKeys({ a }: { a: AddonInfo }) {
 
 /**
   A connection you add yourself: its manifest, checked as an agent's would be, and a field for each
-  key it names. The keys go to the keychain and the engine first, as on the install card.
+  key it names. The keys go to the keychain and the engine first, as on the install card. In Settings it sits in the
+  page; from the Add-ons page (`dialog`) it is Connect a service, on the one dialog, its Where and Add it in the foot.
 */
-export function AddByHand({ onDone }: { onDone: () => void }) {
+export function AddByHand({ onDone, dialog }: { onDone: () => void; dialog?: boolean }) {
   // Designs on their own are Liner Design's: listed there, not here.
   const projects = listedProjects(useEngine((x) => x.projects));
   const [text, setText] = useState("");
@@ -1653,8 +1643,9 @@ export function AddByHand({ onDone }: { onDone: () => void }) {
       setBusy(false);
     }
   };
-  return (
-    <div className="lc-st-form lc-st-addhand">
+  const where = <Select options={[{ value: "", label: "Every project" }, ...projects.map((p) => ({ value: p.id, label: `${p.name} only` }))]} value={project} onValueChange={setProject} placeholder="Where" />;
+  const body = (
+    <>
       <textarea
         className="lc-input lc-mono lc-rules-t"
         value={text}
@@ -1664,6 +1655,7 @@ export function AddByHand({ onDone }: { onDone: () => void }) {
         aria-invalid={(Boolean(text.trim()) && !parsed) || undefined}
         aria-describedby={Boolean(text.trim()) && !parsed ? "lc-st-addhand-why" : undefined}
         autoFocus
+        data-autofocus
         placeholder={'{\n  "apiVersion": 1,\n  "id": "linear",\n  "kind": "connection",\n  "name": "Linear",\n  "server": { "http": { "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer ${LINEAR_API_KEY}" } } },\n  "secrets": [{ "name": "LINEAR_API_KEY", "label": "Linear key" }]\n}'}
       />
       {text.trim() && !parsed && (
@@ -1681,14 +1673,31 @@ export function AddByHand({ onDone }: { onDone: () => void }) {
           ))}
         </div>
       )}
+    </>
+  );
+  if (dialog)
+    return (
+      <Dialog
+        onClose={onDone}
+        locked={busy}
+        width={560}
+        title="Connect a service"
+        description={`Paste the connection's settings, as its maker gives them, and type its key. The key goes to ${os.keyStore(`${os.here}'s keychain`)}, never into a chat.`}
+        aside={<span className="lc-st-push">{where}</span>}
+        primary={{ label: busy ? "Adding" : "Add it", disabled: busy || !parsed, onClick: () => void add() }}
+      >
+        <div className="lc-st-form lc-st-addhand">{body}</div>
+      </Dialog>
+    );
+  return (
+    <div className="lc-st-form lc-st-addhand">
+      {body}
       <div className="lc-st-form-f">
-        <span className="lc-st-push">
-          <Select options={[{ value: "", label: "Every project" }, ...projects.map((p) => ({ value: p.id, label: `${p.name} only` }))]} value={project} onValueChange={setProject} placeholder="Where" />
-        </span>
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
+        <span className="lc-st-push">{where}</span>
+        <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={onDone}>
           Cancel
         </button>
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy || !parsed} onClick={() => void add()}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="lg" disabled={busy || !parsed} onClick={() => void add()}>
           {busy ? "Adding" : "Add it"}
         </button>
       </div>
@@ -1706,8 +1715,8 @@ function Projects() {
   const showDemo = useEngine((x) => x.settings.showDemo === true);
   // The fallback goes outside the selector: a fresh [] from inside it is a new snapshot on every read, and React loops until the page breaks.
   const hooksTrusted = useEngine((x) => x.settings.worktreeHooksTrusted) ?? NONE;
-  // The project whose Remove was pressed once, and when: a press inside the settle is the same double-click (confirm.ts).
-  const [sure, setSure] = useState<{ id: string; at: number } | null>(null);
+  // The project whose Remove is asking: it deletes the project's sessions, which can't be undone, so it asks in the small dialog.
+  const [asking, setAsking] = useState<Project | null>(null);
   const add = () =>
     void bridge.pickFolder().then((p) => {
       if (p)
@@ -1731,8 +1740,6 @@ function Projects() {
     >
       {projects.map((p) => {
         const n = threads.filter((t) => t.projectId === p.id && !t.archived).length;
-        // Remove deletes every session in it, archived ones too, so its confirm counts those as well.
-        const going = sessionsGoing(threads, p.id);
         return (
           <div key={p.id} className="lc-st-proj">
             <Field
@@ -1761,26 +1768,8 @@ function Projects() {
                   <I.folder size={16} />
                 </button>
               )}
-              <button
-                type="button"
-                className="lc-btn"
-                data-kind={sure?.id === p.id ? "danger" : "ghost"}
-                data-size="sm"
-                onBlur={() => setSure(null)}
-                onClick={() => {
-                  // Every session in it goes too, so the second click of a double-click on Remove is held back, not taken as the confirm.
-                  const now = performance.now();
-                  const step = confirmPress(sure?.id === p.id ? sure.at : null, now);
-                  if (step === "ask") return setSure({ id: p.id, at: now });
-                  if (step === "wait") return;
-                  setSure(null);
-                  const said = removedToast(p.name, going);
-                  void rpc("project.remove", { id: p.id })
-                    .then(() => toast(said.title, { description: said.description }))
-                    .catch(fail);
-                }}
-              >
-                {removeLabel(sure?.id === p.id, going)}
+              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAsking(p)}>
+                Remove
               </button>
             </Field>
             <ScriptsEditor project={p} />
@@ -1815,7 +1804,22 @@ function Projects() {
           </div>
         );
       })}
-      {projects.length === 0 && <Field title="No projects yet" note="Add a folder to start a session in it." />}
+      {projects.length === 0 && <Empty align="left" title="No projects yet" line="Add a folder to start a session in it." action={{ label: "Add a project", onClick: add }} />}
+      {asking && (
+        <ConfirmDialog
+          {...removeAsk(asking.name, sessionsGoing(threads, asking.id))}
+          confirm={removeLabel(true, sessionsGoing(threads, asking.id))}
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            const said = removedToast(asking.name, sessionsGoing(threads, asking.id));
+            const id = asking.id;
+            setAsking(null);
+            void rpc("project.remove", { id })
+              .then(() => toast(said.title, { description: said.description }))
+              .catch(fail);
+          }}
+        />
+      )}
     </Group>
   );
 }
@@ -1916,7 +1920,7 @@ function MemoryEditor({ project }: { project: Project }) {
                 <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={memSaving} onClick={() => (setMemDraft(memFile?.text ?? ""), setMemOpen(false))}>
                   Cancel
                 </button>
-                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={memSaving} onClick={saveFile}>
+                <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={memSaving} onClick={saveFile}>
                   {memSaving ? "Saving…" : "Save MEMORY.md"}
                 </button>
               </div>
@@ -1978,7 +1982,7 @@ function RulesForm({ project, start, merging, onDraft, onSaved }: { project: Pro
       <textarea className="lc-input lc-mono lc-rules-t" value={text} onChange={(e) => (setText(e.target.value), onDraft(e.target.value))} placeholder={"How to build and test, what to leave alone, the house style…"} spellCheck={false} aria-label={`Rules for ${project.name}`} autoFocus />
       <p className="lc-quiet lc-rules-n">{merging ? "Both files are here, one under the other: make them one text. " : ""}Saving writes AGENTS.md and makes CLAUDE.md a one-line @AGENTS.md, which Claude Code follows. Commit them with the project.</p>
       <div className="lc-rules-f">
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" disabled={busy || !text.trim()} onClick={save}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy || !text.trim()} onClick={save}>
           {busy ? "Saving" : "Save for every agent"}
         </button>
       </div>
@@ -2123,7 +2127,7 @@ function Git() {
   return (
     <>
       <Group title="Worktrees">
-        <Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own; the same choice as General › Where they work.">
+        <Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own.">
           <NamedSwitch name="Start new sessions in a worktree" checked={s.worktrees} onCheckedChange={(worktrees) => save({ worktrees })} />
         </Field>
         <Field title="Worktree layout" note="New worktrees go under Liner's worktrees folder, or inside the repo in .worktrees/ for direnv and monorepo tools.">
@@ -2206,12 +2210,9 @@ function Archive() {
   const agents = useEngine((x) => x.agents);
   const providers = useEngine((x) => x.providers);
   const list = threads.filter((t) => t.archived).sort((a, b) => b.updatedAt - a.updatedAt);
-  if (!list.length)
-    return (
-      <PaneNote icon={<I.box size={20} />} title="Nothing archived">
-        Archive a session from its row's ··· or the command menu ({os.mod}K) to put it away without deleting it.
-      </PaneNote>
-    );
+  // The session whose Delete is asking, in the small dialog (DeleteSession.tsx), as the command menu's does.
+  const [deleting, setDeleting] = useState<Thread | null>(null);
+  if (!list.length) return <Empty icon={<I.box size={16} />} title="Nothing archived" line={`Archive a session from its row's ··· or the command menu (${os.mod}K) to put it away without deleting it.`} />;
   const back = (t: Thread) =>
     void rpc("thread.update", { id: t.id, archived: false })
       .then(() => toast(`Brought ${t.title} back`, { description: "Out of Archive, back in the list." }))
@@ -2241,20 +2242,8 @@ function Archive() {
                     <>
                       <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={16} />} onPick={() => (close(), back(t))} />
                       <Sep />
-                      {/* Deleting can't be undone, so the first press only asks: the row says "Delete for good" and the menu stays open for the second. The ask goes with the menu (ConfirmRow). It is red from the start. */}
-                      <ConfirmRow
-                        title="Delete"
-                        sure="Delete for good"
-                        sureNote="It can't be brought back"
-                        forGood
-                        icon={<I.trash size={16} />}
-                        onConfirm={() => {
-                          close();
-                          void rpc("thread.remove", { id: t.id })
-                            .then((r) => toast(`Deleted ${t.title}`, r?.kept ? { description: `Its worktree is kept: ${r.kept}` } : undefined))
-                            .catch(fail);
-                        }}
-                      />
+                      {/* Deleting can't be undone, so it asks in the small dialog, the same one the command menu's Delete opens. */}
+                      <Row title="Delete…" icon={<I.trash size={16} />} onPick={() => (close(), setDeleting(t))} />
                     </>
                   )}
                 </Pop>
@@ -2263,6 +2252,7 @@ function Archive() {
           );
         })}
       </div>
+      {deleting && <DeleteSession thread={deleting} onClose={() => setDeleting(null)} />}
     </Group>
   );
 }
@@ -2381,7 +2371,7 @@ function AppRow({ a }: { a: AppUpdate }) {
     note = native ? "Downloaded and checked. It goes in when you quit, or now." : "Downloaded and checked. It goes in when the app restarts.";
     if (native)
       control = (
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => void updates.restart()}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => void updates.restart()}>
           Restart to update
         </button>
       );
@@ -2389,7 +2379,7 @@ function AppRow({ a }: { a: AppUpdate }) {
     if (a.can === "install") {
       note = `${a.latest} is out${a.size ? `, ${sizeOf(a.size)}` : ""}.`;
       control = (
-        <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={updates.download}>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={updates.download}>
           <I.download size={14} />
           Download
         </button>

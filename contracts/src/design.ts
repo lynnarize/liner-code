@@ -67,6 +67,12 @@ export type DesignFile = {
 
 /** A design file as Home and the sidebar list it. `id` is its folder's slug; `thumb`, the frame its picture is of. */
 export type DesignFileInfo = { id: string; title: string; frames: number; updated: number; thumb?: string; /** design.json is there but can't be read: why, in one plain sentence (also what canvas.open refuses with, after DESIGN_UNREADABLE). Nothing writes over it. */ unreadable?: string };
+/**
+  A design a Code session showed (design_show) that its project's folder holds no design file of the same name for yet: the
+  Design sidebar lists it under its project, marked "from Code", and opening it brings it in as Open in Liner Design does.
+  `title` has its spaces made single, as the design file made of it is named.
+*/
+export type CodeDesignInfo = { threadId: string; design: string; title: string; size: DesignSize; updated: number };
 
 /** What canvas.save may change: the index fields, and each frame's place, size, name and page (by id). */
 export type DesignPatch = Partial<Pick<DesignFile, "title" | "pages" | "lean" | "pictures">> & { frames?: ({ id: string } & Partial<Pick<DesignFrame, "x" | "y" | "w" | "h" | "name" | "page">> & { /** false marks it not a screen; true makes it one again. */ screen?: boolean; /** true: its height follows its page's; false: it keeps the height it has. Left out, a new height takes it off. */ fit?: boolean })[] };

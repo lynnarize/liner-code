@@ -11,12 +11,12 @@
 import { useState, type ReactNode } from "react";
 import type { AgentProfile, SessionMode, Thread } from "@contracts";
 import { BUILTIN_MODES, modeName, startOf } from "@contracts";
-import { Dialog } from "@liner/components/dialog/dialog";
 import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
 import { getState, rpc, useEngine } from "./engine";
 import { Glyph, I } from "./icons";
-import { Row, Sep } from "./ui";
+import { Row, Sep, Tag } from "./ui";
+import { Chip, Dialog } from "./system";
 import "./modes.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -89,18 +89,18 @@ export function ModeChip({ thread }: { thread: Thread }) {
 
 type Guide = { intro: string; details: { h: string; p: string }[]; examples: { h: string; ask: string; expect: string }[] };
 
-/** A mode's guide, opened from its card: Mode details, or How to use with tasks to copy. */
+/** A mode's guide, opened from its card, on the one dialog (system.tsx): Mode details, or How to use with tasks to copy, picked by two chips. */
 function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide: Guide; tab: "details" | "how"; onTab: (t: "details" | "how") => void; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={name} description={guide.intro} size="lg" className="lc-mode-guide">
+    <Dialog onClose={onClose} title={name} description={guide.intro} width={600} className="lc-mode-guide">
       <div className="lc-mode-tabs" role="tablist" aria-label="Guide sections">
-        <button type="button" role="tab" aria-selected={tab === "details"} className="l-focus" onClick={() => onTab("details")}>
+        <Chip role="tab" aria-selected={tab === "details"} on={tab === "details"} onClick={() => onTab("details")}>
           Mode details
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "how"} className="l-focus" onClick={() => onTab("how")}>
+        </Chip>
+        <Chip role="tab" aria-selected={tab === "how"} on={tab === "how"} onClick={() => onTab("how")}>
           How to use
-        </button>
+        </Chip>
       </div>
       <div className="lc-mode-guide-body" role="tabpanel">
         {tab === "details"
@@ -153,7 +153,7 @@ function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, showId,
     <article className="lc-mode-card" data-default={isDefault || undefined} aria-label={name}>
       <header>
         <b>{name}</b>
-        <span className="lc-mode-badge">{isDefault ? "Default" : badge}</span>
+        <Tag tone={isDefault ? "muted" : "neutral"}>{isDefault ? "Default" : badge}</Tag>
         {showId && <code>{id}</code>}
       </header>
       <p>{blurb}</p>

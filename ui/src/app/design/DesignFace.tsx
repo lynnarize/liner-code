@@ -322,6 +322,31 @@ function useFold(bar: React.RefObject<HTMLElement | null>) {
   }, []);
 }
 
+/**
+  While Play is on, a banner where the versions banner speaks (Versions.tsx ScrubBar, the same .ld-scrub): a press now runs
+  the screen instead of picking it, so the canvas says so, with Esc as a key cap and Stop beside it (board 6, FACES-12). The
+  Say-what-should-change bar and a frame's handles stay away meanwhile (design-face.css [data-ld-play]).
+*/
+function PlayBar() {
+  const play = useDesign((s) => s.tool === "play");
+  useEffect(() => {
+    const face = document.querySelector(".ld-face");
+    face?.toggleAttribute("data-ld-play", play);
+    return () => face?.removeAttribute("data-ld-play");
+  }, [play]);
+  if (!play) return null;
+  return (
+    <div className="ld-scrub ld-play" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
+      <I.play size={14} />
+      <span className="ld-ell">
+        <b>Playing:</b> try the screens as they would run.
+      </span>
+      <kbd className="ld-kc">esc</kbd>
+      <PaneButton onClick={() => design.setTool("select")}>Stop</PaneButton>
+    </div>
+  );
+}
+
 function TopRow({ sidebar, onSidebar, cv, tab, project, inspShown, inspOff, onToggleInsp, colOpen, onToggleCol }: { sidebar: boolean; onSidebar: () => void; cv: React.RefObject<HTMLDivElement | null>; tab: DesignTab; project: Project; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void; colOpen: boolean; onToggleCol: () => void }) {
   const zoom = useDesign((s) => s.zoom);
   const play = useDesign((s) => s.tool === "play");
@@ -605,6 +630,7 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
                   </div>
                 )}
                 <EmptyHint />
+                <PlayBar />
                 {size !== "pinned" && <DockFloat />}
               </div>
             </div>

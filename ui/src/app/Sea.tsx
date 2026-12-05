@@ -13,8 +13,8 @@
   bending into its turns, its flippers rowing, its eyes blinking, its points shimmering. Each frame the points
   are projected and counted into a fine grid, and every cell of the grid is a square dot sized by
   how many points fell in it and how much light they caught: the halftone. Dust trails off the
-  flukes and the flipper tips, the edges shed a little, snow drifts down, and a bracket with a
-  caption follows the whale's head. Moving through the water stirs the points away from the
+  flukes and the flipper tips, the edges shed a little, snow drifts down, and a bracket
+  follows the whale's head; a field-guide line rests in the top right corner. Moving through the water stirs the points away from the
   pointer; a click lets out bubbles, and on the whale it blows.
 
   It's cheap on purpose (memory, browser-panel-perf: measure frames): 30 frames a second at most,
@@ -68,6 +68,11 @@ const FIN = 3;
 const EYE = 4;
 
 const clamp = (v: number, lo = 0, hi = 1) => (v < lo ? lo : v > hi ? hi : v);
+
+/** The corner caption's second line, in whole metres and degrees: read as the whale comes into sight and held while it is (Sea's drawLabels). */
+export const seaReading = (depth: number, heading: number, knots: number) => `DEPTH ${Math.round(depth)} M  ·  HDG ${String(Math.round(heading) % 360).padStart(3, "0")}°  ·  ${knots.toFixed(1)} KN`;
+/** The corner caption's second line while the water is empty: still, with no dots that count up. */
+export const SEA_LISTENING = "NO CONTACT  ·  LISTENING";
 /** A small seeded random, so the whale is the same whale every time. */
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -248,6 +253,8 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
   let frames = 0;
   // Where the lead's head, blowhole and tips are this frame, for the bracket, the trails and the caption.
   const marks = { head: [0, 0], blow: [0, 0], flukes: [0, 0, 0, 0], flips: [0, 0, 0, 0], scale: 0, heading: 0, near: 0, seen: false, depth: 0 };
+  // The corner caption's reading for this pass, empty while the whale is out of sight.
+  let reading = "";
 
   const PITCH = 0.24;
   const cp = Math.cos(PITCH);
@@ -673,7 +680,12 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
     }
   };
 
-  /** The bracket that follows the whale's head, and the caption in the corner: what it reads while the whale's in sight, and that it's listening while it's gone. */
+  /**
+    The bracket that follows the whale's head, and the caption in the corner: what it read as the whale came into sight,
+    and that it's listening while it's gone. The caption holds still (board 2 topic 6, option A): a line whose numbers
+    change every frame pulls the eye like a notice, so it is read once a pass. No label points at the whale: one that did
+    ("Specimen 01" on a leader line) landed inside Home's headline.
+  */
   const drawLabels = () => {
     ctx.fillStyle = ink;
     ctx.strokeStyle = ink;
@@ -695,26 +707,19 @@ function run(canvas: HTMLCanvasElement, still: boolean, boxOf: BoxEdges) {
         ctx.lineTo(x, y);
         ctx.lineTo(x, y + tick * syn);
       }
-      // The leader goes off the side the nose points to, into open water, not across the body.
-      const ahead = hx <= (marks.flukes[0] + marks.flukes[2]) / 2 ? -1 : 1;
-      const ex = ahead < 0 ? x0 : x1;
-      ctx.moveTo(ex, y0);
-      ctx.lineTo(ex + 18 * ahead, y0 - 18);
-      ctx.lineTo(ex + 30 * ahead, y0 - 18);
       ctx.stroke();
-      ctx.font = `9px ${mono}`;
-      ctx.textBaseline = "middle";
-      ctx.textAlign = ahead < 0 ? "right" : "left";
-      ctx.fillText("SPECIMEN 01", ex + 34 * ahead, y0 - 18);
     }
-    const corner = shadeAt(W - 22, 64);
+    if (!marks.seen) reading = "";
+    else if (!reading) reading = seaReading(marks.depth, marks.heading, 1.4 * lead.speed);
+    // At the app's smallest size (11, lines 14), 16 in from the paper's right edge and 8 under the header, as Home's top row is.
+    const corner = shadeAt(W - 16, 59);
     ctx.globalAlpha = 0.55 * strength * corner;
-    ctx.font = `10px ${mono}`;
+    ctx.font = `11px ${mono}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
-    ctx.fillText("MEGAPTERA NOVAEANGLIAE", W - 22, 56);
+    ctx.fillText("MEGAPTERA NOVAEANGLIAE", W - 16, 52);
     ctx.globalAlpha = 0.38 * strength * corner;
-    ctx.fillText(marks.seen ? `DEPTH ${marks.depth.toFixed(1)} M  ·  HDG ${String(Math.round(marks.heading)).padStart(3, "0")}°  ·  ${(1.4 * lead.speed).toFixed(1)} KN` : `NO CONTACT  ·  LISTENING${".".repeat(1 + (Math.floor(t * 1.5) % 3))}`, W - 22, 72);
+    ctx.fillText(reading || SEA_LISTENING, W - 16, 66);
     ctx.globalAlpha = 1;
   };
 

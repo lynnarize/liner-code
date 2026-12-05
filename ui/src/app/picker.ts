@@ -173,10 +173,17 @@ export function sourceWriter(read: () => Record<string, string> | undefined, sav
 /** Claude Code's two extras, which the app adds after a model's own levels: a level its tool marks so, or one of these ids. */
 const EXTRA_IDS = new Set(["ultracode", "ultrathink"]);
 export const isExtraEffort = (e: { id: string; extra?: boolean }) => e.extra === true || EXTRA_IDS.has(e.id);
-/** A model's effort levels as the picker lists them: its own, lowest first as its tool gives them, then the extras apart. */
+/**
+  Extras the picker never offers, though the engine still runs them: Ultrathink (the owner's ask, 2026-12-05), so Ultracode
+  is the one switch by the track. A place that holds one, saved earlier, shows the tool's own default (effortShown).
+*/
+const EXTRAS_LEFT = new Set(["ultrathink"]);
+/** A model's effort levels as the picker lists them: its own, lowest first as its tool gives them, then the extras it offers apart. */
 export function effortParts<E extends { id: string; extra?: boolean }>(list: E[]): { levels: E[]; extras: E[] } {
-  return { levels: list.filter((e) => !isExtraEffort(e)), extras: list.filter(isExtraEffort) };
+  return { levels: list.filter((e) => !isExtraEffort(e)), extras: list.filter((e) => isExtraEffort(e) && !EXTRAS_LEFT.has(e.id)) };
 }
+/** Claude Code's Ultracode where the model's list offers it, drawn as an on/off switch with the track, never a stop of it. */
+export const ultracodeOf = <E extends { id: string; extra?: boolean }>(list: E[]): E | undefined => effortParts(list).extras.find((e) => e.id === "ultracode");
 /**
   The level a model runs at, as the engine resolves it (runtime.ts effortFor, contracts' nearestEffort): the one asked for
   when the model takes it, else the nearest it takes, else its tool's default when the tool names one. None (no tick)
@@ -219,15 +226,23 @@ export const stopOf = (levels: { id: string }[], id: string | undefined) => (id 
   session's, another tool's pair): the level carried over shows, but nothing there was chosen for that model, so a press
   picks it. A level the model lacks shows as the nearest it takes, which isn't chosen either. Drawn from what the engine
   sends: Ultracode runs at extra high (claude.ts sdkEffort sends "xhigh" with ultracode on), and Ultrathink sends no level
-  at all, only its word in each message, so the tool's own default runs under it whatever was picked before.
+  at all, only its word in each message, so the tool's own default runs under it whatever was picked before. Ultrathink is
+  no extra the picker offers, so it is never `extra` here and its switch is never shown on.
 */
 export type EffortShown = { at: number; level: string | undefined; extra: string | undefined; chosen: boolean };
 export function effortShown(list: { id: string; extra?: boolean }[], value: string | undefined, fallback: string | undefined, held = true): EffortShown {
   const { levels, extras } = effortParts(list);
   const extra = value && extras.some((e) => e.id === value) ? value : undefined;
-  const asked = extra === "ultracode" ? "xhigh" : extra ? undefined : value;
+  const asked = extra === "ultracode" ? "xhigh" : extra || (value && EXTRA_IDS.has(value)) ? undefined : value;
   const level = effortIn(levels, asked, fallback);
   return { at: stopOf(levels, level), level, extra, chosen: held && !extra && Boolean(value) && level === value };
+}
+/**
+  A model's Effort track (board 3 topic 4): exactly its own levels in its tool's order, Low to Max as its tool lists them.
+  Claude Code's Ultracode is a switch beside it (ultracodeOf), never a stop; a model with no levels has no track.
+*/
+export function effortTrack<E extends { id: string; extra?: boolean }>(list: E[]): E[] {
+  return effortParts(list).levels;
 }
 /**
   What a press on stop `i` asks for: its level; the level asked for plainly pressed again, the tool's own default (""), so
@@ -238,8 +253,8 @@ export function pressStop(levels: { id: string }[], shown: EffortShown, i: numbe
   return shown.chosen && i === shown.at ? "" : levels[i].id;
 }
 /**
-  The effort a switch leaves, the engine holding one effort a session: switched on, its extra (so the other goes off);
-  switched off, the level picked before it while the picker was open, else the tool's own default.
+  The effort Ultracode's switch leaves, the engine holding one effort a session: switched on, the extra (so no level is
+  picked); switched off, the level picked before it while the picker was open, else the tool's own default.
 */
 export const switchExtra = (id: string, on: boolean, before: string | undefined) => (on ? id : (before ?? ""));
 /**

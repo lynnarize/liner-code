@@ -15,6 +15,7 @@ import { getState, onStream, rpc, subscribe, useEngine } from "./engine";
 import { I } from "./icons";
 import { codeProjects, since } from "./model";
 import { PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { ChipFace, Empty, PageHead } from "./system";
 import { openSession } from "./Addon";
 import { avatarOf, headShaOf, labelColor, prStart } from "./worklists-logic";
 import "./worklists.css";
@@ -48,7 +49,7 @@ export function Who({ name, small }: { name: string; small?: boolean }) {
   );
 }
 
-/** A label on its ring, in GitHub's colour for it when it has one. */
+/** A repository's own label, on a half-pixel ring in its colour (a state the app says is a filled Tag instead): GitHub's colour for it when it has one. */
 export function Label({ name, color }: { name: string; color?: string }) {
   const c = labelColor(color);
   return (
@@ -60,25 +61,18 @@ export function Label({ name, color }: { name: string; color?: string }) {
 
 /* ---------- The page's head and toolbar ---------- */
 
-/** The page's top row: Show the sidebar while it's hidden, the page's name and how many it shows. */
+/** The page's top row, the one page header (system.tsx PageHead): Show the sidebar while it's hidden, the page's name and how many it shows. */
 export function WorkHead({ title, count, sidebar, onSidebar }: { title: string; count?: string; sidebar: boolean; onSidebar: () => void }) {
-  return (
-    <header className="lc-top lc-wl-top" data-drag>
-      {!sidebar && <ShowSidebar onShow={onSidebar} />}
-      <h1 className="lc-wl-title">{title}</h1>
-      {count && <span className="lc-wl-count">{count}</span>}
-      <span className="lc-grow" data-drag />
-    </header>
-  );
+  return <PageHead title={title} count={count} lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />;
 }
 
 export type Choice<T extends string> = { value: T; label: string };
 
-/** A chip that opens a short menu of choices, its pick ticked: All projects, Open. */
+/** The one chip (board 2 topic 5) that opens a short menu of choices, its pick ticked: All projects, Open. Quiet until it is open: a filter is a choice about what you see, not a button. */
 export function ChoiceChip<T extends string>({ label, value, choices, onPick, width = 220 }: { label: string; value: T; choices: Choice<T>[]; onPick: (v: T) => void; width?: number }) {
   const now = choices.find((c) => c.value === value) ?? choices[0];
   return (
-    <Pop label={`${label}: ${now.label}`} menu width={width} triggerClass="lc-wl-chip" trigger={<><span>{now.label}</span><I.chevD size={12} /></>}>
+    <Pop label={`${label}: ${now.label}`} menu width={width} triggerClass="lc-chip lc-wl-chip" trigger={<ChipFace caret><span className="lc-wl-chip-t">{now.label}</span></ChipFace>}>
       {(close) => (
         <div className="lc-sb-menu">
           {choices.map((c) => (
@@ -180,7 +174,7 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
   );
 }
 
-/** A group's label over its rows: its name and how many. */
+/** A group's label over its rows, in the one list heading (12/500 in the third ink, its count in the fourth): its name and how many. */
 export const GroupHead = ({ name, count }: { name: string; count: number }) => (
   <div className="lc-wl-group" role="presentation">
     <span>{name}</span>
@@ -211,9 +205,22 @@ export function pageKeys(e: React.KeyboardEvent<HTMLElement>, open: boolean, onC
   onClose();
 }
 
-/** What the list says when it has nothing to show, or while it first reads. */
+/** What the list says while it first reads, or why it couldn't. */
 export function ListNote({ children, shimmer }: { children: ReactNode; shimmer?: boolean }) {
   return <p className={shimmer ? "lc-wl-note l-shimmer" : "lc-wl-note"}>{children}</p>;
+}
+
+/**
+  The list with nothing to show, in the one empty state (system.tsx Empty) at the list's left. Under a search that hides
+  every row it has no icon (the field already says it is a search) and its button is the way back (`onClear`, Clear the
+  search). Its words are worklists-logic.ts listEmptyWords.
+*/
+export function ListEmpty({ title, line, onClear }: { title: ReactNode; line?: ReactNode; onClear?: () => void }) {
+  return (
+    <div className="lc-wl-empty">
+      <Empty align="left" title={title} line={line} action={onClear ? { label: "Clear the search", onClick: onClear } : undefined} />
+    </div>
+  );
 }
 
 /** Projects the list couldn't read, each with why and the way to Settings › Source control & issues. */

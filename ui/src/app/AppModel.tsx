@@ -12,12 +12,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ProviderInfo, Settings } from "@contracts";
 import { plainWay, splitModel } from "@contracts";
-import { Dialog } from "@liner/components/dialog/dialog";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
 import { markOf, modelLabel } from "./model";
 import { ModelPicker } from "./Models";
+import { Dialog } from "./system";
 
 type Asking = { addon: string; name: string; done: Promise<string | null>; resolve: (ref: string | null) => void };
 let open: Asking | null = null;
@@ -94,24 +94,15 @@ function AppModelDialog({ asking }: { asking: Asking }) {
     }
   };
   return (
+    // The one dialog (system.tsx, board 5): Don't allow is its Cancel, so Escape, the scrim and the × answer no too.
     <Dialog
-      open
-      onOpenChange={(o) => !o && asking.resolve(null)}
-      icon={<I.mark size={16} />}
+      onClose={() => asking.resolve(null)}
       title={`${asking.name} wants to use a model`}
       description="Pick one of your models for it. It's just a model: it gets what the app sends and answers with text, with no tools, files or agent. Each ask is billed to that model's account."
-      size="md"
+      width={520}
       className="lc-appmodel"
-      actions={
-        <>
-          <button type="button" className="lc-btn" data-kind="ghost" onClick={() => asking.resolve(null)}>
-            Don't allow
-          </button>
-          <button type="button" className="lc-btn" data-kind="ink" disabled={!pick || busy} onClick={() => void allow()}>
-            {pick ? `Allow ${modelLabel(pick, providers)}` : "Allow"}
-          </button>
-        </>
-      }
+      cancel="Don't allow"
+      primary={{ label: pick ? `Allow ${modelLabel(pick, providers)}` : "Allow", disabled: !pick || busy, onClick: () => void allow() }}
     >
       {any ? (
         <ModelPicker value={pick} onPick={(ref) => setPick(ref)} only={only} height={380} autoFocus foot={<span className="lc-appmodel-foot">Models that only run through Codex, OpenCode or Hermes aren't here: those tools bring tools of their own, which an app must never reach.</span>} />

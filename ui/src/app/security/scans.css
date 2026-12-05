@@ -138,13 +138,13 @@
   align-items: center;
   gap: 8px;
   padding: 0 8px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-4);
 }
 .lst-tag {
   margin-left: auto;
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
   color: var(--l-ink-3);
   font-size: 11px;
@@ -192,7 +192,7 @@
   gap: 8px;
   padding: 0 8px 0 14px;
   border-bottom: 0.5px solid var(--l-line);
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
 }
 .lst-head > svg {
   flex: none;
@@ -240,7 +240,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
 .lst-who .lst-tag {
@@ -297,7 +297,7 @@
 }
 .lst-lead {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 500;
   line-height: 1.45;
   color: var(--l-ink);
@@ -310,7 +310,7 @@
   align-items: center;
   padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--l-wash);
   color: inherit;
   font: inherit;
@@ -540,7 +540,7 @@
   flex: none;
   padding: 4px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   color: var(--l-ink);
   font: inherit;

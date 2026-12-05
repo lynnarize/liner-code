@@ -88,7 +88,7 @@ const START_TITLE: Record<(typeof START_HERE)[number], string> = { changes: "Cha
 /** The surfaces "In this session" can list: the ones + lists only while the session has them (surfaceRows). */
 export const SESSION_ONLY = ["agents", "pr", "design", "device"];
 
-/** A row's right end: a live fact the app already holds, or nothing. Keys are left to Settings, Keyboard. */
+/** A row's right end: a live fact the app already holds, or nothing. The surface's key comes after it (StartRow.key). */
 export type StartEnd =
   | { kind: "changes"; files: number; added: number; removed: number }
   | { kind: "server"; port: number }
@@ -96,10 +96,11 @@ export type StartEnd =
   | { kind: "pr"; word: string; tone: "ok" | "bad" | "merged" | "dim" };
 /**
   One row of the start page. `note` is the grey word after the name (the agents' mode, the pull request's number, an app's
-  line); `fusion` draws the Fusion mark in place of the icon; `app` is an add-on app's id, icon and tile letters; `name` is
-  what a screen reader says for the whole row, its one button.
+  line); `fusion` says the agents are a pair's (the start page draws the surface's own icon, as + does); `app` is an add-on
+  app's id, icon and tile letters; `key` the surface whose key ends the row, as its row in + ends (board 4 topic 3); `name`
+  is what a screen reader says for the whole row, its one button.
 */
-export type StartRow = { id: string; title: string; note?: string; end?: StartEnd; pick: RowPick; name: string; fusion?: boolean; quiet?: boolean; app?: { id: string; icon?: string; tile: string; hue: number } };
+export type StartRow = { id: string; title: string; note?: string; end?: StartEnd; pick: RowPick; name: string; fusion?: boolean; quiet?: boolean; key?: string; app?: { id: string; icon?: string; tile: string; hue: number } };
 
 /** What the start page reads, all of it already in the app: the details card's and +'s sources, nothing asked for it alone. */
 export type StartInput = {
@@ -151,39 +152,43 @@ function endWords(e: StartEnd | undefined): string {
 }
 
 /**
-  The panel's start page, shown while the panel is open with nothing in it (the owner approved the board, 2026-11-27).
-  Three groups: Start here, the five rows every session has, each ending in a live fact when the
-  app already holds one (changed files and lines; a server this session started); In this session, only the
-  surfaces + lists for what the session has now (none, and the group is left out); Your apps, the person's add-on apps and
-  always New add-on last. Each row's press is the same RowPick its row in + makes.
+  The panel's start page, shown while the panel is open with nothing in it: the + menu laid open (board 4 topic 3, the
+  owner's approval of 2026-12-04), its rows, icons, order and keys. Four groups: Start here, the five rows every session
+  has, each ending in a live fact when the app already holds one (changed files and lines; a server this session started);
+  In this session, only the surfaces + lists for what the session has now (none, and the group is left out); More, what +
+  keeps under More, with room here to show it open; Your apps, the person's add-on apps and always New add-on last. Each
+  row's press is the same RowPick its row in + makes, and each surface's row ends in its key.
 */
-export function startPage(x: StartInput): { here: StartRow[]; session: StartRow[]; apps: StartRow[] } {
+export function startPage(x: StartInput): { here: StartRow[]; session: StartRow[]; more: StartRow[]; apps: StartRow[] } {
   const own = x.servers.find((s) => s.owner === "session");
   const here = START_HERE.filter((id) => id === "side" || id === "terminal" || x.ids.includes(id)).map((id): StartRow => {
     const end: StartEnd | undefined =
       id === "changes" && x.changes.files > 0 ? { kind: "changes", ...x.changes } : id === "browser" && own ? { kind: "server", port: own.port } : undefined;
-    return { id, title: START_TITLE[id], end, pick: pickOf(id), name: START_TITLE[id] + endWords(end) };
+    return { id, title: START_TITLE[id], end, pick: pickOf(id), name: START_TITLE[id] + endWords(end), key: id };
   });
-  const { top } = surfaceRows(x.ids, { ...x.now, open: [] });
+  const { top, more } = surfaceRows(x.ids, { ...x.now, open: [] });
   const t = x.thread;
   const swarm = isSwarm(t);
   const session = top.filter((id) => SESSION_ONLY.includes(id)).map((id): StartRow => {
     const title = x.labelOf(id);
     if (id === "agents") {
-      const note = swarm ? (t.swarm?.mode === "swarm" ? "Swarm" : "Teamwork") : t.sidekick ? "Fusion" : "Subagents";
+      // The way they work is said to a screen reader; the row shows only how many, as the menu's row shows nothing more.
+      const mode = swarm ? (t.swarm?.mode === "swarm" ? "Swarm" : "Teamwork") : t.sidekick ? "Fusion" : "Subagents";
       const at = t.agentsAtWork ?? 0;
       const end: StartEnd | undefined = at > 0 ? { kind: "agents", n: at, working: true } : x.worked > 0 ? { kind: "agents", n: x.worked, working: false } : undefined;
-      return { id, title, note, end, pick: pickOf(id), name: `${title}, ${note}${endWords(end)}`, fusion: Boolean(t.sidekick) && !swarm };
+      return { id, title, end, pick: pickOf(id), name: `${title}, ${mode}${endWords(end)}`, fusion: Boolean(t.sidekick) && !swarm, key: id };
     }
     if (id === "pr" && t.pr) {
       const end = prEnd(t.pr);
-      return { id, title, note: `#${t.pr.number}`, end, pick: pickOf(id), name: `${title} #${t.pr.number}${endWords(end)}` };
+      return { id, title, note: `#${t.pr.number}`, end, pick: pickOf(id), name: `${title} #${t.pr.number}${endWords(end)}`, key: id };
     }
-    return { id, title, pick: pickOf(id), name: title };
+    return { id, title, pick: pickOf(id), name: title, key: id };
   });
+  // Routines are switched off and never offered here (ROUTINES_ON keeps them out of `ids`).
+  const shut = more.map((id): StartRow => ({ id, title: x.labelOf(id), pick: pickOf(id), name: x.labelOf(id), key: id }));
   const apps: StartRow[] = x.apps.map((a) => ({ id: `app:${a.id}`, title: a.name, note: a.line, pick: pickOf(`app:${a.id}`), name: a.line ? `${a.name}, ${a.line}` : a.name, app: { id: a.id, icon: a.icon, tile: tileOf(a.name), hue: hueOf(a.id) } }));
   apps.push({ id: "make", title: "New add-on", pick: pickOf("make"), name: "New add-on", quiet: true });
-  return { here, session, apps };
+  return { here, session, more: shut, apps };
 }
 
 /** A tab with its name dropped: a 32px square with its icon centred, its × laid over its right end (dock.css). */

@@ -56,7 +56,7 @@ test("The panel's head row names the open surfaces as tabs, then +, Fill the win
   assert.doesNotMatch(read("Session.tsx"), /<Switcher\b/, "the top row still has the row of surface icons");
 });
 
-test("Every surface stays reachable: + lists each one (at most under More) with no key at its end, the Terminal has its toggle and New terminal, and each key still works", () => {
+test("Every surface stays reachable: + lists each one (at most under More) with its key at its end, the Terminal has its toggle and New terminal, and each key still works", () => {
   const surfaces = read("Surfaces.tsx");
   const ids = [...surfaces.matchAll(/\{ id: "(\w+)", label: "[^"]+", key: "\w"/g)].map((m) => m[1]);
   assert.ok(ids.length >= 11, "the surfaces could not be read");
@@ -67,12 +67,12 @@ test("Every surface stays reachable: + lists each one (at most under More) with 
   for (const id of ids.filter((x) => x !== "terminal" && x !== "linked" && x !== "side")) assert.ok(top.includes(id) || more.includes(id), `+ doesn't reach ${id}`);
   const sw = read("Switcher.tsx");
   assert.match(sw, /\{more\.map\(surface\)\}/, "More doesn't list what + leaves out");
-  assert.doesNotMatch(sw, /end=\{keys\(/, "+ still ends its rows in their keys");
+  // Board 4 topic 3 (2026-12-04): each row ends in its surface's real key, as the start page's do, so the keys get learned.
+  assert.match(sw, /<Row key=\{id\} title=\{s\.label\} icon=\{<s\.icon size=\{14\} \/>\} on=\{open\.includes\(id\) \|\| undefined\} end=\{keyEnd\(id\)\}/, "+'s rows don't end in their keys");
   // + and the start page press through one runPick (surface-row.ts RowPick), so the opening itself is written once.
   assert.match(sw, /title="New side chat"[^\n]*run\(pickOf\("side"\)\)/, "+ has no New side chat");
   assert.match(sw, /if \(pick\.kind === "side"\) return onDock\(openTab\(dock, "side"\)\);/, "New side chat doesn't open the side chat");
-  assert.match(sw, /title="New terminal"[^\n]*onPick=\{onTerminal\}/, "+ has no New terminal");
-  assert.match(sw, /<Shells thread=\{thread\} onTerminal=\{\(\) => run\(pickOf\("terminal"\)\)\} \/>/, "+'s New terminal doesn't press through runPick");
+  assert.match(sw, /title="New terminal"[^\n]*onPick=\{\(\) => run\(pickOf\("terminal"\)\)\}/, "+ has no New terminal, or it doesn't press through runPick");
   assert.match(sw, /if \(pick\.kind === "terminal"\) return \(runScript\(thread\.id, \{ name: "Shell", command: "" \}\), onBelow\(true\)\);/, "New terminal doesn't open a shell below");
   assert.doesNotMatch(sw, /"Show the terminal" \/>|title=\{below \? "Hide the terminal"/, "+ still has a Show the terminal row: the top row's toggle does that");
   assert.match(sw, /aria-label=\{below \? "Hide the terminal" : "Show the terminal"\}/, "the top row has no terminal toggle");

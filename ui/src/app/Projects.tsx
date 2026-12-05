@@ -245,7 +245,7 @@ export function ProjectChooser({ value, onPick, need, extra, initialTab = "here"
               icon={<I.pr size={20} />}
               title="Connecting GitHub needs the GitHub CLI"
               action={
-                <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => bridge.runInTerminal(ghInstall())}>
+                <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => bridge.runInTerminal(ghInstall())}>
                   Install it in Terminal
                 </button>
               }
@@ -261,7 +261,7 @@ export function ProjectChooser({ value, onPick, need, extra, initialTab = "here"
                   <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => loadGh(true)}>
                     I've signed in
                   </button>
-                  <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => bridge.runInTerminal("gh auth login")}>
+                  <button type="button" className="lc-btn" data-kind="accent" data-size="sm" onClick={() => bridge.runInTerminal("gh auth login")}>
                     Sign in in Terminal
                   </button>
                 </span>

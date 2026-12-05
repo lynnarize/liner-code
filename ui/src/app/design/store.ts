@@ -1276,9 +1276,12 @@ export const adoptedOriginOf = (cwd?: string, fileId?: string) => (cwd && fileId
 /** In-flight adopt calls per folder (serialised) and identical concurrent calls (shared). */
 const adoptQueue = new Map<string, Promise<void>>();
 const adoptingSame = new Map<string, Promise<string | undefined>>();
+/** A design's title as the engine keeps it (one line, spaces squashed, 120 at most), so a title given here meets the one it stored. */
+const keptTitle = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 120);
 async function adoptOne(cwd: string, d: { title: string; html: string; size: DesignSize; threadId?: string }) {
   const files = await rpc("canvas.list", { cwd });
-  const was = files.find((f) => f.title === d.title);
+  // Both sides squashed: a card titled over two lines or past 120 is stored squashed, and was made again on every Open in Liner Design.
+  const was = files.find((f) => keptTitle(f.title) === keptTitle(d.title));
   const df = was ? (await rpc("canvas.open", { cwd, file: was.id })).file : await rpc("canvas.create", { cwd, title: d.title });
   if (d.threadId) {
     try {

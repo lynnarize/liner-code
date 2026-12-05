@@ -12,9 +12,14 @@ import { heldAlone, JUMP_WAIT, keepsHints } from "../../ui/src/app/jump-keys.ts"
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 
 test("No menu row, ask button, session card or plain tip in the app names a key", () => {
-  const files = ["Sidebar.tsx", "Switcher.tsx", "Composer.tsx", "Ask.tsx", "Session.tsx", "Terminal.tsx", "PanelStart.tsx", "security/Questions.tsx", "design/Tabs.tsx", "design/Layers.tsx", "design/DesignFace.tsx", "design/Intro.tsx"];
+  // The panel's + menu and its start page are the exception board 4 topic 3 approved (2026-12-04): each surface's row ends in
+  // its key, so the keys get learned (polish-b-panel.test.ts holds that).
+  const files = ["Sidebar.tsx", "Composer.tsx", "Ask.tsx", "Session.tsx", "Terminal.tsx", "security/Questions.tsx", "design/Tabs.tsx", "design/Layers.tsx", "design/DesignFace.tsx", "design/Intro.tsx"];
+  // Liner Design's Play banner is the other: board 6 (FACES-12) approved its Esc key cap beside Stop, as the way out of Play
+  // isn't on the canvas while a press runs the screen. Only that one cap is let through.
+  const playCap = /(<div className="ld-scrub ld-play"[\s\S]*?)<kbd className="ld-kc">esc<\/kbd>/;
   for (const f of files) {
-    const src = read(f).replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "");
+    const src = read(f).replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "").replace(f === "design/DesignFace.tsx" ? playCap : /$^/, "$1");
     assert.doesNotMatch(src, /<kbd|<Kbd/, `${f} draws a key`);
     assert.doesNotMatch(src, /end=\{(keys|keysOf)\(|end=\{mac \? "⌘|end=\{<span className="ld-k">/, `${f} ends a menu row in its key`);
   }
@@ -30,7 +35,8 @@ test("The panel toggles keep their keys in their tips", () => {
   const sw = read("Switcher.tsx");
   assert.match(sw, /title=\{tip\(details\.on \? "Hide session details" : "Show session details", "surface\.session"\)\}/, "session details lost its key");
   assert.match(sw, /title=\{tip\(below \? "Hide the terminal" : "Show the terminal", "surface\.terminal"\)\}/, "the terminal's toggle lost its key");
-  assert.match(read("ui.tsx"), /title=\{key \? `Show the sidebar \(\$\{key\}\)` : "Show the sidebar"\}/, "Show the sidebar lost its key");
+  // Its words say how many need you while any do (board 2, SHELL-14), and the key still follows them.
+  assert.match(read("ui.tsx"), /title=\{key \? `\$\{name\} \(\$\{key\}\)` : name\}/, "Show the sidebar lost its key");
   // Shown, on with nothing picked, and off each say so, and each names the key.
   assert.match(read("design/DesignFace.tsx"), /title=\{inspShown \? `Hide inspector: it stays away until you show it \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : inspOff \? `Inspector off: show it, and on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : `Show inspector: it comes in on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the inspector's toggle lost its key");
 });

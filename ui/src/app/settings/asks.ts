@@ -1,7 +1,9 @@
 /*
-  What Settings' two-press confirms say (confirm.ts holds when a press asks and when it acts): Projects' Remove and
-  Worktrees' Clean up. Each names what it takes on its second press, so the press that acts has said so first. No React
-  here, so plain Node can test it (engine/test/polish-settings.test.ts).
+  What Settings' confirms say. Worktrees' Clean up is two presses in place (confirm.ts holds when a press asks and when it
+  acts) and names what it takes on its second press. What can't be undone asks in the small dialog (system.tsx
+  ConfirmDialog, the owner's choice 2): a project's Remove, which deletes its sessions, and a session's Delete
+  (DeleteSession.tsx), each naming what goes. No React here, so plain Node can test it (engine/test/polish-settings.test.ts,
+  engine/test/polish-b-settings.test.ts).
 */
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -14,6 +16,18 @@ export const REMOVE_NOTE = "Removing a project deletes its sessions here, with t
 
 /** Remove's words: "Remove", and once pressed, the sessions it deletes ("Delete 18 sessions and remove"), or "Remove" again when it has none. */
 export const removeLabel = (armed: boolean, sessions: number) => (armed && sessions ? `Delete ${count(sessions, "session")} and remove` : "Remove");
+
+/** Remove's ask, in the small dialog: the project in the question, then how many sessions go with it and that the folder stays. */
+export const removeAsk = (name: string, sessions: number) => ({
+  title: `Remove “${name}”?`,
+  description: sessions ? `Its ${count(sessions, "session")} ${sessions === 1 ? "is" : "are"} deleted here, with their history and the worktrees Liner made. Its folder stays.` : "It has no sessions here. Its folder stays.",
+});
+
+/** A session's Delete, in the small dialog: its title in the question, and what goes and what stays under it. */
+export const deleteAsk = (t: { title?: string; worktree?: unknown }) => ({
+  title: `Delete “${t.title || "New session"}”?`,
+  description: t.worktree ? "Its timeline goes for good. Its worktree is kept if it has changes." : "Its timeline goes for good; your files stay.",
+});
 
 /** The toast once it's done: what went, and that the folder stayed. */
 export const removedToast = (name: string, sessions: number) => ({ title: `Removed ${name}`, description: sessions ? `${count(sessions, "session")} deleted with it. Its folder stays.` : "Its folder stays." });

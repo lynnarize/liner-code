@@ -123,10 +123,11 @@ test("Pull requests and Issues count the whole list in their head, and a search 
   assert.equal(headCount([{ projectId: "a" }, { projectId: "a" }], "open", 1), "2 open in 1 project · 1 match");
   assert.equal(headCount([{ projectId: "a" }], "open"), "1 open in 1 project", "a list with no search says only how many");
   assert.equal(headCount([], "open", 0), "Nothing open");
-  for (const [file, none] of [["PullRequests.tsx", "No pull request matches that."], ["Issues.tsx", "No issue matches that."]]) {
+  for (const file of ["PullRequests.tsx", "Issues.tsx"]) {
     const page = src(file);
     assert.match(page, /count=\{data \? headCount\(data\.items, shown, q\.trim\(\) \? items\.length : undefined\) : undefined\}/, `${file} counts what the search left`);
-    assert.ok(page.includes(`<>${none} <button type="button" className="lc-linkbtn l-focus" onClick={clear}>Clear the search</button></>`), `${file}'s empty note can't clear the search`);
+    // The one empty state since board 2 topic 4, its button Clear the search (polish-b-pages.test.ts holds its words).
+    assert.ok(page.includes("onClear={q.trim() ? clear : undefined}"), `${file}'s empty note can't clear the search`);
   }
   const bar = span(src("worklists-parts.tsx"), "export function Toolbar", "\n}\n");
   assert.match(bar, /\{q && \(\s*<button type="button" className="lc-wl-clear l-focus" aria-label="Clear the search"/, "the search field has no ×");
@@ -162,14 +163,15 @@ test("Both lists say Check, and its split half asks Who checks", () => {
   assert.match(chip, /<div className="lst-mlab">\{who\}<\/div>/);
 });
 
-test("Add-ons' two actions sit centred on one line, and Add one is the app's 28px primary button", () => {
+test("Add-ons' two actions sit centred on one line, and Add one is the app's 28px main button", () => {
   const page = src("AddonsPage.tsx");
-  const acts = span(page, '<span className="lc-ao-acts">', "</header>");
-  assert.match(acts, /<LookAgain looking=\{looking\} onLook=\{refresh\} \/>/);
-  assert.match(acts, /<button type="button" className="lc-btn l-focus" data-kind="primary" onClick=\{\(\) => setAdding\("source"\)\}>/, "Add one is not an .lc-btn primary");
-  assert.match(acts, /triggerClass="lc-btn lc-ao-split-more" triggerAttrs=\{\{ "data-kind": "primary" \}\}/);
+  // In the one page header's row since board 2 topic 3, which centres them; Add one in the action colour (board 1).
+  const acts = span(page, '<PageHead title="Add-ons"', "</PageHead>");
+  assert.match(acts, /<LookAgain size="md" looking=\{looking\} onLook=\{refresh\} \/>/);
+  assert.match(acts, /<button type="button" className="lc-btn l-focus" data-kind="accent" onClick=\{\(\) => setAdding\("source"\)\}>/, "Add one is not an .lc-btn main button");
+  assert.match(acts, /triggerClass="lc-btn lc-ao-split-more" triggerAttrs=\{\{ "data-kind": "accent" \}\}/);
   const css = sheet("addons-page.css");
-  assert.ok(has(css, ".lc-ao-acts", "align-items", "center"), "the actions aren't centred on one line");
+  assert.ok(has(sheet("system.css"), ".lc-phead-end", "align-items", "center"), "the actions aren't centred on one line");
   assert.ok(has(css, ".lc-ao-split > button:first-child", "border-radius", "var(--lc-r-row) 0 0 var(--lc-r-row)"));
   assert.ok(has(css, ".lc-btn.lc-ao-split-more", "border-radius", "0 var(--lc-r-row) var(--lc-r-row) 0"));
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
@@ -211,15 +213,15 @@ test("In a narrow header the project keeps its width, up to 160, and the title t
 
 test("The Wall rings its pick only once keys are used on it, with a line and a wash, and its rules are each written once", () => {
   const css = sheet("wall.css");
-  for (const sel of [".lc-wt:hover", ".lc-wt-body", ".lc-wall-tab", ".lc-wall-tab > span"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
+  for (const sel of [".lc-wt:hover", ".lc-wt-body"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
   assert.equal(blocks(css, ".lc-wt[data-picked]").length, 0, "the pick is drawn whether or not keys were used");
   const picked = blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked]");
   assert.equal(picked.length, 1);
   assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px var(--lc-line2)", "the pick is not a 1px line");
   assert.equal(value(picked[0], "background-image"), "linear-gradient(var(--l-wash), var(--l-wash))", "the pick has no wash");
   assert.ok(blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked] .lc-wt-n").length === 1, "the pick's number is filled before keys are used");
-  // The live values of the two copies: the body's padding the card's; the tabs are the app's one tab chip since the review round of 2026-12-04, 28 high.
-  assert.equal(value(blocks(css, ".lc-wall-tab")[0], "height"), "28px");
+  // The live value of the two copies: the body's padding the card's. The tabs are the one chip since board 2 topic 5, with no rule here.
+  assert.equal(blocks(css, ".lc-wall-tab").length, 0);
   assert.equal(value(blocks(css, ".lc-wt-body")[0], "padding"), "10px 12px 0");
   const wall = src("Wall.tsx");
   assert.match(wall, /<div className="lc-wall" data-keys=\{keys \|\| undefined\} onPointerDown=\{\(\) => setKeys\(false\)\}>/, "a press of the pointer doesn't put the pick's ring away");

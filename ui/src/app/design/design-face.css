@@ -81,7 +81,7 @@
   width: 22px;
   height: 22px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
   box-shadow: 0 0 0 0.5px var(--lc-hair);
 }
@@ -394,7 +394,7 @@ html[data-motion="quick"] .ld-face {
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lc-r-tag);
   background: none;
   color: var(--l-ink-3);
   opacity: 0;
@@ -672,11 +672,21 @@ html[data-motion="quick"] .ld-face {
 .ld-label b {
   overflow: hidden;
   font-weight: 400;
-  color: var(--l-ink-3);
+  color: var(--l-ink-2);
   text-overflow: ellipsis;
 }
 .ld-label[data-on] b {
   color: var(--lc-blue);
+}
+/*
+  A frame's label says its name and its checks' sign at any zoom; its size only while the frame is picked or pointed at
+  (Canvas.tsx `sized`), or the label itself is (board 6, FACES-49).
+*/
+.ld-label .ld-num[data-shy] {
+  display: none;
+}
+.ld-label:hover .ld-num[data-shy] {
+  display: block;
 }
 .ld-name {
   width: 160px;
@@ -697,9 +707,10 @@ html[data-motion="quick"] .ld-face {
   gap: 4px;
   height: 18px;
   padding: 0 7px 0 5px;
+  /* A pointer's tag, drawn: its sharp corner points at the cursor it names, so its corners stay literal. */
   border-radius: 3px 10px 10px 10px;
   background: var(--ld-side);
-  font-size: 10.5px;
+  font-size: var(--lc-t-tag);
   font-weight: 500;
   color: var(--lc-ground);
 }
@@ -772,7 +783,7 @@ html[data-motion="quick"] .ld-face {
   padding: 0 5px;
   border-radius: 3px 3px 3px 0;
   background: var(--lc-blue);
-  font: 500 10px/15px var(--l-font-body);
+  font: 500 var(--lc-t-tag)/15px var(--l-font-body);
   color: var(--lc-ground);
   white-space: nowrap;
   pointer-events: none;
@@ -951,7 +962,7 @@ html[data-motion="quick"] .ld-face {
   padding: 0 4px 0 8px;
   border-radius: 8px;
   background: color-mix(in oklab, var(--lc-blue) 14%, transparent);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 500;
   color: var(--lc-blue);
 }
@@ -1077,10 +1088,29 @@ html[data-motion="quick"] .ld-face {
 .ld-home-head > .lc-home-top {
   align-self: stretch;
 }
+/*
+  Code Home's head (board 6, FACES-44): the headline, then where the design lives as the 28 chip. The head is Code's
+  (.lc-home-head, its 26 under the headline and 6 over the box); the 8 between its parts here is only for the skills row.
+*/
+.ld-home-head.lc-home-head {
+  gap: 0;
+}
+/* The fit row spans the column and sits on the box's top edge, the box's top corners squared to meet it (below). */
 .ld-home-head > .ld-fit {
   width: 100%;
   box-sizing: border-box;
+  margin-top: 8px;
   margin-bottom: -12px;
+}
+/* Start an empty design, quiet under the box, its words on the box's edge. */
+.ld-home-foot {
+  display: flex;
+  align-self: start;
+  padding-top: 12px;
+}
+.ld-home-foot > .lc-btn {
+  margin-left: -4px;
+  color: var(--l-ink-3);
 }
 .lc-home-in:has(.ld-home-head > .ld-fit) .lc-home-compose .lc-tray {
   border-top-left-radius: 0;

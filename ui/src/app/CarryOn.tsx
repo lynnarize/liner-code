@@ -12,12 +12,12 @@ import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, typ
 import type { RecentSession } from "@contracts";
 import { carryOnOn } from "@contracts";
 import { Checkbox } from "@liner/components/checkbox/checkbox";
-import { Dialog } from "@liner/components/dialog/dialog";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { ago, codeProjects, plural, since } from "./model";
 import { Pop } from "./ui";
+import { Chip, Dialog } from "./system";
 
 /**
   What Carry on found last, kept while the app is open: within a minute nothing is asked again. The
@@ -501,20 +501,21 @@ export function HomeImport({ projectId, onOpen }: { projectId?: string; onOpen: 
           </button>
         </section>
       )}
-      {open && <ImportDialog c={c} here={projectId} tools={tools} picked={fresh_} onClose={() => setOpen(false)} />}
+      {open && <ImportDialog c={c} here={projectId} picked={fresh_} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 /**
-  The import's pop-up, for any number of tools: where the sessions come from and go, "Import sessions" and one line, then
-  (only when more than one tool has sessions) a row of chips to show one tool's sessions or all of them. Under it, one
-  quiet list, newest first, up to fifty from each tool (read when it opens, so a busy tool doesn't crowd the others out).
-  A row is a box to tick, the title and its age; the tool's mark shows only where tools are mixed, and the project only
-  when it isn't the one open on Home. The first row ticks what's shown. The ones the banner offered come ticked. The button under the
-  list brings the ticked ones in: one opens, several land in the sidebar.
+  The import's pop-up, for any number of tools, on the one dialog (system.tsx Dialog, board 5): "Import sessions" and one
+  line at its top left, then (only when more than one tool has sessions) a row of chips to show one tool's sessions or
+  all of them; the tools' marks are on the chips, so no picture leads it. Under them, one quiet list, newest first, up to
+  fifty from each tool (read when it opens, so a busy tool doesn't crowd the others out). A row is a box to tick, the
+  title and its age; the tool's mark shows only where tools are mixed, and the project only when it isn't the one open
+  on Home. The first row ticks what's shown. The ones the banner offered come ticked. The foot says how many are ticked
+  and brings them in from its right end, after Cancel: one opens, several land in the sidebar.
 */
-function ImportDialog({ c, here, tools, picked, onClose }: { c: Carry; here?: string; tools: string[]; picked: RecentSession[]; onClose: () => void }) {
+function ImportDialog({ c, here, picked, onClose }: { c: Carry; here?: string; picked: RecentSession[]; onClose: () => void }) {
   const now = useMinute();
   const keyOf = (x: RecentSession) => `${x.tool}:${x.id}`;
   const [list, setList] = useState<RecentSession[] | null>(null);
@@ -554,35 +555,26 @@ function ImportDialog({ c, here, tools, picked, onClose }: { c: Carry; here?: st
     setBusy(false);
     if (done) onClose();
   };
-  const chip = (id: string, label: ReactNode, n: number, name?: string) => (
-    <button key={id || "all"} type="button" className="lc-imp-chip l-focus" aria-pressed={tool === id} aria-label={name && `${name}, ${n}`} title={name} onClick={() => setOnly(id)}>
+  const chip = (id: string, icon: ReactNode, label: ReactNode, n: number, name?: string) => (
+    <Chip key={id || "all"} icon={icon} count={n} on={tool === id} aria-pressed={tool === id} aria-label={name && `${name}, ${n}`} title={name} onClick={() => setOnly(id)}>
       {label}
-      <span className="lc-imp-count">{n}</span>
-    </button>
+    </Chip>
   );
   return (
     <Dialog
-      open
-      onOpenChange={(o) => !o && !busy && onClose()}
+      onClose={onClose}
+      locked={busy}
+      width={480}
       className="lc-imp-dlg"
-      icon={<ImportPair tools={from.length ? from : tools} size="lg" />}
       title="Import sessions"
       description="Bring sessions in from your other agent tools, then send a follow-up to carry on with the conversation so far."
+      summary={on.length ? `${on.length} selected` : list ? plural(shown.length, "session") : ""}
+      primary={{ label: busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in", disabled: !on.length || busy, onClick: () => void go() }}
     >
       {from.length > 1 && (
         <div className="lc-imp-chips" role="group" aria-label="Show sessions from">
-          {chip("", "All", rows.length)}
-          {from.map((t) =>
-            chip(
-              t,
-              <>
-                <ModelMark kind={toolOf(t).mark} size={14} />
-                {named && toolOf(t).name}
-              </>,
-              rows.filter((x) => x.tool === t).length,
-              toolOf(t).name,
-            ),
-          )}
+          {chip("", undefined, "All", rows.length)}
+          {from.map((t) => chip(t, <ModelMark kind={toolOf(t).mark} size={14} />, named && toolOf(t).name, rows.filter((x) => x.tool === t).length, toolOf(t).name))}
         </div>
       )}
       <div className="lc-imp-box">
@@ -594,7 +586,6 @@ function ImportDialog({ c, here, tools, picked, onClose }: { c: Carry; here?: st
           label={
             <>
               <span className="lc-imp-t">Select all</span>
-              <span className="lc-imp-n">{on.length ? `${on.length} selected` : list ? plural(shown.length, "session") : ""}</span>
             </>
           }
         />
@@ -624,9 +615,6 @@ function ImportDialog({ c, here, tools, picked, onClose }: { c: Carry; here?: st
           })}
         </div>
       </div>
-      <button type="button" className="lc-btn lc-imp-go" data-kind="ink" disabled={!on.length || busy} onClick={() => void go()}>
-        {busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in"}
-      </button>
     </Dialog>
   );
 }

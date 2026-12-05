@@ -65,13 +65,13 @@ test("A picked or open control keeps its wash under the pointer: the quieter hov
   assert.equal(one(pane, '.lc-pane-tool[aria-pressed="true"]', "background"), "var(--l-wash-2)");
 });
 
-test("The panel's, the bottom terminal's and the Wall's tabs are the app's one tab chip: 28 high at 13/500, 10 in, 6 between icon and name", () => {
+test("The panel's and the bottom terminal's tabs are the app's one tab chip: 28 high at 13/500, 10 in, 6 between icon and name", () => {
   const security = sheet("security/security.css");
   const chip = { height: one(security, ".ls-sg", "height"), padding: one(security, ".ls-sg", "padding"), gap: one(security, ".ls-sg", "gap"), "font-size": one(security, ".ls-sg", "font-size") };
   assert.deepEqual(chip, { height: "28px", padding: "0 10px", gap: "6px", "font-size": "13px" });
   const dock = sheet("dock.css");
-  const wall = sheet("wall.css");
-  for (const [css, sel] of [[dock, ".lc-ptab-b"], [wall, ".lc-wall-tab"]] as const) {
+  // The Wall's tabs are the one chip since board 2 topic 5 (system.tsx Chip, 28 at 13/400): polish-b-pages.test.ts holds them.
+  for (const [css, sel] of [[dock, ".lc-ptab-b"]] as const) {
     for (const [prop, want] of Object.entries(chip)) assert.equal(one(css, sel, prop), want, `${sel}'s ${prop} isn't the tab chip's`);
   }
   assert.equal(one(dock, ".lc-ptab", "height"), "28px", "a panel tab's plate is shorter than its button");
@@ -107,12 +107,13 @@ test("A tab with its name dropped centres its icon in 28, and while you point at
   assert.match(tabs, /className="lc-ptab-x l-focus"[^\n]*\n\s*<I\.close size=\{12\} \/>/);
 });
 
-test("Your message's buttons, the answer's Copy and an error's Copy put their 16px icon on the text's edge", () => {
+test("Your message's buttons, the answer's Copy and an error's Copy put their icon on the text's edge", () => {
   // 28 icon buttons drawing 16px icons: 6 of each side is room, taken back at the edge the icon lines up with.
   const room = -(28 - 16) / 2;
   assert.equal(px(one(sheet("surfaces.css"), ".lc-you-more", "margin-right")), room);
   assert.equal(px(one(sheet("timeline.css"), ".lc-turn-end", "margin-left")), room);
-  assert.equal(one(sheet("app.css"), ".lc-error > .lc-ib", "margin"), `-3px ${room}px -3px 0`);
+  // An error's Copy is a button in its card since board 3 (topic 5): 24 with a 14px icon, 5 taken back at the words' edge.
+  assert.equal(one(sheet("app.css"), ".lc-error-acts > .lc-ib:first-child", "margin-left"), `${-(24 - 14) / 2}px`);
 });
 
 test("A row's button is 24 with a 14px icon everywhere, the floating picked bar's stay 28 with 16px icons, and a menu trigger in a row takes its ink", () => {
@@ -134,19 +135,20 @@ test("A row's button is 24 with a 14px icon everywhere, the floating picked bar'
 });
 
 test("A segmented control's picked part is flat on the second wash, with no raised pill and no drop shadow", () => {
-  for (const [file, sel] of [["app.css", '.lc-seg > .lc-seg-b[aria-pressed="true"]'], ["modes.css", '.lc-mode-tabs > button[aria-selected="true"]'], ["dock.css", '.lc-view-b[aria-selected="true"]']]) {
+  // The mode guide's tabs are the one chip now (system.css, board 5), picked on the same second wash.
+  for (const [file, sel] of [["app.css", '.lc-seg > .lc-seg-b[aria-pressed="true"]'], ["system.css", '.lc-chip:is([data-on], [data-open], [aria-selected="true"], [aria-expanded="true"])'], ["dock.css", '.lc-view-b[aria-selected="true"]']]) {
     const css = sheet(file);
     assert.equal(one(css, sel, "background"), "var(--l-wash-2)", `${sel} is a raised pill`);
-    assert.equal(one(css, sel, "box-shadow"), "none", `${sel} still casts a shadow`);
+    assert.ok([undefined, "none"].includes(one(css, sel, "box-shadow")), `${sel} still casts a shadow`);
   }
 });
 
 test("A Select in a Settings form rings as the text field beside it does, so a form has one focus ring", () => {
   const app = sheet("app.css");
-  const form = ":is(.lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible";
+  // Board 5: one ring for a row, a form and a dialog alike, the text field's, so there is no outset Settings ring left to win.
+  const form = ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box:focus-visible";
   assert.equal(one(app, form, "box-shadow"), one(app, ".lc-input:focus", "box-shadow"));
-  // Written after the Settings ring it replaces, at the same weight, so it wins.
-  assert.ok(app.indexOf(`${form} {`) > app.indexOf(":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible {"), "the outset Settings ring still wins in a form");
+  assert.equal(blocks(app, ":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible").length, 0, "the outset Settings ring is still written");
 });
 
 test("The panel's design Zoom sits flat in its own strip: no fill, no ring, no float shadow", () => {
@@ -166,12 +168,13 @@ test("A step list fades its foot only while there is more below, and the live li
   assert.ok(masked.every((r) => r.list.every((s) => s.endsWith(":not(.lc-ll .lc-steps)"))), "a mask still reaches the live line's steps");
 });
 
-test("An answer's table rings as its code blocks do, its rule draws on a 1x screen, and its headings are 16/600 then 14/600", () => {
+test("An answer's table is drawn as its code blocks are, its rule draws on a 1x screen, and its headings are 16/600 then 14/600", () => {
   const app = sheet("app.css");
   const md = ".lc-thread .l-md.lc-md";
   assert.equal(one(app, `${md} .l-md-table`, "box-shadow"), one(app, ".lc-md .l-md-code", "box-shadow"), "the table and the code block ring in two lines");
-  assert.equal(one(app, `${md} hr`, "height"), "0", "a 0.5px box rounds to nothing on a 1x screen");
-  assert.equal(one(app, `${md} hr`, "border-top"), "0.5px solid var(--lc-hair)");
+  // A 1px box with its line as an inset 0.5px shadow (board 3, CHAT-55): it draws on a 1x screen and never a whole pixel wide.
+  assert.equal(one(app, `${md} hr`, "height"), "1px", "the rule has no box to draw in");
+  assert.equal(one(app, `${md} hr`, "box-shadow"), "inset 0 -0.5px 0 var(--lc-hair)");
   assert.equal(one(app, `${md} hr`, "background"), "none", "the vendored rule's 1px fill still shows under the line");
   // The vendored renderer draws # and ## as h3 and the rest as h4, so those two rules are the answer's two heading levels.
   assert.match(src("liner/pro/ai-kit/markdown.tsx"), /b\.level <= 2 \? <h3>/);
@@ -212,7 +215,8 @@ test("Off-scale corners, rings, sizes and greys come back to the scale", () => {
   assert.equal(one(app, ".lc-under-b", "border-radius"), "var(--lc-r-row)");
   assert.equal(one(app, ".lc-pop-panel:has(> .lc-sl-menu)", "border-radius"), "var(--lc-r-menu)", "the sidebar heading's menu has a corner of its own");
   assert.equal(one(app, ".lc-sl-menu .lc-row", "gap"), "8px", "the heading menu's icons sit further from their names than every menu's");
-  for (const sel of [".lc-keyin-f", ":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box"]) assert.equal(one(app, sel, "box-shadow"), "var(--lc-card-ring)", `${sel}'s ring is written out by hand`);
+  // A key field and a Settings select are the one field now (board 5 topic 2): the wash and an inset 0.5px line, as .lc-input.
+  for (const sel of [".lc-keyin-f", ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box"]) assert.equal(one(app, sel, "box-shadow"), one(app, ".lc-input", "box-shadow"), `${sel} isn't drawn as the one field`);
   // One strength for a button that can't be pressed now.
   assert.equal(one(app, ".lc-ib:disabled", "opacity"), "0.45");
   assert.equal(one(app, ".lc-btn:disabled", "opacity"), "0.45");
@@ -227,7 +231,7 @@ test("Off-scale corners, rings, sizes and greys come back to the scale", () => {
   // Add one and the ask's Run it are one split: a pixel apart, a 26px arrow half with its chevron in the middle.
   const addons = sheet("addons-page.css");
   const surfaces = sheet("surfaces.css");
-  assert.equal(one(addons, ".lc-ao-acts", "height"), "28px", "the actions' row is taller than its buttons");
+  // The actions sit in the one page header's row now (board 2 topic 3), which holds them at 28 (system.css .lc-phead-end).
   const pad = one(addons, ".lc-ao-split > button:first-child", "padding")?.split(" ") ?? [];
   assert.ok(pad.length <= 2 || pad[1] === pad[3], `Add one's padding ${pad.join(" ")} is lopsided`);
   assert.equal(one(addons, ".lc-ao-split", "gap"), one(surfaces, ".lc-dask-split", "gap"));
@@ -257,12 +261,10 @@ test("Nothing that sits in the page lifts: the line ask, editing a message, a ba
   assert.equal(one(sheet("addons-page.css"), ".lc-ao-tile", "box-shadow"), "var(--lc-card-ring)", "an add-on's tile casts a drop");
 });
 
-test("⌘K's delete ask is known by the attribute App sets on its panel, never by an English label or a row's id", () => {
+test("⌘K's Delete asks in the small dialog, so no page of ⌘K is matched by an English label or a row's id", () => {
+  // Board 5 topic 6: a session's Delete asks in system.tsx's ConfirmDialog (DeleteSession.tsx), not on a page of ⌘K.
   const app = sheet("app.css");
-  const ask = ".l-cmd__panel[data-delete-ask]";
-  assert.equal(one(app, `${ask} .l-cmd__search`, "display"), "none");
-  assert.equal(one(app, `${ask} .l-cmd__input`, "caret-color"), "transparent");
-  assert.equal(one(app, `${ask} .l-cmd__input::placeholder`, "color"), "transparent");
+  assert.doesNotMatch(app, /data-delete-ask/, "a ⌘K page for the ask is still styled");
   assert.doesNotMatch(app, /Back from Delete this session|-delete-keep"\]\)/, "the ask is still matched by its words");
-  assert.match(src("app/App.tsx"), /panel\.toggleAttribute\("data-delete-ask", /, "nothing marks the panel while the ask shows");
+  assert.match(src("app/App.tsx"), /onSelect: \(\) => setDeleting\(here\)/, "⌘K's Delete doesn't open the dialog");
 });

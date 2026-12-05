@@ -23,12 +23,12 @@
   gap: 4px;
   height: 40px;
   padding: 0 8px 0 10px;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
 }
 .lc-pane-bar .lc-pane-name {
   max-width: 60%;
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 500;
 }
 /* The name and what the head shows give way before the tools and Full canvas and Close, never under them ("Test & Build QA
@@ -39,7 +39,7 @@
   max-width: 60%;
   margin: 0 6px 0 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: var(--lc-t-ui);
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--l-ink);
@@ -310,7 +310,7 @@ button.lc-pane-row,
   padding: 0 12px 0 10px;
   border-bottom: 0.5px solid var(--lc-hair);
   background: var(--lc-well);
-  font-size: 12.5px;
+  font-size: var(--lc-t-meta);
   letter-spacing: 0;
   color: var(--l-ink);
   white-space: nowrap;
@@ -323,7 +323,7 @@ button.lc-pane-row,
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   background: none;
   color: var(--l-ink-4);
   cursor: pointer;
@@ -343,9 +343,9 @@ button.lc-pane-row,
   place-items: center;
   width: 16px;
   height: 16px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   background: color-mix(in oklab, var(--st) 16%, transparent);
-  font: 600 10px/1 var(--l-font-mono);
+  font: 600 var(--lc-t-tag)/1 var(--l-font-mono);
   letter-spacing: 0;
   color: var(--st);
 }
@@ -388,7 +388,8 @@ button.lc-pane-row,
   margin-left: 4px;
   font-family: var(--l-font-body);
 }
-/* Drawn as the app's other checks are (Liner's checkbox): a 1px ring inside, and filled with the accent once ticked. */
+/* Drawn as the app's other checks are (Liner's checkbox, system.css): a 1px ring inside at the tick corner, and filled with
+   the ink, the paper's tick on it, once ticked (board 1: a pick is ink, the accent is for focus alone). */
 .lc-pane-check {
   display: inline-grid;
   flex: none;
@@ -398,14 +399,14 @@ button.lc-pane-row,
   box-sizing: border-box;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   background: none;
   box-shadow: inset 0 0 0 1px var(--l-line-strong);
-  color: var(--l-accent-ink);
+  color: var(--l-surface);
   cursor: pointer;
 }
 .lc-pane-check[aria-checked="true"] {
-  background: var(--l-accent);
+  background: var(--l-ink);
   box-shadow: none;
 }
 
@@ -455,16 +456,17 @@ button.lc-pane-row,
     color: var(--l-ink);
   }
 }
+/* The one main action of a surface (board 1, the owner's choice 3): the red primary, not the inverted ink board 1 retired. */
 .lc-pane-btn[data-ink] {
   padding: 0 12px;
-  background: var(--l-ink);
+  background: var(--lc-act);
   font-weight: 500;
-  color: var(--lc-ground);
+  color: var(--lc-act-ink);
 }
 @media (hover: hover) {
   .lc-pane-btn[data-ink]:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--l-ink) 86%, var(--lc-paper));
-    color: var(--lc-paper);
+    background: color-mix(in oklab, var(--lc-act) 88%, var(--l-ink));
+    color: var(--lc-act-ink);
   }
 }
 .lc-pane-btn:disabled {

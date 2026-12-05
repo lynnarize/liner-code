@@ -129,6 +129,24 @@ export function headCount(items: { projectId: string; project?: string; tracker?
 }
 
 /**
+  What an empty list says (board 2 topic 4), as the one empty state's title and line. Under a search that hides every row:
+  "No issue matches “zzz”" and how many it hides, "All 6 open issues are hidden by this search.", so the rows it hides
+  are never out of mind (the empty state's button clears it). With no search: none in this state or project (or a
+  project couldn't be read, `unread`, and says why under the list), or none in your projects at all, with where they
+  would come from (`from`).
+*/
+export function listEmptyWords({ noun, query, total, state, project, unread, from }: { noun: string; query: string; total: number; state: string; project?: boolean; unread?: boolean; from: string }): { title: string; line?: string } {
+  const word = STATE_WORD[state] ?? "";
+  const q = query.trim();
+  if (q) {
+    const hidden = total === 0 ? undefined : total === 1 ? `The one ${word ? `${word} ` : ""}${noun} is hidden by this search.` : `All ${total} ${word ? `${word} ` : ""}${noun}s are hidden by this search.`;
+    return { title: `No ${noun} matches “${q}”`, line: hidden };
+  }
+  if (total > 0 || project || unread) return { title: `No ${word ? `${word} ` : ""}${noun}s${project ? " in this project" : ""}` };
+  return { title: `No ${noun}s in your projects`, line: from };
+}
+
+/**
   Where a pull request is, on its row: its repository's name, or "Sample project · foreshore" when its project holds more
   than one repository among the list's rows, so a name the Projects filter doesn't list is never left unexplained.
   `names`: your projects' names by id.

@@ -4672,7 +4672,7 @@ const tailOf = (s: string) => clean(s).split("\n").slice(-400).join("\n").slice(
 const cut = (diff: string) => (diff.length > 60000 ? `${diff.slice(0, 60000)}\n… (the rest of the diff is cut off)` : diff);
 
 /** A Liner Security session that only reads (a scan, a question about a finding): it takes no snapshots of the folder it reads. */
-const readsOnlyTag = (t: Thread) => t.security?.kind === "scan" || t.security?.kind === "ask";
+export const readsOnlyTag = (t: Thread) => t.security?.kind === "scan" || t.security?.kind === "ask";
 
 /** A message that only asks for a pull request: "create pr", "open a pull request", "/pr". */
 export function isPrAsk(text: string) {

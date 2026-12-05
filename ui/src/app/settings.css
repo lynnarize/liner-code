@@ -12,12 +12,10 @@
   z-index: 40;
   display: grid;
   padding: clamp(10px, 4vh, 36px) clamp(10px, 6.67vw, 96px);
-  background: oklch(0.2 0.01 265 / 0.28);
+  /* The one scrim (app.css --lc-scrim), a dark tint in both looks, as under every dialog. */
+  background: var(--lc-scrim);
   /* A dialog's motion (app.css, .lc-sheet): in over 225ms and out over 160 on the even curve, dim and sheet together. */
   animation: lc-st-dim var(--lc-sheet-in) var(--lc-ease-even) backwards;
-}
-[data-theme="dark"] .lc-st-pop {
-  background: oklch(0 0 0 / 0.55);
 }
 @keyframes lc-st-dim {
   from {
@@ -34,9 +32,8 @@
   overflow: hidden;
   border-radius: var(--lc-r-sheet);
   background: var(--lc-paper);
-  box-shadow:
-    0 0 0 0.5px var(--l-line-2),
-    0 24px 64px oklch(0 0 0 / 0.32);
+  /* It floats as a menu or a dialog does, with the one float shadow (board 1): no heavier one of its own. */
+  box-shadow: var(--lc-float-shadow);
   /* The app's bars under it move the window in the Electron shell; nothing in the sheet does. */
   -webkit-app-region: no-drag;
   animation: lc-st-rise var(--lc-sheet-in) var(--lc-ease-even) backwards;
@@ -97,7 +94,7 @@
     0 0 0 3px var(--l-accent-soft);
 }
 .lc-st-find input {
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 /* The places. The list scrolls with a ring's room on each side, and fades where it runs on. */
@@ -151,20 +148,24 @@
   padding: 0;
   list-style: none;
 }
+/* Where you are, at a glance (board 5): the places 28 high at 400 in the second ink, the page you're on alone at 500 in
+   the ink on the second wash, as the sidebar's open row is heavier; under the pointer a place only washes. One rule each:
+   three layers of them once set these, the last winning. */
 .lc-st-place {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  height: 32px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 8px 0 10px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--lc-r-field);
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 13.5px;
-  letter-spacing: -0.005em;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
   color: var(--l-ink-2);
   text-align: left;
   cursor: pointer;
@@ -180,8 +181,8 @@
   transition: color 140ms ease;
 }
 .lc-st-place-i svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 .lc-st-place-t {
   flex: 1;
@@ -197,8 +198,8 @@
   font-variant-numeric: tabular-nums;
 }
 .lc-st-place[aria-current] {
-  background: var(--lc-plate);
-  box-shadow: inset 0 0 0 0.5px var(--l-line);
+  background: var(--l-wash-2);
+  box-shadow: none;
   font-weight: 500;
   color: var(--l-ink);
 }
@@ -208,10 +209,7 @@
 @media (hover: hover) {
   .lc-st-place:not([aria-current]):hover {
     background: var(--l-wash);
-    color: var(--l-ink);
-  }
-  .lc-st-place:hover .lc-st-place-i {
-    color: var(--l-ink);
+    color: var(--l-ink-2);
   }
 }
 
@@ -262,7 +260,7 @@
 }
 
 /*
-  Every page's one shape (settings/parts.tsx): a 15px title over each group, the group a card with a 1px edge on a
+  Every page's one shape (settings/parts.tsx): a 13px title at 600 over each group, the group a card with a 1px edge on a
   fill a step up from the paper, and in it rows of a name (14, 500), one line on why (13, grey) and a control at
   the right end. Agentic.tsx draws its rows with the same classes, so it takes the same look.
 */
@@ -274,13 +272,14 @@
   min-height: 30px;
   padding: 0 2px;
 }
-.lc-st-paper .lc-st-group h2 {
+.lc-st-paper .lc-st-group > header h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
+  color: var(--l-ink);
 }
 .lc-st-paper .lc-st-group > header p {
   margin-top: 2px;
@@ -317,37 +316,10 @@
 .lc-st-paper .lc-st-t small:has(> .lc-st-code) > span {
   display: inline;
 }
-/* An old name the page took in, or something new: a small tag beside a title, a place or a name. */
-.lc-st-tag {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 19px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--l-wash-2);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1;
-  color: var(--l-ink-3);
-}
-.lc-st-tag[data-tone="new"] {
-  background: var(--l-accent-soft);
-  color: var(--l-accent-text);
-}
-.lc-st-tag[data-tone="ok"] {
-  background: color-mix(in oklab, var(--l-ok) 14%, transparent);
-  color: var(--l-ok-text);
-}
-.lc-st-tag[data-tone="warn"] {
-  background: color-mix(in oklab, var(--l-warn) 16%, transparent);
-  color: var(--l-warn-text);
-}
 /* A version or a command, in mono and quiet, in a name or a line. */
 .lc-st-code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tag);
   background: var(--l-wash);
   font-family: var(--l-font-mono);
   font-size: 12px;
@@ -492,7 +464,7 @@ b > .lc-st-code {
   flex: none;
   height: 10px;
   margin-top: auto;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   background: color-mix(in oklab, var(--l-ink) 10%, transparent);
 }
 .lc-st-pic-panel {
@@ -566,6 +538,10 @@ b > .lc-st-code {
 .lc-st-addhand textarea.lc-input {
   min-height: 200px;
 }
+/* In the one dialog (Connect a service) the form is its body: the dialog's own padding is its room. */
+.lc-dlg-body > .lc-st-form {
+  padding: 0;
+}
 .lc-st-push {
   min-width: 200px;
   margin-right: auto;
@@ -577,10 +553,15 @@ b > .lc-st-code {
 .lc-reg-list > .lc-reg-row + .lc-reg-row {
   box-shadow: none;
 }
-/* An endpoint's model picked in the add form: the pressed plate, ringed, so it isn't read as the form's ink action. */
+/* An endpoint's models to pick in the add form, as chips: a 0.5px line at rest; picked is ink (board 5), the second wash. */
+.lc-btn.lc-st-pick {
+  background: none;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  color: var(--l-ink-2);
+}
 .lc-btn.lc-st-pick[aria-pressed="true"] {
-  background: var(--lc-plate);
-  box-shadow: inset 0 0 0 0.5px var(--l-line-2);
+  background: var(--l-wash-2);
+  box-shadow: none;
   color: var(--l-ink);
 }
 
@@ -644,25 +625,6 @@ b > .lc-st-code {
   font-weight: 500;
   color: var(--l-ink-4);
 }
-.lc-st-place {
-  gap: 9px;
-  height: 28px;
-  padding: 0 9px;
-  border-radius: var(--lc-r-row);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--l-ink-2);
-}
-.lc-st-place-i svg {
-  width: 14px;
-  height: 14px;
-}
-.lc-st-place[aria-current] {
-  background: var(--l-wash-2);
-  box-shadow: none;
-  font-weight: 500;
-}
 .lc-st-version {
   flex: none;
   margin: 8px 0 0;
@@ -685,10 +647,14 @@ b > .lc-st-code {
 .lc-st-head {
   margin-bottom: 8px;
 }
+/* The page's title on the type scale's 16 at 600, so a page reads under the sheet as a dialog's title does (board 5). */
 .lc-st-head h1 {
   margin: 0;
-  font: 600 22px/1.2 var(--lc-font-name);
-  letter-spacing: -0.02em;
+  font-family: var(--lc-font-name);
+  font-size: var(--lc-t-title);
+  line-height: var(--lc-lh-title);
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--l-ink);
 }
 .lc-st-head h1:focus {
@@ -729,16 +695,9 @@ b > .lc-st-code {
   min-height: 24px;
   padding: 0;
 }
-.lc-st-paper .lc-st-group h2 {
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--l-ink);
-}
 .lc-st-paper .lc-st-group > header p {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 /* Quiet words at a section's right end ("Most people never change these"), before any control there. */
@@ -807,11 +766,11 @@ b > .lc-st-code {
 }
 .lc-st-paper .lc-st-t b {
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 .lc-st-paper .lc-st-t small {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 /* A logo on a 32px tile, its corner the row's 8 (the scale's nearest to the boards' 9), on a faint wash of the ink. */
@@ -844,12 +803,9 @@ b > .lc-st-code {
 .lc-st-restore {
   margin: 16px 0 0;
 }
-/* A place's New tag stays small, so its name keeps the room, and sits at the place's right end. */
-.lc-st-place .lc-st-tag {
+/* A place's New tag (the app's one tag, ui.tsx Tag) sits at the place's right end. */
+.lc-st-place .lc-badge {
   margin-left: auto;
-  height: 16px;
-  padding: 0 5px;
-  font-size: 10.5px;
 }
 
 /* ---------- 2026-12-02 simpler Settings: the shared parts (settings/parts.tsx) ---------- */
@@ -863,7 +819,7 @@ b > .lc-st-code {
   flex: none;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
   color: var(--l-ink-3);
@@ -960,7 +916,7 @@ b > .lc-st-code {
 .lc-st-fold-t {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 .lc-st-fold-v {
@@ -969,7 +925,7 @@ b > .lc-st-code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--l-ink-3);
 }
 .lc-st-fold-in {
@@ -1052,10 +1008,9 @@ b > .lc-st-code {
   justify-content: space-between;
   gap: 8px;
   min-height: 18px;
-  font-size: 11.5px;
+  font-size: var(--lc-t-meta);
   font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 .lc-st-box-h {
   display: flex;
@@ -1068,12 +1023,12 @@ b > .lc-st-code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
 }
 .lc-st-box > p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--l-ink-3);
 }
@@ -1112,4 +1067,159 @@ b > .lc-st-code {
   font-size: 12px;
   line-height: 17px;
   color: var(--l-ink-4);
+}
+
+/* ---------- 2026-12-05 board 5, "Settings and dialogs" (the polish build's approved boards) ---------- */
+/* A row's line, a group's note and a box's on the scale's 12, on its 16 line. */
+.lc-st-paper .lc-st-t small,
+.lc-st-paper .lc-st-group > header p,
+.lc-st-box > p {
+  line-height: var(--lc-lh-meta);
+}
+
+/*
+  One height for everything in a row (board 5 topic 2): 28 for anything holding words (a button, a seg, a pick, a field,
+  a select, the key recorder) and 16 for the switch, so the eye runs down the right edge without bumping over boxes of
+  different sizes. A small button keeps its 24 outside a row (a group's head, a status line).
+*/
+.lc-st-c .lc-btn[data-size="sm"] {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.lc-st-c .lc-btn[data-kind="ghost"][data-size="sm"] {
+  padding: 0 10px;
+}
+/* A model's pick (New sessions start with) is a filled button with its chevron, as the board's, not a ringed box. */
+.lc-st-paper .lc-mpop {
+  height: 28px;
+  background: var(--l-wash-2);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .lc-st-paper .lc-mpop:hover {
+    background: var(--l-wash-3);
+  }
+}
+.lc-st-paper .lc-mpop[data-open] {
+  background: var(--l-wash-3);
+  box-shadow: none;
+}
+.lc-st-paper .lc-kb-rec {
+  height: 28px;
+}
+
+/*
+  A compact slider in a row (Text contrast, and the backdrop's Blur and Shows through): a 4 track 150 wide, its fill in the
+  third ink, a 14 round thumb, and the value at its right in 12 with figures of one width. The row's title is its label,
+  so the label inside Liner's bar is only read out. Liner's slider is vendored: this draws over it from here.
+*/
+.lc-st-c .l-slider {
+  width: 150px;
+  margin-right: 44px;
+}
+.lc-st-contrast {
+  width: auto;
+}
+.lc-st-contrast > .l-slider {
+  flex: none;
+}
+.lc-st-c .l-slider__bar {
+  --sl-h: 16px;
+  height: 16px;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+.lc-st-c .l-slider__bar::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--l-wash-2);
+}
+.lc-st-c .l-slider__fill,
+.lc-st-c .l-slider__bar:hover .l-slider__fill {
+  inset: 6px 0 auto;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--l-ink-3);
+  box-shadow: none;
+}
+.lc-st-c .l-slider__edge,
+.lc-st-c .l-slider__bar:hover .l-slider__edge,
+.lc-st-c .l-slider[data-dragging] .l-slider__edge {
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 1;
+  /* Flat, as the Effort knob is: its half-pixel edge alone, no drop under it (board 1: nothing in the page casts a shadow). */
+  box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.25);
+}
+.lc-st-c .l-slider__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.lc-st-c .l-slider__value {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 12px);
+  width: 32px;
+  translate: 0 -50%;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  text-align: right;
+  color: var(--l-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.lc-st-c .l-slider__unit {
+  margin-left: 0;
+  color: inherit;
+}
+
+/* An empty card reads as a row (board 5, the app's empty state at the left): what is missing and one line, any action at its right. */
+.lc-st-paper .lc-st-card > .lc-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 10px 0;
+}
+.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-i {
+  display: none;
+}
+.lc-st-paper .lc-st-card > .lc-empty > :is(.lc-empty-t, .lc-empty-l) {
+  grid-column: 1;
+}
+.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-b {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  height: 28px;
+  margin-top: 0;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* Logos in one ink (board 5, option A): a host's own colours are drawn in the tile's ink, so in a column of them the found
+   dot is the one colour left. A mark already in the text colour (GitHub's, Origin's, Linear's) is unchanged. */
+.lc-st-tile[data-mono] > svg:not([fill]),
+.lc-st-tile[data-mono] > svg :is(path, circle, rect, polygon, ellipse)[fill]:not([fill="none"]) {
+  fill: currentColor;
+  fill-opacity: 1;
+}
+.lc-st-tile[data-mono] > svg :is(path, circle, rect, polygon, ellipse)[stroke]:not([stroke="none"]) {
+  stroke: currentColor;
 }

@@ -29,8 +29,8 @@ import * as os from "./os";
 type Gh = "ready" | "missing" | "signed-out" | "no-remote" | "failed";
 
 /**
-  Why there are no pull requests to show, in the one empty state, with at most one thing to press. In the
-  panel, Look again is the head's tool, so the note doesn't say it twice; in the chat (`onRetry`) it does.
+  Why there are no pull requests to show, in the one empty state, with at most one thing to press. With nothing to show
+  the surface has no bar (board 4 topic 4), so Look again (`onRetry`) is the note's own button, in the panel as in the chat.
 */
 function GhNote({ gh, detail, onRetry }: { gh: Gh; detail?: string; onRetry?: () => void }) {
   const again = (words = "Look again") => onRetry && <PaneButton onClick={onRetry}>{words}</PaneButton>;
@@ -471,13 +471,8 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
   const again = () => setN((x) => x + 1);
   const lookAgain = <PaneTool label="Look again" icon={<I.refresh size={16} />} onClick={again} />;
 
-  if (!st || st.gh !== "ready")
-    return (
-      <>
-        <PaneHead tools={lookAgain} />
-        {!st ? <SurfaceNote icon={<I.pr size={20} />} title="Asking GitHub" /> : <GhNote gh={st.gh} detail={st.detail} />}
-      </>
-    );
+  // Nothing to show yet, or no way to: no bar (nothing on it to use), and the note's own button looks again.
+  if (!st || st.gh !== "ready") return !st ? <SurfaceNote icon={<I.pr size={20} />} title="Asking GitHub" /> : <GhNote gh={st.gh} detail={st.detail} onRetry={again} />;
   // One closed without merging is over: the branch reads as having none, so another can open.
   const pr = st.pr?.state === "CLOSED" ? null : st.pr;
   const approved = pr?.reviews.filter((r) => r.state === "APPROVED").length ?? 0;

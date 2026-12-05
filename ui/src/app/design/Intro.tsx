@@ -284,7 +284,7 @@ export function DesignIntro({ agent }: { agent?: string }) {
           </div>
         </div>
         <div className="ld-in-foot">
-          <button type="button" className="lc-btn" data-kind="ink" onClick={close}>
+          <button type="button" className="lc-btn" data-kind="accent" onClick={close}>
             Start drawing
           </button>
         </div>

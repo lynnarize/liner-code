@@ -92,8 +92,9 @@ test("Removing a project says it deletes the project's sessions, names how many 
   const settings = src("Settings.tsx");
   const projects = span(settings, "function Projects(");
   assert.match(projects, /note=\{REMOVE_NOTE\}/, "the Projects note isn't the true one");
-  assert.match(projects, /\{removeLabel\(sure\?\.id === p\.id, going\)\}/, "Remove's second press doesn't name what it deletes");
-  assert.match(projects, /const going = sessionsGoing\(threads, p\.id\)/);
+  // Since board 5 (the owner's choice 2) Remove asks in the small dialog, whose button names what it deletes.
+  assert.match(projects, /confirm=\{removeLabel\(true, sessionsGoing\(threads, asking\.id\)\)\}/, "Remove's ask doesn't name what it deletes");
+  assert.match(projects, /\{\.\.\.removeAsk\(asking\.name, sessionsGoing\(threads, asking\.id\)\)\}/);
   assert.doesNotMatch(settings, /Forgot \$\{p\.name\}|"Remove it"\s*:\s*"Remove"/, "the toast or the confirm still says it only forgets");
   // The engine: what the note says is what happens.
   const { dir, store, call } = await engine();
@@ -170,16 +171,18 @@ test("The worktree folder's field fills its widened box and a long path ends in 
 
 test("The New agent dialog's fields, pickers, text boxes and chips sink into the wash with a 0.5px line in the light, so they don't vanish into the white dialog", () => {
   const css = sheet("app.css");
-  const fields = ':where(:root:not([data-theme="dark"]) .lc-ad) :is(.lc-ad-in, .lc-ad-dd, .lc-ad-code, .lc-ad-chip, .lc-subs, .lc-spec:not([data-on]))';
-  assert.ok(has(css, fields, "background", "var(--lc-recess)"), "a field in the light dialog is still the dialog's white");
-  assert.ok(has(css, `${fields}:not(:focus-visible)`, "box-shadow", "inset 0 0 0 0.5px var(--lc-line2)"), "a field in the light dialog has no edge");
+  // Since board 5 they are the one field in both looks: the wash and a 0.5px line, as .lc-input draws.
+  for (const sel of [".lc-ad-in", ".lc-ad-dd", ".lc-ad-code", ".lc-ad-chip", ".lc-ad .lc-subs"]) {
+    assert.ok(has(css, sel, "background", "var(--l-wash)"), `${sel} in the light dialog is still the dialog's white`);
+    assert.ok(has(css, sel, "box-shadow", "inset 0 0 0 0.5px var(--lc-line2)"), `${sel} in the light dialog has no edge`);
+  }
 });
 
 test("A billing key field rests like every other Settings field and wears the accent ring only while it has the keys", () => {
   const css = sheet("app.css");
-  // At rest the card's 0.5px line, written with its token since the review round of 2026-12-04.
-  assert.ok(has(css, ".lc-keyin-f", "box-shadow", "var(--lc-card-ring)"), "the key field always wears the focus ring");
-  assert.ok(has(css, ".lc-keyin-f:focus-within", "box-shadow", "0 0 0 1.5px var(--l-accent), 0 0 0 4px var(--l-accent-soft)"));
+  // At rest the one field's 0.5px line (board 5), and the field's ring only while it has the keys.
+  assert.ok(has(css, ".lc-keyin-f", "box-shadow", "inset 0 0 0 0.5px var(--lc-line2)"), "the key field always wears the focus ring");
+  assert.ok(has(css, ".lc-keyin-f:focus-within", "box-shadow", "inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent), 0 0 0 3px var(--l-accent-soft)"));
 });
 
 test("A row that opens a field under itself keeps its logo beside its title, and only the field spans under both", () => {
@@ -212,21 +215,23 @@ test("The hairlines between a Settings card's rows are drawn so a 1x screen keep
 
 /* ---------- one look ---------- */
 
-test("A Liner Select in Settings is drawn as the field beside it: 30 high at the row corner in 13px words, or as a form's text box", () => {
+test("A Liner Select in Settings is drawn as the field beside it: 28 high in a row at the field corner in 13px words, 32 in a form", () => {
   const css = sheet("app.css");
-  const row = ":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box";
-  assert.ok(has(css, row, "--i-h", "30px"), "the select is still Liner's 44px");
-  assert.ok(has(css, row, "border-radius", "var(--lc-r-row)"));
-  assert.ok(has(css, row, "box-shadow", "var(--lc-card-ring)"));
-  assert.ok(has(css, ":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-trigger-value", "font-size", "13px"), "its words are still 15px");
-  assert.ok(has(css, ".lc-st-form .l-select .l-in-box", "--i-h", "34px"), "in a form it isn't as tall as the text boxes there");
+  // Board 5 topic 2: 28 for anything with words in a row, 32 in a form or a dialog, one field look.
+  const row = ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box";
+  assert.ok(has(css, row, "--i-h", "28px"), "the select is still Liner's 44px");
+  assert.ok(has(css, row, "border-radius", "var(--lc-r-field)"));
+  assert.ok(has(css, row, "box-shadow", "inset 0 0 0 0.5px var(--lc-line2)"));
+  assert.ok(has(css, ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-trigger-value", "font-size", "13px"), "its words are still 15px");
+  assert.ok(has(css, ".lc-st-form .l-select .l-in-box", "--i-h", "32px"), "in a form it isn't as tall as the text boxes there");
   assert.ok(has(css, ":is(.lc-st-form, .lc-mem-add) .l-select .l-in-box", "border-radius", "var(--lc-r-field)"));
 });
 
-test("A place's New tag is set by one rule, and the tooltip takes the menus' corner", () => {
-  assert.equal(blocks(sheet("settings.css"), ".lc-st-place .lc-st-tag").length, 1, "two rules still set a place's tag");
-  assert.ok(has(sheet("settings.css"), ".lc-st-place .lc-st-tag", "margin-left", "auto"));
-  assert.ok(has(sheet("app.css"), ".lc-tip", "border-radius", "var(--lc-r-menu)"), "the tooltip's corner is still 6");
+test("A place's New tag is set by one rule, and the tooltip takes the row corner", () => {
+  // Since board 5 a place's New is the app's one tag (ui.tsx Tag, .lc-badge); one rule puts it at the place's end.
+  assert.equal(blocks(sheet("settings.css"), ".lc-st-place .lc-badge").length, 1, "two rules still set a place's tag");
+  assert.ok(has(sheet("settings.css"), ".lc-st-place .lc-badge", "margin-left", "auto"));
+  assert.ok(has(sheet("app.css"), ".lc-tip", "border-radius", "var(--lc-r-row)"), "the tooltip is not at the row corner (board 1)");
 });
 
 test("Mode cards and picture cards wear the corner and ring of the Settings cards beside them, and the default mode card is a plain card", () => {
@@ -238,7 +243,7 @@ test("Mode cards and picture cards wear the corner and ring of the Settings card
   assert.ok(has(sheet("app.css"), ".lc-st-mode", "border-radius", "var(--lc-r-card)"), "a picture card's corner is still 14");
   assert.ok(has(sheet("app.css"), ".lc-st-mode", "box-shadow", "var(--lc-st-ring, var(--lc-card-ring))"));
   const card = span(src("Modes.tsx"), "function ModeCard(");
-  assert.match(card, /<span className="lc-mode-badge">\{isDefault \? "Default" : badge\}<\/span>/, "the default doesn't carry a quiet Default tag");
+  assert.match(card, /<Tag tone=\{isDefault \? "muted" : "neutral"\}>\{isDefault \? "Default" : badge\}<\/Tag>/, "the default doesn't carry a quiet Default tag");
   assert.match(card, /\{showId && <code>\{id\}<\/code>\}/, "a built-in mode still shows its id");
   assert.match(card, /Make default\s*<\/button>/, "Make default is still an unlabelled icon");
   assert.doesNotMatch(card, /I\.notes/);
@@ -262,10 +267,10 @@ test("A source control host that isn't on this Mac shows a quiet Not found where
 
 test("Settings names places and its looks the same way everywhere", () => {
   const settings = src("Settings.tsx");
-  // The Worktrees switch names General's row by its title, and the link to Fusion by the place's name.
-  assert.match(settings, /the same choice as General › Where they work\./);
+  // Since board 5 the Worktrees switch is the one control for where sessions work, and General's rows name it and Fusion by their places.
+  assert.match(settings, /<Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own\.">/);
   assert.match(settings, /<Field title="Where they work"/);
-  assert.match(settings, /go\("fusion"\)\}>\s*Fusion and review\s*<\/button>/);
+  assert.match(settings, /Change it in Fusion and review`\} onClick=\{\(\) => go\("fusion"\)\}/);
   assert.match(src("settings/places.ts"), /label: "Fusion and review"/);
   // Agent tools' look for the tools again is Look again, as on every other page; Check is a tool page's test.
   const at = src("settings/AgentTools.tsx");
@@ -307,18 +312,15 @@ test("Liner MCP's line follows its switch, and the reach pill isn't drawn while 
   assert.match(span(mcp, "function ReachPill("), /if \(reach === "off"\) return null;/, "an Off pill sits over an Off menu");
 });
 
-test("The delete ask in the command menu doesn't read as a search", () => {
+test("The delete ask from the command menu doesn't read as a search", () => {
+  // Since board 5 it is no page of the command menu at all, so no search field shows over it: Delete this session opens the
+  // small dialog every Delete asks in (DeleteSession.tsx).
   const css = sheet("app.css");
-  // The page is matched by the attribute App.tsx sets, not by an English label or a row's id (the review round of 2026-12-04).
-  const ask = ".l-cmd__panel[data-delete-ask]";
-  assert.doesNotMatch(css, /aria-label="Back from Delete this session"|\[id\$="-delete-keep"\]/, "the ask is still known by its English label");
-  assert.ok(has(css, `${ask} .l-cmd__search`, "display", "none"));
-  assert.ok(has(css, `${ask} .l-cmd__input::placeholder`, "color", "transparent"), "it still says Search delete this session");
-  // App.tsx marks the panel while the ask's page shows (data-delete-ask), knowing the page by the name it gives the row.
+  assert.doesNotMatch(css, /aria-label="Back from Delete this session"|\[id\$="-delete-keep"\]|data-delete-ask/, "the ask is still a page of the command menu");
   assert.match(src("App.tsx"), /const DELETE_ASK = "Delete this session";/);
   assert.match(src("App.tsx"), /label: DELETE_ASK,/);
-  assert.match(src("App.tsx"), /panel\.toggleAttribute\("data-delete-ask", /);
-  assert.match(src("App.tsx"), /\{ id: "delete-keep", label: "Keep it"/);
+  assert.doesNotMatch(src("App.tsx"), /\{ id: "delete-keep", label: "Keep it"/);
+  assert.match(src("DeleteSession.tsx"), /<ConfirmDialog/);
 });
 
 /* ---------- small things ---------- */

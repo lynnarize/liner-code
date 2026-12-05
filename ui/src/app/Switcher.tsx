@@ -6,12 +6,14 @@
   the panel is open, so the top row shows it only while the panel is hidden.
 
   The panel's head row (Panel.tsx draws it) names the surfaces that are open as tabs, each with its icon, its name and a count
-  where there is one, the one showing filled; then +, a lean menu of the surfaces that hold something now with their keys, a
-  tick on the open ones, More for the rest, the session's shells and what listens. At its right end: fill the window, and hide
-  the panel. Pressing a tab shows it; a tab closes from its own ×, which puts that surface away. Every surface is reachable
-  from + (at most through More) and by its key (Session.tsx).
+  where there is one, the one showing filled; then +, the start page as a menu (board 4 topic 3): the surfaces that hold
+  something now with their keys, a tick on the open ones, More for the rest, and what listens. At its right end: fill the
+  window, and hide the panel (⌥⌘\ too). Over the whole window the row goes into the session's top row (board 4 topic 1).
+  Pressing a tab shows it; a tab closes from its own ×, which puts that surface away. Every surface is reachable from + (at
+  most through More) and by its key (Session.tsx).
 */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { isSwarm, type LocalServer, type Thread } from "@contracts";
 import { isSubagent, rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
@@ -22,8 +24,8 @@ import { shortcutOf } from "./keymap";
 import { runScript, SURFACES, surfaceOf, type Tab } from "./Surfaces";
 import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
-import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, pickOf, scrollToShow, shortTabs, surfaceRows, type RowPick } from "./surface-row";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
+import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, pickOf, scrollToShow, SESSION_ONLY, shortTabs, surfaceRows, type RowPick } from "./surface-row";
+import { Kbd, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import * as os from "./os";
 
 export const keys = (id: string) => os.keys(shortcutOf(id) ?? []) || undefined;
@@ -39,7 +41,7 @@ export function runPick({ thread, dock, onDock, onBelow, onMake }: { thread: Thr
   const tab = pick.tab;
   onDock(onScreen(dock, tab) ? closeTab(dock, tab) : openTab(dock, tab));
 }
-/** "Hide session details (⇧⌘I)": a toggle's tooltip with its key, when it has one. Only the top row's toggles show a key. */
+/** "Hide session details (⇧⌘I)": a toggle's tooltip with its key, when it has one. Only the panel's toggles show a key in a tip. */
 const tip = (words: string, id?: string) => (id && keys(id) ? `${words} (${keys(id)})` : words);
 
 /**
@@ -61,7 +63,7 @@ export function TopToggles({ details, below, onBelow, panel }: {
         <I.panelBottom size={16} />
       </button>
       {!panel.open && (
-        <button type="button" className="lc-sw-b l-focus" aria-pressed={false} aria-label="Show the panel" title="Show the panel" onClick={panel.onShow}>
+        <button type="button" className="lc-sw-b l-focus" aria-pressed={false} aria-label="Show the panel" title={tip("Show the panel", "panel")} onClick={panel.onShow}>
           <I.panel size={16} />
         </button>
       )}
@@ -81,7 +83,7 @@ function iconOf(t: Tab, addons: { id: string; panel?: { icon?: Parameters<typeof
   The panel's head row: a tab for each surface the panel holds (`tabs`, in the order they were opened), +, then fill the window
   and hide the panel. `counts` are the numbers a tab carries ("Changes 3").
 */
-export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMake }: {
+export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMake, into }: {
   thread: Thread;
   dock: DockState;
   onDock: (d: DockState) => void;
@@ -90,6 +92,8 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   onBelow: (on: boolean) => void;
   /** New add-on: asks the agent for one in the composer. */
   onMake: () => void;
+  /** Over the whole window: the session's top row's two places, after its title and at its right end, where the row goes. */
+  into?: { tabs: HTMLElement; end: HTMLElement } | null;
 }) {
   const addons = useEngine((s) => s.addons);
   const shown = dock.panes[dock.at]?.tab;
@@ -127,7 +131,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     const ro = new ResizeObserver(() => fit());
     ro.observe(el.parentElement ?? el);
     return () => ro.disconnect();
-  }, [key, shown]);
+  }, [key, shown, dock.full, into]);
   useLayoutEffect(() => {
     const el = list.current;
     const tab = el?.querySelector<HTMLElement>(":scope > .lc-ptab[data-on]");
@@ -135,10 +139,8 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     el.scrollLeft = scrollToShow(tab.offsetLeft, tab.offsetWidth, el.scrollLeft, el.clientWidth);
     setFade(fadeOf(el.scrollLeft, el.scrollWidth, el.clientWidth));
   }, [shown, key, short]);
-  return (
-    // With nothing open the head is +, Fill and Hide alone, with no rule under it: the start page shows below (PanelStart.tsx).
-    <div className="lc-ptabs" data-empty={tabs.length === 0 || undefined}>
-      <div ref={list} className="lc-ptabs-list" role="tablist" hidden={tabs.length === 0} aria-label="Open surfaces" data-fade={fade} onScroll={(e) => setFade(fadeOf(e.currentTarget.scrollLeft, e.currentTarget.scrollWidth, e.currentTarget.clientWidth))}>
+  const tabList = (
+    <div ref={list} className="lc-ptabs-list" role="tablist" hidden={tabs.length === 0} aria-label="Open surfaces" data-fade={fade} onScroll={(e) => setFade(fadeOf(e.currentTarget.scrollLeft, e.currentTarget.scrollWidth, e.currentTarget.clientWidth))}>
         {tabs.map((t) => {
           const Icon = iconOf(t, addons);
           const name = nameOf(t);
@@ -158,29 +160,66 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
             </span>
           );
         })}
-      </div>
+    </div>
+  );
+  const fill = (
+    <button type="button" className="lc-sw-b l-focus" aria-pressed={dock.full} aria-label={dock.full ? "Back beside the chat" : "Fill the window"} title={dock.full ? "Back beside the chat" : "Fill the window"} onClick={() => onDock({ ...dock, full: !dock.full })}>
+      {dock.full ? <I.shrink size={16} /> : <I.expand size={16} />}
+    </button>
+  );
+  const hide = (
+    <button type="button" className="lc-sw-b l-focus" aria-pressed aria-label="Hide the panel" title={tip("Hide the panel", "panel")} onClick={() => onDock(hideDock(dock))}>
+      <I.panel size={16} />
+    </button>
+  );
+  /*
+    Over the whole window (board 4 topic 1) there is one 44 row: the session's top row, with the tabs and + after its title
+    and Back and Hide at its right end, past the header's own toggles. Back lands where Fill the window was, so the button you
+    just pressed is still under the pointer; the surface's own bar follows under the row.
+  */
+  if (dock.full && into)
+    return (
+      <>
+        {createPortal(
+          <>
+            {tabList}
+            <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />
+            <span className="lc-grow" data-drag />
+          </>,
+          into.tabs,
+        )}
+        {createPortal(
+          <>
+            {fill}
+            {hide}
+          </>,
+          into.end,
+        )}
+      </>
+    );
+  return (
+    // With nothing open the head is +, Fill and Hide alone, with no rule under it: the start page shows below (PanelStart.tsx).
+    <div className="lc-ptabs" data-empty={tabs.length === 0 || undefined}>
+      {tabList}
       {/* +, Fill the window and Hide the panel stay where they are, outside the tabs' scrolling row. */}
       <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />
       <span className="lc-grow" />
-      <button type="button" className="lc-sw-b l-focus" aria-pressed={dock.full} aria-label={dock.full ? "Back beside the chat" : "Fill the window"} title={dock.full ? "Back beside the chat" : "Fill the window"} onClick={() => onDock({ ...dock, full: !dock.full })}>
-        {dock.full ? <I.shrink size={16} /> : <I.expand size={16} />}
-      </button>
-      <button type="button" className="lc-sw-b l-focus" aria-pressed aria-label="Hide the panel" title="Hide the panel" onClick={() => onDock(hideDock(dock))}>
-        <I.panel size={16} />
-      </button>
+      {fill}
+      {hide}
     </div>
   );
 }
 
 /**
-  +, a lean "open a tab" menu (the owner, 2026-11-27): the session's title as its grey label; the surfaces that
-  hold something now and every one open as a tab (surface-row.ts surfaceRows), each with its key, the open ones ticked; More,
-  to the side, with every other surface and Your apps; New side chat; the session's shells, live, and New terminal; then a
-  grey line saying what listens. Showing or hiding the terminal is the top row's toggle and its key, not a row here.
+  +, the panel's start page as a menu (board 4 topic 3, PanelStart.tsx): its head says what it does, "Open in the panel";
+  then the start page's rows in its order, with its icons and each one's key at its end, the open ones ticked: Changes,
+  Files, Browser, New side chat and New terminal; In this session, the surfaces that hold something now (surface-row.ts
+  surfaceRows); More, to the side, with every other surface and Your apps; and a grey line saying what listens. Showing or
+  hiding the terminal is the top row's toggle and its key, not a row here.
 */
 function SurfaceMenu({ thread, dock, onDock, onBelow, onMake }: { thread: Thread; dock: DockState; onDock: (d: DockState) => void; onBelow: (on: boolean) => void; onMake: () => void }) {
   return (
-    <Pop label="Open a surface" menu align="start" width={280} triggerClass="lc-ptab-plus" triggerAttrs={{ title: "Open a surface" }} trigger={<I.plus size={16} />}>
+    <Pop label="Open a tab" menu align="start" width={280} triggerClass="lc-ptab-plus" triggerAttrs={{ title: "Open a tab" }} trigger={<I.plus size={16} />}>
       {(close) => <SurfaceList thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} close={close} />}
     </Pop>
   );
@@ -204,6 +243,19 @@ export function useBooted() {
   return on;
 }
 
+/** A surface's key at its row's end, in + and on the start page alike: plain grey glyphs, as Settings, Keyboard has it. */
+export const keyEnd = (id: string) => {
+  const k = keys(`surface.${id}`);
+  return k ? (
+    <span className="lc-key-end">
+      <Kbd>{k}</Kbd>
+    </span>
+  ) : undefined;
+};
+
+/** The one icon for New side chat, in + and on the start page (it was a + in one and a bubble in the other). */
+export const SIDE_ICON = I.comment;
+
 /** What + holds while it is open (its own part, so what it reads is read only then). */
 function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread: Thread; dock: DockState; onDock: (d: DockState) => void; onBelow: (on: boolean) => void; onMake: () => void; close: () => void }) {
   const addons = useEngine((s) => s.addons);
@@ -224,17 +276,30 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
   const pick = (tab: Tab) => run(pickOf(tab));
   const surface = (id: string) => {
     const s = surfaceOf(id);
-    return s && <Row key={id} title={s.label} icon={<s.icon size={14} />} on={open.includes(id) || undefined} onPick={() => pick(id)} />;
+    return s && <Row key={id} title={s.label} icon={<s.icon size={14} />} on={open.includes(id) || undefined} end={keyEnd(id)} onPick={() => pick(id)} />;
   };
   const app = (a: (typeof rows.apps)[number]) => {
     const Icon = appIcon(addons.find((x) => x.id === a.id)?.panel?.icon);
     return <Row key={a.id} title={a.name} icon={<Icon size={14} />} on={open.includes(a.tab) || undefined} onPick={() => pick(a.tab)} />;
   };
+  // The start page's groups: what every session has first, then what this one holds now.
+  const session = top.filter((id) => SESSION_ONLY.includes(id));
   return (
     <>
-      <PanelHead>{thread.title}</PanelHead>
-      {top.map(surface)}
+      <PanelHead>Open in the panel</PanelHead>
+      {top.filter((id) => !SESSION_ONLY.includes(id) && id !== "side").map(surface)}
+      <Row title="New side chat" icon={<SIDE_ICON size={14} />} on={open.includes("side") || undefined} end={keyEnd("side")} onPick={() => run(pickOf("side"))} />
+      {/* The Terminal's key shows the bottom panel, which starts a shell when it has none: New terminal's key, as the board draws it. */}
+      <Row title="New terminal" icon={<I.terminal size={14} />} end={keyEnd("terminal")} onPick={() => run(pickOf("terminal"))} />
       {rows.apps.filter((a) => open.includes(a.tab)).map(app)}
+      {session.length > 0 && (
+        <>
+          <Sep />
+          <PanelHead>In this session</PanelHead>
+          {session.map(surface)}
+        </>
+      )}
+      <Sep />
       <SubMenu title="More" icon={<I.more size={14} />} label="More surfaces" width={250}>
         {() => (
           <>
@@ -251,38 +316,27 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
           </>
         )}
       </SubMenu>
-      <Sep />
-      <Row title="New side chat" icon={<I.plus size={14} />} onPick={() => run(pickOf("side"))} />
-      <Sep />
-      <Shells thread={thread} onTerminal={() => run(pickOf("terminal"))} />
+      <Listens thread={thread} />
     </>
   );
 }
 
-/** The menu's shells part: how many the session has, live, with a green dot; New terminal; what listens, at the foot. */
-function Shells({ thread, onTerminal }: { thread: Thread; onTerminal: () => void }) {
-  const [shells, setShells] = useState<number | null>(null);
+/** The menu's foot: what listens for this session, in grey, once ports.list has answered. */
+function Listens({ thread }: { thread: Thread }) {
   const [servers, setServers] = useState<LocalServer[] | null>(null);
   useEffect(() => {
     let live = true;
-    void rpc("term.list", { threadId: thread.id }).then((l) => live && setShells(l.length), () => live && setShells(0));
     void rpc("ports.list", { threadId: thread.id }).then((l) => live && setServers(l.filter((s) => s.owner !== null)), () => live && setServers([]));
     return () => {
       live = false;
     };
   }, [thread.id]);
-  const ports = (servers ?? []).map((s) => s.port);
+  if (servers === null) return null;
+  const ports = servers.map((s) => s.port);
   return (
     <>
-      <PanelHead end={shells ? <span className="lc-ptab-live">{plural(shells, "shell")}</span> : undefined}>Terminals</PanelHead>
-      {/* The Terminal's key opens a shell only while there is none (it shows the terminal, which starts one); with shells it shows or hides them, so it is no New terminal's key then. */}
-      <Row title="New terminal" icon={<I.terminal size={14} />} onPick={onTerminal} />
-      {servers !== null && (
-        <>
-          <Sep />
-          <MenuFoot>{ports.length === 0 ? "No server listening yet" : `${plural(ports.length, "server")} ${ports.length === 1 ? "listens" : "listen"} on ${ports.join(", ")}`}</MenuFoot>
-        </>
-      )}
+      <Sep />
+      <MenuFoot>{ports.length === 0 ? "No server listening yet" : `${plural(ports.length, "server")} ${ports.length === 1 ? "listens" : "listen"} on ${ports.join(", ")}`}</MenuFoot>
     </>
   );
 }

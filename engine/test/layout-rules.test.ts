@@ -36,20 +36,20 @@ test("The Add-ons page's top row is in the flow, not laid over its scroller", ()
   assert.ok(tops.every((b) => value(b, "position") === undefined), "a block for the top row still sets position");
 });
 
-test("The Add-ons page's column and title match Settings' page pattern", () => {
+test("The Add-ons page's column keeps Settings' page measure, and its title is the one page header's, not a title of its own in the page", () => {
   const css = sheet("addons-page.css");
   const cols = blocks(css, ".lc-ao-col");
-  const heads = blocks(css, ".lc-ao-head h1");
   assert.equal(cols.length, 1);
-  assert.equal(heads.length, 1);
-  assert.deepEqual({ maxWidth: value(cols[0], "max-width"), h1Size: value(heads[0], "font-size") }, { maxWidth: "760px", h1Size: "24px" }, "the column and title keep the Add-ons page's own measures instead of Settings'");
+  assert.equal(value(cols[0], "max-width"), "760px", "the column keeps the Add-ons page's own measure instead of Settings'");
+  // Board 2 topic 3 (2026-12-04): the 24px title and its subtitle went; the title is the top row's (system.tsx PageHead).
+  assert.equal(blocks(css, ".lc-ao-head h1").length, 0, "Add-ons still draws its own 24px title in the page");
 });
 
-test("Every menu has the one lean menu shape's 8px corner and 4px inset, outweighing Liner's own sheet", () => {
+test("Every menu has the one lean menu shape's corner (12 since board 1) and 4px inset, outweighing Liner's own sheet", () => {
   const css = sheet("app.css");
   const panels = blocks(css, ".l-pop.lc-pop-panel");
-  assert.ok(css.includes("--lc-r-menu: 8px"), "the menu's corner has no token of its own");
-  assert.ok(panels.some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px" && value(b, "gap") === "0"), "no .l-pop.lc-pop-panel block draws the 8px corner with 4px round its touching rows");
+  assert.ok(css.includes("--lc-r-menu: 12px"), "the menu's corner has no token of its own");
+  assert.ok(panels.some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px" && value(b, "gap") === "0"), "no .l-pop.lc-pop-panel block draws the menu corner with 4px round its touching rows");
   // blocks() only matches whole selectors, so scan every selector that mentions the panel for the old corners too.
   const stale = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes("lc-pop-panel") && ["13px", "14px"].includes(value(m[2], "border-radius") ?? ""));
   assert.equal(stale.length, 0, "a block whose selector contains lc-pop-panel still draws 13 or 14px");
@@ -138,7 +138,8 @@ test("Over the whole paper, and in a session too narrow for both, the panel lies
   const over = (b: string) => value(b, "grid-column") === "1 / -1" && value(b, "margin-top") === "var(--lc-head)" && value(b, "z-index") === "2";
   assert.ok(blocks(css, ".lc-session[data-wide] .lc-body > .lc-panel").some(over), "in the full canvas the panel doesn't lie under the header");
   assert.ok(blocks(css, ".lc-session[data-wide] .lc-body > .lc-thread").some((b) => value(b, "grid-area") === "1 / 1"), "the thread loses its cell, and its header drops under the panel");
-  assert.ok(blocks(css, ".lc-session[data-wide] .lc-thread > :not(.lc-top)").some((b) => value(b, "visibility") === "hidden"), "the rest of the thread stays in sight under the panel");
+  // The details card (.lc-pin) stays: it is a pop-up under its toggle in the top row, over the panel too (board 4 topic 1).
+  assert.ok(blocks(css, ".lc-session[data-wide] .lc-thread > :not(.lc-top):not(.lc-pin)").some((b) => value(b, "visibility") === "hidden"), "the rest of the thread stays in sight under the panel");
   assert.equal(blocks(css, ".lc-session[data-wide] .lc-thread").filter((b) => value(b, "opacity") === "0").length, 0, "the whole thread, its header too, still goes see-through in the full canvas");
   const narrow = [...css.matchAll(/@container lc-session \(max-width: 786px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
   assert.ok(blocks(narrow, ".lc-session[data-panel]:not([data-wide]) .lc-body > .lc-panel:not([data-leaving])").some(over), "a narrow session's panel doesn't lie under the header");
@@ -228,12 +229,13 @@ test("a finding's panel folds by its page's width, not the window's", () => {
   assert.equal(css.includes("@container lf-page (max-width: 1228px)"), true, "the finding panel does not fold by its page's own width");
 });
 
-test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 4 apart like its rows", () => {
+test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 2 apart like its rows", () => {
   // Since lines with live sessions (2026-11-29) forks are only drawn under a session on a folder's line (.lc-sb-kids holds .lc-sb-ln rows), so the flat rows' fork spacing went.
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-sb-kids > .lc-sl-row:first-child").length, 0, "the flat rows' fork spacing is left over");
   assert.equal(css.includes(".lc-sb-kids + .lc-sl-row"), false, "the flat rows' fork spacing is left over");
-  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "4px");
+  // Board 2 (2026-12-05): a folder's rows stand 2 apart, and its forks with them.
+  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "2px");
 });
 
 test("the Limits card keeps the grid's single gap under it", () => {
@@ -278,7 +280,8 @@ test("the composer's stacked rows stand on the card's 4px edge", () => {
 test("Browser's servers, pages and the rest of the Mac are in the address's list, not rows on a start page", () => {
   const browser = readFileSync(new URL("../../ui/src/app/Browser.tsx", import.meta.url), "utf8");
   const list = browser.slice(browser.indexOf("function AddressList("));
-  for (const label of ["<PanelHead end={runningNote(servers)}>Dev servers</PanelHead>", "<PanelHead>Pages in this folder</PanelHead>", "<PanelHead>Elsewhere on {os.here}</PanelHead>", '<MenuFoot>{error ?? "Servers come from .claude/launch.json"}</MenuFoot>']) assert.ok(list.includes(label), `${label} is not in the address's list`);
+  // Other apps' ports wait behind one row since board 4 topic 5, and the foot says where this session's own come from.
+  for (const label of ["<PanelHead>This session</PanelHead>", "<PanelHead end={runningNote(servers)}>Dev servers</PanelHead>", "<PanelHead>Pages in this folder</PanelHead>", "<SubMenu title={`Other ports on ${os.here}`}", '<MenuFoot>{error ?? "Servers come from .claude/launch.json and what this session starts."}</MenuFoot>']) assert.ok(list.includes(label), `${label} is not in the address's list`);
   assert.equal(blocks(sheet("surfaces.css"), ".lc-br-start-in .lc-br-ports").length, 0, "the start page still draws its own rows of servers");
   assert.ok(!/lc-br-ports|LaunchRows/.test(browser), "the start page or a servers button still lists what the address's list lists");
 });
@@ -311,8 +314,8 @@ test("the sidebar's width is said once", () => {
 
 test("the corner scale declares its four tokens", () => {
   const css = sheet("app.css");
-  // Line and dot (2026-11-27, the orchestrator's ruling on corners): rows 8, fields and menus 10, cards and the sheet 12, the message box and large pop-ups 16.
-  for (const t of ["--lc-r-row: 8px", "--lc-r-field: 10px", "--lc-r-card: 12px", "--lc-r-sheet: 16px"]) assert.equal(css.includes(t), true, t + " is not declared");
+  // Board 1 (2026-12-04): rows and fields 8 (a field shares the button's corner), cards, menus and dialogs 12, the Settings sheet 16.
+  for (const t of ["--lc-r-row: 8px", "--lc-r-field: 8px", "--lc-r-card: 12px", "--lc-r-sheet: 16px"]) assert.equal(css.includes(t), true, t + " is not declared");
 });
 
 test("corners follow the four-size scale outside the skipped ranges", () => {
@@ -380,10 +383,11 @@ test("with the sidebar hidden, Design's title keeps clear of Show the sidebar", 
   assert.ok(after.some((b) => value(b, "margin-left") === "-4px"), "the title keeps its full -10px pull after the sidebar button, so its hover plate covers the button's last 4px");
 });
 
-test("the checks' dots and counts, and Setup's pills keep their round sides at 999px", () => {
+test("the checks' dots and counts keep their round sides at 999px", () => {
+  // Setup's choices left this list: board 5 has no pill buttons, so they are chips at the row corner (polish-b-settings).
   const pills: [string, string][] = [
     ["design/checks.css", ".ld-ck-n"], ["design/checks.css", ".ld-ck-mark[data-more]"],
-    ["design/checks.css", ".ld-ck-mark"], ["setup.css", ".lc-wel-pill"],
+    ["design/checks.css", ".ld-ck-mark"],
   ];
   for (const [file, selector] of pills) {
     const bs = blocks(sheet(file), selector);
@@ -439,8 +443,9 @@ test("The live line's newest step slides in whatever Reduce motion and the Motio
 
 test("Liner Design's and Liner Security's buttons, chips and tabs take the app's sizes, as Code's do", () => {
   // In-content buttons and chips are 28 square or high (lc-ib's size): none of the 18 to 26 or 34 they once had. The live picker's rows are the menu's own Row now (28).
+  // A choice inside the inspector's well is 24, so the well with its 2 round it is the field's 28 (board 6, FACES-34).
   const sized: [string, string, string, string][] = [
-    ["design/inspector.css", ".ld-ib", "height", "28px"], ["design/inspector.css", ".ld-stops > button", "height", "28px"], ["design/inspector.css", ".ld-swt", "height", "28px"],
+    ["design/inspector.css", ".ld-ib", "height", "28px"], ["design/inspector.css", ".ld-stops > button", "height", "24px"], ["design/inspector.css", ".ld-swt", "height", "28px"],
     ["design/design-face.css", ".ld-chip", "height", "28px"], ["design/design-face.css", ".ld-lab-b", "height", "28px"], ["design/build.css", ".ld-live-lk", "height", "28px"],
 ["pane.css", ".lc-pane-pick", "height", "28px"], ["design.css", ".lc-dz-zoom > button", "height", "28px"],
     ["security/security.css", ".ls-sg", "height", "28px"], ["security/overview.css", ".lo-chev", "height", "28px"],
@@ -487,8 +492,10 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   assert.equal(blocks(surfaces, '.lc-cl[data-mark="changed"]').length, 0, "Files tints a changed line its own amber again");
   // A shell tab's close is 18px, as the panel's tabs' close is (the polish build's panel pass, PANEL-19).
   assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "18px" && value(b, "height") === "18px"), "a shell tab's close is not 18px");
-  // The Wall's filter tabs are the app's one tab chip, 28 high as Security's (the review round of 2026-12-04), written once (SHELL-31).
-  assert.ok(blocks(sheet("wall.css"), ".lc-wall-tab").some((b) => value(b, "height") === "28px"), "The Wall's tabs are not 28 high");
+  // The Wall's filter tabs are the one chip, 28 high (board 2 topic 5): system.tsx Chip, with no tab rule of the Wall's own.
+  assert.ok(blocks(sheet("system.css"), ".lc-chip").some((b) => value(b, "height") === "28px"), "the one chip is not 28 high");
+  assert.match(readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8"), /<Chip key=\{o\.value\} role="tab"/, "The Wall's tabs are not the one chip");
+  assert.equal(blocks(sheet("wall.css"), ".lc-wall-tab").length, 0, "The Wall still draws a tab of its own");
 });
 
 test("Every action in an actions menu carries an icon, so no menu has some rows with one and some without", () => {
@@ -537,7 +544,8 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "background"), "var(--lc-float)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(one(".lc-pk[data-side] .lc-pk-rail"), "border-right"), "0.5px solid var(--lc-line2)", "no hairline parts the rail from the list");
+  // An inset 0.5px shadow since board 3 (CHAT-55), never a 0.5px border a newer Chromium draws a pixel wide.
+  assert.equal(value(one(".lc-pk[data-side] .lc-pk-rail"), "box-shadow"), "inset -0.5px 0 0 var(--lc-line2)", "no hairline parts the rail from the list");
   assert.doesNotMatch(css, /\.lc-pk-(side|col|line|head|fz|card)\b/, "a part of the old three-card picker is left in the sheet");
   // As tall as its rows, up to the card's height (the 2026-12-04 polish, CHAT-22: one model no longer sits in an empty
   // 408px column), with nothing spilling out of it.
@@ -581,11 +589,11 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.equal(value(one(".lc-pk-tool"), "height"), value(menuRow, "min-height"), "a tool's button is not a menu row's 28 high");
   // The tool shown is on the second wash with its mark in ink, as a pressed icon button (the plate was the card's own fill).
   assert.equal(value(one('.lc-pk-tool[aria-pressed="true"]'), "background"), "var(--l-wash-2)", "the tool shown can't be told from the rest");
-  // The foot: a hairline over it, 4 in as a menu, its first line a menu row's height and its Effort line 24.
-  assert.equal(value(one(".lc-pk-det"), "border-top"), "0.5px solid var(--lc-line2)");
+  // The foot: a hairline over it, 4 in as a menu, its first line a menu row's height and its Effort line 28 (board 3 topic 4).
+  assert.equal(value(one(".lc-pk-det"), "box-shadow"), "inset 0 0.5px 0 var(--lc-line2)");
   assert.equal(value(one(".lc-pk-det"), "padding"), "4px");
   assert.equal(value(one(".lc-pk-sh"), "min-height"), value(menuRow, "min-height"));
-  assert.equal(value(one(".lc-pk-fl"), "min-height"), "24px");
+  assert.equal(value(one(".lc-pk-fl"), "min-height"), "28px");
 
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
   const picker = models.slice(models.indexOf("export function ModelPicker("), models.indexOf("export type PickChoice"));

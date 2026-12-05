@@ -188,7 +188,8 @@ test("A model's effort levels are its own in its tool's order, Claude Code's ext
   const claude = [{ id: "low", label: "Low" }, { id: "ultrathink", label: "Ultrathink", extra: true }, { id: "high", label: "High" }, { id: "ultracode", label: "Ultracode" }];
   const { levels, extras } = effortParts(claude);
   assert.deepEqual(levels.map((e) => e.id), ["low", "high"]);
-  assert.deepEqual(extras.map((e) => e.id), ["ultrathink", "ultracode"]);
+  // Ultrathink is never offered (the owner's ask, 2026-12-05): of the extras, only Ultracode is listed.
+  assert.deepEqual(extras.map((e) => e.id), ["ultracode"]);
   assert.equal(levelName("minimal"), "Minimal");
 });
 
@@ -281,8 +282,9 @@ test("The Effort slider shows what the engine runs: an empty track for the tool'
   assert.deepEqual(effortShown(glm53, "medium", undefined), { at: 0, level: "low", extra: undefined, chosen: false });
   // claude.ts sdkEffort sends "xhigh" with ultracode on.
   assert.deepEqual(effortShown(opus, "ultracode", undefined), { at: 3, level: "xhigh", extra: "ultracode", chosen: false }, "Ultracode doesn't show the level it runs at");
-  // Ultrathink sends no level (sdkEffort gives none), only its word in each message: the tool's own default runs.
-  assert.deepEqual(effortShown(opus, "ultrathink", undefined), { at: -1, level: undefined, extra: "ultrathink", chosen: false }, "Ultrathink shows a level the engine doesn't send");
+  // Ultrathink sends no level (sdkEffort gives none), only its word in each message: the tool's own default runs, and as the
+  // picker no longer offers it, a place still holding it shows just that, with no extra on.
+  assert.deepEqual(effortShown(opus, "ultrathink", undefined), { at: -1, level: undefined, extra: undefined, chosen: false }, "Ultrathink shows a level the engine doesn't send");
   // An extra's word on a model that doesn't list it is no extra there.
   assert.equal(effortShown(glm53, "ultracode", undefined).extra, undefined);
   assert.deepEqual(effortShown([], "high", undefined), { at: -1, level: undefined, extra: undefined, chosen: false }, "a model of no levels shows one");
@@ -302,10 +304,7 @@ test("An extra switched on is the session's one effort, and switched off goes ba
   const before = effortShown(opus, effort, undefined).level;
   effort = switchExtra("ultracode", true, before);
   assert.equal(effort, "ultracode");
-  // Ultrathink on turns Ultracode off: the engine holds one value.
-  effort = switchExtra("ultrathink", true, before);
-  assert.equal(effort, "ultrathink");
-  assert.equal(switchExtra("ultrathink", false, before), "high", "an extra switched off didn't go back to the level before it");
+  assert.equal(switchExtra("ultracode", false, before), "high", "an extra switched off didn't go back to the level before it");
   assert.equal(switchExtra("ultracode", false, undefined), "", "with no level known an extra switched off didn't go back to the tool's own default");
 });
 
@@ -375,7 +374,7 @@ test("The tool's named default shows unchosen while the stored word is empty, so
   assert.equal(own.chosen, false, "the tool's default reads as a level chosen");
   assert.equal(pressStop(glm53, own, 1), "high", "the default pressed sent the empty word again");
   // Nothing was chosen, so the level remembered for a switch stays unknown and off goes back to "".
-  assert.equal(switchExtra("ultrathink", false, own.chosen ? own.level : undefined), "", "a switch turned off saved the tool's default as a level picked");
+  assert.equal(switchExtra("ultracode", false, own.chosen ? own.level : undefined), "", "a switch turned off saved the tool's default as a level picked");
 });
 
 test("The Effort slider always has an aria-valuenow, the lowest stop on an empty track where its text says the tool's own default", () => {
@@ -413,6 +412,7 @@ test("The Effort knob stays on the stop let go in until the place holds the new 
   // The slider holds the pick until the place says otherwise, lets a press slide and only a drag follow the pointer at once.
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
   assert.match(models, /const at = knobAt\(drag\?\.at \?\? null, sent, shown\.at\);/);
+  // The track holds only levels, so a pick lands on its own stop, or the tool's default's for "".
   assert.match(models, /setSent\(\{ to: pickedStop\(levels, id, fallback\), from: shown\.at \}\);\s*onPick\(id\);/);
   assert.match(models, /data-drag=\{drag\?\.moved \|\| undefined\}/);
 });

@@ -83,15 +83,14 @@ test("The whale draws nothing while the window isn't the one in use, and moves a
   assert.match(sea, /new MutationObserver\(\(\) => \{\s*if \(raf \|\| timer\) return;\s*readInks\(\);\s*paint\(\);/);
 });
 
-test("The chat keeps its gutter beside the details card by the thread's own word, not a :has() looked at again for every line an answer adds", () => {
+test("The details card asks nothing of the thread to float: no :has() looked at again for every line an answer adds, and no gutter word", () => {
   const css = src("app/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   // A :has() on the thread was matched again on every element added anywhere in it, and now and then restyled the whole chat.
   assert.doesNotMatch(css, /\.lc-thread:has\(/, "a rule still asks the thread with :has()");
-  for (const sel of [".lc-thread[data-pinned] > *", ".lc-thread[data-pinned] .lc-scroll", ".lc-thread[data-pinned] .lc-scroll-in", ".lc-thread[data-pinned] .lc-thread-foot"]) assert.ok(css.includes(`${sel} {`), `${sel} is gone`);
-  // The thread says so exactly while the card is drawn in .lc-pin.
+  // Since the card floats (board 4 topic 2) the chat makes no room for it, so the thread says nothing about it.
+  assert.doesNotMatch(css, /\.lc-thread\[data-pinned\]/, "the chat still keeps a gutter by the thread's word");
   const session = src("app/Session.tsx");
-  assert.match(session, /className="lc-thread"[^>]*data-pinned=\{\(cardShown && Boolean\(project\)\) \|\| undefined\}/, "the thread doesn't say when the card is up");
-  assert.match(session, /<aside className="lc-pin"[^>]*>\s*\{cardShown && project && \(/, "the card is drawn on another condition than the one the thread says");
+  assert.match(session, /<aside className="lc-pin"[^>]*>\s*\{cardShown && project && \(/, "the card is drawn on another condition than its toggle's");
 });
 
 test("Pages Home and a session don't draw stay out of the first script, and Pull requests and Issues are fetched at idle so their first open doesn't wait", () => {

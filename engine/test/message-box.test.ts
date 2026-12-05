@@ -20,10 +20,11 @@ const one = (css: string, selector: string) => {
   return b[0];
 };
 
-test("The box is the sheet's corner on the card fill with a 0.5px edge and no lift, and stands on the paper untinted on Home", () => {
+test("The box is the card corner on the card fill with a 0.5px edge and no lift, and stands on the paper untinted on Home", () => {
   const css = sheet("app.css");
   const card = one(css, ".lc-card");
-  assert.equal(value(card, "border-radius"), "var(--lc-r-sheet)", "the box isn't the sheet's 16 corner");
+  // The card's 12 since board 1 (the message box and the asks docked on it), not the sheet's 16.
+  assert.equal(value(card, "border-radius"), "var(--lc-r-card)", "the box isn't the card's 12 corner");
   // Flat on the sheet since the 2026-12-04 polish (CHAT-29): the card's own fill and ring, and no lift of its own.
   assert.equal(value(card, "background"), "var(--lc-card)");
   assert.equal(value(card, "box-shadow"), "var(--lc-card-ring)", "the box has no edge, or a lift again");
@@ -157,7 +158,8 @@ test("Search and commands is the menu's fill at the card corner with no blur, a 
   assert.equal(value(one(css, ".l-root .l-cmd__field"), "height"), "44px");
   const item = one(css, ".l-root .l-cmd__item");
   assert.equal(value(item, "min-height"), "38px");
-  assert.equal(value(item, "border-radius"), "var(--lc-r-menu)");
+  // A row in ⌘K is a row (8), in the palette's card (12): board 1.
+  assert.equal(value(item, "border-radius"), "var(--lc-r-row)");
   assert.equal(value(one(css, ".l-root .l-cmd__heading"), "color"), "var(--l-ink-3)");
   assert.equal(value(one(css, ".l-root .l-cmd__foot"), "box-shadow"), "inset 0 0.5px 0 var(--lc-line2)");
 });

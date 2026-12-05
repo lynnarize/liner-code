@@ -8,10 +8,11 @@
   nothing here ever answers for you. A working turn is the app's live line at the chat's foot (Timeline.tsx LiveLine), and
   the panel beside the chat is what it has found so far (FoundPanel).
 
-  Once the scan has ended it answers first (board E): your first message, then the whole of its work folded into one line
-  ("Scanned for 2 min 8 s · read 14 files · asked you 3 questions", which opens to the full timeline), then the result card
-  (how many new problems, a row each with its one action, what was already known, what it read and didn't get to, and Fix
-  the double-checked one / Open in Problems), then the tool's closing words and the double-check's voice. What you ask after
+  Once the scan has ended: your first message, then the whole of its work folded into one line, its summary as Code's
+  "Worked for" is ("Scanned for 2 min 8 s · read 14 files · asked you 3 questions", which opens to the full timeline), then
+  the tool's closing words and the double-check's voice, then the result card (how many new problems, a row each with its
+  one action, what was already known, what it read and didn't get to, and Fix the double-checked one / Open in Problems),
+  as Code ends a turn with its cards after the answer (board 6, FACES-50). What you ask after
   that follows as an ordinary chat. The Found panel starts shut then: the card says what it would. The message box says
   "Ask about a problem…", with the model and the Read only lock, and nothing under it: no context meter, no effort notices.
 
@@ -416,9 +417,10 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
                       })()}
                       <Worked scan={scan} ended={ended} work={work} open={workOpen} onOpen={() => setWorkOpen(!workOpen)} />
                       {workOpen && <Timeline threadId={thread.id} items={work} docked seen={seen.current ?? NONE_SEEN} onGrow={follow} draw={drawWork} />}
-                      <Result scan={scan} ended={ended} lines={lines} findings={findings} project={project?.name ?? "this project"} reader={reader.name} lookName={lookName} />
+                      {/* The words, then the card (board 6, FACES-50), as Code ends a turn with its cards after the answer: the next step sits by the message box. */}
                       <Closing work={work} scan={scan} ended={ended} reader={reader} />
                       {look && <Voice ev={look} />}
+                      <Result scan={scan} ended={ended} lines={lines} findings={findings} project={project?.name ?? "this project"} reader={reader.name} lookName={lookName} />
                     </div>
                   ) : null}
                   {folded ? (
@@ -547,7 +549,7 @@ function stateWords(f: SecurityFinding | undefined, checked: boolean): { text: s
 }
 
 /**
-  The result card (board E), the first thing under the folded work: how many new problems in which project (or nothing new),
+  The result card (board E), after the scan's words, at the end of the turn: how many new problems in which project (or nothing new),
   a row per new problem with its one action (Fix for a double-checked one, Review when its fix is ready, Look otherwise), the
   ones already known and not counted again, what it read and what it didn't get to, and Fix the double-checked one / Open in
   Problems, with your answers saved to SECURITY.md as a quiet line that opens them. Fix opens the problem in Problems with
@@ -661,7 +663,7 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
       )}
       <div className="lsr-foot">
         {toFix.length > 0 && (
-          <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => askToFix(toFix[0].id, scan.projectId)}>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => askToFix(toFix[0].id, scan.projectId)}>
             {toFix.length === 1 ? "Fix the double-checked one" : "Fix the worst double-checked one"}
           </button>
         )}
@@ -702,7 +704,7 @@ const lead = (text: string) => {
 };
 
 /**
-  The tool's closing words, under the result card (board E): who said them, then what it said last. The lists it may end
+  The tool's closing words, over the result card (board 6): who said them, then what it said last. The lists it may end
   with (what it read, what it didn't get to) are the card's to show, so the words stop where those headings start; when its
   last words are only those lists, its one sentence from the end of the scan, else what it said before them.
 */
@@ -992,7 +994,7 @@ function FixCard({ f, thread, open }: { f: SecurityFinding; thread: Thread; open
     >
       {toCommit ? (
         // The pull request carries only what's committed: the one next step is Changes, whose foot commits.
-        <button type="button" className="lc-btn l-focus" data-kind="ink" onClick={() => open("changes")}>
+        <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => open("changes")}>
           Review and commit
         </button>
       ) : (
@@ -1000,7 +1002,7 @@ function FixCard({ f, thread, open }: { f: SecurityFinding; thread: Thread; open
           <button type="button" className="lc-btn l-focus" onClick={() => open("changes")}>
             Review the change
           </button>
-          <button type="button" className="lc-btn l-focus" data-kind="ink" title="The Pull request panel: open a pull request, then merge it" onClick={() => open("pr")}>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" title="The Pull request panel: open a pull request, then merge it" onClick={() => open("pr")}>
             <I.merge size={14} />
             {prOpen ? "Merge into main" : "Open a pull request"}
           </button>

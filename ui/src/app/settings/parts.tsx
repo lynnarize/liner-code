@@ -80,25 +80,20 @@ export function SubRow({ title, children }: { title: ReactNode; children?: React
 
 /**
   A logo on a small tile, for a row about something found on this Mac or an app outside: a green dot when it is there
-  and working (`on`), a grey one when it isn't, none when `on` is left out.
+  and working (`on`), a grey one when it isn't, none when `on` is left out. `mono` draws a logo in its own colours in the
+  text's ink instead (board 5: logos in one ink), so in a column of them the green dot is the one colour left.
 */
-export function HostTile({ children, on, label }: { children: ReactNode; on?: boolean; label?: string }) {
+export function HostTile({ children, on, label, mono }: { children: ReactNode; on?: boolean; label?: string; mono?: boolean }) {
   return (
-    <span className="lc-st-tile" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <span className="lc-st-tile" data-mono={mono || undefined} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {children}
       {on !== undefined && <i className="lc-st-dot" data-on={on || undefined} />}
     </span>
   );
 }
 
-/** A small tag beside a name or a title: "New" in the accent's tint, "In use" in green, a warning in amber, else grey. */
-export function Tag({ tone, children }: { tone?: "new" | "ok" | "warn"; children: ReactNode }) {
-  return (
-    <span className="lc-st-tag" data-tone={tone}>
-      {children}
-    </span>
-  );
-}
+/** A small tag beside a name or a title: the app's one tag (ui.tsx Tag, board 5 topic 4), so Settings' New, In use and Beta read as every other. */
+export { Tag } from "../ui";
 
 /** A version or a command in a row's name or line, in mono and quiet. */
 export function Mono({ children }: { children: ReactNode }) {

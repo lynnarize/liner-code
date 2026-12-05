@@ -325,7 +325,7 @@ function Limits({ again, onAgain }: { again: number; onAgain: () => void }) {
         {goTools.length > 0 && !readGoKey && (
           <p className="lc-quiet lc-limits-none">
             OpenCode Go's limits: Liner Code can read the Go key {goTools.join(" or ")} saved, and send it to opencode.ai only, to ask what's left. It doesn't read that sign-in until you agree.{" "}
-            <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => void rpc("settings.save", { readGoKey: true })}>
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => void rpc("settings.save", { readGoKey: true })}>
               Read the Go key
             </button>
           </p>

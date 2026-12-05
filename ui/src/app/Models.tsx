@@ -15,8 +15,8 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
-import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, type EffortShown, type Offered, type PickHow } from "./picker";
-import { BackRow, ModelTag, NamedSwitch, Pop } from "./ui";
+import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
+import { BackRow, ModelTag, Pop } from "./ui";
 import "./models.css";
 
 /** A tool with two sources or more shows them as a switch (OpenCode's Zen and Go); one with a source and models of no source does past this many. */
@@ -245,14 +245,14 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, height = 
 }
 
 /**
-  One model as a row, a menu row's 28 high: its maker's mark, the name, how hard it works in grey after it, then the tick on the one
-  picked (a model added to compare gets a quiet one), else a starred model's place among your stars. No price and no
+  One model as a row, a menu row's 28 high: its maker's mark and the name (how hard it works is said once, in the foot,
+  board 3 topic 4), then the tick on the one picked (a model added to compare gets a quiet one), else a starred model's place among your stars. No price and no
   sources: the foot says where the model picked runs. An older version reads in the third ink. With `star`, a star follows
   at its very end (a picker with no foot to star from), shown while the row is pointed at or focused, and always once
   starred. `title` says what a shift-click does, where it does something. `refused` is a row the place won't pick (the
   sidekick's while Fusion is on): grey, its word at its end, a click doing nothing (picker.ts pressPicks).
 */
-export function ModelRow({ model: id, label, on, also, old, effortWord, favNo, star, title, refused, onPick }: { model: string; label: string; on?: boolean; also?: boolean; old?: boolean; effortWord?: string; favNo?: number; star?: { on: boolean; toggle: () => void }; title?: string; refused?: string; onPick: (ref: string, how: PickHow) => void }) {
+export function ModelRow({ model: id, label, on, also, old, favNo, star, title, refused, onPick }: { model: string; label: string; on?: boolean; also?: boolean; old?: boolean; favNo?: number; star?: { on: boolean; toggle: () => void }; title?: string; refused?: string; onPick: (ref: string, how: PickHow) => void }) {
   const pick = (
     <button
       type="button"
@@ -270,8 +270,7 @@ export function ModelRow({ model: id, label, on, also, old, effortWord, favNo, s
     >
       <ModelMark kind={markOf(id)} size={14} />
       <span className="lc-who-row-t">{label}</span>
-      {/* How hard it works, in grey after its name (board Menus): the level it runs at here, else its tool's own default. */}
-      {effortWord && <span className="lc-pk-eff">{effortWord}</span>}
+      {/* A row the place won't pick says why, in grey at its end. */}
       {refused && <span className="lc-pk-eff lc-pk-end">{refused}</span>}
       {/* At the end a tick on the one picked, else a starred model's place among your stars. */}
       {!refused && (
@@ -397,33 +396,54 @@ export type InList = { title: string; find?: { value: string; onChange: (q: stri
 /** A place on the rail, under the tools, that opens a list in the list's place (your agents). */
 export type Place = { id: string; label: string; icon: ReactNode; on?: boolean; note?: string; body: ReactNode };
 
-/** What Claude Code's extras do, in plain words, as claude.ts sends them; an extra of another name keeps its tool's description. */
-const EXTRA_SAID: Record<string, string> = { ultracode: "Extra high, and it may run workflows", ultrathink: "Thinks its hardest in every message" };
+/** What Claude Code's Ultracode does, in plain words, as claude.ts sends it (extra high, workflows allowed); an extra of another name keeps its tool's description. */
+const EXTRA_SAID: Record<string, string> = { ultracode: "Extra high, and it may run workflows" };
+/** The one line under the track: what the level it runs at does, in its tool's words, or while Ultracode is on, what that does. */
+const levelSay = (e: EffortInfo | undefined, extra?: EffortInfo) => (extra ? (EXTRA_SAID[extra.id] ?? extra.description ?? "") : e ? (e.description ?? "") : "Its tool's own default until you pick a level");
 
-/**
-  Effort, the same part wherever a level is picked: a head with the label and the level it runs at, whose list the levels
-  are on a line under it, then one slider of exactly the model's own levels in its tool's order (never a list of the app's),
-  and Claude Code's Ultracode and Ultrathink as switches under it, since they are the app's and not levels the model reports.
-  The head is one line: the label, whose levels they are in grey (cut first when the room runs out, the whole sentence on
-  its tooltip), and the level at its end. The track is in the one accent whatever the model's maker (board Menus).
-  The engine holds one effort, an extra being one of its values: a switch on sets it, off goes back to the level picked
-  before it while this part was up. A model with no levels says so, and offers none.
-*/
-export function EffortPart({ list, fallback, value, held = true, label = "Effort", tool, said, onPick }: { list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; tool?: string; said?: boolean; onPick: (id: string) => void }) {
-  const { levels, extras } = effortParts(list);
-  const shown = effortShown(list, value, fallback, held);
-  // The level picked before an extra went on, for the switch to go back to; kept for this model's levels only.
-  const key = levels.map((e) => e.id).join(" ");
+/** The level picked before Ultracode went on, for its switch to go back to: kept while the part is up, for this model's levels only. */
+function useLevelBefore(track: EffortInfo[], shown: EffortShown) {
+  const key = track.map((e) => e.id).join(" ");
   const before = useRef<{ key: string; level?: string }>({ key });
   if (before.current.key !== key) before.current = { key };
   if (shown.chosen) before.current.level = shown.level;
+  return before;
+}
+
+/**
+  Claude Code's Ultracode as an on/off switch with the track (the owner's ask, 2026-12-05), only where the model's list
+  offers it: one compact row under the track's line, its name and the app's switch at the end, the whole row the switch as
+  Fusion's is. On, the effort is "ultracode" (the knob stands on Extra high, which it runs at, and the line above says what
+  it does); off, the level picked before it (picker.ts switchExtra), else the tool's own default. A level picked on the
+  track while it is on turns it off, the engine holding one effort.
+*/
+function UltracodeSwitch({ extra, on, before, keyed, line, onPick }: { extra: EffortInfo; on: boolean; before: string | undefined; keyed?: boolean; line?: boolean; onPick: (id: string) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="lc-pk-ux l-focus" data-rove data-line={line || undefined} data-keyed={keyed || undefined} title={EXTRA_SAID[extra.id] ?? extra.description} onClick={() => onPick(switchExtra(extra.id, !on, before))}>
+      <span className="lc-pk-ux-t">{levelName(extra.label)}</span>
+      <span className="lc-pk-sw" data-on={on || undefined} aria-hidden />
+    </button>
+  );
+}
+
+/**
+  Effort, the same part wherever a level is picked (board 3 topic 4): a head with the label and the level it runs at, one
+  track of exactly the levels its tool lists for the model in its tool's order (picker.ts effortTrack), one line under it
+  of what that level does, then Claude Code's Ultracode as a switch where the model offers it (Ultrathink is never offered).
+  The head is one line: the label, whose levels they are in grey (cut first when the room runs out, the whole sentence on
+  its tooltip), and the level at its end. A model with no levels says so, and offers none.
+*/
+export function EffortPart({ list, fallback, value, held = true, label = "Effort", tool, said, onPick }: { list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; tool?: string; said?: boolean; onPick: (id: string) => void }) {
+  const track = effortTrack(list);
+  const shown = effortShown(list, value, fallback, held);
+  const before = useLevelBefore(track, shown);
+  const ultra = ultracodeOf(list);
   if (!list.length) return <p className="lc-pk-none">{noLevels(tool, said)}</p>;
-  const level = levels[shown.at];
+  const level = track[shown.at];
   const name = level ? levelName(level.label) : "Its own default";
-  const own = !shown.extra && !level;
   return (
     <div className="lc-pk-ef">
-      <div className="lc-pk-eh" title={tool ? (own ? `The levels as ${tool} lists them. Its own default until you pick one` : `The levels as ${tool} lists them`) : undefined}>
+      <div className="lc-pk-eh" title={tool ? (level ? `The levels as ${tool} lists them` : `The levels as ${tool} lists them. Its own default until you pick one`) : undefined}>
         <span className="lc-pk-eh-l">
           <b>{label}</b>
           {tool && <span className="lc-pk-eh-by">from {tool}</span>}
@@ -432,16 +452,9 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
           {name}
         </span>
       </div>
-      {levels.length > 0 && <EffortSlider levels={levels} shown={shown} fallback={fallback} label={label} name={name} onPick={onPick} />}
-      {extras.map((e) => (
-        <div key={e.id} className="lc-pk-xr">
-          <span className="lc-pk-xr-t">
-            <b>{levelName(e.label)}</b>
-            <span title={EXTRA_SAID[e.id] ?? e.description}>{EXTRA_SAID[e.id] ?? e.description}</span>
-          </span>
-          <NamedSwitch name={levelName(e.label)} size="sm" rove checked={shown.extra === e.id} onCheckedChange={(on) => onPick(switchExtra(e.id, on, before.current.level))} />
-        </div>
-      ))}
+      {track.length > 0 && <EffortSlider levels={track} shown={shown} fallback={fallback} label={label} name={name} onPick={onPick} />}
+      <p className="lc-pk-esay">{levelSay(level, shown.extra ? ultra : undefined)}</p>
+      {ultra && <UltracodeSwitch extra={ultra} on={shown.extra === ultra.id} before={before.current.level} onPick={onPick} />}
     </div>
   );
 }
@@ -538,7 +551,7 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
 /** A stop's name for a mouse user, and on the one it runs at what a press there does. */
 function stopTitle(e: EffortInfo, i: number, shown: EffortShown, fallback?: string) {
   const name = levelName(e.label);
-  if (i !== shown.at || shown.extra) return name;
+  if (i !== shown.at) return name;
   if (shown.chosen) return `${name} · press again for its own default`;
   return e.id === fallback ? `${name} · its own default` : name;
 }
@@ -556,24 +569,22 @@ export function StarButton({ refs }: { refs: string[] }) {
 }
 
 /**
-  Effort as a line of the picker's foot, 24 high: the label (`keyed`: a 58px key, as Fusion's lines have), the track of
-  exactly the model's own levels (EffortSlider, the app's one track), and the level it runs at, grey and plain while its
-  tool's own default runs; whose levels they are on the line's tooltip. Claude Code's Ultracode and Ultrathink follow as a
-  line each, the name and the app's switch, what it does on its tooltip; a switch on sets it, off goes back to the level
-  picked before it while the foot was up. A model whose tool lists no levels gets no line at all.
+  Effort as a line of the picker's foot (board 3 topic 4): the label (`keyed`: a 58px key, as Fusion's lines have), the
+  track of exactly the levels the model's tool lists (EffortSlider, the app's one track), and the level it runs at, grey
+  and plain while its tool's own default runs; then one line under it of what that level does, and Claude Code's
+  Ultracode as a switch under that where the model offers it. Effort shows here once: the model rows above say none.
+  Whose levels they are is on the line's tooltip. A model whose tool lists no levels says "Its own default" and has no
+  track (Fusion's lines leave it out).
 */
 export function EffortLine({ list, fallback, value, held = true, label = "Effort", say = label, keyed, tool, onPick }: { list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; say?: string; keyed?: boolean; tool?: string; onPick: (id: string) => void }) {
-  const { levels, extras } = effortParts(list);
+  const track = effortTrack(list);
   const shown = effortShown(list, value, fallback, held);
-  // The level picked before an extra went on, for the switch to go back to; kept for this model's levels only.
-  const key = levels.map((e) => e.id).join(" ");
-  const before = useRef<{ key: string; level?: string }>({ key });
-  if (before.current.key !== key) before.current = { key };
-  if (shown.chosen) before.current.level = shown.level;
+  const before = useLevelBefore(track, shown);
+  const ultra = ultracodeOf(list);
   // The level's column holds every one of the model's names stacked in one cell, so the widest sets its width and it never
   // changes as the level does; that width is rounded up to a whole pixel, as the label's is (models.css), so the track
   // between them starts and ends on whole pixels and the knob's edge stays sharp.
-  const names = levelNames(levels);
+  const names = levelNames(track);
   const column = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = column.current;
@@ -581,15 +592,23 @@ export function EffortLine({ list, fallback, value, held = true, label = "Effort
     el.style.width = "";
     el.style.width = `${Math.ceil(el.getBoundingClientRect().width)}px`;
   }, [names.join("\n")]);
-  if (!levels.length) return null;
-  const level = levels[shown.at];
+  if (!track.length)
+    return keyed ? null : (
+      <div className="lc-pk-fl" data-none>
+        <span className="lc-pk-fl-l">{label}</span>
+        <span className="lc-pk-fl-now" data-own>
+          Its own default
+        </span>
+      </div>
+    );
+  const level = track[shown.at];
   const now = level ? levelName(level.label) : "Default";
-  const tip = tool ? (level || shown.extra ? `The levels as ${tool} lists them` : `The levels as ${tool} lists them. Its own default until you pick one`) : undefined;
+  const tip = tool ? (level ? `The levels as ${tool} lists them` : `The levels as ${tool} lists them. Its own default until you pick one`) : undefined;
   return (
     <>
       <div className="lc-pk-fl" title={tip}>
         <span className={keyed ? "lc-pk-k" : "lc-pk-fl-l"}>{label}</span>
-        <EffortSlider levels={levels} shown={shown} fallback={fallback} label={say} name={level ? levelName(level.label) : "Its own default"} onPick={onPick} />
+        <EffortSlider levels={track} shown={shown} fallback={fallback} label={say} name={level ? levelName(level.label) : "Its own default"} onPick={onPick} />
         <span ref={column} className="lc-pk-fl-now" data-own={!level || undefined}>
           {names.map((n) => (
             <span key={n} aria-hidden={n !== now || undefined} data-now={n === now || undefined}>
@@ -598,12 +617,10 @@ export function EffortLine({ list, fallback, value, held = true, label = "Effort
           ))}
         </span>
       </div>
-      {extras.map((e) => (
-        <div key={e.id} className="lc-pk-fl lc-pk-fx" title={EXTRA_SAID[e.id] ?? e.description}>
-          <span className="lc-pk-fx-t">{levelName(e.label)}</span>
-          <NamedSwitch name={levelName(e.label)} size="sm" rove checked={shown.extra === e.id} onCheckedChange={(on) => onPick(switchExtra(e.id, on, before.current.level))} />
-        </div>
-      ))}
+      <p className="lc-pk-fl-say" data-keyed={keyed || undefined}>
+        {levelSay(level, shown.extra ? ultra : undefined)}
+      </p>
+      {ultra && <UltracodeSwitch extra={ultra} on={shown.extra === ultra.id} before={before.current.level} keyed={keyed} line onPick={onPick} />}
     </>
   );
 }
@@ -822,17 +839,6 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
     }
   };
 
-  /** A row's effort in grey: the level the place runs it at when it holds the effort, else its tool's own default. */
-  const effortWordOf = (ref: string) => {
-    if (!effort) return undefined;
-    const { list, fallback: def } = effortsFor(ref, providers);
-    if (!list.length) return undefined;
-    const holds = effort.held?.(ref) ?? true;
-    const now = holds ? effortShown(list, effort.of(ref), def, true) : undefined;
-    const id = now ? (now.extra ?? now.level) : def;
-    const e = list.find((x) => x.id === id);
-    return e ? levelName(e.label) : undefined;
-  };
   /** A starred row's place among your stars, counted from one, as board Menus numbers them. */
   const favNoOf = (r: Offered<ModelChoice>) => {
     const i = favs.findIndex((f) => r.offers.some((m) => m.ref === f));
@@ -850,7 +856,6 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
         on={on}
         also={r.offers.some((m) => also.includes(m.ref))}
         old={old}
-        effortWord={refused ? undefined : effortWordOf(r.pick.ref)}
         favNo={favNoOf(r)}
         title={hint}
         refused={refused}

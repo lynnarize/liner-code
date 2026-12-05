@@ -148,14 +148,10 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
   ];
   return (
     <aside className="lsc-found" aria-label={done ? "What the scan found" : "What the scan has found so far"}>
+      {/* Its head keeps Found, Filter and close; the find field sits right above the list it searches (board 6, FACES-32). */}
       <PaneHead
         name="Found"
         onClose={onClose}
-        shows={
-          <PaneField icon={<I.search size={14} />}>
-            <input value={search} placeholder="Find a problem" aria-label="Find a problem" onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && search && (e.preventDefault(), e.stopPropagation(), setSearch(""))} />
-          </PaneField>
-        }
         tools={
           // The view's two filters in one menu, each "Label  Value ›" (rule 8), where two chips stood loose in the body.
           <Pop label={filtered ? "Narrow the list: some filters on" : "Narrow the list"} menu align="end" width={240} triggerClass={PANE_TOOL} triggerAttrs={{ "aria-pressed": filtered || undefined, title: "Narrow the list" }} trigger={<I.filter size={16} />}>
@@ -206,10 +202,14 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
             </Pop>
           }
         >
+          <PaneField className="lsc-found-find" icon={<I.search size={14} />}>
+            <input value={search} placeholder="Find a problem" aria-label="Find a problem" onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && search && (e.preventDefault(), e.stopPropagation(), setSearch(""))} />
+          </PaneField>
           {shown.length ? (
             shown.map(row)
           ) : mine.length === 0 && tab === "open" && !look && !sev && !words ? (
-            <PaneNote icon={<I.search size={16} />} title={done ? "Nothing found" : "Nothing found yet"}>
+            // Under a search field an empty state has no icon (the owner's choice 6): the field already says what this is.
+            <PaneNote title={done ? "Nothing found" : "Nothing found yet"}>
               {done ? "The scan read what it could and found nothing to raise." : "Problems show here as soon as the scan finds them."}
             </PaneNote>
           ) : (

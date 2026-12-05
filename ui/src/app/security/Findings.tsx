@@ -1,7 +1,8 @@
 /*
-  Liner Security: Problems (board B; its page key stays `findings`). The project picker in the top row; Open, Fixing, Fixed
-  and Not a problem as tabs with their counts (Fixing: the open problems with a fix working or ready, which Open shows too,
-  each with its chip); the find field and one Filter button, a menu holding what narrows the list (where from, how bad, the
+  Liner Security: Problems (board B; its page key stays `findings`). The project picker in the top row; Open, Fixed and Not
+  a problem as tabs with their counts, so every problem sits in one tab and the counts add up to the sidebar's and the
+  Overview's (board 6, FACES-13). A fix at work is a state of an open problem, said on its row: the Fixing chip narrows Open
+  to those (the open problems with a fix working or ready), as This scan narrows it to one scan. Then the find field and one Filter button, a menu holding what narrows the list (where from, how bad, the
   double-check), its order and the two ways to save it; then the list, under a heading per severity (High 1, Medium 3), a
   row per problem with its sentence, where it is, and one chip for how it stands (Double-checked, Not sure, Fixing, Fix
   ready); and a footnote on where they came from. A problem opens in the panel beside the list (FindingPanel), and then the
@@ -17,7 +18,8 @@ import { DISMISS_LABEL, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL, SOURCE_LA
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { plural } from "../model";
-import { I } from "../icons";
+import { I, StateMark } from "../icons";
+import { Chip } from "../system";
 import { PaneCheck, PaneField, PaneNote } from "../Pane";
 import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "../ui";
 import { FindingPanel, ProblemChip } from "./FindingPanel";
@@ -86,7 +88,6 @@ function downloadBlob(name: string, content: string, type: string) {
 
 const TABS: { value: ProblemsTab; label: string }[] = [
   { value: "open", label: "Open" },
-  { value: "fixing", label: "Fixing" },
   { value: "fixed", label: "Fixed" },
   { value: "dismissed", label: "Not a problem" },
 ];
@@ -392,7 +393,8 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
           <div className="lf-col">
             <div className="ls-segs lf-tabs" role="tablist" aria-label="Problems by how they stand">
               {TABS.map((t) => (
-                <button key={t.value} type="button" role="tab" aria-selected={t.value === tab} className="ls-sg lf-tab l-focus" onClick={() => (setTab(t.value), open && !inTab(open, t.value) && show(undefined))}>
+                // Open stays the tab picked while the Fixing chip narrows it.
+                <button key={t.value} type="button" role="tab" aria-selected={t.value === tab || (t.value === "open" && tab === "fixing")} className="ls-sg lf-tab l-focus" onClick={() => (setTab(t.value), open && !inTab(open, t.value) && show(undefined))}>
                   {t.label}
                   <span className="ls-num">{tabCounts[t.value]}</span>
                 </button>
@@ -406,6 +408,24 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                   This scan
                   <I.close size={12} />
                 </button>
+              )}
+              {/* Fixing narrows Open to the problems with a fix at work or ready, there while there are some (or it is on). */}
+              {(tab === "fixing" || (tab === "open" && tabCounts.fixing > 0)) && (
+                <Chip
+                  className="lf-fixing"
+                  on={tab === "fixing"}
+                  icon={<StateMark state={(list ?? []).some((f) => fixingNow(f) && f.fix?.state === "ready") ? "needs" : "working"} size={12} still />}
+                  count={tabCounts.fixing}
+                  aria-pressed={tab === "fixing"}
+                  title={tab === "fixing" ? "Only the ones being fixed: show every open problem" : "Show only the open problems being fixed"}
+                  onClick={() => {
+                    const next = tab === "fixing" ? "open" : "fixing";
+                    setTab(next);
+                    if (open && !inTab(open, next)) show(undefined);
+                  }}
+                >
+                  Fixing
+                </Chip>
               )}
               <PaneField className="lf-search" icon={<I.search size={14} />}>
                 <input
@@ -506,7 +526,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                     )}
                   </Pop>
                 ) : (
-                  <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={bulkBusy} onClick={() => void bulkAction("reopen")}>
+                  <button type="button" className="lc-btn l-focus" data-size="sm" disabled={bulkBusy} onClick={() => void bulkAction("reopen")}>
                     Reopen them
                   </button>
                 )}
@@ -615,7 +635,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 icon={<I.shield size={16} />}
                 title="Nothing open"
                 action={
-                  <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" onClick={() => goSecurity({ kind: "start", projectId: scope.projectId })}>
+                  <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => goSecurity({ kind: "start", projectId: scope.projectId })}>
                     Start a scan
                   </button>
                 }

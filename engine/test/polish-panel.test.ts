@@ -114,11 +114,11 @@ test("Changes' bar ends in the ··· every surface's bar has, at one text size 
 
 test("A file's strip gives its small parts one corner, and its Viewed check is drawn as the app's checks are", () => {
   const pane = sheet("pane.css");
-  for (const sel of [".lc-pane-fold", ".lc-pane-st", ".lc-pane-check"]) assert.deepEqual(all(pane, sel, "border-radius"), ["5px"], `${sel} has another corner`);
+  for (const sel of [".lc-pane-fold", ".lc-pane-st", ".lc-pane-check"]) assert.deepEqual(all(pane, sel, "border-radius"), ["var(--lc-r-tick)"], `${sel} has another corner`);
   const check = blocks(pane, ".lc-pane-check")[0];
   assert.equal(value(check, "border"), "0", "the check keeps its 1.5px border");
   assert.equal(value(check, "box-shadow"), "inset 0 0 0 1px var(--l-line-strong)", "the check is not ringed as Liner's checkbox is");
-  assert.ok(has(pane, '.lc-pane-check[aria-checked="true"]', "background", "var(--l-accent)"), "a ticked check is not filled as the app's checks are");
+  assert.ok(has(pane, '.lc-pane-check[aria-checked="true"]', "background", "var(--l-ink)"), "a ticked check is not filled in ink as the app's checks are");
 });
 
 test("The Files tree marks a change with its strip's letter, on panel rows: 30 high with a 14px icon", () => {
@@ -129,9 +129,10 @@ test("The Files tree marks a change with its strip's letter, on panel rows: 30 h
   assert.equal(blocks(css, ".lc-files-tree .l-tree__meta").length, 0, "the tree's letter keeps a size of its own");
 });
 
-test("Files' find with no match is the panel's empty note, with Clear", () => {
+test("Files' find with no match is the one empty state, with no icon under the search and Clear the search as its way out", () => {
   const files = src("Files.tsx");
-  assert.match(files, /<PaneNote icon=\{<I\.search size=\{16\} \/>\} title="No file matches" action=\{<PaneButton onClick=\{\(\) => setQuery\(""\)\}>Clear<\/PaneButton>\} \/>/, "no match is not the panel's note with a way out");
+  // The owner's choice 6 (2026-12-04): under a search field the empty state has no icon; the field says it is a search.
+  assert.match(files, /<Empty title="No file matches" action=\{\{ label: "Clear the search", onClick: \(\) => setQuery\(""\) \}\} \/>/, "no match is not the empty state with a way out");
   assert.doesNotMatch(files, /No file matches that\./, "the bare grey line is back");
 });
 
@@ -197,7 +198,8 @@ test("The side chat's empty note stands in the middle, as every surface's does, 
 
 test("Empty states keep their buttons 12px under the note, in words only", () => {
   assert.match(sheet("app.css"), /\.lc-panel-empty > :is\(button, \.lc-btn, \.lc-pane-btn, \.lc-noproj-acts\) \{\s*margin-top: 12px;/, "a pair of buttons sits 6px under its note");
-  assert.match(src("Device.tsx"), /action=\{<PaneButton ink onClick=\{\(\) => void load\(\)\}>Look again<\/PaneButton>\}/, "Device's Look again carries an icon");
+  // A note's one action is a plain button on the second wash (board 4 topic 4); the red is for a surface's one main action.
+  assert.match(src("Device.tsx"), /action=\{<PaneButton onClick=\{\(\) => void load\(\)\}>Look again<\/PaneButton>\}/, "Device's Look again carries an icon");
 });
 
 test("The details card says Changes once, with Commit as its action, and its rows end one way per kind", () => {

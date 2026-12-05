@@ -31,8 +31,8 @@ test("Search is an icon beside Hide in the lights' row, Back and Forward at its 
   assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/, "New isn't a row with its icon and name");
   assert.match(side, /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/, "Code's New row doesn't say New chat");
   assert.doesNotMatch(side, /<span>New (session|chat)<\/span>/, "New chat is still a place row written out of its own");
-  // The places follow New 1 under, as their own rows stand; the field's parts are gone from the stylesheet.
-  assert.match(css, /\.lc-sb > \.lc-sb-tools \+ \.lc-sb-places \{\s*margin-top: 1px;/);
+  // The places follow New 2 under, as their own rows stand (board 2: places 28, 2 apart); the field's parts are gone from the stylesheet.
+  assert.match(css, /\.lc-sb > \.lc-sb-tools \+ \.lc-sb-places \{\s*margin-top: 2px;/);
   assert.equal(/\.lc-sb-field\b|\.lc-sb-fs\b|\.lc-sb-fnew\b|\.lc-sb-kcap/.test(css), false, "the old field's parts are still in the stylesheet");
 });
 
@@ -130,17 +130,18 @@ test("With Carry on switched off in Settings the sidebar names it nowhere: the S
 
 test("Design and Security put their own new thing in the New row under the lights as Code does, New design and Start a scan, and keep no separate row for it", () => {
   // The New row is Code's New chat, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says.
-  assert.match(side, /const fresh: FieldNew \| null = faceBody \? faceNew : \{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \};/);
+  assert.match(side, /const fresh: FieldNew \| null = faceBody \? \(face === "design" && faceNew \? \{ \.\.\.faceNew, on: faceHomeOn \} : faceNew\) : \{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \};/);
   assert.match(side, /\{fresh && \(\s*<div className="lc-sb-tools">\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the New row");
   const security = read("security/Side.tsx");
-  assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
+  assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: !away && page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
   assert.doesNotMatch(security, /<span>Start a scan<\/span>/, "Security still has a Start a scan row of its own");
   // Liner Design's sidebar body is its list of designs since 2026-12-02 (Drawer.tsx), which says New design for the field.
   const design = read("design/Drawer.tsx");
-  assert.match(design, /useFieldNew\(\{ label: "New design", onClick: \(\) => void newDesign\(\)\.catch\(fail\) \}\);/, "Design doesn't put New design in the field");
+  // Since board 6 (FACES-20) New design opens Design Home, where you say what to draw, as New chat opens Code's Home.
+  assert.match(design, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => showTab\(HOME_TAB\) \}\);/, "Design doesn't put New design in the field");
   assert.doesNotMatch(design, /<span>New design<\/span>/, "Design still has a New design row of its own");
-  // ⌘N still makes each face's new thing (App.tsx's "new" goes by the face), so the key the rows named is kept.
-  assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*newDesign\(\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
+  // ⌘N is each face's row 1 (App.tsx's "new" goes by the face): Design Home, Start a scan, or a new session.
+  assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*showTab\(HOME_TAB\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
 });
 
 test("A session's row shows no count of lines left not committed: its second line says how many files, and Changes says the lines", () => {
@@ -201,10 +202,11 @@ test("The face menu at the sidebar's foot shows each face's line whole at the si
   assert.ok(room >= 142, `the first row's line has ${room}px, and needs 142`);
 });
 
-test("The empty list is the plain empty shape: its own small icon, what is missing, one sentence, and at most one white button", () => {
-  const none = side.slice(side.indexOf("const none = ("), side.indexOf(");\n", side.indexOf("const none = (")));
-  assert.equal((none.match(/<button/g) ?? []).length, 1, "the empty list has more than one button");
-  assert.match(none, /className="lc-btn l-focus" data-kind="ink" data-size="sm"/);
+test("The empty list is the one empty state at the left: its own small icon, what is missing, one sentence, and at most one small button", () => {
+  // The one empty state since board 2 topic 4 (system.tsx Empty): one action at most, its button the part's own.
+  const none = side.slice(side.indexOf("const none = ("), side.indexOf(";\n", side.indexOf("const none = (")));
+  assert.match(none, /<Empty className="lc-sb-none" align="left" icon=\{icon\} title=\{what\} line=\{how\} action=\{next\} \/>/);
+  assert.doesNotMatch(none, /<button|data-kind="ink"/, "the empty list draws a button of its own");
   assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New chat"/);
   assert.doesNotMatch(side, /none\(<I\.[a-z]+ size=\{20\}/, "an empty list's icon is still the big one");
 });

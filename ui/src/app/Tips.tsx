@@ -34,6 +34,9 @@ function claim(t: EventTarget | null): HTMLElement | null {
   const b = t.closest<HTMLElement>("button, [role='button']");
   if (!b) return null;
   const title = b.getAttribute("title");
+  // A button whose words already say what its title would (Look again, titled "Look again") drops the title, so no system
+  // tooltip says it twice in another look (board 5: one tooltip look).
+  if (title !== null && !iconOnly(b) && sameWords(splitTip(title).words, b.textContent ?? "")) return void b.removeAttribute("title"), null;
   if (title !== null) {
     if (!title.trim() || !iconOnly(b)) return b.dataset.tip && b.dataset.tipFrom !== "title" ? b : null;
     b.removeAttribute("title");

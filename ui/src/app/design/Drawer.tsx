@@ -32,12 +32,12 @@
   Styles: drawer.css (class prefix ld-dr-), over Code's own lc-sb- parts in app.css.
 */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { DesignFileInfo, FrameBuild, Project, Thread } from "@contracts";
-import { DESIGNS_FOLDER } from "@contracts";
+import type { CodeDesignInfo, DesignFileInfo, FrameBuild, Project, Thread } from "@contracts";
+import { DESIGNS_FOLDER, FRAME_SIZES } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { getState, onStream, rpc, subscribe as subscribeEngine, useEngine } from "../engine";
-import { currentTab, getTabs, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
+import { currentTab, getTabs, HOME_TAB, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
 import { I, MARK_WORD, N } from "../icons";
 import { codeProjects, markOf, plural, threadModel } from "../model";
 import * as os from "../os";
@@ -50,6 +50,7 @@ import { rowWords, SideMark, useFieldNew, useWindowFocused } from "../SideList";
 import { bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
 import { foldedMark, liveNow, QUIET_MARKS, stopOf } from "../side-folders.ts";
 import { ConfirmRow, ContextMenu, PanelHead, Pop, Row, Sep, SubMenu } from "../ui";
+import { Empty } from "../system";
 import type { Box } from "../menu-place";
 import { useChecks, useChecksOn, toFix } from "./checks";
 import { noScripts } from "./thumb-doc";
@@ -63,7 +64,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 
 /* ---------- Every design, from design.all (one call for the sidebar, a moment after anything that may change it) ---------- */
 
-type Listed = { project: Project; files: DesignFileInfo[] };
+type Listed = { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] };
 let listed: Listed[] | null = null;
 // A failed design.all is said, not an endless "Looking for designs": its words stay until a read succeeds.
 let listFailed: string | null = null;
@@ -169,10 +170,20 @@ function openDesign(project: Project, f: DesignFileInfo) {
   openTab(next);
 }
 
+/**
+  Opens a design a Code session drew, listed "from Code": brought in as Open in Liner Design does (Design.tsx), a design file
+  of its name in the session's folder, opened in its tab with that session; the list then shows that file in its place.
+*/
+function openCode(c: CodeDesignInfo) {
+  const t = getState().threads.find((x) => x.id === c.threadId);
+  if (!t) return void relist();
+  void import("../Design").then((m) => m.openInLinerDesign(t, { design: c.design, title: c.title, size: c.size })).then(() => relist(), fail);
+}
+
 /* ---------- Thumbnails and build signs, read for rows in view only ---------- */
 
-/** A thumbnail's width, at a design row's stop: it is 26 by 18 (drawer.css .ld-dr-th), the page fitted to its width and cut at its foot. */
-const TW = 26;
+/** A thumbnail's width, at a design row's stop: it is 16 by 11 (drawer.css .ld-dr-th), in the 16 slot where Code draws a session's mark, the page fitted to its width and cut at its foot. */
+const TW = 16;
 /** Rows in view hold a live iframe, these many at most; the rest are a flat tile. */
 const MAX_THUMBS = 12;
 /** Reads at once, so a long list scrolled into view asks the engine a few at a time. */
@@ -237,8 +248,8 @@ const LEAD = /^(\s*<!doctype[^>]*>)?(\s*<html(?=[\s/>])[^>]*>)?(\s*<head(?=[\s/>
   thumbnail runs no animation or transition and plays no video: it is a picture under the sidebar's mask, not a page),
   after a leading doctype, <html> and <head>; a piece of a page gets a document round it.
 */
-function docOf(html: string, base: string) {
-  const head = `${base ? `<base href="${base.replace(/\/?$/, "/")}frames/">` : ""}<style>html,body{overflow:hidden!important}*,*::before,*::after{animation:none!important;transition:none!important}</style>`;
+function docOf(html: string, base: string, under = "frames/") {
+  const head = `${base ? `<base href="${base.replace(/\/?$/, "/")}${under}">` : ""}<style>html,body{overflow:hidden!important}*,*::before,*::after{animation:none!important;transition:none!important}</style>`;
   // Nothing runs here (sandbox=""), so the page's scripts go first: left in, each was refused with an error in the console.
   html = noScripts(html);
   // A video or a sound set to play by itself doesn't: its first picture is enough (scripts can't run here to start one).
@@ -258,12 +269,29 @@ async function readPage(cwd: string, file: string, thumb: string): Promise<Page>
   return blank(html) ? null : { doc: docOf(html, r.base), w: f.w, h: f.h };
 }
 
-/** A design's first frame, small: its page while the row is in view (`live`), else a flat tile. */
+/** A page a Code session showed, as its thumbnail gets it: its own file in the session's folder, with that folder's address under it so its pictures load. */
+async function readCodePage(c: CodeDesignInfo): Promise<Page> {
+  const r = await rpc("design.read", { threadId: c.threadId, design: c.design });
+  const dir = r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/") + 1) : "";
+  return blank(r.html) ? null : { doc: docOf(r.html, r.url, dir), w: FRAME_SIZES[c.size].w, h: FRAME_SIZES[c.size].h };
+}
+
+/** A design's first frame, small: its page while the row is in view (`live`), else a flat tile; the pen when nothing is drawn in it yet. */
 function Thumb({ cwd, f, live }: { cwd: string; f: DesignFileInfo; live: boolean }) {
   const key = live && f.thumb && !f.unreadable ? `${cwd}\n${f.id}\n${f.thumb}\n${f.updated}` : null;
   const page = useRead(pages, key, () => readPage(cwd, f.id, f.thumb!), 2000);
+  return <ThumbBox page={page} live={live} empty={!f.unreadable && (!f.thumb || page === null)} />;
+}
+/** A design a Code session drew, small, read the same way while its row is in view. */
+function CodeThumb({ c, live }: { c: CodeDesignInfo; live: boolean }) {
+  const page = useRead(pages, live ? `code\n${c.threadId}\n${c.design}\n${c.updated}` : null, () => readCodePage(c), 2000);
+  return <ThumbBox page={page} live={live} empty={page === null} />;
+}
+/** The thumbnail's box at a row's stop: the page in it, a flat tile until it is read, or the pen for a design with nothing drawn yet (not a dark box). */
+function ThumbBox({ page, live, empty }: { page: Page | undefined; live: boolean; empty: boolean }) {
   return (
-    <span className="ld-dr-th" aria-hidden>
+    <span className="ld-dr-th" data-empty={empty || undefined} aria-hidden>
+      {empty && <I.design size={14} />}
       {live && page && (
         <iframe
           className="ld-dr-thf"
@@ -297,8 +325,8 @@ const isSort = (v: unknown): v is Sort => v === "changed" || v === "name";
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-/** A design as the list draws it: where it lives, its tab's key, its session and how that stands. */
-type Entry = { project: Project; f: DesignFileInfo; folder: string; k: string; s?: Thread; live: boolean; settled: boolean };
+/** A design as the list draws it: where it lives, its tab's key, its session and how that stands; `code` for one a Code session drew that isn't brought in yet. */
+type Entry = { project: Project; f: DesignFileInfo; folder: string; k: string; s?: Thread; live: boolean; settled: boolean; code?: CodeDesignInfo };
 
 type Menu = { project: Project; file: DesignFileInfo; x: number; y: number; under?: Box; row?: Box };
 /** Its ··· opens the row's menu here, its right edge under the button's, as a session row's does (Sidebar.tsx). */
@@ -334,8 +362,9 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [choose, setChoose] = useState(false);
-  // New design sits in the sidebar's field, where Code's New session is (SideList.tsx useFieldNew), under the same ⌘N.
-  useFieldNew({ label: "New design", onClick: () => void newDesign().catch(fail) });
+  // New design sits in the sidebar's field, where Code's New chat is (SideList.tsx useFieldNew), under the same ⌘N: it opens Design
+  // Home, where you say what to draw, as New chat opens Code's Home; nothing is made until you send (board 6, FACES-20).
+  useFieldNew({ label: "New design", title: "New design: say what to draw", onClick: () => showTab(HOME_TAB) });
   const focused = useWindowFocused();
   // The checks are run for the open design only, and say nothing anywhere while they are off (checks.ts).
   const checksOn = useChecksOn();
@@ -366,6 +395,9 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
         const s = sessions.get(k);
         out.push({ project: x.project, f, folder: x.project.kind === "design" ? OWN : x.project.id, k, s, live: Boolean(s && liveNow(s, now)), settled: Boolean(s && bucketOf(s, now) === "settled") });
       }
+    // What a Code session drew in a project, listed under it from the first open until it is brought in (design.all's code).
+    for (const x of list ?? [])
+      for (const c of x.code ?? []) out.push({ project: x.project, f: { id: `code-${c.threadId}-${c.design}`, title: c.title, frames: 1, updated: c.updated }, folder: x.project.id, k: `code:${c.threadId}:${c.design}`, live: false, settled: false, code: c });
     return out;
   }, [list, sessions]);
   const match = (e: Entry) => !q || e.f.title.toLowerCase().includes(q.toLowerCase());
@@ -477,6 +509,7 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
     A card while its session is live; else a quiet line whose stop is its thumbnail (Thumbnails on) or Code's stop.
   */
   const row = (e: Entry, shape: "line" | "loose" | "flat") => {
+    if (e.code) return codeRow(e, e.code, shape);
     const { project, f, k, s } = e;
     const cwd = project.path;
     const card = e.live && shape !== "flat";
@@ -569,6 +602,39 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
       </LineRow>
     );
   };
+  /**
+    A design a Code session drew, not brought in yet: a quiet row with its thumbnail (or Code's stop) and "from Code" at its end.
+    Opening it brings it in (openCode); it has no menu until then, as there is no design file to rename, move or remove.
+  */
+  const codeRow = (e: Entry, c: CodeDesignInfo, shape: "line" | "loose" | "flat") => {
+    const thumb = thumbs;
+    if (thumb) thumbOrder.push(e.k);
+    return (
+      <LineRow
+        key={e.k}
+        className="lc-sb-row"
+        ref={watch}
+        data-dr={e.k}
+        data-thumb={thumb || undefined}
+        data-code=""
+        shape="quiet"
+        stop={thumb ? "mark" : stopOf({ card: false, mark: "done", left: false })}
+        mark={thumb ? <CodeThumb c={c} live={liveThumbs.has(e.k)} /> : undefined}
+        title={c.title}
+        words={shape !== "line" ? e.project.name : undefined}
+        pick={{
+          role: "button",
+          tabIndex: 0,
+          className: "lc-sb-pick l-focus",
+          title: `${c.title}, drawn in a Code session: open it here`,
+          onClick: () => openCode(c),
+          onKeyDown: (ev) => ev.target === ev.currentTarget && (ev.key === "Enter" || ev.key === " ") && (ev.preventDefault(), openCode(c)),
+        }}
+      >
+        <span className="ld-dr-from">from Code</span>
+      </LineRow>
+    );
+  };
   /** One folder on a line, with its + (a new design in it) before the chevron while you point at its label. */
   const folder = (fd: (typeof folders)[number]) => {
     const open = !shut.includes(fd.id);
@@ -599,13 +665,8 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
   const rank = (e: Entry) => (!e.s || !e.live ? 2 : needsYou(e.s) ? 0 : 1);
   const flat = [...active].sort((a, b) => rank(a) - rank(b) || bySort(a, b));
 
-  const none = (
-    <div className="lc-sb-none">
-      <I.design size={16} />
-      <b>No designs yet</b>
-      <span>Say what to make on Design Home, or start an empty one with New design above.</span>
-    </div>
-  );
+  // The one empty state at the sidebar's left, as Code's lists draw theirs (Sidebar.tsx `none`).
+  const none = <Empty className="lc-sb-none" align="left" icon={<I.design size={16} />} title="No designs yet" line="Say what to draw on Design Home: New design above opens it." />;
   const body =
     list === null ? (
       listFailed ? (

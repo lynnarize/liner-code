@@ -36,7 +36,8 @@ test("Changes keeps its turn picker when a diff fails, so another turn is one pr
   const changes = span(app("Review.tsx"), "export function Review(", "One file of the diff");
   const head = span(changes, "<PaneHead\n        shows={", '<div className="lc-rv-body">');
   assert.ok(/<TurnPicker /.test(head), "the turn picker is no longer in Changes' head");
-  assert.ok(changes.lastIndexOf("<PaneHead\n        shows={") < changes.indexOf("diff === null ?"), "the head is drawn only for some of the diff's states");
+  // The working tree's own view (before any turn) draws its head over its own states first; the turns' head is the last.
+  assert.ok(changes.lastIndexOf("<PaneHead\n        shows={") < changes.lastIndexOf("diff === null ?"), "the head is drawn only for some of the diff's states");
 });
 
 test("Settings' memory and rules editors say a failed read instead of empty or gone", () => {
@@ -146,18 +147,19 @@ test("a step's mark has the dots only while it runs: finished is a tick, waiting
   const css = app("app.css");
   assert.match(css, /\.lc-mk\[data-step="tick"\] \{\s*color: var\(--l-ink-4\);/, "a finished step's tick isn't in the fourth ink");
   assert.match(css, /\.lc-mk\[data-step="cross"\] \{\s*color: var\(--l-danger\);/, "a failed step's cross isn't in the danger colour");
-  // Working is three lit pixels travelling round the box, the rest of the box at rest under them (line and dot's 27 November notes), in the progress yellow, whoever's model it is.
+  // Working is three lit pixels travelling round the box, the rest of the box at rest under them (line and dot's 27 November notes), in the live blue since board 2, whoever's model it is.
   // No holder tints it either (RULING 5): only a mark on a coloured chip takes the chip's white (app.css).
-  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: 1\.2s;\s*color: var\(--lc-progress\);/, "working isn't in the progress yellow");
+  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: 1\.2s;\s*color: var\(--lc-blue\);/, "working isn't in the live blue");
   assert.ok(!/\.lc-mk\[data-s="working"\][^{]*data-brand/.test(css), "working is tinted by its model again");
   assert.match(css, /\.lc-mk\[data-s="working"\] > i \{\s*opacity: 0\.22;/, "working's box isn't at rest under its light");
 });
 
-test("What moves while something runs is in colour: Working and Checks in a yellow of their own, light and dark, apart from Needs you's amber", () => {
+test("What moves while something runs is in colour: Working in the live blue and Checks in a yellow of their own, light and dark, apart from Needs you's amber", () => {
   const css = app("app.css");
   const light = /:root \{[\s\S]*?--lc-progress: (oklch\([^)]*\));/.exec(css);
   const dark = /\[data-theme="dark"\] \{[^}]*?--lc-progress: (oklch\([^)]*\));/.exec(css);
   assert.ok(light && dark, "the progress yellow isn't set for both looks");
-  for (const state of ["working", "checks"]) assert.match(css, new RegExp(`\\.lc-mk\\[data-s="${state}"\\] \\{\\s*--mk-loop: [\\d.]+s;\\s*color: var\\(--lc-progress\\);`), `${state} is still grey`);
+  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: [\d.]+s;\s*color: var\(--lc-blue\);/, "working is not in the live blue");
+  assert.match(css, /\.lc-mk\[data-s="checks"\] \{\s*--mk-loop: [\d.]+s;\s*color: var\(--lc-progress\);/, "checks is still grey");
   assert.match(css, /\.lc-mk:is\(\[data-s="needs"\], \[data-s="limit"\]\) \{\s*color: var\(--l-warn\);/, "Needs you lost its amber");
 });

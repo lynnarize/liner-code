@@ -350,7 +350,7 @@
   box-sizing: border-box;
   padding: 0 12px;
   border: 0;
-  border-top: 0.5px solid var(--lc-hair);
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
   background: none;
   font: inherit;
   font-size: 13px;
@@ -371,7 +371,7 @@ button.lc-ledger-r {
   border-radius: 4px;
   background: color-mix(in oklab, var(--l-warn) 16%, transparent);
   color: var(--l-warn-text);
-  font: 600 10px/1 var(--l-font-mono);
+  font: 600 var(--lc-t-tag)/1 var(--l-font-mono);
   letter-spacing: 0;
 }
 .lc-ledger-badge[data-s="added"] {
@@ -398,7 +398,7 @@ button.lc-ledger-r {
 .lc-ledger-more {
   flex: none;
   padding: 6px 12px 8px;
-  border-top: 0.5px solid var(--lc-hair);
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
   font-size: 12px;
   color: var(--l-ink-3);
 }
@@ -523,6 +523,21 @@ button.lc-ledger-r {
   gap: 2px;
   margin-left: auto;
 }
+/* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. A Wall tile has
+   no room for them. */
+.lc-ll-tags {
+  margin-left: auto;
+}
+.lc-ll-tags ~ .lc-ll-end {
+  margin-left: 0;
+}
+.lc-ll.lc-wt-ll .lc-ll-tags {
+  display: none;
+}
+/* In the turn (Timeline.tsx TurnLive) the steps so far open under the row, as the folded line's do. */
+.lc-ll[data-in-turn] > .lc-steps {
+  margin: 2px -6px 4px 7px;
+}
 /* Under the hairline: one step, in a box one line high that never grows. */
 .lc-ll-tick {
   position: relative;
@@ -538,9 +553,10 @@ button.lc-ledger-r {
   min-width: 0;
   white-space: nowrap;
 }
+/* The step's verb in the ink and what it touches in the second ink (board 3 topic 2: "Running npm test"). */
 .lc-ll-verb {
   flex: none;
-  color: var(--l-ink-2);
+  color: var(--l-ink);
 }
 /* What the step touches reads in its own words on the line, not as a chip: one quiet line. */
 .lc-ll-step > .lc-wk-target {
@@ -642,7 +658,7 @@ html[data-bg] .lc-thread-foot > .lc-ll {
   padding: 0 6px 0 15px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-left: 0.5px solid var(--lc-hair);
+  box-shadow: inset 0.5px 0 0 var(--lc-hair);
   transition: --lc-fade-down 260ms var(--l-ease-out);
 }
 .lc-steps[data-down]:not(.lc-ll .lc-steps) {
@@ -666,7 +682,7 @@ html[data-bg] .lc-thread-foot > .lc-ll {
    Drawn as the ask on the message box is (board Light): the box's corner, the card fill, an amber-tinted 0.5px edge (red
    when it can't be undone), the icon a quiet square, and the white button first. */
 .lc-appr-wrap .lc-appr .l-appr__card {
-  border-radius: var(--lc-r-sheet);
+  border-radius: var(--lc-r-card);
   background: var(--lc-well);
   box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2));
 }
@@ -681,4 +697,38 @@ html[data-bg] .lc-thread-foot > .lc-ll {
 }
 .lc-appr-wrap .lc-appr .l-appr__ask {
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
+}
+
+/* ---------- A design shown in the chat (Design.tsx DesignCard) ----------
+   A card like the plan's and the file's (board 3 topic 1): the card's fill, 0.5px ring and corner round the picture, which
+   sits on the wash over a hairline, and its caption row of 36 under it, the name, the version in grey, and one row of 24
+   actions, each with its icon (topic 6). Nothing on it is in the accent: the actions are the card's plain ones. */
+.lc-tl .lc-dz-card {
+  overflow: hidden;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-tl .lc-dz-card > .lc-dz-thumb {
+  border-radius: 0;
+  background: var(--l-wash);
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+}
+.lc-tl .lc-dz-card > .lc-dz-capline {
+  height: 36px;
+  margin-top: 0;
+  padding: 0 6px 0 12px;
+  gap: 8px;
+}
+.lc-tl :is(.lc-dz-card, .lc-dz-inline) .lc-dz-capnote {
+  font-size: 12px;
+}
+.lc-tl :is(.lc-dz-card, .lc-dz-inline) > .lc-dz-capline {
+  gap: 8px;
+}
+.lc-tl :is(.lc-dz-card, .lc-dz-inline) .lc-dz-capline > .lc-btn + .lc-btn {
+  margin-left: -6px;
+}
+.lc-tl .lc-dz-open {
+  color: var(--l-ink-2);
 }

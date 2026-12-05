@@ -5,11 +5,12 @@
   three toggles (Switcher.tsx TopToggles): the session details card, the terminal, the panel. Then the timeline and the
   composer. The row heads the thread's column only: the panel beside it is a full-height column of the paper with its own
   head row of tabs on the same line (Panel.tsx), and a 0.5px rule between them that is the resize grip. The full canvas
-  gives the panel the paper under this row, and so does a window too narrow for both.
-  The details card (Env.tsx DetailsCard) floats under the row's right end; while it shows, the chat and the message box
-  keep a gutter clear of it and centre in the room that is left. Shown or hidden is one choice for every session, kept
-  across launches (pinned.ts). It shows whether or not the panel is open, in the chat's column: since the Session surface
-  went from the panel (2026-11-27) the card is the one place for the session's details.
+  gives the panel the paper under this row, and the panel's tabs, + and Back and Hide go into it (board 4 topic 1); so
+  does a window too narrow for both, with the panel's own head row.
+  The details card (Env.tsx DetailsCard) is a pop-up under the row's right end (board 4 topic 2): it floats over the chat
+  with the float shadow and moves nothing; Escape, a press in the chat or its toggle puts it away. Shown or hidden is one
+  choice for every session, kept across launches (pinned.ts). It shows whether or not the panel is open: since the Session
+  surface went from the panel (2026-11-27) the card is the one place for the session's details.
 */
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { isPair, isSwarm, makerOf, reviewOn, type Item, type Project, type ProjectScript, type Thread } from "@contracts";
@@ -43,7 +44,7 @@ import { entering, readLook } from "./look";
 import { keepDock, keptDock, PanelGrip, runScript, SURFACES, TerminalGrip, useBelowHeight, usePanelWidth, type Tab } from "./Surfaces";
 import { useSeen } from "./launch";
 import { useReadWhileShown } from "./unread";
-import { closeTab, closeWhere, openTab, paneOf, replaceTab, showDock, toggleTab, type DockState } from "./dock";
+import { closeTab, closeWhere, hideDock, openTab, paneOf, replaceTab, showDock, toggleTab, type DockState } from "./dock";
 import { AddonView, appIcon, appsFor, isPanelAsk } from "./Addon";
 import { toComposer as putInComposer } from "./Find";
 import { onOpenSurface, SideKeys } from "./TopBar";
@@ -51,7 +52,7 @@ import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
-import { settingsOver } from "./menu-keys";
+import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { LiveLine, Timeline } from "./Timeline";
 import { Disc, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
@@ -525,6 +526,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       if (!keysOn.current) return;
       // The Session key (its id kept, so a binding of yours still works) is the details toggle: the card, wherever the panel stands.
       if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && toggleDetails());
+      // The panel's own key (⌥⌘\) is its toggle at the top row's right end, and Hide the panel in its head.
+      if (is(e, "panel")) return void (e.preventDefault(), !e.repeat && setDock((d) => (d.open ? hideDock(d) : showDock(d))));
       const s = SURFACES.find((x) => is(e, `surface.${x.id}`));
       if (!s) return;
       e.preventDefault();
@@ -582,6 +585,39 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // The details toggle is lit while the card shows, and the card shows beside the panel too, in the chat's column.
   const detailsOn = sessionOpen;
   const cardShown = sessionOpen;
+  /*
+    The details card is a pop-up (board 4 topic 2, the owner's choice): it floats over the chat's right end and moves
+    nothing, so Escape and a press in the chat put it away, as they do any pop-up; its toggle does too. A press in the card
+    itself, or on the top row (its toggle, a menu), leaves it. Escape is left to an open menu or dialog first; past those it
+    puts the card away before anything else hears it (the capture phase), the message box stopping a turn included, the same
+    whether the card was open as the session mounted or opened after. An Escape that ends a composition (an input method's)
+    is the input method's.
+  */
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!cardShown || !el) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest(".lc-stage, .lc-thread-foot") && !t.closest(".lc-pin")) setSessionOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || !keysOn.current || anyModal(document.querySelectorAll(MODAL))) return;
+      // A shell has its own use for Escape.
+      if (e.target instanceof Element && e.target.closest(".xterm")) return;
+      e.preventDefault();
+      setSessionOpen(false);
+    };
+    el.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [cardShown]);
+  // Over the whole window the panel's head row goes into the top row (Switcher.tsx PanelTabs `into`): its two places there.
+  const [tabsAt, setTabsAt] = useState<HTMLElement | null>(null);
+  const [endAt, setEndAt] = useState<HTMLElement | null>(null);
+  const wide = dock.open && dock.full;
   // A pair is spoken to through its lead, which hands its sidekick the work.
   const placeholder = `Ask ${pair?.lead ?? coder.name} for changes, or point at a file with @`;
   // An ask waiting on you sits at the composer, over the rest of the tray's head (Ask.tsx).
@@ -633,8 +669,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        {/* data-pinned: the details card is up (.lc-pin below), so the chat keeps a gutter clear of it (app.css). Said here rather than found by :has(), which the browser looked at again for every line an answer added. */}
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} data-pinned={(cardShown && Boolean(project)) || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -727,10 +762,14 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 ))}
               </div>
             )}
+            {/* Over the whole window: the panel's tabs and + after the title (board 4 topic 1). */}
+            {wide && <span ref={setTabsAt} className="lc-top-tabs" />}
             <span className="lc-grow" data-drag />
             <ReviewerSwitch thread={thread} />
             {/* The branch, before the toggles; the details card has its own branch row, so the chip steps aside while it shows. */}
             <TopToggles details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }} />
+            {/* …and Back beside the chat and Hide the panel at its end, where Fill the window and Hide were. */}
+            {wide && <span ref={setEndAt} className="lc-top-end" />}
             {onCloseSide && (
               <button type="button" className="lc-tb l-focus" aria-label="Close this side" title="Close this side" onClick={onCloseSide}>
                 <I.close size={16} />
@@ -738,27 +777,28 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
           </header>
           {slot?.pin}
+          {/*
+            The session details card, a pop-up under the top row's right end while its toggle is on, the panel open or not,
+            over the whole window too (board 4 topic 2): it floats with the float shadow over the chat's right end, and the chat
+            and the message box keep their whole width under it. It stays until its toggle, Escape or a press in the chat
+            shuts it; a row that opens something else leaves it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
+            An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.
+          */}
+          <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"}>
+            {cardShown && project && (
+              <DetailsCard
+                thread={thread}
+                project={project}
+                files={openFiles || wtChanges}
+                lines={lines}
+                onChanges={() => setDock((d) => openTab(d, "changes"))}
+                onPr={() => setDock((d) => openTab(d, "pr"))}
+                onAgents={() => openAgents(thread.id)}
+                onTerminal={() => setBelow(true)}
+              />
+            )}
+          </aside>
           <div className="lc-stage" hidden={view !== "chat"}>
-            {/*
-              The session details card, floating under the top row's right end while its toggle is on, the panel open or
-              not: it is in the chat's column, so it stands at the chat's right beside the panel. It stays until its toggle
-              shuts it; a row that opens something else leaves it up. The chat and the message box keep a gutter clear of it
-              (app.css). A Teamwork or a Swarm is not here: the Agents panel holds it.
-            */}
-            <aside className="lc-pin" aria-label="Session details">
-              {cardShown && project && (
-                <DetailsCard
-                  thread={thread}
-                  project={project}
-                  files={openFiles || wtChanges}
-                  lines={lines}
-                  onChanges={() => setDock((d) => openTab(d, "changes"))}
-                  onPr={() => setDock((d) => openTab(d, "pr"))}
-                  onAgents={() => openAgents(thread.id)}
-                  onTerminal={() => setBelow(true)}
-                />
-              )}
-            </aside>
             <div ref={scroller} className="lc-scroll">
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
@@ -828,7 +868,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 Latest
               </button>
             )}
-            {/* A working turn's one live line, the last thing in the chat's column, over the tray and what heads it. */}
+            {/* A working turn's live line, pinned over the tray only while the turn's own first row is scrolled out of view (Timeline.tsx TurnLive). */}
             {loaded && <LiveLine threadId={thread.id} end={<LoneStop thread={thread} />} />}
             {thread.goal?.status === "active" && (
               <div className="lc-goal" role="status">
@@ -902,6 +942,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             onOpenSession={onOpenSession}
             onRoutine={onRoutine}
             leaving={!dock.open}
+            head={wide && tabsAt && endAt ? { tabs: tabsAt, end: endAt } : null}
           />
         )}
       </div>

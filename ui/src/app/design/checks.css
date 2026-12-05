@@ -186,7 +186,7 @@
   width: 260px;
   box-sizing: border-box;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-float, var(--lc-paper));
   box-shadow: var(--ld-pop);
 }
@@ -194,7 +194,7 @@
   min-width: 14px;
   height: 14px;
   padding: 0 3px;
-  font-size: 10px;
+  font-size: var(--lc-t-tag);
 }
 .ld-ck-mark[data-more] {
   width: auto;

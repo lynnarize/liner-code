@@ -171,12 +171,16 @@ test("⌘K lists Recent sessions only while nothing is typed: a session that mat
   assert.match(src("App.tsx"), /With nothing typed, the five sessions last at work come first under Recent sessions/);
 });
 
-test("⌘K's panel carries data-delete-ask while the delete ask's page shows, read from the page's own name in App", () => {
+test("⌘K's Delete this session opens the small dialog every Delete asks in, and the panel still hears its pages come and go", () => {
+  // Board 5 topic 6: the ask is DeleteSession.tsx (system.tsx ConfirmDialog), not a page of ⌘K, so nothing marks the panel.
   const app = code("App.tsx");
   assert.match(app, /const DELETE_ASK = "Delete this session";/);
   assert.match(app, /label: DELETE_ASK,/);
+  assert.match(app, /onSelect: \(\) => setDeleting\(here\),/);
+  // Its close hands the focus back too (polish-b-review-ui.test.ts).
+  assert.match(app, /\{deleting && <DeleteSession thread=\{deleting\} onClose=\{deleteAsked\} onGone=\{\(\) => leave\(deleting\.id\)\} \/>\}/);
+  assert.doesNotMatch(app, /data-delete-ask/);
   assert.match(app, /const panel = document\.querySelector<HTMLElement>\("\.l-cmd \.l-cmd__panel"\);/);
-  assert.match(app, /panel\.toggleAttribute\("data-delete-ask", field\.querySelector\("\.l-cmd__crumb"\)\?\.textContent === DELETE_ASK\)/);
   assert.match(app, /mo\.observe\(field, \{ childList: true \}\);/);
 });
 

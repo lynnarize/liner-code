@@ -32,10 +32,11 @@ export const rowShape = (t: Thread, now = Date.now()): "card" | "quiet" => (live
 
 /**
   The marks a quiet row shows as its stop: what is not a live one (a pull request ready, its checks running or failed,
-  merged), a limit, and finished news on a session never sent a turn. Working and needs you are always cards, so they are
-  not here; finished, not started and a seen question have no mark.
+  merged), a limit, finished news on a session never sent a turn, and a turn that was stopped (its grey middle row, so it
+  never reads as Finished). Working and needs you are always cards, so they are not here; finished, not started and a seen
+  question have no mark.
 */
-export const QUIET_MARKS: ReadonlySet<MarkState> = new Set<MarkState>(["limit", "problem", "fresh", "ready", "checks", "merged"]);
+export const QUIET_MARKS: ReadonlySet<MarkState> = new Set<MarkState>(["limit", "problem", "fresh", "ready", "checks", "merged", "stopped"]);
 
 /** A row's place on its folder's line: its state mark, a filled dot, a grey dot or a hollow ring. */
 export type Stop = "mark" | "dot" | "grey" | "ring";

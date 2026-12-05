@@ -24,7 +24,7 @@ import { shortcutOf } from "./keymap";
 import { runScript, SURFACES, surfaceOf, type Tab } from "./Surfaces";
 import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
-import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, pickOf, scrollToShow, SESSION_ONLY, shortTabs, surfaceRows, type RowPick } from "./surface-row";
+import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, pickOf, scrollToShow, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
 import { Kbd, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import * as os from "./os";
 
@@ -99,29 +99,16 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   const shown = dock.panes[dock.at]?.tab;
   const tabs = [...new Set(dock.panes.flatMap((p) => p.tabs))];
   /*
-    Too many tabs for the room left of +, Fill and Hide (which never move): first the tabs drop their names to their icons,
-    from the far end inwards, the open one keeping its name; past that the row scrolls, with a fade at each end that has
-    more, and the open tab is scrolled whole into view whenever it changes.
+    Too many tabs for the room left of +, Fill and Hide (which never move): the row scrolls, with a fade at each end that
+    has more, and the open tab is scrolled whole into view whenever it changes. A tab always keeps its name: one shrunk to
+    its icon put its × right where a press meant to open it landed (the owner's ask, 2026-12-05).
   */
   const list = useRef<HTMLDivElement>(null);
-  const full = useRef<Record<string, number>>({});
-  const [short, setShort] = useState<Set<string>>(() => new Set());
   const [fade, setFade] = useState<ReturnType<typeof fadeOf>>(undefined);
   const key = tabs.join("|");
   const fit = () => {
     const el = list.current;
     if (!el) return;
-    // Each tab whole, with its name and the room its × keeps while hidden (dock.css): that room is drawn whether or not the ×
-    // shows, so pointing never refits the row, and left out it made the row scroll before any name had dropped.
-    for (const tab of el.querySelectorAll<HTMLElement>(":scope > .lc-ptab:not([data-short])")) full.current[tab.dataset.tab!] = tab.offsetWidth;
-    // The room is the head row's, less its padding, its gaps and the controls that never move: the list itself is only as
-    // wide as its tabs, so its own width can't say how much room a tab could take back.
-    const row = el.parentElement!;
-    const cs = getComputedStyle(row);
-    const others = [...row.children].filter((c) => c !== el && !c.classList.contains("lc-grow")) as HTMLElement[];
-    const room = row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - others.reduce((n, c) => n + c.offsetWidth, 0) - parseFloat(cs.columnGap || "0") * others.length - 1;
-    const next = shortTabs(tabs, shown, full.current, room);
-    setShort((was) => ([...was].sort().join() === [...next].sort().join() ? was : next));
     setFade(fadeOf(el.scrollLeft, el.scrollWidth, el.clientWidth));
   };
   useLayoutEffect(fit);
@@ -138,7 +125,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     if (!el || !tab) return;
     el.scrollLeft = scrollToShow(tab.offsetLeft, tab.offsetWidth, el.scrollLeft, el.clientWidth);
     setFade(fadeOf(el.scrollLeft, el.scrollWidth, el.clientWidth));
-  }, [shown, key, short]);
+  }, [shown, key]);
   const tabList = (
     <div ref={list} className="lc-ptabs-list" role="tablist" hidden={tabs.length === 0} aria-label="Open surfaces" data-fade={fade} onScroll={(e) => setFade(fadeOf(e.currentTarget.scrollLeft, e.currentTarget.scrollWidth, e.currentTarget.clientWidth))}>
         {tabs.map((t) => {
@@ -146,13 +133,12 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
           const name = nameOf(t);
           const n = counts[t];
           const on = t === shown;
-          const iconOnly = short.has(t) && !on;
           return (
-            <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined} data-short={iconOnly || undefined}>
-              <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} aria-label={iconOnly ? (n ? `${name}, ${n}` : name) : undefined} title={name} onClick={() => onDock(openTab(dock, t))}>
-                <Icon size={iconOnly ? 16 : 14} />
-                {!iconOnly && <span className="lc-ptab-n">{name}</span>}
-                {n && !iconOnly ? <span className="lc-ptab-ct l-num">{n}</span> : null}
+            <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined}>
+              <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} title={name} onClick={() => onDock(openTab(dock, t))}>
+                <Icon size={14} />
+                <span className="lc-ptab-n">{name}</span>
+                {n ? <span className="lc-ptab-ct l-num">{n}</span> : null}
               </button>
               <button type="button" className="lc-ptab-x l-focus" aria-label={`Close ${name}`} title={`Close ${name}`} onClick={() => onDock(closeTab(dock, t))}>
                 <I.close size={12} />

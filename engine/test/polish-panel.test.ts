@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ICON_TAB, shortTabs } from "../../ui/src/app/surface-row.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const sheet = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -21,25 +20,6 @@ const span = (text: string, from: string, to: string) => {
   const j = text.indexOf(to, i + from.length);
   return text.slice(i, j < 0 ? undefined : j);
 };
-
-test("The panel's tabs drop their names before the row scrolls: each tab is measured whole, its ×'s room included", () => {
-  const fit = span(src("Switcher.tsx"), "const fit = () => {", "useLayoutEffect(fit);");
-  assert.match(fit, /full\.current\[tab\.dataset\.tab!\] = tab\.offsetWidth;/, "a tab is measured without the room its hidden × keeps");
-  assert.doesNotMatch(fit, /querySelector<HTMLElement>\("\.lc-ptab-b"\)\?\.offsetWidth/, "the button alone is still what is measured");
-  // Four tabs measured whole (the button and 16px of × room each) at 500px: the far ones give way, nothing has to scroll.
-  const whole = { agents: 96, pr: 125, device: 92, side: 110 };
-  const short = shortTabs(["agents", "pr", "device", "side"], "side", whole, 392);
-  const left = Object.entries(whole).reduce((n, [t, w]) => n + (short.has(t) ? ICON_TAB : w), 0) + 2 * 3;
-  assert.ok(short.size > 0 && left <= 392, "the row still needs to scroll after dropping names");
-});
-
-test("A tab with its name dropped is 32 wide with its icon centred and its × laid over its right end", () => {
-  const css = sheet("dock.css");
-  assert.equal(ICON_TAB, 32);
-  assert.ok(has(css, ".lc-ptab[data-short] > .lc-ptab-b", "width", "32px") && has(css, ".lc-ptab[data-short] > .lc-ptab-b", "padding", "0"), "a short tab keeps its padding either side");
-  assert.ok(has(css, ".lc-ptab[data-short] > .lc-ptab-b", "justify-content", "center"), "a short tab's icon is not centred");
-  assert.ok(has(css, ".lc-ptab[data-short] > .lc-ptab-x", "position", "absolute") && has(css, ".lc-ptab[data-short] > .lc-ptab-x", "margin", "0"), "a short tab's × still keeps a room beside its icon");
-});
 
 test("A panel tab's focus ring is drawn inside the tab, round its × too, so the scrolling row can't cut it", () => {
   const css = sheet("dock.css");

@@ -86,24 +86,11 @@ test("The panel's and the bottom terminal's tabs are the app's one tab chip: 28 
   assert.equal(one(dock, ".lc-ptabs", "height"), "var(--lc-head)");
 });
 
-test("A tab with its name dropped centres its icon in 28, and while you point at it its × takes the icon's place, so nothing in the row moves", () => {
+test("No panel tab shrinks to its icon with a × over it: every tab keeps its name, its icon at 14 and its × beside it", () => {
   const dock = sheet("dock.css");
-  const button = ".lc-ptab[data-short] > .lc-ptab-b";
-  assert.equal(one(dock, button, "justify-content"), "center");
-  assert.equal(one(dock, button, "padding"), "0");
-  assert.equal(one(dock, ".lc-ptab-b", "align-items"), "center", "the icon doesn't sit in the middle of the 28");
-  const x = ".lc-ptab[data-short] > .lc-ptab-x";
-  assert.equal(one(dock, x, "width"), "16px");
-  assert.equal(one(dock, x, "height"), "16px");
-  assert.equal(px(one(dock, x, "top")) * 2 + 16, px(one(dock, ".lc-ptab", "height")), "the × isn't in the middle of the tab's height");
-  assert.equal(px(one(dock, x, "left")) * 2 + 16, px(one(dock, button, "width")), "the × isn't where the icon is, in the middle of the tab");
-  assert.equal(blocks(dock, `${x} > svg`).length, 0, "the cross is drawn smaller than the row's 12");
-  assert.equal(blocks(dock, ".lc-ptab[data-short] > .lc-ptab-x:hover").length, 0, "the × still wears a plate over the icon");
-  const hidden = ".lc-ptab[data-short]:is(:hover, :focus-within) > .lc-ptab-b > svg";
-  assert.equal(one(dock, hidden, "opacity"), "0", "the icon still shows under the × while you point at the tab");
-  assert.equal(one(dock, hidden, "transform"), undefined, "the icon moves aside under the pointer again");
+  assert.doesNotMatch(dock, /data-short/, "a tab can still shrink to its icon, its × laid where a press to open it lands");
   const tabs = src("app/Switcher.tsx");
-  assert.match(tabs, /<Icon size=\{iconOnly \? 16 : 14\} \/>/);
+  assert.match(tabs, /<Icon size=\{14\} \/>/);
   assert.match(tabs, /className="lc-ptab-x l-focus"[^\n]*\n\s*<I\.close size=\{12\} \/>/);
 });
 

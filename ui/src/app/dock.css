@@ -146,25 +146,6 @@
   outline: 2px solid color-mix(in oklab, var(--l-accent) 60%, transparent);
   outline-offset: -2px;
 }
-/* A tab with its name dropped is 32 wide with its icon in the middle (surface-row.ts ICON_TAB); while you point at it its
-   ×, the 16px box with the 12px cross every icon button of the row has, takes the icon's place, so nothing in the row moves
-   under the pointer. A room kept for the × would push the icon off the middle for good. */
-.lc-ptab[data-short] > .lc-ptab-b {
-  justify-content: center;
-  width: 32px;
-  padding: 0;
-}
-.lc-ptab[data-short]:is(:hover, :focus-within) > .lc-ptab-b > svg {
-  opacity: 0;
-}
-.lc-ptab[data-short] > .lc-ptab-x {
-  position: absolute;
-  top: 6px;
-  left: 8px;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-}
 /* A long name (an add-on's) is cut, so one tab never takes the row. */
 .lc-ptab-n {
   max-width: 160px;

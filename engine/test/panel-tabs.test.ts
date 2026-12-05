@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "../../contracts/src/index.ts";
 import { changeKey, heldMessage, HELD_KEY } from "../../ui/src/app/commit-held.ts";
-import { fadeOf, ICON_TAB, scrollToShow, shortTabs, surfaceRows } from "../../ui/src/app/surface-row.ts";
+import { fadeOf, scrollToShow, surfaceRows } from "../../ui/src/app/surface-row.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const rule = (css: string, sel: string) => {
@@ -129,17 +129,8 @@ test("The commit tab shows, dim, only the message the commit form kept for these
   assert.match(tab, /<I\.commit size=\{16\} \/>/, "the tab's icon is not the commit glyph");
 });
 
-test("Many tabs: +, Fill and Hide never move; names drop to icons from the far end, the open tab's last; the open tab scrolls whole into view", () => {
-  // Names go first, from the far end inwards, never the open tab's, and only as many as the room needs.
-  const tabs = ["changes", "files", "browser", "session", "agents"];
-  const full = { changes: 100, files: 70, browser: 90, session: 90, agents: 80 };
-  const all = 100 + 70 + 90 + 90 + 80 + 2 * 4;
-  assert.deepEqual([...shortTabs(tabs, "changes", full, all)], [], "a row that fits drops a name");
-  assert.deepEqual([...shortTabs(tabs, "changes", full, all - 10)], ["agents"], "the far end doesn't give way first");
-  assert.deepEqual([...shortTabs(tabs, "agents", full, all - 10)], ["session"], "the open tab drops its name");
-  const tight = shortTabs(tabs, "browser", full, 5 * ICON_TAB);
-  assert.ok(!tight.has("browser") && tight.size === 4, "with no room the open tab still keeps its name, every other drops its");
-  // Past that the row scrolls, and the open tab is brought whole into view, at the nearer edge.
+test("Many tabs: +, Fill and Hide never move; every tab keeps its name and the row scrolls, the open tab scrolled whole into view", () => {
+  // The row scrolls, and the open tab is brought whole into view, at the nearer edge.
   assert.equal(scrollToShow(300, 80, 0, 320), 60, "a tab past the right edge is not brought into view");
   assert.equal(scrollToShow(20, 80, 150, 320), 20, "a tab cut at the left edge is not brought into view");
   assert.equal(scrollToShow(100, 80, 50, 320), 50, "a tab already in view moves the row");
@@ -149,8 +140,9 @@ test("Many tabs: +, Fill and Hide never move; names drop to icons from the far e
   const tabsRow = sw.slice(sw.indexOf("export function PanelTabs("), sw.indexOf("/** The surfaces + lists"));
   const listEnd = tabsRow.indexOf("</div>", tabsRow.indexOf('className="lc-ptabs-list"'));
   assert.ok(tabsRow.indexOf("<SurfaceMenu ") > listEnd, "+ scrolls away with the tabs");
-  assert.match(tabsRow, /el\.scrollLeft = scrollToShow\(tab\.offsetLeft, tab\.offsetWidth, el\.scrollLeft, el\.clientWidth\);[\s\S]*?\}, \[shown, key, short\]\);/, "the open tab isn't scrolled into view when it changes");
-  assert.match(tabsRow, /const iconOnly = short\.has\(t\) && !on;/, "the open tab can lose its name");
+  assert.match(tabsRow, /el\.scrollLeft = scrollToShow\(tab\.offsetLeft, tab\.offsetWidth, el\.scrollLeft, el\.clientWidth\);[\s\S]*?\}, \[shown, key\]\);/, "the open tab isn't scrolled into view when it changes");
+  assert.doesNotMatch(tabsRow, /iconOnly|data-short|shortTabs/, "a tab can still drop its name to its icon, with its × where a press to open it lands");
+  assert.match(tabsRow, /<span className="lc-ptab-n">\{name\}<\/span>/, "a tab doesn't always show its name");
   const css = read("dock.css");
   assert.match(css, /\.lc-ptabs > :not\(\.lc-ptabs-list, \.lc-grow\) \{\s*flex: none;/, "+, Fill and Hide can be squeezed");
   assert.match(css, /\.lc-ptabs-list\[data-fade="both"\] \{[^}]*mask-image: linear-gradient\(to right, #0000 0, #000 28px/, "the scrolled row has no fade");

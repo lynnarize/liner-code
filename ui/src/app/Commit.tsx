@@ -40,7 +40,7 @@ export type Then = "commit" | "push" | "pr";
 
 /** The last message per session, with the changes it was written for. */
 type Saved = { key: string; message: string; by: string | null };
-// The same key the message box's commit tab reads (commit-held.ts), with the same change-set key.
+// Kept with the change set it was written for (commit-held.ts), so it is offered again only for those very changes.
 const SAVED = HELD_KEY;
 const saved = (): Record<string, Saved> => {
   try {

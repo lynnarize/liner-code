@@ -73,15 +73,16 @@ test("Over the whole window the top row's three toggles stay in reach and the de
 
 /* ---------- Topic 2: the details card floats ---------- */
 
-test("The details card floats over the chat with the float shadow, and the chat and the message box keep their whole width under it", () => {
+test("The details card floats with the float shadow, and the chat and the message box step left of it by the thread's word", () => {
   const css = app("app.css");
   const card = rule(css, ".lc-dcard");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(card, "background"), "var(--lc-float)");
   assert.equal(value(card, "border-radius"), "var(--lc-r-card)");
-  // Nothing in the chat makes room for it any more: no gutter, no shift, no word on the thread.
+  // The old gutter is not back; since 2026-12-05 the chat steps left of it by data-card (polish-b-session-card.test.ts).
   assert.doesNotMatch(css, /data-pinned|--lc-pin-gutter|--lc-pin-shift/);
   assert.doesNotMatch(app("Session.tsx"), /data-pinned=/);
+  assert.match(app("Session.tsx"), /data-card=\{cardRoom\}/);
   // Its column starts under the top row and keeps the message box clear at its end, at every width.
   const pin = rule(css, ".lc-pin");
   assert.equal(value(pin, "top"), "var(--lc-head)");

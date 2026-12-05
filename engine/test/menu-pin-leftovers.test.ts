@@ -49,8 +49,8 @@ test("A row that opens a menu to its side is a menu item only inside a menu, as 
 
 test("The details card's column keeps the message box clear at its end at every width, and the card scrolls inside it", () => {
   const css = app("app.css");
-  // Board 4 topic 2: the card floats over the chat at every width, so the message box is always under the column's end;
-  // there is no narrow rule of its own any more.
+  // Board 4 topic 2: the column keeps the message box's height clear at every width, since under 456 the card still floats
+  // over the chat (the chat steps left of it otherwise, 2026-12-05); there is no narrow rule of its own.
   assert.ok(!css.includes("@container lc-thread (max-width: 639.98px)"), "the card still behaves one way in a narrow thread and another in a wide one");
   const pinRule = rules(css, ".lc-pin")[0] ?? "";
   // 6px under the top row and 10px from the sheet's edge, as board Details floats it, and the message box's height clear at its end.

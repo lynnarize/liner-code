@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "../../contracts/src/index.ts";
-import { changeKey, heldMessage, HELD_KEY } from "../../ui/src/app/commit-held.ts";
+import { changeKey, HELD_KEY } from "../../ui/src/app/commit-held.ts";
 import { fadeOf, scrollToShow, surfaceRows } from "../../ui/src/app/surface-row.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
@@ -83,7 +83,7 @@ test("Every surface stays reachable: + lists each one (at most under More) with 
   assert.match(read("Terminal.tsx"), /command: x\.command \|\| undefined/);
 });
 
-test("The session's top row has no branch chip: the branch and its lines are in the details card and the commit tab", () => {
+test("The session's top row has no branch chip: the branch and its lines are in the details card", () => {
   const session = read("Session.tsx");
   assert.doesNotMatch(session, /BranchChip/, "the top row draws a branch chip");
   assert.doesNotMatch(read("Env.tsx"), /export function BranchChip\(/);
@@ -103,30 +103,18 @@ test("The Agents surface says no money: no Cost or From cache rows, no cost shar
   assert.match(rule(read("crew.css"), ".lc-cr-track"), /height: 6px;/);
 });
 
-test("The commit tab shows, dim, only the message the commit form kept for these very changes, first line only, and asks for none", () => {
-  // Run it: a store the form wrote, then the same changes, changed ones, and none kept.
-  const store = new Map<string, string>();
-  (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+test("The commit form keeps its message for these very changes alone, and nothing on its way asks a model for one", () => {
+  // The message box's commit tab is gone (the owner, 2026-12-05); the form still opens on the message it kept, by change set.
   const cp = (id: string, added: number) => ({ kind: "checkpoint", id, turn: 1, at: 1, to: "abc", files: [{ path: "src/tides.js", added, removed: 1 }] }) as unknown as Item;
   const now = [cp("c1", 3)];
-  store.set(HELD_KEY, JSON.stringify({ t: { key: changeKey(now, 1), message: "Wrap the last tide to tomorrow\n\nTimes were compared as strings.", by: null } }));
-  assert.equal(heldMessage("t", now, 1), "Wrap the last tide to tomorrow", "the held message isn't shown, or more than its first line is");
-  assert.equal(heldMessage("t", [cp("c1", 4)], 1), undefined, "a message written for other changes is shown");
-  assert.equal(heldMessage("t", [...now, cp("c2", 1)], 1), undefined, "a message written before the last turn's changes is shown");
-  assert.equal(heldMessage("other", now, 1), undefined, "another session's message is shown");
-  store.clear();
-  assert.equal(heldMessage("t", now, 1), undefined);
-  // The form keeps its message under the same key the tab reads, and nothing on the tab's way asks for a message.
+  assert.equal(changeKey(now, 1), changeKey([cp("c1", 3)], 1), "the same changes make another key");
+  assert.notEqual(changeKey(now, 1), changeKey([cp("c1", 4)], 1), "changed lines keep the key");
+  assert.notEqual(changeKey(now, 1), changeKey([...now, cp("c2", 1)], 1), "a later turn's changes keep the key");
+  assert.equal(HELD_KEY, "lc:commit-messages", "messages kept before are lost");
   const commit = read("Commit.tsx");
-  assert.match(commit, /const SAVED = HELD_KEY;/, "the form keeps its message where the tab doesn't look");
-  assert.match(commit, /const key = items \? changeKey\(items, files\) : null;/, "the form keeps its message under another change-set key than the tab reads");
-  assert.doesNotMatch(read("commit-held.ts"), /rpc\(|git\.message|fetch\(/, "the held message is asked for");
-  const session = read("Session.tsx");
-  assert.match(session, /held=\{heldMessage\(thread\.id, cps, openFiles\)\}/, "the tab isn't handed the held message");
-  const tab = session.slice(session.indexOf("function ToCommit("), session.indexOf("\n}\n", session.indexOf("function ToCommit(")));
-  assert.doesNotMatch(tab, /rpc\(|git\.message|fetch\(/, "the commit tab asks for its message");
-  assert.match(tab, /\{held && \(\s*<span className="lc-trow-dim"/, "the tab doesn't show the held message, or shows an empty line without one");
-  assert.match(tab, /<I\.commit size=\{16\} \/>/, "the tab's icon is not the commit glyph");
+  assert.match(commit, /const SAVED = HELD_KEY;/);
+  assert.match(commit, /const key = items \? changeKey\(items, files\) : null;/);
+  assert.doesNotMatch(read("commit-held.ts"), /rpc\(|git\.message|fetch\(|heldMessage/, "the held message is asked for, or still read for a tab that is gone");
 });
 
 test("Many tabs: +, Fill and Hide never move; every tab keeps its name and the row scrolls, the open tab scrolled whole into view", () => {
@@ -159,15 +147,14 @@ test("Changes' file strips meet on one rule: none doubled between strips, none u
   assert.doesNotMatch(surfaces, /\.lc-rv-file:not\(:first-child\) > \.lc-rv-fh \{[^}]*border-top/, "every strip after the first gets a rule over it, folded or not");
 });
 
-test("While Changes shows, the commit tab over the message box steps aside and Changes offers the white Commit in every view of it", () => {
-  const session = read("Session.tsx");
-  assert.match(session, /\{openFiles > 0 && !\(dock\.open && dock\.panes\[dock\.at\]\?\.tab === "changes"\) && <ToCommit /, "the tab no longer steps aside for Changes");
+test("Changes offers the white Commit in every view of it, now that no commit tab stands over the message box", () => {
+  assert.doesNotMatch(read("Session.tsx"), /<ToCommit /, "the commit tab is back over the message box");
   const review = read("Review.tsx");
   // The working tree's own view (no turn made a change) has its foot with Commit.
   const wt = review.slice(review.indexOf("const wtFiles = wtStatus?.changes ?? [];"), review.indexOf("<SurfaceNote icon={<I.changes size={20} />} title=\"No changes yet\">"));
   assert.match(wt, /<PaneFoot [^>]*>\s*<CommitButton thread=\{thread\} files=\{wtFiles\.length\}/, "the working tree's view has no Commit");
   // The turns' view commits what is open, else what the working tree holds (every turn committed or undone): never Push
-  // while the tab counts files to commit.
+  // while there are files to commit.
   assert.match(review, /const toCommit = openFiles \|\| \(turnsOpen \? 0 : \(wtStatus\?\.changes\.length \?\? 0\)\);/);
   assert.match(review, /\{toCommit > 0 \? <CommitButton thread=\{thread\} files=\{toCommit\}/, "the turns' view offers Push while there are files to commit");
   assert.match(review, /if \(!project\?\.git \|\| turnsOpen\) return;/, "the working tree isn't read once every turn is committed");
@@ -193,13 +180,8 @@ test("Inside the panel a surface's own head is a 40px bar under the tabs, and dr
   assert.doesNotMatch(pane, /own === 0 && <HeadRow/, "the frame still draws a head of its own over the tabs");
 });
 
-test("The commit row over the message box counts only this session's own changes, never files the project held before it or someone else changed", () => {
+test("The Changes badge counts the whole working tree, so changes no turn of this session made stay one press away", () => {
+  // The commit row over the message box that counted this session's own changes is gone (the owner, 2026-12-05).
   const session = read("Session.tsx");
-  const top = session.slice(session.indexOf("{asking && <AskDock dock={asking} />}"), session.indexOf("</>", session.indexOf("{asking && <AskDock dock={asking} />}")));
-  assert.match(top, /<ToCommit files=\{openFiles\} lines=\{lines\}/, "the row doesn't count the session's own files and lines");
-  // The working tree's count (git status) is any change in the project: untracked folders kept on purpose put the row
-  // over every session's message box, a new one included, with nothing for its agent to commit.
-  assert.doesNotMatch(top, /wtChanges/, "the row shows for changes in the project that this session's turns never made");
-  // Changes' badge and its own view still count the whole working tree, so those files stay one click away.
   assert.match(session, /counts=\{\{ changes: openFiles \|\| wtChanges \|\| undefined \}\}/, "the Changes badge no longer counts the working tree");
 });

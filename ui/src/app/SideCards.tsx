@@ -33,6 +33,15 @@ export function StepSquares({ steps }: { steps: NonNullable<CardSteps> }) {
   );
 }
 
+/** A working card's plan on its second line, at the end after its words (the owner, 2026-12-05: every row two lines), not a line of its own under them. */
+export function RowSteps({ steps }: { steps: NonNullable<CardSteps> }) {
+  return (
+    <span className="lc-sb-ln-steps">
+      <StepSquares steps={steps} />
+    </span>
+  );
+}
+
 /*
   An answer pressed from the keyboard, or with the keyboard on the button: once its buttons go (the session moves on and its
   card has nothing more to answer), the sidebar gives the keyboard a home (Sidebar.tsx): that session's own row, which stays
@@ -49,13 +58,14 @@ export function takeAnswered() {
 
 /**
   A card's third line, only when there is something for it: the buttons that answer what it asks, by the Wall's gate
-  (card-live.ts), the first the solid one; or, while it works with a plan, its steps. With neither, nothing: a press on the
-  card opens the session as always. Its own part, so the timelines are read only for the cards that ask for them.
+  (card-live.ts), the first the solid one; or, while it works with a plan, its steps (`plan`: Code's rows draw those at their
+  second line's end instead, RowSteps). With neither, nothing: a press on the card opens the session as always. Its own part,
+  so the timelines are read only for the cards that ask for them.
 */
-export function CardLive({ t, appAsk, working, title }: { t: Thread; appAsk?: McpAsk; working: boolean; title: string }) {
+export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread; appAsk?: McpAsk; working: boolean; title: string; plan?: boolean }) {
   const ask = useCardAsk(t, appAsk);
   // Its plan's steps come on the thread (the engine counts them), so a working card reads no timeline.
-  const steps = working ? (t.steps ?? null) : null;
+  const steps = working && plan ? (t.steps ?? null) : null;
   // A press is on its way: the buttons wait for it, and the card's own state takes over once it lands.
   const [sending, setSending] = useState(false);
   // When the ask under the buttons came into view: they are keyed by label, so the keyboard stays on them as the next one swaps in.
@@ -123,6 +133,8 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   tone?: string;
   /** At the second line's end, where no folder over the row names its project (grouped by status): the project's tile or name. */
   where?: ReactNode;
+  /** A working card's plan at its second line's end, after its words (RowSteps), so the card stays two lines as it works. */
+  steps?: ReactNode;
   /** A card's third line (CardLive), when there is one. */
   third?: ReactNode;
   current?: boolean;
@@ -140,7 +152,7 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   third line sits outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its
   padding or beside its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, third, current, acts, pick, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, steps, third, current, acts, pick, children, className, ...rest }, ref) {
   const two = facts !== undefined || words !== undefined;
   return (
     <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
@@ -159,6 +171,7 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
                 {words}
               </span>
             )}
+            {steps}
             {where}
           </span>
         )}

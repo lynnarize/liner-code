@@ -46,8 +46,8 @@ import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import { EDGE as MENU_EDGE, type Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
 import { asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
-import { CardLive, FolderLabel, LineRow, ProjectTile, takeAnswered } from "./SideCards";
-import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysFacts, seedFromBefore, stopOf } from "./side-folders.ts";
+import { CardLive, FolderLabel, LineRow, ProjectTile, RowSteps, takeAnswered } from "./SideCards";
+import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
@@ -1887,14 +1887,17 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   // What it does while it works reads in the live blue, what it wants of you in amber (line and dot, board Main), a pull request in its own colour.
   const prTone = said.pr && t.pr ? PR_TONE[prSaid(t.pr).num] : undefined;
   const tone = !live ? undefined : appAsk ? "warn" : busy ? "live" : (prTone ?? said.tone);
-  const lead = said.pr && !appAsk ? <N.pr size={14} /> : undefined;
+  // Where its words would only say it ended or what is left, a put-away row says where it runs instead, as a row on the line does
+  // (side-folders.ts saysPlace); its pull request keeps its own words and mark there, which carry the number.
+  const here = !appAsk && !said.pr && saysPlace(t, said, { busy, snoozed: bucket === "snoozed" }) ? placeOf(t) : null;
+  const lead = here ? <PlaceIcon place={here} /> : said.pr && !appAsk ? <N.pr size={14} /> : undefined;
   // The state mark leads the line where it says something (working, needs you, a limit, a problem, finished and not opened, stopped); not for
   // files to review or a pull request (its own mark leads those words), and none for a seen question. Stopped wears its grey middle row
   // here too (board 2), so a put-away row never says Stopped with no mark beside it.
   const leadMark = appAsk ? <SideMark state="needs" size={12} label={appAskWords(appAsk.appName, appAsk.tool)} /> : !said.pr && (mark === "working" || mark === "needs" || mark === "limit" || mark === "problem" || mark === "fresh" || mark === "stopped") ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} /> : undefined;
   // Pointing at a row or the keyboard on it, the state line's end says who runs it and where (this Mac, or a worktree of its own); its pull request is in the words or the card.
   const runs = toolOn(on.ref, providers);
-  const facts = <SideFacts model={runs.mark} modelName={runs.name} branch={t.worktree?.branch} local={!t.worktree} />;
+  const facts = here ? <SideFacts model={runs.mark} modelName={runs.name} /> : <SideFacts model={runs.mark} modelName={runs.name} branch={t.worktree?.branch} local={!t.worktree} />;
   // A flat row's first line: the project's tile, in its own colour as in By folder, and its name.
   const place = loose ? (
     <>
@@ -1988,14 +1991,18 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   */
   if (shape === "line" || shape === "loose") {
     const card = Boolean(appAsk) || rowShape(t, now) === "card";
-    // A quiet row's second line only when it says something its stop does not (side-folders.ts quietSays); by status every row has one.
+    // Something left for you on a quiet row fills its stop (side-folders.ts quietSays).
     const says = !card && quietSays(t, said);
     const stop = appAsk ? "mark" : stopOf({ card, mark, left: says });
     // A card's mark moves, the open session's too: held while it was open, it read as the work paused (the owner, 2026-12-02). A quiet row's is held.
     const stopMark = appAsk ? leadMark : stop === "mark" ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} still={!card} /> : undefined;
-    const second = card ? words : says || shape === "loose" ? (said.pr && t.pr ? prLine(t.pr) : said.text) : undefined;
-    // Where those words were files left to review or its pull request's, the tool, where it runs and the pull request's number instead (side-folders.ts saysFacts).
-    const facts = !card && second !== undefined && saysFacts(said) ? <RowFacts t={t} mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} /> : undefined;
+    // Every row two lines (the owner, 2026-12-05): a card's words; a quiet row's where they say a state (a question, the Reviewer's block, Stopped), else
+    // where it runs with its icon, its pull request's number and its model's mark (side-folders.ts saysPlace), in every list alike.
+    const where = !card && saysPlace(t, said, { busy });
+    const second = card ? words : where ? undefined : said.pr && t.pr ? prLine(t.pr) : said.text;
+    const facts = where ? <RowFacts t={t} mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} /> : undefined;
+    // A working card's plan at its second line's end, so the card keeps its two lines as it works (no line of steps under them).
+    const steps = card && busy && !appAsk && t.steps && t.steps.total > 0 ? <RowSteps steps={t.steps} /> : undefined;
     return (
       <LineRow
         className="lc-sb-row"
@@ -2019,7 +2026,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
             </span>
           ) : undefined
         }
-        third={card ? <CardLive t={t} appAsk={appAsk} working={busy} title={t.title || "New session"} /> : undefined}
+        steps={steps}
+        third={card ? <CardLive t={t} appAsk={appAsk} working={busy} title={t.title || "New session"} plan={false} /> : undefined}
         acts={renaming ? undefined : acts}
         pick={pick}
       >
@@ -2044,8 +2052,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
       title={title}
       // The time on the first line of every row; the state is the last line's.
       ago={ago(t.updatedAt, now)}
-      sub={words}
-      tone={tone}
+      sub={here ? here.name : words}
+      tone={here ? undefined : tone}
       lead={lead}
       // Renaming in place, the field has the title's whole line: no buttons or facts drawn over it.
       facts={renaming ? undefined : facts}
@@ -2071,18 +2079,31 @@ function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"
   return <span className="lc-sb-applogo" data-none title={`Started by ${name}`}>{kind === "terminal" ? <I.terminal size={12} /> : <I.cube size={12} />}</span>;
 }
 
+/** Where a session runs (side-folders.ts rowPlace), this computer by the name the shell gives it (window.__LINER__.machine), else "This Mac". */
+const placeOf = (t: Thread) => rowPlace(t, window.__LINER__?.machine, os.Here);
+type Place = ReturnType<typeof placeOf>;
+/** Where it runs, said in full in its tip. */
+const placeTip = (p: Place) => (p.kind === "app" ? `Started by ${p.name}` : p.kind === "branch" ? `In its own worktree, on ${p.name}` : `On ${p.name === os.Here ? os.here : p.name}, in the project's folder`);
+/** The 14px icon before where a row says it runs, in the words' ink: a laptop for this computer, a robot for an app that started it through Liner MCP, the branch mark for its own worktree. */
+function PlaceIcon({ place }: { place: Place }) {
+  const Icon = place.kind === "app" ? I.robot : place.kind === "branch" ? I.branch : I.laptop;
+  return <Icon size={14} />;
+}
+
 /**
-  A quiet row's second line as facts (side-folders.ts saysFacts): where it runs, its pull request's number, and at the
-  row's end the mark of its model's maker alone, a step dimmer than the words, with the model's name ("Opus 5.5", "DeepSeek V4") and the tool only in its tip; where it runs as a plain word (this Mac as Local, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot);
-  and its pull request's number, in the pull request's colour. One mark, then words (the owner, 2026-12-02: three icons of
-  different weights side by side were not beautiful, and the mark says the model without its name). Small and grey; each says the rest in its tip.
+  A row's place line (side-folders.ts saysPlace): where it runs, its pull request's number, and at the
+  row's end the mark of its model's maker alone, a step dimmer than the words, with the model's name ("Opus 5.5", "DeepSeek V4") and the tool only in its tip; where it runs as its icon and name (PlaceIcon: this computer by its own name, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot; the owner, 2026-12-05);
+  and its pull request's number, in the pull request's colour. The place's icon is in the words' ink and the model's mark a step
+  dimmer, never side by side (the owner, 2026-12-02: three icons of different weights side by side were not beautiful, and the
+  mark says the model without its name). Small and grey; each says the rest in its tip.
 */
 function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: string; tool: string }) {
-  const place = rowPlace(t);
+  const place = placeOf(t);
   const pr = t.pr && prSaid(t.pr);
   return (
     <>
-      <span className="lc-sb-ln-fact" data-k={place.kind} title={place.kind === "app" ? `Started by ${place.name}` : place.kind === "branch" ? `In its own worktree, on ${place.name}` : `On ${os.here}, in the project's folder`}>
+      <span className="lc-sb-ln-fact" data-k={place.kind} title={placeTip(place)}>
+        <PlaceIcon place={place} />
         <span>{place.name}</span>
       </span>
       {t.pr && pr && (

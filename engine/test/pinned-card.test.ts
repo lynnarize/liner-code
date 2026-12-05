@@ -29,12 +29,14 @@ test("The session details card floats from the top row's first toggle, one choic
   assert.match(read("pinned.ts"), /localStorage\.setItem\(KEY, v \? "1" : "0"\)/, "the toggle's state isn't kept across launches");
 });
 
-test("While the details card shows, the chat and the message box keep their whole width: the card floats over the chat's right end and moves nothing", () => {
-  // Board 4 topic 2, the owner's choice (2026-12-04): the gutter beside the card squeezed the message box to 330px, under the
-  // chat's own 420 floor. The card is a pop-up now, so nothing in the chat makes room for it.
+test("While the details card shows, the chat and the message box step left of it by the thread's word, not the old gutter", () => {
+  // Board 4 topic 2 (2026-12-04): the old gutter beside the card squeezed the message box to 330px, under the chat's own 420
+  // floor. Since 2026-12-05 (the owner: the card no longer hovers over the chat) the chat steps left by data-card, floored
+  // at 420 (polish-b-session-card.test.ts).
   const css = read("app.css");
   assert.doesNotMatch(css, /\[data-pinned\]|--lc-pin-gutter|--lc-pin-shift/, "the chat still keeps a gutter beside the card");
-  assert.doesNotMatch(read("Session.tsx"), /data-pinned=/, "the thread still says the card is up, for a gutter");
+  assert.doesNotMatch(read("Session.tsx"), /data-pinned=/, "the thread still says the card is up by the old word");
+  assert.match(css, /\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{/, "the message box doesn't step left of the card");
   assert.match(css, /\n\.lc-thread \{\s*--lc-pin-w: 284px;/, "the card is not the board's 284 wide");
   assert.match(rule(css, ".lc-pin"), /z-index: 4;/, "the column isn't under the message box's 5");
 });

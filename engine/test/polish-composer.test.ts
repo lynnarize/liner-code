@@ -190,14 +190,10 @@ test("A queued steer the tool couldn't take says so on its row, an edited row is
   assert.equal(blocks(css, ".lc-queued-now").length, 0, "Send now's own look is left behind");
 });
 
-/* The commit tab. */
+/* The tab over the box. */
 
-test("The commit tab's Commit opens the commit form on the held message, and the tab is the box's card at 13px with its top corners 12", () => {
-  const session = code("Session.tsx");
-  assert.match(session, /import \{ askCommit \} from "\.\/commit-ask";/);
-  assert.match(session, /onCommit=\{\(\) => \(askCommit\(thread\.id, "commit"\), setDock\(\(d\) => openTab\(d, "changes"\)\)\)\}/, "Commit opens Changes without its form");
-  const to = session.slice(session.indexOf("function ToCommit("));
-  assert.match(to.slice(0, to.indexOf("\n}\n")), /className="lc-btn lc-trow-commit l-focus" data-size="sm" onClick=\{onCommit\}/, "Commit does what the words do");
+test("The tab over the box is the box's card at 13px with its top corners 12", () => {
+  // Its commit row is gone (the owner, 2026-12-05); the tab keeps its shape for the rows it still carries.
   const css = sheet("app.css");
   assert.equal(one(css, ".lc-tray-head", "border-radius"), "var(--lc-r-card) var(--lc-r-card) 0 0");
   assert.equal(one(css, ".lc-tray-head", "background"), "var(--lc-card)");

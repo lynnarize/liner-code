@@ -59,14 +59,11 @@ test("Nothing holds the box: the tab rests on its top edge 12 in from its sides,
   // A docked ask has the place alone: the rows step aside and the ask stands over the box at its width.
   const composer = code("Composer.tsx");
   assert.match(composer, /<div className="lc-tray-head" data-ask=\{ask \? "" : undefined\}>/, "the tab doesn't know an ask is docked");
-  assert.equal(value(one(css, ".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow"), "display"), "none", "the commit row stays while an ask is docked");
+  assert.equal(value(one(css, ".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow"), "display"), "none", "the tab's rows stay while an ask is docked");
   assert.equal(value(one(css, ".lc-tray-head[data-ask]"), "margin"), "0 0 8px");
-  // What the commit would say is shown only when the app holds it: nothing here asks a model for it.
+  // Nothing here asks a model for a commit message. What is to commit has no row over the box any more (the owner,
+  // 2026-12-05, engine/test/polish-b-session-card.test.ts).
   assert.doesNotMatch(composer, /git\.message/, "the box asks a model for the commit message");
-  const session = code("Session.tsx");
-  const toCommit = session.slice(session.indexOf("function ToCommit("), session.indexOf("\n}\n", session.indexOf("function ToCommit(")));
-  assert.ok(toCommit.length > 0, "the commit row is gone");
-  assert.doesNotMatch(toCommit, /git\.message|rpc\(/, "the commit row asks a model (or anything that costs) for its message");
 });
 
 test("The box's controls are 28 high, the chips end in a small chevron, and there is no microphone", () => {

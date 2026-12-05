@@ -77,16 +77,17 @@ test("showDetails shows the card, and with Context asked for unfolds it and asks
   assert.deepEqual([detailsNow().context.open, detailsNow().context.shown], [true, before + 1], "the ring doesn't unfold Context and bring it into view");
 });
 
-test("The card shows with the panel open, over the thread under its top row, and the chat keeps its whole width under it", () => {
+test("The card shows with the panel open, over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
   const session = read("Session.tsx");
   assert.match(session, /const cardShown = sessionOpen;/, "the card hides while the panel is open");
   assert.match(session, /const detailsOn = sessionOpen;/, "the toggle is lit for something other than the card");
   // The card is in the thread, not the panel: a child of the thread itself, so over the whole window it still floats under
-  // its toggle (board 4 topics 1 and 2), and the chat makes no room for it.
+  // its toggle (board 4 topics 1 and 2); the chat makes room for it by the thread's data-card (polish-b-session-card.test.ts).
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
   assert.match(thread, /<aside className="lc-pin" aria-label="Session details" hidden=\{view !== "chat"\}>\s*\{cardShown && project && \(\s*<DetailsCard/, "the card isn't in the thread, or shows over an add-on's view");
   assert.ok(thread.indexOf('<aside className="lc-pin"') < thread.indexOf('<div className="lc-stage"'), "the card is inside the stage, which steps away over the whole window");
-  assert.doesNotMatch(read("app.css"), /--lc-pin-gutter/, "the chat still keeps a gutter beside the card");
+  assert.doesNotMatch(read("app.css"), /--lc-pin-gutter/, "the old gutter is back beside the new room");
+  assert.match(thread, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
 });
 
 test("The Context row's Compact is the surface's own action, a button of its own that never folds the row, shown only where the tool compacts", () => {

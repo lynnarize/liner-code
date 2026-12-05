@@ -7,8 +7,8 @@
   head row of tabs on the same line (Panel.tsx), and a 0.5px rule between them that is the resize grip. The full canvas
   gives the panel the paper under this row, and the panel's tabs, + and Back and Hide go into it (board 4 topic 1); so
   does a window too narrow for both, with the panel's own head row.
-  The details card (Env.tsx DetailsCard) is a pop-up under the row's right end (board 4 topic 2): it floats over the chat
-  with the float shadow and moves nothing; Escape, a press in the chat or its toggle puts it away. Shown or hidden is one
+  The details card (Env.tsx DetailsCard) is a pop-up under the row's right end (board 4 topic 2): it floats with the float
+  shadow and the chat steps left of it; Escape, a press in the chat or its toggle puts it away. Shown or hidden is one
   choice for every session, kept across launches (pinned.ts). It shows whether or not the panel is open: since the Session
   surface went from the panel (2026-11-27) the card is the one place for the session's details.
 */
@@ -24,10 +24,8 @@ import { Composer, type RunSettings } from "./Composer";
 import { AskDock, useDockAsk } from "./Ask";
 import { DetailsCard, EnvMenu } from "./Env";
 import { ShipCard } from "./Ship";
-import { heldMessage } from "./commit-held";
-import { askCommit } from "./commit-ask";
 import { I, ModelMark } from "./icons";
-import { agentOf, checkpointsOf, markOf, modelLabel, plural, sumLines, threadModel } from "./model";
+import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
 import { ModelPicker } from "./Models";
@@ -54,7 +52,7 @@ import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, Lines, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
 type Props = {
   thread: Thread;
@@ -586,8 +584,21 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const detailsOn = sessionOpen;
   const cardShown = sessionOpen;
   /*
-    The details card is a pop-up (board 4 topic 2, the owner's choice): it floats over the chat's right end and moves
-    nothing, so Escape and a press in the chat put it away, as they do any pop-up; its toggle does too. A press in the card
+    While the card is up the chat and the message box step left of it (the owner, 2026-12-05: it no longer hovers over the
+    chat), the room said on the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]).
+    "on" is a card that was up as the session opened, so nothing slides each time one opens; "open" and "shut" are a
+    toggle seen here, and ease the chat over (the same rules).
+  */
+  const cardWas = useRef(cardShown);
+  const cardMoved = useRef(false);
+  if (cardWas.current !== cardShown) {
+    cardWas.current = cardShown;
+    cardMoved.current = true;
+  }
+  const cardRoom = cardShown ? (cardMoved.current ? "open" : "on") : cardMoved.current ? "shut" : undefined;
+  /*
+    The details card is a pop-up (board 4 topic 2, the owner's choice): it floats under the top row's right end, so Escape
+    and a press in the chat put it away, as they do any pop-up; its toggle does too. A press in the card
     itself, or on the top row (its toggle, a menu), leaves it. Escape is left to an open menu or dialog first; past those it
     puts the card away before anything else hears it (the capture phase), the message box stopping a turn included, the same
     whether the card was open as the session mounted or opened after. An Escape that ends a composition (an input method's)
@@ -669,7 +680,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} data-card={cardRoom} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -779,9 +790,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           {slot?.pin}
           {/*
             The session details card, a pop-up under the top row's right end while its toggle is on, the panel open or not,
-            over the whole window too (board 4 topic 2): it floats with the float shadow over the chat's right end, and the chat
-            and the message box keep their whole width under it. It stays until its toggle, Escape or a press in the chat
-            shuts it; a row that opens something else leaves it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
+            over the whole window too (board 4 topic 2): it floats with the float shadow, and the chat and the message box step
+            left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle, Escape
+            or a press in the chat shuts it; a row that opens something else leaves it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
             An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.
           */}
           <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"}>
@@ -899,17 +910,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   placeholder={busy ? `Write while it works: it goes when the turn ends` : (slot?.placeholder ?? placeholder)}
                   autoFocus={!wall}
                   ask={asking ?? undefined}
-                  // The tray's head: an ask waiting on you, over what's waiting to commit. Who the work waits on is the
-                  // card at the chat's end now (Crew.tsx CrewCard), not a strip here (SPEC rule 6).
-                  // While Changes is the surface showing, its own foot has Commit, so the row steps aside.
-                  // Only this session's own turns put the row here: files left uncommitted on purpose, or changed by you
-                  // or another session, would keep it over every message box of the project. Changes' badge counts those.
-                  top={
-                    <>
-                      {asking && <AskDock dock={asking} />}
-                      {openFiles > 0 && !(dock.open && dock.panes[dock.at]?.tab === "changes") && <ToCommit files={openFiles} lines={lines} held={heldMessage(thread.id, cps, openFiles)} onView={() => setDock((d) => openTab(d, "changes"))} onCommit={() => (askCommit(thread.id, "commit"), setDock((d) => openTab(d, "changes")))} />}
-                    </>
-                  }
+                  // The tray's head: an ask waiting on you. Who the work waits on is the card at the chat's end now (Crew.tsx
+                  // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
+                  // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
+                  top={asking ? <AskDock dock={asking} /> : undefined}
                 />
               </div>
             )}
@@ -951,35 +955,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     </MarkdownLinks.Provider>
   );
 });
-
-/**
-  What this session's turns changed and nobody committed or undid yet, as a row of the composer
-  tray's head, so it stays in sight with the panel closed (the rail's dot said it before). Its words open the Changes surface to
-  review; its small Commit opens Changes with the commit form already open on the message the app holds (commit-ask.ts), so
-  the words and the button never do the same thing. The session leaves it out while Changes shows: Changes' foot commits.
-*/
-function ToCommit({ files, lines, held, onView, onCommit }: { files: number; lines: { added: number; removed: number }; held?: string; onView: () => void; onCommit: () => void }) {
-  return (
-    <div className="lc-trow">
-      <I.commit size={16} />
-      <button type="button" className="lc-trow-t lc-trow-open l-focus" aria-label={`${plural(files, "file")} to commit. Open Changes`} onClick={onView}>
-        {plural(files, "file")} to commit
-      </button>
-      <Lines {...lines} />
-      <span className="lc-grow" />
-      {/* What the commit would say, dim, only when the app already holds it (Commit.tsx heldMessage): never asked of a model here. */}
-      {held && (
-        <span className="lc-trow-dim" title={held}>
-          {held}
-        </span>
-      )}
-      {/* A small soft button, as the board draws it: the send button stays the box's one filled control. */}
-      <button type="button" className="lc-btn lc-trow-commit l-focus" data-size="sm" onClick={onCommit}>
-        Commit
-      </button>
-    </div>
-  );
-}
 
 /** The dock: each of its surfaces reads only the part of the timeline it shows (Panel.tsx), so a reply's words don't redraw it. */
 function SessionPanel(props: ComponentProps<typeof Panel>) {

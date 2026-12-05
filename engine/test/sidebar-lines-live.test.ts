@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
-import { cardsOf, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, QUIET_MARKS, quietSays, listedProjects, rowPlace, rowShape, saysFacts, seedFromBefore, stepWords, stopOf, type FolderFacts } from "../../ui/src/app/side-folders.ts";
+import { cardsOf, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, QUIET_MARKS, quietSays, listedProjects, rowPlace, rowShape, saysPlace, seedFromBefore, stepWords, stopOf, type FolderFacts } from "../../ui/src/app/side-folders.ts";
 import { projectHue, projectTint, TINT_HUES } from "../../ui/src/app/project-tint.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
@@ -204,9 +204,10 @@ test("A live session is a row like any other on the line, with no fill, ring or 
   assert.doesNotMatch(row.slice(row.indexOf("<LineRow"), row.indexOf("</LineRow>")), /ago=/, "a row on the line shows a time");
   // Its third line (CardLive) sits outside the pick, so its buttons are never inside the control that opens the row.
   assert.ok(lineRow.indexOf("{third}") > lineRow.indexOf("</div>"), "the third line is inside the pick");
-  assert.match(row, /third=\{card \? <CardLive t=\{t\} appAsk=\{appAsk\} working=\{busy\} title=\{t\.title \|\| "New session"\} \/> : undefined\}/);
+  // Its plan is no third line here: it sits at its second line's end (RowSteps), so CardLive draws only the answers.
+  assert.match(row, /third=\{card \? <CardLive t=\{t\} appAsk=\{appAsk\} working=\{busy\} title=\{t\.title \|\| "New session"\} plan=\{false\} \/> : undefined\}/);
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
-  assert.match(live, /const ask = useCardAsk\(t, appAsk\);[\s\S]*?const steps = working \? \(t\.steps \?\? null\) : null;/);
+  assert.match(live, /const ask = useCardAsk\(t, appAsk\);[\s\S]*?const steps = working && plan \? \(t\.steps \?\? null\) : null;/);
   assert.match(live, /data-kind=\{c\.primary \? "accent" : ask\.kind === "approval" \? "ghost" : undefined\}/);
   assert.match(live, /if \(working && steps && steps\.total > 0\)/);
   assert.equal(stepWords({ done: 2, current: 2, total: 5 }), "Step 3 of 5");
@@ -352,8 +353,8 @@ test("Grouped by status there are no folders and no line: one flat list under Th
   assert.deepEqual(flatOrder([idle, pin, run, grouped, ask, gone, snz, boxed], now).map((x) => x.id), ["ask", "run", "pin", "idle", "grouped"]);
   assert.match(side, /<section key=\{b\.kind\} className="lc-sb-rows" data-flat data-band=\{b\.kind\} aria-label=\{b\.name\}>\s*<h3 className="lc-sb-bh">\{b\.name\}<\/h3>\s*\{b\.list\.map\(\(t\) => row\(t, place\(t\), "loose"\)\)\}/);
   assert.doesNotMatch(side, /block\("Pinned"|block\("Open"|looseOf/);
-  // Every row has its second line there, and its project at that line's end: its tile, or its name with no initials.
-  assert.match(row, /const second = card \? words : says \|\| shape === "loose" \? /);
+  // Every row has its second line there (as everywhere: its words or where it runs), and its project at that line's end: its tile, or its name with no initials.
+  assert.match(row, /const second = card \? words : where \? undefined : /);
   assert.match(row, /<span className="lc-sb-ln-pj" title=\{loose\}>/);
   assert.match(bare, /\.lc-sb:is\(\[data-tile="folder"\], \[data-tile="none"\]\) \.lc-sb-ln-pj > \.lc-sb-ln-pn \{\s*display: block;/);
   // No line in it.
@@ -468,20 +469,21 @@ test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark
 });
 
 
-test("A quiet row with files left to review or a pull request shows where it runs as a word, the pull request's number and its model's mark alone at its right end, not how many files or the tool", () => {
-  // The words a row had: files to review (strong) and an open pull request's become facts; a question, a block, Finished stay words.
-  assert.equal(saysFacts({ text: "5 files to review", tone: "strong" }), true);
-  assert.equal(saysFacts({ text: "Open, checks passed", tone: "ok", pr: true }), true);
-  assert.equal(saysFacts({ text: "Which one?", asks: true }), false);
-  assert.equal(saysFacts({ text: "Reviewer blocked it" }), false);
-  assert.equal(saysFacts({ text: "Finished" }), false);
-  // Where it runs: the app that started it (Grok Bot) first, then its own worktree's branch, then Local.
+test("A quiet row with files left to review or a pull request shows where it runs with its icon, the pull request's number and its model's mark alone at its right end, not how many files or the tool", () => {
+  // The words a row had: files to review (strong) and a pull request's say where it runs; a question, a block, Stopped stay words.
+  const done = t("d", { turns: 2 });
+  assert.equal(saysPlace(done, { text: "5 files to review", tone: "strong" }, { busy: false }), true);
+  assert.equal(saysPlace(done, { text: "Open, checks passed", tone: "ok", pr: true }, { busy: false }), true);
+  assert.equal(saysPlace(t("q", { turns: 2, status: "waiting" }), { text: "Which one?", asks: true }, { busy: false }), false);
+  assert.equal(saysPlace(t("r", { turns: 2, status: "waiting", held: "review" }), { text: "Reviewer blocked it" }, { busy: false }), false);
+  assert.equal(saysPlace(done, { text: "Finished" }, { busy: false }), true);
+  // Where it runs: the app that started it (Grok Bot) first, then its own worktree's branch, then this computer by its name.
   assert.deepEqual(rowPlace(t("a", { startedBy: { appId: "grok", name: "Grok Bot", kind: "grokbot" }, worktree: { branch: "fix" } as Thread["worktree"] })), { kind: "app", name: "Grok Bot" });
   assert.deepEqual(rowPlace(t("b", { worktree: { branch: "fix-slider" } as Thread["worktree"] })), { kind: "branch", name: "fix-slider" });
-  assert.deepEqual(rowPlace(t("c")), { kind: "local", name: "Local" });
+  assert.deepEqual(rowPlace(t("c")), { kind: "local", name: "This Mac" });
   // The row draws them in the words' place, and only on a quiet row.
   // The model as its maker's mark alone, never the tool's ("Claude Code", "OpenCode"): its name ("Opus 5.5", "DeepSeek V4") is spoken and in the tip, not written on the row.
-  assert.match(row, /const facts = !card && second !== undefined && saysFacts\(said\) \? <RowFacts t=\{t\} mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
+  assert.match(row, /const facts = where \? <RowFacts t=\{t\} mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/> : undefined;/);
   const facts = side.slice(side.indexOf("function RowFacts("), side.indexOf("\n}\n", side.indexOf("function RowFacts(")));
   assert.match(facts, /<span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label=\{model\}[^>]*>\s*<ModelMark kind=\{mark\} size=\{12\} \/>\s*<\/span>/);
   // The mark is the row's last fact, at its right end, after where it runs and the pull request's number (the owner, 2026-12-04).
@@ -489,8 +491,9 @@ test("A quiet row with files left to review or a pull request shows where it run
   assert.match(css, /\.lc-sb-ln-who \{[^}]*margin-left: auto;/, "the model's mark isn't pushed to the row's end");
   assert.match(css, /\.lc-sb-ln-pr \+ \.lc-sb-ln-who \{\s*margin-left: 0;/, "the mark doesn't sit beside the pull request's number");
   assert.doesNotMatch(facts, /<span>\{(model|tool)\}<\/span>/, "the row writes the model's or the tool's name beside the mark");
-  // One mark on the line: where it runs and the pull request are words, with no icon of their own, and the number stands at the row's end.
-  assert.doesNotMatch(facts, /<I\.|<N\.|<AppLogo/, "a fact other than the model draws an icon");
+  // Where it runs leads with its own icon (the owner, 2026-12-05); the pull request's number is a word with none, at the row's end.
+  assert.match(facts, /<span className="lc-sb-ln-fact" data-k=\{place\.kind\}[^>]*>\s*<PlaceIcon place=\{place\} \/>\s*<span>\{place\.name\}<\/span>/);
+  assert.doesNotMatch(facts, /<I\.|<N\.|<AppLogo/, "a fact draws an icon besides where it runs and the model");
   assert.match(css, /\.lc-sb-ln-pr \{[^}]*margin-left: auto;/);
   assert.match(lineRow, /\{facts !== undefined \? \(\s*<span className="lc-sb-ln-f">\{facts\}<\/span>/);
   assert.doesNotMatch(lineRow.slice(lineRow.indexOf("lc-sb-ln-f")), /to review/);

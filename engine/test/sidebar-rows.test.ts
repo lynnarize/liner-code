@@ -72,7 +72,9 @@ test("A pull request on a row says its number first, then how it stands, after i
   assert.equal(prLine(pr("MERGED")), "#131 merged");
   // The row hands its words, mark and colour over to it only when rowWords' words are the pull request's.
   assert.match(row, /const text = said\.pr && t\.pr \? prLine\(t\.pr\) : said\.text;/);
-  assert.match(row, /const lead = said\.pr && !appAsk \? <N\.pr size=\{14\} \/> : undefined;/, "the pull request's mark doesn't lead its words");
+  assert.match(row, /const lead = here \? <PlaceIcon place=\{here\} \/> : said\.pr && !appAsk \? <N\.pr size=\{14\} \/> : undefined;/, "the pull request's mark doesn't lead its words");
+  // A put-away row's pull request keeps its own words and mark: it never says where it runs in their place.
+  assert.match(row, /const here = !appAsk && !said\.pr && saysPlace\(/);
   assert.match(list, /return \{ text: pr\.text, tone: pr\.tone, pr: true \};/);
 });
 

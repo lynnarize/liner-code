@@ -2631,9 +2631,9 @@ html[data-native="mac"] .lc-sb-head {
 /*
   The session details card (line and dot, board Details): a pop-up under the top row's right end, 6px under the row and
   10px in from the sheet's edge, in the column .lc-pin holds over the thread (Session.tsx). Since board 4 topic 2 (the
-  owner's choice, 2026-12-04) it floats as every pop-up does: the float fill and the one float shadow, the card corner, and
-  the chat and the message box keep their whole width under it, at every window width. Inside it is as lean as a menu (the
-  owner, 2026-11-27: leaner): 4px in, rows 30 high, words at 13 regular in ink with their notes in grey, icons 14 in the
+  owner's choice, 2026-12-04) it floats as every pop-up does: the float fill and the one float shadow, the card corner;
+  since 2026-12-05 the chat steps left of it rather than run on under it (.lc-thread[data-card], below). Inside it is as
+  lean as a menu (the owner, 2026-11-27: leaner): 4px in, rows 30 high, words at 13 regular in ink with their notes in grey, icons 14 in the
   muted grey drawn lighter. The column runs from under the top row to the thread's foot (over the terminal, when it is up,
   it stops at the terminal), and keeps the message box's height clear at its end, so a tall card scrolls inside above it.
 */
@@ -2660,6 +2660,52 @@ html[data-native="mac"] .lc-sb-head {
 /* With the terminal up, the column ends where the terminal starts (surfaces.css .lc-below's height). */
 .lc-thread[data-below] > .lc-pin {
   bottom: max(120px, round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px));
+}
+/*
+  The chat steps left of the card (the owner, 2026-12-05: the card no longer hovers over the chat). While it is up the
+  thread says so (Session.tsx data-card, never a :has() on the thread), and the scroller and the message box's foot keep
+  free on their right the card's column and a gap: its 284, its 10 from the edge and 2 more, so the box ends 16 short of the
+  card and the text 20. Only as far as they must: a wide thread keeps its centred measure and moves it left just enough, a
+  narrower one gives up the measure next. The chat never goes under 420 (456 with its 18 a side): past that the room shrinks
+  and the card floats over the chat's right end as it did, wholly so in a thread under 456. The room is worked out whether
+  or not the card is up, so the chat can ease back from it as the card shuts.
+*/
+.lc-thread > .lc-stage,
+.lc-thread > .lc-thread-foot {
+  --lc-card-room: max(0px, min(var(--lc-pin-w) + 12px, var(--lc-measure) + 60px + 2 * (var(--lc-pin-w) + 12px) - 100cqi, 100cqi - 456px));
+}
+.lc-thread:is([data-card="on"], [data-card="open"]) > .lc-stage > .lc-scroll {
+  padding-right: var(--lc-card-room);
+}
+.lc-thread:is([data-card="on"], [data-card="open"]) > .lc-thread-foot {
+  right: var(--lc-card-room);
+}
+/* The new place is laid out at once, so the lines break once, and the chat eases over to it as the panel's column opens (and
+   back as it shuts): a move drawn on the compositor, never a width laid out again on each frame. A card that was up as the
+   session opened ("on") moves nothing. */
+.lc-thread[data-card="open"] > .lc-stage > .lc-scroll > .lc-scroll-in,
+.lc-thread[data-card="open"] > .lc-thread-foot {
+  animation: lc-room-in var(--lc-side-open) var(--lc-ease-settle);
+}
+.lc-thread[data-card="shut"] > .lc-stage > .lc-scroll > .lc-scroll-in,
+.lc-thread[data-card="shut"] > .lc-thread-foot {
+  animation: lc-room-out var(--lc-side-shut) var(--lc-ease-settle);
+}
+@keyframes lc-room-in {
+  from {
+    translate: calc(var(--lc-card-room) / 2) 0;
+  }
+}
+@keyframes lc-room-out {
+  from {
+    translate: calc(var(--lc-card-room) / -2) 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-thread[data-card] > .lc-stage > .lc-scroll > .lc-scroll-in,
+  .lc-thread[data-card] > .lc-thread-foot {
+    animation: none;
+  }
 }
 /* The card is as tall as its rows up to the room the column leaves it, and scrolls inside past that: its own overflow clips
    its rows at its 12px corner, and its shadow, ring included, is drawn outside it, which nothing clips. */
@@ -4211,8 +4257,8 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   you write: the + plain, the who and access chips as words with a small chevron, and at the right end Send, 28 square at
   the row's corner, quiet until there is something to send and then the accent; while a turn runs it is Stop, a small
   white square on the accent. The box stands straight on
-  the sheet: nothing holds it. Over it, only while there is something to say, the tab (board Details): what is ready to
-  commit, the prompt check, a scan's row, each a row 32 high, in one tab 12 in from the box's sides with its top corners
+  the sheet: nothing holds it. Over it, only while there is something to say, the tab (board Details): the prompt check, a
+  drawing on the canvas, a scan's row, each a row 32 high, in one tab 12 in from the box's sides with its top corners
   round, resting on the box's top edge, which closes it. The composer is anchored at the paper's foot, so the tab takes
   its room above the box and the box never moves when it comes or goes. While an ask is docked at the box the tab steps
   aside, and the ask stands over the box on its own. Under the box in a session, one grey line: where it runs, who
@@ -4278,14 +4324,14 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   box-shadow: none;
   clip-path: none;
 }
-/* Only the tab's own rows step aside (what is to commit, the prompt check, a drawing on the canvas), never anything else a
+/* Only the tab's own rows step aside (the prompt check, a drawing on the canvas), never anything else a
    box carries in its head: Liner Design's dock keeps its chat and its rows there, as a card, and they stay (design-face.css). */
 .lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow,
 .lc-tray-head[data-ask]:not(.ld-dock *) > .lc-pcheck-box {
   display: none;
 }
-/* A row of the tab (board Details): a 12px icon, what waits at 13 in the second ink, then in dim what it would say, and at
-   its right end a small soft button for what to do about it; 32 high, 12 in at the left and 6 at the right, 8 apart. */
+/* A row of the tab (board Details): a 12px icon, what waits at 13 in the second ink, and at its right end a small soft
+   button for what to do about it; 32 high, 12 in at the left and 6 at the right, 8 apart. */
 .lc-trow {
   display: flex;
   align-items: center;
@@ -4303,14 +4349,6 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   height: 12px;
   color: var(--l-ink-3);
 }
-/* What a commit would say, when the app already holds it: dim, one line, cut with an ellipsis before the button. */
-.lc-trow-dim {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
-}
 /* A row about something that runs (a scan) leads with its state mark, in the icon's place, in its own colour. */
 .lc-trow > .lc-mk {
   margin-left: 1px;
@@ -4319,26 +4357,6 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* Words that open what they name (N files to commit opens Changes): plain text, underlined when pointed at. */
-button.lc-trow-open {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  button.lc-trow-open:hover {
-    text-decoration: underline;
-  }
-}
-.lc-trow .lc-lines {
-  flex: none;
-  font-size: 12px;
 }
 .lc-trow-lk {
   display: inline-flex;
@@ -10476,6 +10494,17 @@ span.lc-sb-name {
 .lc-sb-ln-fact > span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Where it runs leads with its 14px icon in the words' ink (Sidebar.tsx PlaceIcon); the name gives way, never the icon. */
+.lc-sb-ln-fact > svg {
+  flex: none;
+}
+/* A working card's plan at its second line's end, after its words, so the card keeps two lines as it works (SideCards.tsx RowSteps). */
+.lc-sb-ln-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 .lc-sb-ln-who {
   flex: none;

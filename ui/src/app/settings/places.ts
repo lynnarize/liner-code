@@ -4,7 +4,7 @@
   last with no heading (the last at the foot of the column), and three named ones between.
 */
 
-export type SettingsPage = "general" | "appearance" | "keyboard" | "tools" | "agents" | "fusion" | "permissions" | "projects" | "source" | "worktrees" | "mcp" | "addons" | "archive" | "about";
+export type SettingsPage = "general" | "appearance" | "keyboard" | "tools" | "agents" | "fusion" | "permissions" | "projects" | "source" | "worktrees" | "mcp" | "computers" | "addons" | "archive" | "about";
 /** "" is the first group, "foot" the last; neither shows a heading. */
 export type PlaceGroup = "" | "Agents" | "Code" | "Connections" | "foot";
 
@@ -23,6 +23,7 @@ export const PLACES: Place[] = [
   { id: "source", label: "Source control & issues", group: "Code", fresh: true, words: "source control git github gitlab bitbucket azure devops forgejo gitea tea fj cursor origin gh glab az cli sign in signed token app password linear issues issue tracker pull request pull requests pr prs merge method squash rebase last commit commits message messages style conventional template templates branch names branch prefix default branch keep pulled pull fast-forward refresh scan new pull requests security" },
   { id: "worktrees", label: "Worktrees", group: "Code", words: "git worktree worktrees start in a worktree layout inside the repo liner's folder where they live drive folder clean up in use snapshot snapshots checkpoint undo refs repositories git init" },
   { id: "mcp", label: "Liner MCP", group: "Connections", fresh: true, words: "liner mcp server outside agents outside liner code terminal claude code codex let them in apps app grok bot muse claude chatgpt connector connectors this mac internet tunnel tailscale funnel cloudflare address key keys revoke level levels read only asks first trusted webhook oauth sign-in reach let other apps in how they reach it setup command ping notify phone rename technical details tools stdio checks" },
+  { id: "computers", label: "Computers", group: "Connections", fresh: true, words: "computers computer other computer headless bot bot's computer grok bot server remote pair pairing code awake asleep sleeps mirror sessions elsewhere endpoints keys keep keys answer asks forget machine cloud" },
   { id: "addons", label: "Add-ons", group: "Connections", words: "addon addons add-on add-ons connection connections panel panels app apps mcp server servers plugin extension linear sentry version versions restore remove safe mode start without by hand manifest" },
   { id: "archive", label: "Archive", group: "foot", words: "archive archived sessions restore bring back delete for good" },
   { id: "about", label: "About and updates", group: "foot", words: "about updates update upgrade version release releases new download install restart github cli claude codex opencode hermes grok auto automatic data storage folder log engine log keychain keys version setup first run" },
@@ -51,6 +52,8 @@ export const MOVED: Record<string, { page: SettingsPage; at?: string }> = {
   "source-control": { page: "source" },
   // AI pictures is a page inside Agent tools (settings/AgentTools.tsx PICTURES_PAGE): Settings opens it there.
   pictures: { page: "tools", at: "@pictures" },
+  computer: { page: "computers" },
+  headless: { page: "computers" },
 };
 
 /** The place, and the group on it, that a name asks for: a place's own id, an old one, or General for anything else. */

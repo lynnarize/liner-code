@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, isRemote, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -132,6 +132,8 @@ type TurnOptions = { design?: DesignMark; show?: boolean; /** What the person re
 export type TurnEnd = { turn: number; status: "done" | "stopped" | "error" | "waiting" | "limited"; changed: boolean };
 /** What's sent on your behalf to carry a turn on (after a restart, or when a usage window reopens). */
 const CONTINUE = "Continue where you left off.";
+/** What a call that would run something for another computer's mirror is told (Runtime.mirror). */
+export const MIRROR = "This session runs on another computer. Liner Code here only shows it, and sends that computer your messages, stops and answers.";
 /** The notice a turn that carries on after a restart starts with; counted, so a turn that brings the engine down can't loop. */
 const CARRIED = "Liner Code stopped while this turn ran, so it carries on where it left off.";
 const GAVE_UP = "Liner Code stopped mid-turn again";
@@ -497,7 +499,7 @@ export class Runtime {
     // Restore "this session" approval grants saved on threads so engine restarts don't drop them.
     for (const t of store.threads) if (t.grants?.length) this.grants.set(t.id, t.grants);
     // A "Use <fast model>" message the last run of the engine didn't see to its end: the session's own model comes back.
-    for (const t of store.threads) if (t.onceFrom) this.putBackOnce(t.id);
+    for (const t of store.threads) if (t.onceFrom && !t.remote) this.putBackOnce(t.id);
     if (tools) tools.turnOf = (threadId) => this.turns.get(threadId)?.turn ?? this.store.thread(threadId).turns;
     this.watchdog = setInterval(() => {
       this.watchQuiet();
@@ -517,6 +519,14 @@ export class Runtime {
 
   isRunning(threadId: string) {
     return this.turns.has(threadId) || this.busy.has(threadId);
+  }
+
+  /**
+    Whether a session is another computer's mirror (Thread.remote, computers.ts): nothing of it runs here, no turn, review,
+    check, warm-up or carrying on. What you do to it goes to that computer's inbox from api.ts; these are the last line.
+  */
+  mirror(threadId: string) {
+    return isRemote(this.store.threads.find((x) => x.id === threadId));
   }
 
   /** A routine's work step in this thread, from start to end: it runs with nobody watching. */
@@ -999,6 +1009,7 @@ export class Runtime {
     opens it again and says what's wrong in its own words.
   */
   async warm(threadId: string) {
+    if (this.mirror(threadId)) return;
     // Nor one whose worktree is being set up or put back (settingUp): opened in a folder still being made, its tool's own start
     // (Claude Code's SessionStart hooks) would run there half done, and the turn would take that session as it is.
     const idle = () => {
@@ -1477,6 +1488,7 @@ export class Runtime {
 
   /** You sent a message. While a turn runs it waits in the queue, or steers the running turn. */
   async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string) {
+    if (this.mirror(threadId)) throw new Error(MIRROR);
     const store = this.store;
     const running = this.turns.get(threadId);
     // A message taken out of the queue goes now (Send now): what was kept for putting it back goes with it.
@@ -1588,6 +1600,7 @@ export class Runtime {
     routine) or you said not to ask again. Asking again while they run waits for the same run.
   */
   prTest(threadId: string, itemId: string): Promise<PrTestResult> {
+    if (this.mirror(threadId)) return Promise.reject(new Error(MIRROR));
     const going = this.prTests.get(threadId);
     if (going) return going;
     const stop = new AbortController();
@@ -1736,6 +1749,7 @@ export class Runtime {
     session is gone). One that would start after you pressed Stop (a fix round) doesn't.
   */
   private turn(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
+    if (this.mirror(threadId)) return Promise.resolve(null);
     return this.hold(threadId, () => (this.halted.has(threadId) ? Promise.resolve(null) : this.turnNow(threadId, text, agentId, o)));
   }
   private async turnNow(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
@@ -2081,6 +2095,7 @@ export class Runtime {
     check was skipped, else the turn's own snapshot); a fix round reads the fix.
   */
   review(threadId: string, turn: number, round: number, since?: string): Promise<void> {
+    if (this.mirror(threadId)) return Promise.resolve();
     return this.hold(threadId, () => (this.halted.has(threadId) ? Promise.resolve() : this.reviewNow(threadId, turn, round, since)));
   }
   private async reviewNow(threadId: string, turn: number, round: number, since?: string): Promise<void> {
@@ -2284,7 +2299,7 @@ export class Runtime {
 
   /** The prompt check's rules that run as you type (precheck.ts draftCheck), on a session's draft. No model is asked. */
   precheckDraft(threadId: string, text: string): Precheck | null {
-    if (this.store.settings.precheck === false || this.isRunning(threadId)) return null;
+    if (this.store.settings.precheck === false || this.isRunning(threadId) || this.mirror(threadId)) return null;
     const f = this.factsOf(this.store.thread(threadId), text);
     return f ? draftCheck(f) : null;
   }
@@ -2298,7 +2313,7 @@ export class Runtime {
   */
   async precheckSend(threadId: string, text: string): Promise<Precheck | null> {
     const s = this.store.settings;
-    if (s.precheck === false || this.isRunning(threadId)) return null;
+    if (s.precheck === false || this.isRunning(threadId) || this.mirror(threadId)) return null;
     const t = this.store.thread(threadId);
     const f = this.factsOf(t, text);
     if (!f) return null;
@@ -2596,6 +2611,7 @@ export class Runtime {
     turn already stopped stays stopped by whoever stopped it first.
   */
   stop(threadId: string, by: "you" | "other" = "you") {
+    if (this.mirror(threadId)) return;
     const going = this.turns.get(threadId);
     if (by === "other" && going && !going.abort.signal.aborted) this.notYours.add(threadId);
     // What it was doing ends with Stop, not when the turn has wound down.
@@ -3425,6 +3441,7 @@ export class Runtime {
 
   /** `grant`: what "don't ask again" you chose with a yes (`always` is the rule's, as older windows send it). */
   answer(threadId: string, itemId: string, allow: boolean, reason?: string, always?: boolean, scope?: "all" | "project", grant?: GrantKind | "turn") {
+    if (this.mirror(threadId)) throw new Error(MIRROR);
     const item = this.store.item(threadId, itemId);
     if (item.kind !== "approval") throw new Error("That isn't a request.");
     const waiter = this.approvals.get(itemId);
@@ -3453,6 +3470,7 @@ export class Runtime {
   }
 
   answerQuestion(threadId: string, itemId: string, answers?: Record<string, string>) {
+    if (this.mirror(threadId)) throw new Error(MIRROR);
     const item = this.store.item(threadId, itemId);
     if (item.kind !== "question") throw new Error("That isn't a question.");
     // A double click, or a second window: it's been answered. One that expired (its tool let go of it, its scan stopped) takes
@@ -3474,6 +3492,7 @@ export class Runtime {
   }
 
   answerProposal(threadId: string, itemId: string, approve: boolean, note?: string, edited?: string) {
+    if (this.mirror(threadId)) throw new Error(MIRROR);
     const original = this.store.item(threadId, itemId);
     if (original.kind !== "proposal") throw new Error("That isn't a plan.");
     if (original.state !== "asking") throw new Error("That plan was already answered.");
@@ -3940,6 +3959,7 @@ export class Runtime {
     Changing the model yourself in the picker is your own act, and isn't this.
   */
   async carryOn(threadId: string, model?: string) {
+    if (this.mirror(threadId)) throw new Error(MIRROR);
     const t = this.store.thread(threadId);
     const items = this.store.timeline(threadId);
     // What the session last stopped on: a limit, or an error (a refusal, an overload, or an ordinary one).
@@ -3961,6 +3981,7 @@ export class Runtime {
 
   /** After an overload: the same model goes on where it stopped, with the same words carrying on uses. */
   async tryAgain(threadId: string) {
+    if (this.mirror(threadId)) throw new Error(MIRROR);
     await this.send(threadId, CONTINUE);
   }
 
@@ -3976,7 +3997,7 @@ export class Runtime {
     for (const key of this.reopened) if (now - Number(key.slice(key.lastIndexOf(":") + 1)) > LIMIT_STALE_MS) this.reopened.delete(key);
     for (const t of this.store.threads) {
       const until = t.limit?.until;
-      if (t.status !== "limited" || !until || now < until + 60_000 || now - until > LIMIT_STALE_MS || t.archived || t.sideOf || (t.snoozedUntil ?? 0) > now || this.isRunning(t.id)) continue;
+      if (t.status !== "limited" || !until || t.remote || now < until + 60_000 || now - until > LIMIT_STALE_MS || t.archived || t.sideOf || (t.snoozedUntil ?? 0) > now || this.isRunning(t.id)) continue;
       const key = `${t.id}:${until}`;
       if (this.reopened.has(key)) continue;
       this.reopened.add(key);
@@ -4012,7 +4033,7 @@ export class Runtime {
     const went: string[] = [];
     for (const t of this.store.threads) {
       // The store leaves a thread that was working idle and unread; one with a question open stays in Needs you.
-      if ((t.status !== "idle" && t.status !== "waiting") || !t.unread || t.sideOf || this.isRunning(t.id)) continue;
+      if ((t.status !== "idle" && t.status !== "waiting") || !t.unread || t.sideOf || t.remote || this.isRunning(t.id)) continue;
       const items = this.store.timeline(t.id);
       const last = items.findLast((x) => x.kind === "turn");
       if (last?.kind !== "turn" || last.status !== "stopped" || last.turn !== t.turns) continue;

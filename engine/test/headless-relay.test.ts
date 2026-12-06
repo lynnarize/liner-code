@@ -1,0 +1,169 @@
+/*
+  Liner headless keeps real keys from its agents and out of what it keeps and sends (engine/src/headless/relay.ts,
+  redact.ts, daemon.ts): the engine, and so every agent's tool and shell, is given a relay token in place of each key; the
+  relay checks it and sends the call on with the real key in the same header, streams the answer, follows no redirect and
+  sends a key over https only (or to this computer); OpenCode Go goes through it too, its auth.json holding the token; and
+  a key an agent prints becomes "[key]" in the timeline, the outbox, what the Mac is sent, a handback (0600) and the log.
+  Run with `node --test engine/test/headless-relay.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { emptyUsage } from "../../contracts/src/index.ts";
+import { startDaemon, redactWrites, type Daemon } from "../src/headless/daemon.ts";
+import { writeJson } from "../src/headless/home.ts";
+import { Redactor } from "../src/headless/redact.ts";
+import { GO_PATH, KeyRelay, upstreamOk } from "../src/headless/relay.ts";
+import { fakeDoor, until } from "./headless-fake-door.ts";
+
+const temp = (n: string) => realpathSync(mkdtempSync(join(tmpdir(), `lc-headless-${n}-`)));
+
+/** An API on 127.0.0.1 that keeps what it was sent and answers in three pieces, or with a redirect for /moved. */
+async function upstream() {
+  const got: { url: string; headers: IncomingHttpHeaders; body: string }[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      got.push({ url: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks).toString("utf8") });
+      if (req.url?.startsWith("/v1/moved")) return void res.writeHead(302, { location: "https://elsewhere.invalid/steal" }).end();
+      res.writeHead(200, { "content-type": "text/event-stream", "set-cookie": "session=theirs" });
+      res.write("data: one\n\n");
+      setTimeout(() => (res.write("data: two\n\n"), res.end("data: [DONE]\n\n")), 20);
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as { port: number }).port;
+  return { url: `http://127.0.0.1:${port}/v1`, got, close: () => new Promise<void>((r) => (server.closeAllConnections(), server.close(() => r()))) };
+}
+
+test("The relay sends a call that shows its token on with the real key in the same header, streams the answer, and refuses the rest", async () => {
+  const up = await upstream();
+  const relay = await new KeyRelay().start();
+  try {
+    const e = relay.set("e1", up.url, "sk-real-endpoint-key");
+    assert.equal(e.url, `${relay.url}/e/e1`);
+    assert.notEqual(e.token, "sk-real-endpoint-key");
+    const r = await fetch(`${e.url}/chat/completions?x=1`, { method: "POST", headers: { authorization: `Bearer ${e.token}`, "content-type": "application/json" }, body: JSON.stringify({ model: "tide-1" }) });
+    assert.equal(r.status, 200);
+    assert.equal(await r.text(), "data: one\n\ndata: two\n\ndata: [DONE]\n\n", "the whole stream");
+    assert.equal(r.headers.get("set-cookie"), null, "no cookie of the API's comes back");
+    assert.equal(up.got[0].url, "/v1/chat/completions?x=1");
+    assert.equal(up.got[0].headers.authorization, "Bearer sk-real-endpoint-key");
+    assert.equal(up.got[0].body, '{"model":"tide-1"}');
+    // Anthropic's header, kept as the tool sent it.
+    const a = relay.set("a1", up.url, "sk-ant-real-key-1");
+    assert.equal((await fetch(`${a.url}/messages`, { method: "POST", headers: { "x-api-key": a.token }, body: "{}" })).status, 200);
+    assert.equal(up.got[1].headers["x-api-key"], "sk-ant-real-key-1");
+    assert.equal(up.got[1].headers.authorization, undefined);
+    // No token, a wrong one, or another endpoint's: refused before anything goes on.
+    const before = up.got.length;
+    for (const headers of [{}, { authorization: "Bearer nope-not-the-token" }, { authorization: `Bearer ${a.token}` }]) assert.equal((await fetch(`${e.url}/chat/completions`, { method: "POST", headers, body: "{}" })).status, 401);
+    assert.equal(up.got.length, before);
+    // A redirect isn't followed: the key would go with it.
+    const moved = await fetch(`${e.url}/moved`, { headers: { authorization: `Bearer ${e.token}` } });
+    assert.equal(moved.status, 502);
+    assert.match(await moved.text(), /redirect/);
+    // A key goes over https only, or to this computer.
+    assert.equal(upstreamOk("http://api.example.com/v1"), false);
+    assert.equal(upstreamOk("https://api.example.com/v1"), true);
+    const plain = relay.set("p1", "http://api.example.invalid/v1", "sk-plain-key-123");
+    assert.equal((await fetch(`${plain.url}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${plain.token}` }, body: "{}" })).status, 502);
+    relay.drop("e1");
+    assert.equal((await fetch(`${e.url}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${e.token}` }, body: "{}" })).status, 401, "a dropped one stops at once");
+  } finally {
+    relay.close();
+    await up.close();
+  }
+});
+
+/** A daemon paired with a fake door whose endpoint is the fake API and whose Go key goes to the fake API too. */
+async function daemon(name: string, up: { url: string }) {
+  const root = temp(name);
+  const home = join(root, "home");
+  const opencode = join(root, "bin", "opencode");
+  mkdirSync(join(root, "bin"), { recursive: true });
+  writeFileSync(opencode, '#!/bin/sh\ncase "$1" in --version) echo "2.4.3";; *) exit 1;; esac\n');
+  chmodSync(opencode, 0o755);
+  const door = await fakeDoor({ config: { endpoints: [{ id: "e1", label: "Tide Chat", url: up.url, protocol: "chat", models: ["tide-1"] }], keys: { "endpoint.e1": "sk-real-endpoint-key", "opencode-go": "go-real-plan-key" }, opencodeGo: true } });
+  writeJson(join(home, "pairing.json"), { to: door.url, computerId: "cmp_test", key: door.key, name: "Bot's computer", pairedAt: 1 });
+  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root, LINER_HOME: home, LINER_BIN_OPENCODE: opencode };
+  const d: Daemon = await startDaemon({ home, env, goApi: up.url, npm: async () => ({ code: 1, stderr: "" }), waits: { min: 30, max: 200, gather: 10 } });
+  await until(() => d.keys.has("endpoint.e1") && d.store.settings.endpoints?.length === 1, 5000, "the config");
+  return { root, home, door, d, env };
+}
+
+test("The engine is given relay tokens, never the endpoints' or Go's real keys, and a call with them reaches the API with the real key", async () => {
+  const up = await upstream();
+  const w = await daemon("relay", up);
+  try {
+    const token = w.d.keys.get("endpoint.e1")!;
+    assert.notEqual(token, "sk-real-endpoint-key");
+    assert.ok(w.d.relay.tokens.has(token));
+    const url = w.d.store.settings.endpoints![0].url;
+    assert.ok(url.startsWith(`${w.d.relay.url}/e/`), url);
+    assert.ok(![...w.d.keys.values()].some((v) => v.includes("real")), "no real key in the engine's keys");
+    w.d.store.flush();
+    assert.ok(!readFileSync(join(w.home, "state.json"), "utf8").includes("sk-real-endpoint-key"));
+    await fetch(`${url}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" }).then((r) => r.text());
+    assert.equal(up.got.at(-1)!.headers.authorization, "Bearer sk-real-endpoint-key");
+    // Go: OpenCode's sign-in holds a token, and a Go call with it leaves with the plan's key.
+    const auth = JSON.parse(readFileSync(join(w.home, "runners", "opencode-home", "data", "opencode", "auth.json"), "utf8")) as Record<string, { key: string }>;
+    assert.notEqual(auth["opencode-go"].key, "go-real-plan-key");
+    await fetch(`${w.d.relay.url}${GO_PATH}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${auth["opencode-go"].key}` }, body: "{}" }).then((r) => r.text());
+    assert.equal(up.got.at(-1)!.headers.authorization, "Bearer go-real-plan-key");
+  } finally {
+    await w.d.quit();
+    await w.door.close();
+    await up.close();
+  }
+});
+
+test("A key an agent prints becomes [key] in the timeline, the outbox, what the Mac is sent and a handback, which is its reader's alone", async () => {
+  const up = await upstream();
+  const w = await daemon("redact", up);
+  try {
+    const token = w.d.keys.get("endpoint.e1")!;
+    w.d.store.putProject({ id: "pr_r", name: "r", path: w.home, git: false, createdAt: 1 });
+    w.d.store.putThread({ id: "th_r", projectId: "pr_r", title: "Use sk-real-endpoint-key please", agent: "@opencode.e1:tide-1", status: "idle", access: "ask", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1 });
+    w.d.store.putItem("th_r", { kind: "text", id: "it_r", turn: 1, at: 1, streaming: false, text: `env: LINER_ENDPOINT_KEY=${token} GO=go-real-plan-key MAC=${w.door.key}` });
+    const it = w.d.store.item("th_r", "it_r") as { text: string };
+    assert.equal(it.text, "env: LINER_ENDPOINT_KEY=[key] GO=[key] MAC=[key]");
+    assert.equal(w.d.store.thread("th_r").title, "Use [key] please");
+    await until(() => w.door.pushes.some((p) => p.events.some((e) => e.event.type === "item" && e.event.item.id === "it_r")), 5000, "the push");
+    const sent = JSON.stringify(w.door.pushes);
+    for (const secret of ["sk-real-endpoint-key", "go-real-plan-key", token, w.door.key]) {
+      assert.ok(!sent.includes(secret), "not sent to the Mac");
+      assert.ok(!readFileSync(join(w.home, "threads", "th_r.jsonl"), "utf8").includes(secret), "not in the timeline's log");
+    }
+    // A handback, whose diffs could hold one: redacted, and 0600.
+    const to = join(w.root, "out", "session.json");
+    const r = await fetch(`http://127.0.0.1:${w.d.port}/rpc`, { method: "POST", headers: { "content-type": "application/json", "x-liner-token": w.d.token }, body: JSON.stringify({ method: "headless.handback", params: { id: "th_r", to } }) });
+    assert.equal(((await r.json()) as { ok: boolean }).ok, true);
+    const text = readFileSync(to, "utf8");
+    assert.ok(text.includes("[key]") && !text.includes("sk-real-endpoint-key") && !text.includes(token));
+    assert.equal(statSync(to).mode & 0o777, 0o600);
+    // The log.
+    const log = new PassThrough();
+    let written = "";
+    log.on("data", (c: Buffer) => (written += c.toString("utf8")));
+    redactWrites(log, w.d.redactor);
+    log.write(`[opencode] failed with key sk-real-endpoint-key\n`);
+    assert.equal(written, "[opencode] failed with key [key]\n");
+  } finally {
+    await w.d.quit();
+    await w.door.close();
+    await up.close();
+  }
+});
+
+test("Redaction takes the longest key first, keys as JSON writes them, and leaves short values alone", () => {
+  const r = new Redactor();
+  r.add("abc", "sk-live-1234567890", "sk-live-1234567890-extended", 'quote"in-key-123');
+  assert.equal(r.text("a sk-live-1234567890-extended b sk-live-1234567890 abc"), "a [key] b [key] abc");
+  assert.deepEqual(r.value({ s: 'x quote"in-key-123 y' }), { s: "x [key] y" });
+});

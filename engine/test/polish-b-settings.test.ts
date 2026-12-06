@@ -157,10 +157,10 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
 test("Settings' tags are the app's one tag, New shows once per feature, and the default mode says Default in a muted tag", () => {
   assert.match(src("settings/parts.tsx"), /export \{ Tag \} from "\.\.\/ui";/, "Settings still draws a tag of its own");
   assert.equal(sheet("settings.css").match(/\.lc-st-tag/g)?.length ?? 0, 0, "the old tag's rules are still written");
-  // New stays on the nav (Source control & issues, Liner MCP), on Home and on Ping, and nowhere else in Settings.
+  // New stays on the nav (Source control & issues, Liner MCP, Computers), on Home and on Ping, and nowhere else in Settings.
   assert.deepEqual(
     (src("settings/places.ts").match(/\{ id: "(\w+)"[^}]*fresh: true/g) ?? []).map((m) => m.match(/id: "(\w+)"/)![1]),
-    ["source", "mcp"],
+    ["source", "mcp", "computers"],
   );
   assert.match(src("Settings.tsx"), /<Group title="Home" tag=\{<New \/>\}>/);
   assert.match(src("settings/LinerMcp.tsx"), /Ping an app when a session needs you <Tag tone="new">New<\/Tag>/);

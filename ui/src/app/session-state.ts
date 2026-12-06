@@ -62,8 +62,19 @@ export type SideState = "working" | "needs" | "limited" | "error" | "done" | "ne
 
 export type WallKind = "needs" | "working" | "done";
 
-/** Works now, as By status, a folder and the top pill count it: its turn runs, or agents it sent still work and it asks you nothing. */
-export const worksNow = (t: Thread) => t.status === "running" || (!asksYou(t) && Boolean(t.agentsAtWork));
+/** Heard from within this long, another computer that reports here is awake (contracts/src/computers.ts): it pushes or asks for its inbox well inside it. */
+export const AWAKE_MS = 2 * 60_000;
+export const isAwake = (c: { seenAt?: number } | undefined, now = Date.now()) => Boolean(c?.seenAt && now - c.seenAt < AWAKE_MS);
+/**
+  Whether a session mirrored from another computer (Thread.remote) has that computer asleep now, so what its mirror last said
+  (running) is not live: told by the app's store, which holds the computers (engine.ts whenAsleep); never for one of this Mac's.
+*/
+let asleepTest: (t: Thread) => boolean = () => false;
+export const whenAsleep = (test: (t: Thread) => boolean) => void (asleepTest = test);
+export const asleepNow = (t: Thread) => Boolean(t.remote) && asleepTest(t);
+
+/** Works now, as By status, a folder and the top pill count it: its turn runs, or agents it sent still work and it asks you nothing; never a mirror whose computer sleeps. */
+export const worksNow = (t: Thread) => !asleepNow(t) && (t.status === "running" || (!asksYou(t) && Boolean(t.agentsAtWork)));
 /**
   Which of By status's three a session sits under: Needs you (needsYou and it asks you something: a question, an approval,
   a problem or its plan's limit), else Working (worksNow), else Finished, where a finished session you haven't read leads
@@ -74,7 +85,7 @@ export const worksNow = (t: Thread) => t.status === "running" || (!asksYou(t) &&
 export const statusKind = (t: Thread, now = Date.now()): WallKind => (needsYou(t, now) && asksYou(t) ? "needs" : worksNow(t) ? "working" : "done");
 
 /** Where a session stands on the Wall, from the session alone: the order and the counts need no timelines. One whose turn is over while agents it sent still work is working, not done. */
-export const wallKind = (t: Thread): WallKind => (t.status === "running" ? "working" : (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited" ? "needs" : t.agentsAtWork ? "working" : "done");
+export const wallKind = (t: Thread): WallKind => (t.status === "running" && !asleepNow(t) ? "working" : (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited" ? "needs" : t.agentsAtWork ? "working" : "done");
 /** Sessions waiting for review, the Wall's Review queue: Reviewer-blocked, finished with unreviewed files, or with an open pull request (gh says "OPEN", as markStateOf reads it). */
 export const needsReview = (t: Thread) => !t.archived && !t.routine && !t.security && !t.done && (reviewHeld(t) || (t.toReview ?? 0) > 0 || t.pr?.state.toUpperCase() === "OPEN");
 

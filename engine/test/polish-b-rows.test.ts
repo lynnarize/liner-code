@@ -51,6 +51,17 @@ test("A session an app started through Liner MCP says that app, and one in its o
   assert.deepEqual(rowPlace(t({ worktree: wt }), "Naufal's MacBook Air"), { kind: "branch", name: "fix-slider" });
 });
 
+test("A session mirrored from another computer says that computer's name, never this Mac's, even when an app started it or it has a branch", () => {
+  const remote = { computerId: "c1", threadId: "t1" };
+  const bot = { appId: "grok", name: "Grok Bot", kind: "grokbot" } as NonNullable<Thread["startedBy"]>;
+  assert.deepEqual(rowPlace(t({ remote }), "Naufal's MacBook Air", "This Mac", "Grok Bot box"), { kind: "remote", name: "Grok Bot box" });
+  assert.deepEqual(rowPlace(t({ remote, startedBy: bot, worktree: { path: "/w", branch: "fix" } }), "Naufal's MacBook Air", "This Mac", "Grok Bot box"), { kind: "remote", name: "Grok Bot box" });
+  assert.deepEqual(rowPlace(t({ remote }), "Naufal's MacBook Air"), { kind: "remote", name: "Another computer" }, "with no name known it still isn't this Mac");
+  assert.deepEqual(rowPlace(t(), "Naufal's MacBook Air", "This Mac", "Grok Bot box"), { kind: "local", name: "Naufal's MacBook Air" }, "a local session ignores the name");
+  // The hover card says it too: the computer, and that it runs there.
+  assert.match(side, /\{t\.remote \? <I\.server size=\{14\} \/> : <I\.laptop size=\{14\} \/>\}/);
+});
+
 test("A row says where it runs where its words would only say it ended or what is left, and keeps words that say a state", () => {
   const words = (x: Thread, said: Said, o: { busy: boolean; snoozed?: boolean } = quiet) => !saysPlace(x, said, o);
   // Where it runs: finished, never started, files left to review, a pull request (its number stays on the place line).
@@ -82,13 +93,13 @@ test("Every row on a folder's line or grouped by status draws its second line: a
   assert.match(block(".lc-sb-ln-s"), /height: var\(--lc-lh-meta\);/);
 });
 
-test("Where a row runs leads with its own 14px icon: a laptop for this computer, a robot for an app, the branch mark for a worktree", () => {
+test("Where a row runs leads with its own 14px icon: a laptop for this computer, a server for another one, a robot for an app, the branch mark for a worktree", () => {
   assert.match(icons, /robot: ph\(RobotIcon\),/);
   const icon = span(side, "function PlaceIcon(", "\n}\n");
-  assert.match(icon, /const Icon = place\.kind === "app" \? I\.robot : place\.kind === "branch" \? I\.branch : I\.laptop;/);
+  assert.match(icon, /const Icon = place\.kind === "remote" \? I\.server : place\.kind === "app" \? I\.robot : place\.kind === "branch" \? I\.branch : I\.laptop;/);
   assert.match(icon, /<Icon size=\{14\} \/>/);
-  // This computer by the name the shell gives it.
-  assert.match(side, /const placeOf = \(t: Thread\) => rowPlace\(t, window\.__LINER__\?\.machine, os\.Here\);/);
+  // This computer by the name the shell gives it; a mirrored session by its computer's name.
+  assert.match(side, /const placeOf = \(t: Thread\) => rowPlace\(t, window\.__LINER__\?\.machine, os\.Here, remoteName\(t\)\);/);
   const facts = span(side, "function RowFacts(", "\n}\n");
   assert.match(facts, /const place = placeOf\(t\);/);
   assert.match(facts, /<PlaceIcon place=\{place\} \/>\s*<span>\{place\.name\}<\/span>/);

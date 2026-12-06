@@ -444,3 +444,8 @@ test("At Read only OpenCode's server is refused a read of .env in words that nam
     await m.close();
   }
 });
+
+test("OpenCode's free read takes no command that names a key: a search for one in the project asks at Auto, as for every other tool", async () => {
+  const r = await shellAsk("auto", "grep -rn OPENAI_API_KEY .", ["grep -rn OPENAI_API_KEY ."]);
+  assert.equal(r.asks.length, 1, "asked, not let go as a plain read");
+});

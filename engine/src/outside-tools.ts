@@ -15,6 +15,9 @@ import type { McpLevel } from "../../contracts/src/mcp.ts";
 import type { McpResult } from "./agent-tools.ts";
 import type { Store } from "./store.ts";
 import { titleForAgents, titleFrom } from "./memory.ts";
+import type { Computers } from "./computers.ts";
+import type { Computer } from "../../contracts/src/computers.ts";
+import { run } from "./exec.ts";
 
 type Api = { call(method: string, params: unknown): Promise<unknown> };
 
@@ -87,8 +90,12 @@ export class Outside {
     lead's own profile says, which for some (the Demo's Low) is a level its model doesn't have.
   */
   usualEffort?: (t: Thread) => string | undefined;
+  /** Paired computers (computers.ts), where an app's sessions go when Settings.appSessionsOn names one. */
+  computers?: Pick<Computers, "list" | "startFor">;
   /** Starts by an app's own id for them (liner_start clientRequestId), for a day: the same id again is the same session, not a second one. */
   private starts = new Map<string, { id: string; at: number; state: "waiting" | "started" | "refused" }>();
+  /** The project an app named for each session it started on a computer, so liner_sessions with that project lists it. */
+  private startedIn = new Map<string, string>();
 
   constructor(store: Store, api: Api) {
     this.store = store;
@@ -132,9 +139,43 @@ export class Outside {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
+  /**
+    Another computer's sessions (computers.ts) are not an app's to see or reach: their mirrors and their project are left out,
+    so nothing an app says can get to that computer through this Mac. They are the person's alone, in Liner Code.
+  */
+  private theirs(p: { id: string; path: string }) {
+    return p.id.startsWith("pc_") && p.path.startsWith(join(this.store.home, "computers"));
+  }
+
+  /**
+    Where a start goes: this Mac (`on` undefined) or a paired computer, by the person's rule and, when the rule is to ask,
+    the app's `where` ("mac", or a computer's name or id). A fixed rule stays fixed: a `where` naming another place is
+    refused. With the rule to ask and no `where`, nothing starts and the app is told to ask (`say`, not an error).
+  */
+  private placeFor(where: unknown): { on?: Computer } | { say: string; error?: boolean } {
+    const all = this.computers?.list() ?? [];
+    const rule = this.store.settings.appSessionsOn;
+    const fixed = rule && rule !== "mac" && rule !== "ask" ? all.find((c) => c.id === rule) : undefined;
+    const w = typeof where === "string" ? where.trim().toLowerCase() : "";
+    const named = !w ? undefined : w === "mac" || w === "my mac" || w === "their mac" ? ("mac" as const) : all.find((c) => c.id.toLowerCase() === w || c.name.toLowerCase() === w);
+    if (w && !named) return { say: `There's no place called "${String(where).slice(0, 60)}" for a session. Say mac${all.length ? ` or ${all.map((c) => c.name).join(" or ")}` : ""}.`, error: true };
+    const nameOf = (c?: Computer) => (c ? c.name : "their Mac");
+    if (rule === "ask" && all.length) {
+      if (!named) return { say: `The person wants to be asked where each session runs. Ask them: on their Mac, or on ${all.map((c) => c.name).join(", or on ")}? (their Mac: their own projects and tools; ${all.map((c) => `${c.name}: your own computer, keeps risky work off their Mac`).join("; ")}.) Then call liner_start again with where.` };
+      return named === "mac" ? {} : { on: named };
+    }
+    // A fixed place: this Mac (also "ask" with no computer paired, and a computer since forgotten), or one computer.
+    if (named && (named === "mac" ? fixed !== undefined : named.id !== fixed?.id)) return { say: `The person set apps' sessions to run on ${nameOf(fixed)}; ask them to change it in Settings › Computers.`, error: true };
+    return fixed ? { on: fixed } : {};
+  }
+
+  private mine(t: Thread, appId?: string) {
+    return !t.remote || Boolean(appId && t.startedBy?.appId === appId);
+  }
+
   project(ref: unknown) {
     const s = String(ref ?? "").trim();
-    const p = this.store.projects.find((x) => x.id === s || x.path === s || x.name.toLowerCase() === s.toLowerCase());
+    const p = this.store.projects.find((x) => !this.theirs(x) && (x.id === s || x.path === s || x.name.toLowerCase() === s.toLowerCase()));
     if (!p) throw new Error(`No project "${s}". liner_projects lists them.`);
     return p;
   }
@@ -151,8 +192,12 @@ export class Outside {
     return q?.kind === "question" && serversChoice(q) ? SERVERS_CHOICE : undefined;
   }
 
-  thread(id: unknown) {
-    const t = this.store.threads.find((x) => x.id === String(id ?? ""));
+  /**
+    A session by id. Another computer's mirror only for the app that started it there (liner_start with Settings.appSessionsOn
+    on a computer, startedBy): the rest of that computer's sessions are the person's alone.
+  */
+  thread(id: unknown, appId?: string) {
+    const t = this.store.threads.find((x) => x.id === String(id ?? "") && this.mine(x, appId));
     if (!t) throw new Error(`No session "${String(id ?? "")}". liner_sessions lists them.`);
     return t;
   }
@@ -161,14 +206,14 @@ export class Outside {
     try {
       switch (tool) {
         case "liner_projects":
-          return text(this.store.projects.map((p) => `${p.id} · ${p.name}${p.kind === "design" ? " (design)" : ""} · ${p.path}`).join("\n") || "No projects yet.");
+          return text(this.store.projects.filter((p) => !this.theirs(p)).map((p) => `${p.id} · ${p.name}${p.kind === "design" ? " (design)" : ""} · ${p.path}`).join("\n") || "No projects yet.");
         case "liner_sessions": {
           const p = args.project ? this.project(args.project) : null;
-          const list = this.store.threads.filter((t) => !t.archived && !t.sideOf && (!p || t.projectId === p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+          const list = this.store.threads.filter((t) => !t.archived && !t.sideOf && this.mine(t, ctx.appId) && (!p || t.projectId === p.id || (t.remote && t.startedBy?.appId === ctx.appId && this.startedIn.get(t.id) === p.id))).sort((a, b) => b.updatedAt - a.updatedAt);
           return paged(list, args.cursor, "No sessions.", Math.min(50, Math.max(1, Number(args.limit) || PAGE)), (t) => `${t.id} · ${titleForAgents(this.store, t)} · ${this.store.projects.find((x) => x.id === t.projectId)?.name ?? "?"} · ${t.status}`);
         }
         case "liner_read": {
-          const t = this.thread(args.session);
+          const t = this.thread(args.session, ctx.appId);
           return text(readout(t, this.store.timeline(t.id), Math.min(10, Number(args.turns) || 3), titleForAgents(this.store, t)));
         }
         case "liner_pull_requests": {
@@ -217,6 +262,28 @@ export class Outside {
           if (again?.state === "waiting") return text(`Still waiting for the person to allow it in Liner Code (session ${again.id}). Call liner_start again with the same clientRequestId to hear how it went.`);
           if (again?.state === "refused") return fail("The person didn't allow that start in Liner Code, so the session wasn't started.");
           if (again && this.store.threads.some((t) => t.id === again.id)) return text(`Already started ${again.id} for that clientRequestId. liner_wait waits for it.`);
+          // The person's rule picks where an app's sessions run (Settings.appSessionsOn): this Mac, a computer of theirs (and then
+          // nothing runs here), or whatever they tell the app each time, which it says in `where`.
+          const place = this.placeFor(args.where);
+          if ("say" in place) return place.error ? fail(place.say) : text(place.say);
+          const there = place.on;
+          if (there) {
+            const agentRef = typeof args.agent === "string" && /^[\w.-]+:[^\s]+$/.test(args.agent.trim().replace(/^@/, "")) ? args.agent.trim().replace(/^@/, "") : undefined;
+            const repo = await originOf(p.path);
+            if (rid) this.starts.set(rid, { id: "", at: now, state: ctx.allowStart ? "waiting" : "started" });
+            const startedBy = ctx.startedBy ? settled(ctx.startedBy) : undefined;
+            const t = await this.computers!.startFor({ computerId: there.id, message, title: titleFrom(message), folder: p.path.split(/[\\/]/).filter(Boolean).pop() ?? p.name, ...(repo ? { repo } : {}), ...(agentRef ? { agent: agentRef } : {}), ...(startedBy ? { startedBy } : {}) }, ctx.allowStart ? (m) => ctx.allowStart!(m, message) : undefined);
+            if (!t) {
+              if (rid && ctx.gone?.aborted) this.starts.delete(rid);
+              else if (rid) this.starts.set(rid, { id: "", at: now, state: "refused" });
+              return fail("The person didn't allow it in Liner Code, so the session wasn't started.");
+            }
+            if (rid) this.starts.set(rid, { id: t.id, at: now, state: "started" });
+            this.startedIn.set(t.id, p.id);
+            this.sent.set(t.id, { turns: t.turns, at: Date.now() });
+            const seen = there.seenAt && Date.now() - there.seenAt < 120_000;
+            return text(`Started ${t.id} on ${there.name}, the computer the person picked for apps' sessions (not their Mac)${seen ? "" : `; ${there.name} hasn't been heard from in a while, so it starts once it wakes`}. liner_wait waits for it; what it asks waits for the person in Liner Code.`);
+          }
           const agent = args.agent ? String(args.agent) : undefined;
           // Titled from its message at once, as a send would title it: while it waits for your Allow, its row says what it's for.
           const t = (await this.api.call("thread.create", { projectId: p.id, title: titleFrom(message), ...(agent ? { agent: agent.includes(":") && !agent.startsWith("@") ? `@${agent}` : agent } : {}), ...(ctx.access ? { access: ctx.access } : {}) })) as Thread;
@@ -241,7 +308,7 @@ export class Outside {
           return text(`Started ${t.id} in ${p.name}. liner_wait waits for it to finish; what it asks waits for the person in Liner Code.`);
         }
         case "liner_send": {
-          const t = this.thread(args.session);
+          const t = this.thread(args.session, ctx.appId);
           const message = String(args.message ?? "");
           if (!message.trim()) return fail("Say what to tell the session, as message.");
           await this.api.call("thread.send", { id: t.id, text: message, mode: t.status === "running" ? "queue" : undefined });
@@ -249,14 +316,14 @@ export class Outside {
           return text(t.status === "running" ? "Queued: it goes when the turn that's running ends." : t.status === "waiting" ? "Sent, but the session is waiting on the person in Liner Code, so it may not go until they answer." : "Sent.");
         }
         case "liner_wait": {
-          const t = this.thread(args.session);
+          const t = this.thread(args.session, ctx.appId);
           // Under 300 seconds on stdio: the outside fetch gives up when no headers come back by then (undici's headersTimeout).
           // An app on the internet gets less (ctx.waitMax): the proxies between give up on a quiet call near a minute.
           const max = ctx.waitMax ?? 240;
           const until = Date.now() + Math.min(max, Math.max(1, Number(args.seconds) || Math.min(120, max))) * 1000;
           // A session it just messaged is working, though its turn may take a moment to begin (a worktree being set up).
           const working = () => {
-            const now = this.thread(t.id);
+            const now = this.thread(t.id, ctx.appId);
             const sent = this.sent.get(t.id);
             // Two minutes for a slow start: one that never comes (a message that waits in the queue) isn't a turn to wait on.
             return now.status === "running" || (now.status !== "waiting" && sent?.turns === now.turns && Date.now() - sent.at < 120_000);
@@ -264,13 +331,13 @@ export class Outside {
           while (Date.now() < until && working() && !ctx.gone?.aborted) await new Promise((r) => setTimeout(r, 1000));
           if (!working()) this.sent.delete(t.id);
           else if (ctx.waitMax !== undefined) {
-            const now = this.thread(t.id);
+            const now = this.thread(t.id, ctx.appId);
             return text(`${titleForAgents(this.store, now)} is still working${now.doing ? ` (${now.doing.text})` : ""}. Call liner_wait again.`);
           }
-          return text(readout(this.thread(t.id), this.store.timeline(t.id), 1, titleForAgents(this.store, this.thread(t.id))));
+          return text(readout(this.thread(t.id, ctx.appId), this.store.timeline(t.id), 1, titleForAgents(this.store, this.thread(t.id, ctx.appId))));
         }
         case "liner_answer": {
-          const t = this.thread(args.session);
+          const t = this.thread(args.session, ctx.appId);
           const answer = String(args.answer ?? "").trim();
           if (!answer) return fail("Say the answer, as answer.");
           // A question only: an approval (may it run this, edit that) is never an app's to answer.
@@ -282,7 +349,7 @@ export class Outside {
           return text("Answered.");
         }
         case "liner_stop": {
-          const t = this.thread(args.session);
+          const t = this.thread(args.session, ctx.appId);
           if (t.status !== "running") return text("It isn't working, so there was nothing to stop.");
           // Stopped by the app, not by the person: the turn is news in Liner Code, and doesn't say they stopped it.
           await this.api.call("thread.stop", { id: t.id, app: true });
@@ -295,4 +362,22 @@ export class Outside {
       return fail(e instanceof Error ? e.message : String(e));
     }
   }
+}
+
+/**
+  A project's origin as another computer can clone it: an https address (any user and password in it taken out) or an ssh
+  one. Never a local path or file:// address, which names a place on this Mac. Undefined for none.
+*/
+export async function originOf(path: string): Promise<string | undefined> {
+  const r = await run("git", ["remote", "get-url", "origin"], { cwd: path, timeout: 5000 }).catch(() => null);
+  const url = r?.code === 0 ? r.stdout.trim() : "";
+  if (/^https:\/\//i.test(url)) {
+    const u = URL.parse(url);
+    if (!u) return undefined;
+    u.username = "";
+    u.password = "";
+    return u.toString();
+  }
+  if (/^ssh:\/\/[^\s]+$/i.test(url) || /^[\w.-]+@[\w.-]+:[^\s]+$/.test(url)) return url;
+  return undefined;
 }

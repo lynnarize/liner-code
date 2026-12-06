@@ -79,7 +79,8 @@ test("showDetails shows the card, and with Context asked for unfolds it and asks
 
 test("The card shows with the panel open, over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
   const session = read("Session.tsx");
-  assert.match(session, /const cardShown = sessionOpen;/, "the card hides while the panel is open");
+  // A mirror (Thread.remote) never shows it: its details are on its own computer.
+  assert.match(session, /const cardShown = sessionOpen(?: && !thread\.remote)?;/, "the card hides while the panel is open");
   assert.match(session, /const detailsOn = sessionOpen;/, "the toggle is lit for something other than the card");
   // The card is in the thread, not the panel: a child of the thread itself, so over the whole window it still floats under
   // its toggle (board 4 topics 1 and 2); the chat makes room for it by the thread's data-card (polish-b-session-card.test.ts).

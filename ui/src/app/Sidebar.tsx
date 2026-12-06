@@ -35,7 +35,7 @@ import { prefersReducedMotion } from "@liner/lib/spring";
 import { createPortal } from "react-dom";
 import type { AgentProfile, McpAsk, ProviderInfo, RoutineRun, Thread } from "@contracts";
 import { bridge } from "./bridge";
-import { isSubagent, itemsWhere, rpc, useEngine } from "./engine";
+import { getState, isSubagent, itemsWhere, rpc, useEngine } from "./engine";
 import { useMcpCards } from "./mcp-cards";
 import { appIcon } from "./Addon";
 import { I, MARK_WORD, ModelMark, N, type MarkKind } from "./icons";
@@ -766,12 +766,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
             <ModelMark kind={markOf(ref)} size={14} />
           </span>
           <span>{team}</span>
-          <span className="lc-sbc-i">
-            <I.laptop size={14} />
-          </span>
-          <span>
-            {machine} · {t.worktree ? "in its own worktree" : "in the project folder"}
-          </span>
+          <span className="lc-sbc-i">{t.remote ? <I.server size={14} /> : <I.laptop size={14} />}</span>
+          {/* A mirrored session runs on the computer it came from, never on this one. */}
+          <span>{t.remote ? `${remoteName(t) ?? "Another computer"} · runs there` : `${machine} · ${t.worktree ? "in its own worktree" : "in the project folder"}`}</span>
           <span className="lc-sbc-i">
             <I.clock size={14} />
           </span>
@@ -2130,14 +2127,22 @@ function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"
   return <span className="lc-sb-applogo" data-none title={`Started by ${name}`}>{kind === "terminal" ? <I.terminal size={12} /> : <I.cube size={12} />}</span>;
 }
 
-/** Where a session runs (side-folders.ts rowPlace), this computer by the name the shell gives it (window.__LINER__.machine), else "This Mac". */
-const placeOf = (t: Thread) => rowPlace(t, window.__LINER__?.machine, os.Here);
+/**
+  Where a session runs (side-folders.ts rowPlace), this computer by the name the shell gives it (window.__LINER__.machine), else
+  "This Mac"; a mirrored session by the name of the computer it runs on, else its project's, which is named for that computer.
+*/
+const placeOf = (t: Thread) => rowPlace(t, window.__LINER__?.machine, os.Here, remoteName(t));
+const remoteName = (t: Thread) => {
+  if (!t.remote) return undefined;
+  const s = getState();
+  return s.computers.find((c) => c.id === t.remote!.computerId)?.name ?? s.projects.find((p) => p.id === t.projectId)?.name;
+};
 type Place = ReturnType<typeof placeOf>;
 /** Where it runs, said in full in its tip. */
-const placeTip = (p: Place) => (p.kind === "app" ? `Started by ${p.name}` : p.kind === "branch" ? `In its own worktree, on ${p.name}` : `On ${p.name === os.Here ? os.here : p.name}, in the project's folder`);
-/** The 14px icon before where a row says it runs, in the words' ink: a laptop for this computer, a robot for an app that started it through Liner MCP, the branch mark for its own worktree. */
+const placeTip = (p: Place) => (p.kind === "remote" ? `On ${p.name}, another computer: it runs there, and ${os.here} shows it` : p.kind === "app" ? `Started by ${p.name}` : p.kind === "branch" ? `In its own worktree, on ${p.name}` : `On ${p.name === os.Here ? os.here : p.name}, in the project's folder`);
+/** The 14px icon before where a row says it runs, in the words' ink: a laptop for this computer, a server for another one (as Settings › Computers draws it), a robot for an app that started it through Liner MCP, the branch mark for its own worktree. */
 function PlaceIcon({ place }: { place: Place }) {
-  const Icon = place.kind === "app" ? I.robot : place.kind === "branch" ? I.branch : I.laptop;
+  const Icon = place.kind === "remote" ? I.server : place.kind === "app" ? I.robot : place.kind === "branch" ? I.branch : I.laptop;
   return <Icon size={14} />;
 }
 

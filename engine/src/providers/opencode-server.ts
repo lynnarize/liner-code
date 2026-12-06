@@ -23,8 +23,8 @@ import type { Access, AgentStep, ModelInfo, Question, ToolKind } from "../../../
 import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
-import { commandRisk, isDestructive, readsOnly, ruleFor } from "../risk.ts";
-import { CANCEL_MS, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, opencodeOwn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
+import { commandRisk, isDestructive, namesSecret, readsOnly, ruleFor } from "../risk.ts";
+import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, opencodeOwn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
 import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
@@ -2314,7 +2314,11 @@ export class OpenCodeServerSession implements ProviderSession {
     const extAuto = auto && extDirs.length > 0 && (["read", "search", "edit", "exec"].includes(step) ? extDirs.every((p) => autoPlace(p)) : extDirs.every((p) => this.scratch(p)));
     const extHanded = (Boolean(extDir) && handed(extDir)) || extAuto;
     const away = stray ?? beyond ?? (extDir && !extHanded ? extDir : undefined);
-    const secret = paths.some((p) => secretFile(p) && !handed(p)) || words.some((w) => secretFile(w.as) && !handed(w.at));
+    // A command that names a .env file, a key or a folder of them (risk.ts namesSecret, acp.ts namesKeys) is never a free read
+    // either, as the runtime judges one for every other tool: what it prints goes to the model. Judged on the command's own
+    // ask; the reach outside that comes ahead of it goes as before, so the card names the command and the key it reads.
+    const named = (c: string) => Boolean(c) && (namesSecret(c) || namesKeys(c));
+    const secret = paths.some((p) => secretFile(p) && !handed(p)) || words.some((w) => secretFile(w.as) && !handed(w.at)) || (kind === "exec" && judged.some(named));
     const reads = (kind === "read" ? scoped : low === "external_directory" ? extHanded : (kind === "search" || reader) && !away) && !secret;
     const ownLiner = Boolean(this.serverName && action.startsWith(`${this.serverName}_`));
 

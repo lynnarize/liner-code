@@ -55,7 +55,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
-                                        127.0.0.1:7318   Liner MCP's own listener, while apps are let in: /mcp and OAuth, nothing else
+                                        127.0.0.1:7318   Liner MCP's own listener, while apps are let in: /mcp and OAuth, and /computers/v1 for computers that report here
                                         127.0.0.1:<n>    one proxy per dev-server port, for the Browser surface
 ```
 
@@ -94,6 +94,64 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   server still takes no host but its own. Ping an app posts `{event, session title, app}` with your secret to your https
   webhook when a session starts waiting on you: never to this computer or a private network, no redirects, 10 seconds, two
   retries.
+- **Other computers** (`computers.ts`, types in `contracts/src/computers.ts`). A computer that runs Liner Code headless
+  reports here through Liner MCP's listener (so only while apps are let in, and from outside only through the way in you
+  picked), under `/computers/v1`. It starts every call; this Mac never connects to it. Every route takes JSON only (415
+  otherwise) and answers JSON:
+  - `GET /package/<code>/liner-code-headless.tgz` (a live pairing code, not used up, tries counted with `/pair`'s; 403 for a
+    wrong one) and `GET /package/liner-code-headless.tgz` (a paired computer's key): the headless package this Liner Code
+    carries (`headless/liner-code-headless.tgz` beside the bundled engine, put there by scripts/build-mac.sh and
+    build-win.sh; from source dist/liner-code-headless-<version>.tgz; or LINER_HEADLESS_PACK), read once at start and sent
+    from memory as `application/gzip` with content-length, `x-liner-sha256` and no-store. 404 with a plain word when there
+    is none. `/config` also carries `version` and `packageSha256`.
+  - `POST /pair` (no key) `{code, name, facts}` → `{computerId, key}`. The code comes from `computers.pair`: 8 letters from
+    an alphabet with no look-alikes, shown `XXXX-XXXX`, one use, 10 minutes, in memory only. 10 tries a minute from anyone
+    (429 past it); a wrong or run-out code is 403. The key is `lcc_` and 32 random bytes, kept only as its SHA-256 in
+    `computers.json` (0600). The computer gets a project of its own whose folder is an empty one, `<home>/computers/<id>/`.
+  - Every other route needs `Authorization: Bearer lcc_…` (401 without a good one), 120 calls a minute (429 past it).
+  - `GET /config` → `{name, endpoints, keys, botAnswers, keepKeys, access, opencodeGo}`: only the endpoints you let it use, and
+    only their keys (`endpoint.<id>`); with OpenCode Go on and a key found (pasted into Liner Code first, else OpenCode's own
+    with `readGoKey`, `computers.goSource` says which), also `keys["opencode-go"]`, else `opencodeGo: false` and no key. A Go
+    key that changes queues a config command for each computer using Go.
+  - `POST /events` `{epoch, facts?, threads?, events: [{seq, event}]}` → `{ack}`. At most 500 events, 500 sessions and 4 MiB
+    (413 past any), one push in flight per computer (429 before the body is read), 507 while its mirrors are over their
+    budget, 400 without an `epoch`. Each
+    of its sessions is mirrored as a Thread with `remote: {computerId, threadId}` and the id `r-<computerId>-<threadId>`
+    (an id must be `[\w-]{1,64}`), carrying only what the sidebar and chat show (never a worktree, tool session, queue or
+    grants); `thread`, `thread.removed`, `item`, `timeline` and `notify` events are written through the store as if they
+    happened here (items made again field by field, `itemOf`), the rest ignored, `delta` included: the computer sends whole
+    items. `epoch` names the computer's numbering: a new one starts the ack from 0, and within one an event at or below the
+    ack is a repeat and is dropped; `ack` is the highest seq kept. A notification is titled with the computer's name first.
+  - `GET /inbox?wait=1` → `{commands}`: at once when something waits, else after 50 seconds with none; one long-poll per
+    computer (a newer one ends the older). Commands: `send`, `stop`, `approval` (with `grant` and `scope` as given),
+    `proposal`, `question` (what you did to a mirror),
+    `config` (after `computers.update`), `forget`. `POST /inbox/ack` `{ids}` drops them; one handed out and not acked is
+    handed out again after a minute.
+  On a mirror `thread.send`, `thread.stop`, `approval.answer`, `proposal.answer` and `question.answer` queue a command and never run here (the ask
+  shows as answered once the computer's push says so); reads of its timeline and your own sorting (pin, snooze, settle, group,
+  archive, read) work; `thread.remove` removes only the mirror (later pushes don't bring it back); anything else is refused
+  (`api.ts`, and `Runtime.mirror` as the last line). Neither the restart's carrying on, a limit's reopening, warm-ups, prompt
+  checks nor the Reviewer touch a mirror, and the store keeps a mirror's asks and status as the computer last said across
+  this engine's restarts; one not heard from for 10 minutes has its working mirrors shown idle with a notice
+  (`Computers.sweep`, every minute), and neither ⌘Q nor Quit when they finish counts mirrors. Liner MCP's tools leave
+  mirrors and their project out, except a mirror an app started itself (`startedBy`): with `Settings.appSessionsOn` a
+  paired computer's id (settings.save takes "mac", "ask" or a paired id; forget sets it back to "mac", and "ask" too once no computer is left), `liner_start` picks the id
+  there (`th_` + 16 hex), puts the mirror at once (running, "Starting on <name>…" or "Waiting for <name> to wake" when it
+  wasn't heard from for 2 minutes), asks first as before, and queues `{kind: "start", threadId, text, title, folder, repo?,
+  agent?}` (repo: the origin when it's https, user and password taken out, or ssh; agent: only a `provider:model`), and
+  says where it started. With "ask", `liner_start` without `where` starts nothing and answers (not as an error) that the app
+  should ask the person, naming the places; `where` ("mac", or a computer's name or id, any case) then picks one. Under a
+  fixed rule a `where` naming another place is refused. Caps per computer: 500 events and 4 MiB a push, 500 inbox commands, 200 mirrors and 500 MB
+  of mirror logs, read from the files (its oldest mirrors go past either; its newest alone keeps its latest items up to half;
+  a notice says so), items only of the kinds a chat shows and at most 512 KB each, with every field that names a file taken
+  out. When port 7318 is taken, the listener falls back to the port it fell back to last time (`<home>/mcp-port.json`)
+  before any free one, so a local address given out keeps working. A pushed session or event never lands on one of this
+  Mac's sessions, another computer's mirror or another project (`Computers.own`). The computer is treated as hostile: see
+  `SECURITY_MODEL.md`, "A computer you pair may be compromised". Its key used from two places sets `twoCopiesAt`; the keys this Mac sends it are written over as "[key]" in what comes back
+  (`redact`). Pair through Tailscale Funnel or your own address: a Cloudflare quick tunnel ends TLS at Cloudflare, which then
+  sees `/config`'s keys. Forget can't take back keys a compromised computer copied: revoke them at the provider.
+  `computers.forget` takes the key back at once (from then on it may only fetch its `forget` command
+  and ack it, for 7 days), and removes the mirrors, the project and its folder. The app hears `computers` events.
 - **Pull requests and issues** (`worklists.ts`, `sourcecontrol.ts`). GitHub's come from `gh` in each project's folder
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
   list is kept for Settings › Source control & issues' refresh (`worklistRefresh`, 120 seconds), and a project that can't be
@@ -181,7 +239,8 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
   saved for them), links followed; other paths are refused. At Auto they may also read a temporary folder or a place
   outside that holds no key (one file anywhere, a folder outside home) and write in a temporary folder (`acp.ts`
   `tempPlace`, `readableOutside`). Keys and git's own folder are never among those, and an ask to reach them, or to
-  write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says.
+  write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says. Liner's own key places count among them: a
+  headless home whole, the desktop's key files in `~/.liner-code`, and `/proc/<pid>/{environ,cmdline,mem,maps}`.
 - Codex runs a command it judges read-only inside its own sandbox without asking. On a Mac, below Full access, the engine
   hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`) and picks one on every turn
   (`permissions`): they read and write as Codex's read-only and workspace-write sandboxes did, with the places that hold keys

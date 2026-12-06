@@ -1,0 +1,132 @@
+/*
+  Another computer that runs Liner Code headless, such as a bot's own computer, and reports to this one.
+
+  The other computer starts every call: it pairs once with a code this Mac made, then sends its sessions' events here and
+  asks here for what to do next (an answer to an ask, a prompt, a stop). This Mac never connects to it, so the other
+  computer needs no open port and no network of yours. Everything goes through the address the Liner MCP listener
+  already has (Tailscale Funnel, Cloudflare or your own), under COMPUTERS_PATH.
+*/
+import type { Access, Endpoint, EngineEvent, GrantKind, Thread } from "./index.ts";
+
+/** Where the door sits on the Liner MCP listener. */
+export const COMPUTERS_PATH = "/computers/v1";
+/**
+  Where this Mac (or PC) hands out the headless package it carries, so a bot installs the very version its Liner Code runs
+  with no publishing anywhere: `${COMPUTERS_PATH}${PACKAGE_PATH}/<code>/liner-code-headless.tgz` with a live pairing code (it
+  doesn't use the code up), or `${COMPUTERS_PATH}${PACKAGE_PATH}/liner-code-headless.tgz` with a paired computer's key, for
+  `liner update`. The answer carries the file's SHA-256 in `x-liner-sha256`.
+*/
+export const PACKAGE_PATH = "/package";
+export const PACKAGE_FILE = "liner-code-headless.tgz";
+/** How long a pairing code works, and how many letters it has (grouped as XXXX-XXXX). */
+export const PAIR_CODE_MS = 10 * 60_000;
+/** The most a long-poll for the inbox waits before it answers with nothing, under the Funnel's own timeouts. */
+export const INBOX_WAIT_MS = 50_000;
+/** The most events one push may carry, and its size: a computer that fell far behind sends several. */
+export const PUSH_MAX_EVENTS = 500;
+export const PUSH_MAX_BYTES = 4 * 1024 * 1024;
+
+/** What a computer says about itself when it pairs and with each push, for the Computers page and its checks. */
+export type ComputerFacts = {
+  platform: string;
+  arch: string;
+  /** "Debian GNU/Linux 13 (trixie)", from /etc/os-release where there is one. */
+  os?: string;
+  cores: number;
+  memoryTotal: number;
+  memoryFree: number;
+  node: string;
+  git?: string;
+  /** Liner Code's version on that computer. */
+  version: string;
+  /** The runners it has fetched so far: "opencode", "claude". */
+  runners: string[];
+  /** How many agents it lets work at once, worked out from its free memory. */
+  maxAgents: number;
+};
+
+/** A computer as this Mac keeps it. The key is kept only as a hash. */
+export type Computer = {
+  id: string;
+  /** What you call it ("Bot's computer"); the computer suggests one when it pairs. */
+  name: string;
+  pairedAt: number;
+  /** When it last pushed or asked for its inbox. */
+  seenAt?: number;
+  facts?: ComputerFacts;
+  /** Which of your endpoints (Endpoint.id) it may use. Their keys go to it with its config, and only theirs. */
+  endpoints: string[];
+  /** Whether the bot on that computer may answer its agents' asks itself. Off: every ask waits for you here. */
+  botAnswers: boolean;
+  /** Whether that computer keeps the keys on its disk (0600, not encrypted) so it works while this Mac is away. On by default: the computer sleeps and wakes on its own, and keys held only in memory would be gone until this Mac is back. */
+  keepKeys: boolean;
+  /** The access its sessions start at. "ask" (the default) stops at each ask until you or, with botAnswers, the bot answers; a higher level lets it work on while this Mac is off. */
+  access: Access;
+  /** Whether it may use your OpenCode Go plan. Its key goes with the config, and that computer's OpenCode signs in with it. Off by default. */
+  opencodeGo: boolean;
+  /**
+    When this Mac last saw its key used from two places at once (a second inbox poll, or pushes from another epoch, while the
+    first is still live): a copy of the key may be somewhere else. Shown with Forget and a word to revoke its keys at the providers.
+  */
+  twoCopiesAt?: number;
+};
+
+/** What computers.pair returns: the code and the message you send the bot. */
+export type ComputerPairing = { code: string; expiresAt: number; to: string; message: string };
+
+/** POST {COMPUTERS_PATH}/pair, with no key. */
+export type PairRequest = { code: string; name: string; facts: ComputerFacts };
+export type PairResponse = { computerId: string; key: string };
+
+/** GET {COMPUTERS_PATH}/config: what the computer may use. Keys are named as runtime.keys names them ("endpoint.<id>"). */
+/** GET {COMPUTERS_PATH}/config. With `opencodeGo` on, `keys` also holds the Go key as GO_KEY names it. */
+export type ComputerConfig = { name: string; endpoints: Endpoint[]; keys: Record<string, string>; botAnswers: boolean; keepKeys: boolean; access: Access; opencodeGo: boolean; /** Liner Code's version here, and the SHA-256 of the package it hands out, so the computer can tell it is behind. */ version: string; packageSha256?: string };
+
+/** Where Liner keeps your OpenCode Go key (runtime.keys and the app's keychain): one you pasted into Liner Code. */
+export const GO_KEY = "opencode-go";
+/**
+  Where the Go key a computer would get comes from: one you pasted into Liner Code, or, with Settings.readGoKey (your OK
+  to read OpenCode's own sign-in on this Mac), the one OpenCode signed in with; none, until you give one of them.
+*/
+export type GoKeySource = { source: "liner" | "opencode" | "none" };
+
+/** One event from the computer's engine, as its own store emitted it, with its own sequence number. */
+export type PushedEvent = { seq: number; event: EngineEvent };
+/** POST {COMPUTERS_PATH}/events. `threads` carries each thread an event names, as it stands, so this Mac can show it without asking. */
+/**
+  `epoch` is a random id the computer makes whenever it starts its numbering afresh (a first start, or after losing its
+  record of what it sent). A new one tells this Mac to take seq from there instead of reading the lower numbers as repeats.
+*/
+export type PushRequest = { epoch: string; facts?: ComputerFacts; threads?: Thread[]; events: PushedEvent[] };
+/** The last seq this Mac has kept; the computer drops what it holds up to there. */
+export type PushResponse = { ack: number };
+
+/** What this Mac asks the computer to do. Each carries an id the computer acks once done. */
+export type InboxCommand =
+  | { id: string; kind: "send"; threadId: string; text: string }
+  | { id: string; kind: "stop"; threadId: string }
+  | { id: string; kind: "approval"; threadId: string; itemId: string; allow: boolean; always?: boolean; reason?: string; grant?: GrantKind | "turn"; scope?: "all" | "project" }
+  | { id: string; kind: "proposal"; threadId: string; itemId: string; approve: boolean; note?: string }
+  | { id: string; kind: "question"; threadId: string; itemId: string; answers?: Record<string, string> }
+  | { id: string; kind: "start"; threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }
+  | { id: string; kind: "config" }
+  | { id: string; kind: "forget" };
+/** GET {COMPUTERS_PATH}/inbox?wait=1: answers at once when something waits, else after INBOX_WAIT_MS with none. */
+export type InboxResponse = { commands: InboxCommand[] };
+/** POST {COMPUTERS_PATH}/inbox/ack. */
+export type InboxAck = { ids: string[] };
+
+/** On a Thread that lives on another computer: this Mac only mirrors it, and what you do to it goes to that computer's inbox. */
+export type RemoteOf = { computerId: string; threadId: string };
+/** Whether a session is another computer's, mirrored here: the one check the engine makes before anything would run for it. */
+export const isRemote = (t: { remote?: RemoteOf } | undefined | null): boolean => Boolean(t?.remote);
+
+/**
+  Where a session an app starts through Liner MCP (liner_start) runs: "mac" (this Mac, as before), a paired computer's id, or
+  "ask": the app asks the person each time (in its own chat) and says where in liner_start's `where`; with no `where`, nothing
+  starts and the answer tells the app to ask.
+  On a computer, this Mac picks the session's id there itself (`start.threadId`, "th_" + random), shows its mirror at once
+  as starting, and queues a `start` command; the computer makes the session under that id, from `repo` (cloned there) or a
+  work folder named after `folder`. `agent` is "<provider>:<model>" as that computer names them, or none for its first.
+*/
+export type AppSessionsOn = "mac" | "ask" | string;

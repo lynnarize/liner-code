@@ -30,6 +30,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   its filter and Archived, Code's rows and folder lines, and one list per session by default (Group by Folder
   or Kind in its ··· menu). Importing GitHub alerts or a report file is at its foot.
 
+### Other computers
+
+- A computer that runs Liner Code headless, such as a bot's own computer, can report to this Mac: pair it once in Settings › Computers with a code, and its sessions show here as a project of their own. What you send, stop or answer there goes to that computer, and nothing of it runs on this Mac.
+
 ### Liner Design
 
 - A frame the agent draws without a height fits its page, so the canvas no longer cuts a tall board or long page off at 800 px. The agent picks each frame's size for what it holds, and can resize a cut-off frame to fit without drawing it again.

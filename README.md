@@ -276,6 +276,28 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Liner MCP's sign-in details (`/.well-known/oauth-protected-resource/mcp`), once when it comes up,
   every 5 minutes after, and when you press Check again. That request goes through your tunnel to
   your own listener and nowhere else.
+- **Your Liner Code hands out the headless package it carries.** Anyone holding a live pairing code
+  you made, or a computer you paired (with its key), can download it from your Liner MCP listener
+  under `/computers/v1/package/`: the app's own code, the same version as yours, and nothing else.
+- **Another computer reports here only if you pair it.** A computer that runs Liner Code headless
+  (a bot's own computer, Settings › Computers) pairs once with a code made here, which works once
+  for 10 minutes, through Liner MCP's listener and the way in you picked (under `/computers/v1`).
+  From then on it starts every call; this Mac never connects to it. It sends here its sessions as
+  they stand, their timelines (its agents' words, steps, asks and changes), what it says of itself
+  (system, cores, memory, Node, git, Liner Code's version) and when it was last heard from; they
+  show as a project of its own. This Mac sends it what you do to those sessions (a message, a stop,
+  an answer to an ask), its name, the access level its sessions start at, and the API endpoints you
+  let it use with their keys, only those, and, if you turn on OpenCode Go for it, your Go key (the
+  one you pasted into Liner Code, else, with your OK, the one OpenCode signed in with here): that's
+  your plan's key on that computer, and what it runs there counts on your plan. Unless you switch Keep keys on that computer off, it keeps
+  those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
+  is off. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
+  MCP don't see that computer's sessions, except one you let them start there: with Settings ›
+  Computers set to run apps' sessions on that computer (or to ask you each time, in the app's own
+  chat, and you say that computer), an app's new session is sent there, never
+  run on this Mac, as a start that carries its message, the project's repository address (an https
+  or ssh origin, with any password in it taken out; never a folder on this Mac), the project
+  folder's name and the model the app named.
 - **Ping an app, if you set it up.** Give an https address under Settings › Liner MCP › Ping an
   app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
   needs you, its title, and "Liner Code", with your secret as a bearer token if you gave one (kept in

@@ -55,6 +55,12 @@ Liner Code is a single-user desktop agent harness (Electron, macOS and Windows).
 - Outbound, an API endpoint's key from the engine itself (`providers/endpoint.ts` `endpointModels` for Find its models, `providers/plain.ts` `askEndpoint` for a tool's checks (Is it working?) and an add-on app's asks): to that endpoint's own address only, never following a redirect, the key taken out of what an error says.
 - Liner MCP's listener (above): any local process or web page while it is on, and anyone on the internet who has the tunnel's address while one is up. Every call, by either door, goes through one gate (`mcp-apps.ts` `McpGate`) that checks the app is still let in, its rate (60 calls a minute) and its level: Read only lists and reads projects, sessions, pull requests, issues and findings; Asks first adds starting, messaging, waiting on, answering a session's question, scanning and stopping, and each start, send, answer, scan or stop waits up to 10 minutes for Allow on a card in the app (its sessions run at Manual), so only `liner_wait` and the read tools run without one; Trusted does all of it without a card, its sessions at the user's default access but never Full access (Edits instead). A message or an answer to a session already at Full access asks at any level. No tool answers a permission ask or changes a setting. Keys are `lc_` and 32 random bytes, shown once, kept as SHA-256 in `<LINER_HOME>/mcp-apps.json` (0600) and compared in constant time, good for 30 days and revoked at once (open calls end with it). OAuth: dynamic registration with the client's name and redirects HMAC-signed into its id (nothing stored), https or loopback redirects only, PKCE S256 only, the code exchanged only with the very redirect_uri `/authorize` was given, and the sign-in completes only after the user allows it on a card in the app and picks its level (five waiting at most). `/authorize` makes that card only within 15 minutes of the user picking Claude, ChatGPT or Another app in Add an app (`mcp.expectSignIn`); otherwise it shows a page that says to start from Liner Code. The card names the redirect's host and says what the app calls itself, never with a logo taken from that name. `/authorize` makes at most 10 cards a minute, counting only calls that would make one (past it, a page says to wait), and allowing a sign-in closes its 15-minute window; `/register` takes at most 300 registrations a minute, counting only those that succeed (429 past it); the code is good once for a minute, an access token for an hour, and a refresh token is used up as it's used. Each call is logged as `[mcp] <app> <tool> <outcome>`, never with its words or key. A terminal agent has no key of its own: revoking one turns it away by the name it gives (listed as Turned away, Let in again through `mcp.unblock`); with Let other apps in off, `outside.json` and its key are gone, so none gets in, and turning it on again lets the turned-away names back in.
 - Processes the engine starts for a way in from the internet, only when the user picks that way: `tailscale status --json` (for the tailnet name), `tailscale funnel status --json` (Funnel already serving something else on :443 is left alone), `tailscale funnel --bg <port>`, `tailscale version`, and `tailscale funnel --https=443 off` when it stops or the engine quits; or `cloudflared --version` and `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<port>`, a trycloudflare.com address new each start, ended with the engine (if it gives no address in 30 seconds, `tailscale status --json` is read for an exit node). Each tool's command runs in a process group of its own, killed whole at its time limit. While a way is up the engine sends one GET to its own public address, `/.well-known/oauth-protected-resource/mcp`, when it comes up, every 5 minutes and on Check again, to see that it reaches the listener; nothing goes anywhere else. "Your own address" starts nothing; it is only the https address apps are given.
+- The headless package, at `/computers/v1/package/<code>/liner-code-headless.tgz` (a live pairing code, counted with `/pair`'s
+  10 tries a minute; it doesn't use the code up) and `/computers/v1/package/liner-code-headless.tgz` (a paired computer's
+  key), only while Liner MCP's listener runs: it reveals only the package, which is the app's own code (the engine and
+  contracts as `npm run headless:pack` makes them, bundled into the app by the build scripts), read once at start and sent
+  as it was read, with its SHA-256. No key, setting or session is in it.
+- Other computers' door, `/computers/v1` on Liner MCP's listener (`computers.ts`), only while that listener runs: anyone who reaches the listener may try a pairing code (`POST /pair`, 10 tries a minute; a code is one of 31^8, works once, for 10 minutes, and lives only in the engine's memory); everything else needs a paired computer's `lcc_` key (kept as its SHA-256 in `computers.json`, 0600, compared in constant time) and is limited to 120 calls a minute. A paired computer can: push its own sessions and their timelines, which show here as mirrors in a project of its own (ids checked as file names, only display fields kept, at most 500 events and 4 MiB a push); read its config, which holds only the endpoints you let it use and their keys; and take the commands you queued for it. It can't start, message, stop or answer anything on this Mac, read any other session, project, file or setting, or reach `/mcp` or the engine. A mirror never runs here: what you send, stop or answer in one goes to its computer's inbox (`api.ts` and `Runtime.mirror`). Forget takes its key back at once. The computer's own trust is the bot's: Liner Code there runs as whoever owns that computer, so its "Let the bot answer asks" switch (`botAnswers`, off by default) is a courtesy the headless engine keeps (`liner answer` refuses while it's off), not a boundary: whoever controls that computer can do what its agents can. Its access level (default Manual, `ask`) is set here and sent with the config; a level above Manual lets its agents work on with no one asked, while this Mac may be off. With Keep keys on that computer (on by default, since that computer sleeps and restarts on its own) the endpoint keys you let it use sit on its disk, readable only by its user and not encrypted; off, they are held in its memory only and gone when its engine stops until this Mac sends them again.
 - Outbound, Ping an app (`mcp-webhook.ts`): when a session (not a side one) turns to waiting and an address is set, one POST of `{"event":"needs_you","session":<its title>,"app":"Liner Code"}` with the `mcp.webhook` secret from the keychain as a Bearer token if there is one; https only, no user or password in the address, never to this computer or a private network (loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, fc00::/7, fe80::/10, localhost names: refused when saved, and the name is looked up again at each try, as for AI pictures' links, `ip.ts`), no redirects, 10 seconds, two retries. It does not depend on the Let other apps in switch.
 - Outbound, pull requests and issues (`worklists.ts`): `gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user` and `gh auth status` in each GitHub project's folder for the Pull requests and Issues pages (and for apps through Liner MCP), each list kept for `worklistRefresh` seconds (120 by default); `git remote get-url origin` for a project with no remote kept. Once Pull requests has been opened on this Mac, the sidebar asks for the open list itself, 5 seconds after a window comes up and then every `worklistRefresh` seconds (60 at the least; 0 turns it off) while the window is visible. Linear: POST https://api.linear.app/graphql with the key as Authorization, no redirects, when the key is added (to check it) and when Linear's issues are listed or opened while its switch is on. The Bitbucket app password is kept (`scm.bitbucket`) and sent nowhere in this version. Settings › Source control & issues asks each tool for its version and its own sign-in status (`git`, `gh`, `glab`, `az`, `fj` or `tea`, `origin`), and keeps only names.
 - Scans of a pull request or an issue (`security-targets.ts`): a read-only Liner Security session of the user's own tool (sealed when a Specialist runs it; a Linear issue is refused for now, having no folder to read), 15 minutes for a pull request and 10 for an issue, the target's text quoted as data. It reads through `gh pr view`, `gh pr diff` or `gh issue view`, and runs `git fetch --no-tags --no-write-fetch-head origin pull/<n>/head` only when the head commit isn't local (objects only: no ref, no checkout), reading files with `git show <head>:<path>` so the working copy is never touched. `gh pr comment` or `gh issue comment` with `--body-file -` runs only on the user's second press of Comment, and posts the scan's sentence and its findings' titles and files, nothing of the code. Scan new PRs (`security-watch.ts`, `scanNewPrs`, off by default) is a 60-second engine timer that looks at most every five minutes (or `worklistRefresh`, if longer) while a window reads `/events`, asks `gh pr view --json headRefOid` for at most 50 changed pull requests a look, and starts one scan at a time, never of a draft, at most 10 a day (a pull request whose scan fails to start twice at one head commit rests an hour, and after four waits for a new commit); it keeps each pull request's key and head commit and the day's count in `<LINER_HOME>/security/watch.json`.
@@ -68,7 +74,7 @@ All of the following are equally critical **[user]**:
 - Code execution on the user's machine.
 - Routines that act on GitHub: merge, comment, label, close.
 - The engine token, the surface/outside keys and webhook secrets, which guard the above.
-- Liner MCP's app keys, OAuth tokens and the HMAC secret its client ids are signed with (`mcp-apps.json`), which let an app start and message sessions; the Linear key, the Bitbucket app password and Ping an app's secret (keychain `scm.linear`, `scm.bitbucket`, `mcp.webhook`).
+- Liner MCP's app keys, OAuth tokens and the HMAC secret its client ids are signed with (`mcp-apps.json`), which let an app start and message sessions; paired computers' keys (`computers.json`, hashes only), which let a computer push into its mirrors and fetch the endpoint keys you let it use; the Linear key, the Bitbucket app password and Ping an app's secret (keychain `scm.linear`, `scm.bitbucket`, `mcp.webhook`).
 
 ## Attacker profiles
 All of the following matter **[user]**:
@@ -76,8 +82,78 @@ All of the following matter **[user]**:
 2. Untrusted repo content, PR or issue text, webhook payloads or web pages that steer agents through prompt injection.
 3. A malicious add-on, panel or DeepSeek Harness plugin, including one an agent drafted.
 4. A tampered update or a compromised release supply chain.
+5. A computer you paired (Settings › Computers) that is compromised: see the next section.
 
 No multi-user, server-side or cloud attacker: the app has no backend of its own **[code]**. The exception is a way in from the internet the user turns on for Liner MCP: while it is up, anyone who learns the tunnel's address can reach Liner MCP's listener (not the engine's), and still needs an app's key or a sign-in the user allowed **[code]**.
+
+## A computer you pair may be compromised
+**[user]** The point of pairing another computer (a bot's own computer that runs Liner Code headless) is that risky work, such
+as reproducing a CVE or running an attack simulator, runs there and never on this Mac. So that computer is treated as hostile:
+anything running there can read its pairing key and the keys it keeps (`keys.json`), and can send anything through the door.
+**[code]** What such a computer can do here, and nothing more (`computers.ts`, `api.ts`, `runtime.ts`, tested in `engine/test/computers.test.ts`):
+- Push mirror data for its own sessions, read its own config, and long-poll and ack its own inbox, under `/computers/v1` only.
+  Its `lcc_` key is good nowhere else (`/mcp` takes only `lc_`/`lca_`), and no Liner MCP key is good at its door.
+- Its mirrors' ids, their `remote` mark and their project are made here from its own id and its session's id (an id must be
+  `[\w-]{1,64}`); a push never lands on one of this Mac's sessions (whatever its id), another computer's mirror, or any
+  project but its own mirror project. Only display fields of a session are kept; event kinds other than a session, its
+  removal, an item, a timeline and a notification are dropped (streamed text too); items are kept only of the kinds a chat
+  shows (turn, message, text, reasoning, step, ask, question, plan, notice, error, limit, review), each made again here
+  field by field, each piece cut short and the whole at most 512 KB. A change there comes as words (which files), not as a
+  change here. A notification from it is titled with the computer's name first, so it can't pass for this Mac's own.
+- It can't make this Mac's disk or memory fill: one push in flight at a time (a second is 429 before its body is read),
+  500 events, 500 sessions and 4 MiB a push, 500 commands in its inbox, and at most 200 sessions and 500 MB of mirror logs,
+  counted from the files themselves. Past either its oldest mirrors go; its newest, past the bytes alone, keeps only its
+  latest items, up to half of them; a notice says so each time; and a push that would find it still over is refused (507).
+  So its logs never pass 500 MB by more than one push.
+- Nothing of a mirror runs, opens or writes on this Mac. A message, a stop or an answer goes to its inbox as data. Reads of
+  its timeline and your own sorting of it are all that pass; every other call that names a mirror is refused, among them
+  files, the file tree and raw reads, git and its status, checkpoints and their diffs, undo and rewind, worktrees, terminals,
+  launch servers, the Browser and its files, designs, export, pull request tests and drafts, memory, offers, plans, side
+  chats, forks, queues, swarm and sidekick work, retries and carrying on, and starting a session in its project. Warm-ups,
+  prompt checks, the restart's carrying on, a limit's reopening and the Reviewer skip mirrors in the runtime itself. The
+  desktop's Open file confines a path to the session's folder, which for a mirror is an empty folder made here.
+- Its words are data: nothing in the engine resolves a mirror's paths, links or commands against this Mac's file system,
+  and its items keep no field that names a file (a message's attachments, anchor and edits, a step's file and its agent's
+  files, a finding's file, which is said in its note instead, an add-on's path, a hand-over's note).
+- Liner MCP's apps never see or reach its sessions, except those an app started there: `liner_sessions` and
+  `liner_projects` leave them out, and every tool that names one answers as for no session. The person's rule
+  (`Settings.appSessionsOn`, unset or "mac" by default) can send apps' new sessions to a paired computer instead: then
+  `liner_start` runs nothing on this Mac. It makes the mirror, waits for the person's Allow at Asks first as before, and
+  queues a `start` command with the message, the project's origin (https or ssh only, its user and password taken out),
+  the folder's name and a `provider:model` the app named. Only the app that started that mirror (`startedBy`) can read,
+  wait on, message, answer or stop it, and what it sends goes to that computer's inbox. So an app the person trusts on this
+  Mac can cause work on that computer; nothing of it runs here. A forgotten computer's rule goes back to "mac", and so does
+  "ask" once no computer is left. With "ask" (Ask me each time), where a session runs is the app's word for what the person
+  said in its chat (`liner_start`'s `where`): Liner trusts it as it trusts the app's message. A fixed rule stays fixed: a
+  `where` naming another place is refused.
+- A computer not heard from for 10 minutes no longer shows its sessions as working (a notice says so); quitting the app,
+  and its "Quit when they finish", never wait for one.
+- Phase 1 never brings code, files or patches from that computer into a project on this Mac: a session's hand-back is a JSON
+  file on that computer (`liner handback`), for you to read.
+- The keys you let it use go to it and stay on it (Keep keys on that computer is on by default, so it works while this Mac is
+  off; plain, readable only by its user, not encrypted). Give it **capped keys** (a spending limit at the provider, a key made
+  for it alone) and revoke them there if the computer is lost. OpenCode Go (off by default) sends your Go key the same way:
+  the one pasted into Liner Code, else, only with Settings.readGoKey, the one OpenCode signed in with on this Mac. It is your
+  plan's own key, not a capped one, so whatever runs there spends your plan; turn Go on only for a computer you'd lend it
+  to. With no key found the config says Go is off and sends no key, and a change of key is sent to each computer using Go. Forget takes its Liner key back at once; it doesn't take back
+  endpoint keys it already holds, nor any copy a compromised computer made of them: revoke those at the provider.
+- The way in matters for those keys: `/config` carries them. A Cloudflare quick tunnel ends TLS at Cloudflare, which sees
+  each call in the clear, keys included; Tailscale Funnel ends TLS on this Mac, and so does your own address if you end it
+  there. Pair through Funnel or your own address.
+- Its key used from two places (a second inbox poll while one is open, or pushes going back to a numbering it left within
+  10 minutes) is said on the Computers page (`Computer.twoCopiesAt`): a copy of the key is somewhere else. Forget, and revoke
+  its endpoint keys at the providers.
+- A key this Mac sent it is written over as "[key]" wherever it comes back (an item, an ask, a session's title, a
+  notification) before anything is kept or shown here (`computers.ts` `redact`). Only the keys it is sent now: one it was
+  sent before a key changed isn't known to look for.
+- On that computer, Liner headless's home (`~/.liner-headless`, or wherever LINER_HOME puts one), the desktop's own key files
+  in `~/.liner-code` (`mcp-apps.json`, `computers.json`, `outside.json`, `dev-token`, `surface-keys`) and a process's
+  environment and memory under /proc (`environ`, `cmdline`, `mem`, `maps`) are key places for every tool (`acp.ts`
+  CREDENTIAL, linerKey): a read, a search or a command naming them asks at every level below Full access, and OpenCode's
+  own read path checks a command's words for keys and .env files too, as the runtime does for the rest.
+- "Let the bot answer asks" (`botAnswers`, off by default) is a courtesy the headless engine keeps, not a boundary: whoever
+  controls that computer can do whatever its agents can there. Its access level (Manual by default) is sent with its config;
+  a higher one lets its agents work on there with no one asked, while this Mac may be off.
 
 ## Existing controls
 **[code]**

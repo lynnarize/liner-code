@@ -49,6 +49,7 @@ import { LinerMcpPlace } from "./settings/LinerMcp";
 import { AgentToolsPlace, PICTURES_PAGE, toolPageLabel } from "./settings/AgentTools";
 import { cleanLabel, REMOVE_NOTE, removeAsk, removedToast, removeLabel, sessionsGoing } from "./settings/asks";
 import { ALL_TOOLS, orList, UPDATED_TOOLS } from "./settings/tools";
+import { ComputersPlace } from "./settings/Computers";
 import "./settings.css";
 
 const isMac = /Mac/.test(navigator.platform);
@@ -80,6 +81,7 @@ const ICONS: Record<SettingsPage, ReactNode> = {
   source: <I.branch />,
   worktrees: <I.fork />,
   mcp: <I.plug />,
+  computers: <I.server />,
   addons: <I.blocks />,
   archive: <I.box />,
   about: <I.info />,
@@ -98,6 +100,7 @@ const PAGE_LINES: Record<SettingsPage, string> = {
   source: "Where your code lives, its pull requests and issues, and how commits are written.",
   worktrees: "A branch and folder of its own for each session, so sessions never edit the same files.",
   mcp: "Let other apps and agents work with Liner Code: list and read your sessions, start one, message it and wait for its answer, and read pull requests, issues and scans. What a session asks still comes to you.",
+  computers: "Other computers that run Liner Code without a window, such as a bot's own, and report their sessions here.",
   addons: "Connections, panels and apps added to Liner Code.",
   archive: "Sessions you archived: bring one back, or delete it for good.",
   about: "Liner Code's version and updates, the agent tools' updates, and where its data lives.",
@@ -398,6 +401,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
               {page === "source" && <SourceControlPlace />}
               {page === "worktrees" && <Git />}
               {page === "mcp" && <LinerMcpPlace />}
+              {page === "computers" && <ComputersPlace />}
               {page === "addons" && <AddonsPlace />}
               {page === "archive" && <Archive />}
               {page === "about" && <About />}

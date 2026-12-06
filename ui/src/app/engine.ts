@@ -4,7 +4,8 @@
   many times a second, so listeners hear about changes once per frame.
 */
 import { useEffect, useSyncExternalStore } from "react";
-import type { AddonInfo, AgentProfile, EngineEvent, Item, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
+import { isAwake, whenAsleep } from "./session-state";
+import type { AddonInfo, AgentProfile, Computer, EngineEvent, Item, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
 
 declare global {
   interface Window {
@@ -41,6 +42,11 @@ export type EngineState = {
   items: Record<string, Item[]>;
   /** Loaded Liner-native Swarm snapshots, keyed by thread id. */
   swarms: Record<string, SwarmSnapshot | null>;
+  /**
+    The other computers that report here (contracts/src/computers.ts), for the rows and chats of their mirrored sessions and
+    Settings › Computers. Not in the snapshot: read once on each connect, then kept by the `computers` event.
+  */
+  computers: Computer[];
 };
 
 const base = () => window.__LINER__?.base ?? "";
@@ -67,8 +73,16 @@ let state: EngineState = {
   addonsOff: false,
   items: {},
   swarms: {},
+  computers: [],
 };
 const listeners = new Set<() => void>();
+/** Counts `computers` events, so a list read on connect that answers after one is known to be older. */
+let computersAt = 0;
+// A mirrored session whose computer sleeps isn't live anywhere (session-state.ts asleepNow); one whose computer isn't known yet is left as it says.
+whenAsleep((t) => {
+  const c = state.computers.find((x) => x.id === t.remote?.computerId);
+  return Boolean(c) && !isAwake(c);
+});
 
 /*
   Text deltas wait for the frame and go in together: a reply streaming a hundred tokens a second
@@ -140,7 +154,7 @@ export const onNotify = (fn: (e: NotifyEvent) => void) => {
   is drawing which frame, a picture being made), Liner Security's findings and scans changing. A design shown (an item) goes to the state and
   here too, so the session can bring its Design surface up.
 */
-type Stream = Extract<EngineEvent, { type: "term" | "term.exit" | "devlog" | "launch" | "settled" | "agent.browser" | "design.changed" | "panel.ai" | "canvas.changed" | "canvas.presence" | "pictures.progress" | "security.changed" | "security.scan" | "commands" | "mcp" }> | Extract<EngineEvent, { type: "item" }>;
+type Stream = Extract<EngineEvent, { type: "term" | "term.exit" | "devlog" | "launch" | "settled" | "agent.browser" | "design.changed" | "panel.ai" | "canvas.changed" | "canvas.presence" | "pictures.progress" | "security.changed" | "security.scan" | "commands" | "mcp" | "computers" }> | Extract<EngineEvent, { type: "item" }>;
 const streamListeners = new Set<(e: Stream) => void>();
 export const onStream = (fn: (e: Stream) => void) => {
   streamListeners.add(fn);
@@ -254,6 +268,11 @@ function apply(e: Numbered) {
       const rest = open.filter((id) => !held.has(id) && kept[id]).sort((a, b) => (touched.get(b) ?? 0) - (touched.get(a) ?? 0));
       for (const id of open) if (!held.has(id) && !kept[id] && !loading.has(id)) wanted.delete(id), dropped.add(id);
       void catchUp(rest);
+      // An event that comes before this read answers is newer than the answer, which is then dropped.
+      const asked = computersAt;
+      void rpc("computers.list", {})
+        .then((computers) => asked === computersAt && set({ computers }))
+        .catch(() => {});
       return;
     }
     case "project":
@@ -335,6 +354,11 @@ function apply(e: Numbered) {
     case "security.scan":
     case "commands":
     case "mcp":
+      for (const fn of streamListeners) fn(e);
+      return;
+    case "computers":
+      computersAt++;
+      set({ computers: e.computers });
       for (const fn of streamListeners) fn(e);
       return;
   }

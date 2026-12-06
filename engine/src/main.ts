@@ -30,6 +30,7 @@ import type { PrItem, Thread } from "../../contracts/src/index.ts";
 import { HOME_HELD, ROUTINES_ON } from "../../contracts/src/index.ts";
 import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
+import { Computers, type Door } from "./computers.ts";
 import { Awake } from "./awake.ts";
 import { dropMarks, firstLine, linkHelpers, marksKept, secretsFrom, sweepMarks, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
@@ -188,8 +189,19 @@ outside.now.usualEffort = (t) => {
   const r = runtime.resolve(t);
   return runtime.defaultEffortOf(r.provider, r.model) || undefined;
 };
+// Other computers that run Liner Code headless and report here (computers.ts), through Liner MCP's listener and its address.
+const computers = new Computers({
+  store,
+  key: (name) => runtime.keys.get(name),
+  env,
+  door: (): Door => ({ on: mcp.on && mcp.port > 0, port: mcp.port, ...(mcp.tunnel.host ? { publicOrigin: `https://${mcp.tunnel.host}` } : {}) }),
+  log: (line) => console.error(line),
+});
+extras.computers = computers;
+// An app's liner_start goes where the person's rule says (Settings.appSessionsOn): this Mac, or a computer of theirs.
+outside.now.computers = computers;
 // Liner MCP: apps outside Liner Code, through the stdio server and through a listener of their own (mcp-http.ts), each held to its level.
-const mcp = new LinerMcp({ store, outside: outside.now, env, command: async () => ((await api.call("outside.info", {})) as { claude: string }).claude, runsOn: (id) => runtime.whoIs(id), runsOnRef: (id) => ((r) => `${r.provider}:${r.model}`)(runtime.resolve(store.thread(id))), secret: () => runtime.keys.get("mcp.webhook") });
+const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, res, rest, url), store, outside: outside.now, env, command: async () => ((await api.call("outside.info", {})) as { claude: string }).claude, runsOn: (id) => runtime.whoIs(id), runsOnRef: (id) => ((r) => `${r.provider}:${r.model}`)(runtime.resolve(store.thread(id))), secret: () => runtime.keys.get("mcp.webhook") });
 extras.mcp = mcp;
 
 // In dev the token is written where the Vite dev server can read it; the shell passes its own.
@@ -229,8 +241,9 @@ void mcp.apply().catch((e) => console.error("[mcp]", e));
 // Scan new PRs (Settings › Source control): looks at the open pull requests now and then while a window is open, and scans a new one.
 const watcher = new Watcher(security, { listPrs: async () => ((await api.call("worklists.prs", { state: "open" })) as { items: PrItem[] }).items, windows: () => server.windows() > 0 });
 watcher.start();
-// No idle sleep while a session or a routine run works.
-const awake = new Awake(store, () => routines.busy || store.threads.some((t) => t.status === "running"));
+// No idle sleep while a session or a routine run works. Not for another computer's mirror: it works there, and one left
+// running when that computer fell asleep would keep this Mac awake for good.
+const awake = new Awake(store, () => routines.busy || store.threads.some((t) => t.status === "running" && !t.remote));
 // What an engine that died hard (a crash, a SIGKILL) left running, found by the markers in its folder, ends before anything here
 // starts again; the markers of an engine that still runs (another copy of the app) are left alone (exec.ts sweepMarks).
 const swept = sweepMarks().then(
@@ -246,6 +259,7 @@ void Promise.all([api.ready, swept]).then(() => {
   api.updates.start();
   ping?.start();
   awake.start();
+  computers.start();
 });
 
 process.stdout.write(`LINER_READY ${JSON.stringify({ port: server.port, home: store.home })}\n`);
@@ -262,7 +276,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

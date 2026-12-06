@@ -181,6 +181,42 @@ test("The Mac's commands run through the api once each and are acked; one sent a
   }
 });
 
+test("A start from the Mac that takes long (a clone) doesn't hold up the inbox: a stop for another session runs meanwhile, and a message for the new one waits for it", async () => {
+  const door = await fakeDoor();
+  const home = temp();
+  const store = new Store(home);
+  session(store);
+  let cloned!: () => void;
+  const clone = new Promise<void>((r) => (cloned = r));
+  const order: string[] = [];
+  const { r, calls } = reporter(store, home, new Door(door.url, door.key), {
+    onStart: async (c) => {
+      order.push(`start ${c.threadId}`);
+      await clone;
+      session(store, c.threadId);
+      order.push(`made ${c.threadId}`);
+    },
+  });
+  door.inbox.push({ id: "s1", kind: "start", threadId: "th_new", text: "Fix the build", folder: "tide" }, { id: "c1", kind: "stop", threadId: "th_a" }, { id: "c2", kind: "send", threadId: "th_new", text: "And the docs" });
+  r.start();
+  try {
+    await until(() => door.acks.flat().includes("c1"), 5000, "the stop for the other session to go while the clone runs");
+    assert.deepEqual(calls, [["thread.stop", { id: "th_a" }]], "the message for the new session waits for it to be made");
+    assert.ok(!door.acks.flat().includes("s1"), "the start isn't acked before its session is made");
+    // The Mac hands the start out again (its ack is late): it isn't started a second time.
+    door.inbox.push({ id: "s1", kind: "start", threadId: "th_new", text: "Fix the build", folder: "tide" });
+    await new Promise((res) => setTimeout(res, 100));
+    cloned();
+    await until(() => door.acks.flat().includes("s1") && calls.some(([m]) => m === "thread.send"), 5000, "the start acked and the message sent");
+    assert.deepEqual(order, ["start th_new", "made th_new"]);
+    assert.deepEqual(calls.at(-1), ["thread.send", { id: "th_new", text: "And the docs" }]);
+  } finally {
+    cloned();
+    await r.stop();
+    await door.close();
+  }
+});
+
 test("A message from the Mac that would pass the agent limit isn't run: the session says why, and it's acked", async () => {
   const door = await fakeDoor();
   const home = temp();

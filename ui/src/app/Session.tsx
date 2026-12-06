@@ -523,6 +523,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keysOn.current) return;
+      // A mirror has no details card, panel or terminal here: each would act on this Mac, not the computer it runs on.
+      if (thread.remote) return;
       // The Session key (its id kept, so a binding of yours still works) is the details toggle: the card, wherever the panel stands.
       if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && toggleDetails());
       // The panel's own key (⌥⌘\) is its toggle at the top row's right end, and Hide the panel in its head.
@@ -675,8 +677,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     <SideKeys.Provider value={keys}>
     <div
       className={slot?.className ? `lc-session ${slot.className}` : "lc-session"}
-      data-panel={dock.open || undefined}
-      data-wide={(dock.open && dock.full) || undefined}
+      data-panel={(dock.open && !thread.remote) || undefined}
+      data-wide={(dock.open && dock.full && !thread.remote) || undefined}
       data-left-wide={leaving?.full || undefined}
       data-panes={dock.open && dock.panes.length > 1 ? 2 : undefined}
       data-beside={beside || undefined}
@@ -684,7 +686,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} data-card={cardRoom} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={(below && !thread.remote) || undefined} data-card={cardRoom} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -931,11 +933,13 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
                   // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
                   top={asking ? <AskDock dock={asking} /> : undefined}
+                  // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
+                  facts={{ files: openFiles || wtChanges, added: openFiles > 0 ? lines.added : wtLines.added, removed: openFiles > 0 ? lines.removed : wtLines.removed, onChanges: () => setDock((d) => openTab(d, "changes")), onPr: () => setDock((d) => openTab(d, "pr")) }}
                 />
               </div>
             )}
           </div>
-          {below && (
+          {below && !thread.remote && (
             <div ref={entering} className="lc-below" role="region" aria-label="Bottom panel">
               <TerminalGrip thread={threadRef} height={belowH} onHeight={setBelowH} onDrag={setResizing} />
               <Boundary label="Terminal" quiet>

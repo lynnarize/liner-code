@@ -306,7 +306,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
       wordWrite(localStorage, "lc:enter", "queue");
     },
     // The parts LOOK_DEFAULT has no word for (your own theme, colours and picture) go too, or they'd stay on.
-    appearance: () => setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "sea", homeIn: undefined, dots: undefined }),
+    appearance: () => setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "none", homeIn: undefined, dots: undefined, underFacts: undefined }),
     fusion: () => save({ review: true, reviewRounds: 2, reviewSmall: false, maxActiveSubagents: 4 }),
     permissions: () => save({ defaultAccess: "auto", guardDestructive: true }),
   };
@@ -864,6 +864,11 @@ function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) => void
             ]}
             aria-label="Message box glass"
           />
+        </Field>
+      </Group>
+      <Group title="Under the message box">
+        <Field title="Changes and pull request" note="What a session changed and its pull request, each a press away. Off, the line says only where it runs and who works; a context nearly full still shows.">
+          <NamedSwitch name="Changes and pull request under the message box" checked={look.underFacts !== false} onCheckedChange={(on) => set({ underFacts: on })} />
         </Field>
       </Group>
       <Group title="Motion">

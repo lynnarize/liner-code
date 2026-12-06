@@ -758,7 +758,47 @@ test("A Go key that changes reaches only the computers that use Go", async () =>
   }
 });
 
-test("A key at work from two places is said: a second inbox poll while one is open, or pushes going back to a numbering it left", async () => {
+test("An endpoint's key changed, or the endpoint taken out of Settings, reaches the computers that may use it, and a full inbox never breaks the change", async () => {
+  const r = await rig();
+  try {
+    const a = await r.pairOne("A");
+    const b = await r.pairOne("B");
+    r.store.setSettings({ endpoints: [{ id: "ds", label: "DeepSeek", url: "https://api.deepseek.com", protocol: "chat", models: ["deepseek-chat"] }] });
+    r.keys.set("endpoint.ds", "sk-ds-1");
+    r.computers.update(a.computerId, { endpoints: ["ds"] });
+    const drain = async (k: string) => ((await r.call("/inbox/ack", { key: k, body: { ids: ((await r.call("/inbox", { key: k })).json.commands as InboxCommand[]).map((x) => x.id) } })), undefined);
+    const kinds = async (k: string) => ((await r.call("/inbox", { key: k })).json.commands as InboxCommand[]).map((x) => x.kind);
+    await drain(a.key);
+    await drain(b.key);
+    // A new key, after the old one leaked: the computer hears, so it stops using the old one.
+    r.keys.set("endpoint.ds", "sk-ds-2");
+    r.store.emit({ type: "keys", keys: ["endpoint.ds"] });
+    assert.deepEqual(await kinds(a.key), ["config"]);
+    assert.deepEqual(await kinds(b.key), [], "a computer that doesn't use it hears nothing");
+    assert.equal(((await r.call("/config", { key: a.key })).json as ComputerConfig).keys["endpoint.ds"], "sk-ds-2");
+    await drain(a.key);
+    // The endpoint taken out of Settings: it goes from that computer too.
+    r.store.setSettings({ endpoints: [] });
+    assert.deepEqual(await kinds(a.key), ["config"]);
+    assert.deepEqual(((await r.call("/config", { key: a.key })).json as ComputerConfig).endpoints, []);
+    await drain(a.key);
+    // A computer asleep for long, its inbox full: the key still changes here, and nothing throws.
+    await r.call("/events", { key: a.key, body: { threads: [remoteThread("th_a")], events: [] } });
+    const mirror = r.store.thread(mirrorId(a.computerId, "th_a"));
+    r.store.setSettings({ endpoints: [{ id: "ds", label: "DeepSeek", url: "https://api.deepseek.com", protocol: "chat", models: ["deepseek-chat"] }] });
+    r.computers.update(a.computerId, { endpoints: ["ds"] });
+    assert.throws(() => {
+      for (let i = 0; i < 1000; i++) r.computers.command(mirror, "thread.send", { text: `m${i}` });
+    }, /nothing more is queued/);
+    r.keys.set("endpoint.ds", "sk-ds-3");
+    assert.doesNotThrow(() => r.store.emit({ type: "keys", keys: ["endpoint.ds"] }));
+    assert.doesNotThrow(() => r.store.setSettings({ endpoints: [] }));
+  } finally {
+    await r.close();
+  }
+});
+
+test("A key at work from two places is said:a second inbox poll while one is open, or pushes going back to a numbering it left", async () => {
   const r = await rig();
   try {
     const a = await r.pairOne("A");
@@ -896,6 +936,20 @@ test("A start for a computer not heard from in a while says it waits for it to w
     assert.match(r.store.thread(id).doing?.text ?? "", /Waiting for Bot's computer to wake/);
     const [cmd] = (await r.call("/inbox", { key })).json.commands as InboxCommand[];
     assert.ok(cmd.kind === "start" && cmd.repo === undefined && cmd.agent === undefined, "no local path, and no agent that isn't provider:model");
+  } finally {
+    await r.close();
+  }
+});
+
+test("A project's ssh origin goes to the computer without a password written into it, as an https one does", async () => {
+  const { originOf } = await import("../src/outside-tools.ts");
+  const r = await rig();
+  try {
+    const dir = gitProject(r, "ssh://git:hunter2-secret@git.example.com:2222/me/tide-tables.git");
+    const got = await originOf(dir);
+    assert.ok(got && !got.includes("hunter2-secret"), got);
+    assert.equal(got, "ssh://git@git.example.com:2222/me/tide-tables.git");
+    assert.equal(await originOf(gitProject(r, "git@github.com:me/tide-tables.git")), "git@github.com:me/tide-tables.git");
   } finally {
     await r.close();
   }

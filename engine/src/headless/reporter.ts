@@ -118,6 +118,11 @@ export class Reporter {
   private checking?: Promise<void>;
   private forgetting = false;
   private done: string[] = [];
+  /**
+    Sessions the Mac asked to start that are still being made (a clone can take many minutes), with what waits for them:
+    the inbox goes on meanwhile, so a stop or an answer for another session isn't held up behind it.
+  */
+  private starting = new Map<string, Promise<void>>();
   /** Items with text streamed in since the last fold, by "<thread>\0<item>". */
   private streaming = new Map<string, { threadId: string; itemId: string }>();
   private factsAt = 0;
@@ -442,13 +447,22 @@ export class Reporter {
         let forget = false;
         for (const c of commands) {
           if (!c || typeof c.id !== "string") continue;
+          // A start is made on its own and acked once its session is there; handed out again meanwhile, it's the same start.
+          if (c.kind === "start" && !this.done.includes(c.id)) {
+            this.startOnItsOwn(c);
+            continue;
+          }
           ids.push(c.id);
           if (c.kind === "forget") {
             forget = true;
             break;
           }
           if (this.done.includes(c.id)) continue;
-          await this.run(c);
+          // For a session still being made: after it, in the order the Mac sent them.
+          const of = "threadId" in c ? c.threadId : undefined;
+          const making = of ? this.starting.get(of) : undefined;
+          if (of && making) this.after(of, making.then(() => this.run(c)));
+          else await this.run(c);
           this.done.push(c.id);
           this.keep();
         }
@@ -462,6 +476,28 @@ export class Reporter {
         await this.sleep(backoff(this.pollFails, this.w.min, this.w.max), false);
       }
     }
+  }
+
+  /** A start the Mac asked for, made without holding up the inbox, then remembered as run and acked by itself. */
+  private startOnItsOwn(c: Extract<InboxCommand, { kind: "start" }>) {
+    if (this.starting.has(c.threadId)) return;
+    this.after(
+      c.threadId,
+      this.run(c).then(async () => {
+        this.done.push(c.id);
+        this.keep();
+        if (!this.stopped) await this.o.door.ack([c.id]).catch(() => {});
+      }),
+    );
+  }
+  /** `work` is now the last thing to wait for on `threadId`; the session counts as made once it has ended. */
+  private after(threadId: string, work: Promise<void>) {
+    // One that failed (its record not written) is said, and what waits behind it still runs.
+    const settled = work.catch((e: unknown) => console.error(`[reporter] ${threadId}: ${e instanceof Error ? e.message : String(e)}`));
+    this.starting.set(threadId, settled);
+    void settled.then(() => {
+      if (this.starting.get(threadId) === settled) this.starting.delete(threadId);
+    });
   }
 
   /** The Mac forgot this computer: acked, then done once, however many ways it was heard (the inbox, a 401's look). */

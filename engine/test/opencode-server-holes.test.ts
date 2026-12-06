@@ -190,6 +190,17 @@ test("Auto hands a command that sends .env out to the judge as the whole command
   assert.equal(r.asks[0].fields.find((f) => f.label === "Command")?.value, cmd);
 });
 
+test("A command that names a .env file or a key comes to the person with a reason on its card, as the ACP driver's does, not a high ask with none", async () => {
+  const env = await shellAsk("auto", "cat .env", ["cat .env"]);
+  assert.equal(env.asks.length, 1);
+  assert.equal(env.asks[0].risk, "high");
+  assert.deepEqual(env.asks[0].why, [{ kind: "level", text: "Auto leaves a command that names a .env file to you" }]);
+  const key = await shellAsk("ask", "cat ~/.ssh/id_rsa", ["cat ~/.ssh/id_rsa"]);
+  assert.equal(key.asks.length, 1);
+  assert.ok(key.asks[0].why?.length, "a reason, whatever else it reaches");
+  assert.ok(key.asks[0].why!.some((w) => /\.ssh\/id_rsa|a key or a folder of them/.test(w.text)), JSON.stringify(key.asks[0].why));
+});
+
 test("A Stop that OpenCode's server never answers ends the hung server, and the session picks up its own conversation on a new one", async () => {
   setCancelMs(150);
   const dir = mkdtempSync(join(tmpdir(), "lc-ocs-stop-"));

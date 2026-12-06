@@ -22,8 +22,10 @@ import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
   and keeps the motion for what arrives while you watch. The system's Reduce motion stops both.
   `home`: what's behind Home: the sea with its whale (Sea.tsx), your own dots (Dots.tsx), or
   nothing. `sea` is the switch it replaced: a look saved with the sea off and no `home` reads as
-  nothing. `homeIn`: whether it shows in both looks or only the dark or the light one.
+  nothing, which is what Home has until you choose (the owner, 2026-12-06: no whale in either look by default).
+  `homeIn`: whether it shows in both looks or only the dark or the light one.
   `dots`: how your dots are drawn (DotLook), only what was chosen.
+  `underFacts`: false hides the session's changes and pull request from the line under its message box (on unless set).
 */
 export type Glass = "clear" | "tinted" | "solid";
 export type ActionColour = "red" | "accent" | "ink" | "own";
@@ -44,7 +46,7 @@ export type DotMove = "still" | "breathe" | "stir";
   `pic` goes up when the saved picture changes, so it's fetched again.
 */
 export type DotLook = { source: DotSource; words: string; prompt: string; style: DotStyle; tone: DotTone; ink: string; cell: number; light: number; fade: number; move: DotMove; focus: { x: number; y: number }; pic: number };
-export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; v?: number };
+export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; underFacts?: boolean; v?: number };
 export const LOOK_KEY = "liner-code:look";
 const MOTIONS: Motion[] = ["full", "quick"];
 const HOMES: BehindHome[] = ["sea", "dots", "none"];
@@ -61,7 +63,7 @@ export const DOTS_DEFAULT: DotLook = { source: "moon", words: "liner", prompt: "
 const oneOf = <T extends string>(v: unknown, all: readonly T[], or: T): T => (all.includes(v as T) ? (v as T) : or);
 const within = (v: unknown, lo: number, hi: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
 /** What's behind Home, from a look. */
-export const homeOf = (l: Look): BehindHome => oneOf(l.home, HOMES, l.sea === false ? "none" : "sea");
+export const homeOf = (l: Look): BehindHome => oneOf(l.home, HOMES, l.sea === true ? "sea" : "none");
 /** In which looks it shows. */
 export const homeInOf = (l: Look): HomeIn => oneOf(l.homeIn, ["both", "dark", "light"], "both");
 /** Whether the look on the page now is the dark one (applyLook sets it, a theme of your own by its base). */
@@ -135,8 +137,8 @@ export const readLook = (): Look => {
   const look = { ...LOOK_DEFAULT, ...rest, v: 3 };
   // A look saved before there was a choice, or with a word this build doesn't know, moves as Quick.
   if (!MOTIONS.includes(look.motion)) look.motion = LOOK_DEFAULT.motion;
-  // Before the dots, the sea's switch was all there was: off is nothing behind Home.
-  if (!HOMES.includes(look.home as BehindHome)) look.home = look.sea === false ? "none" : "sea";
+  // Before the dots, the sea's switch was all there was: a look that turned it on keeps the sea; anything else has nothing behind Home.
+  if (!HOMES.includes(look.home as BehindHome)) look.home = look.sea === true ? "sea" : "none";
   // The desktop's "Shows through" went to 75% before 0.2.8; past DESK_MAX it comes back to it.
   if (look.background === "desktop" && typeof look.bgShow === "number" && look.bgShow > DESK_MAX) look.bgShow = DESK_MAX;
   return look;

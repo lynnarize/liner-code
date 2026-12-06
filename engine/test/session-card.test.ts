@@ -56,11 +56,11 @@ test("Every old way into the Session surface opens the card, wherever the panel 
   const app = read("App.tsx");
   assert.match(app, /if \(tab === "session"\) showDetails\(\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
   assert.match(app, /\{ id: "surface-session", label: "Show session details",[^\n]*shortcut: shortcutOf\("surface\.session"\), onSelect: \(\) => openSession\(here\.id, "session"\) \}/, "⌘K's Show session details doesn't show the card");
-  // The message box's ring and "N% of context" open the card's own Context part as a pop-up over the meter (board 3 topic 6),
-  // unfolded, so the chat never moves; the card itself stays in the header.
+  // The message box's ring and its share, shown once the context is nearly full, open the card's own Context part as a pop-up
+  // over the meter (board 3 topic 6), unfolded, so the chat never moves; the card itself stays in the header.
   const composer = read("Composer.tsx");
   const under = span(composer, "const under = ", "const ready = Boolean(text");
-  assert.match(under, /<Pop label="Context" side="top" align="end" width=\{280\} triggerClass="lc-under-u lc-under-b"[^\n]*trigger=\{<><i className="lc-under-ring"[^\n]*\{ctxPct\}% of context<\/>\}>/, "the ring and its share don't open what fills the context");
+  assert.match(under, /<Pop label="Context" side="top" align="end" width=\{280\} triggerClass="lc-under-u lc-under-b"[^\n]*trigger=\{<><i className="lc-under-ring"[^\n]*\{ctxPct\}%<span className="lc-under-w">· compacts soon<\/span><\/>\}>/, "the ring and its share don't open what fills the context");
   assert.match(span(composer, "function ContextPop(", "\n}\n"), /setContextOpen\(true\);/, "the pop-up opens on the Context row folded");
   // The keymap still names the key for the card.
   assert.match(read("keymap.ts"), /\["session", "Session", "i"\]/, "the Session key's id went, so a binding of yours stops working");
@@ -141,10 +141,13 @@ test("The bar of dots sits under the Context row, inset to its words, with the m
   assert.match(rule(read("app.css"), ".lc-dc-bar"), /margin: 1px 8px 7px 30px;/, "the bar isn't inset to the row's words");
 });
 
-test("Setup is one row opening a menu to the card's left with the Session surface's six, each with its own handler", () => {
+test("Setup is one row unfolding in the card into the Session surface's six, each with its own handler", () => {
   const parts = read("DetailsParts.tsx");
   const setup = span(parts, "export function CardSetup(", "/** The setup rows");
-  assert.match(setup, /<Pop\s+label="Setup"\s+menu\s+side="left"/, "Setup's menu doesn't open to the card's left");
+  // In the card, under its row (the owner, 2026-12-06: "instead of showing a new pop up, just enlarge the session card").
+  assert.match(setup, /<button type="button" className="lc-dr-main l-focus" aria-expanded=\{open\} onClick=\{\(\) => setOpen\(\(o\) => !o\)\}>/, "Setup's row doesn't fold its list open");
+  assert.match(setup, /<CardFold open=\{open\}>/, "Setup's six don't unfold in the card");
+  assert.doesNotMatch(setup, /<Pop\b/, "Setup still opens a pop-up");
   assert.match(setup, /<em>\{thread\.toolPreset === "lean" \? "Lean" : "Standard"\} preset<\/em>/, "the row doesn't say the preset");
   assert.match(setup, /<Setup thread=\{thread\} \/>/);
   assert.match(setup, /rpc\("settings\.save", \{ keepAwake: on \}\)/, "Keep this Mac awake doesn't save the setting");
@@ -197,4 +200,22 @@ test("The card says no money, and is a floating card that scrolls itself", () =>
   const box = rule(css, ".lc-dcard");
   assert.match(box, /overflow: hidden auto;/);
   assert.match(box, /box-shadow: var\(--lc-float-shadow\);/);
+});
+
+test("A row's list in the session card unfolds in the card under its row, one at a time, instead of popping up", () => {
+  const env = read("Env.tsx");
+  const card = span(env, "export function DetailsCard(", "/** A row's state mark");
+  assert.doesNotMatch(card, /<Pop\b/, "a list in the card still opens in a pop-up");
+  // The chevron folds its own list, and opening one shuts any other.
+  assert.match(card, /const flip = \(more: Exclude<More, null>\) => setUnfold\(\(u\) => \(u === more \? null : more\)\);/);
+  assert.match(card, /<button type="button" className="lc-dr-end lc-dr-fold l-focus" aria-expanded=\{unfold === more\}/);
+  assert.match(card, /<CardFold open=\{unfold === more\}>/);
+  for (const more of ["mac", "branch", "script", "commit"]) assert.ok(card.includes(`list("${more}")`), `${more}'s list isn't in the card`);
+  // The row above names the list, so it has no way back of its own there.
+  const panel = span(env, "function EnvPanel(", "export function DetailsCard(");
+  assert.equal((panel.match(/<BackRow /g) ?? []).length, (panel.match(/\{!only && <BackRow /g) ?? []).length, "a list in the card still has a way back");
+});
+
+test("Context unfolded keeps no box of its own round its row", () => {
+  assert.doesNotMatch(read("app.css"), /\.lc-dc-ctxw\[data-open\] > \.lc-dc-ctx \{/, "the open Context row is still filled");
 });

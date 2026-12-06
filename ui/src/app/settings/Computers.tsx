@@ -312,7 +312,8 @@ function ComputerRow({ c, now, endpoints, keys, go }: { c: Computer; now: number
   // The change comes back as a `computers` event with the whole list (engine.ts keeps it), so nothing is held here.
   const update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }) => void rpc("computers.update", { id: c.id, ...patch }).catch(fail);
   const [naming, setNaming] = useState<string | null>(null);
-  // Escape drops the name; the field's blur as it goes away mustn't save it after all.
+  // Escape drops the name; the field's blur as it goes away mustn't save it after all. React runs no blur for a field it
+  // takes away, so the flag can outlive that Escape: Rename clears it as it starts, or the next name would be dropped too.
   const dropped = useRef(false);
   const rename = () => {
     if (dropped.current) return void ((dropped.current = false), setNaming(null));
@@ -359,7 +360,7 @@ function ComputerRow({ c, now, endpoints, keys, go }: { c: Computer; now: number
           {(close) => (
             <>
               {/* The field takes the keyboard once the menu has given it back to its button. */}
-              <MenuRow title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), window.setTimeout(() => setNaming(c.name), 0))} />
+              <MenuRow title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), window.setTimeout(() => ((dropped.current = false), setNaming(c.name)), 0))} />
               <MenuRow title="Forget" note="Asks first" icon={<I.trash size={16} />} red onPick={() => (close(), setSure(true))} />
             </>
           )}

@@ -109,14 +109,15 @@ test("Send is 28 square at the row corner and flat: quiet on a wash until there 
   assert.equal(value(base, "height"), "28px");
 });
 
-test("A session's box has one grey line under it: where it runs, the agents at work with a green dot, and the context as a ring and its share", () => {
+test("A session's box has one grey line under it: where it runs, the agents at work with a green dot, and the context as a ring and its share once nearly full", () => {
   const composer = code("Composer.tsx");
   const under = composer.slice(composer.indexOf("const under = "), composer.indexOf("const ready = Boolean(text"));
   assert.match(under, /variant === "session" && thread && !canvas && !aside/, "the line shows in the side chat or Liner Design's dock, or on Home");
   assert.match(under, /thread\.worktree \? thread\.worktree\.branch : os\.Here/, "the line doesn't say where it runs");
   assert.match(under, /\{working > 0 && \(/, "the agents' count shows with none at work");
   assert.match(under, /<i className="lc-under-dot" aria-hidden \/>/, "no green dot while agents work");
-  assert.match(under, /\{ctxPct\}% of context/, "the context isn't said as a share");
+  assert.match(under, /\{ctxPct\}%<span className="lc-under-w">· compacts soon<\/span>/, "the context isn't said as a share");
+  assert.match(under, /\{warn && !mirrored && \(/, "the context shows before it is nearly full");
   assert.match(under, /<UsageRing model=\{model\} \/>/, "the plan's usage ring is lost from a session's box");
   assert.match(composer, /\{!under && <UsageRing model=\{model\} \/>\}/, "the usage ring shows twice in a session");
   assert.match(composer, /<\/div>\s*\{under\}\s*<\/div>\s*\);\s*\}/, "the line isn't under the tray");

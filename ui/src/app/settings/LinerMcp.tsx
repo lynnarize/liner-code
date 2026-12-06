@@ -519,7 +519,8 @@ function Reach({ s, onRetry, onCheck, onHalt }: { s: McpStatus; onRetry: () => v
 */
 function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; publicUp: boolean }) {
   const [naming, setNaming] = useState<string | null>(null);
-  // Escape drops the name; the field's blur as it goes away mustn't save it after all.
+  // Escape drops the name; the field's blur as it goes away mustn't save it after all. React runs no blur for a field it
+  // takes away, so the flag can outlive that Escape: Rename clears it as it starts, or the next name would be dropped too.
   const dropped = useRef(false);
   const rename = () => {
     if (dropped.current) return void ((dropped.current = false), setNaming(null));
@@ -586,7 +587,7 @@ function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; 
         {(close) => (
           <>
             {/* The field takes the keyboard once the menu has given it back to its button. */}
-            {a.via !== "stdio" && <MenuRow title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), window.setTimeout(() => setNaming(a.name), 0))} />}
+            {a.via !== "stdio" && <MenuRow title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), window.setTimeout(() => ((dropped.current = false), setNaming(a.name)), 0))} />}
             <ConfirmRow title={a.via === "stdio" ? "Turn it away" : "Revoke"} sure={a.via === "stdio" ? "Turn it away by name" : "Revoke it"} note={a.via === "stdio" ? "Liner refuses it by the name it gives" : "Its key stops working at once"} icon={<I.trash size={16} />} red onConfirm={() => (close(), revoke())} />
             {tech.length > 0 && <MenuFoot>{tech.join(" · ")}</MenuFoot>}
           </>

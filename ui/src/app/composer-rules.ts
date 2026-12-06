@@ -59,6 +59,13 @@ export const compactButton = (o: { provider: string; contextTokens?: number; run
   disabled: o.running || o.compacting,
 });
 
+/**
+  How full the context must be, in percent, before the line under a session's box says so (the owner, 2026-12-06): below it
+  the context is the session card's to say, and from it the line shows the share in amber, its pop-up holding Compact.
+*/
+export const CONTEXT_WARN = 75;
+export const contextWarns = (pct: number | undefined) => pct !== undefined && pct >= CONTEXT_WARN;
+
 /** A long thread past its cache: the next message is read again at full price, so the box offers to compact. */
 export const COLD_TOKENS = 200_000;
 /**

@@ -79,7 +79,7 @@ test("Only one box steers on ⌘⇧Enter: the one with the focus, else the sessi
   assert.equal(steersHere("other", false), false, "the session's box steers while the side chat's box has the focus");
   assert.equal(steersHere("none", false), true, "with the focus in no box, the session's own doesn't steer");
   assert.equal(steersHere("none", true), false, "with the focus in no box, the side chat's steers too");
-  const keys = span(app("Composer.tsx"), "// ⌘⇧Enter sends the first queued message now", "// Compact:");
+  const keys = span(app("Composer.tsx"), "// ⌘⇧Enter sends the first queued message now", "// Compact, for the box's");
   assert.ok(/if \(!steersHere\(focus, live\.current\.aside\)\) return;/.test(keys), "the window key listener sends from every box that hears it");
   assert.ok(/root\.current\?\.contains\(at\)/.test(keys) && /closest\("\.lc-composer"\)/.test(keys), "the box doesn't tell its own focus from another box's");
 });

@@ -28,6 +28,7 @@
     "mac:swift": "bash scripts/build-mac-swift.sh",
     "win": "bash scripts/build-win.sh",
     "release": "bash scripts/release.sh",
+    "headless:pack": "node scripts/headless-pack.ts",
     "sync-liner": "bash scripts/sync-liner.sh",
     "test": "npm test -w engine && npm test -w desktop"
   },

@@ -153,7 +153,7 @@ test("An error sets what to type as code and can be copied; Try again stays out,
   assert.match(box, /r\.code \? <code key=\{i\}>\{r\.text\}<\/code>/);
   assert.match(box, /className="lc-ib l-focus" data-size="sm" aria-label="Copy the error"/, "the error has no Copy");
   assert.doesNotMatch(box, /tryAgain/);
-  assert.match(engineSrc("runtime.ts"), /async tryAgain\(threadId: string\) \{\s*await this\.send\(threadId, CONTINUE\);/, "thread.tryAgain changed: Try again may belong on the error now");
+  assert.match(engineSrc("runtime.ts"), /async tryAgain\(threadId: string\) \{\s*(?:if \(this\.mirror\(threadId\)\) throw new Error\(MIRROR\);\s*)?await this\.send\(threadId, CONTINUE\);/, "thread.tryAgain changed: Try again may belong on the error now");
   // Both of the chat's errors are drawn by it: a plain one, and a refusal or an overload with its own buttons in its row (board 3).
   assert.equal((tl.match(/<ErrorText message=\{it\.message\} \/>/g) ?? []).length, 1);
   assert.equal((tl.match(/<ErrorText message=\{it\.message\} note=/g) ?? []).length, 1);

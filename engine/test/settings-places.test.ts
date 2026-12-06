@@ -39,7 +39,7 @@ test("The places come in five groups, in order, with Archive and About and updat
   assert.ok(groups.every((g) => g >= 0));
   assert.deepEqual(groups, [...groups].sort((a, b) => a - b), "each group's places sit together, in the groups' order");
   assert.deepEqual(PLACES.filter((p) => p.group === "foot").map((p) => p.id), ["archive", "about"]);
-  assert.deepEqual(PLACES.filter((p) => p.group === "Connections").map((p) => p.id), ["mcp", "addons"]);
+  assert.deepEqual(PLACES.filter((p) => p.group === "Connections").map((p) => p.id), ["mcp", "computers", "addons"]);
   assert.equal(new Set(PAGE_IDS).size, PAGE_IDS.length);
 });
 
@@ -56,6 +56,16 @@ test("A search finds settings on the page they moved to.", () => {
   assert.ok(where("engine log").includes("about"), "Data and about joined Updates");
   assert.ok(where("endpoint").includes("tools"));
   assert.equal(findPlaces("").length, PLACES.length, "no search shows every place");
+});
+
+test("Computers is a place a search finds by what it holds, and Settings draws it.", () => {
+  const where = (q: string) => findPlaces(q).map((p) => p.id);
+  for (const q of ["computers", "headless", "bot's computer", "pairing code", "awake", "keep keys"]) assert.ok(where(q).includes("computers"), q);
+  assert.deepEqual(placeOf("headless"), { page: "computers" });
+  const st = ui("Settings.tsx");
+  assert.match(st, /\{page === "computers" && <ComputersPlace \/>\}/);
+  assert.match(st, /computers: <I\.\w+ \/>,/, "it has an icon in the column");
+  assert.match(st, /computers: "[^"]+",/, "it has a line under its title");
 });
 
 test("Settings opens over the app as a dialog that keeps the app's keys working, and the app under it takes none.", () => {

@@ -1011,18 +1011,32 @@ export const secretFile = (path: string, platform = process.platform) =>
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
   door's, the dev build's engine token, the surfaces').
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/]auth\.json$|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-code[\\/](?:outside\.json|dev-token|surface-keys)(?:[\\/]|$)|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
-/** A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's). */
-export const keyPlace = (path: string) => CREDENTIAL.test(path);
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/]auth\.json$|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-code[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json)(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+/**
+  A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
+  Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
+*/
+export const keyPlace = (path: string) => CREDENTIAL.test(path) || (isAbsolute(path) && linerKey(path, pathsOf(process.platform)));
+/** A command naming a key or a folder of them by a word of its own (keyPlace), as OpenCode's free path and the runtime judge one. */
+export const namesKeys = (command: string) => shellWords(command).some((w) => keyPlace(w.replace(/["']/g, "")));
 /** Under home, the folders a search from above them would sweep keys out of. */
-const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config/gh", ".config/gcloud", ".config/op", ".config/github-copilot", ".codex", ".claude", ".local/share/opencode", "Library/Keychains", "Library/Cookies", "Library/Application Support/Firefox", "Library/Application Support/Google/Chrome"];
+const KEY_FOLDERS = [".liner-headless", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config/gh", ".config/gcloud", ".config/op", ".config/github-copilot", ".codex", ".claude", ".local/share/opencode", "Library/Keychains", "Library/Cookies", "Library/Application Support/Firefox", "Library/Application Support/Google/Chrome"];
 
-/** Liner Code's own keys where LINER_HOME moves its home, as CREDENTIAL names them in ~/.liner-code. */
+/**
+  A home of Liner headless (headless/home.ts): its pairing key, the endpoints' keys and its local token all live there, and the
+  agents it runs work beside it, so the whole of it is a key place. Told by its files, or by the name it has by default.
+*/
+function headlessHome(home: string, paths: PlatformPath) {
+  return paths.basename(paths.resolve(home)) === ".liner-headless" || ["pairing.json", "headless.json", "keys.json"].some((f) => existsSync(paths.join(home, f)));
+}
+
+/** Liner Code's own keys where LINER_HOME moves its home, as CREDENTIAL names them in ~/.liner-code; all of a headless home. */
 function linerKey(path: string, paths: PlatformPath) {
   const home = process.env.LINER_HOME;
   if (!home) return false;
   const rel = paths.relative(paths.resolve(home), paths.resolve(path));
-  return stays(rel, paths) && /^(?:outside\.json|dev-token|surface-keys)(?:[\\/]|$)/.test(rel);
+  if (!stays(rel, paths)) return false;
+  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json)(?:[\\/]|$)/.test(rel);
 }
 
 /** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
@@ -1072,7 +1086,9 @@ export function readableOutside(path: string, cwd: string, platform = process.pl
   const real = realPath(full, paths, files);
   if (!real || secretPlace(full, platform) || secretPlace(real, platform)) return false;
   if (!names && files.dir?.(real) && inFolder(home, real, platform, files)) return false;
-  return !KEY_FOLDERS.some((k) => inFolder(real, paths.join(home, k), platform, files));
+  // A folder a headless home is in, wherever LINER_HOME put it, would sweep its keys up as ~/.liner-headless's would.
+  const own = process.env.LINER_HOME && headlessHome(process.env.LINER_HOME, paths) ? [paths.resolve(process.env.LINER_HOME)] : [];
+  return !KEY_FOLDERS.some((k) => inFolder(real, paths.join(home, k), platform, files)) && !own.some((k) => inFolder(real, k, platform, files));
 }
 
 /**
@@ -1228,7 +1244,8 @@ export function leaves(word: string, cwd: string, dirs: string[] = [], platform 
   // is no place, but one in a key folder or file is always asked about. Only by CREDENTIAL, not secretFile, whose patterns would
   // take a quoted search (`grep "/api/.*"`) for a .env file. Only under home, where the person's keys and sign-ins are: elsewhere
   // a name that isn't there is a search's text (`grep -rn "/.ssh/" .`) or a name read from where a cd didn't go (`/usr/server.key`).
-  return windows || files.exists(full) || (CREDENTIAL.test(full) && inFolder(homedir(), full, platform, files)) || linerKey(full, pathsOf(platform));
+  // A process's environment or memory under /proc is asked about too, on a system that has one or not (a name that specific is no search's text).
+  return windows || files.exists(full) || (CREDENTIAL.test(full) && (inFolder(homedir(), full, platform, files) || /^\/proc\//.test(full))) || linerKey(full, pathsOf(platform));
 }
 
 /** The words that change a command's folder on the way, as OpenCode 2.4.2's own shell scanner reads them (popd takes none). */

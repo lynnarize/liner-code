@@ -9,7 +9,8 @@
 */
 
 /** What the engine's state.get says of a session, as much as this needs. */
-export type Live = { id: string; title: string; status: string; archived?: boolean; agentsAtWork?: number };
+/** `remote`: another computer's session, mirrored here (contracts/src/computers.ts). Quitting ends nothing of it, so it holds nothing. */
+export type Live = { id: string; title: string; status: string; archived?: boolean; agentsAtWork?: number; remote?: unknown };
 type Session = { id: string; title: string };
 /** What still keeps the app: sessions with a turn or agents going, and sessions that wait on you. */
 export type Left = { working: Session[]; waiting: Session[] };
@@ -97,7 +98,7 @@ export class QuitWhenDone {
 
   /** Waiting sessions not yet known to hold a live request: main.ts reads their timelines and says (mark). */
   toCheck(threads: Live[]) {
-    return threads.filter((t) => !t.archived && t.status === "waiting" && !this.watched.has(t.id) && !this.checked.has(t.id)).map((t) => t.id);
+    return threads.filter((t) => !t.archived && !t.remote && t.status === "waiting" && !this.watched.has(t.id) && !this.checked.has(t.id)).map((t) => t.id);
   }
 
   /** What a waiting session's timeline said: a request open or not, or undefined when it couldn't be read (held until it can). */
@@ -124,7 +125,7 @@ export class QuitWhenDone {
   /** What the engine says now, and what to do: wait (and what for), quit, and whom to tell they're waited on. */
   read(threads: Live[], now: number): Reading {
     this.answered();
-    const live = threads.filter((t) => !t.archived);
+    const live = threads.filter((t) => !t.archived && !t.remote);
     const working = live.filter((t) => t.status === "running" || (t.agentsAtWork ?? 0) > 0);
     for (const t of working) this.watched.add(t.id);
     const busy = new Set(working.map((t) => t.id));

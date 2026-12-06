@@ -59,7 +59,7 @@ const REACH: { value: McpReach; label: string; note: string }[] = [
 ];
 
 /** A small menu in a row's end: the choice on its button, the others under it. */
-function Choice<T extends string>({ label, value, options, onPick, disabled }: { label: string; value: T; options: { value: T; label: string; note?: string }[]; onPick: (v: T) => void; disabled?: boolean }) {
+export function Choice<T extends string>({ label, value, options, onPick, disabled }: { label: string; value: T; options: { value: T; label: string; note?: string }[]; onPick: (v: T) => void; disabled?: boolean }) {
   const shown = options.find((o) => o.value === value) ?? options[0];
   return (
     <Pop label={label} menu align="end" width={260} disabled={disabled} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm", "aria-label": label, title: label }} trigger={<>{shown.label}<I.chevD size={12} /></>}>
@@ -287,7 +287,7 @@ const linkWord = (link: string) => (/(^|\.)tailscale\.com$/.test(safeHost(link))
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** Now, ticking each second while `on`, for a step's seconds. */
-function useNow(on: boolean) {
+export function useNow(on: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!on) return;

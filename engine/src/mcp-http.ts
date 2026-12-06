@@ -5,6 +5,7 @@
                        Mcp-Session-Id. Every call carries `Authorization: Bearer <key or access token>` (mcp-apps.ts).
   - GET  /.well-known/oauth-protected-resource/mcp, /.well-known/oauth-authorization-server
   - POST /register, GET /authorize, POST /token   OAuth 2.1 for apps that sign in themselves (mcp-oauth.ts)
+  - /computers/v1/…    other computers that report here (computers.ts), when the engine hands it that door (HttpOptions.door)
   A tunnel (tunnel.ts) points here and only here. A request is answered only when its Host is this listener's own address
   or the tunnel's public host, and an Origin, when one is sent, only when it's one of those: a web page that points a name of
   its own at 127.0.0.1 (DNS rebinding) is turned away. The engine's own server takes no public host at all.
@@ -14,7 +15,10 @@
 */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
+import { COMPUTERS_PATH } from "../../contracts/src/computers.ts";
 import { MCP_KIND_NAMES, MCP_LEVELS, type McpAppKind, type McpLevel, type McpNewKey, type McpStatus } from "../../contracts/src/mcp.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { McpApps, McpGate } from "./mcp-apps.ts";
@@ -44,6 +48,8 @@ const REQUEST_MS = 30_000;
 type Listener = { port: number; close: () => Promise<void>; endApp: (appId: string) => void };
 export type HttpOptions = {
   port: number;
+  /** The port it fell back to last time, tried before any free one when `port` is taken, so an address given out keeps working. */
+  fallback?: number;
   apps: McpApps;
   gate: McpGate;
   oauth: McpOAuth;
@@ -52,7 +58,11 @@ export type HttpOptions = {
   log?: (line: string) => void;
   /** How long a request may take to come in (REQUEST_MS); a test shortens it. */
   requestMs?: number;
+  /** Paths under COMPUTERS_PATH, after the host and origin checks: the door other computers report through. Unset, they're 404. */
+  door?: DoorHook;
 };
+/** `rest` is the path past COMPUTERS_PATH ("/pair", "/events"…); it answers the request itself. */
+export type DoorHook = (req: IncomingMessage, res: ServerResponse, rest: string, url: URL) => Promise<void> | void;
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => void res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers }).end(JSON.stringify(body));
 const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
@@ -139,6 +149,8 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
       }
       return send(res, o.oauth.token(form));
     }
+    // Its own key and limits are the door's (computers.ts): an app's key is no use there, nor a computer's here.
+    if (o.door && path.startsWith(`${COMPUTERS_PATH}/`)) return o.door(req, res, path.slice(COMPUTERS_PATH.length), url);
     if (path !== "/mcp") return void res.writeHead(404).end("Not found");
 
     // The key first: nothing of the call is read before it has shown one of ours.
@@ -244,12 +256,18 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
         },
       });
     });
-    // The usual port taken (another copy, or something else): any free one, and Settings shows which.
+    // The usual port taken (another copy, or something else): the one it fell back to last time, else any free one, and
+    // Settings shows which.
     server.once("error", (e: NodeJS.ErrnoException) => {
       if (e.code !== "EADDRINUSE" || !o.port) return reject(e);
-      // The free port it falls back to can fail too: that's said, not thrown past everyone.
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1");
+      const any = () => {
+        // The free port it falls back to can fail too: that's said, not thrown past everyone.
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1");
+      };
+      if (!o.fallback || o.fallback === o.port) return any();
+      server.once("error", (e2: NodeJS.ErrnoException) => (e2.code === "EADDRINUSE" ? any() : reject(e2)));
+      server.listen(o.fallback, "127.0.0.1");
     });
     server.listen(o.port, "127.0.0.1");
   });
@@ -268,6 +286,8 @@ export type LinerMcpOptions = {
   tunnelDeps?: TunnelDeps;
   port?: number;
   log?: (line: string) => void;
+  /** Other computers' door (computers.ts Computers.serve), on this listener while it runs. */
+  door?: DoorHook;
 };
 
 /** Liner MCP for the engine: what main.ts starts and api.ts asks. */
@@ -358,7 +378,9 @@ export class LinerMcp {
       return;
     }
     if (!this.listener) {
-      const l = await startMcpHttp({ port: this.o.port ?? MCP_PORT, apps: this.apps, gate: this.gate, oauth: this.oauth, publicHost: () => this.tunnel.host, log: this.o.log });
+      const port = this.o.port ?? MCP_PORT;
+      const l = await startMcpHttp({ port, fallback: port ? this.lastPort() : undefined, apps: this.apps, gate: this.gate, oauth: this.oauth, publicHost: () => this.tunnel.host, log: this.o.log, door: this.o.door });
+      if (port && l.port !== port) this.keepPort(l.port);
       if (this.stopped) return l.close();
       this.listener = l;
     }
@@ -369,6 +391,26 @@ export class LinerMcp {
     if (want !== this.tunnelFor) {
       this.tunnelFor = want;
       await this.tunnel.start(s.mcpReach ?? "off", this.port, s.mcpOwnUrl);
+    }
+  }
+
+  /**
+    The port the listener fell back to when its own was taken, kept in the home (mcp-port.json), so the next start tries it
+    first: an address given out on this Mac (a computer paired to it, an app added by hand) keeps working across restarts.
+  */
+  private lastPort(): number | undefined {
+    try {
+      const n = (JSON.parse(readFileSync(join(this.o.store.home, "mcp-port.json"), "utf8")) as { port?: unknown }).port;
+      return typeof n === "number" && Number.isInteger(n) && n > 1024 && n < 65536 ? n : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  private keepPort(port: number) {
+    try {
+      writeFileSync(join(this.o.store.home, "mcp-port.json"), JSON.stringify({ port }), { mode: 0o600 });
+    } catch (e) {
+      this.o.log?.(`[mcp] the port it fell back to wasn't kept: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

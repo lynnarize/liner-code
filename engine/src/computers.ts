@@ -1,0 +1,914 @@
+/*
+  Other computers that run Liner Code headless and report here (contracts/src/computers.ts), such as a bot's own computer.
+
+  The other computer starts every call, through the Liner MCP listener (mcp-http.ts) under COMPUTERS_PATH: it pairs once with
+  a one-time code made here, then pushes its sessions' events and long-polls its inbox for what you did to them. This Mac
+  never connects to it. Its key ("lcc_" and 32 random bytes) is kept only as its SHA-256, in computers.json beside the
+  engine's state, readable only by you, as mcp-apps.ts keeps an app's.
+
+  Each of its sessions is mirrored here as a real Thread with `remote` set, in a project of its own whose folder is an empty
+  one under <home>/computers/<id>/, so the sidebar and the chat show it as any session. What it pushes is written through the
+  store as if it happened here. What you send, stop or answer in a mirror goes to the computer's inbox; nothing of a mirror
+  runs on this Mac (api.ts and runtime.ts check isRemote). An ask shows as answered only once the computer's push says so.
+*/
+import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
+import type { Access, Endpoint, EngineEvent, GrantKind, Item, Thread } from "../../contracts/src/index.ts";
+import { endpointKey } from "../../contracts/src/index.ts";
+import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest } from "../../contracts/src/computers.ts";
+import { cleanName, sha256 } from "./mcp-apps.ts";
+import { goKeys } from "./providers/opencode-go.ts";
+import type { Store } from "./store.ts";
+import { VERSION } from "./version.ts";
+
+/** Calls a computer may make in a minute: a push every two seconds and its long-polls fit well under it. */
+export const COMPUTER_RATE = 120;
+/** Pairing tries a minute, from anyone who reaches the door: a code has 31^8 values and works for ten minutes. */
+export const PAIR_RATE = 10;
+/** Commands that may wait in one computer's inbox: more means it hasn't asked in a long while, and the next is refused. */
+export const INBOX_MAX = 500;
+/** A command handed out and not acked is handed out again after this: the computer may have gone before it could ack. */
+export const RESEND_MS = 60_000;
+/** How long a forgotten computer may still ask for its inbox, to be told it's forgotten (and drop its keys). */
+const LEAVING_MS = 7 * 86_400_000;
+/** Sessions of a computer you deleted here, remembered so its next push doesn't bring them back: the newest this many. */
+const DROPPED_KEPT = 1000;
+/** Letters a pairing code is made of: none that read as another (no I, L, O, 0, 1). */
+export const PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const SMALL_BODY = 64 * 1024;
+/**
+  What one computer's mirrors may hold on this Mac: their logs together, and how many sessions. Past either, its oldest
+  mirrors go (and its pushes don't bring them back), and the newest, past it alone, keeps only its latest items; a push that
+  finds it still over is refused. So a computer that pushes without end can't fill this Mac's disk past one push more.
+*/
+export const MIRROR_BYTES = 500 * 1024 * 1024;
+export const MIRROR_THREADS = 200;
+/** One item as written to a mirror's log: past it, the item is left out (a notice says so). */
+export const MIRROR_ITEM_BYTES = 512 * 1024;
+/** How long a computer may say nothing before its mirrors that still read as working are shown as not heard from. */
+export const STALE_MS = 10 * 60_000;
+/** How long after a computer starts a new numbering going back to the old one reads as two copies at work. */
+export const TWO_COPIES_MS = 10 * 60_000;
+
+/** A computer as kept on disk: what Settings shows, plus its key's hash, its project, how far its pushes got and its inbox. */
+type Stored = Computer & {
+  keyHash: string;
+  projectId: string;
+  /** The last event seq kept from its pushes in its numbering now (`epoch`): one at or below it is a repeat. */
+  seq: number;
+  epoch?: string;
+  /** The numbering it used before this one, and until when going back to it reads as a second copy at work (twoCopies). */
+  prevEpoch?: { epoch: string; until: number };
+  inbox: (InboxCommand & { at: number; sent?: number })[];
+  dropped?: string[];
+};
+/** A forgotten computer's key, good only to be told so (its forget command) until it acks or LEAVING_MS passes. */
+type Leaving = { keyHash: string; until: number; cmd: string };
+type File = { v: 1; computers: Stored[]; leaving: Leaving[] };
+
+/** What the door needs of Liner MCP: whether the listener runs, and its public https origin when a tunnel (or your address) is up. */
+export type Door = { on: boolean; port: number; publicOrigin?: string };
+
+export type ComputersOptions = {
+  store: Store;
+  /** A key as runtime.keys names it ("endpoint.<id>"). */
+  key: (name: string) => string | undefined;
+  door: () => Door;
+  /** The engine's environment, for the Go key OpenCode signed in with on this Mac (goKeys), read only with Settings.readGoKey. */
+  env?: NodeJS.ProcessEnv;
+  now?: () => number;
+  /** How long an inbox long-poll waits with nothing (INBOX_WAIT_MS); a test shortens it. */
+  inboxWaitMs?: number;
+  /** MIRROR_BYTES and MIRROR_THREADS; a test lowers them. */
+  caps?: { bytes?: number; threads?: number };
+  log?: (line: string) => void;
+};
+
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** What Settings is told of a computer: never its hash, inbox or seq. */
+const shown = (c: Stored): Computer => ({ id: c.id, name: c.name, pairedAt: c.pairedAt, ...(c.twoCopiesAt ? { twoCopiesAt: c.twoCopiesAt } : {}), ...(c.seenAt ? { seenAt: c.seenAt } : {}), ...(c.facts ? { facts: c.facts } : {}), endpoints: [...c.endpoints], botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: c.opencodeGo === true });
+/** A mirror's id: the computer's and its own, so it can't be taken for one of this Mac's sessions or another computer's. */
+export const mirrorId = (computerId: string, threadId: string) => `r-${computerId}-${threadId}`;
+/** An id that is safe as a file name (a mirror's log is threads/<id>.jsonl): what thread.create allows. */
+const idOk = (s: unknown): s is string => typeof s === "string" && /^[\w-]{1,64}$/.test(s);
+const str = (s: unknown, max = 200) => (typeof s === "string" ? s.slice(0, max) : undefined);
+const num = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n : undefined);
+/** "abcd efgh", "ABCD-EFGH" and "abcdefgh" are the same code. */
+const plainCode = (s: unknown) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** A computer's access, as kept: one saved before there was one, or one that isn't a level, asks first. */
+const accessOf = (a: unknown): Access => (ACCESSES.has(a as string) ? (a as Access) : "ask");
+const STATUSES = new Set(["idle", "running", "waiting", "done", "error", "limited"]);
+const ACCESSES = new Set(["read", "ask", "auto", "edits", "review", "full"]);
+
+/** What a computer says of itself, kept only in the shape the Computers page reads, each piece short. */
+export function factsOf(x: unknown): ComputerFacts | undefined {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
+  const f = x as Record<string, unknown>;
+  const s = (k: string) => cleanName(f[k], "").slice(0, 80);
+  const n = (k: string) => Math.max(0, num(f[k]) ?? 0);
+  const runners = Array.isArray(f.runners) ? f.runners.filter((r): r is string => typeof r === "string" && /^[\w.-]{1,30}$/.test(r)).slice(0, 10) : [];
+  return { platform: s("platform"), arch: s("arch"), ...(s("os") ? { os: s("os") } : {}), cores: Math.floor(n("cores")), memoryTotal: n("memoryTotal"), memoryFree: n("memoryFree"), node: s("node"), ...(s("git") ? { git: s("git") } : {}), version: s("version"), runners, maxAgents: Math.floor(n("maxAgents")) };
+}
+
+export class Computers {
+  readonly file: string;
+  private o: ComputersOptions;
+  private now: () => number;
+  private data: File;
+  private saving: NodeJS.Timeout | undefined;
+  /** Pairing codes made here and not used yet: in memory only, so a restart ends them. */
+  private codes = new Map<string, { expiresAt: number; name?: string }>();
+  /** The one long-poll each computer holds, answered as soon as a command comes. */
+  private waiters = new Map<string, () => void>();
+  /** Calls counted in the minute now, by computer (and "pair" for everyone's pairing tries). */
+  private calls = new Map<string, { from: number; n: number }>();
+  /** Computers with a push being read or applied now: a second one at once is refused before its body is read. */
+  private pushing = new Set<string>();
+  private sweeper: NodeJS.Timeout | undefined;
+  /** The keys this Mac sends each computer, as of its last push: taken out of what it sends back (redact). In memory only. */
+  private sent = new Map<string, string[]>();
+  /** The Go key's hash as last seen, only while a computer uses Go: a change queues their config. */
+  private goWas = "";
+  /** When the list was last sent to the app because a computer was heard from, so a push every two seconds isn't an event each. */
+  private toldSeen = new Map<string, number>();
+
+  constructor(o: ComputersOptions) {
+    this.o = o;
+    this.now = o.now ?? Date.now;
+    this.file = join(o.store.home, "computers.json");
+    this.data = this.load();
+    // The Go key it would send changed (pasted, removed, or OpenCode's own read or not): every computer using Go hears.
+    this.goWas = this.goSig();
+    o.store.on((e) => {
+      if (e.type !== "keys" && e.type !== "settings") return;
+      const now = this.goSig();
+      if (now === this.goWas) return;
+      this.goWas = now;
+      for (const c of this.data.computers) if (c.opencodeGo && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+    });
+    // Each computer's project and its empty folder are there, whatever happened to them while the engine was off.
+    for (const c of this.data.computers) {
+      const folder = this.folderOf(c.id);
+      if (!existsSync(folder)) mkdirSync(folder, { recursive: true });
+      if (!o.store.projects.some((p) => p.id === c.projectId)) o.store.putProject({ id: c.projectId, name: c.name, path: folder, git: false, createdAt: c.pairedAt });
+    }
+  }
+
+  private load(): File {
+    try {
+      const d = JSON.parse(readFileSync(this.file, "utf8")) as Partial<File>;
+      if (d && Array.isArray(d.computers)) return { v: 1, computers: d.computers.filter((c) => c && idOk(c.id) && typeof c.keyHash === "string"), leaving: Array.isArray(d.leaving) ? d.leaving : [] };
+    } catch {
+      // None yet, or unreadable: none paired. A computer paired before pairs again.
+    }
+    return { v: 1, computers: [], leaving: [] };
+  }
+
+  /** Written whole and readable only by you, as mcp-apps.ts writes its file. */
+  save() {
+    clearTimeout(this.saving);
+    this.saving = undefined;
+    mkdirSync(this.o.store.home, { recursive: true });
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data, null, 1), { mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, this.file);
+  }
+  /** How far pushes got and when a computer was last heard from are saved a moment later: pushes come every few seconds. */
+  private saveSoon() {
+    this.saving ??= setTimeout(() => this.save(), 2000);
+    this.saving.unref?.();
+  }
+  flush() {
+    if (this.saving) this.save();
+  }
+
+  private emit() {
+    this.o.store.emit({ type: "computers", computers: this.list() });
+  }
+
+  list(): Computer[] {
+    return this.data.computers.map(shown);
+  }
+
+  private get(id: string): Stored {
+    const c = this.data.computers.find((x) => x.id === id);
+    if (!c) throw new Error("That computer isn't paired any more.");
+    return c;
+  }
+
+  /** The computer a project stands for, if it's one of theirs. */
+  ofProject(projectId: unknown): Computer | undefined {
+    const c = this.data.computers.find((x) => x.projectId === projectId);
+    return c && shown(c);
+  }
+  /** The computer a mirror's session runs on, by name, for what the app is told. */
+  nameOf(computerId: string) {
+    return this.data.computers.find((x) => x.id === computerId)?.name ?? "another computer";
+  }
+
+  /** A one-time code for the bot, and the message you send it: refused while the listener is off, as nothing could reach it. */
+  pair(name?: string): ComputerPairing {
+    const door = this.o.door();
+    if (!door.on || !door.port) throw new Error("Let apps outside Liner Code in first, in Settings › Liner MCP. The other computer reaches this Mac through it.");
+    const now = this.now();
+    for (const [k, v] of this.codes) if (v.expiresAt <= now) this.codes.delete(k);
+    let code = "";
+    for (let i = 0; i < 8; i++) code += PAIR_ALPHABET[randomInt(PAIR_ALPHABET.length)];
+    const wanted = cleanName(name, "");
+    this.codes.set(code, { expiresAt: now + PAIR_CODE_MS, ...(wanted ? { name: wanted } : {}) });
+    const shownCode = `${code.slice(0, 4)}-${code.slice(4)}`;
+    const to = `${door.publicOrigin ?? `http://127.0.0.1:${door.port}`}${COMPUTERS_PATH}`;
+    const named = wanted ? ` --name "${wanted.replace(/["\\$`]/g, "")}"` : "";
+    const message = [
+      `Install Liner Code headless from the file I sent you: npm install -g --omit=optional ./liner-code-headless-${VERSION}.tgz`,
+      `Then pair it with my Liner Code (the code works once, for ${Math.round(PAIR_CODE_MS / 60_000)} minutes):`,
+      `liner start --pair ${shownCode} --to ${to}${named}`,
+      "Run `liner help --bot` to learn the rest.",
+    ].join("\n");
+    return { code: shownCode, expiresAt: now + PAIR_CODE_MS, to, message };
+  }
+
+  /** Its name, which of your endpoints it may use, and whether the bot answers asks or keeps keys: told to it as a config command. */
+  update(id: string, p: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }): Computer {
+    const c = this.get(id);
+    if (p.name !== undefined) {
+      const n = cleanName(p.name, "");
+      if (!n) throw new Error("Give it a name.");
+      c.name = n;
+      const project = this.o.store.projects.find((x) => x.id === c.projectId);
+      if (project && project.name !== n) this.o.store.putProject({ ...project, name: n });
+    }
+    if (p.endpoints !== undefined) {
+      if (!Array.isArray(p.endpoints) || p.endpoints.some((e) => typeof e !== "string")) throw new Error("endpoints is a list of endpoint ids.");
+      const have = new Set((this.o.store.settings.endpoints ?? []).map((e) => e.id));
+      const gone = p.endpoints.find((e) => !have.has(e));
+      if (gone) throw new Error(`There's no endpoint ${gone.slice(0, 60)} in Settings.`);
+      c.endpoints = [...new Set(p.endpoints)];
+    }
+    if (p.botAnswers !== undefined) c.botAnswers = p.botAnswers === true;
+    if (p.keepKeys !== undefined) c.keepKeys = p.keepKeys === true;
+    if (p.opencodeGo === true && !c.opencodeGo && this.goKey().source === "none") throw new Error("There's no OpenCode Go key to give it. Paste your Go key in Settings › Agent tools, or let Liner Code read the one OpenCode signed in with.");
+    if (p.opencodeGo !== undefined) {
+      c.opencodeGo = p.opencodeGo === true;
+      // From now on its Go key is watched for changes.
+      this.goWas = this.goSig();
+    }
+    if (p.access !== undefined) {
+      if (!ACCESSES.has(p.access)) throw new Error("That isn't an access level.");
+      c.access = p.access;
+    }
+    // One config command is enough: the computer fetches the config as it stands when it gets to it.
+    if (!c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+    this.save();
+    this.emit();
+    return shown(c);
+  }
+
+  /** Forgotten: its key stops working at once (it may only hear that it's forgotten), and its mirrors and their folder go. */
+  forget(id: string) {
+    const c = this.get(id);
+    this.data.computers = this.data.computers.filter((x) => x.id !== id);
+    const now = this.now();
+    this.data.leaving = [...this.data.leaving.filter((l) => l.until > now), { keyHash: c.keyHash, until: now + LEAVING_MS, cmd: randomUUID() }];
+    this.waiters.get(id)?.();
+    const store = this.o.store;
+    for (const t of store.threads.filter((x) => x.remote?.computerId === id || x.projectId === c.projectId)) this.removeMirror(t.id);
+    if (store.projects.some((p) => p.id === c.projectId)) store.removeProject(c.projectId);
+    rmSync(this.folderOf(id), { recursive: true, force: true });
+    this.save();
+    this.emit();
+  }
+
+  private folderOf(id: string) {
+    return join(this.o.store.home, "computers", id);
+  }
+
+  private removeMirror(threadId: string) {
+    if (!this.o.store.threads.some((x) => x.id === threadId)) return;
+    this.o.store.removeThread(threadId);
+    this.o.store.emit({ type: "thread.removed", id: threadId });
+  }
+
+  /** A mirror deleted here: only the mirror goes, and that computer's pushes don't bring it back. Its session there runs on. */
+  dropMirror(threadId: string) {
+    const t = this.o.store.thread(threadId);
+    if (!t.remote) throw new Error("That session isn't another computer's.");
+    const c = this.data.computers.find((x) => x.id === t.remote!.computerId);
+    if (c) {
+      c.dropped = [...(c.dropped ?? []).filter((x) => x !== t.remote!.threadId), t.remote.threadId].slice(-DROPPED_KEPT);
+      this.save();
+    }
+    this.removeMirror(threadId);
+  }
+
+  /**
+    What you did to a mirror, queued for its computer: a message, a stop, an answer to an approval, a question or a plan. The mirror
+    itself is left as it is: the computer's next push says what came of it.
+  */
+  command(t: Thread, method: string, p: Record<string, unknown>) {
+    if (!t.remote) throw new Error("That session isn't another computer's.");
+    const c = this.get(t.remote.computerId);
+    const threadId = t.remote.threadId;
+    const id = randomUUID();
+    if (method === "thread.send") {
+      if (Array.isArray(p.files) && p.files.length) throw new Error(`Pictures and files can't go to ${c.name} yet: send the words alone.`);
+      const text = typeof p.text === "string" ? p.text : "";
+      if (!text.trim()) throw new Error("Write something to send.");
+      if (text.length > 100_000) throw new Error("That message is too long to send to another computer.");
+      return this.queue(c, { id, kind: "send", threadId, text });
+    }
+    if (method === "thread.stop") return this.queue(c, { id, kind: "stop", threadId });
+    const itemId = p.itemId;
+    if (typeof itemId !== "string" || itemId.length > 200) throw new Error("Name the ask to answer.");
+    const it = this.o.store.timeline(t.id).find((x) => x.id === itemId);
+    if (method === "approval.answer") {
+      if (it?.kind !== "approval") throw new Error("That isn't an ask for permission.");
+      const reason = typeof p.reason === "string" && p.reason.trim() ? p.reason.slice(0, 2000) : undefined;
+      const grant = p.grant === "rule" || p.grant === "skill" || p.grant === "turn" ? (p.grant as GrantKind | "turn") : undefined;
+      const scope = p.scope === "all" || p.scope === "project" ? p.scope : undefined;
+      return this.queue(c, { id, kind: "approval", threadId, itemId, allow: p.allow === true, ...(p.always === true ? { always: true } : {}), ...(reason ? { reason } : {}), ...(grant ? { grant } : {}), ...(scope ? { scope } : {}) });
+    }
+    if (method === "proposal.answer") {
+      if (it?.kind !== "proposal") throw new Error("That isn't a plan.");
+      const note = typeof p.note === "string" && p.note.trim() ? p.note.slice(0, 20_000) : undefined;
+      return this.queue(c, { id, kind: "proposal", threadId, itemId, approve: p.approve === true, ...(note ? { note } : {}) });
+    }
+    if (method === "question.answer") {
+      if (it?.kind !== "question") throw new Error("That isn't a question.");
+      const a = p.answers && typeof p.answers === "object" && !Array.isArray(p.answers) ? Object.fromEntries(Object.entries(p.answers as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && k.length <= 2000).map(([k, v]) => [k, (v as string).slice(0, 2000)])) : undefined;
+      return this.queue(c, { id, kind: "question", threadId, itemId, ...(a ? { answers: a } : {}) });
+    }
+    throw new Error(`${method} doesn't go to another computer.`);
+  }
+
+  private queue(c: Stored, cmd: InboxCommand) {
+    if (c.inbox.length >= INBOX_MAX) throw new Error(`${c.name} hasn't asked for what waits for it in a long while, so nothing more is queued. Is it asleep?`);
+    c.inbox.push({ ...cmd, at: this.now() });
+    this.save();
+    this.waiters.get(c.id)?.();
+    return null;
+  }
+
+  /**
+    The Go key a computer would get, and where from: the one you pasted into Liner Code first, else, with your OK to read it
+    (Settings.readGoKey), the one OpenCode signed in with on this Mac.
+  */
+  goKey(): { source: GoKeySource["source"]; key?: string } {
+    const mine = this.o.key(GO_KEY)?.trim();
+    if (mine) return { source: "liner", key: mine };
+    if (this.o.store.settings.readGoKey === true) {
+      const found = goKeys(this.o.env ?? process.env)[0];
+      if (found) return { source: "opencode", key: found };
+    }
+    return { source: "none" };
+  }
+  goSource(): GoKeySource {
+    return { source: this.goKey().source };
+  }
+  /** Only looked for while a computer uses Go: reading OpenCode's sign-in on every key or setting change otherwise is waste. */
+  private goSig() {
+    if (!this.data.computers.some((c) => c.opencodeGo)) return this.goWas;
+    const k = this.goKey().key;
+    return k ? sha256(k) : "";
+  }
+
+  /** What the computer may use: its endpoints and only their keys, and the Go key when it may use Go and there is one. */
+  configOf(c: Stored): ComputerConfig {
+    const endpoints: Endpoint[] = (this.o.store.settings.endpoints ?? []).filter((e) => c.endpoints.includes(e.id));
+    const keys: Record<string, string> = {};
+    for (const e of endpoints) {
+      const k = this.o.key(endpointKey(e.id));
+      if (k) keys[endpointKey(e.id)] = k;
+    }
+    const go = c.opencodeGo ? this.goKey().key : undefined;
+    if (go) keys[GO_KEY] = go;
+    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: Boolean(go) };
+  }
+
+  /**
+    The mirror `id` when it is this computer's own: in its project, marked as its. A computer names only its own session ids;
+    the mirror's id is made here from them, and a session that isn't its mirror (one of this Mac's, another computer's) is
+    never written to, whatever its id.
+  */
+  private own(c: Stored, threadId: unknown): { id: string; t?: Thread } | undefined {
+    if (!idOk(threadId) || c.dropped?.includes(threadId)) return undefined;
+    const id = mirrorId(c.id, threadId);
+    const t = this.o.store.threads.find((x) => x.id === id);
+    if (t && (t.remote?.computerId !== c.id || t.remote.threadId !== threadId || t.projectId !== c.projectId)) return undefined;
+    return { id, t };
+  }
+
+  /** A push: what it says of itself, its sessions as they stand, and its events in order, each kept once. Returns how far it got. */
+  push(c: Stored, body: PushRequest): number {
+    const facts = factsOf(body.facts);
+    if (facts) c.facts = facts;
+    // A numbering started afresh there (its first start, or its record of what it sent lost): seq is taken from there, not
+    // read as repeats of the old numbering's.
+    if (body.epoch !== c.epoch) {
+      // Back to the numbering it left a moment ago: two copies of it push in turn, each with its own.
+      if (c.prevEpoch && c.prevEpoch.epoch === body.epoch && this.now() < c.prevEpoch.until) this.twoCopies(c, "pushes from two numberings in turn");
+      if (c.epoch) c.prevEpoch = { epoch: c.epoch, until: this.now() + TWO_COPIES_MS };
+      c.epoch = body.epoch;
+      c.seq = 0;
+    }
+    // The keys this Mac sends it, taken out of whatever it sends back before anything is kept (redact).
+    this.sent.set(c.id, Object.values(this.configOf(c).keys).filter((k) => k.length >= 8));
+    const threads = new Map<string, Thread>();
+    for (const t of Array.isArray(body.threads) ? body.threads : []) if (t && typeof t === "object" && idOk(t.id)) threads.set(t.id, t);
+    for (const t of threads.values()) this.safely(c, () => this.mirror(c, t));
+    const events = (Array.isArray(body.events) ? body.events : []).filter((e) => e && typeof e === "object" && Number.isSafeInteger(e.seq) && e.seq > 0 && e.event && typeof e.event === "object").sort((a, b) => a.seq - b.seq);
+    for (const e of events) {
+      // At or below what was kept: a repeat (a push sent again after its answer was lost). The ack is the highest seq seen.
+      if (e.seq <= c.seq) continue;
+      this.safely(c, () => this.apply(c, e.event, threads));
+      c.seq = e.seq;
+    }
+    this.keepUnder(c);
+    return c.seq;
+  }
+
+  /** One session or event that doesn't fit is left out, not the push: the rest still show. */
+  private safely(c: Stored, work: () => unknown) {
+    try {
+      work();
+    } catch (err) {
+      this.o.log?.(`[computers] ${c.name}: something it sent was left out (${err instanceof Error ? err.message : String(err)})`);
+    }
+  }
+
+  private logOf(id: string) {
+    return join(this.o.store.home, "threads", `${id}.jsonl`);
+  }
+  /** Bytes in a computer's mirror logs now, read from the files themselves: a log rewritten or an item sent again counts as it is. */
+  private used(c: Stored) {
+    let n = 0;
+    for (const t of this.o.store.threads) if (t.remote?.computerId === c.id) n += statSync(this.logOf(t.id), { throwIfNoEntry: false })?.size ?? 0;
+    return n;
+  }
+  private caps() {
+    return { bytes: this.o.caps?.bytes ?? MIRROR_BYTES, threads: this.o.caps?.threads ?? MIRROR_THREADS };
+  }
+
+  /**
+    Its mirrors kept under MIRROR_BYTES and MIRROR_THREADS: the oldest go first, and it says so in the newest. The newest,
+    over the bytes alone, keeps only its latest items, up to half of them, and says so too.
+  */
+  private keepUnder(c: Stored) {
+    const cap = this.caps();
+    const store = this.o.store;
+    const mine = store.threads.filter((t) => t.remote?.computerId === c.id).sort((a, b) => a.updatedAt - b.updatedAt);
+    const sizes = new Map(mine.map((t) => [t.id, statSync(this.logOf(t.id), { throwIfNoEntry: false })?.size ?? 0]));
+    let total = [...sizes.values()].reduce((a, b) => a + b, 0);
+    let gone = 0;
+    while (mine.length > 1 && (mine.length > cap.threads || total > cap.bytes)) {
+      const t = mine.shift()!;
+      c.dropped = [...(c.dropped ?? []).filter((x) => x !== t.remote!.threadId), t.remote!.threadId].slice(-DROPPED_KEPT);
+      this.removeMirror(t.id);
+      total -= sizes.get(t.id) ?? 0;
+      gone++;
+    }
+    const newest = mine[mine.length - 1];
+    const mb = Math.round(cap.bytes / 1024 / 1024);
+    const say = (text: string) => newest && store.putItem(newest.id, { kind: "notice", id: `n-${randomUUID()}`, turn: newest.turns, at: this.now(), text });
+    if (gone) say(`Liner Code here let go of ${gone === 1 ? "the oldest session" : `the ${gone} oldest sessions`} ${c.name} sent, to keep its sessions on this Mac under ${mb} MB and ${cap.threads} sessions. They still run there.`);
+    if (newest && total > cap.bytes) {
+      const items = store.timeline(newest.id);
+      const kept: Item[] = [];
+      let size = 0;
+      for (let i = items.length - 1; i >= 0; i--) {
+        size += JSON.stringify(items[i]).length + 1;
+        if (size > cap.bytes / 2) break;
+        kept.unshift(items[i]);
+      }
+      store.truncate(newest.id, -Infinity);
+      for (const it of kept) store.putItem(newest.id, it);
+      say(`Liner Code here let go of this session's earlier items from ${c.name}, to keep its sessions on this Mac under ${mb} MB. The whole of it is still there.`);
+    }
+    if (gone) this.save();
+  }
+
+  /** A remote session as its mirror: what the chat and the sidebar show, never what would run it (no worktree, tool session, queue or grants). Your own sorting of it stays. */
+  private mirror(c: Stored, t: Thread): Thread | undefined {
+    if (!t || typeof t !== "object") return undefined;
+    const mine = this.own(c, t.id);
+    if (!mine) return undefined;
+    const store = this.o.store;
+    const { id, t: had } = mine;
+    const now = this.now();
+    const status = STATUSES.has(t.status) ? t.status : "idle";
+    const pick: Partial<Thread> = redact({
+      title: cleanName(t.title, "A session").slice(0, 200),
+      agent: str(t.agent) || "@remote:remote",
+      status,
+      access: ACCESSES.has(t.access) ? t.access : "ask",
+      turns: Math.max(0, Math.floor(num(t.turns) ?? 0)),
+      usage: t.usage && typeof t.usage === "object" ? { inputTokens: num(t.usage.inputTokens) ?? 0, outputTokens: num(t.usage.outputTokens) ?? 0, cacheReadTokens: num(t.usage.cacheReadTokens) ?? 0, costUsd: num(t.usage.costUsd) ?? 0, ...(num(t.usage.contextTokens) !== undefined ? { contextTokens: num(t.usage.contextTokens) } : {}), ...(num(t.usage.contextWindow) !== undefined ? { contextWindow: num(t.usage.contextWindow) } : {}) } : { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
+      ...(str(t.model) ? { model: str(t.model) } : {}),
+      ...(str(t.effort, 40) ? { effort: str(t.effort, 40) } : {}),
+      ...(str(t.effortNow, 40) ? { effortNow: str(t.effortNow, 40) } : {}),
+      ...(str(t.sidekick) ? { sidekick: str(t.sidekick) } : {}),
+      ...(status === "running" && t.doing && typeof t.doing.text === "string" ? { doing: { text: t.doing.text.slice(0, 200) } } : {}),
+      ...(t.limit && typeof t.limit.message === "string" ? { limit: { message: t.limit.message.slice(0, 500), provider: String(t.limit.provider ?? "").slice(0, 60), ...(num(t.limit.until) ? { until: num(t.limit.until) } : {}) } } : {}),
+      ...(t.goal && typeof t.goal.text === "string" ? { goal: { text: t.goal.text.slice(0, 2000), status: t.goal.status === "met" || t.goal.status === "stopped" ? t.goal.status : "active", turns: num(t.goal.turns) ?? 0, max: num(t.goal.max) ?? 0 } } : {}),
+    }, this.sent.get(c.id) ?? []);
+    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal }) : "";
+    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal };
+    if (had && was === JSON.stringify(next)) return had;
+    // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
+    const news = !had || (had.status === "running" && status !== "running");
+    const keep: Partial<Thread> = had ? { pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, unread: had.unread || news } : { unread: true };
+    const created = had?.createdAt ?? Math.min(num(t.createdAt) ?? now, now);
+    const mirrored = { id, projectId: c.projectId, ...pick, ...keep, remote: { computerId: c.id, threadId: t.id }, createdAt: created, updatedAt: now } as Thread;
+    for (const k of Object.keys(mirrored) as (keyof Thread)[]) if (mirrored[k] === undefined) delete mirrored[k];
+    return store.putThread(mirrored);
+  }
+
+  private apply(c: Stored, e: EngineEvent, threads: Map<string, Thread>) {
+    const store = this.o.store;
+    /** The mirror an event names, made from the push's threads when it's new; undefined for one deleted here or never told. */
+    const mirrorOf = (threadId: unknown) => {
+      const mine = this.own(c, threadId);
+      if (!mine) return undefined;
+      if (mine.t) return mine.id;
+      const t = threads.get(threadId as string);
+      return t && this.mirror(c, t) ? mine.id : undefined;
+    };
+    const put = (id: string, x: unknown) => {
+      const it = itemOf(x, this.now(), this.sent.get(c.id) ?? []);
+      if (it) store.putItem(id, it);
+    };
+    if (e.type === "thread") return void this.mirror(c, e.thread);
+    if (e.type === "thread.removed") {
+      const mine = this.own(c, e.id);
+      return void (mine?.t && this.removeMirror(mine.id));
+    }
+    if (e.type === "item") {
+      const id = mirrorOf(e.threadId);
+      if (id) put(id, e.item);
+      return;
+    }
+    if (e.type === "timeline") {
+      const id = mirrorOf(e.threadId);
+      if (!id || !Array.isArray(e.items)) return;
+      store.truncate(id, -Infinity);
+      for (const x of e.items.slice(-5000)) put(id, x);
+      return;
+    }
+    if (e.type === "notify") {
+      const id = mirrorOf(e.threadId);
+      // Named as the computer's, first, so one can't pass itself off as this Mac's own word.
+      if (id && ["waiting", "done", "error"].includes(e.kind)) store.emit(redact({ type: "notify" as const, threadId: id, kind: e.kind, title: `${c.name}: ${cleanName(e.title, "a session")}`.slice(0, 160), body: cleanName(e.body, "").slice(0, 500) }, this.sent.get(c.id) ?? []));
+    }
+    // Anything else of its engine (its settings, tools, add-ons, streamed text, which it sends as whole items) is its own and stays there.
+  }
+
+  /** A call to the door. `rest` is the path past COMPUTERS_PATH. */
+  async serve(req: IncomingMessage, res: ServerResponse, rest: string, url: URL) {
+    const method = req.method ?? "GET";
+    if (rest === "/pair") {
+      if (method !== "POST") return answer(res, 405, { error: "Pair with a POST." }, { allow: "POST" });
+      if (this.limited("pair", PAIR_RATE)) return answer(res, 429, { error: "Too many tries. Wait a minute." });
+      const body = await jsonBody<PairRequest>(req, res, SMALL_BODY);
+      if (!body) return;
+      return this.pairWith(res, body);
+    }
+    const bearer = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization ?? ""))?.[1] ?? "";
+    const c = this.verify(bearer);
+    if (!c) {
+      const gone = this.leavingOf(bearer);
+      // Forgotten: it may only be told so, and say it heard. Everything else is as for no key at all.
+      if (gone && rest === "/inbox" && method === "GET") return answer(res, 200, { commands: [{ id: gone.cmd, kind: "forget" }] });
+      if (gone && rest === "/inbox/ack" && method === "POST") {
+        const ack = await jsonBody<{ ids?: unknown }>(req, res, SMALL_BODY);
+        if (!ack) return;
+        if (Array.isArray(ack.ids) && ack.ids.includes(gone.cmd)) {
+          this.data.leaving = this.data.leaving.filter((l) => l !== gone);
+          this.save();
+        }
+        return answer(res, 200, { ok: true });
+      }
+      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Computers." }, { "www-authenticate": "Bearer" });
+    }
+    if (this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
+    // A push is heard from once it's kept, so the app reads what it said of itself with it.
+    if (rest !== "/events") this.seen(c);
+    if (rest === "/config") {
+      if (method !== "GET") return answer(res, 405, { error: "Ask with a GET." }, { allow: "GET" });
+      return answer(res, 200, this.configOf(c));
+    }
+    if (rest === "/events") {
+      if (method !== "POST") return answer(res, 405, { error: "Push with a POST." }, { allow: "POST" });
+      // One push at a time, each read whole before the next: slow bodies can't pile up in memory.
+      if (this.pushing.has(c.id)) return answer(res, 429, { error: "A push from this computer is still coming in. Send the next once it's answered." }, { connection: "close" });
+      // Still over what its sessions may hold here (the newest alone, which keepUnder cut, filled again in one push): nothing more until it's under.
+      if (this.used(c) > this.caps().bytes) return answer(res, 507, { error: `Its sessions here hold more than ${Math.round(this.caps().bytes / 1024 / 1024)} MB.` }, { connection: "close" });
+      this.pushing.add(c.id);
+      try {
+        return await this.pushed(c, req, res);
+      } finally {
+        this.pushing.delete(c.id);
+      }
+    }
+    if (rest === "/inbox") {
+      if (method !== "GET") return answer(res, 405, { error: "Ask with a GET." }, { allow: "GET" });
+      const wait = url.searchParams.get("wait") === "1";
+      return this.inbox(c, res, wait);
+    }
+    if (rest === "/inbox/ack") {
+      if (method !== "POST") return answer(res, 405, { error: "Ack with a POST." }, { allow: "POST" });
+      const body = await jsonBody<{ ids?: unknown }>(req, res, SMALL_BODY);
+      if (!body) return;
+      const ids = new Set(Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : []);
+      const before = c.inbox.length;
+      c.inbox = c.inbox.filter((x) => !ids.has(x.id));
+      if (c.inbox.length !== before) this.save();
+      return answer(res, 200, { ok: true });
+    }
+    return answer(res, 404, { error: "Not found" });
+  }
+
+  private async pushed(c: Stored, req: IncomingMessage, res: ServerResponse) {
+    const body = await jsonBody<PushRequest>(req, res, PUSH_MAX_BYTES);
+    if (!body) return;
+    if (!Array.isArray(body.events)) return answer(res, 400, { error: "Send events as a list." });
+    if (typeof body.epoch !== "string" || !/^[\w.:-]{1,100}$/.test(body.epoch)) return answer(res, 400, { error: "Send the epoch your numbering is in." });
+    if (body.events.length > PUSH_MAX_EVENTS) return answer(res, 413, { error: `At most ${PUSH_MAX_EVENTS} events in one push.` });
+    // As many sessions as events at most: each named one is a write here.
+    if (Array.isArray(body.threads) && body.threads.length > PUSH_MAX_EVENTS) return answer(res, 413, { error: `At most ${PUSH_MAX_EVENTS} sessions in one push.` });
+    // Forgotten while its body came in: nothing of it is kept.
+    if (!this.data.computers.includes(c)) return answer(res, 401, { error: "This computer was forgotten." });
+    const ack = this.push(c, body);
+    this.seen(c);
+    this.saveSoon();
+    return answer(res, 200, { ack });
+  }
+
+  private pairWith(res: ServerResponse, body: PairRequest) {
+    const now = this.now();
+    const code = plainCode(body.code);
+    const held = this.codes.get(code);
+    if (!held || held.expiresAt <= now) {
+      if (held) this.codes.delete(code);
+      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers." });
+    }
+    // Used once, whatever comes of it.
+    this.codes.delete(code);
+    const id = `c${randomBytes(5).toString("hex")}`;
+    const key = `lcc_${randomBytes(32).toString("base64url")}`;
+    const name = held.name || this.freeName(cleanName(body.name, "Another computer"));
+    const projectId = `pc_${id}`;
+    const folder = this.folderOf(id);
+    mkdirSync(folder, { recursive: true });
+    const c: Stored = { id, name, pairedAt: now, seenAt: now, ...(factsOf(body.facts) ? { facts: factsOf(body.facts) } : {}), endpoints: [], botAnswers: false, keepKeys: true, access: "ask", opencodeGo: false, keyHash: sha256(key), projectId, seq: 0, inbox: [] };
+    this.data.computers.push(c);
+    this.save();
+    this.o.store.putProject({ id: projectId, name, path: folder, git: false, createdAt: now });
+    this.emit();
+    this.o.log?.(`[computers] paired ${name}`);
+    return answer(res, 200, { computerId: id, key });
+  }
+
+  private freeName(base: string) {
+    const taken = new Set(this.data.computers.map((c) => c.name));
+    if (!taken.has(base)) return base;
+    for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`;
+  }
+
+  /** The computer a key lets in. Every computer is compared, so how long it takes says nothing. */
+  private verify(bearer: string): Stored | undefined {
+    if (!/^lcc_[\w-]{20,100}$/.test(bearer)) return undefined;
+    const h = sha256(bearer);
+    let hit: Stored | undefined;
+    for (const c of this.data.computers) if (same(c.keyHash, h)) hit = c;
+    return hit;
+  }
+  private leavingOf(bearer: string): Leaving | undefined {
+    if (!/^lcc_[\w-]{20,100}$/.test(bearer)) return undefined;
+    const h = sha256(bearer);
+    const now = this.now();
+    let hit: Leaving | undefined;
+    for (const l of this.data.leaving) if (l.until > now && same(l.keyHash, h)) hit = l;
+    return hit;
+  }
+
+  /** A count for the minute now, one number each: a call refused isn't counted, so a flood costs nothing to keep. */
+  private limited(id: string, rate: number) {
+    const now = this.now();
+    let w = this.calls.get(id);
+    if (!w || now - w.from >= 60_000) this.calls.set(id, (w = { from: now, n: 0 }));
+    if (w.n >= rate) return true;
+    w.n++;
+    return false;
+  }
+
+  /** Heard from: saved soon, and the app told at most once every half minute (Awake reads it), or at once when it was asleep. */
+  private seen(c: Stored) {
+    const now = this.now();
+    const was = c.seenAt ?? 0;
+    c.seenAt = now;
+    this.saveSoon();
+    if (now - (this.toldSeen.get(c.id) ?? 0) >= 30_000 || now - was > 120_000) {
+      this.toldSeen.set(c.id, now);
+      this.emit();
+    }
+  }
+
+  /** What waits for it: at once when something does, else after the wait with none. One long-poll at a time; a newer one ends the older. */
+  private inbox(c: Stored, res: ServerResponse, wait: boolean) {
+    const take = () => {
+      const now = this.now();
+      const out = c.inbox.filter((x) => !x.sent || now - x.sent >= RESEND_MS);
+      for (const x of out) x.sent = now;
+      if (out.length) this.save();
+      return out.map(({ at: _at, sent: _sent, ...cmd }) => cmd as InboxCommand);
+    };
+    const first = take();
+    // A second long-poll while one is still open: the computer's reporter holds one at a time, so another copy of its key asks.
+    if (this.waiters.has(c.id)) this.twoCopies(c, "a second inbox poll while one was open");
+    if (first.length || !wait) return answer(res, 200, { commands: first });
+    this.waiters.get(c.id)?.();
+    return new Promise<void>((resolve) => {
+      const done = (commands?: InboxCommand[]) => {
+        if (this.waiters.get(c.id) === wake) this.waiters.delete(c.id);
+        clearTimeout(timer);
+        res.off("close", gone);
+        if (!res.destroyed && !res.writableEnded) answer(res, 200, { commands: commands ?? [] });
+        resolve();
+      };
+      // A command came (or a newer poll, or it was forgotten): what waits now goes, if this computer is still paired.
+      const wake = () => done(this.data.computers.includes(c) ? take() : []);
+      const gone = () => done();
+      const timer = setTimeout(() => done([]), this.o.inboxWaitMs ?? INBOX_WAIT_MS);
+      timer.unref?.();
+      res.on("close", gone);
+      this.waiters.set(c.id, wake);
+    });
+  }
+
+  /** Its key at work from two places: said on the Computers page (Computer.twoCopiesAt) and in the log, once a minute at most. */
+  private twoCopies(c: Stored, how: string) {
+    const now = this.now();
+    if (c.twoCopiesAt && now - c.twoCopiesAt < 60_000) return;
+    c.twoCopiesAt = now;
+    this.o.log?.(`[computers] ${c.name}: its key is in use from two places (${how})`);
+    this.save();
+    this.emit();
+  }
+
+  /**
+    Mirrors that read as working while their computer has said nothing for STALE_MS (it fell asleep, or lost its way here):
+    shown as not working, with a notice, rather than as working for good. One waiting on you stays so: your answer waits in
+    its inbox. Its next push says how it really stands.
+  */
+  sweep(now = this.now()) {
+    const store = this.o.store;
+    for (const c of this.data.computers) {
+      if (now - (c.seenAt ?? c.pairedAt) < STALE_MS) continue;
+      for (const t of store.threads.filter((x) => x.remote?.computerId === c.id && x.status === "running")) {
+        store.patchThread(t.id, { status: "idle" });
+        store.putItem(t.id, { kind: "notice", id: `n-${randomUUID()}`, turn: t.turns, at: now, text: `No word from ${c.name} for ${Math.round((now - (c.seenAt ?? c.pairedAt)) / 60_000)} minutes: it may be asleep. What it did since shows here once it's back.` });
+      }
+    }
+  }
+  /** Looks for mirrors gone quiet every minute while the engine runs. */
+  start() {
+    this.sweeper ??= setInterval(() => this.sweep(), 60_000);
+    this.sweeper.unref?.();
+  }
+  stop() {
+    clearInterval(this.sweeper);
+    this.sweeper = undefined;
+    this.flush();
+  }
+}
+
+/** Long words cut to this: an item's own size cap (MIRROR_ITEM_BYTES) holds the whole of it, this each piece. */
+const WORDS = 200_000;
+const oneOf = <T extends string>(v: unknown, ok: readonly T[], or: T): T => (ok.includes(v as T) ? (v as T) : or);
+const words = (v: unknown, max = WORDS) => (typeof v === "string" ? v.slice(0, max) : "");
+const list = (v: unknown, max = 500): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object" && !Array.isArray(x)).slice(0, max) : []);
+const opt = <K extends string, V>(k: K, v: V | undefined | "") => (v === undefined || v === "" ? {} : ({ [k]: v } as Record<K, V>));
+const fileName = (v: unknown) => words(v, 300).replace(/[\u0000-\u001f]/g, " ");
+
+/**
+  An item as a mirror may keep it, made again here kind by kind from the fields a chat shows, each checked, so a malformed one
+  can't break the store's reading of the session later (an ask's words, its plan count) and nothing else comes along. Its
+  words are the other computer's data, and nothing in it names a place on this Mac: a message's attachments, anchor and
+  edits, a step's file and its agent's files and frames, a change's files and commits, a finding's file, an add-on's path,
+  and a hand-over's note all go, the files said as words where they matter. Undefined for an item a mirror doesn't show (a
+  design, a page, an add-on's offer, a pull request, a Security finding) or one that isn't an item; past MIRROR_ITEM_BYTES, a
+  notice says it was left out.
+*/
+export function itemOf(x: unknown, now = Date.now(), keys: string[] = []): Item | undefined {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
+  const r = x as Record<string, unknown>;
+  if (typeof r.id !== "string" || !/^[\w.:-]{1,200}$/.test(r.id) || typeof r.turn !== "number" || !Number.isSafeInteger(r.turn) || r.turn < 0) return undefined;
+  const base = { id: r.id, turn: r.turn, at: num(r.at) ?? now };
+  const it = ((): Record<string, unknown> | undefined => {
+    switch (r.kind) {
+      case "turn":
+        return { ...base, kind: "turn", agent: words(r.agent, 200), model: words(r.model, 200), status: oneOf(r.status, ["running", "done", "stopped", "error"], "done"), ...opt("seconds", num(r.seconds)), ...opt("costUsd", num(r.costUsd)), ...opt("part", typeof r.part === "string" ? oneOf(r.part, ["build", "refine", "repair", "fix", "revise", "takeover"], "fix") : undefined), ...opt("why", str(r.why, 2000)), ...opt("waited", num(r.waited)), ...(r.planning === true ? { planning: true } : {}) };
+      case "user":
+        return { ...base, kind: "user", text: words(r.text), ...(r.steer === true ? { steer: true } : {}) };
+      case "text":
+      case "reasoning":
+        return { ...base, kind: r.kind, text: words(r.text), streaming: r.streaming === true, ...opt("seconds", num(r.seconds)) };
+      case "tool":
+        return { ...base, kind: "tool", tool: words(r.tool, 200), toolKind: oneOf(r.toolKind, ["read", "edit", "write", "exec", "search", "fetch", "think", "task", "web", "other"], "other"), title: words(r.title, 2000), ...opt("input", str(r.input, WORDS)), ...opt("output", str(r.output, WORDS)), status: oneOf(r.status, ["running", "done", "failed", "stopped"], "done"), ...opt("seconds", num(r.seconds)) };
+      case "plan":
+        return { ...base, kind: "plan", entries: list(r.entries).map((e) => ({ title: words(e.title, 2000), status: oneOf(e.status, ["pending", "in_progress", "completed"], "pending"), ...opt("owner", str(e.owner, 200)) })) };
+      case "approval": {
+        const grants = list(r.grants, 20).filter((g) => g.kind === "rule" || g.kind === "skill").map((g) => ({ kind: g.kind, label: words(g.label, 500) }));
+        const why = list(r.why, 20).map((w) => ({ kind: oneOf(w.kind, ["undo", "outside", "network", "changes", "level"], "level"), text: words(w.text, 2000) }));
+        const granted = r.granted && typeof r.granted === "object" ? (r.granted as Record<string, unknown>) : undefined;
+        return { ...base, kind: "approval", tool: words(r.tool, 200), title: words(r.title, 2000), ...opt("description", str(r.description, 20_000)), risk: oneOf(r.risk, ["low", "medium", "high"], "high"), fields: list(r.fields, 50).map((f) => ({ label: words(f.label, 200), value: words(f.value, 20_000) })), state: oneOf(r.state, ["asking", "approved", "denied", "expired"], "expired"), ...opt("reason", str(r.reason, 2000)), ...opt("rule", str(r.rule, 2000)), ...opt("says", str(r.says, 2000)), ...(why.length ? { why } : {}), ...(grants.length ? { grants } : {}), ...(granted && (granted.kind === "rule" || granted.kind === "skill" || granted.kind === "turn") ? { granted: { kind: granted.kind, ...opt("label", str(granted.label, 500)) } } : {}), ...(r.turnGrant === true ? { turnGrant: true } : {}), ...opt("answeredAt", num(r.answeredAt)), ...opt("reviewer", str(r.reviewer, 200)) };
+      }
+      case "question": {
+        const strings = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, a]) => typeof a === "string" && k.length <= 2000).slice(0, 50).map(([k, a]) => [k, (a as string).slice(0, 2000)])) : undefined);
+        const questions = list(r.questions, 20).map((q) => ({ question: words(q.question, 2000), ...opt("header", str(q.header, 200)), options: list(q.options, 50).map((o) => ({ label: words(o.label, 500), ...opt("description", str(o.description, 2000)) })), ...(q.multiSelect === true ? { multiSelect: true } : {}) }));
+        return { ...base, kind: "question", questions, state: oneOf(r.state, ["asking", "answered", "skipped", "expired"], "expired"), ...opt("answers", strings(r.answers)), ...opt("answeredAt", num(r.answeredAt)), ...opt("partial", strings(r.partial)) };
+      }
+      case "proposal":
+        return { ...base, kind: "proposal", title: words(r.title, 2000), plan: words(r.plan), state: oneOf(r.state, ["asking", "approved", "changed", "expired"], "expired"), ...opt("note", str(r.note, 20_000)), ...(r.auto === true ? { auto: true } : {}), ...opt("answeredAt", num(r.answeredAt)) };
+      case "review":
+        // A finding's file is said in its note: there is no file of it here to open.
+        return { ...base, kind: "review", reviewer: words(r.reviewer, 200), round: Math.floor(num(r.round) ?? 1), status: oneOf(r.status, ["running", "passed", "blocked", "error"], "error"), findings: list(r.findings, 200).map((f) => ({ file: "", severity: oneOf(f.severity, ["blocking", "note"], "note"), note: `${fileName(f.file) ? `${fileName(f.file)}${num(f.line) ? `:${num(f.line)}` : ""}: ` : ""}${words(f.note, 20_000)}` })), ...opt("summary", str(r.summary, 20_000)), ...opt("seconds", num(r.seconds)) };
+      case "checkpoint": {
+        // Its changes there, said as words: a change here would offer a diff and an undo of this Mac's files.
+        const files = list(r.files, 200).map((f) => fileName(f.path)).filter(Boolean);
+        return { ...base, kind: "notice", text: files.length ? `Changed ${files.length === 1 ? "1 file" : `${files.length} files`} there: ${files.slice(0, 20).join(", ")}${files.length > 20 ? ", …" : ""}` : "Changed files there." };
+      }
+      case "error":
+        return { ...base, kind: "error", message: words(r.message, 20_000), ...(r.why === "refusal" || r.why === "overloaded" ? { why: r.why } : {}), ...opt("provider", str(r.provider, 200)) };
+      case "limit":
+        return { ...base, kind: "limit", message: words(r.message, 20_000), ...opt("until", num(r.until)), provider: words(r.provider, 200) };
+      case "notice":
+        return { ...base, kind: "notice", text: words(r.text, 20_000), ...(r.stop === true ? { stop: true } : {}) };
+      default:
+        return undefined;
+    }
+  })();
+  if (!it) return undefined;
+  redact(it, keys);
+  const size = JSON.stringify(it).length;
+  if (size > MIRROR_ITEM_BYTES) return { kind: "notice", id: r.id, turn: r.turn, at: base.at, text: `Something ${Math.round(size / 1024)} KB long was left out here: too big to keep on this Mac.` } as Item;
+  return it as Item;
+}
+
+/**
+  Every string in `v` with each of `keys` written over as "[key]", in place, and `v` back: the keys this Mac sent that
+  computer, should an agent there have printed one, never kept or shown here.
+*/
+export function redact<T>(v: T, keys: string[]): T {
+  if (!keys.length) return v;
+  const over = (s: string) => keys.reduce((t, k) => (t.includes(k) ? t.split(k).join("[key]") : t), s);
+  const walk = (x: unknown): unknown => {
+    if (typeof x === "string") return over(x);
+    if (Array.isArray(x)) {
+      for (let i = 0; i < x.length; i++) x[i] = walk(x[i]);
+      return x;
+    }
+    if (x && typeof x === "object") {
+      const o = x as Record<string, unknown>;
+      for (const k of Object.keys(o)) o[k] = walk(o[k]);
+      return o;
+    }
+    return x;
+  };
+  return walk(v) as T;
+}
+
+function answer(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers }).end(JSON.stringify(body));
+}
+
+/** A JSON body no bigger than `cap`, or undefined once it has answered why not (413 too big, 415 not JSON, 400 not an object). */
+async function jsonBody<T>(req: IncomingMessage, res: ServerResponse, cap: number): Promise<T | undefined> {
+  if (!String(req.headers["content-type"] ?? "").toLowerCase().includes("application/json")) {
+    answer(res, 415, { error: "Send JSON." });
+    return undefined;
+  }
+  // One that runs past the cap is read to its end and dropped, so the answer reaches it; the listener's REQUEST_MS bounds how long.
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size <= cap) chunks.push(c as Buffer);
+  }
+  if (size > cap) {
+    answer(res, 413, { error: `That's more than ${cap} bytes.` });
+    return undefined;
+  }
+  try {
+    const v = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object");
+    return v as T;
+  } catch {
+    answer(res, 400, { error: "That isn't a JSON object." });
+    return undefined;
+  }
+}

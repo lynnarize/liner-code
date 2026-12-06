@@ -378,8 +378,9 @@ export class Store {
     // A thread that was working when the engine stopped is not working any more. One whose question
     // still asks stays in Needs you: it outlives the turn that asked (timeline()). So does one the
     // Reviewer blocked (Thread.held): the block is the Reviewer's last word, not part of a turn.
+    // Another computer's mirror (Thread.remote) is as that computer last said: it may well still be working there.
     for (const t of this.state.threads)
-      if (t.status === "running" || t.status === "waiting") {
+      if ((t.status === "running" || t.status === "waiting") && !t.remote) {
         if (t.status === "waiting" && t.held === "review" && t.verdict?.state === "blocked") continue;
         const asking = t.status === "waiting" && this.timeline(t.id).some((x) => x.kind === "question" && x.state === "asking");
         t.status = asking ? "waiting" : "idle";
@@ -697,7 +698,9 @@ export class Store {
     // Anything left mid-stream or mid-step by a stopped engine is settled. A question stays: its
     // answer goes as your next message (Runtime.answerQuestion). A plan or a step to allow has nobody
     // to answer to any more: its turn waited on it, a planner's plan from before pairs included.
-    for (const it of list) {
+    // Not in another computer's mirror: its asks wait there, on that computer, whatever this engine did.
+    const remote = this.state.threads.some((t) => t.id === threadId && t.remote);
+    for (const it of remote ? [] : list) {
       if ((it.kind === "text" || it.kind === "reasoning") && it.streaming) it.streaming = false;
       if (it.kind === "tool" && it.status === "running") it.status = "failed";
       // An agent still at work in the background went with the engine's tool process.

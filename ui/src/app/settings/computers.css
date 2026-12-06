@@ -1,0 +1,78 @@
+/* Settings › Computers (Computers.tsx). The rows are parts.tsx's (.lc-st-*) and the card's message and warning are Liner
+   MCP's (.lc-mcp-*); only what neither has is here. Colours are the app's tokens. */
+
+/* A sub-row's name over one quiet line, for a switch that needs a word on what it does. */
+.lc-cmp-said {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+}
+.lc-cmp-said small {
+  color: var(--l-ink-4);
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* Your endpoints sit a step in, under the line that names them. */
+.lc-cmp-eps .lc-st-sub {
+  padding-left: 14px;
+}
+
+/* Add a computer: a card of its own in the list, with the message to send and the code's time left. */
+.lc-cmp-add {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0 16px;
+}
+.lc-cmp-add-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.lc-cmp-add .lc-mcp-fix {
+  margin: 0;
+}
+.lc-cmp-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--l-ink-4);
+  font-size: 12px;
+}
+
+/* OpenCode Go: a quiet "· your Go plan" after its name, and, with no Go key yet, the field to paste one under it. */
+.lc-cmp-quiet {
+  color: var(--l-ink-4);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.lc-cmp-go {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 2px 0 8px 14px;
+}
+.lc-cmp-go-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lc-cmp-go-in input {
+  width: 260px;
+}
+
+/* Under a computer's row: Forget's question, with what that computer was given, and the amber line when its key was used
+   from two places at once. Set in line with the row's words. */
+.lc-cmp-note {
+  margin: 0 0 10px 46px;
+}
+.lc-cmp-note b {
+  font-weight: 600;
+}
+/* The amber line keeps its Forget beside it. */
+.lc-cmp-two {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}

@@ -132,9 +132,17 @@ export class Outside {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
+  /**
+    Another computer's sessions (computers.ts) are not an app's to see or reach: their mirrors and their project are left out,
+    so nothing an app says can get to that computer through this Mac. They are the person's alone, in Liner Code.
+  */
+  private computers(p: { id: string; path: string }) {
+    return p.id.startsWith("pc_") && p.path.startsWith(join(this.store.home, "computers"));
+  }
+
   project(ref: unknown) {
     const s = String(ref ?? "").trim();
-    const p = this.store.projects.find((x) => x.id === s || x.path === s || x.name.toLowerCase() === s.toLowerCase());
+    const p = this.store.projects.find((x) => !this.computers(x) && (x.id === s || x.path === s || x.name.toLowerCase() === s.toLowerCase()));
     if (!p) throw new Error(`No project "${s}". liner_projects lists them.`);
     return p;
   }
@@ -152,7 +160,7 @@ export class Outside {
   }
 
   thread(id: unknown) {
-    const t = this.store.threads.find((x) => x.id === String(id ?? ""));
+    const t = this.store.threads.find((x) => x.id === String(id ?? "") && !x.remote);
     if (!t) throw new Error(`No session "${String(id ?? "")}". liner_sessions lists them.`);
     return t;
   }
@@ -161,10 +169,10 @@ export class Outside {
     try {
       switch (tool) {
         case "liner_projects":
-          return text(this.store.projects.map((p) => `${p.id} · ${p.name}${p.kind === "design" ? " (design)" : ""} · ${p.path}`).join("\n") || "No projects yet.");
+          return text(this.store.projects.filter((p) => !this.computers(p)).map((p) => `${p.id} · ${p.name}${p.kind === "design" ? " (design)" : ""} · ${p.path}`).join("\n") || "No projects yet.");
         case "liner_sessions": {
           const p = args.project ? this.project(args.project) : null;
-          const list = this.store.threads.filter((t) => !t.archived && !t.sideOf && (!p || t.projectId === p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+          const list = this.store.threads.filter((t) => !t.archived && !t.sideOf && !t.remote && (!p || t.projectId === p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
           return paged(list, args.cursor, "No sessions.", Math.min(50, Math.max(1, Number(args.limit) || PAGE)), (t) => `${t.id} · ${titleForAgents(this.store, t)} · ${this.store.projects.find((x) => x.id === t.projectId)?.name ?? "?"} · ${t.status}`);
         }
         case "liner_read": {

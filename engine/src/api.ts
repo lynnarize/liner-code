@@ -7,7 +7,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { castOf, CodedError, endpointKey, familyOf, isPair, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { castOf, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
 import { emptyUsage, keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
@@ -26,7 +26,7 @@ import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
 import type { Routines } from "./routines.ts";
-import { providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
+import { MIRROR, providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
 import { fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
 import { picture } from "./prflow.ts";
 import { uid, type Store } from "./store.ts";
@@ -56,6 +56,7 @@ import { Doctor } from "./doctor.ts";
 import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTemplateNote } from "./sourcecontrol.ts";
 import { useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
+import type { Computers } from "./computers.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
 
@@ -260,7 +261,24 @@ const isInfo = (d: unknown): d is ProviderInfo => {
 */
 const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits"]);
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security };
+/** What you do to another computer's mirror that goes to that computer's inbox (computers.ts command). */
+const MIRROR_SENDS = new Set(["thread.send", "thread.stop", "approval.answer", "question.answer", "proposal.answer"]);
+/**
+  What only reads a mirror from the store (its timeline, its usage, what it waits on): passed to the handler as for any session.
+  Nothing here touches a file, git, a process or a tool on this Mac.
+*/
+const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.shares", "thread.info", "question.partial", "approval.rules"]);
+/**
+  What the app asks as a session opens or as you type, answered for a mirror as for a session with nothing there, without
+  looking: its folder, ports, servers, terminals, team and designs are that computer's, and no tool is opened or asked.
+*/
+const MIRROR_QUIET: Record<string, unknown> = { "thread.warm": null, "precheck.draft": null, "launch.seen": null, "agent.commands": { commands: [], skills: [] }, "ports.list": [], "launch.list": { servers: [], file: false }, "term.list": [], "swarm.get": null, "design.list": [] };
+/** A mirror's own fields here: where it sits in your sidebar, never how it runs. */
+const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived", "unread"]);
+/** What starts a session of this Mac's, refused in a computer's project or from its mirror. */
+const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start", "precheck.split"]);
+
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -926,6 +944,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (!x.mcp) throw new Error("Liner MCP isn't running.");
     return x.mcp;
   };
+  const computersOf = () => {
+    if (!x.computers) throw new Error("Other computers can't report to this Liner Code.");
+    return x.computers;
+  };
   const handlers: Handlers = {
     "state.get": async () => {
       // With last launch's list on disk the snapshot answers at once; the look's answer follows as a providers event.
@@ -1407,6 +1429,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "mcp.unblock": ({ id }) => (mcpOf().apps.unblock(id), null),
     "mcp.rename": ({ id, name }) => mcpOf().apps.rename(id, String(name ?? "")),
     "mcp.expectSignIn": ({ kind }) => (mcpOf().oauth.expect(kind === "claude" || kind === "chatgpt" ? kind : "other"), null),
+    "computers.list": () => computersOf().list(),
+    "computers.pair": ({ name }) => computersOf().pair(typeof name === "string" ? name : undefined),
+    "computers.update": ({ id, name, endpoints, botAnswers, keepKeys, access, opencodeGo }) => computersOf().update(String(id ?? ""), { name, endpoints, botAnswers, keepKeys, access, opencodeGo }),
+    "computers.goSource": () => computersOf().goSource(),
+    "computers.forget": ({ id }) => (computersOf().forget(String(id ?? "")), null),
     "memory.list": ({ projectId }) => factsOf(store.home, store.project(projectId).id),
     "memory.add": ({ projectId, fact }) => remember(store.home, store.project(projectId).id, fact).facts,
     "memory.forget": ({ projectId, fact }) => forgetFact(store.home, store.project(projectId).id, fact),
@@ -2511,6 +2538,56 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       throw e;
     }
   };
+
+  /*
+    Another computer's mirror (Thread.remote, computers.ts) runs nothing here. A message, a stop or an answer goes to that
+    computer's inbox; deleting it removes only the mirror; reading its timeline from the store and your own sorting of it
+    (pin, snooze, settle, group, archive, read) work as for any session; a few calls the app makes as a session opens answer
+    as for one with nothing there; everything else, export included, is refused. A mirror's project takes no sessions of this Mac's. Put around every
+    handler last, so it is checked first, before any wait for the tools.
+  */
+  for (const method of Object.keys(own)) {
+    const h = own[method];
+    own[method] = (p: unknown) => {
+      const q = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+      const tid = typeof q.threadId === "string" ? q.threadId : method.startsWith("thread.") && typeof q.id === "string" ? q.id : undefined;
+      const t = tid ? store.threads.find((y) => y.id === tid) : undefined;
+      if (t && isRemote(t)) return onMirror(method, t, q, () => h(p));
+      const fork = typeof q.forkOf === "string" ? store.threads.find((y) => y.id === q.forkOf) : undefined;
+      // A mirror's id is made from the computer's: a session of this Mac's never takes one, so no push can land on it.
+      if (MIRROR_MAKES.has(method) && typeof q.id === "string" && q.id.startsWith("r-")) {
+        if (method === "thread.warmNew") return null;
+        throw new Error("That session id can't be used.");
+      }
+      if (MIRROR_MAKES.has(method) && (x.computers?.ofProject(q.projectId) || isRemote(fork))) {
+        // Opened ahead as you type on Home: nothing is, there, and typing isn't an error.
+        if (method === "thread.warmNew") return null;
+        throw new Error(`${x.computers?.ofProject(q.projectId ?? fork?.projectId)?.name ?? "Another computer"}'s sessions start there: from its terminal, with liner run.`);
+      }
+      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Computers to take it away.");
+      return h(p);
+    };
+  }
+  function onMirror(method: string, t: Thread, q: Record<string, unknown>, pass: () => unknown) {
+    if (MIRROR_SENDS.has(method)) {
+      if (!x.computers) throw new Error(MIRROR);
+      return x.computers.command(t, method, q);
+    }
+    if (method === "thread.remove") {
+      if (x.computers) x.computers.dropMirror(t.id);
+      else (store.removeThread(t.id), store.emit({ type: "thread.removed", id: t.id }));
+      return null;
+    }
+    if (method === "thread.update") {
+      const bad = Object.keys(q).find((k) => k !== "id" && !MIRROR_OWN.has(k));
+      if (bad) throw new Error(`${x.computers?.nameOf(t.remote!.computerId) ?? "Another computer"} decides that for this session: only where it sits in your sidebar is yours here.`);
+      const patch = Object.fromEntries(Object.entries(q).filter(([k, v]) => k !== "id" && v !== undefined).map(([k, v]) => [k, v === null ? undefined : v]));
+      return store.patchThread(t.id, patch);
+    }
+    if (Object.hasOwn(MIRROR_QUIET, method)) return MIRROR_QUIET[method];
+    if (MIRROR_READS.has(method)) return pass();
+    throw new Error(`“${t.title}” runs on ${x.computers?.nameOf(t.remote!.computerId) ?? "another computer"}. Liner Code here only shows it, and sends that computer your messages, stops and answers.`);
+  }
 
   // Liner Security makes its sessions and asks for its tools through the same handlers (and waits) the app's calls go through.
   x.security?.bind({ call: (method, params) => Promise.resolve(own[method](params)) as never, runtime, providers: () => shown(), refreshProviders: async () => (await detect(true), shown()) });

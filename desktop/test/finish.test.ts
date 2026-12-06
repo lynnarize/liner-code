@@ -153,3 +153,13 @@ test("⌘Q counts sessions waiting on a live request, and one whose timeline doe
   assert.equal(quitQuestion(0, 2), "2 sessions are waiting on you. Quit anyway?");
   assert.equal(quitQuestion(1, 1), "1 session is still working and 1 is waiting on you. Quit anyway?");
 });
+
+test("another computer's sessions hold no quit: quitting here ends nothing of theirs", () => {
+  const q = new QuitWhenDone(0);
+  const there = { remote: { computerId: "c1", threadId: "th_1" } };
+  assert.deepEqual(q.toCheck([t("a", "waiting", there)]), []);
+  q.read([t("a", "running", there), t("b", "waiting", there)], 0);
+  const r = q.read([t("a", "running", there), t("b", "waiting", there)], 1);
+  assert.deepEqual(r.left, { working: [], waiting: [] });
+  assert.equal(r.quit, true);
+});

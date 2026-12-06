@@ -488,9 +488,10 @@ export function App() {
     needs: live.filter((t) => statusKind(t) === "needs").map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
     // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
     // Agents in the background count: quitting ends them.
-    running: [...threads, ...sides].filter((t) => !t.archived && (t.status === "running" || t.agentsAtWork)).length,
+    // Another computer's sessions (mirrors) aren't: quitting here ends nothing of theirs.
+    running: [...threads, ...sides].filter((t) => !t.archived && !t.remote && (t.status === "running" || t.agentsAtWork)).length,
     // Every session waiting on you, the same ones: ⌘Q asks first for those whose request still holds a turn open (the shell looks).
-    asking: [...threads, ...sides].filter((t) => !t.archived && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
+    asking: [...threads, ...sides].filter((t) => !t.archived && !t.remote && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
   });
   useEffect(() => bridge.status(JSON.parse(traySay)), [traySay]);
   useEffect(() => {

@@ -18,6 +18,7 @@ import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanC
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
+import type { Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
 import type { IssueItem, PrDetail, PrItem, WorklistQuery, WorklistResult } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -472,6 +473,11 @@ export type Thread = {
   security?: SecurityTag;
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
   startedBy?: { appId: string; name: string; kind: McpAppKind; /** It waits for your Allow before its first message goes (an app at Asks first). */ asks?: boolean };
+  /**
+    It works on another computer that reports here (contracts/src/computers.ts): this is only its mirror. What you send, stop or
+    answer in it goes to that computer's inbox, and nothing of it runs on this Mac.
+  */
+  remote?: RemoteOf;
   /**
     How the agent works in it, fixed for the session's life:
     unset is Standard; "creator" is Workshop, which adds to Liner Code itself (its connections,
@@ -1646,6 +1652,8 @@ export type EngineEvent =
   | { type: "security.scan"; scan: ScanRecord }
   /** Liner Swarm: a session's message board, roster, plan or RAM pool changed. */
   | { type: "swarm.changed"; threadId: string; snapshot: SwarmSnapshot }
+  /** Settings › Computers: a computer paired, renamed, heard from, changed or forgotten. The whole list as it is now. */
+  | { type: "computers"; computers: Computer[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
 
@@ -1754,6 +1762,17 @@ export type Rpc = {
   /** An app's name in Settings, changed (Another app 2 → Home Assistant). */
   "mcp.rename": [{ id: string; name: string }, McpApp];
   "mcp.expectSignIn": [{ kind: McpAppKind }, null];
+  /**
+    Settings › Computers (contracts/src/computers.ts): the computers that report here; a pairing code and the message for the bot
+    (refused while Liner MCP's listener is off); what one may use, changed (sent to it as a config command); one forgotten (its
+    key stops working at once and its mirrored sessions go).
+  */
+  "computers.list": [Record<string, never>, Computer[]];
+  "computers.pair": [{ name?: string }, ComputerPairing];
+  "computers.update": [{ id: string; name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }, Computer];
+  /** Where the OpenCode Go key a computer would get comes from now (computers.ts goKey): asked as the page opens and after keys or settings change. */
+  "computers.goSource": [Record<string, never>, GoKeySource];
+  "computers.forget": [{ id: string }, null];
   /** What agents remember about a project (memory_add), oldest first; add, and forget by place. */
   "memory.list": [{ projectId: string }, string[]];
   "memory.add": [{ projectId: string; fact: string }, string[]];
@@ -2265,3 +2284,4 @@ export * from "./swarm.ts";
 export * from "./mcp.ts";
 export * from "./worklists.ts";
 export * from "./sourcecontrol.ts";
+export * from "./computers.ts";

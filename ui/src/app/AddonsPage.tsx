@@ -1,20 +1,24 @@
 /*
-  Add-ons, from the left sidebar: what you've added to Liner Code,
-  each in a plain sentence with its switch, and the ways to add another: an agent makes it in
-  Workshop, it comes from GitHub or a folder, or you connect a service with its key. A row opens
-  its details: where it shows, what it can touch, its versions, who made it, and Remove. Settings ›
-  Add-ons keeps the detailed view, manifest words and all.
+  Add-ons, from the left sidebar, laid out like a magazine: the newest add-on as the cover story,
+  everything you've added on a shelf of cards with a switch on each, ideas an agent can make for you
+  in Workshop, and the other ways to add one. A card opens its story: what it does, what it can
+  touch, its versions, who made it, and Remove. Settings › Add-ons keeps the detailed view.
+
+  Nothing on this page is fetched or run. A cover is the add-on's own colour broken into dots and a
+  small drawing of the window with its place lit, all in CSS; the ideas are words that come with the
+  app (addon-ideas.ts), and Make it only starts a Workshop session with one.
 
   One from GitHub or a folder gets nothing an agent's draft doesn't. The engine checks it as it
   checks theirs (engine/src/sources.ts), it's shown on the same card with the network held, and
   only that card's yes adds it. It runs where every add-on does: never inside Liner Code itself.
 */
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import type { AddonAsk, AddonInfo, ConnectionAsk, DshInfo, PanelAccess, PanelAsk, PanelIcon, PanelPlace } from "@contracts";
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import type { AddonAsk, AddonInfo, ConnectionAsk, PanelAsk, PanelIcon, PanelPlace } from "@contracts";
 import { addonKey, summaryOf } from "@contracts";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon, dayOf, openApp, openSession } from "./Addon";
+import { ADDON_IDEAS, IDEA_SHELVES, type AddonIdea, type IdeaShelf } from "./addon-ideas";
 import { bridge, isNative } from "./bridge";
 import { rpc, useEngine } from "./engine";
 import { I, StepMark } from "./icons";
@@ -22,8 +26,8 @@ import { plural, since } from "./model";
 import { startCreator } from "./Modes";
 import { STOPPED_REASON, useStoppedPanels } from "./panelLife";
 import { ConfirmRow, LookAgain, NamedSwitch, Pop, Row, Sep, ShowSidebar } from "./ui";
-import { Empty, PageHead } from "./system";
-import { PANE_TOOL, PaneBody, PaneButton, PaneFoot, PaneHead, PaneRow, PaneSection, PaneWords } from "./Pane";
+import { PageHead } from "./system";
+import { PANE_TOOL } from "./Pane";
 import * as os from "./os";
 import { ALL_TOOLS } from "./settings/tools";
 import { Dialog } from "./system";
@@ -34,7 +38,7 @@ const AddByHand = lazy(() => import("./Settings").then((m) => ({ default: m.AddB
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error: /, "");
 
-/** Each tile's colour, by its icon: the same add-on always looks the same. */
+/** Each add-on's colour, by its icon: the same add-on always looks the same, on its tile and its cover. */
 const TINT: Record<PanelIcon | "plug", [string, string]> = {
   notes: ["oklch(0.5 0.15 258)", "#fff"],
   list: ["oklch(0.62 0.13 152)", "#fff"],
@@ -50,14 +54,73 @@ const TINT: Record<PanelIcon | "plug", [string, string]> = {
   blocks: ["oklch(0.4 0.03 265)", "#fff"],
   plug: ["oklch(0.45 0.14 285)", "#fff"],
 };
-function Tile({ a, size = 52 }: { a: { kind?: string; panel?: { icon?: PanelIcon }; icon?: PanelIcon }; size?: number }) {
-  const icon = a.kind === "connection" || (!a.panel && !a.icon) ? "plug" : (a.panel?.icon ?? a.icon ?? "blocks");
-  const Icon = icon === "plug" ? I.plug : appIcon(icon);
-  const [bg, fg] = TINT[icon];
+/** How an add-on is drawn: its icon (a connection's is the plug) and where it shows, which its cover lights. */
+type Look = { icon: PanelIcon | "plug"; place: PanelPlace | "connection" };
+const lookOf = (a: AddonInfo): Look => (a.kind === "connection" || !a.panel ? { icon: "plug", place: "connection" } : { icon: a.panel.icon ?? "blocks", place: a.panel.place });
+const glyphOf = (icon: Look["icon"]) => (icon === "plug" ? I.plug : appIcon(icon));
+const tint = (icon: Look["icon"]) => ({ "--ao-t": TINT[icon][0], "--ao-f": TINT[icon][1] }) as CSSProperties;
+
+/** A white tile holding the add-on's coloured mark: flat on the page with the card's ring, no drop under it. */
+function Tile({ icon, size = 52, glyph = 20 }: { icon: Look["icon"]; size?: number; glyph?: number }) {
+  const Icon = glyphOf(icon);
   return (
-    <span className="lc-ao-tile" style={{ width: size, height: size }} aria-hidden>
-      <span style={{ background: bg, color: fg }}>
-        <Icon size={20} />
+    <span className="lc-ao-tile" style={{ width: size, height: size, ...tint(icon) }} aria-hidden>
+      <span style={{ width: Math.round(size * 0.73), height: Math.round(size * 0.73) }}>
+        <Icon size={glyph} />
+      </span>
+    </span>
+  );
+}
+
+/**
+  A cover: the add-on's colour, broken into dots toward one corner, and a small drawing of Liner Code's
+  window with the add-on's place lit: the panel beside a session, a page of its own (and its entry in
+  the sidebar), or, for a connection, the chat every agent tool brings it to. Drawn in CSS, so it
+  costs no picture and nothing runs to draw it.
+*/
+function Cover({ look, size = "card" }: { look: Look; size?: "card" | "hero" | "band" }) {
+  const Icon = glyphOf(look.icon);
+  const mark = (
+    <span className="lc-ao-wm">
+      <Icon size={size === "card" ? 10 : 13} />
+    </span>
+  );
+  const whole = look.place === "page" || look.place === "connection";
+  return (
+    <span className="lc-ao-cover" data-size={size} style={tint(look.icon)} aria-hidden>
+      <span className="lc-ao-win">
+        <span className="lc-ao-ws">
+          <u />
+          <u />
+          <u data-lit={look.place === "page" || undefined} />
+          <u />
+        </span>
+        <span className="lc-ao-wc" data-lit={whole || undefined}>
+          {whole ? (
+            <>
+              {mark}
+              <u />
+              <u />
+              <u />
+            </>
+          ) : (
+            <>
+              <u />
+              <u className="lc-ao-wq" />
+              <u />
+              <u />
+              <u className="lc-ao-wbox" />
+            </>
+          )}
+        </span>
+        {!whole && (
+          <span className="lc-ao-wd" data-lit>
+            {mark}
+            <u />
+            <u />
+            <u />
+          </span>
+        )}
       </span>
     </span>
   );
@@ -66,16 +129,29 @@ function Tile({ a, size = 52 }: { a: { kind?: string; panel?: { icon?: PanelIcon
 // A tab and a dock panel both open in the panel now, under ··· › Your apps (Switcher.tsx), so they are told the same way.
 const SHOWS: Record<PanelPlace, string> = { page: "Its own page, from the sidebar", tab: "In the panel beside your sessions, under ··· › Your apps", dock: "In the panel beside your sessions, under ··· › Your apps" };
 const KIND: Record<PanelPlace, string> = { page: "App · its own page", tab: "App · beside your sessions", dock: "Panel · beside your sessions" };
+const kindOf = (a: AddonInfo) => (a.panel ? KIND[a.panel.place] : "Connection · every agent tool");
 
-/** What a panel can touch, in a few plain words: "This project's files · no internet". */
-function touches(a: PanelAccess, place: PanelPlace, dsh?: DshInfo) {
+/** What it can touch, a row each with its icon: "This project's files", then the internet, which is always said. */
+function touchRows(a: AddonInfo): { icon: ReactNode; words: string; none?: boolean }[] {
+  const p = a.panel;
   // A ported plugin's program reaches what its page can't: its card said how far.
-  if (dsh?.host) return ["Its own program on this Mac: your files and the internet, as its card said", a.ai && "a model you pick"].filter(Boolean).join(" · ");
-  const reads = [a.files && "This project's files", a.sessions === "this" && (place === "tab" ? "This session" : "The session it's beside"), a.sessions === "all" && "Your sessions' titles and changes", a.composer && "The message box, to put text in for you"].filter(Boolean) as string[];
-  if (a.storage) reads.push(reads.length ? "its own storage" : "Only its own storage");
-  if (a.ai) reads.push("a model you pick");
-  reads.push(a.network ? `${a.network}, and no other address` : "no internet");
-  return reads.join(" · ");
+  if (p?.dsh?.host || (!p && a.dsh)) return [{ icon: <I.chip size={14} />, words: "Its own program on this Mac: your files and the internet, as its card said" }, ...(p?.access.ai ? [{ icon: <I.sparkle size={14} />, words: "A model you pick" }] : [])];
+  if (!p) {
+    return [
+      { icon: <I.plug size={14} />, words: `Every agent tool: ${ALL_TOOLS}` },
+      a.secrets.length ? { icon: <I.lock size={14} />, words: `Signs in with your ${a.secrets.map((k) => k.label).join(" and ")}` } : { icon: <I.lock size={14} />, words: "It needs no key", none: true },
+    ];
+  }
+  const x = p.access;
+  const rows: { icon: ReactNode; words: string; none?: boolean }[] = [];
+  if (x.files) rows.push({ icon: <I.file size={14} />, words: "This project's files" });
+  if (x.sessions === "this") rows.push({ icon: <I.tab size={14} />, words: p.place === "tab" ? "This session" : "The session it's beside" });
+  if (x.sessions === "all") rows.push({ icon: <I.tab size={14} />, words: "Your sessions' titles and changes" });
+  if (x.composer) rows.push({ icon: <I.edit size={14} />, words: "The message box, to put text in for you" });
+  if (x.storage) rows.push({ icon: <I.box size={14} />, words: rows.length ? "Its own storage" : "Only its own storage" });
+  if (x.ai) rows.push({ icon: <I.sparkle size={14} />, words: "A model you pick" });
+  rows.push(x.network ? { icon: <I.globe size={14} />, words: `${x.network}, and no other address` } : { icon: <I.globe size={14} />, words: "No internet", none: true });
+  return rows;
 }
 
 /** Who added it: an agent in a session (a link to it), or you, from GitHub or a folder. */
@@ -95,6 +171,11 @@ function madeBy(a: AddonInfo, open: boolean): ReactNode {
     </>
   );
 }
+/** The byline under a name: "Made by Opus 5.5, in “Notes beside the session”", or "You added it from github.com/…". */
+const byline = (a: AddonInfo, open: boolean): ReactNode => (a.by.from ? `You added it from ${a.by.from}` : <>Made by {madeBy(a, open)}</>);
+/** When its version in use came, for sorting the shelf newest first and for the byline. */
+const whenOf = (a: AddonInfo) => a.dates?.[a.version] ?? a.by.at;
+const dayWords = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? "today" : dayOf(at));
 
 export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; onSidebar: () => void; onMake: () => void }) {
   const addons = useEngine((x) => x.addons);
@@ -104,10 +185,14 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<"source" | "connect" | null>(null);
   const [looking, setLooking] = useState(false);
-  const shown = addons.filter((a) => !a.removed);
+  const [shelf, setShelf] = useState<IdeaShelf>("day");
+  const [showRemoved, setShowRemoved] = useState(false);
+  // Newest first: the one at the front is the cover story.
+  const shown = addons.filter((a) => !a.removed).sort((x, y) => whenOf(y) - whenOf(x));
   const removed = addons.filter((a) => a.removed);
   const picked = addons.find((a) => a.id === open);
   const update = (id: string, p: { enabled?: boolean; version?: number; removed?: boolean }) => void rpc("addons.update", { id, ...p }).catch(fail);
+  const failed = (a: AddonInfo) => a.enabled && stopped.has(a.id);
   // A panel runs only where it's shown, and nothing is shown behind this page: Retry goes to where it
   // ran, its session or its own page, and the frame that comes up there is the retry. Its Problem
   // stays until that frame is back (panelLife.ts), and comes back if it stops again.
@@ -122,10 +207,19 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
       .catch(fail)
       .finally(() => setLooking(false));
   };
+  const lead = !sidebar && <ShowSidebar onShow={onSidebar} />;
+  if (picked && !picked.removed)
+    return (
+      <div className="lc-apppage lc-ao-page">
+        <Story a={picked} lead={lead} failed={failed(picked)} onRetry={() => retry(picked)} onToggle={(enabled) => update(picked.id, { enabled })} onClose={() => setOpen(null)} />
+      </div>
+    );
+  const cover = shown[0];
+  const on = shown.filter((a) => a.enabled).length;
   return (
     <div className="lc-apppage lc-ao-page">
-      {/* The one page header (board 2 topic 3): the title, how many are added, and the page's two actions at 28. Its old in-page title and subtitle are gone; the subtitle's words are the empty state's line. */}
-      <PageHead title="Add-ons" count={shown.length ? `${shown.length} added` : undefined} lead={!sidebar && <ShowSidebar onShow={onSidebar} />}>
+      {/* The one page header (board 2 topic 3): the title, how many are added, and the page's two actions at 28. */}
+      <PageHead title="Add-ons" count={shown.length ? `${shown.length} added` : undefined} lead={lead}>
         <LookAgain size="md" looking={looking} onLook={refresh} />
         <span className="lc-ao-split">
           <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => setAdding("source")}>
@@ -147,59 +241,111 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
       <div className="lc-ao-scroll">
         <div className="lc-ao-col">
           {off && <p className="lc-ao-banner">Add-ons are off until Liner Code starts again: none reach any tool.</p>}
-          {/* The one empty state, centred in the page; Add one is in the top row, so its line needn't send you there. */}
-          {!shown.length ? (
-            <div className="lc-ao-none">
-              <Empty icon={<I.blocks size={16} />} title="Nothing added yet" line="Say what you'd like and an agent makes it for you in Workshop." action={{ label: "Make one with an agent", onClick: onMake }} />
-            </div>
+          {cover ? (
+            <CoverStory a={cover} failed={failed(cover)} onOpen={() => setOpen(cover.id)} onRetry={() => retry(cover)} onToggle={(enabled) => update(cover.id, { enabled })} />
           ) : (
-          <section className="lc-ao-list" aria-labelledby="lc-ao-installed">
-            <h2 id="lc-ao-installed" className="lc-ao-h">Installed</h2>
-            {shown.map((a) => (
-              <div key={a.id} className="lc-ao-row" data-off={!a.enabled || undefined} data-state={a.enabled && stopped.has(a.id) ? "failed" : undefined}>
-                <button type="button" className="lc-ao-open l-focus" aria-label={`Details for ${a.name}`} onClick={() => setOpen(a.id)}>
-                  <Tile a={a} />
-                  <span>
-                    <b>
-                      {a.name}
-                      {/* It stopped: the problem mark, and why in red under its name. */}
-                      {a.enabled && stopped.has(a.id) && <StepMark state="failed" size={12} label="Ran into a problem" className="lc-ao-mk" />}
-                    </b>
-                    <small>{a.enabled && stopped.has(a.id) ? STOPPED_REASON : summaryOf(a)}</small>
-                  </span>
-                </button>
-                {a.enabled && stopped.has(a.id) && (
-                  <button type="button" className="lc-btn" data-size="sm" title="Opens it where it ran, which starts it again" onClick={() => retry(a)}>
-                    Retry
+            <FirstCover onMake={onMake} onSource={() => setAdding("source")} />
+          )}
+          {(shown.length > 0 || removed.length > 0) && (
+            <section className="lc-ao-sec" aria-labelledby="lc-ao-shelf">
+              <div className="lc-ao-sh">
+                <h2 id="lc-ao-shelf">On your shelf</h2>
+                {shown.length > 0 && <span className="lc-ao-n">{on === shown.length ? (on === 1 ? "on" : "all on") : on === 0 ? (shown.length === 1 ? "off" : "all off") : `${on} of ${shown.length} on`}</span>}
+                <span className="lc-grow" />
+                {removed.length > 0 && (
+                  <button type="button" className="lc-ao-quiet l-focus" aria-expanded={showRemoved} onClick={() => setShowRemoved((x) => !x)}>
+                    Removed · {removed.length}
+                    <I.chevD size={12} />
                   </button>
                 )}
-                <NamedSwitch name={a.enabled ? `Turn off ${a.name}` : `Turn on ${a.name}`} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
               </div>
-            ))}
-          </section>
-          )}
-          {removed.length > 0 && (
-            <section className="lc-ao-list" aria-labelledby="lc-ao-removed">
-              <h2 id="lc-ao-removed" className="lc-ao-h">Removed</h2>
-              {removed.map((a) => (
-                <div key={a.id} className="lc-ao-row" data-removed>
-                  <span className="lc-ao-open">
-                    <Tile a={a} />
+              {showRemoved && (
+                <div className="lc-ao-removed">
+                  {removed.map((a) => (
+                    <div key={a.id} className="lc-ao-row" data-removed>
+                      <Tile icon={lookOf(a).icon} size={40} glyph={16} />
+                      <span>
+                        <b>{a.name}</b>
+                        <small>Removed {since(a.removed!)}. Its files are kept, so it can come back.</small>
+                      </span>
+                      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => update(a.id, { removed: false })}>
+                        Bring it back
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {shown.length > 0 && (
+                <div className="lc-ao-grid">
+                  {shown.map((a) => (
+                    <ShelfCard key={a.id} a={a} failed={failed(a)} onOpen={() => setOpen(a.id)} onRetry={() => retry(a)} onToggle={(enabled) => update(a.id, { enabled })} />
+                  ))}
+                  <button type="button" className="lc-ao-new l-focus" onClick={onMake}>
                     <span>
-                      <b>{a.name}</b>
-                      <small>Removed {since(a.removed!)}. Its files are kept, so it can come back.</small>
+                      <I.plus size={18} />
                     </span>
-                  </span>
-                  <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => update(a.id, { removed: false })}>
-                    Bring it back
+                    <b>Make one with an agent</b>
+                    <small>Say what you'd like. Workshop builds it, and you see its card before it's added.</small>
                   </button>
                 </div>
-              ))}
+              )}
             </section>
           )}
+          <section className="lc-ao-sec" aria-labelledby="lc-ao-ideas">
+            <div className="lc-ao-sh">
+              <h2 id="lc-ao-ideas">Ideas an agent can make</h2>
+              <span className="lc-grow" />
+              <div className="lc-ao-tabs" role="tablist" aria-label="Kinds of idea">
+                {IDEA_SHELVES.map((s) => (
+                  <button key={s.id} type="button" role="tab" className="l-focus" aria-selected={shelf === s.id} onClick={() => setShelf(s.id)}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="lc-ao-lede">Pick one and Workshop makes it in a new session, with your model. These ideas are words that come with Liner Code: nothing is downloaded.</p>
+            <div className="lc-ao-grid" role="tabpanel">
+              {ADDON_IDEAS.filter((x) => x.shelf === shelf).map((x) => (
+                <IdeaCard key={x.id} x={x} />
+              ))}
+            </div>
+          </section>
+          <section className="lc-ao-sec" aria-labelledby="lc-ao-ways">
+            <div className="lc-ao-sh">
+              <h2 id="lc-ao-ways">Other ways in</h2>
+            </div>
+            <div className="lc-ao-ways">
+              <button type="button" className="l-focus" onClick={() => setAdding("source")}>
+                <span>
+                  <I.link size={16} />
+                </span>
+                <span>
+                  <b>From GitHub, npm or a folder</b>
+                  <small>One someone else made, or a DeepSeek Harness plugin. You see what it can touch first.</small>
+                </span>
+              </button>
+              <button type="button" className="l-focus" onClick={() => setAdding("connect")}>
+                <span>
+                  <I.plug size={16} />
+                </span>
+                <span>
+                  <b>Connect a service</b>
+                  <small>Linear, Sentry and others, with a key kept in {os.keyStore("this Mac's keychain")}.</small>
+                </span>
+              </button>
+              <button type="button" className="l-focus" onClick={onMake}>
+                <span>
+                  <I.mark size={16} />
+                </span>
+                <span>
+                  <b>Describe your own</b>
+                  <small>Anything that isn't above. An agent makes it in Workshop.</small>
+                </span>
+              </button>
+            </div>
+          </section>
         </div>
       </div>
-      {picked && !picked.removed && <Details a={picked} onClose={() => setOpen(null)} />}
       {adding === "source" && (
         <AddFrom
           onClose={() => setAdding(null)}
@@ -219,38 +365,192 @@ export function AddonsPage({ sidebar, onSidebar, onMake }: { sidebar: boolean; o
   );
 }
 
+type CardProps = { a: AddonInfo; failed: boolean; onOpen: () => void; onRetry: () => void; onToggle: (enabled: boolean) => void };
+
+/** The switch, or Retry when it stopped: the one thing to do with an add-on without opening it. */
+function Act({ a, failed, onRetry, onToggle }: Omit<CardProps, "onOpen">) {
+  return failed ? (
+    <button type="button" className="lc-btn" data-size="sm" title="Opens it where it ran, which starts it again" onClick={onRetry}>
+      Retry
+    </button>
+  ) : (
+    <NamedSwitch name={a.enabled ? `Turn off ${a.name}` : `Turn on ${a.name}`} checked={a.enabled} onCheckedChange={onToggle} />
+  );
+}
+
+/** The cover story: the newest add-on, large, with who made it and what it touches in a few chips. */
+function CoverStory({ a, failed, onOpen, onRetry, onToggle }: CardProps) {
+  const threads = useEngine((x) => x.threads);
+  const look = lookOf(a);
+  const page = a.panel?.place === "page" && a.enabled && !failed;
+  const chips = [{ icon: look.place === "page" ? <I.app size={13} /> : look.place === "connection" ? <I.plug size={13} /> : <I.panel size={13} />, words: look.place === "page" ? "Its own page" : look.place === "connection" ? "Every agent tool" : "Beside your sessions" }, ...touchRows(a).filter((r) => r.words)].slice(0, 4);
+  return (
+    <section className="lc-ao-hero" aria-labelledby="lc-ao-hero-t" data-off={!a.enabled || undefined}>
+      <div className="lc-ao-hero-tx">
+        <span className="lc-ao-kick">Latest on your shelf</span>
+        <h2 id="lc-ao-hero-t">
+          {a.name}
+          {failed && <StepMark state="failed" size={14} label="Ran into a problem" className="lc-ao-mk" />}
+        </h2>
+        <p className="lc-ao-deck" data-state={failed ? "failed" : undefined}>
+          {failed ? STOPPED_REASON : summaryOf(a)}
+        </p>
+        <p className="lc-ao-by">
+          {byline(a, threads.some((t) => t.id === a.by.threadId))} · v{a.version} · {dayWords(whenOf(a))}
+        </p>
+        <div className="lc-ao-do">
+          {failed ? (
+            <button type="button" className="lc-btn l-focus" data-kind="accent" title="Opens it where it ran, which starts it again" onClick={onRetry}>
+              Retry
+            </button>
+          ) : page ? (
+            <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => openApp({ id: a.id, place: "page" })}>
+              Open it
+            </button>
+          ) : (
+            !a.enabled && (
+              <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => onToggle(true)}>
+                Turn it on
+              </button>
+            )
+          )}
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" onClick={onOpen}>
+            Read more
+            <I.chevR size={12} />
+          </button>
+          {a.enabled && !failed && (
+            <span className="lc-ao-hero-sw">
+              <NamedSwitch name={`Turn off ${a.name}`} checked onCheckedChange={onToggle} />
+            </span>
+          )}
+        </div>
+        <div className="lc-ao-chips">
+          {chips.map((c) => (
+            <span key={c.words} className="lc-ao-chip">
+              {c.icon}
+              {c.words}
+            </span>
+          ))}
+        </div>
+      </div>
+      <Cover look={look} size="hero" />
+    </section>
+  );
+}
+
+/** Nothing added yet: the cover says what an add-on is and how one comes, with the way to make one. */
+function FirstCover({ onMake, onSource }: { onMake: () => void; onSource: () => void }) {
+  return (
+    <section className="lc-ao-hero" aria-labelledby="lc-ao-hero-t">
+      <div className="lc-ao-hero-tx">
+        <span className="lc-ao-kick">Your first add-on</span>
+        <h2 id="lc-ao-hero-t">Say what you'd like. An agent makes it.</h2>
+        <p className="lc-ao-deck">A panel beside your sessions, a page of its own, or a connection your agents can use. Workshop builds it, and nothing goes in without your yes.</p>
+        <div className="lc-ao-do">
+          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={onMake}>
+            <I.mark size={14} />
+            Make one with an agent
+          </button>
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" onClick={onSource}>
+            From GitHub or a folder
+          </button>
+        </div>
+        <div className="lc-ao-chips">
+          <span className="lc-ao-chip">
+            <I.lock size={13} />
+            Runs sealed, never inside Liner Code
+          </span>
+          <span className="lc-ao-chip">
+            <I.eye size={13} />
+            You see what it can touch first
+          </span>
+        </div>
+      </div>
+      <Cover look={{ icon: "check", place: "dock" }} size="hero" />
+    </section>
+  );
+}
+
+/** One card on the shelf: its cover and name open its story; its switch (or Retry) works in place. */
+function ShelfCard({ a, failed, onOpen, onRetry, onToggle }: CardProps) {
+  return (
+    <article className="lc-ao-card" data-off={!a.enabled || undefined} data-state={failed ? "failed" : undefined}>
+      {/* The cover opens it too, for the pointer; the keyboard has the name, so the cover is no second stop. */}
+      <button type="button" className="lc-ao-card-cover" tabIndex={-1} aria-hidden onClick={onOpen}>
+        <Cover look={lookOf(a)} />
+      </button>
+      <div className="lc-ao-card-bd">
+        <div className="lc-ao-card-nm">
+          <button type="button" className="lc-ao-card-t l-focus" aria-label={`Details for ${a.name}`} onClick={onOpen}>
+            {a.name}
+          </button>
+          {failed && <StepMark state="failed" size={12} label="Ran into a problem" className="lc-ao-mk" />}
+          <span className="lc-grow" />
+          <Act a={a} failed={failed} onRetry={onRetry} onToggle={onToggle} />
+        </div>
+        <p>{failed ? STOPPED_REASON : summaryOf(a)}</p>
+        <small>
+          {kindOf(a)} · v{a.version}
+        </small>
+      </div>
+    </article>
+  );
+}
+
+/** An idea: its colour and mark, its name and line, what it would touch, and Make it, which starts Workshop with its ask. */
+function IdeaCard({ x }: { x: AddonIdea }) {
+  return (
+    <article className="lc-ao-card lc-ao-idea">
+      <span className="lc-ao-cover" data-size="strip" style={tint(x.icon)} aria-hidden>
+        <Tile icon={x.icon} size={44} glyph={18} />
+      </span>
+      <div className="lc-ao-card-bd">
+        <div className="lc-ao-card-nm">
+          <b>{x.name}</b>
+        </div>
+        <p>{x.line}</p>
+        <div className="lc-ao-go">
+          <small>{x.shows}</small>
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label={`Make ${x.name} with an agent`} onClick={() => void startCreator({ title: x.name, text: x.ask })}>
+            <I.mark size={12} />
+            Make it
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 /**
-  One add-on's details, in a panel from the right: what it does, where it shows, what it can touch,
-  its version (and the way back to the one before), who made it, its projects; then ask an agent to
-  change it, its files, and Remove, which keeps its files so it can come back.
+  One add-on's story, in the page's place with the way back to Add-ons: its cover, its name and who
+  made it with its switch, what it does, what it can touch, its versions (and a way to any kept one),
+  and its facts. Ask an agent to change it, its files, and Remove, which keeps its files so it can
+  come back, are in its ···.
 */
-function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
+function Story({ a, lead, failed, onRetry, onToggle, onClose }: { a: AddonInfo; lead: ReactNode; failed: boolean; onRetry: () => void; onToggle: (enabled: boolean) => void; onClose: () => void }) {
   const projects = useEngine((x) => x.projects);
   const keys = useEngine((x) => x.keys);
   const threads = useEngine((x) => x.threads);
   const home = useEngine((x) => x.home);
   const [files, setFiles] = useState<{ path: string; size: number }[] | null>(null);
-  const sheet = useRef<HTMLElement>(null);
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [onClose]);
-  // The keyboard starts on Close, as it did when the sheet drew its own head.
-  useEffect(() => sheet.current?.querySelector<HTMLElement>(".lc-pane-end button")?.focus({ preventScroll: true }), [a.id]);
   // Another version has other files: the list shown was the old one's.
   useEffect(() => setFiles(null), [a.id, a.version]);
   const update = (p: { version?: number; removed?: boolean }) => rpc("addons.update", { id: a.id, ...p });
   const prev = Math.max(0, ...a.versions.filter((v) => v < a.version));
   const latest = Math.max(...a.versions);
   const day = a.dates?.[a.version];
-  const when = day ? (new Date(day).toDateString() === new Date().toDateString() ? "updated today" : dayOf(day)) : "";
+  const when = day ? (dayWords(day) === "today" ? "updated today" : dayOf(day)) : "";
   const where = a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : "Every project";
   const missing = a.secrets.filter((k) => !k.optional && !keys.includes(addonKey(a.id, k.name)));
+  const look = lookOf(a);
   const facts: [string, ReactNode][] = a.panel
     ? [
         ["Shows", a.panel.place === "page" ? `Its own page, from ${a.name} in the sidebar` : SHOWS[a.panel.place]],
-        ["Can touch", touches(a.panel.access, a.panel.place, a.panel.dsh)],
         ...(a.panel.dsh?.tools?.length ? [["Gives your agents", a.panel.dsh.tools.join(", ")] as [string, ReactNode]] : []),
         ["Version", [`v${a.version}`, when, a.version < latest ? `v${latest} is kept` : ""].filter(Boolean).join(" · ")],
         [a.by.from ? "Added by" : "Made by", madeBy(a, threads.some((t) => t.id === a.by.threadId))],
@@ -283,67 +583,144 @@ function Details({ a, onClose }: { a: AddonInfo; onClose: () => void }) {
     onClose();
     void startCreator({ title: `Change ${a.name}`, text: `I'd like to change the ${a.name} add-on (${a.id}). Read how it is now with liner_inspect, then ask me what to change.` });
   };
-  // Built from the panel's frame (Pane.tsx), so it reads as the panel does: a head with its name and ···, rows with their
-  // value at the right end, and a foot for its one action. Remove asks in the ··· (it keeps the files, so it isn't red).
+  // Remove keeps the files, so it asks in the ··· as a confirm row that isn't red.
   const remove = () => void update({ removed: true }).then(() => (toast(`Removed ${a.name}`, { description: "Its files are kept: Bring it back, under Removed, returns it." }), onClose()), fail);
+  const useVersion = (v: number) => void update({ version: v }).then(() => toast(`${a.name} is on v${v}`), fail);
   const page = a.panel?.place === "page" && a.enabled;
+  const versions = [...a.versions].sort((x, y) => y - x);
   return (
-    <div className="lc-ao-sheet" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      {/* A dialog to a screen reader, as it is to the eye; not a modal one, as the keyboard can still leave it. */}
-      <aside ref={sheet} role="dialog" aria-label={a.name}>
-        <PaneHead
-          name={a.name}
-          shows={<PaneWords>{a.panel ? KIND[a.panel.place] : "Connection"}</PaneWords>}
-          tools={
-            <Pop label={`More for ${a.name}`} menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
-              {(close) => (
+    <>
+      <header className="lc-top" data-drag>
+        {lead}
+        <button type="button" className="lc-apppage-back l-focus" onClick={onClose}>
+          <I.back size={14} />
+          <span>Add-ons</span>
+        </button>
+        <span className="lc-quiet" aria-hidden>
+          /
+        </span>
+        <span className="lc-apppage-name">
+          <h1 className="lc-title">{a.name}</h1>
+        </span>
+        <span className="lc-grow" data-drag />
+        <Pop label={`More for ${a.name}`} menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+          {(close) => (
+            <>
+              {prev > 0 && <Row title={`Back to v${prev}`} icon={<I.undo size={14} />} onPick={() => (close(), useVersion(prev))} />}
+              {a.version < latest && <Row title={`Up to v${latest}`} icon={<I.download size={14} />} onPick={() => (close(), useVersion(latest))} />}
+              {/* Someone else's package: it changes with its next version from npm, not by an agent's edit. */}
+              {!a.panel?.dsh && <Row title="Ask an agent to change it" icon={<I.mark size={14} />} onPick={() => (close(), change())} />}
+              <Row title="Its files" note="The list, on this page" icon={<I.file size={14} />} on={Boolean(files)} onPick={() => (close(), void showFiles())} />
+              <Sep />
+              <ConfirmRow title="Remove" sure="Remove it" sureNote="It turns off everywhere. Its files are kept, so it can come back." icon={<I.trash size={14} />} onConfirm={() => (close(), remove())} />
+            </>
+          )}
+        </Pop>
+      </header>
+      <div className="lc-ao-scroll">
+        <article className="lc-ao-col lc-ao-story" aria-labelledby="lc-ao-story-t">
+          <Cover look={look} size="band" />
+          <div className="lc-ao-story-head">
+            <Tile icon={look.icon} size={72} glyph={28} />
+            <div>
+              <span className="lc-ao-kick">{kindOf(a)}</span>
+              <h2 id="lc-ao-story-t">
+                {a.name}
+                {failed && <StepMark state="failed" size={14} label="Ran into a problem" className="lc-ao-mk" />}
+              </h2>
+              <p className="lc-ao-by">
+                {byline(a, threads.some((t) => t.id === a.by.threadId))}
+              </p>
+            </div>
+            <span className="lc-grow" />
+            {page && !failed && (
+              <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={() => (onClose(), openApp({ id: a.id, place: "page" }))}>
+                Open it
+              </button>
+            )}
+            {failed ? (
+              <button type="button" className="lc-btn l-focus" data-kind="accent" title="Opens it where it ran, which starts it again" onClick={onRetry}>
+                Retry
+              </button>
+            ) : (
+              <span className="lc-ao-story-sw">
+                {a.enabled ? "On" : "Off"}
+                <NamedSwitch name={a.enabled ? `Turn off ${a.name}` : `Turn on ${a.name}`} checked={a.enabled} onCheckedChange={onToggle} />
+              </span>
+            )}
+          </div>
+          <div className="lc-ao-story-cols">
+            <div className="lc-ao-story-main">
+              <h3>What it does</h3>
+              <p className="lc-ao-read">{failed ? STOPPED_REASON : summaryOf(a)}</p>
+              {a.description && a.description.trim() !== summaryOf(a) && <p className="lc-ao-read lc-ao-soft">{a.description}</p>}
+              <h3>What it can touch</h3>
+              <ul className="lc-ao-touch">
+                {touchRows(a)
+                  .filter((r) => r.words)
+                  .map((r) => (
+                    <li key={r.words} data-none={r.none || undefined}>
+                      {r.icon}
+                      {r.words}
+                    </li>
+                  ))}
+              </ul>
+              {versions.length > 1 && (
                 <>
-                  {prev > 0 && <Row title={`Back to v${prev}`} icon={<I.undo size={14} />} onPick={() => (close(), void update({ version: prev }).then(() => toast(`${a.name} is back to v${prev}`), fail))} />}
-                  {a.version < latest && <Row title={`Up to v${latest}`} icon={<I.download size={14} />} onPick={() => (close(), void update({ version: latest }).then(() => toast(`${a.name} is on v${latest}`), fail))} />}
-                  {/* Someone else's package: it changes with its next version from npm, not by an agent's edit. */}
-                  {!a.panel?.dsh && <Row title="Ask an agent to change it" icon={<I.mark size={14} />} onPick={() => (close(), change())} />}
-                  <Row title="Its files" note="The list, here in the sheet" icon={<I.file size={14} />} on={Boolean(files)} onPick={() => (close(), void showFiles())} />
-                  <Sep />
-                  <ConfirmRow title="Remove" sure="Remove it" sureNote="It turns off everywhere. Its files are kept, so it can come back." icon={<I.trash size={14} />} onConfirm={() => (close(), remove())} />
+                  <h3>Versions</h3>
+                  <ol className="lc-ao-vers">
+                    {versions.map((v) => (
+                      <li key={v} data-now={v === a.version || undefined}>
+                        <i aria-hidden />
+                        <b>
+                          v{v}
+                          {v === a.version ? " · in use" : " · kept"}
+                        </b>
+                        <span>{a.dates?.[v] ? dayOf(a.dates[v]) : ""}</span>
+                        {v !== a.version && (
+                          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => useVersion(v)}>
+                            {v < a.version ? `Back to v${v}` : `Up to v${v}`}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
                 </>
               )}
-            </Pop>
-          }
-          onClose={onClose}
-        />
-        <PaneBody className="lc-ao-sheet-body">
-          <p className="lc-ao-sum">{summaryOf(a)}</p>
-          <PaneSection label="About">
-            {facts.map(([k, v]) => (
-              <PaneRow key={k} value={v} quiet title={typeof v === "string" ? v : undefined}>
-                {k}
-              </PaneRow>
-            ))}
-          </PaneSection>
-          {files && (
-            <PaneSection label="Its files" note={<span className="lc-mono">{os.tilde(`${home}/addons/${a.id}/v${a.version}`)}</span>}>
-              {files.map((f) => (
-                <PaneRow key={f.path} icon={<I.file size={14} />} value={f.size > 0 ? (f.size < 1000 ? `${f.size} B` : `${Math.round(f.size / 1000)} KB`) : undefined} quiet>
-                  <code>{f.path}</code>
-                </PaneRow>
-              ))}
-              {isNative() && (
-                <PaneRow icon={<I.folder size={14} />} opens onClick={() => bridge.reveal(`${home}/addons/${a.id}/v${a.version}`)}>
-                  Show in {os.fileManager}
-                </PaneRow>
+              {files && (
+                <>
+                  <h3>Its files</h3>
+                  <p className="lc-ao-path lc-mono">{os.tilde(`${home}/addons/${a.id}/v${a.version}`)}</p>
+                  <ul className="lc-ao-files">
+                    {files.map((f) => (
+                      <li key={f.path}>
+                        <I.file size={14} />
+                        <code>{f.path}</code>
+                        <span>{f.size > 0 ? (f.size < 1000 ? `${f.size} B` : `${Math.round(f.size / 1000)} KB`) : ""}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {isNative() && (
+                    <button type="button" className="lc-ao-quiet l-focus" onClick={() => bridge.reveal(`${home}/addons/${a.id}/v${a.version}`)}>
+                      <I.folder size={14} />
+                      Show in {os.fileManager}
+                    </button>
+                  )}
+                </>
               )}
-            </PaneSection>
-          )}
-        </PaneBody>
-        {page && (
-          <PaneFoot say="A page of its own, from the sidebar">
-            <PaneButton ink onClick={() => (onClose(), openApp({ id: a.id, place: "page" }))}>
-              Open it
-            </PaneButton>
-          </PaneFoot>
-        )}
-      </aside>
-    </div>
+            </div>
+            <dl className="lc-ao-facts">
+              {facts.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </article>
+      </div>
+    </>
   );
 }
 

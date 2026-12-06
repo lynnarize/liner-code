@@ -36,11 +36,12 @@ test("The Add-ons page's top row is in the flow, not laid over its scroller", ()
   assert.ok(tops.every((b) => value(b, "position") === undefined), "a block for the top row still sets position");
 });
 
-test("The Add-ons page's column keeps Settings' page measure, and its title is the one page header's, not a title of its own in the page", () => {
+test("The Add-ons page's column is a magazine's measure, three cards wide, and its title is the one page header's, not a title of its own in the page", () => {
   const css = sheet("addons-page.css");
   const cols = blocks(css, ".lc-ao-col");
   assert.equal(cols.length, 1);
-  assert.equal(value(cols[0], "max-width"), "760px", "the column keeps the Add-ons page's own measure instead of Settings'");
+  // The magazine build (2026-12-06): the cover story and a shelf of three cards want more than Settings' 760.
+  assert.equal(value(cols[0], "max-width"), "1080px", "the column lost the magazine's measure");
   // Board 2 topic 3 (2026-12-04): the 24px title and its subtitle went; the title is the top row's (system.tsx PageHead).
   assert.equal(blocks(css, ".lc-ao-head h1").length, 0, "Add-ons still draws its own 24px title in the page");
 });
@@ -346,17 +347,18 @@ test("the dead [data-panel] closing copy of the panel's look is gone", () => {
 });
 
 
-test("an add-on's sheet is drawn in the panel's frame, and Remove asks in its ··· as a confirm row that isn't red", () => {
-  // The sheet once drew its own head, a dl of facts and a foot with a red Remove (QA D36): now the frame's parts draw it.
+test("an add-on's story takes the page's place with the way back to Add-ons, and Remove asks in its ··· as a confirm row that isn't red", () => {
+  // The sheet from the right became a story in the page (the magazine build, 2026-12-06); Remove still keeps the files.
   const page = readFileSync(new URL("../../ui/src/app/AddonsPage.tsx", import.meta.url), "utf8");
-  const details = page.slice(page.indexOf("function Details("), page.indexOf("type Opened ="));
-  for (const part of ["<PaneHead", "<PaneBody", "<PaneSection", "<PaneRow", "<PaneFoot"]) assert.ok(details.includes(part), `the sheet lost ${part}`);
-  assert.ok(!/<dl>|<footer>/.test(details), "the sheet still draws its own facts list or foot");
-  const confirm = details.match(/<ConfirmRow [^\n]*title="Remove" sure="Remove it"[^\n]*\/>/)?.[0];
-  assert.ok(confirm, "Remove is not a confirm row in the sheet's ···");
+  const story = page.slice(page.indexOf("function Story("), page.indexOf("type Opened ="));
+  assert.match(story, /className="lc-apppage-back l-focus" onClick=\{onClose\}/, "the story has no way back to Add-ons");
+  assert.match(page, /if \(picked && !picked\.removed\)\s*return \(\s*<div className="lc-apppage lc-ao-page">\s*<Story /, "the story doesn't take the page's place");
+  const confirm = story.match(/<ConfirmRow [^\n]*title="Remove" sure="Remove it"[^\n]*\/>/)?.[0];
+  assert.ok(confirm, "Remove is not a confirm row in the story's ···");
   assert.ok(!/\b(red|forGood)\b/.test(confirm), "Remove keeps the files, so it should not be red from the start");
-  assert.ok(/<PaneButton ink[\s\S]*?>\s*Open it\s*<\/PaneButton>/.test(details), "Open it is not the foot's ink action");
+  assert.match(story, /data-kind="accent" onClick=\{\(\) => \(onClose\(\), openApp\(\{ id: a\.id, place: "page" \}\)\)\}>\s*Open it/, "Open it is not the story's main action");
   assert.equal(blocks(sheet("addons-page.css"), ".lc-ao-remove").length, 0, "a rule is left for the old Remove button");
+  assert.equal(blocks(sheet("addons-page.css"), ".lc-ao-sheet").length, 0, "a rule is left for the old sheet");
 });
 
 test("Design's title wrapper is a flex parent, so the title button shortens instead of running under the chip", () => {

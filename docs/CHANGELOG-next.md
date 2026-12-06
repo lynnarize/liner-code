@@ -3,6 +3,11 @@
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
 
+- Add-ons reads like a magazine. Your newest add-on is the cover story, and everything you've added sits on a
+  shelf of cards, each with a cover in its own colour showing where it opens and a switch to turn it on or off.
+  Removed ones fold under the shelf. Ideas an agent can make, in three tabs, start Workshop with one press, and
+  the other ways to add one are at the foot. An add-on opens as a page of its own: what it does, what it can
+  touch, its versions and who made it. Nothing new is downloaded: the covers are drawn by the app.
 - Text is softer on the eyes in both looks: the darkest ink in the light look and the brightest in the dark one
   are toned down, and the greys with them, while small words still read clearly. The open session in the sidebar
   is a flat tint now, not a raised card with a ring.

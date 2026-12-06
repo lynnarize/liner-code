@@ -5,7 +5,9 @@
 */
 import { createServer, type IncomingMessage } from "node:http";
 import type { ComputerConfig, InboxCommand, PushRequest } from "../../contracts/src/computers.ts";
-import { COMPUTERS_PATH } from "../../contracts/src/computers.ts";
+import { COMPUTERS_PATH, PACKAGE_FILE, PACKAGE_PATH } from "../../contracts/src/computers.ts";
+import { createHash } from "node:crypto";
+import { VERSION } from "../src/version.ts";
 
 export type FakeDoor = {
   url: string;
@@ -24,6 +26,9 @@ export type FakeDoor = {
   maxBytes?: number;
   /** How many pushes were refused as too large. */
   tooLarge: number;
+  /** The package it hands out (PACKAGE_PATH), and the SHA-256 it says it has (the real one unless a test lies). */
+  pkg?: Buffer;
+  pkgSha?: string;
   /** The pairings it took. */
   pairs: { code: string; name: string }[];
   close: () => Promise<void>;
@@ -43,7 +48,7 @@ export async function fakeDoor(o: { code?: string; config?: Partial<ComputerConf
   const door: FakeDoor = {
     url: "",
     key: "lcc_fake_key_for_tests",
-    config: { name: "Bot's computer", endpoints: [], keys: {}, botAnswers: false, keepKeys: true, access: "ask", opencodeGo: false, ...o.config },
+    config: { name: "Bot's computer", endpoints: [], keys: {}, botAnswers: false, keepKeys: true, access: "ask", opencodeGo: false, version: VERSION, ...o.config },
     pushes: [],
     acks: [],
     inbox: [],
@@ -73,6 +78,10 @@ export async function fakeDoor(o: { code?: string; config?: Partial<ComputerConf
       }
       if (req.headers.authorization !== `Bearer ${door.key}` || door.refuse || door.forgotten) return json(401, { error: "That key isn't valid." });
       if (path === "/config") return json(200, door.config);
+      if (path === `${PACKAGE_PATH}/${PACKAGE_FILE}` && req.method === "GET") {
+        if (!door.pkg) return json(404, { error: "no package" });
+        return void res.writeHead(200, { "content-type": "application/gzip", "x-liner-sha256": door.pkgSha ?? createHash("sha256").update(door.pkg).digest("hex") }).end(door.pkg);
+      }
       if (path === "/events" && req.method === "POST") {
         const body = await raw(req);
         if (door.maxBytes !== undefined && body.length > door.maxBytes) {

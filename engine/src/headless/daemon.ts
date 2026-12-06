@@ -80,6 +80,8 @@ export function keptConfig(c: unknown): Kept | undefined {
     keepKeys: x.keepKeys !== false,
     access: ACCESS.includes(x.access as Access) ? (x.access as Access) : "ask",
     opencodeGo: x.opencodeGo === true,
+    version: typeof x.version === "string" ? x.version : "",
+    ...(typeof x.packageSha256 === "string" && /^[0-9a-f]{64}$/.test(x.packageSha256) ? { packageSha256: x.packageSha256 } : {}),
     at: typeof x.at === "number" ? x.at : 0,
   };
 }
@@ -456,6 +458,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (reporter.unpaired) throw new CodedError("UNAUTHORIZED", `Your Mac turned this computer's key away (${reporter.unpaired}). Pair again: liner start --pair CODE --to URL`);
   };
 
+  /**
+    Whether the Mac's Liner Code is another version than this one, or the same version packed differently than the package
+    `liner update` last installed here (installed.json; a first install by hand isn't known, so then versions alone count).
+  */
+  const updateNote = () => {
+    if (!config?.version) return undefined;
+    if (config.version !== VERSION) return `Your Liner Code is ${config.version}; this computer runs ${VERSION}. Run \`liner update\`.`;
+    const own = readJson<{ version?: string; sha256?: string }>(files.installed);
+    if (config.packageSha256 && own?.version === VERSION && own.sha256 && own.sha256 !== config.packageSha256) return `Your Liner Code's ${VERSION} package isn't the one this computer runs. Run \`liner update\`.`;
+    return undefined;
+  };
   /** What stands in Go's way, said plainly; undefined when nothing does (or it can't be told yet). */
   const goNote = () => {
     if (!config?.opencodeGo) return undefined;
@@ -470,6 +483,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     pid: process.pid,
     home,
     version: VERSION,
+    ...(updateNote() ? { update: updateNote() } : {}),
     paired: pairing ? { to: pairing.to, computerId: pairing.computerId, name: config?.name ?? pairing.name, pairedAt: pairing.pairedAt } : null,
     ...(reporter.unpaired ? { unpaired: reporter.unpaired } : {}),
     lastPush: reporter.last ?? null,

@@ -24,6 +24,8 @@ export const filesOf = (home: string) => ({
   reporter: join(home, "reporter.json"),
   runners: join(home, "runners"),
   log: join(home, "daemon.log"),
+  /** The package `liner update` last installed: its version and SHA-256. */
+  installed: join(home, "installed.json"),
   /** OpenCode's own sign-ins (the Go key), in its data folder under the runners (runners.ts opencodeAuth). */
   goAuth: join(home, "runners", "opencode-home", "data", "opencode", "auth.json"),
 });

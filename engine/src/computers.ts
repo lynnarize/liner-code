@@ -11,17 +11,28 @@
   store as if it happened here. What you send, stop or answer in a mirror goes to the computer's inbox; nothing of a mirror
   runs on this Mac (api.ts and runtime.ts check isRemote). An ask shows as answered only once the computer's push says so.
 */
-import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Access, Endpoint, EngineEvent, GrantKind, Item, Thread } from "../../contracts/src/index.ts";
 import { endpointKey } from "../../contracts/src/index.ts";
-import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest } from "../../contracts/src/computers.ts";
+import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest } from "../../contracts/src/computers.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
 import { goKeys } from "./providers/opencode-go.ts";
 import type { Store } from "./store.ts";
 import { VERSION } from "./version.ts";
+import { BUNDLED, enginePath } from "./paths.ts";
+
+/**
+  The headless package this Liner Code hands out (PACKAGE_PATH): in the app, `headless/liner-code-headless.tgz` beside the
+  bundled engine (scripts/build-mac.sh and build-win.sh put it there); from source, what `npm run headless:pack` wrote for
+  this version in dist/; LINER_HEADLESS_PACK names another. Undefined when there is none.
+*/
+export function packageFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const file = env.LINER_HEADLESS_PACK || (BUNDLED ? enginePath("..", "..", "headless", PACKAGE_FILE) : enginePath("..", "..", "dist", `liner-code-headless-${VERSION}.tgz`));
+  return existsSync(file) ? file : undefined;
+}
 
 /** Calls a computer may make in a minute: a push every two seconds and its long-polls fit well under it. */
 export const COMPUTER_RATE = 120;
@@ -61,6 +72,8 @@ type Stored = Computer & {
   epoch?: string;
   /** The numbering it used before this one, and until when going back to it reads as a second copy at work (twoCopies). */
   prevEpoch?: { epoch: string; until: number };
+  /** The version and package SHA-256 its last /config answer carried ("<version>|<sha>"): another here means it should hear. */
+  gotRelease?: string;
   inbox: (InboxCommand & { at: number; sent?: number })[];
   dropped?: string[];
 };
@@ -81,6 +94,8 @@ export type ComputersOptions = {
   now?: () => number;
   /** How long an inbox long-poll waits with nothing (INBOX_WAIT_MS); a test shortens it. */
   inboxWaitMs?: number;
+  /** The headless package to hand out (packageFile); null for none. A test names its own. */
+  pack?: string | null;
   /** MIRROR_BYTES and MIRROR_THREADS; a test lowers them. */
   caps?: { bytes?: number; threads?: number };
   log?: (line: string) => void;
@@ -128,6 +143,8 @@ export class Computers {
   /** Computers with a push being read or applied now: a second one at once is refused before its body is read. */
   private pushing = new Set<string>();
   private sweeper: NodeJS.Timeout | undefined;
+  /** The headless package handed out at PACKAGE_PATH, with its size and SHA-256, when this Liner Code carries one. */
+  private pack: { bytes: Buffer; sha256: string } | undefined;
   /** The keys this Mac sends each computer, as of its last push: taken out of what it sends back (redact). In memory only. */
   private sent = new Map<string, string[]>();
   /** The Go key's hash as last seen, only while a computer uses Go: a change queues their config. */
@@ -140,6 +157,17 @@ export class Computers {
     this.now = o.now ?? Date.now;
     this.file = join(o.store.home, "computers.json");
     this.data = this.load();
+    // The package read once, with its SHA-256, and handed out from memory (about 2 MB): a pack written again over the file
+    // while the engine runs (npm run headless:pack from source) can't send bytes that don't match the size and hash it said.
+    const pack = o.pack === undefined ? packageFile(o.env) : (o.pack ?? undefined);
+    if (pack) {
+      try {
+        const bytes = readFileSync(pack);
+        this.pack = { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+      } catch (e) {
+        o.log?.(`[computers] the headless package didn't read: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     // The Go key it would send changed (pasted, removed, or OpenCode's own read or not): every computer using Go hears.
     this.goWas = this.goSig();
     o.store.on((e) => {
@@ -155,6 +183,22 @@ export class Computers {
       if (!existsSync(folder)) mkdirSync(folder, { recursive: true });
       if (!o.store.projects.some((p) => p.id === c.projectId)) o.store.putProject({ id: c.projectId, name: c.name, path: folder, git: false, createdAt: c.pairedAt });
     }
+    // This Liner Code updated (another version or package) since a computer last read its config: it hears, so it can say
+    // `liner update` there.
+    for (const c of this.data.computers) this.nudge(c);
+  }
+
+  /** This Liner Code's version and package, as a computer's config says them. */
+  private release() {
+    return `${VERSION}|${this.pack?.sha256 ?? ""}`;
+  }
+  /**
+    One config command for a computer whose last config named another version or package, unless one waits already. One that
+    never read its config yet reads it as its daemon starts.
+  */
+  private nudge(c: Stored) {
+    if (!c.gotRelease || c.gotRelease === this.release() || c.inbox.some((x) => x.kind === "config")) return;
+    if (c.inbox.length < INBOX_MAX) this.queue(c, { id: randomUUID(), kind: "config" });
   }
 
   private load(): File {
@@ -223,12 +267,18 @@ export class Computers {
     const shownCode = `${code.slice(0, 4)}-${code.slice(4)}`;
     const to = `${door.publicOrigin ?? `http://127.0.0.1:${door.port}`}${COMPUTERS_PATH}`;
     const named = wanted ? ` --name "${wanted.replace(/["\\$`]/g, "")}"` : "";
-    const message = [
-      `Install Liner Code headless from the file I sent you: npm install -g --omit=optional ./liner-code-headless-${VERSION}.tgz`,
-      `Then pair it with my Liner Code (the code works once, for ${Math.round(PAIR_CODE_MS / 60_000)} minutes):`,
-      `liner start --pair ${shownCode} --to ${to}${named}`,
-      "Run `liner help --bot` to learn the rest.",
-    ].join("\n");
+    const minutes = Math.round(PAIR_CODE_MS / 60_000);
+    // One paste for any bot: the package comes from this Liner Code itself, so it's the very version this one runs.
+    const message = this.pack
+      ? [`Install Liner Code headless and pair it with my Liner Code (the code works once, for ${minutes} minutes):`, "", `npm install -g --omit=optional "${to}${PACKAGE_PATH}/${shownCode}/${PACKAGE_FILE}" && liner start --pair ${shownCode} --to ${to}${named}`, "", "Then run `liner help --bot` to learn the rest."].join("\n")
+      : [
+          `Install Liner Code headless from the file I sent you: npm install -g --omit=optional ./liner-code-headless-${VERSION}.tgz`,
+          `Then pair it with my Liner Code (the code works once, for ${minutes} minutes):`,
+          `liner start --pair ${shownCode} --to ${to}${named}`,
+          "Run `liner help --bot` to learn the rest.",
+          "",
+          "(For you: this Liner Code carries no headless package to hand out, as it was built without `npm run headless:pack`, so send the bot the file yourself.)",
+        ].join("\n");
     return { code: shownCode, expiresAt: now + PAIR_CODE_MS, to, message };
   }
 
@@ -429,7 +479,7 @@ export class Computers {
     }
     const go = c.opencodeGo ? this.goKey().key : undefined;
     if (go) keys[GO_KEY] = go;
-    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: Boolean(go) };
+    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: Boolean(go), version: VERSION, ...(this.pack ? { packageSha256: this.pack.sha256 } : {}) };
   }
 
   /**
@@ -612,6 +662,16 @@ export class Computers {
   /** A call to the door. `rest` is the path past COMPUTERS_PATH. */
   async serve(req: IncomingMessage, res: ServerResponse, rest: string, url: URL) {
     const method = req.method ?? "GET";
+    // The package with a live pairing code, before any key: what the pairing message installs. The code isn't used up, and
+    // tries count with /pair's, so the route tells nothing a pairing try wouldn't.
+    const byCode = new RegExp(`^${PACKAGE_PATH}/([^/]{1,40})/${PACKAGE_FILE.replace(/\./g, "\\.")}$`).exec(rest);
+    if (byCode) {
+      if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
+      if (this.limited("pair", PAIR_RATE)) return answer(res, 429, { error: "Too many tries. Wait a minute." });
+      const held = this.codes.get(plainCode(decodeURIComponent(byCode[1])));
+      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers." });
+      return this.sendPack(res);
+    }
     if (rest === "/pair") {
       if (method !== "POST") return answer(res, 405, { error: "Pair with a POST." }, { allow: "POST" });
       if (this.limited("pair", PAIR_RATE)) return answer(res, 429, { error: "Too many tries. Wait a minute." });
@@ -639,9 +699,17 @@ export class Computers {
     if (this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
     // A push is heard from once it's kept, so the app reads what it said of itself with it.
     if (rest !== "/events") this.seen(c);
+    // The package again, for `liner update` on a paired computer.
+    if (rest === `${PACKAGE_PATH}/${PACKAGE_FILE}`) {
+      if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
+      return this.sendPack(res);
+    }
     if (rest === "/config") {
       if (method !== "GET") return answer(res, 405, { error: "Ask with a GET." }, { allow: "GET" });
-      return answer(res, 200, this.configOf(c));
+      const config = this.configOf(c);
+      c.gotRelease = this.release();
+      this.save();
+      return answer(res, 200, config);
     }
     if (rest === "/events") {
       if (method !== "POST") return answer(res, 405, { error: "Push with a POST." }, { allow: "POST" });
@@ -688,6 +756,12 @@ export class Computers {
     this.seen(c);
     this.saveSoon();
     return answer(res, 200, { ack });
+  }
+
+  /** The package itself, as it was read at start: its type, size and SHA-256 in the headers. 404 with a plain word when there is none. */
+  private sendPack(res: ServerResponse) {
+    if (!this.pack) return answer(res, 404, { error: "This Liner Code carries no headless package to hand out (a build from source without npm run headless:pack). Ask the person to send the file." });
+    res.writeHead(200, { "content-type": "application/gzip", "content-length": String(this.pack.bytes.length), "x-liner-sha256": this.pack.sha256, "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(this.pack.bytes);
   }
 
   private pairWith(res: ServerResponse, body: PairRequest) {
@@ -754,6 +828,7 @@ export class Computers {
     const was = c.seenAt ?? 0;
     c.seenAt = now;
     this.saveSoon();
+    this.nudge(c);
     if (now - (this.toldSeen.get(c.id) ?? 0) >= 30_000 || now - was > 120_000) {
       this.toldSeen.set(c.id, now);
       this.emit();

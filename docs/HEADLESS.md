@@ -25,6 +25,19 @@ turn Go off or Forget the computer, and kept in `keys.json` like the endpoints' 
 on its own default; a turn OpenCode starts on another model anyway is stopped at once. A turn that shows nothing for ten
 minutes is stopped too (`liner start --stall-minutes N`, 0 for never), and `liner follow` exits 1.
 
+## Install
+
+Anyone's own Liner Code (Mac or Windows) hands out the headless package it carries, the very version it runs, from its own
+door: nobody needs a file from anyone, and nothing is published. The pairing message from Settings › Computers › Add a
+computer is one line for the bot:
+
+    npm install -g --omit=optional "<address>/computers/v1/package/<CODE>/liner-code-headless.tgz" && liner start --pair <CODE> --to <address>/computers/v1
+
+The download works with a live pairing code (it doesn't use the code up), and later with the paired computer's own key, for
+`liner update`. The answer carries the file's SHA-256 (`x-liner-sha256`), and each config the computer fetches says the
+version and SHA-256 of the package that Liner Code hands out. A Liner Code built from source without `npm run headless:pack`
+has none to hand out: its pairing message then asks you to send the file yourself.
+
 ## For the person
 
 1. In Liner Code on your Mac, turn on Settings › Let other apps in, with a public address (Tailscale Funnel, Cloudflare or
@@ -32,8 +45,8 @@ minutes is stopped too (`liner start --stall-minutes N`, 0 for never), and `line
    your own. A Cloudflare quick tunnel's address is new each time Liner Code starts it, and the Mac's local address
    (`http://127.0.0.1:<port>`) only works for a computer on the Mac itself; if port 7318 is taken, Liner Code keeps to the
    port it fell back to last time, but pair again after the address changes.
-2. Settings › Computers › Add a computer. Send the message it shows to the bot, with the package
-   (`liner-code-headless-<version>.tgz`, made by `npm run headless:pack`).
+2. Settings › Computers › Add a computer. Send the message it shows to the bot. It installs the package your Liner Code
+   carries, straight from your Mac's address with the pairing code (nothing is published anywhere), then pairs.
 3. Once it pairs, pick which of your endpoints it may use, the access its sessions start at, whether the bot may answer its
    agents' asks, and whether it keeps the keys on its disk (on by default, so it works while your Mac is off).
 
@@ -41,11 +54,19 @@ Forget, on that page, revokes its key at once and tells it to delete its pairing
 
 ## For the bot
 
+Run the one line the person's Settings › Computers gave: it fetches the package from their Mac with the pairing code,
+installs it with `npm install -g --omit=optional`, and pairs. By hand, with the package in a file, that is:
+
 ```sh
 npm install -g --omit=optional ./liner-code-headless-<version>.tgz
 liner start --pair ABCD-EFGH --to https://<your Mac's address>/computers/v1
 liner help --bot
 ```
+
+When the person's Liner Code moves to another version, `liner status` says so: run `liner update`. It fetches the package
+their Mac carries with this computer's key, checks its SHA-256 against what the Mac names, installs it over this one with
+npm, and starts Liner again, keeping the pairing. A package that doesn't match is refused (exit 3). The same version packed
+differently is noticed only once `liner update` has installed one here (it keeps that package's SHA-256).
 
 `liner help --bot` teaches every command and its exit codes: 0 done, 2 waiting for an answer, 3 refused, 1 failed. Every
 command takes `--json`: one JSON object per line on stdout, nothing else.

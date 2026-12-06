@@ -276,6 +276,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Liner MCP's sign-in details (`/.well-known/oauth-protected-resource/mcp`), once when it comes up,
   every 5 minutes after, and when you press Check again. That request goes through your tunnel to
   your own listener and nowhere else.
+- **Your Liner Code hands out the headless package it carries.** Anyone holding a live pairing code
+  you made, or a computer you paired (with its key), can download it from your Liner MCP listener
+  under `/computers/v1/package/`: the app's own code, the same version as yours, and nothing else.
 - **Another computer reports here only if you pair it.** A computer that runs Liner Code headless
   (a bot's own computer, Settings › Computers) pairs once with a code made here, which works once
   for 10 minutes, through Liner MCP's listener and the way in you picked (under `/computers/v1`).

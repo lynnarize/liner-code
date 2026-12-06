@@ -21,7 +21,8 @@ import { daemonOf, main, type Io } from "../src/headless/cli.ts";
 import { execArg } from "../src/headless/desktop.ts";
 import type { Npm } from "../src/headless/runners.ts";
 import { startDaemon, type Daemon } from "../src/headless/daemon.ts";
-import { writeJson } from "../src/headless/home.ts";
+import { readPairing, writeJson } from "../src/headless/home.ts";
+import { VERSION } from "../src/version.ts";
 import { fakeDoor, until, type FakeDoor } from "./headless-fake-door.ts";
 
 const temp = (n: string) => realpathSync(mkdtempSync(join(tmpdir(), `lc-headless-${n}-`)));
@@ -745,6 +746,91 @@ test("A session the Mac starts that can't run here is still made under its id wi
     await sent(w, { kind: "start", threadId: "th_swarm", text: "/swarm build it all" });
     assert.match(errorOf("th_swarm"), /Teamwork and Swarm are off/);
   } finally {
+    await w.down();
+  }
+});
+
+/** A package as npm packs one: package/package.json inside a .tgz. */
+function tarball(root: string, version: string, name = "@liner-code/headless") {
+  const dir = join(root, `pkg-${version}`);
+  mkdirSync(join(dir, "package"), { recursive: true });
+  writeFileSync(join(dir, "package", "package.json"), JSON.stringify({ name, version }));
+  execFileSync("tar", ["-czf", join(dir, "p.tgz"), "-C", dir, "package"]);
+  return readFileSync(join(dir, "p.tgz"));
+}
+
+test("liner status says when the Mac's Liner Code is another version than this computer's, in text, JSON and the watch view", async () => {
+  const w = await paired("version", { version: "9.9.9" });
+  try {
+    const line = `Your Liner Code is 9.9.9; this computer runs ${VERSION}. Run \`liner update\`.`;
+    assert.ok((await w.cli("status")).out.includes(line));
+    assert.equal(lines((await w.cli("status", "--json")).out)[0].update, line);
+    assert.ok((await w.cli("status", "--watch")).out.includes(line));
+    // The same version, packed otherwise than the package `liner update` installed here: said too; the same one isn't.
+    w.door.config = { ...w.door.config, version: VERSION, packageSha256: "a".repeat(64) };
+    await rpcOf(w.daemons[0], "headless.config");
+    assert.equal(lines((await w.cli("status", "--json")).out)[0].update, undefined, "nothing known of this install's own package yet");
+    writeJson(join(w.home, "installed.json"), { version: VERSION, sha256: "b".repeat(64) });
+    assert.match(String(lines((await w.cli("status", "--json")).out)[0].update), /package isn't the one this computer runs/);
+    writeJson(join(w.home, "installed.json"), { version: VERSION, sha256: "a".repeat(64) });
+    assert.equal(lines((await w.cli("status", "--json")).out)[0].update, undefined);
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner update fetches the Mac's package with this computer's key, checks its SHA-256, installs it with npm and starts Liner again on it", async () => {
+  const w = await paired("update");
+  try {
+    w.door.pkg = tarball(w.root, "9.9.9");
+    const asked: { args: string[]; mode: number }[] = [];
+    const npm = async (args: string[]) => (asked.push({ args, mode: statSync(args.at(-1)!).mode & 0o777 }), { code: 0, stderr: "" });
+    const before = w.daemons.length;
+    const r = await w.cliWith({ npm }, "update", "--json");
+    assert.equal(r.code, 0, r.err.join("\n"));
+    const said = lines(r.out)[0];
+    assert.equal(said.version, "9.9.9");
+    assert.equal(said.restarted, true);
+    assert.equal(asked.length, 1);
+    assert.deepEqual(asked[0].args.slice(0, 5), ["install", "-g", "--omit=optional", "--no-audit", "--no-fund"]);
+    assert.equal(asked[0].mode, 0o600, "the package waits on disk its owner's alone");
+    assert.ok(!existsSync(asked[0].args.at(-1)!), "and goes once installed");
+    await until(() => w.daemons.length === before + 1, 5000, "Liner started again");
+    assert.ok(await daemonOf(w.home));
+    assert.equal(JSON.parse(readFileSync(join(w.home, "installed.json"), "utf8")).sha256, createHash("sha256").update(w.door.pkg).digest("hex"));
+    assert.ok(readPairing(w.home), "the pairing stays");
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner update refuses a package whose SHA-256 isn't the one the Mac named or its config names, one that isn't Liner, and a key the Mac turned away", async () => {
+  const w = await paired("update-no");
+  try {
+    let installs = 0;
+    const npm = async () => (installs++, { code: 0, stderr: "" });
+    w.door.pkg = tarball(w.root, "9.9.9");
+    w.door.pkgSha = "0".repeat(64);
+    const lied = await w.cliWith({ npm }, "update", "--json");
+    assert.equal(lied.code, 3);
+    assert.match(String(lines(lied.out)[0].error), /isn't the one your Mac named/);
+    w.door.pkgSha = undefined;
+    w.door.config = { ...w.door.config, packageSha256: "c".repeat(64) };
+    await rpcOf(w.daemons[0], "headless.config");
+    const other = await w.cliWith({ npm }, "update", "--json");
+    assert.equal(other.code, 3);
+    assert.match(String(lines(other.out)[0].error), /isn't the one your Mac's config names/);
+    w.door.config = { ...w.door.config, packageSha256: undefined };
+    await rpcOf(w.daemons[0], "headless.config");
+    w.door.pkg = tarball(w.root, "1.0.0", "left-pad");
+    assert.equal((await w.cliWith({ npm }, "update", "--json")).code, 3, "not Liner headless");
+    w.door.refuse = true;
+    const away = await w.cliWith({ npm }, "update", "--json");
+    assert.equal(away.code, 3);
+    assert.match(String(lines(away.out)[0].error), /turned this computer's key away/);
+    assert.equal(installs, 0, "nothing was installed");
+  } finally {
+    w.door.refuse = false;
     await w.down();
   }
 });

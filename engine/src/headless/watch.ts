@@ -10,6 +10,7 @@ export type WatchStatus = {
   unpaired?: string;
   mac: string;
   macSince?: number;
+  update?: string;
   note?: string;
   running: string[];
   maxAgents: number;
@@ -54,6 +55,7 @@ export function watchLines(v: { up: boolean; s?: WatchStatus; sessions?: WatchSe
   }
   const s = v.s!;
   const out = [c(GREEN, "● Liner is running"), ""];
+  if (s.update) out.push(c(BOLD, s.update));
   if (s.unpaired) out.push(c(RED, `Unpaired: ${s.unpaired}`));
   else if (s.paired) {
     const since = s.macSince ? ` since ${clock(s.macSince)} (${took(v.now - s.macSince)})` : "";

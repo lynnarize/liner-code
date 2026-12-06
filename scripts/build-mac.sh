@@ -32,6 +32,12 @@ node engine/build.ts "$STAGE"
 # The engine's only dependency. Its own Claude Code binary (about 260 MB) stays out: the engine
 # drives the claude you installed and signed in to, so your plan and settings come along.
 cp -R node_modules/@anthropic-ai/claude-agent-sdk "$STAGE/node_modules/@anthropic-ai/"
+# Liner headless, which this app hands to a bot's computer from its own door (engine/src/computers.ts, packageFile): packed
+# for this version and put beside the engine as headless/liner-code-headless.tgz.
+echo "→ Packing Liner headless"
+npm run headless:pack >/dev/null
+mkdir -p "$STAGE/headless"
+cp "dist/liner-code-headless-$VERSION.tgz" "$STAGE/headless/liner-code-headless.tgz"
 cat > "$STAGE/package.json" <<JSON
 { "name": "liner-code", "productName": "Liner Code", "version": "$VERSION", "type": "module", "main": "desktop/dist/main.cjs", "liner": { "releases": "$REPO" } }
 JSON

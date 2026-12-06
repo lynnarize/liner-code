@@ -5,15 +5,17 @@
   (and, with --json, as {"ok":false,...} on stdout too, so a bot reading only stdout still learns why).
   Exit codes: 0 done, 2 waiting for an answer, 3 refused (the limit, not paired, not allowed), 1 failed.
 */
-import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, statSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, closeSync, existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
-import { resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { PACKAGE_FILE, PACKAGE_PATH } from "../../../contracts/src/computers.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { Door, DoorError } from "./door.ts";
 import { factsOf, gb, maxAgentsFor } from "./facts.ts";
 import { prepareRepo } from "./repo.ts";
-import { addLauncher, launcherThere, removeLauncher, whereLiner, whereLines } from "./desktop.ts";
+import { addLauncher, launcherThere, onPath, removeLauncher, whereLiner, whereLines } from "./desktop.ts";
 import { watchLines, type WatchSession, type WatchStatus } from "./watch.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type DaemonFile, type Pairing } from "./home.ts";
 
@@ -38,6 +40,8 @@ export type Io = {
   tty?: boolean;
   input?: NodeJS.ReadableStream & { setRawMode?: (on: boolean) => unknown; isTTY?: boolean };
   write?: (text: string) => void;
+  /** How npm is run for `liner update`; a test stands one in. */
+  npm?: (args: string[]) => Promise<{ code: number; stderr: string }>;
   /** How often the view redraws; 2 s unless a test says. */
   everyMs?: number;
 };
@@ -121,9 +125,9 @@ Every command takes --json (one JSON object per line on stdout). Exit codes: 0 o
   liner sessions                                   list sessions with their status and what they ask
   liner send ID "TEXT"                             a message to a session (queued if it's working)
   liner answer ID allow|deny [--always]            answer its ask, only if the Mac lets the bot answer; else refused (3)
-  liner stop ID                                    stop its turn
   liner handback ID --to FILE                      write the whole session (timeline, diffs) as one JSON file
-  liner quit                                       stop the daemon
+  liner stop ID  ·  liner quit                     stop a session's turn  ·  stop the daemon
+  liner update                                     install the Liner your Mac carries (status says when it differs), restart
 Rules:
   - Exit 3 from run means the limit of agents at once is reached (free memory) or it isn't allowed: wait, or stop one.
   - Exit 2 means an agent asks before acting. If the Mac answers asks, wait and run liner follow ID again.
@@ -231,6 +235,8 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
         say({ ok: true, id, path: r.path, bytes: r.bytes }, `Written to ${r.path}.`);
         return OK;
       }
+      case "update":
+        return await update(home, io, say);
       case "quit": {
         const d = await daemonOf(home);
         if (!d) {
@@ -255,6 +261,8 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
 
 type Status = {
   up: boolean;
+  /** Set when the Mac's Liner Code is another version (or package) than this one. */
+  update?: string;
   pid: number;
   paired: { to: string; computerId: string; name: string } | null;
   unpaired?: string;
@@ -275,6 +283,7 @@ type Status = {
 
 function statusLines(s: Status): string[] {
   const out = [`Liner headless is running (pid ${s.pid}).`];
+  if (s.update) out.push(s.update);
   if (s.unpaired) out.push(`Unpaired: ${s.unpaired}`);
   else if (s.paired) out.push(`Paired with ${s.paired.to} as "${s.paired.name}". Mac: ${s.mac}.`);
   if (s.note) out.push(s.note + ".");
@@ -524,4 +533,68 @@ async function watchView(home: string, io: Io): Promise<number> {
   if (!result.follow) return result.code;
   write("\n");
   return await follow(result.follow.d, result.follow.id, false, io, false);
+}
+
+/** Where npm is: the one beside this Node (as a Node install puts it), else the one on PATH. */
+function npmOf(env: NodeJS.ProcessEnv) {
+  const beside = join(dirname(process.execPath), process.platform === "win32" ? "npm.cmd" : "npm");
+  return existsSync(beside) ? beside : (onPath(process.platform === "win32" ? "npm.cmd" : "npm", env) ?? "npm");
+}
+
+/**
+  `liner update`: the package your Mac's Liner Code carries, fetched from its door with this computer's key, checked against
+  the SHA-256 the door names and the one its config names, installed with npm over this one, and Liner started again on it.
+*/
+async function update(home: string, io: Io, say: (o: Record<string, unknown>, ...l: string[]) => void): Promise<number> {
+  const p = readPairing(home);
+  if (!p) throw new Failure("This computer isn't paired with a Mac. Run: liner start --pair CODE --to URL", REFUSED);
+  if (p.unpaired) throw new Failure(`Your Mac turned this computer's key away (${p.unpaired}). Pair again with a new code.`, REFUSED);
+  const want = readJson<{ packageSha256?: string }>(filesOf(home).config)?.packageSha256;
+  let r: Response;
+  try {
+    r = await fetch(`${p.to}${PACKAGE_PATH}/${PACKAGE_FILE}`, { headers: { authorization: `Bearer ${p.key}` }, redirect: "error", signal: AbortSignal.timeout(10 * 60_000) });
+  } catch (e) {
+    throw new Failure(`Your Mac didn't answer (${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)}).`);
+  }
+  if (r.status === 401) throw new Failure("Your Mac turned this computer's key away, so it gave no package. Pair again with a new code.", REFUSED);
+  if (!r.ok) throw new Failure(`Your Mac answered ${r.status} for the package.`);
+  const bytes = Buffer.from(await r.arrayBuffer());
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  const said = r.headers.get("x-liner-sha256")?.trim().toLowerCase();
+  if (!said || said !== sha) throw new Failure(`The package isn't the one your Mac named (its SHA-256 is ${sha}, the Mac said ${said || "none"}), so it wasn't installed.`, REFUSED);
+  if (want && want !== sha) throw new Failure(`The package isn't the one your Mac's config names (its SHA-256 is ${sha}, the config says ${want}), so it wasn't installed.`, REFUSED);
+  const file = join(home, `update-${process.pid}.tgz`);
+  writeFileSync(file, bytes, { mode: 0o600 });
+  chmodSync(file, 0o600);
+  try {
+    // What's in it, read before anything is installed: Liner headless's own package, and its version.
+    const manifest = await new Promise<string>((resolve, reject) => execFile("tar", ["-xzOf", file, "package/package.json"], { timeout: 60_000, maxBuffer: 1024 * 1024 }, (err, out) => (err ? reject(err) : resolve(String(out)))));
+    let next: { name?: string; version?: string } = {};
+    try {
+      next = JSON.parse(manifest) as typeof next;
+    } catch {
+      // checked below
+    }
+    if (next.name !== "@liner-code/headless" || typeof next.version !== "string") throw new Failure("The package your Mac gave isn't Liner headless, so it wasn't installed.", REFUSED);
+    // Over this install: the prefix its `liner` is in (<prefix>/bin/liner), when that's how npm put it there.
+    const self = io.self ?? process.argv[1];
+    const prefix = dirname(dirname(self));
+    const here = existsSync(join(prefix, "lib", "node_modules", "@liner-code", "headless")) && basename(dirname(self)) === "bin";
+    const args = ["install", "-g", "--omit=optional", "--no-audit", "--no-fund", ...(here ? ["--prefix", prefix] : []), file];
+    const npm = io.npm ?? ((a: string[]) => new Promise<{ code: number; stderr: string }>((resolve) => execFile(npmOf(io.env), a, { env: io.env, timeout: 10 * 60_000 }, (err, _o, stderr) => resolve({ code: err ? 1 : 0, stderr: String(stderr) }))));
+    const done = await npm(args);
+    if (done.code !== 0) throw new Failure(`npm didn't install it: ${done.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`);
+    writeJson(filesOf(home).installed, { version: next.version, sha256: sha, at: Date.now() });
+    // Liner again, on the new code: the pairing stays.
+    const running = await daemonOf(home);
+    if (running) {
+      await rpc(running, "headless.quit").catch(() => {});
+      for (let i = 0; i < 100 && (await daemonOf(home)); i++) await wait(100);
+      await start(home, {}, io, () => {});
+    }
+    say({ ok: true, version: next.version, sha256: sha, restarted: Boolean(running) }, `Updated to ${next.version}.${running ? " Liner started again on it." : " Run: liner start"}`);
+    return OK;
+  } finally {
+    rmSync(file, { force: true });
+  }
 }

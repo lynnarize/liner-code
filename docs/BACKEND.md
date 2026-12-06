@@ -98,6 +98,12 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   reports here through Liner MCP's listener (so only while apps are let in, and from outside only through the way in you
   picked), under `/computers/v1`. It starts every call; this Mac never connects to it. Every route takes JSON only (415
   otherwise) and answers JSON:
+  - `GET /package/<code>/liner-code-headless.tgz` (a live pairing code, not used up, tries counted with `/pair`'s; 403 for a
+    wrong one) and `GET /package/liner-code-headless.tgz` (a paired computer's key): the headless package this Liner Code
+    carries (`headless/liner-code-headless.tgz` beside the bundled engine, put there by scripts/build-mac.sh and
+    build-win.sh; from source dist/liner-code-headless-<version>.tgz; or LINER_HEADLESS_PACK), read once at start and sent
+    from memory as `application/gzip` with content-length, `x-liner-sha256` and no-store. 404 with a plain word when there
+    is none. `/config` also carries `version` and `packageSha256`.
   - `POST /pair` (no key) `{code, name, facts}` → `{computerId, key}`. The code comes from `computers.pair`: 8 letters from
     an alphabet with no look-alikes, shown `XXXX-XXXX`, one use, 10 minutes, in memory only. 10 tries a minute from anyone
     (429 past it); a wrong or run-out code is 403. The key is `lcc_` and 32 random bytes, kept only as its SHA-256 in

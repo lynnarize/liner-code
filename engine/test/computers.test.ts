@@ -7,12 +7,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EngineEvent, Item, Thread } from "../../contracts/src/index.ts";
 import { COMPUTERS_PATH, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, emptyUsage, type ComputerConfig, type InboxCommand, type PushRequest } from "../../contracts/src/index.ts";
-import { Computers, PAIR_RATE, mirrorId, type Door } from "../src/computers.ts";
+import { Computers, PAIR_RATE, mirrorId, packageFile, type Door } from "../src/computers.ts";
+import { VERSION } from "../src/version.ts";
 import { McpApps, McpGate } from "../src/mcp-apps.ts";
 import { McpOAuth } from "../src/mcp-oauth.ts";
 import { startMcpHttp } from "../src/mcp-http.ts";
@@ -22,12 +24,12 @@ import { Store } from "../src/store.ts";
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "lc-computers-")));
 const FACTS = { platform: "linux", arch: "x64", os: "Debian GNU/Linux 13 (trixie)", cores: 8, memoryTotal: 8e9, memoryFree: 4.3e9, node: "24.22.0", git: "2.47.0", version: "0.3.6", runners: ["opencode"], maxAgents: 3 };
 
-async function rig(o: { door?: Partial<Door>; withDoor?: boolean; now?: () => number; home?: string; caps?: { bytes?: number; threads?: number }; env?: NodeJS.ProcessEnv } = {}) {
+async function rig(o: { door?: Partial<Door>; withDoor?: boolean; now?: () => number; home?: string; caps?: { bytes?: number; threads?: number }; env?: NodeJS.ProcessEnv; pack?: string } = {}) {
   const home = o.home ?? temp();
   const store = new Store(home);
   const keys = new Map<string, string>();
   const door: Door = { on: true, port: 7318, ...o.door };
-  const computers = new Computers({ store, key: (n) => keys.get(n), door: () => door, inboxWaitMs: 300, now: o.now, caps: o.caps, env: o.env ?? { HOME: home } });
+  const computers = new Computers({ store, key: (n) => keys.get(n), door: () => door, inboxWaitMs: 300, now: o.now, caps: o.caps, env: o.env ?? { HOME: home }, pack: o.pack ?? null });
   const apps = new McpApps(home);
   const gate = new McpGate({ apps, runner: {} as never, defaultAccess: () => "auto", stdioLevel: () => "trusted", log: () => {} });
   const l = await startMcpHttp({ port: 0, apps, gate, oauth: new McpOAuth(apps), publicHost: () => null, ...(o.withDoor === false ? {} : { door: (req, res, rest, url) => computers.serve(req, res, rest, url) }) });
@@ -967,5 +969,118 @@ test("A fixed place stays fixed: a where naming another is refused, one naming t
     assert.deepEqual(made, []);
   } finally {
     await r.close();
+  }
+});
+
+/** A stand-in package: bytes and their SHA-256. */
+function fakePack() {
+  const file = join(temp(), "liner-code-headless.tgz");
+  const bytes = Buffer.from(Array.from({ length: 70_000 }, (_, i) => (i * 7) % 251));
+  writeFileSync(file, bytes);
+  return { file, bytes, sha: createHash("sha256").update(bytes).digest("hex") };
+}
+
+test("This Liner Code hands out its headless package to a live pairing code, without using the code up", async () => {
+  const p = fakePack();
+  const r = await rig({ pack: p.file });
+  try {
+    const pairing = r.computers.pair();
+    assert.equal(pairing.message, `Install Liner Code headless and pair it with my Liner Code (the code works once, for 10 minutes):\n\nnpm install -g --omit=optional "${pairing.to}/package/${pairing.code}/liner-code-headless.tgz" && liner start --pair ${pairing.code} --to ${pairing.to}\n\nThen run \`liner help --bot\` to learn the rest.`);
+    const res = await fetch(`http://127.0.0.1:${r.l.port}${COMPUTERS_PATH}/package/${pairing.code}/liner-code-headless.tgz`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "application/gzip");
+    assert.equal(res.headers.get("content-length"), String(p.bytes.length));
+    assert.equal(res.headers.get("x-liner-sha256"), p.sha);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.ok(Buffer.from(await res.arrayBuffer()).equals(p.bytes));
+    assert.equal((await fetch(`http://127.0.0.1:${r.l.port}${COMPUTERS_PATH}/package/ZZZZ-ZZZZ/liner-code-headless.tgz`)).status, 403);
+    // The code still pairs.
+    assert.equal((await r.call("/pair", { body: { code: pairing.code, name: "x", facts: FACTS } })).status, 200);
+    // It counts with /pair's tries.
+    let last = 0;
+    for (let i = 0; i < PAIR_RATE; i++) last = (await fetch(`http://127.0.0.1:${r.l.port}${COMPUTERS_PATH}/package/ZZZZ-ZZZZ/liner-code-headless.tgz`)).status;
+    assert.equal(last, 429);
+  } finally {
+    await r.close();
+  }
+});
+
+test("A paired computer fetches the package with its key, and its config says this Liner Code's version and the package's SHA-256", async () => {
+  const p = fakePack();
+  const r = await rig({ pack: p.file });
+  try {
+    const { key } = await r.pairOne();
+    // A pack written over the file while the engine runs: what goes out is still what the size and hash say.
+    writeFileSync(p.file, Buffer.concat([p.bytes, Buffer.from("more bytes from a newer pack")]));
+    assert.equal((await fetch(`http://127.0.0.1:${r.l.port}${COMPUTERS_PATH}/package/liner-code-headless.tgz`)).status, 401);
+    const res = await fetch(`http://127.0.0.1:${r.l.port}${COMPUTERS_PATH}/package/liner-code-headless.tgz`, { headers: { authorization: `Bearer ${key}` } });
+    assert.equal(res.status, 200);
+    assert.ok(Buffer.from(await res.arrayBuffer()).equals(p.bytes));
+    const cfg = (await r.call("/config", { key })).json as ComputerConfig;
+    assert.equal(cfg.version, VERSION);
+    assert.equal(cfg.packageSha256, p.sha);
+  } finally {
+    await r.close();
+  }
+});
+
+test("With no package to hand out, the route says so and the pairing message asks for the file, saying why", async () => {
+  const r = await rig();
+  try {
+    const pairing = r.computers.pair();
+    const res = await r.call(`/package/${pairing.code}/liner-code-headless.tgz`);
+    assert.equal(res.status, 404);
+    assert.match(res.json.error, /no headless package/);
+    assert.match(pairing.message, /from the file I sent you/);
+    assert.match(pairing.message, /built without `npm run headless:pack`/);
+    const { key } = await r.pairOne();
+    assert.equal(((await r.call("/config", { key })).json as ComputerConfig).packageSha256, undefined);
+  } finally {
+    await r.close();
+  }
+});
+
+test("The package is found beside the bundled engine, in dist/ from source, or where LINER_HEADLESS_PACK says", () => {
+  const p = fakePack();
+  assert.equal(packageFile({ LINER_HEADLESS_PACK: p.file }), p.file);
+  assert.equal(packageFile({ LINER_HEADLESS_PACK: join(temp(), "none.tgz") }), undefined);
+  const fromSource = join(import.meta.dirname, "..", "..", "dist", `liner-code-headless-${VERSION}.tgz`);
+  assert.equal(packageFile({}), existsSync(fromSource) ? fromSource : undefined);
+});
+
+test("A computer hears when this Liner Code's package changed since its last config: one config command at start, none when it's the same", async () => {
+  const p = fakePack();
+  const home = temp();
+  const r = await rig({ home, pack: p.file });
+  let key = "";
+  try {
+    ({ key } = await r.pairOne());
+    await r.call("/config", { key });
+    r.computers.flush();
+  } finally {
+    await r.close();
+  }
+  // The same package after a restart: nothing to say.
+  const same = await rig({ home, pack: p.file });
+  try {
+    assert.deepEqual((await same.call("/inbox", { key })).json.commands, []);
+  } finally {
+    await same.close();
+  }
+  // Another package (an update): one config command, and only one however often it's seen.
+  const other = join(temp(), "newer.tgz");
+  writeFileSync(other, Buffer.concat([p.bytes, Buffer.from("newer")]));
+  const next = await rig({ home, pack: other });
+  try {
+    await next.call("/events", { key, body: { events: [] } });
+    const cmds = (await next.call("/inbox", { key })).json.commands as InboxCommand[];
+    assert.deepEqual(cmds.map((x) => x.kind), ["config"]);
+    // Once it has read the config, nothing more.
+    await next.call("/config", { key });
+    await next.call("/inbox/ack", { key, body: { ids: cmds.map((x) => x.id) } });
+    await next.call("/events", { key, body: { events: [] } });
+    assert.deepEqual((await next.call("/inbox", { key })).json.commands, []);
+  } finally {
+    await next.close();
   }
 });

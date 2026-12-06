@@ -10,6 +10,14 @@ import type { Access, Endpoint, EngineEvent, GrantKind, Thread } from "./index.t
 
 /** Where the door sits on the Liner MCP listener. */
 export const COMPUTERS_PATH = "/computers/v1";
+/**
+  Where this Mac (or PC) hands out the headless package it carries, so a bot installs the very version its Liner Code runs
+  with no publishing anywhere: `${COMPUTERS_PATH}${PACKAGE_PATH}/<code>/liner-code-headless.tgz` with a live pairing code (it
+  doesn't use the code up), or `${COMPUTERS_PATH}${PACKAGE_PATH}/liner-code-headless.tgz` with a paired computer's key, for
+  `liner update`. The answer carries the file's SHA-256 in `x-liner-sha256`.
+*/
+export const PACKAGE_PATH = "/package";
+export const PACKAGE_FILE = "liner-code-headless.tgz";
 /** How long a pairing code works, and how many letters it has (grouped as XXXX-XXXX). */
 export const PAIR_CODE_MS = 10 * 60_000;
 /** The most a long-poll for the inbox waits before it answers with nothing, under the Funnel's own timeouts. */
@@ -72,7 +80,7 @@ export type PairResponse = { computerId: string; key: string };
 
 /** GET {COMPUTERS_PATH}/config: what the computer may use. Keys are named as runtime.keys names them ("endpoint.<id>"). */
 /** GET {COMPUTERS_PATH}/config. With `opencodeGo` on, `keys` also holds the Go key as GO_KEY names it. */
-export type ComputerConfig = { name: string; endpoints: Endpoint[]; keys: Record<string, string>; botAnswers: boolean; keepKeys: boolean; access: Access; opencodeGo: boolean };
+export type ComputerConfig = { name: string; endpoints: Endpoint[]; keys: Record<string, string>; botAnswers: boolean; keepKeys: boolean; access: Access; opencodeGo: boolean; /** Liner Code's version here, and the SHA-256 of the package it hands out, so the computer can tell it is behind. */ version: string; packageSha256?: string };
 
 /** Where Liner keeps your OpenCode Go key (runtime.keys and the app's keychain): one you pasted into Liner Code. */
 export const GO_KEY = "opencode-go";

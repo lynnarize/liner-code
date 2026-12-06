@@ -67,12 +67,14 @@ export function quietSays(t: Thread, said: Said): boolean {
 }
 
 /**
-  Where a row says it runs, each with its own icon (Sidebar.tsx RowPlace): the app that started it through Liner MCP (Grok Bot, a
-  robot), else its own worktree's branch (the branch mark), else this computer by its own name (`machine`, the shell's
-  window.__LINER__.machine, "Naufal's MacBook Air"; a laptop), or `here` ("This Mac") where the shell gives none (the owner,
-  2026-12-05: the name, not "Local").
+  Where a row says it runs, each with its own icon (Sidebar.tsx RowPlace): another computer that reports here, for a session
+  mirrored from it (Thread.remote; a server, by that computer's name, `remote`, never this Mac's), else the app that started it
+  through Liner MCP (Grok Bot, a robot), else its own worktree's branch (the branch mark), else this computer by its own name
+  (`machine`, the shell's window.__LINER__.machine, "Naufal's MacBook Air"; a laptop), or `here` ("This Mac") where the shell
+  gives none (the owner, 2026-12-05: the name, not "Local").
 */
-export function rowPlace(t: Pick<Thread, "startedBy" | "worktree">, machine?: string, here = "This Mac"): { kind: "app" | "branch" | "local"; name: string } {
+export function rowPlace(t: Pick<Thread, "startedBy" | "worktree" | "remote">, machine?: string, here = "This Mac", remote?: string): { kind: "remote" | "app" | "branch" | "local"; name: string } {
+  if (t.remote) return { kind: "remote", name: remote?.trim() || "Another computer" };
   if (t.startedBy) return { kind: "app", name: t.startedBy.name };
   if (t.worktree?.branch) return { kind: "branch", name: t.worktree.branch };
   return { kind: "local", name: machine?.trim() || here };

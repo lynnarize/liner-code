@@ -278,7 +278,7 @@ function prettyClient(name: string) {
 const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
 
 /** What runs a call once the gate lets it through: outside-tools.ts Outside. */
-type Runner = { call(tool: string, args: Record<string, unknown>, ctx: CallCtx): Promise<McpResult>; thread(id: unknown): Thread; project(ref: unknown): { id: string; name: string }; /** The question a session asks now, in its words, if it asks one an app may answer. */ question(threadId: string): string | undefined; /** Why an app may not answer what it asks now (a choice an MCP server asks), if that's why. */ unanswerable?(threadId: string): string | undefined };
+type Runner = { call(tool: string, args: Record<string, unknown>, ctx: CallCtx): Promise<McpResult>; /** A session by id; another computer's mirror only for the app that started it (appId). */ thread(id: unknown, appId?: string): Thread; project(ref: unknown): { id: string; name: string }; /** The question a session asks now, in its words, if it asks one an app may answer. */ question(threadId: string): string | undefined; /** Why an app may not answer what it asks now (a choice an MCP server asks), if that's why. */ unanswerable?(threadId: string): string | undefined };
 /** What an app that's trusted may let its sessions do: your default, but never Full access (Edits on its own instead). */
 export const trustedAccess = (dflt: Access): Access => (dflt === "full" ? "edits" : dflt);
 
@@ -396,16 +396,16 @@ export class McpGate {
       let asked = false;
       if (level === "ask" && def.asks && tool !== "liner_start") {
         // Asked about before anything is done: what it names must be there, or the card would ask about nothing.
-        const card = this.card(tool, args);
+        const card = this.card(tool, args, live.id);
         if ("error" in card) return this.log(live, tool, "error"), fail(card.error);
         asked = true;
         if (!(await this.ask(live, tool, card, o.gone))) return this.log(live, tool, "denied"), fail("The person didn't allow it in Liner Code.");
       }
       // The session it messages or answers runs at Full access: that's more than an app is ever given, so it asks, whatever its level.
       if (!asked && (tool === "liner_send" || tool === "liner_answer")) {
-        const t = this.o.runner.thread(args.session);
+        const t = this.o.runner.thread(args.session, live.id);
         if (t.access === "full") {
-          const card = this.card(tool, args);
+          const card = this.card(tool, args, live.id);
           if ("error" in card) return fail(card.error);
           if (!(await this.ask(live, tool, { ...card, summary: `It wants to ${tool === "liner_send" ? "message" : "answer"} a session that runs at Full access.` }, o.gone))) return this.log(live, tool, "denied"), fail("The person didn't allow it in Liner Code.");
         }
@@ -432,7 +432,7 @@ export class McpGate {
   }
 
   /** What a card says for a send, an answer, a scan or a stop. */
-  private card(tool: string, args: Record<string, unknown>): { summary: string; project?: string; message?: string; threadId?: string; runsOn?: string; access?: Access } | { error: string } {
+  private card(tool: string, args: Record<string, unknown>, appId?: string): { summary: string; project?: string; message?: string; threadId?: string; runsOn?: string; access?: Access } | { error: string } {
     try {
       if (tool === "liner_scan") {
         const p = this.o.runner.project(args.project);
@@ -440,7 +440,7 @@ export class McpGate {
         if (!name) return { error: "Name the pull request (pr) or the issue (issue) to scan." };
         return { summary: `It wants to scan ${name}, read only.`, project: p.name };
       }
-      const t = this.o.runner.thread(args.session);
+      const t = this.o.runner.thread(args.session, appId);
       const project = this.projectName(t.projectId);
       if (tool === "liner_send") return { summary: `It wants to send a message to “${t.title || "a session"}”.`, project, message: String(args.message ?? ""), threadId: t.id, runsOn: this.o.runsOn?.(t.id), access: t.access };
       if (tool === "liner_answer") {

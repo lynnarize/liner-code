@@ -100,6 +100,7 @@ export type InboxCommand =
   | { id: string; kind: "approval"; threadId: string; itemId: string; allow: boolean; always?: boolean; reason?: string; grant?: GrantKind | "turn"; scope?: "all" | "project" }
   | { id: string; kind: "proposal"; threadId: string; itemId: string; approve: boolean; note?: string }
   | { id: string; kind: "question"; threadId: string; itemId: string; answers?: Record<string, string> }
+  | { id: string; kind: "start"; threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }
   | { id: string; kind: "config" }
   | { id: string; kind: "forget" };
 /** GET {COMPUTERS_PATH}/inbox?wait=1: answers at once when something waits, else after INBOX_WAIT_MS with none. */
@@ -111,3 +112,13 @@ export type InboxAck = { ids: string[] };
 export type RemoteOf = { computerId: string; threadId: string };
 /** Whether a session is another computer's, mirrored here: the one check the engine makes before anything would run for it. */
 export const isRemote = (t: { remote?: RemoteOf } | undefined | null): boolean => Boolean(t?.remote);
+
+/**
+  Where a session an app starts through Liner MCP (liner_start) runs: "mac" (this Mac, as before), a paired computer's id, or
+  "ask": the app asks the person each time (in its own chat) and says where in liner_start's `where`; with no `where`, nothing
+  starts and the answer tells the app to ask.
+  On a computer, this Mac picks the session's id there itself (`start.threadId`, "th_" + random), shows its mirror at once
+  as starting, and queues a `start` command; the computer makes the session under that id, from `repo` (cloned there) or a
+  work folder named after `folder`. `agent` is "<provider>:<model>" as that computer names them, or none for its first.
+*/
+export type AppSessionsOn = "mac" | "ask" | string;

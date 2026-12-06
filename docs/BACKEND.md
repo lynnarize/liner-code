@@ -128,7 +128,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   checks nor the Reviewer touch a mirror, and the store keeps a mirror's asks and status as the computer last said across
   this engine's restarts; one not heard from for 10 minutes has its working mirrors shown idle with a notice
   (`Computers.sweep`, every minute), and neither ⌘Q nor Quit when they finish counts mirrors. Liner MCP's tools leave
-  mirrors and their project out. Caps per computer: 500 events and 4 MiB a push, 500 inbox commands, 200 mirrors and 500 MB
+  mirrors and their project out, except a mirror an app started itself (`startedBy`): with `Settings.appSessionsOn` a
+  paired computer's id (settings.save takes "mac", "ask" or a paired id; forget sets it back to "mac", and "ask" too once no computer is left), `liner_start` picks the id
+  there (`th_` + 16 hex), puts the mirror at once (running, "Starting on <name>…" or "Waiting for <name> to wake" when it
+  wasn't heard from for 2 minutes), asks first as before, and queues `{kind: "start", threadId, text, title, folder, repo?,
+  agent?}` (repo: the origin when it's https, user and password taken out, or ssh; agent: only a `provider:model`), and
+  says where it started. With "ask", `liner_start` without `where` starts nothing and answers (not as an error) that the app
+  should ask the person, naming the places; `where` ("mac", or a computer's name or id, any case) then picks one. Under a
+  fixed rule a `where` naming another place is refused. Caps per computer: 500 events and 4 MiB a push, 500 inbox commands, 200 mirrors and 500 MB
   of mirror logs, read from the files (its oldest mirrors go past either; its newest alone keeps its latest items up to half;
   a notice says so), items only of the kinds a chat shows and at most 512 KB each, with every field that names a file taken
   out. When port 7318 is taken, the listener falls back to the port it fell back to last time (`<home>/mcp-port.json`)

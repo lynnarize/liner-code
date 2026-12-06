@@ -1,17 +1,21 @@
 /*
   Settings › Connections › Computers: other computers that run Liner Code without a window, such as a bot's own, and
-  report their sessions here (contracts/src/computers.ts). This Mac in one quiet row; each computer paired, awake or
+  report their sessions here (contracts/src/computers.ts). At the top a map (Map | List): Liner Code on this Mac on the left,
+  a card per computer on the right, a line between them that says how it reaches this Mac and whether it is in use, on
+  standby or offline; then where sessions apps start through Liner MCP run. The list: each computer paired, awake or
   asleep, what it is, which of your API endpoints it may use, whether the bot may answer asks, whether it keeps the keys
   and where its sessions start; and Add a computer, a one-time code and the message for the bot, which gives way to the
   computer's row once it pairs. The other computer starts every call, through Liner MCP's listener: this page only shows
   and asks (engine/src/computers.ts holds the rest). Its sessions show in the sidebar as a project of their own.
 */
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Access, Computer, ComputerFacts, ComputerPairing, Endpoint, EndpointProtocol, GoKeySource } from "@contracts";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Access, Computer, ComputerFacts, ComputerPairing, Endpoint, EndpointProtocol, GoKeySource, McpReach, Thread } from "@contracts";
 import { endpointKey, GO_KEY } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { onStream, rpc, useEngine } from "../engine";
+import { Segmented } from "@liner/components/segmented/segmented";
+import { rpc, useEngine } from "../engine";
+import { AWAKE_MS, clockAt, isAwake, useEvery } from "../mirror";
 import { I, StepMark } from "../icons";
 import { accessOf, ago, plural } from "../model";
 import * as os from "../os";
@@ -27,8 +31,6 @@ const copy = (text: string, said = "Copied") => void navigator.clipboard.writeTe
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 const NONE: never[] = [];
 
-/** Heard from within this long: awake. A computer that is up pushes or asks for its inbox well inside it. */
-const AWAKE_MS = 2 * 60_000;
 /** The levels a computer's sessions may start at, by the names the rest of the app gives them, lowest first. */
 const LEVELS = (["read", "ask", "edits", "auto", "review", "full"] as const).map(accessOf);
 /** Each protocol by the name Agent tools gives it; Responses runs through Codex, which that computer doesn't fetch yet. */
@@ -53,31 +55,6 @@ export function stateLine(seenAt: number | undefined, now: number) {
   return `Asleep · last seen ${/^\d+[mh]$/.test(when) ? `${when} ago` : when}`;
 }
 
-/** Now, every `ms`: enough for a computer to fall asleep on the page without a push to say so. */
-function useEvery(ms: number) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
-
-/** The computers, read once as the page opens and then from each `computers` event (the list isn't in the snapshot). */
-function useComputers() {
-  const [list, setList] = useState<Computer[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    // An event that comes before the first read answers is newer than that answer, so the answer is dropped.
-    let heard = false;
-    void rpc("computers.list", {})
-      .then((r) => live && !heard && setList(r))
-      .catch((e) => live && (setList((l) => l ?? []), fail(e)));
-    const off = onStream((e) => void (e.type === "computers" && ((heard = true), setList(e.computers))));
-    return () => ((live = false), off());
-  }, []);
-  return [list, setList] as const;
-}
 
 /**
   Where the Go key a computer would get comes from (one pasted into Liner Code, or OpenCode's own sign-in here once you
@@ -96,39 +73,219 @@ function useGoSource(keys: string[]) {
 }
 
 export function ComputersPlace() {
-  const [list, setList] = useComputers();
+  const list = useEngine((x) => x.computers);
+  const threads = useEngine((x) => x.threads);
   const endpoints = useEngine((x) => x.settings.endpoints) ?? NONE;
   const keys = useEngine((x) => x.keys);
   const go = useGoSource(keys);
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<"map" | "list">("map");
   const now = useEvery(15_000);
-  const changed = (c: Computer) => setList((l) => (l ? l.map((x) => (x.id === c.id ? c : x)) : l));
-  const gone = (id: string) => setList((l) => (l ? l.filter((x) => x.id !== id) : l));
+  // A card on the map opens the list at that computer's settings, once the list is drawn.
+  const [toward, setToward] = useState<string | null>(null);
+  useEffect(() => {
+    if (view !== "list" || !toward) return;
+    document.querySelector(`[data-computer="${CSS.escape(toward)}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    setToward(null);
+  }, [view, toward]);
+  const add = () => (setView("list"), setAdding(true));
   return (
-    <Section
-      title="Computers"
-      note="Each shows its sessions in the sidebar as a project of its own. It starts every call, through Liner MCP."
-      end={
-        !adding && (
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding(true)}>
-            <I.plus size={13} />
-            Add a computer
-          </button>
-        )
-      }
-    >
-      <Row
-        lead={
-          <HostTile>
-            <I.laptop size={14} />
-          </HostTile>
+    <>
+      <Section
+        title="Where sessions run"
+        note={`Liner Code on ${os.here}, and the computers that report to it. Each one's sessions show in the sidebar as a project of their own.`}
+        end={
+          <span className="lc-cmp-end">
+            <Segmented size="sm" value={view} onValueChange={(v) => setView(v as "map" | "list")} options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} aria-label="Show as" />
+            {!adding && (
+              <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={add}>
+                <I.plus size={13} />
+                Add a computer
+              </button>
+            )}
+          </span>
         }
-        title={os.Here}
-        note="Where you see and answer every session. It never connects to the others."
-      />
-      {list?.map((c) => <ComputerRow key={c.id} c={c} now={now} endpoints={endpoints} keys={keys} go={go} onChange={changed} onGone={gone} />)}
-      {list && !list.length && !adding && <Row title="No other computers yet" note="Add one to send its bot a code. Everyday coding and work you'd rather keep off this Mac both fit there." />}
-      {adding && <AddComputer list={list} onClose={() => setAdding(false)} onPaired={(c) => (setAdding(false), toast.success(`${c.name} paired`, { description: "Its sessions show in the sidebar under its name." }))} />}
+        flush={view === "map"}
+      >
+        {view === "map" ? (
+          <ComputerMap list={list} threads={threads} now={now} onOpen={(id) => (setToward(id), setView("list"))} onAdd={add} />
+        ) : (
+          <>
+            {list.map((c) => (
+              <div key={c.id} className="lc-cmp-one" data-computer={c.id}>
+                <ComputerRow c={c} now={now} endpoints={endpoints} keys={keys} go={go} />
+              </div>
+            ))}
+            {!list.length && !adding && <Row title="No other computers yet" note={`Add one to send its bot a code. Everyday coding and work you'd rather keep off ${os.here} both fit there.`} />}
+            {adding && <AddComputer list={list} onClose={() => setAdding(false)} onPaired={(c) => (setAdding(false), toast.success(`${c.name} paired`, { description: "Its sessions show in the sidebar under its name." }))} />}
+          </>
+        )}
+      </Section>
+      <AppSessions list={list} />
+    </>
+  );
+}
+
+/** How a computer reaches this Mac, as its line's label says it: the way in Liner MCP has from the internet. */
+function reachWord(outside: boolean, reach: McpReach | undefined) {
+  if (!outside) return "Liner MCP off";
+  return reach === "tailscale" ? "Funnel" : reach === "cloudflare" ? "Cloudflare" : reach === "own" ? "own address" : `${os.here} only`;
+}
+/**
+  A line's look: offline (dashed) while it sleeps, whatever its sessions last said (a mirror keeps the state it had when the
+  computer went quiet); else in use while one of its sessions runs or waits on you, and on standby while it is idle.
+*/
+type LineState = "use" | "standby" | "off";
+const lineOf = (c: Computer, threads: Thread[], now: number): LineState => (!isAwake(c, now) ? "off" : threads.some((t) => t.remote?.computerId === c.id && !t.archived && (t.status === "running" || t.status === "waiting")) ? "use" : "standby");
+const LINE_SAID: Record<LineState, string> = { use: "In use", standby: "Standby", off: "Offline" };
+/** A computer's card's quiet line: its system, and the ways it works (OpenCode Go, the tools it fetched). */
+const cardLine = (c: Computer) => [c.facts ? osName(c.facts) : "Not heard from yet", ...(c.opencodeGo ? ["OpenCode Go"] : []), ...(c.facts?.runners ?? []).filter((r) => !(c.opencodeGo && r === "opencode")).map((r) => RUNNERS[r] ?? r)].join(" · ");
+
+/**
+  The map: Liner Code on this Mac as a pill on the left, a card per computer on the right, and a line from the pill to each
+  card, drawn where the cards really are (measured, so a long name or a narrow window keeps them joined). On each line a
+  small label says how that computer reaches this Mac; the line's look says whether it is in use, on standby or offline,
+  as the legend at the foot says. A card opens that computer's settings in the list.
+*/
+function ComputerMap({ list, threads, now, onOpen, onAdd }: { list: Computer[]; threads: Thread[]; now: number; onOpen: (id: string) => void; onAdd: () => void }) {
+  const outside = useEngine((x) => x.settings.outside === true);
+  const reach = useEngine((x) => x.settings.mcpReach);
+  const canvas = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<{ id: string; d: string; x: number; y: number }[]>([]);
+  const ids = list.map((c) => c.id).join(",");
+  useLayoutEffect(() => {
+    const box = canvas.current;
+    if (!box) return;
+    const draw = () => {
+      const b = box.getBoundingClientRect();
+      const node = box.querySelector(".lc-cmp-node")?.getBoundingClientRect();
+      if (!node) return;
+      const x1 = node.right - b.left;
+      const y1 = node.top + node.height / 2 - b.top;
+      setLines(
+        [...box.querySelectorAll<HTMLElement>("[data-card]")].map((el) => {
+          const r = el.getBoundingClientRect();
+          const x2 = r.left - b.left;
+          const y2 = r.top + r.height / 2 - b.top;
+          const mid = (x1 + x2) / 2;
+          return { id: el.dataset.card!, d: `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`, x: mid, y: (y1 + y2) / 2 };
+        }),
+      );
+    };
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [ids]);
+  const word = reachWord(outside, reach);
+  return (
+    <div className="lc-cmp-map">
+      <div ref={canvas} className="lc-cmp-canvas">
+        <svg className="lc-cmp-lines" aria-hidden>
+          {lines.map((l) => {
+            const c = list.find((x) => x.id === l.id);
+            return <path key={l.id} d={l.d} data-state={c ? lineOf(c, threads, now) : "off"} />;
+          })}
+        </svg>
+        <div className="lc-cmp-col">
+          <span className="lc-cmp-colh">This app</span>
+          <span className="lc-cmp-node">
+            <I.laptop size={14} />
+            Liner Code on {os.here}
+          </span>
+        </div>
+        <div className="lc-cmp-col" data-right>
+          <span className="lc-cmp-colh">Computers</span>
+          {list.map((c) => {
+            const state = lineOf(c, threads, now);
+            return (
+              <button key={c.id} type="button" className="lc-cmp-card l-focus" data-card={c.id} title="Open its settings" onClick={() => onOpen(c.id)}>
+                <span className="lc-cmp-card-i">
+                  <I.server size={14} />
+                </span>
+                <span className="lc-cmp-card-t">
+                  <span className="lc-cmp-card-n">
+                    <b>{c.name}</b>
+                    <i className="lc-cmp-dot" data-state={state} aria-label={isAwake(c, now) ? "Awake" : "Asleep"} />
+                  </span>
+                  <small>{`${cardLine(c)} · ${isAwake(c, now) ? "Awake" : c.seenAt ? `Asleep since ${clockAt(c.seenAt, now)}` : "Asleep"}`}</small>
+                </span>
+              </button>
+            );
+          })}
+          {!list.length && (
+            <button type="button" className="lc-cmp-card l-focus" data-none onClick={onAdd}>
+              <span className="lc-cmp-card-i">
+                <I.plus size={14} />
+              </span>
+              <span className="lc-cmp-card-t">
+                <b>No other computer yet</b>
+                <small>Add one to send its bot a code</small>
+              </span>
+            </button>
+          )}
+        </div>
+        {lines.map((l) => (
+          <span key={l.id} className="lc-cmp-via" style={{ left: l.x, top: l.y }}>
+            {word}
+          </span>
+        ))}
+      </div>
+      <div className="lc-cmp-legend">
+        <span className="lc-cmp-keys">
+          {(["use", "standby", "off"] as const).map((k) => (
+            <span key={k} className="lc-cmp-key">
+              <svg width="22" height="6" aria-hidden>
+                <path d="M 1 3 H 21" data-state={k} />
+              </svg>
+              {LINE_SAID[k]}
+            </span>
+          ))}
+        </span>
+        <span>{plural(list.length, "machine")}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+  Where a session an app starts through Liner MCP runs (Settings.appSessionsOn): this Mac, a paired computer, or, while one
+  is paired, ask each time (the bot asks in its chat). Once a computer is paired and nothing was picked yet, a one-time word
+  offers the three: any answer picks, so it is not asked again.
+*/
+function AppSessions({ list }: { list: Computer[] }) {
+  const on = useEngine((x) => x.settings.appSessionsOn);
+  const pick = (appSessionsOn: string) => void rpc("settings.save", { appSessionsOn }).catch(fail);
+  const value = on && (list.some((c) => c.id === on) || (on === "ask" && list.length > 0)) ? on : "mac";
+  const options = [{ value: "mac", label: os.Here }, ...list.map((c) => ({ value: c.id, label: c.name })), ...(list.length ? [{ value: "ask", label: "Ask me each time" }] : [])];
+  const first = list[0];
+  return (
+    <Section title="Sessions from apps">
+      {first && on === undefined && (
+        <div className="lc-mcp-fix lc-cmp-offer" data-tone="warn">
+          <span>
+            {first.name} is paired. Sessions that apps start through Liner MCP can run there instead of on {os.here}.
+          </span>
+          <span className="lc-mcp-acts">
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => pick(first.id)}>
+              Run them on {first.name}
+            </button>
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => pick("ask")}>
+              Ask me each time
+            </button>
+            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => pick("mac")}>
+              Keep {os.here}
+            </button>
+          </span>
+        </div>
+      )}
+      <Row title="Sessions apps start through Liner MCP run on" note={value === "ask" ? "The bot asks you in its chat where each session should run." : `Pick the bot's computer to keep its work off ${os.here}.`}>
+        {options.length > 3 ? (
+          <Choice label="Sessions apps start run on" value={value} options={options} onPick={pick} />
+        ) : (
+          <Segmented size="sm" value={value} onValueChange={pick} options={options} aria-label="Sessions apps start run on" />
+        )}
+      </Row>
     </Section>
   );
 }
@@ -148,17 +305,12 @@ const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${na
 const REVOKE = "Forget stops it fetching them again. If you think that computer was misused, revoke these at each provider too.";
 /** A key used from two places within this long is still news on the row. */
 const TWO_COPIES_MS = 24 * 3600_000;
-/** A time as the amber line says it: its hour and minute today, with the day before that. */
-const when = (at: number, now: number) => {
-  const d = new Date(at);
-  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString([], { weekday: "short" })} ${hm}`;
-};
 
 /** One computer: its name (rename), awake or asleep and what it is, Forget, and under it what it may use and do. */
-function ComputerRow({ c, now, endpoints, keys, go, onChange, onGone }: { c: Computer; now: number; endpoints: Endpoint[]; keys: string[]; go: GoKeySource["source"] | null; onChange: (c: Computer) => void; onGone: (id: string) => void }) {
-  const awake = Boolean(c.seenAt && now - c.seenAt < AWAKE_MS);
-  const update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }) => void rpc("computers.update", { id: c.id, ...patch }).then(onChange).catch(fail);
+function ComputerRow({ c, now, endpoints, keys, go }: { c: Computer; now: number; endpoints: Endpoint[]; keys: string[]; go: GoKeySource["source"] | null }) {
+  const awake = isAwake(c, now);
+  // The change comes back as a `computers` event with the whole list (engine.ts keeps it), so nothing is held here.
+  const update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }) => void rpc("computers.update", { id: c.id, ...patch }).catch(fail);
   const [naming, setNaming] = useState<string | null>(null);
   // Escape drops the name; the field's blur as it goes away mustn't save it after all.
   const dropped = useRef(false);
@@ -178,7 +330,7 @@ function ComputerRow({ c, now, endpoints, keys, go, onChange, onGone }: { c: Com
   const heldLine = held.length ? `It was given ${listed(held)}. ${REVOKE}` : "It was given no keys.";
   const forget = () =>
     void rpc("computers.forget", { id: c.id })
-      .then(() => (onGone(c.id), toast(`${c.name} is forgotten`, held.length ? { description: `It was given ${listed(held)}. ${REVOKE}`, duration: 12_000 } : { description: "Its key stopped working, and its sessions here are gone." })))
+      .then(() => (toast(`${c.name} is forgotten`, held.length ? { description: `It was given ${listed(held)}. ${REVOKE}`, duration: 12_000 } : { description: "Its key stopped working, and its sessions here are gone." })))
       .catch(fail);
   const twice = c.twoCopiesAt && now - c.twoCopiesAt < TWO_COPIES_MS ? c.twoCopiesAt : 0;
   const using = new Set(c.endpoints);
@@ -215,7 +367,7 @@ function ComputerRow({ c, now, endpoints, keys, go, onChange, onGone }: { c: Com
       </Row>
       {twice > 0 && !sure && (
         <div className="lc-mcp-fix lc-cmp-note lc-cmp-two" data-tone="warn">
-          <span>Its key was used from two places at once at {when(twice, now)}. If that wasn't you, Forget it and revoke its keys.</span>
+          <span>Its key was used from two places at once at {clockAt(twice, now)}. If that wasn't you, Forget it and revoke its keys.</span>
           <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setSure(true)}>
             Forget
           </button>
@@ -269,7 +421,8 @@ function ComputerRow({ c, now, endpoints, keys, go, onChange, onGone }: { c: Com
             })}
           </div>
         ) : (
-          <SubRow title={<Said t="No API endpoints yet" n="A computer works only through API endpoints you added, with their keys." />}>
+          // With Go on it works through your plan, so no endpoint is no warning: it is only said that none was given.
+          <SubRow title={c.opencodeGo ? <Said t="No API endpoints given to it" n="Add one in Agent tools to give it more models." /> : <Said t="No API endpoints yet" n="A computer works only through API endpoints you added, with their keys." />}>
             <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => openPlace("tools")}>
               Open Agent tools
             </button>

@@ -110,8 +110,17 @@ anything running there can read its pairing key and the keys it keeps (`keys.jso
 - Its words are data: nothing in the engine resolves a mirror's paths, links or commands against this Mac's file system,
   and its items keep no field that names a file (a message's attachments, anchor and edits, a step's file and its agent's
   files, a finding's file, which is said in its note instead, an add-on's path, a hand-over's note).
-- Liner MCP's apps never see or reach its sessions: `liner_sessions` and `liner_projects` leave them out, and every tool
-  that names one answers as for no session, so nothing an outside app says goes to that computer through this Mac.
+- Liner MCP's apps never see or reach its sessions, except those an app started there: `liner_sessions` and
+  `liner_projects` leave them out, and every tool that names one answers as for no session. The person's rule
+  (`Settings.appSessionsOn`, unset or "mac" by default) can send apps' new sessions to a paired computer instead: then
+  `liner_start` runs nothing on this Mac. It makes the mirror, waits for the person's Allow at Asks first as before, and
+  queues a `start` command with the message, the project's origin (https or ssh only, its user and password taken out),
+  the folder's name and a `provider:model` the app named. Only the app that started that mirror (`startedBy`) can read,
+  wait on, message, answer or stop it, and what it sends goes to that computer's inbox. So an app the person trusts on this
+  Mac can cause work on that computer; nothing of it runs here. A forgotten computer's rule goes back to "mac", and so does
+  "ask" once no computer is left. With "ask" (Ask me each time), where a session runs is the app's word for what the person
+  said in its chat (`liner_start`'s `where`): Liner trusts it as it trusts the app's message. A fixed rule stays fixed: a
+  `where` naming another place is refused.
 - A computer not heard from for 10 minutes no longer shows its sessions as working (a notice says so); quitting the app,
   and its "Quit when they finish", never wait for one.
 - Phase 1 never brings code, files or patches from that computer into a project on this Mac: a session's hand-back is a JSON

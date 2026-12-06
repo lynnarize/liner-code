@@ -47,7 +47,7 @@ test("Over the whole window the panel's tabs and + go into the session's top row
   const session = app("Session.tsx");
   assert.match(session, /const wide = dock\.open && dock\.full;/);
   assert.match(session, /\{wide && <span ref=\{setTabsAt\} className="lc-top-tabs" \/>\}\s*<span className="lc-grow" data-drag \/>/, "the tabs' place isn't after the title, before the row's own spacer");
-  assert.match(session, /<TopToggles [^\n]*\/>\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the three toggles");
+  assert.match(session, /<TopToggles [^\n]*\/>\}?\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the three toggles");
   assert.match(session, /head=\{wide && tabsAt && endAt \? \{ tabs: tabsAt, end: endAt \} : null\}/);
   assert.match(app("Panel.tsx"), /<PanelTabs [^\n]*into=\{head\} \/>/);
   const css = app("app.css");

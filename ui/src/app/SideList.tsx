@@ -25,7 +25,7 @@ import { I, MARK_WORD, ModelMark, N, StateMark, type MarkKind } from "./icons";
 import { clock, plural } from "./model";
 import { Num, Pop } from "./ui";
 import { here } from "./os";
-import { askWords, markLabelOf, markStateOf, prSaid, reviewHeld, seenAsk, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
+import { asleepNow, askWords, markLabelOf, markStateOf, prSaid, reviewHeld, seenAsk, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
 import { quietSays, rowShape, stopOf } from "./side-folders.ts";
 
 /**
@@ -415,6 +415,8 @@ export function SideFacts({ branch, local, model, modelName, pr }: { branch?: st
   more than where it is (a row's `where` steps aside for it).
 */
 export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?: boolean; snoozed?: boolean; now?: number }): { text: string; tone?: "warn" | "danger" | "strong"; asks?: boolean; pr?: boolean } {
+  // A mirror that last said it was working, on a computer asleep now: it isn't working, and it hasn't finished either.
+  if (t.status === "running" && asleepNow(t)) return { text: "Asleep" };
   const agents = o.agents ?? 0;
   if (o.busy) {
     const doing = t.status === "running" ? t.doing?.text || "Working" : "Working";

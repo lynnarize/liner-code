@@ -198,6 +198,8 @@ const computers = new Computers({
   log: (line) => console.error(line),
 });
 extras.computers = computers;
+// An app's liner_start goes where the person's rule says (Settings.appSessionsOn): this Mac, or a computer of theirs.
+outside.now.computers = computers;
 // Liner MCP: apps outside Liner Code, through the stdio server and through a listener of their own (mcp-http.ts), each held to its level.
 const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, res, rest, url), store, outside: outside.now, env, command: async () => ((await api.call("outside.info", {})) as { claude: string }).claude, runsOn: (id) => runtime.whoIs(id), runsOnRef: (id) => ((r) => `${r.provider}:${r.model}`)(runtime.resolve(store.thread(id))), secret: () => runtime.keys.get("mcp.webhook") });
 extras.mcp = mcp;

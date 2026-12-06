@@ -6,7 +6,8 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, realpathSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EngineEvent, Item, Thread } from "../../contracts/src/index.ts";
@@ -801,6 +802,169 @@ test("A key this Mac sent a computer is written over wherever it comes back: ite
     assert.ok(!kept.includes(secret));
     assert.ok(kept.includes("the key is [key]."));
     assert.ok(!JSON.stringify(seen).includes(secret), "nor in what the app is told");
+  } finally {
+    await r.close();
+  }
+});
+
+/** A project of this Mac's, a git repository whose origin is `origin`. */
+function gitProject(r: Awaited<ReturnType<typeof rig>>, origin: string) {
+  const dir = join(temp(), "tide-tables");
+  mkdirSync(dir, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["remote", "add", "origin", origin], { cwd: dir });
+  r.store.putProject({ id: "p_tide", name: "Tide tables", path: dir, git: true, createdAt: 1 });
+  return dir;
+}
+
+test("Where apps' sessions run is this Mac or a paired computer, and a forgotten computer's sends them back to this Mac", async () => {
+  const r = await rig();
+  try {
+    const { computerId } = await r.pairOne();
+    const { call } = await withApi(r);
+    await assert.rejects(call("settings.save", { appSessionsOn: "c_nope" }), /on a computer paired with it/);
+    await call("settings.save", { appSessionsOn: "ask" });
+    await call("settings.save", { appSessionsOn: computerId });
+    assert.equal(r.store.settings.appSessionsOn, computerId);
+    await call("settings.save", { appSessionsOn: "mac" });
+    await call("settings.save", { appSessionsOn: computerId });
+    r.computers.forget(computerId);
+    assert.equal(r.store.settings.appSessionsOn, "mac");
+  } finally {
+    await r.close();
+  }
+});
+
+test("An app's liner_start goes to the computer the person picked: nothing starts here, the mirror shows at once, and the start carries only the repo's address, its folder's name and the model", async () => {
+  const r = await rig();
+  try {
+    const { computerId, key } = await r.pairOne();
+    gitProject(r, "https://someone:ghp_secret@github.com/me/tide-tables.git");
+    r.store.setSettings({ appSessionsOn: computerId });
+    const { Outside } = await import("../src/outside-tools.ts");
+    const made: string[] = [];
+    const outside = new Outside(r.store, { call: async (m: string) => (made.push(m), null) } as never);
+    outside.computers = r.computers;
+    const app = { appId: "app_grok", name: "Grok Bot", kind: "grokbot" as const };
+    const res = await outside.call("liner_start", { project: "Tide tables", message: "Reproduce CVE-2026-1234 safely", agent: "opencode:deepseek-chat" }, { appId: app.appId, startedBy: app });
+    assert.equal(res.isError, undefined);
+    const said = (res.content[0] as { text: string }).text;
+    assert.match(said, /on Bot's computer/);
+    assert.deepEqual(made, [], "nothing was made or sent on this Mac");
+    const id = /Started (\S+)/.exec(said)![1];
+    const m = r.store.thread(id);
+    assert.equal(m.projectId, `pc_${computerId}`);
+    assert.equal(m.status, "running");
+    assert.match(m.doing?.text ?? "", /Bot's computer/);
+    assert.equal(m.startedBy?.appId, "app_grok");
+    const [cmd] = (await r.call("/inbox", { key })).json.commands as InboxCommand[];
+    assert.equal(cmd.kind, "start");
+    if (cmd.kind !== "start") return;
+    assert.equal(mirrorId(computerId, cmd.threadId), id, "the ids line up");
+    assert.match(cmd.threadId, /^th_[0-9a-f]{16}$/);
+    assert.deepEqual({ text: cmd.text, repo: cmd.repo, folder: cmd.folder, agent: cmd.agent, branch: cmd.branch }, { text: "Reproduce CVE-2026-1234 safely", repo: "https://github.com/me/tide-tables.git", folder: "tide-tables", agent: "opencode:deepseek-chat", branch: undefined });
+    // That app reaches its mirror: it sees it, reads it, messages it (to the computer's inbox), and waits on it.
+    assert.ok(JSON.stringify(await outside.call("liner_sessions", {}, { appId: "app_grok" })).includes(id));
+    assert.equal((await outside.call("liner_read", { session: id }, { appId: "app_grok" })).isError, undefined);
+    // Another app, or none, doesn't.
+    assert.equal((await outside.call("liner_read", { session: id }, { appId: "app_other" })).isError, true);
+    assert.ok(!JSON.stringify(await outside.call("liner_sessions", {}, { appId: "app_other" })).includes(id));
+    // When its push comes, the same mirror fills.
+    await r.call("/events", { key, body: { threads: [remoteThread(cmd.threadId, { title: "Reproduce CVE" })], events: [{ seq: 1, event: { type: "item", threadId: cmd.threadId, item: text("it_1", "cloned") } }] } });
+    assert.equal(r.store.thread(id).startedBy?.appId, "app_grok", "kept as the app's");
+    assert.ok(r.store.timeline(id).some((x) => x.id === "it_1"));
+  } finally {
+    await r.close();
+  }
+});
+
+test("A start for a computer not heard from in a while says it waits for it to wake, and a local or file origin never goes", async () => {
+  let now = 1_000_000;
+  const r = await rig({ now: () => now });
+  try {
+    const { computerId, key } = await r.pairOne();
+    now += 3 * 60_000;
+    gitProject(r, "/Users/me/secret-repo");
+    r.store.setSettings({ appSessionsOn: computerId });
+    const { Outside } = await import("../src/outside-tools.ts");
+    const outside = new Outside(r.store, { call: async () => null } as never);
+    outside.computers = r.computers;
+    const res = await outside.call("liner_start", { project: "Tide tables", message: "go", agent: "my-agent" }, { appId: "app_grok" });
+    const id = /Started (\S+)/.exec((res.content[0] as { text: string }).text)![1];
+    assert.match(r.store.thread(id).doing?.text ?? "", /Waiting for Bot's computer to wake/);
+    const [cmd] = (await r.call("/inbox", { key })).json.commands as InboxCommand[];
+    assert.ok(cmd.kind === "start" && cmd.repo === undefined && cmd.agent === undefined, "no local path, and no agent that isn't provider:model");
+  } finally {
+    await r.close();
+  }
+});
+
+test("With apps' sessions on this Mac (or not picked), liner_start starts here as before", async () => {
+  const r = await rig();
+  try {
+    await r.pairOne();
+    gitProject(r, "https://github.com/me/tide-tables.git");
+    const { Outside } = await import("../src/outside-tools.ts");
+    const made: string[] = [];
+    const outside = new Outside(r.store, { call: async (m: string, p: { projectId?: string }) => (made.push(m), m === "thread.create" ? { id: "th_local", projectId: p.projectId, turns: 0 } : null) } as never);
+    outside.computers = r.computers;
+    await outside.call("liner_start", { project: "Tide tables", message: "go" }, { appId: "app_grok" });
+    assert.deepEqual(made, ["thread.create", "thread.send"]);
+  } finally {
+    await r.close();
+  }
+});
+
+test("Asked each time: with no where, nothing starts and the app is told to ask; its where then picks the place", async () => {
+  const r = await rig();
+  try {
+    const { computerId, key } = await r.pairOne("Grok Bot box");
+    gitProject(r, "https://github.com/me/tide-tables.git");
+    const { call } = await withApi(r);
+    await call("settings.save", { appSessionsOn: "ask" });
+    const { Outside } = await import("../src/outside-tools.ts");
+    const made: string[] = [];
+    const outside = new Outside(r.store, { call: async (m: string, p: { projectId?: string }) => (made.push(m), m === "thread.create" ? { id: "th_local", projectId: p.projectId, turns: 0 } : null) } as never);
+    outside.computers = r.computers;
+    const asked = await outside.call("liner_start", { project: "Tide tables", message: "go" }, { appId: "app_grok" });
+    assert.equal(asked.isError, undefined, "a normal answer, not an error");
+    assert.match((asked.content[0] as { text: string }).text, /^The person wants to be asked where each session runs\. Ask them: on their Mac, or on Grok Bot box\?.*Then call liner_start again with where\.$/s);
+    assert.deepEqual(made, []);
+    assert.deepEqual((await r.call("/inbox", { key })).json.commands, []);
+    // Their answer, by the computer's name in any case: it goes there.
+    const there = await outside.call("liner_start", { project: "Tide tables", message: "go", where: "grok bot BOX" }, { appId: "app_grok" });
+    assert.match((there.content[0] as { text: string }).text, /on Grok Bot box/);
+    assert.equal(((await r.call("/inbox", { key })).json.commands as InboxCommand[])[0].kind, "start");
+    // Or here.
+    await outside.call("liner_start", { project: "Tide tables", message: "go", where: "mac" }, { appId: "app_grok" });
+    assert.deepEqual(made, ["thread.create", "thread.send"]);
+    assert.equal((await outside.call("liner_start", { project: "Tide tables", message: "go", where: "the moon" }, { appId: "app_grok" })).isError, true);
+    // The last computer forgotten: asking would only ever say this Mac.
+    r.computers.forget(computerId);
+    assert.equal(r.store.settings.appSessionsOn, "mac");
+  } finally {
+    await r.close();
+  }
+});
+
+test("A fixed place stays fixed: a where naming another is refused, one naming the same goes", async () => {
+  const r = await rig();
+  try {
+    const { computerId } = await r.pairOne("Grok Bot box");
+    gitProject(r, "https://github.com/me/tide-tables.git");
+    const { Outside } = await import("../src/outside-tools.ts");
+    const made: string[] = [];
+    const outside = new Outside(r.store, { call: async (m: string, p: { projectId?: string }) => (made.push(m), m === "thread.create" ? { id: "th_local", projectId: p.projectId, turns: 0 } : null) } as never);
+    outside.computers = r.computers;
+    r.store.setSettings({ appSessionsOn: computerId });
+    const no = await outside.call("liner_start", { project: "Tide tables", message: "go", where: "mac" }, { appId: "app_grok" });
+    assert.equal(no.isError, true);
+    assert.equal((no.content[0] as { text: string }).text, "The person set apps' sessions to run on Grok Bot box; ask them to change it in Settings › Computers.");
+    assert.equal((await outside.call("liner_start", { project: "Tide tables", message: "go", where: computerId }, { appId: "app_grok" })).isError, undefined);
+    r.store.setSettings({ appSessionsOn: "mac" });
+    const no2 = await outside.call("liner_start", { project: "Tide tables", message: "go", where: "Grok Bot box" }, { appId: "app_grok" });
+    assert.equal((no2.content[0] as { text: string }).text, "The person set apps' sessions to run on their Mac; ask them to change it in Settings › Computers.");
+    assert.deepEqual(made, []);
   } finally {
     await r.close();
   }

@@ -129,7 +129,8 @@ Rules:
   - Exit 2 means an agent asks before acting. If the Mac answers asks, wait and run liner follow ID again.
   - Sessions start at the access the Mac set; --access may lower it, never raise it. Teamwork, Swarm and sidekicks are off.
   - With --repo, when the work is done push it as a branch yourself (git push origin NAME): the person reviews it as a PR.
-  - Endpoints, keys and which ones you may use are set on the Mac (Settings > Computers), never here.`;
+  - Endpoints, keys and which ones you may use are set on the Mac (Settings > Computers), never here.
+  - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Computers where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
 
 const PLAIN_HELP = `liner: Liner Code without a screen, reporting to Liner Code on your Mac.
 Commands: start, status, run, follow, sessions, send, answer, stop, handback, quit, help.

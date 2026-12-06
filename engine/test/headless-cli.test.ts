@@ -668,3 +668,83 @@ test("A launcher's Exec line quotes a path with spaces as the Desktop Entry spec
   assert.equal(execArg('/a/$b"c/50%'), '"/a/\\$b\\"c/50%%"');
   assert.equal(execArg("/usr/bin/liner"), "/usr/bin/liner");
 });
+
+/** The Mac's inbox gets a command, and the test waits for its ack. */
+async function sent(w: World, c: Record<string, unknown>) {
+  const id = `c_${Math.random().toString(36).slice(2, 8)}`;
+  w.door.inbox.push({ id, ...c } as never);
+  await until(() => w.door.acks.flat().includes(id), 15_000, `the ack of ${c.kind}`);
+}
+
+test("A session an app starts through the Mac is made here under the Mac's id, on the model it names, at the Mac's access, in work/inbox, and its message sent", async () => {
+  const w = await paired("start", { ...GO, access: "auto" }, undefined, { opencode: GO_OPENCODE });
+  try {
+    const d = w.daemons[0];
+    await until(() => d.runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
+    await sent(w, { kind: "start", threadId: "th_from_mac", text: "Fix the tide offset\nand add a test", agent: "@opencode:opencode-go/kimi-k3" });
+    const t = d.store.thread("th_from_mac");
+    assert.equal(t.agent, "@opencode:opencode-go/kimi-k3");
+    assert.equal(t.access, "auto");
+    assert.equal(t.title, "Fix the tide offset");
+    assert.equal(d.store.project(t.projectId).path, join(w.home, "work", "inbox"));
+    await until(() => d.store.timeline("th_from_mac").some((x) => x.kind === "user" && x.text.startsWith("Fix the tide offset")), 5000, "the message sent");
+    // The same command again (its ack was lost): no second session.
+    await sent(w, { kind: "start", threadId: "th_from_mac", text: "Fix the tide offset", agent: "@opencode:opencode-go/kimi-k3" });
+    assert.equal(d.store.threads.filter((x) => x.id === "th_from_mac").length, 1);
+    assert.equal(d.store.timeline("th_from_mac").filter((x) => x.kind === "user").length, 1, "its message not sent twice");
+    // No agent named, or one this computer hasn't: the first it can run (Go's first model), in a folder of the name given.
+    await sent(w, { kind: "start", threadId: "th_any", text: "Tidy up", folder: "../My Lab", agent: "@claude:claude-opus-5-5" });
+    const any = d.store.thread("th_any");
+    assert.equal(any.agent, "@opencode:opencode-go/hy4-flash-free");
+    assert.equal(d.store.project(any.projectId).path, join(w.home, "work", "My-Lab"), "one folder under work/, nothing outside it");
+    assert.equal((await w.cli("sessions", "--json")).out.length, 2, "both show in liner sessions");
+  } finally {
+    await w.down();
+  }
+});
+
+test("A session the Mac starts on a repository works in its copy under work/, on the branch asked for", async () => {
+  const w = await paired("start-repo", { endpoints: [ENDPOINT] });
+  try {
+    const d = w.daemons[0];
+    await until(() => d.runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
+    const genv: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: join(w.root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" };
+    const src = join(w.root, "src");
+    mkdirSync(src);
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: src, env: genv });
+    writeFileSync(join(src, "tides.js"), "export const offset = 1;\n");
+    execFileSync("git", ["add", "-A"], { cwd: src, env: genv });
+    execFileSync("git", ["commit", "-q", "-m", "one"], { cwd: src, env: genv });
+    execFileSync("git", ["clone", "-q", "--bare", src, join(w.root, "tides.git")], { env: genv });
+    await sent(w, { kind: "start", threadId: "th_repo", text: "Fix the offset", repo: join(w.root, "tides.git"), branch: "liner/offset", agent: "@opencode.e1:tide-1" });
+    const t = d.store.thread("th_repo");
+    const dir = join(w.home, "work", "tides");
+    assert.equal(d.store.project(t.projectId).path, dir);
+    assert.equal(execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: dir, encoding: "utf8" }).trim(), "liner/offset");
+    assert.equal(t.agent, "@opencode.e1:tide-1");
+  } finally {
+    await w.down();
+  }
+});
+
+test("A session the Mac starts that can't run here is still made under its id with an error saying why, and acked: a model not listed, the limit, a clone that failed", async () => {
+  const w = await paired("start-refused", { ...GO }, 1.5 * GiB, { opencode: GO_OPENCODE });
+  try {
+    const d = w.daemons[0];
+    await until(() => d.runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
+    const errorOf = (id: string) => (d.store.timeline(id).find((x) => x.kind === "error") as { message: string } | undefined)?.message ?? "";
+    await sent(w, { kind: "start", threadId: "th_nomodel", text: "Go", agent: "opencode-go/hy4-flash" });
+    assert.match(errorOf("th_nomodel"), /This session didn't start here: OpenCode Go has no model "hy4-flash"/);
+    assert.equal(d.store.thread("th_nomodel").status, "error");
+    assert.ok(!d.store.timeline("th_nomodel").some((x) => x.kind === "user"), "nothing was sent");
+    await sent(w, { kind: "start", threadId: "th_noclone", text: "Go", repo: join(w.root, "nothing-here.git") });
+    assert.match(errorOf("th_noclone"), /git couldn't clone/);
+    d.store.putThread({ ...d.store.thread("th_nomodel"), status: "running" });
+    await sent(w, { kind: "start", threadId: "th_limit", text: "Go" });
+    assert.match(errorOf("th_limit"), /the most its free memory allows \(1\)/);
+    await sent(w, { kind: "start", threadId: "th_swarm", text: "/swarm build it all" });
+    assert.match(errorOf("th_swarm"), /Teamwork and Swarm are off/);
+  } finally {
+    await w.down();
+  }
+});

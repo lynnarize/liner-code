@@ -27,6 +27,7 @@ import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
 import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
+import { computerOf, MirrorChip } from "./mirror";
 import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, providerLabel, wayOf, whoOf, type AccessLevel, type Way } from "./model";
 import { onComposerInsert, toComposer } from "./Find";
 import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
@@ -395,6 +396,8 @@ const toBase64 = (f: File) =>
   });
 
 export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false }: Props) {
+  // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
+  const mirrored = variant === "session" && Boolean(thread?.remote);
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const draftKey = thread?.id ?? draftAt ?? "home";
@@ -814,6 +817,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     // Read now: the file picker's list empties as its field is cleared, before an update waiting its turn runs.
     const added = Array.from(list ?? []);
     if (!added.length) return;
+    // A mirrored session's computer takes words only: a file here would never reach it.
+    if (mirrored) return void toast("Files can't go to another computer", { description: "Only words go to a session that runs there." });
     const hasImages = added.some((f) => f.type.startsWith("image/") || /\.(?:png|jpe?g|gif|webp|avif|bmp)$/i.test(f.name));
     if (hasImages) {
       const ref = (settings.model || (settings.agent.startsWith("@") ? settings.agent.slice(1) : "")).trim();
@@ -1112,10 +1117,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const working = thread?.agentsAtWork ?? 0;
   const under = variant === "session" && thread && !canvas && !aside && (
     <div className="lc-under">
-      <span className="lc-under-u" title={thread.worktree ? `In a worktree of its own: ${thread.worktree.path}` : `In the project's own folder on ${os.here}`}>
-        {thread.worktree ? <I.branch size={12} /> : <I.laptop size={12} />}
-        <span className="lc-under-t">{thread.worktree ? thread.worktree.branch : os.Here}</span>
-      </span>
+      {thread.remote ? (
+        // A mirrored session runs on the computer it came from (mirror.tsx), never in a folder here.
+        <span className="lc-under-u" title={`It runs on that computer; ${os.here} shows it`}>
+          <I.server size={12} />
+          <span className="lc-under-t">{computerOf(thread)?.name}</span>
+        </span>
+      ) : (
+        <span className="lc-under-u" title={thread.worktree ? `In a worktree of its own: ${thread.worktree.path}` : `In the project's own folder on ${os.here}`}>
+          {thread.worktree ? <I.branch size={12} /> : <I.laptop size={12} />}
+          <span className="lc-under-t">{thread.worktree ? thread.worktree.branch : os.Here}</span>
+        </span>
+      )}
       {working > 0 && (
         <span className="lc-under-u">
           <I.agents size={12} />
@@ -1126,19 +1139,25 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       <span className="lc-grow" />
       {/* Pressed, what fills the context opens as a small pop-up over the meter (board 3 topic 6), as every other menu here
           opens: nothing docks, so the chat never moves. The whole of the session's details stay in the header. */}
-      {ctxPct !== undefined && (
+      {ctxPct !== undefined && mirrored && (
+        <span className="lc-under-u" title="How full its context is on that computer">
+          <i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />
+          {ctxPct}% of context
+        </span>
+      )}
+      {ctxPct !== undefined && !mirrored && (
         <Pop label="Context" side="top" align="end" width={280} triggerClass="lc-under-u lc-under-b" tip={`${compact(usage!.contextTokens!)} of ${compact(usage!.contextWindow!)} tokens in the context. Show what fills it`} trigger={<><i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />{ctxPct}% of context</>}>
           {() => <ContextPop thread={thread} />}
         </Pop>
       )}
-      {/* Compact in one press, beside the share it frees: the same act as the details card's. */}
-      {compactBtn.shown && (
+      {/* Compact in one press, beside the share it frees: the same act as the details card's. Not for a mirror, whose context is that computer's. */}
+      {compactBtn.shown && !mirrored && (
         <button type="button" className="lc-under-u lc-under-b l-focus" disabled={compactBtn.disabled} title={compactBtn.disabled ? (compacting ? "Compacting the conversation" : "Compact once the turn ends") : "Sum up the conversation so far, so the context has room again. The next message goes on from the summary."} onClick={compactNow}>
           <I.shrink size={12} />
           Compact
         </button>
       )}
-      <UsageRing model={model} />
+      {!mirrored && <UsageRing model={model} />}
     </div>
   );
 
@@ -1547,15 +1566,22 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             default on the left; a note, who works and how hard, the permissions and Send on the right, Send last.
           */}
           <div className="lc-card-row" ref={tray}>
-            {plus}
-            {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge. */}
-            <span className="lc-seg">
-              <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}. Change it`} side={variant === "home" ? "bottom" : "top"} align="start" width={PICKER.width} out={pickerOut("start")} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
-                {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} />}
-              </Pop>
-              {accessPick}
-            </span>
-            {choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>)}
+            {mirrored && thread ? (
+              // A mirrored session runs with what its computer set: a plain chip, with no +, picker, effort or access menu (mirror.tsx).
+              <MirrorChip thread={thread} />
+            ) : (
+              <>
+                {plus}
+                {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge. */}
+                <span className="lc-seg">
+                  <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}. Change it`} side={variant === "home" ? "bottom" : "top"} align="start" width={PICKER.width} out={pickerOut("start")} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
+                    {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} />}
+                  </Pop>
+                  {accessPick}
+                </span>
+                {choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>)}
+              </>
+            )}
             <span className="lc-grow" />
             {editing ? <span className="lc-tray-note" title="Enter saves it, Esc leaves it as it was">Editing a queued message</span> : comparing && <span className="lc-tray-note">Sending to {compare.length + 1} models</span>}
             {steerNote}

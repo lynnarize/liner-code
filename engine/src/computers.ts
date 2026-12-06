@@ -279,8 +279,51 @@ export class Computers {
     for (const t of store.threads.filter((x) => x.remote?.computerId === id || x.projectId === c.projectId)) this.removeMirror(t.id);
     if (store.projects.some((p) => p.id === c.projectId)) store.removeProject(c.projectId);
     rmSync(this.folderOf(id), { recursive: true, force: true });
+    // Apps' sessions went there: they come back to this Mac rather than to a computer that's gone.
+    // Asked each time with no computer left to name: this Mac, as asking would only ever say.
+    if (store.settings.appSessionsOn === id || (store.settings.appSessionsOn === "ask" && !this.data.computers.length)) store.setSettings({ appSessionsOn: "mac" });
     this.save();
     this.emit();
+  }
+
+  /**
+    A session an app asked for, started on a computer instead of this Mac (Settings.appSessionsOn): its id there is picked
+    here, its mirror shows at once as starting (or waiting for the computer to wake), and a `start` command goes to its inbox,
+    once `allow` says yes (an app at Asks first waits for your Allow on a card that names the mirror). Nothing runs here.
+    Refused, the mirror goes. The computer's pushes fill the mirror as for any of its sessions: the ids line up.
+  */
+  async startFor(o: { computerId: string; message: string; title: string; folder: string; repo?: string; agent?: string; startedBy?: Thread["startedBy"] }, allow?: (t: Thread) => Promise<boolean>): Promise<Thread | null> {
+    const c = this.get(o.computerId);
+    const store = this.o.store;
+    const threadId = `th_${randomBytes(8).toString("hex")}`;
+    const now = this.now();
+    const awake = now - (c.seenAt ?? 0) < 120_000;
+    const t = store.putThread({
+      id: mirrorId(c.id, threadId),
+      projectId: c.projectId,
+      title: cleanName(o.title, "A session").slice(0, 200),
+      agent: o.agent ? `@${o.agent}` : "@remote:remote",
+      status: "running",
+      doing: { text: awake ? `Starting on ${c.name}…` : `Waiting for ${c.name} to wake` },
+      access: accessOf(c.access),
+      turns: 0,
+      usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
+      remote: { computerId: c.id, threadId },
+      ...(o.startedBy ? { startedBy: o.startedBy } : {}),
+      createdAt: now,
+      updatedAt: now,
+    } as Thread);
+    if (allow && !(await allow(t))) {
+      this.removeMirror(t.id);
+      return null;
+    }
+    // Forgotten while the card waited: nothing goes.
+    if (!this.data.computers.includes(c)) {
+      this.removeMirror(t.id);
+      throw new Error("That computer isn't paired any more.");
+    }
+    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(o.agent ? { agent: o.agent } : {}) });
+    return store.thread(t.id);
   }
 
   private folderOf(id: string) {
@@ -520,7 +563,7 @@ export class Computers {
     if (had && was === JSON.stringify(next)) return had;
     // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
     const news = !had || (had.status === "running" && status !== "running");
-    const keep: Partial<Thread> = had ? { pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, unread: had.unread || news } : { unread: true };
+    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, unread: had.unread || news } : { unread: true };
     const created = had?.createdAt ?? Math.min(num(t.createdAt) ?? now, now);
     const mirrored = { id, projectId: c.projectId, ...pick, ...keep, remote: { computerId: c.id, threadId: t.id }, createdAt: created, updatedAt: now } as Thread;
     for (const k of Object.keys(mirrored) as (keyof Thread)[]) if (mirrored[k] === undefined) delete mirrored[k];

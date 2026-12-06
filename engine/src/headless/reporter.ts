@@ -93,6 +93,8 @@ export type ReporterOptions = {
   redact?: (text: string) => string;
   /** The most one push may weigh, in bytes (PUSH_MAX_BYTES), for tests. */
   pushMaxBytes?: number;
+  /** A session an app started through the Mac, to make here (InboxCommand "start"); it says any refusal in the session itself. */
+  onStart?: (c: Extract<InboxCommand, { kind: "start" }>) => Promise<void>;
   /** Why a message mustn't start a turn now (the memory limit, Teamwork asked for), or undefined when it may. */
   refuseSend?: (threadId: string, text: string) => string | undefined;
   /** Shorter waits, for tests. */
@@ -499,6 +501,9 @@ export class Reporter {
           return;
         case "config":
           await this.o.onConfig();
+          return;
+        case "start":
+          await this.o.onStart?.(c);
           return;
       }
     } catch (e) {

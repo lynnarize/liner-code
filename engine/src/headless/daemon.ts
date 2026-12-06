@@ -31,6 +31,7 @@ import { holdHome, Store, uid } from "../store.ts";
 import { VERSION } from "../version.ts";
 import { Door, DoorError } from "./door.ts";
 import { factsOf, maxAgentsFor } from "./facts.ts";
+import { prepareRepo } from "./repo.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type Pairing } from "./home.ts";
 import { nearest } from "./nearest.ts";
 import { backoff, Reporter, threadOf } from "./reporter.ts";
@@ -303,6 +304,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     waits: o.waits,
     redact: (t) => redactor.text(t),
     refuseSend: (id, text) => refuseSend(id, text),
+    onStart: (c) => startFromMac(c),
     onConfig: () => fetchConfig(),
     onForget: async () => {
       forgetPairing(home);
@@ -362,6 +364,93 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     throw new CodedError("UNAVAILABLE", `${what} has no model "${model}". It lists: ${nearest(model, list).join(", ")}${list.length > 8 ? " and more" : ""}. Run liner status for them all.`);
   };
 
+  /**
+    A new session, as `liner run` and the Mac's `start` make one: checked first against the agent limit and Teamwork, its
+    endpoint or Go model against what this computer lists, its access against the Mac's; then made (under `p.id` when the
+    Mac named it), and its first message sent.
+  */
+  const begin = async (p: Record<string, unknown>) => {
+    const prompt = String(p.prompt ?? "").trim();
+    if (!prompt) throw new CodedError("INVALID", "Say what to do: liner run \"Fix the failing test\"");
+    const folder = String(p.folder ?? "");
+    if (!isAbsolute(folder)) throw new CodedError("INVALID", "The folder is a full path.");
+    const no = refuseSend(undefined, prompt);
+    if (no) throw new CodedError("BUSY", no);
+    const asked = p.provider ? String(p.provider) : undefined;
+    const wantsGo = asked === GO_KEY || (asked === "opencode" && String(p.model ?? "").startsWith(`${GO_KEY}/`));
+    const e = wantsGo ? undefined : endpointOf(asked);
+    if (!e && !goModels) await askGo();
+    const model = e ? (p.model ? String(p.model) : e.models[0]) : goModelOf(p.model ? String(p.model) : undefined);
+    if (!model) throw new CodedError("INVALID", `${e?.label} has no model set on your Mac: pass --model.`);
+    listed(model, e ? e.models : goModels, e ? e.label : "OpenCode Go");
+    const most = config?.access ?? "ask";
+    const access = (p.access === undefined ? most : String(p.access)) as Access;
+    if (!ACCESS.includes(access)) throw new CodedError("INVALID", `--access is one of ${ACCESS.join(", ")}.`);
+    if (ACCESS.indexOf(access) > ACCESS.indexOf(most)) throw new CodedError("UNAUTHORIZED", `Your Mac lets sessions here start at ${ACCESS_NAMES[most]} (${most}) at most, so not at ${ACCESS_NAMES[access]}.`);
+    const project = (await call("project.add", { path: folder })) as { id: string };
+    // OpenCode Go runs through the plain OpenCode tool with its own sign-in (auth.json in its own data folder), not as an endpoint.
+    const agent = e ? `@${ENDPOINT_TOOL[e.protocol]}.${e.id}:${model}` : `@opencode:${GO_KEY}/${model}`;
+    const t = (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(p.title ? { title: String(p.title) } : {}), ...(typeof p.id === "string" ? { id: p.id } : {}) })) as Thread;
+    await call("thread.send", { id: t.id, text: prompt });
+    return { threadId: t.id, title: t.title, endpoint: e?.id ?? GO_KEY, model, access };
+  };
+
+  /** "@opencode.e1:tide-1", "opencode-go/kimi-k3", "e1:tide-1": the provider and model it names, as `liner run` takes them. */
+  const agentOf = (ref: string): { provider: string; model?: string } | undefined => {
+    const r = ref.trim().replace(/^@/, "");
+    if (!r) return undefined;
+    if (r.startsWith(`${GO_KEY}/`)) return { provider: GO_KEY, model: r.slice(GO_KEY.length + 1) };
+    const i = r.indexOf(":");
+    const tool = i < 0 ? r : r.slice(0, i);
+    const model = i < 0 ? undefined : r.slice(i + 1);
+    if (tool === "opencode" && model?.startsWith(`${GO_KEY}/`)) return { provider: GO_KEY, model: model.slice(GO_KEY.length + 1) };
+    if (tool === GO_KEY) return { provider: GO_KEY, model };
+    // An endpoint by "<tool>.<id>" or its id alone.
+    const id = /^(opencode|claude|codex)\.(.+)$/.exec(tool)?.[2] ?? tool;
+    return config?.endpoints.some((e) => e.id === id) ? { provider: id, model } : undefined;
+  };
+  /** The first provider and model this computer can run now: Go's first model, else the first endpoint's whose tool is ready. */
+  const firstAvailable = (): { provider: string; model?: string } | undefined => {
+    if (config?.opencodeGo && goKey && runners.states.get("opencode")?.state === "ready" && goModels?.length) return { provider: GO_KEY, model: goModels[0] };
+    const e = usable().find((x) => runners.states.get(runnerFor(x.protocol)!)?.state === "ready");
+    return e ? { provider: e.id, model: e.models[0] } : undefined;
+  };
+  /** The folder a session the Mac starts works in: a copy of its repo, a folder of its name under work/, or work/inbox. */
+  const folderFor = async (c: { repo?: string; branch?: string; folder?: string }) => {
+    if (c.repo) return (await prepareRepo({ url: c.repo, branch: c.branch, home, env })).path;
+    const name = String(c.folder ?? "").replace(/[^\w.-]+/g, "-").replace(/^[.-]+/, "").slice(0, 64) || "inbox";
+    const dir = join(home, "work", name);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  };
+  /**
+    A session an app started through the Mac, routed here (InboxCommand "start"): made under the id the Mac gave it, so its
+    mirror there is this one. Checked as `liner run` checks one. Refused (the limit, a model this computer doesn't list, a
+    clone that failed, nothing to run it on), it's still made, with an error that says why, so the Mac shows it. One whose
+    id is here already is left as it is: the command came again.
+  */
+  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }) => {
+    if (store.threads.some((t) => t.id === c.threadId)) return;
+    const text = String(c.text ?? "").trim();
+    const title = c.title?.trim() || text.split("\n")[0].slice(0, 80) || "A session from your Mac";
+    let folder: string | undefined;
+    try {
+      folder = await folderFor(c);
+      const named = c.agent ? agentOf(c.agent) : undefined;
+      const pick = named ?? firstAvailable();
+      if (!pick) throw new CodedError("UNAVAILABLE", "This computer has nothing to run it on yet: no endpoint or OpenCode Go is ready here.");
+      await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), title });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      if (!store.threads.some((t) => t.id === c.threadId)) {
+        const project = (await call("project.add", { path: folder ?? (await folderFor({})) })) as { id: string };
+        await call("thread.create", { id: c.threadId, projectId: project.id, agent: c.agent?.startsWith("@") ? c.agent : "@opencode:default", access: config?.access ?? "ask", review: false, title });
+      }
+      store.putItem(c.threadId, { kind: "error", id: uid("it"), turn: store.thread(c.threadId).turns, at: Date.now(), message: `This session didn't start here: ${why}` });
+      store.patchThread(c.threadId, { status: "error" });
+    }
+  };
+
   const paired = () => {
     if (!pairing) throw new CodedError("UNAVAILABLE", "This computer isn't paired with a Mac any more.");
     if (reporter.unpaired) throw new CodedError("UNAUTHORIZED", `Your Mac turned this computer's key away (${reporter.unpaired}). Pair again: liner start --pair CODE --to URL`);
@@ -412,32 +501,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const turn = BUSY.has(t.status) ? store.timeline(t.id).findLast((x) => x.kind === "turn") : undefined;
           return { id: t.id, title: t.title, status: t.status, agent: t.agent, turns: t.turns, updatedAt: t.updatedAt, since: turn?.at ?? t.updatedAt, folder: t.worktree?.path ?? store.project(t.projectId).path, ...(t.asking ? { asking: t.asking.text } : {}) };
         }),
-    "headless.run": async (p) => {
-      paired();
-      const prompt = String(p.prompt ?? "").trim();
-      if (!prompt) throw new CodedError("INVALID", "Say what to do: liner run \"Fix the failing test\"");
-      const folder = String(p.folder ?? "");
-      if (!isAbsolute(folder)) throw new CodedError("INVALID", "The folder is a full path.");
-      const no = refuseSend(undefined, prompt);
-      if (no) throw new CodedError("BUSY", no);
-      const asked = p.provider ? String(p.provider) : undefined;
-      const wantsGo = asked === GO_KEY || (asked === "opencode" && String(p.model ?? "").startsWith(`${GO_KEY}/`));
-      const e = wantsGo ? undefined : endpointOf(asked);
-      if (!e && !goModels) await askGo();
-      const model = e ? (p.model ? String(p.model) : e.models[0]) : goModelOf(p.model ? String(p.model) : undefined);
-      if (!model) throw new CodedError("INVALID", `${e?.label} has no model set on your Mac: pass --model.`);
-      listed(model, e ? e.models : goModels, e ? e.label : "OpenCode Go");
-      const most = config?.access ?? "ask";
-      const access = (p.access === undefined ? most : String(p.access)) as Access;
-      if (!ACCESS.includes(access)) throw new CodedError("INVALID", `--access is one of ${ACCESS.join(", ")}.`);
-      if (ACCESS.indexOf(access) > ACCESS.indexOf(most)) throw new CodedError("UNAUTHORIZED", `Your Mac lets sessions here start at ${ACCESS_NAMES[most]} (${most}) at most, so not at ${ACCESS_NAMES[access]}.`);
-      const project = (await call("project.add", { path: folder })) as { id: string };
-      // OpenCode Go runs through the plain OpenCode tool with its own sign-in (auth.json in its own data folder), not as an endpoint.
-      const agent = e ? `@${ENDPOINT_TOOL[e.protocol]}.${e.id}:${model}` : `@opencode:${GO_KEY}/${model}`;
-      const t = (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(p.title ? { title: String(p.title) } : {}) })) as Thread;
-      await call("thread.send", { id: t.id, text: prompt });
-      return { threadId: t.id, title: t.title, endpoint: e?.id ?? GO_KEY, model, access };
-    },
+    "headless.run": async (p) => (paired(), begin(p)),
     "headless.send": async (p) => {
       const id = String(p.id ?? "");
       const text = String(p.text ?? "");

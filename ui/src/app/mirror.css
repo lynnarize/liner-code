@@ -1,0 +1,53 @@
+/* The line over a mirrored session's message box (mirror.tsx MirrorNote): plain and quiet, set where the goal strip sits,
+   with the computer's sleep in amber at its end. */
+.lc-mirror {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 6px;
+  width: min(100% - 32px, var(--lc-measure, 720px));
+  min-height: 30px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: var(--lc-r-field);
+  background: var(--l-surface);
+  box-shadow: 0 0 0 0.5px var(--l-line);
+  color: var(--l-ink-3);
+  font-size: 12px;
+}
+.lc-mirror > svg {
+  flex: none;
+}
+.lc-mirror-t {
+  flex: 1;
+  min-width: 0;
+}
+.lc-mirror-sleep {
+  flex: none;
+  color: var(--l-warn-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chip a mirrored session's message box shows in place of the picker (mirror.tsx MirrorChip): plain words, nothing opens. */
+.lc-mirror-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px;
+  color: var(--l-ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lc-mirror-chip > svg {
+  flex: none;
+}
+.lc-mirror-chip-m {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-mirror-chip-w {
+  flex: none;
+  color: var(--l-ink-4);
+}

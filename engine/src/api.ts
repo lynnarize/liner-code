@@ -2027,6 +2027,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         patch.swarmReaderModel = !ref || ref === "same" ? undefined : ref;
       }
       if (patch.swarmReaderEffort !== undefined && patch.swarmReaderEffort !== "same" && patch.swarmReaderEffort !== "lower") throw new Error('Reader effort must be "same" or "lower".');
+      // Where an app's sessions run: this Mac, or a computer paired now (computers.ts); null clears it to this Mac.
+      if (patch.appSessionsOn !== undefined) {
+        const on = patch.appSessionsOn as unknown;
+        if (on === null) patch.appSessionsOn = undefined;
+        else if (on !== "mac" && on !== "ask" && !(typeof on === "string" && x.computers?.list().some((c) => c.id === on))) throw new Error("Apps' sessions run on this Mac, on a computer paired with it, or where you say each time.");
+      }
       checkScmPatch(patch);
       checkMcpPatch(patch);
       pairSettings(patch as Record<string, unknown>);

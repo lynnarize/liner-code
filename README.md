@@ -289,7 +289,12 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   your plan's key on that computer, and what it runs there counts on your plan. Unless you switch Keep keys on that computer off, it keeps
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
   is off. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
-  MCP never see those sessions or reach that computer.
+  MCP don't see that computer's sessions, except one you let them start there: with Settings ›
+  Computers set to run apps' sessions on that computer (or to ask you each time, in the app's own
+  chat, and you say that computer), an app's new session is sent there, never
+  run on this Mac, as a start that carries its message, the project's repository address (an https
+  or ssh origin, with any password in it taken out; never a folder on this Mac), the project
+  folder's name and the model the app named.
 - **Ping an app, if you set it up.** Give an https address under Settings › Liner MCP › Ping an
   app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
   needs you, its title, and "Liner Code", with your secret as a bearer token if you gave one (kept in

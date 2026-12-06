@@ -18,7 +18,7 @@ import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanC
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
-import type { Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
+import type { AppSessionsOn, Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
 import type { IssueItem, PrDetail, PrItem, WorklistQuery, WorklistResult } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -1257,6 +1257,11 @@ export type Settings = {
   usagePing?: boolean;
   /** Liner Code may read the OpenCode Go key OpenCode or Hermes saved (READS_GO_KEY), to ask opencode.ai for Go's limits with it. Off unless true: another tool's sign-in is read only once you agree. */
   readGoKey?: boolean;
+  /**
+    Where a session an app starts through Liner MCP runs (contracts/src/computers.ts AppSessionsOn): "mac", or a paired
+    computer's id. Unset is "mac", as before; a forgotten computer's id goes back to "mac".
+  */
+  appSessionsOn?: AppSessionsOn;
   /** Settings › Liner MCP (contracts/src/mcp.ts): how apps on the internet reach the app listener (off unless picked), your own https address for "own", what a terminal agent on stdio may do (Trusted when unset), and the https address told when a session needs you. */
   mcpReach?: McpReach;
   mcpOwnUrl?: string;

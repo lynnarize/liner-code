@@ -25,6 +25,7 @@ import { AskDock, useDockAsk } from "./Ask";
 import { DetailsCard, EnvMenu } from "./Env";
 import { ShipCard } from "./Ship";
 import { I, ModelMark } from "./icons";
+import { computerOf, MirrorNote } from "./mirror";
 import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
@@ -579,10 +580,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   };
 
   // The dock beside the thread, rather than over the whole paper.
-  const beside = dock.open && !dock.full;
+  const beside = dock.open && !dock.full && !thread.remote;
   // The details toggle is lit while the card shows, and the card shows beside the panel too, in the chat's column.
   const detailsOn = sessionOpen;
-  const cardShown = sessionOpen;
+  // A mirror has no details card: its branch, files and context are on its own computer.
+  const cardShown = sessionOpen && !thread.remote;
   /*
     While the card is up the chat and the message box step left of it (the owner, 2026-12-05: it no longer hovers over the
     chat), the room said on the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]).
@@ -630,7 +632,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const [endAt, setEndAt] = useState<HTMLElement | null>(null);
   const wide = dock.open && dock.full;
   // A pair is spoken to through its lead, which hands its sidekick the work.
-  const placeholder = `Ask ${pair?.lead ?? coder.name} for changes, or point at a file with @`;
+  // A mirrored session is messaged on its own computer, by that computer's name (mirror.tsx), not one of this Mac's agents.
+  const elsewhere = thread.remote ? (computerOf(thread)?.name ?? "another computer") : null;
+  const placeholder = elsewhere ? `Message this session on ${elsewhere}` : `Ask ${pair?.lead ?? coder.name} for changes, or point at a file with @`;
   // An ask waiting on you sits at the composer, over the rest of the tray's head (Ask.tsx).
   const asking = useDockAsk(thread, pair?.lead ?? coder.name);
   const empty = loaded && count === 0;
@@ -724,6 +728,16 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   setRenaming(false);
                 }}
               />
+            ) : project && thread.remote ? (
+              // A mirror's title opens nothing: its branch, folder, details and agents are on its own computer, not here.
+              <>
+                <span className="lc-crumb" aria-hidden>
+                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
+                  <span className="lc-crumb-pj">{project.name}</span>
+                  <span className="lc-crumb-sl">/</span>
+                </span>
+                <h1 className="lc-title">{thread.title}</h1>
+              </>
             ) : project ? (
               // The title is the menu's button: where it works, its branch, rename, pin. The project's
               // tile and name come before it, in grey, as where you are.
@@ -761,8 +775,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 {slot?.title ?? thread.title}
               </h1>
             )}
-            <ModeChip thread={thread} />
-            <CrewChip thread={thread} />
+            {!thread.remote && <ModeChip thread={thread} />}
+            {!thread.remote && <CrewChip thread={thread} />}
             {tabApps.length > 0 && (
               <div className="lc-views" role="tablist" aria-label="Session views">
                 {[{ id: "chat", name: "Chat", Icon: I.comment }, ...tabApps.map((a) => ({ id: a.id, name: a.name, Icon: appIcon(a.panel?.icon) }))].map((v) => (
@@ -776,9 +790,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             {/* Over the whole window: the panel's tabs and + after the title (board 4 topic 1). */}
             {wide && <span ref={setTabsAt} className="lc-top-tabs" />}
             <span className="lc-grow" data-drag />
-            <ReviewerSwitch thread={thread} />
+            {/* A mirror keeps none of these: the Reviewer, the details card, the terminal and the panel would all act on this Mac. */}
+            {!thread.remote && <ReviewerSwitch thread={thread} />}
             {/* The branch, before the toggles; the details card has its own branch row, so the chip steps aside while it shows. */}
-            <TopToggles details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }} />
+            {!thread.remote && <TopToggles details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }} />}
             {/* …and Back beside the chat and Hide the panel at its end, where Fill the window and Hide were. */}
             {wide && <span ref={setEndAt} className="lc-top-end" />}
             {onCloseSide && (
@@ -822,7 +837,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                     ) : (
                       <Disc agent={coder} size={34} />
                     )}
-                    <b>A new session with {pair?.name ?? coder.name}</b>
+                    <b>{elsewhere ? `A session on ${elsewhere}` : `A new session with ${pair?.name ?? coder.name}`}</b>
                     <span>{pair ? `${pair.lead} leads and hands ${pair.side} the work it can spell out. ` : ""}Say what you need below. Anything that needs you will wait here as a card.</span>
                   </div>
                 ) : !loaded && failed ? (
@@ -881,6 +896,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
             {/* A working turn's live line, pinned over the tray only while the turn's own first row is scrolled out of view (Timeline.tsx TurnLive). */}
             {loaded && <LiveLine threadId={thread.id} end={<LoneStop thread={thread} />} />}
+            {/* A mirrored session runs on another computer: said over its box, with that computer asleep in amber (mirror.tsx). */}
+            {thread.remote && <MirrorNote thread={thread} />}
             {thread.goal?.status === "active" && (
               <div className="lc-goal" role="status">
                 <span className="lc-goal-k">Goal</span>
@@ -930,7 +947,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           )}
         </section>
         {beside && <PanelGrip body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />}
-        {(dock.open || leaving) && (
+        {(dock.open || leaving) && !thread.remote && (
           <SessionPanel
             thread={thread}
             dock={dock.open ? dock : leaving!}

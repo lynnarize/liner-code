@@ -73,7 +73,7 @@ test("Add-ons has a top row with its actions in it at 28, and no 24px title or s
   assert.match(look, /data-size=\{size === "sm" \? "sm" : undefined\}/);
 });
 
-test("The Wall and Add-ons say they are empty with the one empty state, its icon at 16", () => {
+test("The Wall says it is empty with the one empty state, its icon at 16, and Add-ons with its first cover", () => {
   const wall = src("Wall.tsx");
   assert.doesNotMatch(wall, /<PaneNote/);
   assert.match(wall, /<Empty icon=\{<I\.wall size=\{16\} \/>\} title="Nothing on the Wall yet" line="Sessions come here/);
@@ -82,9 +82,10 @@ test("The Wall and Add-ons say they are empty with the one empty state, its icon
   assert.match(wall, /action=\{filter === "all" \? undefined : \{ label: "Show them all"/);
   const addons = src("AddonsPage.tsx");
   assert.doesNotMatch(addons, /<PaneNote/);
-  assert.match(addons, /<Empty icon=\{<I\.blocks size=\{16\} \/>\} title="Nothing added yet" line="Say what you'd like and an agent makes it for you in Workshop\." action=\{\{ label: "Make one with an agent", onClick: onMake \}\} \/>/);
-  // Nothing added: no "Installed" heading over an empty list, the empty state in the middle of the page.
-  assert.match(addons, /\{!shown\.length \? \(\s*<div className="lc-ao-none">/);
+  // Nothing added (the magazine build, 2026-12-06): the cover says what an add-on is, with Make one with an agent, and no shelf heading over nothing.
+  assert.match(addons, /\{cover \? \(\s*<CoverStory [^\n]*\/>\s*\) : \(\s*<FirstCover onMake=\{onMake\} /);
+  assert.match(addons, /data-kind="accent" onClick=\{onMake\}>\s*<I\.mark size=\{14\} \/>\s*Make one with an agent/);
+  assert.match(addons, /\{\(shown\.length > 0 \|\| removed\.length > 0\) && \(\s*<section className="lc-ao-sec" aria-labelledby="lc-ao-shelf">/);
 });
 
 test("A list hidden by a search says so at the list's left with no icon, how many it hides, and Clear the search", () => {
@@ -182,10 +183,10 @@ test("Lists take the one heading and the one badge: 12/500 in the third ink, a f
   assert.equal(one(wl, ".lc-wl-tag", "height"), "18px");
   assert.equal(one(wl, ".lc-wl-tag", "font-weight"), "500");
   assert.match(src("PullRequests.tsx"), /\{pr\.state === "draft" && <Tag>Draft<\/Tag>\}/);
+  // Add-ons is a magazine since 2026-12-06, not a list: its sections take a magazine's heads, and the old list's are gone.
   const ao = sheet("addons-page.css");
-  assert.equal(one(ao, ".lc-ao-list .lc-ao-h", "font-size"), "var(--lc-t-meta)");
-  assert.equal(one(ao, ".lc-ao-list .lc-ao-h", "color"), "var(--l-ink-3)");
-  assert.equal(blocks(ao, ".lc-ao-list h2").length, 0, "Add-ons' 14/600 heading is still drawn");
+  assert.equal(one(ao, ".lc-ao-sh h2", "font-size"), "20px");
+  assert.equal(blocks(ao, ".lc-ao-list .lc-ao-h").length, 0, "the old list heading is still drawn");
 });
 
 test("No page of board 2 draws the inverted ink button: its one main action is the action colour", () => {

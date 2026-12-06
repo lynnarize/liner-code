@@ -1,7 +1,11 @@
 /*
-  Liner Code · the Add-ons page: a plain list of what you've added,
-  each a tile, a name, a sentence and a switch; its details in a panel from the right; and the
-  dialog that adds one from GitHub or a folder, then shows its card.
+  Liner Code · the Add-ons page, laid out like a magazine: the newest add-on as the cover story, a shelf of
+  cards, ideas an agent can make, the other ways in; an add-on's story in the page's place; and the dialog
+  that adds one from GitHub or a folder, then shows its card.
+
+  Every cover is drawn here and nowhere else costs anything: the add-on's colour (--ao-t, its ink --ao-f),
+  two static dot patterns masked toward a corner, and a small window of plain boxes. No picture, no font,
+  no animation on the page past the one the page itself comes in with.
 */
 .lc-ao-page {
   position: relative;
@@ -11,13 +15,14 @@
   min-height: 0;
   overflow: auto;
 }
+/* A magazine's measure: wider than Settings' 760, so three cards stand side by side. */
 .lc-ao-col {
   display: flex;
   flex-direction: column;
-  gap: 30px;
-  max-width: 760px;
+  gap: 44px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 32px 32px 96px;
+  padding: 12px 40px 96px;
 }
 /* "+ Add one" and, past a pixel's gap, the other ways to add one, at the top row's end: the page's one action in the action
    colour (.lc-btn accent, 28 high), split as the ask's Run it and its arrow are (surfaces.css .lc-dask-split). */
@@ -49,80 +54,142 @@
   color: var(--l-ink-2);
 }
 
-/* ---------- The list ---------- */
-.lc-ao-list {
+/* ---------- A cover: the colour, its dots, and the small window ---------- */
+.lc-ao-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ao-t);
+}
+/* Light dots coming in toward the far corner, dark ones settling in the near one: two fixed patterns, masked. */
+.lc-ao-cover::before,
+.lc-ao-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lc-ao-cover::before {
+  background: radial-gradient(circle, oklch(1 0 0 / 0.34) 1.15px, transparent 1.55px) 0 0 / 6px 6px;
+  mask: linear-gradient(115deg, transparent 18%, #000 92%);
+}
+.lc-ao-cover::after {
+  background: radial-gradient(circle, oklch(0 0 0 / 0.16) 1.15px, transparent 1.55px) 3px 3px / 6px 6px;
+  mask: radial-gradient(70% 90% at 0% 100%, #000, transparent 70%);
+}
+.lc-ao-cover > * {
+  position: relative;
+  z-index: 1;
+}
+.lc-ao-cover[data-size="card"] {
+  height: 156px;
+}
+.lc-ao-cover[data-size="strip"] {
+  justify-items: start;
+  align-items: end;
+  height: 112px;
+  padding: 16px;
+}
+.lc-ao-cover[data-size="hero"] {
+  min-height: 380px;
+  padding: 40px;
+}
+.lc-ao-cover[data-size="band"] {
+  height: 300px;
+  padding: 24px;
+  border-radius: 16px;
+}
+/* The window: the sidebar, the chat, and the panel, in plain boxes; the add-on's place ringed in its colour. */
+.lc-ao-win {
+  --ao-w: 196px;
+  display: flex;
+  gap: 5px;
+  width: var(--ao-w);
+  aspect-ratio: 25 / 16;
+  padding: 7px;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-card);
+  box-shadow:
+    0 0 0 0.5px oklch(0 0 0 / 0.08),
+    0 18px 40px -18px oklch(0 0 0 / 0.45);
+}
+.lc-ao-cover[data-size="hero"] .lc-ao-win {
+  --ao-w: min(440px, 100%);
+}
+.lc-ao-cover[data-size="band"] .lc-ao-win {
+  --ao-w: 390px;
+}
+.lc-ao-ws,
+.lc-ao-wc,
+.lc-ao-wd {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-/* Nothing added: the one empty state (system.tsx Empty) in the middle of the page's room. */
-.lc-ao-none {
-  display: grid;
-  min-height: 360px;
-}
-/* The list's heading is the one list heading (board 2, SHELL-25): 12/500 in the third ink. */
-.lc-ao-list .lc-ao-h {
-  margin: 0 0 6px 8px;
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  font-weight: 500;
-  color: var(--l-ink-3);
-}
-.lc-ao-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 12px 10px 8px;
-  border-radius: var(--lc-r-card);
-  transition: background 160ms ease;
-}
-@media (hover: hover) {
-  .lc-ao-row:not([data-removed]):hover {
-    background: color-mix(in oklab, var(--l-ink) 3.5%, transparent);
-  }
-}
-.lc-ao-open {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 16px;
+  gap: 5px;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-field);
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: inherit;
+  padding: 7px;
+  border-radius: var(--lc-r-tag);
 }
-button.lc-ao-open {
-  cursor: pointer;
+.lc-ao-ws {
+  width: 22%;
+  background: var(--l-wash);
 }
-.lc-ao-open > span:last-child {
-  display: grid;
+.lc-ao-wc {
   flex: 1;
-  gap: 3px;
-  min-width: 0;
 }
-.lc-ao-open b {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--l-ink);
+.lc-ao-wd {
+  width: 36%;
+  background: var(--l-wash-2);
 }
-.lc-ao-mk {
-  margin-left: 8px;
+.lc-ao-win u {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--l-ink) 12%, transparent);
 }
-.lc-ao-row[data-state="failed"] small {
-  color: var(--l-danger-text);
+.lc-ao-win u:nth-child(3n + 1) {
+  width: 78%;
 }
-.lc-ao-open small {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--l-ink-3);
+.lc-ao-win u:nth-child(3n + 2) {
+  width: 92%;
 }
-.lc-ao-row[data-removed] .lc-ao-tile {
-  opacity: 0.55;
-  filter: grayscale(1);
+.lc-ao-win u:nth-child(3n) {
+  width: 58%;
+}
+.lc-ao-win .lc-ao-wq {
+  width: 66%;
+  height: 14px;
+  margin-left: auto;
+  border-radius: var(--lc-r-tag);
+}
+.lc-ao-win .lc-ao-wbox {
+  width: 100%;
+  height: 18px;
+  margin-top: auto;
+  border-radius: var(--lc-r-tag);
+}
+.lc-ao-win [data-lit] {
+  background: color-mix(in oklab, var(--ao-t) 9%, var(--lc-card));
+  box-shadow: 0 0 0 1.5px var(--ao-t);
+}
+.lc-ao-win [data-lit] u,
+.lc-ao-ws u[data-lit] {
+  background: color-mix(in oklab, var(--ao-t) 42%, transparent);
+  box-shadow: none;
+}
+.lc-ao-wm {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--lc-r-tag);
+  background: var(--ao-t);
+  color: var(--ao-f);
+}
+.lc-ao-cover[data-size="card"] .lc-ao-wm {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
 }
 /* A white tile holding the add-on's coloured mark: flat on the page with the card's ring, no drop under it. */
 .lc-ao-tile {
@@ -136,88 +203,538 @@ button.lc-ao-open {
 .lc-ao-tile > span {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
   border-radius: var(--lc-r-field);
+  background: var(--ao-t);
+  color: var(--ao-f);
 }
-/* ---------- Details, from the right ---------- */
-.lc-ao-sheet {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  display: flex;
-  justify-content: flex-end;
-  padding: 6px;
-  border-radius: inherit;
-  background: color-mix(in oklab, var(--l-ink) 12%, transparent);
-  animation: lc-ao-fade 200ms ease backwards;
+.lc-ao-mk {
+  margin-left: 8px;
+  vertical-align: middle;
 }
-[data-theme="dark"] .lc-ao-sheet {
-  background: oklch(0 0 0 / 0.35);
+
+/* ---------- The cover story ---------- */
+.lc-ao-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
 }
-.lc-ao-sheet > aside {
+.lc-ao-hero-tx {
   display: flex;
   flex-direction: column;
-  width: min(440px, 100%);
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-  border-radius: var(--lc-r-card);
-  background: var(--lc-paper);
-  box-shadow: -20px 0 48px -24px oklch(0.3 0.04 265 / 0.35);
-  animation: lc-ao-in 420ms var(--l-spring-smooth, ease-out) backwards;
+  gap: 14px;
+  min-width: 0;
+  padding: 40px 40px 32px;
 }
-@keyframes lc-ao-fade {
-  from {
-    opacity: 0;
-  }
+.lc-ao-kick {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--l-ink-3);
 }
-@keyframes lc-ao-in {
-  from {
-    transform: translateX(24px);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-ao-sheet,
-  .lc-ao-sheet > aside {
-    animation: none;
-  }
-}
-/* Its body: the summary, then rows whose value sits at the right end and wraps rather than being cut. */
-.lc-ao-sheet-body > .lc-ao-sum {
+.lc-ao-hero h2,
+.lc-ao-story-head h2 {
   margin: 0;
-  padding: 16px 16px 4px;
-  font-size: var(--lc-t-ui);
-  line-height: var(--lc-lh-ui);
+  font-size: 44px; /* off the type scale: a cover story's title, the page's one display size */
+  line-height: 1.04;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-ao-deck {
+  margin: 0;
+  max-width: 30em;
+  font-size: 16px;
+  line-height: 25px;
   color: var(--l-ink-2);
 }
-.lc-ao-sheet-body .lc-pane-row {
-  align-items: flex-start;
-  height: auto;
-  min-height: 30px;
-  padding-block: 6px;
-  line-height: 18px;
+.lc-ao-deck[data-state="failed"] {
+  color: var(--l-danger-text);
 }
-.lc-ao-sheet-body .lc-pane-rt {
+.lc-ao-by {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-3);
+}
+.lc-ao-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lc-ao-hero-sw {
+  display: inline-flex;
+  margin-left: 4px;
+}
+.lc-ao-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.lc-ao-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+.lc-ao-chip > svg {
+  color: var(--l-ink-3);
+}
+.lc-ao-hero[data-off] .lc-ao-cover,
+.lc-ao-card[data-off] .lc-ao-cover {
+  filter: saturate(0.4);
+}
+
+/* ---------- Sections: the shelf, the ideas, the other ways ---------- */
+.lc-ao-sh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin-bottom: 16px;
+}
+.lc-ao-sh h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--l-ink);
+}
+.lc-ao-n {
+  font-size: var(--lc-t-read);
+  color: var(--l-ink-3);
+}
+.lc-ao-lede {
+  max-width: 42em;
+  margin: -8px 0 18px;
+  font-size: var(--lc-t-read);
+  line-height: var(--lc-lh-read);
+  color: var(--l-ink-3);
+}
+.lc-ao-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+}
+.lc-ao-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-ao-card-cover {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lc-ao-card-cover > .lc-ao-cover {
+  width: 100%;
+}
+.lc-ao-card-bd {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 16px;
+}
+.lc-ao-card-nm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.lc-ao-card-nm b,
+.lc-ao-card-t {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-read);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  color: var(--l-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ao-card-t {
+  cursor: pointer;
+}
+.lc-ao-card p {
+  margin: 0;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  color: var(--l-ink-2);
+}
+.lc-ao-card[data-state="failed"] p {
+  color: var(--l-danger-text);
+}
+.lc-ao-card small {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-ao-card-cover:hover + .lc-ao-card-bd .lc-ao-card-t,
+  .lc-ao-card-t:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--l-line-2);
+    text-underline-offset: 3px;
+  }
+}
+/* Make one with an agent: the shelf's last card, a dashed place for the next one. */
+.lc-ao-new {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 260px;
+  padding: 28px;
+  border: 1px dashed var(--l-line-2);
+  border-radius: var(--lc-r-card);
+  background: none;
+  font: inherit;
+  text-align: center;
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.lc-ao-new > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+.lc-ao-new b {
+  font-size: var(--lc-t-read);
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-ao-new small {
+  max-width: 18em;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-ao-new:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-ao-go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.lc-ao-go > small {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ao-go > .lc-btn {
   flex: none;
-  width: 9em;
 }
-.lc-ao-sheet-body .lc-pane-row > .lc-pane-ri + .lc-pane-rt {
-  flex: 1;
-  width: auto;
+/* The ideas' three shelves: a segmented well, the picked one raised on a white chip. */
+.lc-ao-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-recess);
 }
-.lc-ao-sheet-body .lc-pane-rv {
+.lc-ao-tabs > button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-ao-tabs > button[aria-selected="true"] {
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  color: var(--l-ink);
+}
+.lc-ao-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  overflow: hidden;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 0.5px var(--l-line-2);
+}
+.lc-ao-ways > button {
+  display: flex;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.lc-ao-ways > button + button {
+  box-shadow: inset 0.5px 0 0 var(--l-line-2);
+}
+.lc-ao-ways > button > span:first-child {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+.lc-ao-ways b {
+  display: block;
+  font-size: var(--lc-t-read);
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-ao-ways small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-ao-ways > button:hover {
+    background: var(--l-wash);
+  }
+}
+/* Removed, folded under the shelf's head: a tile gone grey, its line, and Bring it back. */
+.lc-ao-removed {
+  display: flex;
+  flex-direction: column;
+  margin: -6px 0 16px;
+}
+.lc-ao-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 4px;
+}
+.lc-ao-row > span:nth-child(2) {
+  display: grid;
   flex: 1;
-  justify-content: flex-end;
-  max-width: none;
-  white-space: normal;
+  gap: 2px;
+  min-width: 0;
+}
+.lc-ao-row b {
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-ao-row small {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-ao-row[data-removed] .lc-ao-tile {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+
+/* ---------- One add-on's story ---------- */
+.lc-ao-story {
+  gap: 32px;
+}
+.lc-ao-story-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  margin-top: -4px;
+}
+.lc-ao-story-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lc-ao-story-head h2 {
+  font-size: 38px; /* off the type scale: the story's title, a step under the cover's */
+}
+.lc-ao-story-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-ao-story-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 48px;
+}
+.lc-ao-story-main h3 {
+  margin: 28px 0 10px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--l-ink-3);
+}
+.lc-ao-story-main h3:first-child {
+  margin-top: 0;
+}
+.lc-ao-read {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--l-ink);
+}
+.lc-ao-read.lc-ao-soft {
+  color: var(--l-ink-2);
+}
+.lc-ao-touch,
+.lc-ao-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 0.5px var(--l-line-2);
+}
+.lc-ao-touch > li,
+.lc-ao-files > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  font-size: var(--lc-t-read);
+  color: var(--l-ink);
+}
+.lc-ao-touch > li + li,
+.lc-ao-files > li + li {
+  border-top: 0.5px solid var(--l-line);
+}
+.lc-ao-touch > li > svg,
+.lc-ao-files > li > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-ao-touch > li[data-none] {
+  color: var(--l-ink-3);
+}
+.lc-ao-files code {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
-  text-align: right;
-}
-.lc-ao-sheet-body .lc-pane-row code {
   font-family: var(--l-font-mono);
   font-size: var(--lc-t-meta);
+}
+.lc-ao-files > li > span {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-ao-path {
+  margin: -4px 0 10px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-ao-files + .lc-ao-quiet {
+  margin-top: 10px;
+}
+.lc-ao-vers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-ao-vers > li {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  font-size: var(--lc-t-read);
+}
+.lc-ao-vers i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--l-ink-4);
+}
+.lc-ao-vers > li[data-now] i {
+  background: var(--l-ink);
+  box-shadow: none;
+}
+.lc-ao-vers b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-ao-vers > li:not([data-now]) b {
+  font-weight: 400;
+  color: var(--l-ink-2);
+}
+.lc-ao-vers span {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-ao-facts {
+  align-self: start;
+  margin: 0;
+  padding: 4px 16px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-ao-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+}
+.lc-ao-facts > div + div {
+  border-top: 0.5px solid var(--l-line);
+}
+.lc-ao-facts dt {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-ao-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: var(--l-ink);
 }
 .lc-ao-link {
   padding: 0;
@@ -233,6 +750,33 @@ button.lc-ao-open {
 .lc-ao-link:hover {
   text-decoration-color: currentColor;
 }
+
+/* A narrow window: the cover story and the story's facts stack under their words. */
+@media (max-width: 1080px) {
+  .lc-ao-hero,
+  .lc-ao-story-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lc-ao-cover[data-size="hero"] {
+    min-height: 260px;
+  }
+  .lc-ao-scroll > .lc-ao-col {
+    padding-inline: 24px;
+  }
+}
+@media (max-width: 720px) {
+  .lc-ao-story-head {
+    flex-wrap: wrap;
+  }
+  .lc-ao-cover[data-size="band"] .lc-ao-win {
+    --ao-w: 86%;
+  }
+}
+
+.lc-ao-sh > .lc-ao-quiet[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
 /* ---------- From GitHub or a folder ---------- */
 .lc-ao-add {
   --w: 560px;

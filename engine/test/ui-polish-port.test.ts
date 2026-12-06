@@ -266,10 +266,12 @@ test("An app's ask and the scans' dock move with a message box as it grows, not 
   assert.match(dock, /ro\?\.disconnect\(\)/);
 });
 
-test("An add-on's sheet is a dialog to a screen reader and claims no modal it doesn't hold", () => {
+test("An add-on's story is an article named by its title, and claims no modal it doesn't hold", () => {
+  // Since the magazine build (2026-12-06) the story is the page itself, not a sheet over it, so it is no dialog.
   const page = code("AddonsPage.tsx");
-  assert.match(page, /<aside ref=\{sheet\} role="dialog" aria-label=\{a\.name\}>/);
-  assert.doesNotMatch(page, /aria-modal/, "the sheet says it is modal with no trap for the keyboard");
+  assert.match(page, /<article className="lc-ao-col lc-ao-story" aria-labelledby="lc-ao-story-t">/);
+  assert.match(page, /<h2 id="lc-ao-story-t">/);
+  assert.doesNotMatch(page, /aria-modal|role="dialog"/, "the story says it is a dialog or modal");
 });
 
 test("The scripts menu says it is reading package.json before it says there are none", () => {

@@ -26,7 +26,7 @@ const summaryOf = (html: string) => {
 ---
 <Base home>
   <!-- ====================================================================
-       SECTION 1: HERO V2 — PRODUCT-FIRST SPLIT HERO WITH DOT-MATRIX FIELD
+       SECTION 1: HERO V2 — SPLIT HERO OVER 3D DUAL-RIBBON PARTICLE SCULPTURE
        ==================================================================== -->
   <section class="hero" aria-labelledby="hero-h1">
     <div class="hero-bg-canvas" aria-hidden="true">
@@ -301,7 +301,7 @@ Writing src/tides.test.js...
 
       <div class="pillars-grid" data-reveal>
         <article class="pillar">
-          <div>
+          <div class="pillar-head">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
               <p class="eyebrow" style="margin:0;"><span class="eyebrow-sq"></span><span>LINER DESIGN · ⌥⌘E</span></p>
               <div class="mini-tabs" role="group" aria-label="Switch Design inspector view">
@@ -315,20 +315,20 @@ Writing src/tides.test.js...
           </div>
 
           <div class="pillar-stage" id="design-stage">
-            <div class="dtab-view active" data-dview="point"><Shot name="design-point" alt="Liner Design v0.3.5 canvas showing Foreshore frames and Build controls" /></div>
+            <div class="dtab-view dtab-view--canvas active" data-dview="point"><Shot name="design-point" alt="Liner Design v0.3.5 canvas showing Foreshore frames and Build controls" /></div>
             <div class="dtab-view dtab-view--narrow" data-dview="style"><Shot name="f-d-style" alt="Liner Design Style inspector for size, fill, corners, and typography" /></div>
             <div class="dtab-view dtab-view--narrow" data-dview="checks"><Shot name="f-d-checks" alt="Liner Design free local overflow and contrast checks panel" /></div>
           </div>
         </article>
 
         <article class="pillar pillar--dark" id="security">
-          <div>
+          <div class="pillar-head">
             <p class="eyebrow" style="margin:0 0 14px; color:rgba(255,255,255,0.54);"><span class="eyebrow-sq eyebrow-sq--red"></span><span>LINER SECURITY · READ ONLY</span></p>
             <h3 style="margin:0 0 8px; font-size:21px; line-height:27px; font-weight:500;">Zero proxy server. Second-maker confirmation.</h3>
             <p style="margin:0; color:rgba(255,255,255,0.60);">Your code only leaves your machine through the CLI tools you installed. Scans run strictly Read only, and a model from another maker double-checks every problem.</p>
           </div>
 
-          <div class="boundary-box">
+          <div class="sec-trust">
             <div class="boundary-row">
               <div class="b-node b-node--ok">
                 <b>Your Machine (127.0.0.1)</b>
@@ -344,9 +344,10 @@ Writing src/tides.test.js...
               <span>× NO LINER PROXY · NO CREDENTIAL ACCESS</span>
               <span>SECURITY_MODEL.md ↗</span>
             </a>
-            <div class="sec-shot">
-              <img src="/shots/s-finding-dark.webp" alt="Liner Security v0.3.5 SQL injection problem detail with Double-checked confirmation" loading="lazy" decoding="async" />
-            </div>
+          </div>
+
+          <div class="sec-shot">
+            <img src="/shots/s-finding-dark.webp" alt="Liner Security v0.3.5 SQL injection problem detail with Double-checked confirmation" loading="lazy" decoding="async" />
           </div>
         </article>
       </div>
@@ -444,6 +445,16 @@ Writing src/tides.test.js...
   <script is:inline slot="end" define:vars={{ version: site.version }}>
     (function () {
       var d = document.documentElement;
+
+      // First-launch Home background-first presentation (shows 3D particle pattern first, then reveals Hero UI)
+      if (d.classList.contains('hero-opening')) {
+        try { sessionStorage.setItem('lc:intro', '1'); } catch (e) {}
+        setTimeout(function () { d.classList.add('hero-reveal'); }, 660);
+        setTimeout(function () {
+          d.classList.remove('hero-opening', 'hero-reveal');
+          d.classList.add('hero-ready');
+        }, 1680);
+      }
 
       // Hero 3-face switcher + click-to-inspect lightbox
       var faceTabs = [].slice.call(document.querySelectorAll('.face-tab'));

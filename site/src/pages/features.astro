@@ -51,22 +51,24 @@ import { site } from '../data/site';
       </div>
       <div class="rule-tick" style="margin-bottom: 24px;"></div>
 
-      <div class="shot-card" style="border:1px solid var(--border); margin-bottom:20px;">
-        <div>
-          <h3>{features.session.diff.title}</h3>
-          <p>{features.session.diff.text}</p>
+      <div class="shot-bleed">
+        <div class="shot-bleed__head">
+          <div>
+            <h3>{features.session.diff.title}</h3>
+            <p>{features.session.diff.text}</p>
+          </div>
         </div>
-        <div class="shot-frame"><Shot name={features.session.diff.name} alt={features.session.diff.alt} /></div>
+        <div class="shot-bleed__media"><Shot name={features.session.diff.name} alt={features.session.diff.alt} /></div>
       </div>
 
       <div class="shot-grid">
         {features.session.cells.map((c) => (
           <div class="shot-card">
-            <div>
+            <div class="shot-card__head">
               <h3>{c.title}</h3>
               <p>{c.text}</p>
             </div>
-            <div class="shot-frame"><Shot name={c.name} alt={c.alt} /></div>
+            <div class="shot-surface"><Shot name={c.name} alt={c.alt} /></div>
           </div>
         ))}
       </div>

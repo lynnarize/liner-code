@@ -500,6 +500,11 @@ export type Thread = {
     waited on you). Unset with no record to go by, and once the turn ends.
   */
   eta?: { from: number; ms: number };
+  /**
+    How fast the model wrote, in tokens a second (speedOf): while a turn runs, from what its tool streams so far (`live`), and after it the
+    last turn's. `whole`: counted over the whole turn, as its tool sends its words only at the end or wrote too little to time.
+  */
+  speed?: { tps: number; live?: true; whole?: true };
   /** A goal it keeps working toward across turns (/goal), until it says the goal is met. */
   goal?: { text: string; status: "active" | "met" | "stopped"; turns: number; max: number };
   /** The provider's own session id, for resume. */
@@ -1542,8 +1547,57 @@ export type Device = { udid: string; name: string; runtime: string; state: strin
   `worked`: set on a session's own turn (not the Reviewer's or a sidekick's), in seconds, the time it waited on you left out: what a turn's ETA is worked out from (Thread.eta).
   `turn`: the session's turn the record is for (a turn's own record). `late`: a count that came after that turn had ended and its record was written
   (OpenCode's for a stopped turn): more of the same turn, added to its record by what reads them, never a turn of its own.
+  `first`: how long the first word of a session's own turn took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
+  words its tool streamed with short gaps between them (WRITING_GAP_MS), and about how many tokens came in that time, for its speed (speedOf).
 */
-export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true };
+export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true; first?: number; writing?: number; wrote?: number };
+
+/**
+  A gap between two streamed words longer than this is the tool doing something else (running a step, waiting): it isn't writing time.
+  Tokens written are counted from the streamed words at CHARS_PER_TOKEN, since a tool's output count also holds what it never streams
+  (the input of its steps, thinking it keeps to itself), which would make a turn that writes a file look a hundred times faster.
+*/
+export const WRITING_GAP_MS = 2000;
+export const CHARS_PER_TOKEN = 4;
+/** Less writing than this says too little to time. */
+export const WRITING_MIN_S = 1;
+/**
+  How fast a turn wrote, in tokens a second: over the time it was writing when its tool streams its words, else over the whole turn
+  (`whole`: a tool that sends its answer at the end, or too short an answer to time, so the time its steps ran is in it).
+*/
+export function speedOf(r: Pick<UsageRecord, "outputTokens" | "seconds" | "worked" | "writing" | "wrote">): { tps: number; whole?: true } | undefined {
+  if (r.writing !== undefined && r.writing >= WRITING_MIN_S && r.wrote) return { tps: r.wrote / r.writing };
+  const s = r.worked ?? r.seconds;
+  if (r.outputTokens > 0 && s >= WRITING_MIN_S) return { tps: r.outputTokens / s, whole: true };
+  return undefined;
+}
+/** Several turns' speed together: their writing over their time, or over their whole turns when none of them streamed. */
+export function speedOver(rs: Pick<UsageRecord, "outputTokens" | "seconds" | "worked" | "writing" | "wrote">[]): { tps: number; whole?: true; turns: number } | undefined {
+  const timed = rs.filter((r) => r.writing !== undefined && r.writing >= WRITING_MIN_S && r.wrote);
+  if (timed.length) return { tps: timed.reduce((n, r) => n + r.wrote!, 0) / timed.reduce((n, r) => n + r.writing!, 0), turns: timed.length };
+  const whole = rs.filter((r) => r.outputTokens > 0 && (r.worked ?? r.seconds) >= WRITING_MIN_S);
+  if (!whole.length) return undefined;
+  return { tps: whole.reduce((n, r) => n + r.outputTokens, 0) / whole.reduce((n, r) => n + (r.worked ?? r.seconds), 0), whole: true, turns: whole.length };
+}
+/** Turns a model needs on record before its usual speed means anything. */
+export const USUAL_MIN_TURNS = 3;
+/** Faster or slower than usual by more than this share; in between is its usual. */
+export const USUAL_BAND = 0.15;
+export function speedVerdict(tps: number, usual: number | undefined): "faster" | "usual" | "slower" | undefined {
+  if (!usual || !(tps > 0)) return undefined;
+  return tps > usual * (1 + USUAL_BAND) ? "faster" : tps < usual * (1 - USUAL_BAND) ? "slower" : "usual";
+}
+/**
+  What the speed's pop-up says (usage.speed): the session's last turn of its own and how fast it was, the model's usual on this Mac
+  over the last 7 days (other turns than this one, `undefined` with fewer than USUAL_MIN_TURNS), this session's own, and every model you
+  used in those days side by side. A `whole` figure was counted over whole turns: its tool sends its words only at the end, or wrote too little to time.
+*/
+export type SpeedInsight = {
+  last?: { provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; wholeTps?: number };
+  usual?: number;
+  session?: { tps: number; whole?: true };
+  models: { provider: ProviderId; model: string; tps: number; whole?: true; turns: number }[];
+};
 export type UsageSummary = {
   from: number;
   to: number;
@@ -1941,6 +1995,8 @@ export type Rpc = {
   "usage.summary": [{ days?: number; projectId?: string }, UsageSummary];
   /** Each signed-in plan's windows: how much is used and when it resets. */
   "usage.limits": [{ fresh?: boolean }, { tools: ToolLimits[] }];
+  /** How fast a session's last turn wrote, against that model's usual and your other models' (the speed's pop-up). */
+  "usage.speed": [{ threadId: string }, SpeedInsight];
   /** What `/` and `$` offer in the composer, for the tool an agent runs on in a project. */
   "agent.commands": [{ projectId: string; agent: string; threadId?: string; /** False from a box that never takes a team (a side chat before its first turn has no thread to say so). */ team?: boolean }, { commands: CommandInfo[]; skills: SkillInfo[] }];
   /** Why the tool's own Auto is off for a model in a project or a session's folder (Claude Code's settings turning auto mode off), read from its settings files; null when nothing says so. */

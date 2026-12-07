@@ -10,7 +10,7 @@ import { homedir, hostname, userInfo } from "node:os";
 import { castOf, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
-import { emptyUsage, keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
+import { emptyUsage, keptSince, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, PATCH, prefixOf, undo } from "./checkpoints.ts";
 import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
 import { saveExport, sessionJson, sessionMarkdown } from "./export.ts";
@@ -1958,6 +1958,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
 
     "usage.summary": ({ days = 30, projectId }) => summarize(store, days, projectId, (id) => runtime.addons?.get(id)?.name),
+    "usage.speed": ({ threadId }) => speedInsight(store, threadId),
     "keys.set": ({ provider, key }) => {
       if (key) runtime.keys.set(provider, key);
       else runtime.keys.delete(provider);
@@ -2741,6 +2742,38 @@ export function foldLate(rows: UsageRecord[]): UsageRecord[] {
     out[i] = { ...m, inputTokens: m.inputTokens + r.inputTokens, outputTokens: m.outputTokens + r.outputTokens, cacheReadTokens: m.cacheReadTokens + r.cacheReadTokens, costUsd: m.costUsd + r.costUsd };
   }
   return out;
+}
+
+/**
+  What the speed's pop-up under the message box says (SpeedInsight), from the usage records. Only a session's own turns count (a record
+  with its turn, not a late count): the Reviewer's, a sidekick's and a subagent's lines have none. The session's last turn is looked for
+  over 30 days; its model's usual, and every model side by side, over the last 7. The usual leaves the last turn out, and is counted the
+  same way the last turn was (while writing, or over whole turns), so a tool that sends its words at the end isn't held against one that streams.
+*/
+export function speedInsight(store: Store, threadId: string, now = Date.now()): SpeedInsight {
+  const rows = foldLate(store.usage(now - 30 * 86_400_000)).filter((r) => r.turn !== undefined && !r.late);
+  const week = rows.filter((r) => r.at >= now - 7 * 86_400_000);
+  const mine = rows.filter((r) => r.threadId === threadId);
+  const rec = mine.at(-1);
+  let last: SpeedInsight["last"];
+  let usual: number | undefined;
+  if (rec) {
+    const fast = speedOf(rec);
+    const took = rec.worked ?? rec.seconds;
+    last = { provider: rec.provider, model: rec.model, ...(fast ? { tps: fast.tps } : {}), ...(fast?.whole ? { whole: true as const } : {}), ...(rec.first !== undefined ? { first: rec.first } : {}), seconds: took, outputTokens: rec.outputTokens, ...(rec.outputTokens > 0 && took >= 1 ? { wholeTps: rec.outputTokens / took } : {}) };
+    const alike = week.filter((r) => r !== rec && r.provider === rec.provider && r.model === rec.model && speedOf(r) && Boolean(speedOf(r)?.whole) === Boolean(fast?.whole));
+    const u = alike.length >= USUAL_MIN_TURNS ? speedOver(alike) : undefined;
+    usual = u?.tps;
+  }
+  const s = speedOver(mine);
+  const groups = new Map<string, typeof week>();
+  for (const r of week) groups.set(`${r.provider}:${r.model}`, [...(groups.get(`${r.provider}:${r.model}`) ?? []), r]);
+  const models = [...groups.values()]
+    .map((rs) => ({ rs, o: speedOver(rs) }))
+    .filter((x) => x.o)
+    .map(({ rs, o }) => ({ provider: rs[0].provider, model: rs[0].model, tps: o!.tps, ...(o!.whole ? { whole: true as const } : {}), turns: o!.turns }))
+    .sort((a, b) => b.tps - a.tps);
+  return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(s ? { session: { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) } } : {}), models };
 }
 
 function summarize(store: Store, days: number, projectId?: string, appName?: (id: string) => string | undefined): UsageSummary {

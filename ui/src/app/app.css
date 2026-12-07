@@ -4925,9 +4925,10 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   -webkit-mask-image: radial-gradient(circle, #0000 4.25px, #000 4.75px);
   mask-image: radial-gradient(circle, #0000 4.25px, #000 4.75px);
 }
-.lc-under .lc-uring {
+.lc-under .lc-pick.lc-uring {
+  width: 26px;
   height: 22px;
-  font-size: 12px;
+  border-radius: var(--lc-r-row);
 }
 /* A quiet picker on the ground: where Home's session works, and pickers elsewhere. */
 .lc-pb {

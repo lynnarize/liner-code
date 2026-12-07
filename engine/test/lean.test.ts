@@ -86,7 +86,7 @@ test("lean: the built-in Liner 2.0 reads its tokens, steps, corners and rules fr
   assert.equal(l.builtin, "liner-2");
   assert.ok(l.tokens.colours.some((c) => c.name === "accent" && c.value === "var(--accent)"), "its colours are the app's tokens");
   assert.deepEqual(l.tokens.steps, [4, 6, 8, 10, 12, 16, 20, 24]);
-  assert.deepEqual(l.tokens.corners.slice(0, 3), [{ name: "controls", value: 9 }, { name: "rows", value: 11 }, { name: "fields and cards", value: 12 }]);
+  assert.deepEqual(l.tokens.corners.slice(0, 5), [{ name: "ticks", value: 4 }, { name: "tags", value: 6 }, { name: "controls", value: 8 }, { name: "cards", value: 12 }, { name: "sheets", value: 16 }]);
   assert.ok(l.tokens.rules.includes("No uppercase labels"));
   assert.ok(!l.tokens.rules.some((r) => /tokens/.test(r)), "a heading that mentions never isn't a list of rules");
 });

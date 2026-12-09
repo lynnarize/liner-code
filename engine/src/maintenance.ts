@@ -4,7 +4,7 @@
   or on battery). Every rule is off until you turn it on. A worktree a session works in, one with commits not pushed, the
   project's own checkout and anything outside Liner's worktree places are never deleted; branches and history always stay.
 */
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -216,7 +216,7 @@ const hashes = (r: { code: number; stdout: string }) => (r.code === 0 ? r.stdout
   it: a count that failed is Infinity, never 0.
 */
 export async function treeFacts(repo: string, root: string, o: { sessions: TreeFacts["sessions"]; withIgnored?: boolean }): Promise<TreeFacts> {
-  const status = await git(root, ["status", "--porcelain=v1", "-z", "--ignore-submodules=none", "--untracked-files=all", ...(o.withIgnored ? ["--ignored"] : [])]);
+  const status = await statusOf(root, o.withIgnored);
   // A worktree git can't read keeps itself: counted as a change, so no rule takes it.
   const local = status.code === 0 ? localFilesOf(status.stdout) : { edits: 1, added: 0, untracked: 0, ignored: 0 };
   const branch = await out(root, ["symbolic-ref", "-q", "--short", "HEAD"]);
@@ -277,6 +277,12 @@ export async function treeFacts(repo: string, root: string, o: { sessions: TreeF
   }
   return { sessions: o.sessions, local, unpushed, own, merged, lastUsedAt: stamps.length ? Math.max(...stamps) : 0, refuses: await gitWontRemove(repo, root) };
 }
+
+/**
+  What git status shows in a worktree, read without writing anything: a plain status refreshes the index and writes it back,
+  which would make a worktree nobody used look used this hour, and could hold index.lock under a session's own git step.
+*/
+const statusOf = (root: string, withIgnored?: boolean) => git(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--ignore-submodules=none", "--untracked-files=all", ...(withIgnored ? ["--ignored"] : [])]);
 
 /** The paths git status named (not ignored ones), each once. */
 function changedPaths(porcelain: string): string[] {
@@ -358,7 +364,8 @@ function oldFiles(dir: string, match: (name: string) => boolean, before: number,
       const p = join(d, name);
       let st;
       try {
-        st = statSync(p, { throwIfNoEntry: false });
+        // A link is never followed: one to a folder of pictures elsewhere would have those deleted as if they were Liner's.
+        st = lstatSync(p, { throwIfNoEntry: false });
       } catch {
         continue;
       }
@@ -559,16 +566,19 @@ export class Maintenance {
     const list = await git(p.path, ["worktree", "list", "--porcelain"]);
     if (list.code !== 0) return items;
     const blocks = list.stdout.split(/\r?\n\r?\n/).map((b) => b.split(/\r?\n/)).filter((l) => l[0]?.startsWith("worktree "));
-    const own = realOf(p.path);
     const innerPlace = realOf(join(p.path, ".worktrees"));
+    // Every project's folder, this one's and the rest: one added from inside a worktree (or found there again with Find it…)
+    // has its sessions working in it with no worktree of theirs naming it, so it would read as one whose sessions are gone.
+    const folders = store.projects.map((q) => realOf(q.path));
+    const usersOf = (real: string) => store.threads.filter((t) => t.worktree && !t.remote && realOf(t.worktree.root ?? t.worktree.path) === real);
     for (const [n, lines] of blocks.entries()) {
       const path = lines[0].slice(9);
       // The first is the repository's own checkout. One whose folder is missing is left as git has it: it may be on a disk
       // not mounted now, or another tool's, so nothing here prunes it.
       if (n === 0 || !existsSync(path)) continue;
       const real = realOf(path);
-      if (real === own || inside(real, own) || (!inside(root, real) && !inside(innerPlace, real))) continue;
-      const users = store.threads.filter((t) => t.worktree && !t.remote && realOf(t.worktree.root ?? t.worktree.path) === real);
+      if (folders.some((f) => f === real || inside(real, f)) || (!inside(root, real) && !inside(innerPlace, real))) continue;
+      const users = usersOf(real);
       // Another project's sessions' worktree is that project's to clean, by its rules; one with none left, the owner's.
       if (users.some((t) => t.projectId !== p.id) || (!users.length && !orphans)) continue;
       // A Teamwork writer's worktree (swarm.ts names it swarm-<last six of its session's id>-<name>) is its team's while that session is.
@@ -591,12 +601,20 @@ export class Maintenance {
         items.push({ kind: "worktree", name, projectId: p.id, why: verdict.why, bytes, outcome: "removed" });
         continue;
       }
-      // A session may have started in it while it was read: asked again just before.
-      if (users.some((t) => this.d.working(t.id))) {
+      // It was read a while ago (its size alone can take seconds): a session may have started in it since, one of its own or a
+      // new one carrying on there, and a file may have changed. Asked again just before, so what was read then decides nothing.
+      const present = usersOf(real);
+      if (present.some((t) => this.d.working(t.id) || !users.some((u) => u.id === t.id))) {
         items.push({ kind: "worktree", name, projectId: p.id, why: "Kept: a session is working in it", bytes: 0, outcome: "kept" });
         continue;
       }
-      const r = await git(p.path, ["-c", "status.showUntrackedFiles=normal", "worktree", "remove", ...(needsForce(facts.local) ? ["--force"] : []), "--", path]);
+      const again = await statusOf(path, rules.keep === "any-local");
+      const local = again.code === 0 ? localFilesOf(again.stdout) : null;
+      if (!local || keepsFor(local, rules.keep)) {
+        items.push({ kind: "worktree", name, projectId: p.id, why: !local ? "Kept: git couldn't say what's in it" : keepReason({ ...facts, local, refuses: null }, rules) ?? "Kept: uncommitted changes", bytes: 0, outcome: "kept" });
+        continue;
+      }
+      const r = await git(p.path, ["-c", "status.showUntrackedFiles=normal", "worktree", "remove", ...(needsForce(local) ? ["--force"] : []), "--", path]);
       const failed = r.code !== 0 ? (r.stderr || r.stdout).trim().split("\n").pop()?.replace(/^(?:fatal|error):\s*/, "") || "git wouldn't remove it" : null;
       items.push(failed ? { kind: "worktree", name, projectId: p.id, why: `Couldn't remove: ${failed}`, bytes: 0, outcome: "failed" } : { kind: "worktree", name, projectId: p.id, why: verdict.why, bytes, outcome: "removed" });
     }

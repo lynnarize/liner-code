@@ -4,6 +4,7 @@
   this only reads and writes the rules (contracts CleanupRules) and puts what it finds into words.
 */
 import type { CleanupItem, CleanupReport, CleanupRules, MachineLoad, Project, ToolUpdate } from "../../../../contracts/src/index.ts";
+import { sizeWords } from "../load-notice.ts";
 
 /** The rules that count days: what each starts at when you turn it on. */
 export const DAY_RULES = { idleDays: 14, settledDays: 7, picturesDays: 30, logsDays: 14 } as const;
@@ -121,7 +122,8 @@ export function toolsRow(tools: ToolUpdate[]): { title: string; note: string; du
 /** The Mac's load in one quiet line, only when something is short (MachineLoad.warn). `machine` is "Mac" or "PC". */
 export function loadWords(load: MachineLoad | null | undefined, machine = "Mac"): string {
   if (!load?.warn) return "";
-  if (load.warn === "memory") return `Memory is short: ${bytesOf(load.memFreeBytes)} free of ${bytesOf(load.memTotalBytes)}. Agents and builds run slower until some frees up.`;
+  // Memory in the units a Mac is sold and its notice says it by (load-notice.ts): a 16 GB Mac read in thousands would show 17.2 GB.
+  if (load.warn === "memory") return `Memory is short: ${sizeWords(load.memFreeBytes)} free of ${sizeWords(load.memTotalBytes)}. Agents and builds run slower until some frees up.`;
   if (load.warn === "disk") return `The disk is nearly full: ${bytesOf(load.diskFreeBytes)} free. Clean up now can free some.`;
   return `This ${machine} is busy: a load of ${load.load1.toFixed(1)} on ${load.cpus} cores.`;
 }

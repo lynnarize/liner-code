@@ -6,7 +6,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
@@ -552,4 +552,77 @@ test("Stopping a process that leads its group signals the group, so what it star
     }
   };
   assert.deepEqual(kids.map(alive), kids.map(() => false));
+});
+
+/* ---------- What a clean-up must never take ---------- */
+
+/** A Maintenance on setup's store and places whose `working` is asked as the sweep asks it, so a test can act at that moment. */
+const sweeper = (s: Awaited<ReturnType<typeof setup>>, working: (id: string) => boolean, now = () => Date.now() + 30 * DAY) =>
+  new Maintenance({ store: s.store, working, worktreeRoot: () => s.root, madeHere: (w) => w.made ?? true, logDir: s.logDir, now, processes: async () => [], load: async () => ({ memFreeBytes: 1, memTotalBytes: 2, diskFreeBytes: 1, diskTotalBytes: 2, load1: 0, cpus: 1 }) });
+
+test("A worktree that is another project's folder is never taken, though no session's worktree names it", async () => {
+  const { store, m, add } = await setup({ deleted: true });
+  const added = await add("th_added");
+  store.putProject({ id: "q", name: "added", path: added, git: true, createdAt: Date.now() });
+  const report = await m.clean("now");
+  assert.deepEqual(report.items, []);
+  assert.equal(existsSync(join(added, "a.txt")), true);
+});
+
+test("A session that starts in a worktree while the clean-up reads it keeps it there", async () => {
+  const s = await setup({ settledDays: 1 });
+  const path = await s.add("th_old");
+  s.session("th_old", path, "liner/th_old", { done: true });
+  // As the sweep looks at its old session, a new one carries on in the same worktree.
+  const m = sweeper(s, (id) => {
+    if (id === "th_old" && !s.store.threads.some((t) => t.id === "th_new")) s.session("th_new", path, "liner/th_old", { worktree: { path, branch: "liner/th_old", made: false } });
+    return false;
+  });
+  const report = await m.clean("now");
+  assert.deepEqual(report.items.map((i) => [i.outcome, i.why]), [["kept", "Kept: a session is working in it"]]);
+  assert.equal(existsSync(path), true);
+});
+
+test("A file edited after the clean-up read a worktree keeps it, even where new files would have gone with the folder", async () => {
+  const s = await setup({ settledDays: 1, keep: "tracked-edits" });
+  const path = await s.add("th_late");
+  s.session("th_late", path, "liner/th_late", { done: true });
+  writeFileSync(join(path, "scratch.txt"), "x\n");
+  let asked = 0;
+  // The second ask is the last one before removal: a file the branch has is edited just then.
+  const m = sweeper(s, () => (++asked === 2 && writeFileSync(join(path, "a.txt"), "edited\n"), false));
+  const report = await m.clean("now");
+  assert.deepEqual(report.items.map((i) => [i.outcome, i.why]), [["kept", "Kept: edited files"]]);
+  assert.equal(readFileSync(join(path, "a.txt"), "utf8"), "edited\n");
+});
+
+test("Reading a worktree writes nothing to it, so one nobody used for its days still goes by the idle rule", async () => {
+  const s = await setup({ idleDays: 7 });
+  const path = await s.add("th_idle");
+  const old = Math.floor((Date.now() - 30 * DAY) / 1000);
+  writeFileSync(join(path, "b.txt"), "two\n");
+  await git(path, "add", "-A");
+  const made = await run("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "work"], { cwd: path, env: { ...process.env, ...who, GIT_AUTHOR_DATE: `@${old} +0000`, GIT_COMMITTER_DATE: `@${old} +0000` } });
+  assert.equal(made.code, 0, made.stderr);
+  await git(s.repo, "merge", "-q", "--ff-only", "liner/th_idle");
+  // A file touched with its words the same: a plain git status would refresh the index and write it back now.
+  const index = await git(path, "rev-parse", "--path-format=absolute", "--git-path", "index");
+  const then = new Date(old * 1000);
+  utimesSync(join(path, "b.txt"), new Date(Date.now() - 20 * DAY), new Date(Date.now() - 20 * DAY));
+  utimesSync(index, then, then);
+  const report = await sweeper(s, () => false, () => Date.now()).clean("now");
+  assert.deepEqual(report.items.map((i) => [i.outcome, i.why]), [["removed", "Not used for 30 days"]]);
+});
+
+test("Old pictures go from Liner's own folder only: a link in it to a folder elsewhere isn't followed", { skip: process.platform === "win32" }, async () => {
+  const { home, m } = await setup({ picturesDays: 30 });
+  const elsewhere = mkdtempSync(join(tmpdir(), "lc-mt-photos-"));
+  const photo = join(elsewhere, "holiday.jpg");
+  writeFileSync(photo, "jpg");
+  const t = new Date(Date.now() - 40 * DAY);
+  utimesSync(photo, t, t);
+  mkdirSync(join(home, "attachments"), { recursive: true });
+  symlinkSync(elsewhere, join(home, "attachments", "th_link"));
+  await m.clean("now");
+  assert.equal(existsSync(photo), true);
 });

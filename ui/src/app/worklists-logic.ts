@@ -258,22 +258,30 @@ export function issueBrief(issue: IssueItem) {
     .join("\n\n");
 }
 
-/**
-  The message box's usage ring: the chosen tool's busiest plan window right now, as a percentage and its tooltip
-  ("Claude Code: 38% of the 5-hour limit used"). `ref` is the model the box runs ("<provider>:<model>"). Nothing when the
-  tool reports no limit. A window whose reset has passed counts as empty until the tool is asked again (ui.tsx LimitRow).
-*/
-export function ringOf(limits: ToolLimits[], ref: string, now = Date.now()): { pct: number; tip: string; high: boolean } | null {
+/** The plan windows that count for the model the box runs ("<provider>:<model>"), if its tool reports any. */
+export function limitsFor(limits: ToolLimits[], ref: string): ToolLimits | undefined {
   const i = ref.indexOf(":");
   const provider = i < 0 ? ref : ref.slice(0, i);
   const model = i < 0 ? "" : ref.slice(i + 1);
   // A tool's windows that count only for some of its models (OpenCode Go's, not Zen's) are shown only on those.
-  const tool = limits.find((l) => l.provider === provider && l.windows.length > 0 && (!l.models || model.startsWith(l.models)));
+  return limits.find((l) => l.provider === provider && l.windows.length > 0 && (!l.models || model.startsWith(l.models)));
+}
+/** How much of a window is used now, 0 to 100: one whose reset has passed counts as empty until the tool is asked again. */
+export const usedNow = (w: LimitWindow, now = Date.now()) => (w.resetsAt !== undefined && w.resetsAt <= now ? 0 : Math.max(0, Math.min(100, w.usedPercent)));
+/** From this share of a window the ring and its line turn amber. */
+export const LIMIT_HIGH = 80;
+
+/**
+  The message box's usage ring: the chosen tool's busiest plan window right now, its fill and its tooltip ("Claude Code: 38%
+  of the 5-hour limit used"). `ref` is the model the box runs ("<provider>:<model>"). Nothing when the tool reports no limit.
+*/
+export function ringOf(limits: ToolLimits[], ref: string, now = Date.now()): { pct: number; tip: string; high: boolean } | null {
+  const tool = limitsFor(limits, ref);
   if (!tool) return null;
-  const used = (w: LimitWindow) => (w.resetsAt !== undefined && w.resetsAt <= now ? 0 : Math.max(0, Math.min(100, w.usedPercent)));
+  const used = (w: LimitWindow) => usedNow(w, now);
   const busiest = tool.windows.reduce((a, w) => (used(w) > used(a) ? w : a));
   const pct = Math.round(used(busiest));
-  return { pct, tip: `${tool.label}: ${pct}% of the ${spanWord(busiest)} limit used`, high: pct >= 80 };
+  return { pct, tip: `${tool.label}: ${pct}% of the ${spanWord(busiest)} limit used`, high: pct >= LIMIT_HIGH };
 }
 
 /** A window named for a sentence: "5-hour", "weekly", "monthly", else its own label in small letters. */

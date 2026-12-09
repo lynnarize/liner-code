@@ -135,6 +135,30 @@ test("claude: a follow-up sent as next while compacting that Claude Code runs as
   }
 });
 
+test("claude: a follow-up sent as next while compacting never holds the turn open when Claude Code's result names only the message it began with", async () => {
+  const { made, restore } = standIn();
+  try {
+    const s = claude.open(claudeOpts());
+    const { sink } = claudeRecorder();
+    let ended = false;
+    const turn = s.turn("refactor the parser", sink, new AbortController().signal).then(() => void (ended = true));
+    await until(() => made[0]?.sent.length === 1, "your message went");
+    const q = made[0];
+    q.emit({ type: "system", subtype: "status", status: "compacting", uuid: "c1", session_id: "s" });
+    await tick(10);
+    assert.equal(await s.steer!("and keep the old names"), true);
+    await until(() => q.sent.length === 2, "the steer went");
+    q.emit({ type: "system", subtype: "status", status: null, compact_result: "success", uuid: "c2", session_id: "s" });
+    // An older Claude Code folds the follow-up into the turn and names only the turn's first message in its result.
+    q.emit({ type: "result", subtype: "success", is_error: false, result: "Parser refactored, old names kept.", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r1", session_id: "s", user_message_uuid: q.sent[0].uuid, queued_turn_count: 0 });
+    await until(() => ended, "the turn ended with its result");
+    await turn;
+    s.close();
+  } finally {
+    restore();
+  }
+});
+
 test("acp: a turn the agent cancelled by itself ends the calls it still had under way as stopped, and says so, rather than reading them as done", async () => {
   const file = acpScript(`if (m.method === "session/prompt") {
     up({ sessionUpdate: "tool_call", toolCallId: "t1", title: "npm test", kind: "execute", status: "in_progress" });
@@ -490,7 +514,8 @@ test("opencode: an OpenCode session over ACP doesn't apply approvals saved in Op
   assert.equal(config.command?.review?.subtask, false, "review stays in the session");
 });
 
-const SAVED_ON = /Your OpenCode config lets approvals saved in OpenCode skip Liner Code's asks \(a policy allowing experimental\.permission\.save\), so Read only and Asks first can't hold\. Remove that policy, or use Full\./;
+// In the level names the person sees (ACCESS_NAMES): it stops every level below Full access, Auto and Manual too.
+const SAVED_ON = /Your OpenCode config lets approvals saved in OpenCode skip Liner Code's asks \(a policy allowing experimental\.permission\.save\), so no level below Full access can hold\. Remove that policy, or use Full access\./;
 const saveAllow = { action: "experimental.permission.save", resource: "*", effect: "allow" };
 
 test("opencode: saved approvals are back on only when an allow of yours is read after Liner Code's deny of them all, as OpenCode turns its documents around", () => {

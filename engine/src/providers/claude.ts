@@ -1740,8 +1740,9 @@ class ClaudeSession implements ProviderSession {
       if (other && !this.woke) return;
       for (const id of echoed) this.sent.delete(id);
       for (const id of echoed) this.queued.delete(id);
-      // A result that says none of what it answered can't tell whether a queued steer was read: it isn't waited on.
-      if (!echoed.length) this.queued.clear();
+      // A result that doesn't list all it answered can't tell whether a queued steer was read: it isn't waited on. An older Claude
+      // Code names only the message the turn began with, not one folded into it, and waiting on that one would hold the turn for good.
+      if (!m.user_message_uuids) this.queued.clear();
       // A failure after the sign-in stopped working says what to do about it.
       // Claude Code calls a 403 a failed sign-in too, and signing in can't grant that.
       const denied = m.subtype === "success" && m.api_error_status === 403;

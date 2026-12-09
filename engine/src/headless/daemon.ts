@@ -17,7 +17,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ComputerConfig, ComputerFacts } from "../../../contracts/src/computers.ts";
 import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Thread } from "../../../contracts/src/index.ts";
 import { createApi } from "../api.ts";
@@ -25,6 +25,7 @@ import { PATCH } from "../checkpoints.ts";
 import { run } from "../exec.ts";
 import { sessionJson } from "../export.ts";
 import { providers, Runtime } from "../runtime.ts";
+import { heldKey } from "../providers/opencode-go.ts";
 import type { Provider } from "../providers/types.ts";
 import { startServer } from "../server.ts";
 import { holdHome, Store, uid } from "../store.ts";
@@ -172,7 +173,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     Go through the relay too: OpenCode's own `opencode-go` provider is pointed at it (OPENCODE_CONFIG_CONTENT, options.baseURL,
     over the person's own settings there) and its sign-in, auth.json (0600) in its own data folder, holds the relay's token,
     never the real key. Both go once Go is turned off, and the file when the Mac forgets this computer.
+    The token is the one OpenCode already holds, when it holds one of Liner's: OpenCode 2 copies auth.json into its database
+    when it makes it and reads the file no more, so a new token each start left it sending the old one, and Go answered
+    "Unauthorized" from the daemon's second start on. An OpenCode whose database came before Go holds no sign-in at all and
+    never reads the file, so the token is in its settings too (options.apiKey), where it looks then.
   */
+  const ownToken = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{48}$/.test(v) ? v : undefined);
   const setGo = () => {
     const file = opencodeAuth(runnersDir);
     const base = (() => {
@@ -183,12 +189,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       }
     })();
     if (config?.opencodeGo && goKey) {
-      const g = relay.set(GO_PATH, o.goApi ?? GO_API, goKey);
+      const db = env.OPENCODE_DB ?? "opencode.db";
+      const held = ownToken(db === ":memory:" ? undefined : heldKey(resolve(dirname(file), db), GO_KEY)) ?? ownToken(readJson<Record<string, { key?: unknown }>>(file)?.[GO_KEY]?.key);
+      const g = relay.set(GO_PATH, o.goApi ?? GO_API, goKey, held);
       redactor.add(g.token);
       writeJson(file, { [GO_KEY]: { type: "api", key: g.token } });
       const provider = (base.provider ?? {}) as Record<string, Record<string, unknown>>;
       const go = provider[GO_KEY] ?? {};
-      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...base, provider: { ...provider, [GO_KEY]: { ...go, options: { ...((go.options as Record<string, unknown>) ?? {}), baseURL: g.url } } } });
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...base, provider: { ...provider, [GO_KEY]: { ...go, options: { ...((go.options as Record<string, unknown>) ?? {}), baseURL: g.url, apiKey: g.token } } } });
     } else {
       relay.drop(GO_PATH);
       rmSync(file, { force: true });

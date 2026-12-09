@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, isRemote, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, isRemote, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -2051,13 +2051,19 @@ export class Runtime {
     t = store.thread(threadId);
     // A finished turn of your own counts toward later ETAs (expectedMs): not a side chat's, a routine's or a fix round's.
     const own = !stopped && !errored && !sink.limited() && agentId === t.agent && !o.part && !t.sideOf && !t.routine;
-    this.logUsage(t, agentId, spent, seconds, own ? Math.max(0, seconds - waited / 1000) : undefined, { turn });
+    // How fast it wrote goes on its record, and the lead's last turn says it on the line under the message box (Thread.speed).
+    const p = sink.pace();
+    const pace = { ...(p.first ? { first: Math.max(0, p.first - live.started) } : {}), ...(p.writing ? { writing: p.writing, wrote: p.wrote } : {}) };
+    this.logUsage(t, agentId, spent, seconds, own ? Math.max(0, seconds - waited / 1000) : undefined, { turn }, pace);
+    const fast = agentId === t.agent ? speedOf({ outputTokens: spent.outputTokens, seconds: Math.max(0, seconds - waited / 1000), ...pace }) : undefined;
+    // A turn with nothing to time (stopped before a word) leaves the last turn's figure, but never a live one standing.
+    const speed: Thread["speed"] = fast ? { tps: Math.round(fast.tps), ...(fast.whole ? { whole: true as const } : {}) } : t.speed?.live ? undefined : t.speed;
     // A side chat starts with a copy of its session's timeline; only its own turns can wait on you.
     const asking = this.asking(threadId, { side: true });
     const limited = sink.limited();
     // A turn that was stopped says so on its row ("Stopped", Thread.stopped). One you stopped isn't news, since you know, and
     // leaves the mark as it was, so an earlier turn's news you hadn't read stays news; one you didn't stop is news.
-    t = store.patchThread(threadId, { status: limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", limit: limited ?? undefined, forkSession: undefined, toReview: this.toReview(threadId), ...(stopped && !notYours ? {} : { unread: true }), stopped: stopped || undefined, eta: undefined });
+    t = store.patchThread(threadId, { status: limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", limit: limited ?? undefined, forkSession: undefined, toReview: this.toReview(threadId), ...(stopped && !notYours ? {} : { unread: true }), stopped: stopped || undefined, eta: undefined, speed });
     this.countAgents(threadId);
     // You're looking at a side chat when you ask in it, so it doesn't notify.
     if (!stopped && !t.sideOf) {
@@ -2472,9 +2478,9 @@ export class Runtime {
     A turn's own use, as its sink added it up. Not the thread's totals before and after: a Reviewer
     deciding a step mid-turn adds to those too, and is logged on its own already (quiet).
   */
-  private logUsage(t: Thread, agentId: string, spent: Usage, seconds: number, worked?: number, of?: { turn: number; late?: boolean }) {
+  private logUsage(t: Thread, agentId: string, spent: Usage, seconds: number, worked?: number, of?: { turn: number; late?: boolean }, pace?: { first?: number; writing?: number; wrote?: number }) {
     const r = this.resolve(t, agentId);
-    this.store.logUsage({ at: Date.now(), threadId: t.id, projectId: t.projectId, agent: agentId, provider: r.provider, model: r.model, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, cacheReadTokens: spent.cacheReadTokens, costUsd: spent.costUsd, seconds, ...(worked !== undefined ? { worked } : {}), ...(of ? { turn: of.turn } : {}), ...(of?.late ? { late: true as const } : {}) });
+    this.store.logUsage({ at: Date.now(), threadId: t.id, projectId: t.projectId, agent: agentId, provider: r.provider, model: r.model, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, cacheReadTokens: spent.cacheReadTokens, costUsd: spent.costUsd, seconds, ...(worked !== undefined ? { worked } : {}), ...(of ? { turn: of.turn } : {}), ...(of?.late ? { late: true as const } : {}), ...pace });
     if (worked !== undefined) this.etaCache.delete(`${r.provider}:${r.model}`);
   }
 
@@ -4150,6 +4156,25 @@ export class Runtime {
     /** Read only's refusal has been said on the timeline this turn. */
     let readSaid = false;
     const reasonStart = new Map<string, number>();
+    /**
+      How fast it writes (UsageRecord.writing): when its first word came, and the words that came within WRITING_GAP_MS of the one
+      before with the time between them. A word that starts a run of them (the first, or after a step ran) has no time of its own to
+      be counted over, so it isn't counted.
+    */
+    const pace = { first: 0, last: 0, ms: 0, chars: 0, said: 0 };
+    const wrote = (delta: string) => {
+      const now = Date.now();
+      if (!pace.first) pace.first = now;
+      else if (now - pace.last < WRITING_GAP_MS) {
+        pace.ms += now - pace.last;
+        pace.chars += delta.length;
+      }
+      pace.last = now;
+      // Said on the line about once a second, for the lead's own turn: not a brief's cards, a worker apart, or the Reviewer.
+      if (cards || apart || now - pace.said < 1000 || pace.ms < WRITING_MIN_S * 1000 || agentId !== store.thread(threadId).agent) return;
+      pace.said = now;
+      store.setSpeed(threadId, { tps: Math.round(pace.chars / CHARS_PER_TOKEN / (pace.ms / 1000)), live: true });
+    };
     /** The lead's own calls this turn, in the order they started (not what its agents do), for what it is doing now (doingOf). */
     const steps: DoingCall[] = [];
     const stepAt = new Map<string, number>();
@@ -4255,8 +4280,8 @@ export class Runtime {
     };
     const api: TurnSink = {
       // Once the turn has ended, a late word from the tool (a timer it left running) changes nothing.
-      text: (d, b) => void (!over && (heard(), flow("text", d, b))),
-      reasoning: (d, b) => void (!over && (heard(), flow("reasoning", d, b))),
+      text: (d, b) => void (!over && (heard(), wrote(d), flow("text", d, b))),
+      reasoning: (d, b) => void (!over && (heard(), wrote(d), flow("reasoning", d, b))),
       tool: (u: ToolUpdate) => {
         let rec = tools.get(u.key);
         // Once the turn has ended, a late word from the tool changes nothing, except on the row of an agent it
@@ -4606,6 +4631,8 @@ export class Runtime {
       errored: () => errored,
       /** What the turn used, taken once for its record and mark: what comes after is logged on its own (usage). */
       account: () => ((accounted = true), spent),
+      /** When its first word came (0 for none), the seconds it spent writing and about how many tokens it wrote in them. */
+      pace: () => ({ first: pace.first, writing: pace.ms / 1000, wrote: Math.round(pace.chars / CHARS_PER_TOKEN) }),
       limited: () => limit,
       end: () => {
         settle();

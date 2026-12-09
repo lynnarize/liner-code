@@ -357,6 +357,10 @@ export type RailExtra = { id: string; label: string; mark: MarkKind; title?: str
   which closes the place holding the picker first (`onClose`).
 */
 function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onClose }: { tools: ProviderInfo[]; extras: RailExtra[]; places: Place[]; on: string; open: string; rail: RefObject<HTMLDivElement | null>; onPick: (id: string) => void; onPlace: (id: string) => void; onClose?: () => void }) {
+  // In a dialog (a new agent, an app asking for a model) Settings would open under it, out of sight: no Add a tool there.
+  // Any dialog, open or not: one drawn with the picker in it opens itself only after the picker is placed.
+  const [inDialog, setInDialog] = useState(false);
+  useLayoutEffect(() => setInDialog(Boolean(rail.current?.closest("dialog"))), []);
   return (
     <div ref={rail} className="lc-pk-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools">
       {tools.map((p) => {
@@ -382,9 +386,11 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onCl
           </button>
         );
       })}
-      <button type="button" className="lc-pk-tool lc-pk-add l-focus" aria-label="Add a tool" title="Add a tool" onClick={() => openAddTool(onClose)}>
-        <I.plus size={14} />
-      </button>
+      {!inDialog && (
+        <button type="button" className="lc-pk-tool lc-pk-add l-focus" aria-label="Add a tool" title="Add a tool" onClick={() => openAddTool(onClose)}>
+          <I.plus size={14} />
+        </button>
+      )}
     </div>
   );
 }

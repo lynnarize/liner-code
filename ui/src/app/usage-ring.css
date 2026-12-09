@@ -1,32 +1,238 @@
-/* The message box's usage ring (UsageRing.tsx): a 14px ring and the percentage in the row's second ink, amber from 80%. */
-.lc-uring {
-  display: inline-flex;
+/* The message box's usage ring (UsageRing.tsx): a bare 14px ring in the row's third ink, amber from 80%; no percentage. */
+.lc-pick.lc-uring {
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 5px;
+  place-items: center;
+  width: 28px;
   height: 28px;
-  padding: 0 6px;
+  padding: 0;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
-  font: inherit;
-  font-size: 13px;
   color: var(--l-ink-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   cursor: pointer;
-}
-.lc-uring > span {
-  color: var(--l-ink-2);
 }
 .lc-uring[data-high] {
   color: var(--l-warn-text);
 }
-.lc-uring[data-high] > span {
-  color: var(--l-warn-text);
+.lc-uring[data-open] {
+  background: var(--l-wash-2);
 }
 @media (hover: hover) {
   .lc-uring:hover {
     background: var(--l-wash);
   }
+}
+
+/* Its pop-up (LimitsPop): every line 28 high and never two lines; a long name gives way with an ellipsis. */
+.lc-lim {
+  display: grid;
+  /* Its lines never wider than the pop-up: a long name gives way, the bar and share stay. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  font-size: 13px;
+  color: var(--l-ink);
+}
+.lc-lim-head,
+.lc-lim-w {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.lc-lim-head {
+  gap: 6px;
+}
+.lc-lim-tool {
+  font-weight: 500;
+}
+.lc-lim-plan {
+  color: var(--l-ink-3);
+}
+.lc-lim-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-right: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-lim-more > svg {
+  color: var(--l-ink-4);
+}
+@media (hover: hover) {
+  .lc-lim-more:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-lim-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-lim-r {
+  flex: none;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-dotbar.lc-lim-bar {
+  flex: none;
+  width: 56px;
+  height: 8px;
+}
+.lc-lim-p {
+  flex: none;
+  width: 30px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-2);
+}
+.lc-lim-w[data-high] .lc-lim-bar > * {
+  background: var(--l-warn);
+}
+.lc-lim-w[data-high] .lc-lim-p {
+  color: var(--l-warn-text);
+  font-weight: 500;
+}
+
+/* The speed on the line under the box (Speed.tsx): a gauge, the figure and "tok/s" in the line's own ink. */
+.lc-pick.lc-speed {
+  gap: 6px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--lc-r-row);
+  font: inherit;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+.lc-speed > b {
+  font-weight: 400;
+  color: var(--l-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.lc-speed[data-open] {
+  background: var(--l-wash-2);
+}
+@media (hover: hover) {
+  .lc-speed:hover {
+    background: var(--l-wash);
+  }
+}
+
+/* Its pop-up (SpeedPop): the figure big, a plain verdict, the last turn's lines, then your models side by side. */
+.lc-spd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  font-size: 13px;
+  color: var(--l-ink);
+}
+.lc-spd-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 8px 2px;
+  white-space: nowrap;
+}
+.lc-spd-big {
+  font-size: var(--lc-t-page);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.lc-spd-unit {
+  color: var(--l-ink-2);
+}
+.lc-spd-of {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-spd-note {
+  margin: 0;
+  padding: 0 8px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+.lc-spd-v,
+.lc-spd-row,
+.lc-spd-m {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.lc-spd-v {
+  height: 30px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-spd-v > .lc-badge {
+  height: 20px;
+  font-size: 12px;
+}
+.lc-spd-row > span:first-child {
+  color: var(--l-ink-2);
+}
+.lc-spd-row > small {
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-spd-row > b {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.lc-spd-h {
+  padding: 4px 8px 2px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+.lc-spd-m {
+  height: 26px;
+  font-size: 12px;
+}
+.lc-spd-m > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--l-ink-2);
+}
+.lc-spd-m[data-this] > span:first-child {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-dotbar.lc-spd-bar {
+  flex: none;
+  width: 88px;
+  height: 8px;
+}
+.lc-spd-m[data-this] .lc-spd-bar > * {
+  background: var(--lc-blue);
+}
+.lc-spd-m > b {
+  flex: none;
+  width: 52px;
+  text-align: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-2);
 }

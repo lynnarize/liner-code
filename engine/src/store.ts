@@ -634,6 +634,14 @@ export class Store {
     this.state.threads[i] = next;
     this.emit({ type: "thread", thread: next });
   }
+  /** How fast a running turn is writing (Thread.speed, live): as often as usage, so like setUsage it is only sent to the app. */
+  setSpeed(id: string, speed: Thread["speed"]) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0 || this.state.threads[i].status !== "running") return;
+    const next: Thread = { ...this.state.threads[i], speed };
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+  }
   /**
     How far a session's plan has got (Thread.steps), counted again from its timeline as a plan or a turn's mark is put, so a
     working session's card in the sidebar never loads the timeline for it. Cheap, as doing is: sent to the app only when the

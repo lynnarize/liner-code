@@ -107,7 +107,7 @@ test("The Mac's load is said only when something is short, naming what", () => {
   const load = { memFreeBytes: 0.9e9, memTotalBytes: 16e9, diskFreeBytes: 200e9, diskTotalBytes: 500e9, load1: 2, cpus: 8 };
   assert.equal(loadWords(load), "");
   assert.equal(loadWords(null), "");
-  assert.match(loadWords({ ...load, warn: "memory" }), /^Memory is short: 900 MB free of 16\.0 GB\./);
+  assert.match(loadWords({ ...load, memFreeBytes: 900 * 1024 ** 2, memTotalBytes: 16 * 1024 ** 3, warn: "memory" }), /^Memory is short: 900 MB free of 16 GB\./);
   assert.match(loadWords({ ...load, diskFreeBytes: 3e9, warn: "disk" }), /^The disk is nearly full: 3\.0 GB free\./);
   assert.equal(loadWords({ ...load, load1: 14.2, warn: "cpu" }, "PC"), "This PC is busy: a load of 14.2 on 8 cores.");
 });

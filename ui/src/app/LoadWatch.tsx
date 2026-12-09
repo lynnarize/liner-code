@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { LOAD_EVERY_MS, loadNotice } from "./load-notice.ts";
+import * as os from "./os";
 
 const SAID = "lc:load-said";
 
@@ -30,7 +31,7 @@ export function useLoadWatch() {
       void rpc("machine.load", {}).then(
         (l) => {
           if (gone) return;
-          const n = loadNotice(l, readSaid());
+          const n = loadNotice(l, readSaid(), Date.now(), os.machine);
           if (!n) return;
           try {
             localStorage.setItem(SAID, JSON.stringify(n.said));

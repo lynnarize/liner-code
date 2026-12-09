@@ -481,7 +481,7 @@ export function opencodeOwn(cwd: string, env: NodeJS.ProcessEnv, content: Json) 
 export const OPENCODE_SAVED_OFF = { action: "experimental.permission.save", resource: "*", effect: "deny" } as const;
 
 /** Why a session below Full won't run when your own OpenCode settings put saved approvals back (opencodeSavedOn). */
-export const OPENCODE_SAVED_ON = "Your OpenCode config lets approvals saved in OpenCode skip Liner Code's asks (a policy allowing experimental.permission.save), so Read only and Asks first can't hold. Remove that policy, or use Full.";
+export const OPENCODE_SAVED_ON = "Your OpenCode config lets approvals saved in OpenCode skip Liner Code's asks (a policy allowing experimental.permission.save), so no level below Full access can hold. Remove that policy, or use Full access.";
 
 /** A config's policies as OpenCode 2 reads them from one file: `experimental.policies`, then the top-level `policies`. */
 export const policiesIn = (c: Json): Json[] => [...(Array.isArray((c.experimental as Json | undefined)?.policies) ? ((c.experimental as Json).policies as Json[]) : []), ...(Array.isArray(c.policies) ? (c.policies as Json[]) : [])].filter((p) => p !== null && typeof p === "object");

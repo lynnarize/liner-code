@@ -5,7 +5,7 @@
   keys kept encrypted, Terminal and Finder. The page asks for these over one IPC channel
   ("liner") with the same methods it sent the Swift shell; preload.ts is its side of it.
 */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle } from "electron";
 import { exec, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -448,6 +448,24 @@ async function engineRpc(method: string, params: Record<string, unknown>, ms = 5
   })) as { ok: boolean; result?: unknown; error?: string };
   if (!body.ok) throw Object.assign(new Error(body.error ?? "The engine said no."), { answered: true });
   return body.result;
+}
+
+/**
+  What background checks wait on (Settings › Maintenance): the Mac locked, or on battery. Said to the engine as it changes,
+  and again each time the engine is up, since one that restarted has forgotten. Before the first lock nothing is known of
+  one, so it counts as unlocked.
+*/
+const power = { locked: false, battery: false };
+const tellPower = () => void engineRpc("maintenance.power", { ...power }).catch(() => {});
+function watchPower() {
+  power.battery = powerMonitor.isOnBatteryPower();
+  const set = (part: Partial<typeof power>) => (Object.assign(power, part), tellPower());
+  powerMonitor.on("lock-screen", () => set({ locked: true }));
+  powerMonitor.on("unlock-screen", () => set({ locked: false }));
+  powerMonitor.on("on-battery", () => set({ battery: true }));
+  powerMonitor.on("on-ac", () => set({ battery: false }));
+  // An engine up before Electron was ready heard nothing of the battery yet.
+  if (power.battery) tellPower();
 }
 
 let blockerId: number | null = null;
@@ -1222,6 +1240,7 @@ const enginePaths = firstCopy && !devUrl ? resources() : null;
 if (firstCopy) loadPrefs();
 if (enginePaths && envAtLaunch && whoAtLaunch) {
   engine.onReady = (port) => {
+    tellPower();
     // A restarted engine keeps its port and token, and the page reconnects by itself; one that
     // couldn't have its port back (something took it) is somewhere else, where the page must go too.
     const origin = `http://127.0.0.1:${port}`;
@@ -1259,6 +1278,7 @@ void app.whenReady().then(async () => {
   // It follows the system, not the page: a theme picked in the app doesn't move the system's, so its own notice does.
   if (ownDockIcon) systemPreferences.subscribeNotification("AppleInterfaceThemeChangedNotification", setDockIcon);
   guardPermissions();
+  watchPower();
   buildMenu();
   startMenu();
   createWindow();
@@ -1273,6 +1293,7 @@ void app.whenReady().then(async () => {
   if (devUrl) {
     boot.token = process.env.LINER_TOKEN || "liner-dev";
     appOrigin = new URL(devUrl).origin;
+    tellPower();
     await whoP;
     void win?.loadURL(devUrl);
     return;

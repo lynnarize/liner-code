@@ -17,7 +17,7 @@
 
   The RPC and the events are in index.ts, beside the others; the engine's halves are engine/src/security*.ts.
 */
-import type { Effort, ProviderId } from "./index.ts";
+import type { Effort, ProviderId, ProviderInfo } from "./index.ts";
 import { familyOf } from "./index.ts";
 
 /** How bad a finding is, worst first. */
@@ -439,6 +439,14 @@ export const SPECIALIST_MODELS: { family: "claude" | "codex"; label: string; mat
   Codex, OpenCode and ACP agents can't promise it today, so a Specialist scan is never offered on them.
 */
 export const sealable = (provider: ProviderId) => familyOf(provider) === "claude" || provider === "demo";
+/** A model counts as a security model (a Specialist's) by SPECIALIST_MODELS' names: it never runs unsealed, as a reader of your own, so Who checks lists it only under Specialist scan. */
+export const specialistModel = (provider: string, model: string, label = "") => SPECIALIST_MODELS.some((w) => w.family === familyOf(provider as ProviderId) && `${model} ${label}`.toLowerCase().includes(w.match));
+/**
+  Whether a tool may read for a scan of a pull request or an issue: installed, driven, signed in by its own word, or (with no
+  status command) its models listed by the tool itself, not only the built-in list Liner guessed. The engine refuses a reader
+  of any other tool, and Who checks offers none of them.
+*/
+export const scanReady = (p: ProviderInfo) => Boolean(p.available && p.adapter && p.models.length && (p.id === "demo" || p.endpoint || p.signedIn === true || (p.signedIn === undefined && p.modelsFrom !== "builtin")));
 
 /** A depth as Start a scan offers it: its words and its cost line. */
 export type ScanDepthChoice = { depth: ScanDepth; label: string; note: string; cost: string; costNote?: string };

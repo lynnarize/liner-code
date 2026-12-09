@@ -254,7 +254,7 @@ test("The key, voucher, budget and MEMORY.md forms each have a Cancel beside the
   // Its main action is the action colour since board 5 retired the inverted ink button.
   assert.match(tools, /onClick=\{\(\) => setOpen\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="button" className="lc-btn" data-kind="accent"[^\n]*\n\s*Redeem/, "the voucher's form has no Cancel");
   assert.match(code("Usage.tsx"), /onClick=\{\(\) => onEdit\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="submit"[^>]*>\s*Set it/, "the budget's form has no Cancel");
-  assert.match(code("Settings.tsx"), /onClick=\{\(\) => \(setMemDraft\(memFile\?\.text \?\? ""\), setMemOpen\(false\)\)\}>\s*Cancel/, "MEMORY.md's editor has no Cancel");
+  assert.match(code("settings/Projects.tsx"), /onClick=\{\(\) => \(setMemDraft\(memFile\?\.text \?\? ""\), setMemOpen\(false\)\)\}>\s*Cancel/, "MEMORY.md's editor has no Cancel");
 });
 
 test("An app's ask and the scans' dock move with a message box as it grows, not a second later", () => {

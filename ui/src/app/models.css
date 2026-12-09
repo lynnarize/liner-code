@@ -429,6 +429,33 @@
 .lc-pk-under {
   grid-column: 1 / -1;
 }
+/* With a line over the card and rows under it (Who checks), the list gives up their height (--lc-pk-more, measured), so the whole card still fits its room. */
+.lc-pk[data-more] {
+  --lc-pk-tall: min(var(--lc-pk-h, 400px), calc(100vh - 96px - var(--lc-pk-more)), calc(var(--lc-pop-room, 100vh) - var(--lc-pk-more)));
+}
+/* A line over the whole card (Who checks #131, and how many models it offers): 12px grey, the place's name first and the count at its end. */
+.lc-pk-cap {
+  display: flex;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+/* Rows pinned under the whole card, past the foot: a hairline over them, a menu row's 28 each. */
+.lc-pk-pins {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 4px;
+  margin-top: 4px;
+  box-shadow: inset 0 0.5px 0 var(--lc-line2);
+}
+/* Add a tool, the rail's last button: at the rail's foot in the card, after the tools in a menu. */
+.lc-pk[data-side] .lc-pk-add {
+  margin-top: auto;
+}
 /* The rail: one 28px square button a tool, its 14px mark bare; the tool whose models show is on the second wash with its
    mark in ink (as a pressed icon button, app.css .lc-ib[aria-pressed]), which a hover's first wash stays under. */
 .lc-pk-rail {
@@ -812,6 +839,12 @@
 .lc-pk-row > .lc-pk-eff + *,
 .lc-pk-end {
   margin-left: auto;
+}
+/* A word the place says of a row (Who checks' Default), 12px grey at the row's end before the tick. */
+.lc-pk-endw {
+  flex: none;
+  font-size: 12px;
+  color: var(--l-ink-3);
 }
 .lc-pk-tick {
   display: grid;

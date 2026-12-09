@@ -82,7 +82,7 @@ test("A project's npm scripts are read without starting git, and Settings › Pr
     api.updates.stop();
     runtime.shutdown();
   }
-  const scripts = span(app("Settings.tsx"), "function ScriptsEditor(", "const commit = ");
+  const scripts = span(app("settings/Projects.tsx"), "function ScriptsEditor(", "const commit = ");
   assert.doesNotMatch(scripts, /git\.branches/, "Settings › Projects still starts git for every project to read its scripts");
   assert.match(scripts, /rpc\("project\.npmScripts", \{ projectId: project\.id \}\)/);
 });

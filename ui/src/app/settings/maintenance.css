@@ -1,0 +1,225 @@
+/* Settings › Maintenance (Maintenance.tsx): the few pieces the shared rows (settings/parts.tsx) don't draw. A project's own clean-up rules use them too. */
+
+/* The tools with an update, their marks on small round tiles laid over one another, each ringed in the card's fill. */
+.lc-mt-marks {
+  display: inline-flex;
+  flex: none;
+  padding-right: 5px;
+}
+.lc-mt-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -5px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--l-ink) 6%, var(--lc-st-card, var(--lc-card)));
+  box-shadow: 0 0 0 1.5px var(--lc-st-card, var(--lc-card));
+  color: var(--l-ink);
+}
+
+/* A rule reads on from "Delete a worktree when", so its words are plain, not a setting's name. */
+.lc-st-paper .lc-st-t b .lc-mt-rule,
+.lc-st-paper .lc-st-t b .lc-mt-proc > span {
+  font-weight: 400;
+}
+.lc-st-paper .lc-st-t b .lc-mt-proc > span {
+  color: var(--l-ink-3);
+}
+.lc-mt-proc {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A small grey line that heads the rules after it, in the card. */
+.lc-st-paper .lc-st-card > .lc-mt-label {
+  margin: 0;
+  padding: 12px 0 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+/* It heads what follows, so no rule over it, nor between it and its first row. */
+.lc-st-paper .lc-st-card > .lc-mt-label + *::before {
+  content: none;
+}
+
+/* A day count with a step down and a step up, ringed as a field is. */
+.lc-mt-days {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  border-radius: var(--lc-r-tag);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  font-size: 12px;
+  color: var(--l-ink);
+}
+.lc-mt-days > button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-mt-days > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lc-mt-days > button:not(:disabled):hover {
+    color: var(--l-ink);
+  }
+}
+.lc-mt-days > b {
+  min-width: 46px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.lc-mt-off {
+  font-size: 12px;
+  color: var(--l-ink-4);
+}
+.lc-mt-sel {
+  width: 190px;
+}
+
+/* What the last clean-up freed: a dot (green removed, grey kept, red failed), the name, why, and the size. */
+.lc-st-paper .lc-st-card > .lc-mt-freed {
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+}
+.lc-mt-freed > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  font-size: 12px;
+}
+.lc-mt-freed i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--l-ink-5);
+}
+.lc-mt-freed i[data-tone="ok"] {
+  background: var(--l-ok);
+}
+.lc-mt-freed i[data-tone="bad"] {
+  background: var(--l-danger);
+}
+.lc-mt-freed-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lc-mt-freed-w {
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+.lc-mt-freed-s {
+  width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The card's foot: More rules, and the line on what is always kept. */
+.lc-mt-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0 11px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-mt-foot > span {
+  margin-left: auto;
+  text-align: right;
+}
+.lc-mt-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-mt-more > svg {
+  transition: rotate 160ms var(--l-ease-out);
+}
+.lc-mt-more[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-mt-more > svg {
+    transition: none;
+  }
+}
+
+/* A running process's numbers, in columns of their own so they line up down the card. */
+.lc-mt-num {
+  width: 48px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--l-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.lc-mt-num.lc-mt-mem {
+  width: 60px;
+}
+.lc-mt-stop {
+  display: inline-flex;
+  justify-content: flex-end;
+  width: 44px;
+}
+
+/* This week's failures, in their pop-up. */
+.lc-mt-fails {
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+.lc-mt-fails > li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-mt-fails b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-mt-fails small {
+  font-size: 11px;
+  color: var(--l-ink-4);
+}
+
+/* The Mac's load, when something is short: one quiet line under What's running. */
+.lc-mt-load {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--l-warn-text);
+}

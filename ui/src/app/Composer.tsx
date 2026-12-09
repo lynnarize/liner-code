@@ -2072,6 +2072,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       side="foot"
       effort={effort}
       onPick={pickOne}
+      onClose={close}
       onSource={(ref) => onSettings({ agent: `@${ref}`, model: undefined })}
       // A side chat is one model answering a quick question: no Fusion there; the Demo run is a scripted pair of its own.
       footEnd={solo || way === "demo" ? undefined : fusionSwitch}

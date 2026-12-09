@@ -1,0 +1,231 @@
+/* Settings › Projects (Projects.tsx): the list's rows and one project's page, beside the shared rows (settings/parts.tsx). */
+
+/* The list's tools at its heading's end: Find a project (past eight), then Add a project. */
+.lc-pj-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.lc-pj-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 180px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-st-card, var(--lc-card));
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  color: var(--l-ink-4);
+}
+.lc-pj-find:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--l-accent) 50%, transparent);
+}
+.lc-pj-find > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--l-ink);
+}
+
+/* A project's row: its tile, its name over its folder, its facts, and a chevron; the whole row opens its page. */
+.lc-pj-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.lc-st-paper .lc-st-card > .lc-pj-row:first-child {
+  border-radius: var(--lc-r-card) var(--lc-r-card) 0 0;
+}
+.lc-st-paper .lc-st-card > .lc-pj-row:last-child {
+  border-radius: 0 0 var(--lc-r-card) var(--lc-r-card);
+}
+.lc-st-paper .lc-st-card > .lc-pj-row:only-child {
+  border-radius: var(--lc-r-card);
+}
+@media (hover: hover) {
+  .lc-pj-row:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-pj-row > svg {
+  flex: none;
+  color: var(--l-ink-4);
+}
+/* The sidebar's tile, at the size the list draws it. */
+.lc-pj-row > .lc-crumb-tile {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--lc-r-tag);
+  font-size: 9.5px; /* A project tile is a picture; its letters are drawn to fit it, off the type scale. */
+  font-weight: 600;
+}
+.lc-pj-t {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lc-pj-t > b {
+  font-weight: 500;
+}
+.lc-pj-t > small,
+.lc-pj-facts {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--l-ink-3);
+}
+.lc-pj-facts {
+  flex: none;
+  max-width: 40%;
+}
+.lc-pj-row[data-missing] .lc-pj-facts {
+  color: var(--l-warn-text);
+}
+.lc-pj-none {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--l-ink-3);
+}
+.lc-pj-more {
+  margin: 8px 0 0;
+}
+/* A quiet line under a card (what the list is, what a script gets). */
+.lc-pj-note {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--l-ink-4);
+}
+
+/* One project's head: its tile large, its name and folder, and Show in Finder (or Find it…). */
+.lc-st-head.lc-pj-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lc-pj-head > .lc-crumb-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--lc-r-row);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lc-pj-head-t {
+  flex: 1;
+  min-width: 0;
+}
+.lc-st-head.lc-pj-head p {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Add a script, at its heading's end: dark words with a plus. */
+.lc-st-link.lc-pj-add {
+  color: var(--l-ink);
+  font-weight: 500;
+}
+
+/* A script's row: a play mark, its command in mono (its name quiet after it), its keys, and ···. */
+.lc-pj-script {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 4px 0;
+}
+.lc-pj-play {
+  flex: none;
+  color: var(--l-ink-4);
+}
+.lc-pj-cmd {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lc-pj-cmd > code {
+  overflow: hidden;
+  font-family: var(--l-font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.lc-pj-cmd > small {
+  font-size: 12px;
+  color: var(--l-ink-4);
+}
+.lc-pj-script .lc-kb-rec.lc-script-rec {
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--lc-r-tick);
+  font-size: 11px;
+  color: var(--l-ink-3);
+}
+.lc-pj-script[data-editing] .lc-input {
+  height: 30px;
+  font-size: 12px;
+}
+.lc-pj-script[data-editing] .lc-input:first-of-type {
+  width: 140px;
+  flex: none;
+}
+.lc-pj-script[data-editing] .lc-input.lc-mono {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A project's memory, opened under its row. */
+.lc-st-paper .lc-st-card > .lc-pj-mem {
+  padding: 6px 0 12px;
+}
+.lc-pj-mem .lc-mem-row {
+  min-height: 28px;
+  font-size: 12px;
+}
+.lc-pj-memfile {
+  margin-top: 8px;
+}
+.lc-pj-memedit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.lc-pj-memacts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Remove, in the red of a thing that can't be undone. */
+.lc-btn.lc-pj-remove {
+  color: var(--l-danger-text);
+}

@@ -348,7 +348,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
         </>
       }
     >
-      {(close) => <ModelPicker value={ownRef} autoFocus side="foot" onPick={(ref, how) => (pickSends(how) && (setAgent(`@${ref}`), setWho("own")), pickCloses(how) && close())} />}
+      {(close) => <ModelPicker value={ownRef} autoFocus side="foot" onClose={close} onPick={(ref, how) => (pickSends(how) && (setAgent(`@${ref}`), setWho("own")), pickCloses(how) && close())} />}
     </Pop>
   );
 

@@ -130,9 +130,15 @@ export function useReaders(projectId: string | undefined): ScanReaderChoice[] | 
 /** Asks who can scan again (a tool signed in or out since). */
 export const forgetReaders = () => (readers.clear(), readersAsked.clear(), tell());
 
-/** The reader each project's chips run with, once you picked one in this window; else the default. */
+/** The reader each project's chips run with, once you picked one in this window (Who checks); else the default. */
 const picked = new Map<string, string>();
 export const pickedReader = (projectId: string) => picked.get(projectId);
+/** Picked in Who checks: this project's next checks run with it, from every chip of the project. */
+export const setPickedReader = (projectId: string, id: string) => (picked.set(projectId, id), tell());
+/** The level picked for a model in Who checks, by its ref ("" for its tool's own default): kept for this window, as the pick is. */
+const levels = new Map<string, string>();
+export const levelFor = (ref: string) => levels.get(ref);
+export const setLevel = (ref: string, id: string) => (levels.set(ref, id), tell());
 /** Whether scans end with the second look (on unless you turned it off in the menu, for this window). */
 let looking = true;
 export const lookOn = () => looking;
@@ -180,11 +186,14 @@ export const closeScan = (scanId: string) => setDock(dockList.filter((d) => d.sc
 
 /* ---------- Starting one ---------- */
 
-/** Starts a scan of a target (the chip's left half, a pick in its menu, Check again) and shows it in the dock. Its scan's id, or undefined when it didn't start (said in a toast). */
-export async function startTargetScan(target: ScanTarget, reader?: string): Promise<string | undefined> {
+/**
+  Starts a scan of a target (the chip's left half, Check again) and shows it in the dock, at `effort` when one was picked for
+  its model. Its scan's id, or undefined when it didn't start (said in a toast).
+*/
+export async function startTargetScan(target: ScanTarget, reader?: string, effort?: string): Promise<string | undefined> {
   listen();
   try {
-    const r = await rpc("security.scanTarget", { target, ...(reader ? { reader } : {}), ...(looking ? {} : { look: false }) });
+    const r = await rpc("security.scanTarget", { target, ...(reader ? { reader } : {}), ...(effort ? { effort } : {}), ...(looking ? {} : { look: false }) });
     if (reader) picked.set(target.projectId, reader);
     dockScan(r.scanId);
     ask(true);

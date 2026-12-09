@@ -8,6 +8,7 @@ import type { Thread } from "../../contracts/src/index.ts";
 import { keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
 import { ghCheck } from "./surfaces.ts";
+import { backgroundPaused } from "./maintenance.ts";
 import type { Store } from "./store.ts";
 
 const EVERY = 60_000;
@@ -67,7 +68,9 @@ export class Watch {
     try {
       const s = this.store.settings;
       const now = Date.now();
-      void this.pull().catch(() => {});
+      // Pulls and pull request looks wait while background checks do (Settings › Maintenance); settling by days doesn't ask anyone.
+      const paused = backgroundPaused(s);
+      if (!paused) void this.pull().catch(() => {});
       for (const t of this.store.threads) {
         if (t.archived) continue;
         try {
@@ -75,7 +78,7 @@ export class Watch {
           if (s.settleDays > 0 && !t.done && !t.pinned && t.status === "done" && !t.toReview && !t.unread && !t.agentsAtWork && now - t.updatedAt > s.settleDays * 86400000) this.settle(t, `Nothing happened for ${s.settleDays} days`);
           // Checks still running are followed on their own too, but only their facts change for that: nothing settles or wakes.
           const running = t.pr?.checks?.state === "running" && now - (t.pr.checks.since ?? now) < CHECKS_FOR;
-          if (t.pr && t.pr.state === "OPEN" && (s.settleOnMerge || t.wake || running)) await this.followPr(t);
+          if (!paused && t.pr && t.pr.state === "OPEN" && (s.settleOnMerge || t.wake || running)) await this.followPr(t);
         } catch {
           // gh is offline or the project moved; try again next minute
         }

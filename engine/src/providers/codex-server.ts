@@ -216,6 +216,37 @@ export const toml = (v: unknown): string =>
         .join(", ")} }`
     : JSON.stringify(v);
 
+/**
+  Why Codex didn't start, in plain words, from what it printed (`stderr`), the error starting it gave (`spawned`) and its exit code.
+  An update that didn't finish is the usual cause: npm's launcher left without its platform's package, a launcher whose Node has
+  gone, an older Codex put back without the app server. Codex's own words are kept where they say what to do. A Node stack trace
+  is read for its error line: its last lines (what was said before) are only where it was thrown and Node's version.
+*/
+export function codexUnstarted(o: { stderr: string; spawned?: { code?: string; message: string }; code: number | null; env: NodeJS.ProcessEnv }): string {
+  const err = o.stderr.trim();
+  const again = "If Codex was just updated, the update may not have finished: install it again, then send your message again.";
+  let said: string;
+  // Node quotes the source line that threw above its error, and npm's launcher builds its message in a template there: that line
+  // would name `${platformPackage}`. What was said is in the error line Node prints after it.
+  const source = (l: string) => /\bthrow\s+new\s+\w*Error\s*\(|\$\{/.test(l);
+  const told = err.split("\n").filter((l) => !source(l)).join("\n");
+  const named = /Missing optional dependency (\S+?)\.?(?:\s+Reinstall Codex: ([^\n]+))?$/m.exec(told);
+  const quoted = named ? null : /Missing optional dependency .*?Reinstall Codex: ([^`'"\n]+)/.exec(err);
+  const missing = named ? { part: named[1], how: named[2] } : /Missing optional dependency/.test(err) ? { part: "", how: quoted?.[1] } : null;
+  const runner = /^(?:\/usr\/bin\/)?env: '?([^':\s]+)'?: No such file or directory/m.exec(err);
+  const thrown = /^\s+at /m.test(err) || /^Node\.js v\d/m.test(err) ? /^(?:[A-Za-z]*Error|Error \[\w+\]): .+$/m.exec(told)?.[0] : undefined;
+  if (o.spawned?.code === "ENOENT") said = `Codex couldn't start: its program isn't where it was. ${again}`;
+  else if (o.spawned?.code === "EACCES") said = `Codex couldn't start: its program isn't allowed to run. ${again}`;
+  else if (o.spawned) said = `Codex couldn't start: ${o.spawned.message}`;
+  else if (missing) said = `Codex can't start: its install is missing ${missing.part ? `${missing.part}, ` : ""}a part it needs, as happens when an update doesn't finish. Install it again${missing.how ? `: ${missing.how.trim().replace(/\.$/, "")}` : ""}.`;
+  else if (runner) said = `Codex couldn't start: it runs on ${runner[1]}, which isn't on the PATH Liner Code starts it with. ${again}`;
+  else if (/unrecognized subcommand '?app-server|unexpected argument '?app-server|no such (?:sub)?command:? '?app-server/i.test(err)) said = "This Codex has no app server, which Liner Code runs it through: an update may have put an older Codex in its place. Update Codex, then send your message again.";
+  else if (thrown) said = `Codex couldn't start: ${thrown}${/Cannot find (?:module|package)/.test(thrown) ? `. ${again}` : ""}`;
+  else if (err) said = `Codex couldn't start: ${err.split("\n").slice(-3).join("\n")}`;
+  else said = `Codex stopped as it started (exit code ${o.code ?? "none"}) without saying why. ${again}`;
+  return scrub(said, o.env);
+}
+
 export class CodexServer {
   child: ChildProcessWithoutNullStreams | null = null;
   private seq = 1;
@@ -268,11 +299,24 @@ export class CodexServer {
     };
     // It didn't start (a project folder that's gone): without a listener this throws, and "close" never comes.
     let unstarted = "";
-    child.on("error", (e) => (unstarted ||= existsSync(this.cwd) ? e.message : `${this.cwd} isn't there any more.`));
-    child.stdin.on("error", (e) => fail(new Error(said() || `Codex's app server stopped reading: ${e.message}`)));
+    let spawned: NodeJS.ErrnoException | undefined;
+    child.on("error", (e: NodeJS.ErrnoException) => {
+      spawned ??= e;
+      unstarted ||= existsSync(this.cwd) ? e.message : `${this.cwd} isn't there any more.`;
+    });
+    // Up once it has answered initialize: till then, an end is a start that failed, said for what it most likely is (codexUnstarted).
+    let up = false;
+    // While it starts, "close" says why it ended: a write to a process that never started or already went fails first, with less.
+    child.stdin.on("error", (e) => {
+      if (up) return fail(new Error(said() || `Codex's app server stopped reading: ${e.message}`));
+      // One that stopped reading and stays up never closes: its start fails a moment on.
+      setTimeout(() => this.child === child && fail(new Error(codexUnstarted({ stderr: this.stderr, spawned, code: child.exitCode, env: this.env }))), 1000).unref();
+    });
     closesOnExit(child);
     child.on("close", (code) => {
-      const err = new Error(said() || unstarted || `Codex's app server exited with ${code}.`);
+      // Ended by itself while it started (not closed, by Stop or an update of the session), with its folder still there.
+      const failed = !up && this.child === child && !(unstarted && !existsSync(this.cwd));
+      const err = new Error(failed ? codexUnstarted({ stderr: this.stderr, spawned, code, env: this.env }) : said() || unstarted || `Codex's app server exited with ${code}.`);
       fail(err);
       // A process closed earlier (Stop, an update) ending now leaves the one that replaced it alone.
       if (this.child !== child) return;
@@ -282,6 +326,7 @@ export class CodexServer {
     });
     this.booting = (async () => {
       await this.request("initialize", { clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION }, capabilities: { experimentalApi: true, requestAttestation: false } });
+      up = true;
       this.notify("initialized", {});
     })().catch((e) => {
       // Refused with the process up: the next ask starts again rather than standing on this for good.

@@ -376,7 +376,7 @@ function FixAsk({ f, busy, onCancel, onStart }: { f: SecurityFinding; busy: bool
             </>
           }
         >
-          {(close) => <ModelPicker value={w.ref} autoFocus side="foot" onPick={(ref, how) => (pickSends(how) && setPicked(`@${ref}`), pickCloses(how) && close())} />}
+          {(close) => <ModelPicker value={w.ref} autoFocus side="foot" onClose={close} onPick={(ref, how) => (pickSends(how) && setPicked(`@${ref}`), pickCloses(how) && close())} />}
         </Pop>
       </div>
       <p className="lf-x-crow">

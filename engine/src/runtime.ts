@@ -51,6 +51,7 @@ import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, kno
 import { isSubagentTool, needsSubagentTool, SUBAGENT_MS, subagentLeadNote, subagentPrompt, subagentResult, subagentRules, subagentTask, subagentTitle, type SubagentOutcome } from "./subagent.ts";
 import { SwarmManager, pickSwarmWorkerModel, swarmCoordinatorDirective, swarmCoordinatorRules } from "./swarm.ts";
 import { PromoRelay } from "./promo.ts";
+import { noteFailure } from "./maintenance.ts";
 
 export const providers: Record<ProviderId, Provider> = { claude, codex, hermes, opencode, cursor, grok, antigravity, demo };
 
@@ -1974,6 +1975,8 @@ export class Runtime {
       if (!abort.signal.aborted) {
         failed = true;
         sink.api.error(e instanceof Error ? e.message : String(e));
+        // A tool that didn't start, broke or stopped answering: Settings › Maintenance says so this week.
+        if (r.provider !== "demo") noteFailure(store.home, { tool: this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider, words: e instanceof Error ? e.message : String(e) });
         // A session that broke is opened fresh next time.
         this.drop(liveKeyOf(threadId, agentId));
       }

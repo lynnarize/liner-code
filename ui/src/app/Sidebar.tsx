@@ -43,6 +43,8 @@ import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWa
 import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu, Tag } from "./ui";
 import { Empty } from "./system";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
+import { snoozeTimes, snoozeWhere } from "./snooze.ts";
+import { MoveToProject } from "./MoveProject";
 import { EDGE as MENU_EDGE, type Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
 import { asleepNow, asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
@@ -173,24 +175,6 @@ function useIds(key: string) {
   };
   const toggle = (id: string) => set(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   return [ids, set, toggle] as const;
-}
-
-/** When a snooze ends: in an hour, tomorrow at nine, or Monday at nine. */
-function snoozeTimes() {
-  const now = new Date();
-  const hour = new Date(now.getTime() + 3600000);
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + ((8 - now.getDay()) % 7 || 7));
-  monday.setHours(9, 0, 0, 0);
-  const t = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return [
-    { label: "In an hour", at: hour, note: t(hour) },
-    { label: "Tomorrow morning", at: tomorrow, note: t(tomorrow) },
-    { label: "Monday", at: monday, note: t(monday) },
-  ];
 }
 
 export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onPullRequests, prsOn, onIssues, issuesOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn }: Props) {
@@ -483,17 +467,17 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     // Again when the list comes back from Design's body.
   }, [Boolean(faceBody)]);
 
-  const act = async (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => {
+  const act = async (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => {
     acted();
     const settled = bucketOf(t, now) === "settled";
     // A snooze for a time, or waking it now, ends one that waited on a pull request (else that one still wakes it, and the row reads it).
     const patch =
-      what === "pin" ? { pinned: !t.pinned } : what === "settle" ? { done: !settled, unread: false, pinned: false } : what === "snooze" ? { snoozedUntil: at!.getTime(), wake: null } : what === "unread" ? { unread: unreadRow(t).unread } : { snoozedUntil: null, wake: null };
+      what === "pin" ? { pinned: !t.pinned } : what === "settle" ? { done: !settled, unread: false, pinned: false } : what === "snooze" ? { snoozedUntil: at!, wake: null } : what === "unread" ? { unread: unreadRow(t).unread } : { snoozedUntil: null, wake: null };
     const before = { pinned: t.pinned ?? false, done: t.done ?? false, snoozedUntil: t.snoozedUntil ?? null, unread: t.unread ?? false, wake: t.wake ?? null };
     // Marked unread by hand, the open session stays so until you leave it (row-menu.ts); Undo lets that go too.
     if (what === "unread") markUnread(t.id, unreadRow(t).unread);
     await rpc("thread.update", { id: t.id, ...patch });
-    const where = what === "pin" ? (t.pinned ? "out of Pinned" : "to Pinned") : what === "settle" ? (settled ? "back to its project" : "to Settled") : what === "snooze" ? `to Snoozed, until ${at!.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "back";
+    const where = what === "pin" ? (t.pinned ? "out of Pinned" : "to Pinned") : what === "settle" ? (settled ? "back to its project" : "to Settled") : what === "snooze" ? snoozeWhere(at!) : "back";
     toast(what === "unread" ? `Marked ${t.title} ${t.unread ? "read" : "unread"}` : `Moved ${t.title} ${where}`, { action: { label: "Undo", onClick: () => (what === "unread" && markUnread(t.id, before.unread), void rpc("thread.update", { id: t.id, ...before })) }, duration: 5000 });
   };
 
@@ -868,7 +852,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     lc:sb-open and lc:sb-folded), its one folded mark, and open, its sessions on the line. No date and no count on the label
     (the owner, 2026-11-29: "remove date"): the order already says which was used last. `all` is every session it lists, forks too.
   */
-  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop> }) => {
+  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; gone?: ReactNode }) => {
     const open = isOpen(f.id, f.sum);
     const m = f.sum.mark;
     drawn.push(`▸${f.id}:${open ? "open" : ""}`);
@@ -889,6 +873,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         onContextMenu={f.menu}
       >
         {/* Built only while open: a folded folder's sessions cost nothing on each of the engine's events. */}
+        {open && f.gone}
         {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : f.empty}
       </FolderLabel>
     );
@@ -938,6 +923,15 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         drop: drop(`group:${g.id}`),
       }),
     );
+  /** A project whose folder is gone, pointed at the folder you pick (project.relocate); its sessions stay. */
+  const findFolder = (id: string) =>
+    void bridge.pickFolder().then((path) => {
+      if (path)
+        void rpc("project.relocate", { id, path }).then(
+          (p) => toast.success(`Found ${p.name}`, { description: os.tilde(p.path) }),
+          (e: Error) => toast.error(e.message),
+        );
+    });
   /** A project's folder, or Designs, or the sessions of no project: + starts a session in it (not in the last two) and ··· opens its menu, the right-click's. */
   const projectFolder = (x: { id: string; name: string; last: number | null; section?: (typeof tree.sections)[number] }) =>
     folderRow({
@@ -949,6 +943,15 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       all: x.section?.all ?? [],
       sum: x.section?.sum ?? { live: false, holdsCurrent: false, mark: null },
       menu: (e) => (e.preventDefault(), setProjMenu({ id: x.id, name: x.name, x: e.clientX, y: e.clientY })),
+      // Its folder gone (moved, renamed, deleted): one quiet line, and the way to point it at where the folder is now.
+      gone: projects.find((p) => p.id === x.id)?.missing ? (
+        <p className="lc-sb-hint">
+          Folder not found ·{" "}
+          <button type="button" className="lc-linkbtn l-focus" onClick={() => findFolder(x.id)}>
+            Find it…
+          </button>
+        </p>
+      ) : undefined,
       actions: (
         <>
           {/* One ··· opening the folder's menu, the right-click's: Settle the project (the + and the label itself start and fold). First, so the + sits by the chevron. */}
@@ -1313,7 +1316,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
             title="Snooze them for an hour"
             onClick={() => {
               const at = snoozeTimes()[0];
-              void bulk("Snoozed", { snoozedUntil: at.at.getTime(), wake: null }, `Back at ${at.note}`);
+              void bulk("Snoozed", { snoozedUntil: at.at, wake: null }, `Back at ${at.note}`);
             }}
           >
             <I.snooze size={16} />
@@ -1661,7 +1664,7 @@ function boxIn(el: HTMLElement, root: HTMLElement) {
 
 /*
   A session's ··· and right-click menu (board RowMenu, SPEC rule 9, 2026-11-25), one line a row as every menu's:
-  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in); a rule; Open beside,
+  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›; a rule; Open beside,
   Rename (F2), Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
   row-menu.ts stopShows), and Archive. Snooze until and Group open to their side (ui.tsx SubMenu), the keyboard
   on their first row, and ← or Escape back on the row that opened them.
@@ -1675,7 +1678,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
   groups: { id: string; name: string }[];
   close: () => void;
   beside?: () => void;
-  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => Promise<void>;
+  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => Promise<void>;
   wake: (t: Thread, kind: "checks" | "reply") => Promise<void>;
   moveTo: (t: Thread, groupId: string | null) => Promise<void>;
   newGroup: () => void;
@@ -1698,8 +1701,11 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
               // In the sidebar's menu wrapper, so its times keep the icons' column beside Wake it now (app.css).
               <div className="lc-sb-menu">
                 {snoozeTimes().map((s, i) => (
-                  // The hour's key is the row's own S (rowKeys), said before its clock time; the others say their day and time.
-                  <Row key={s.label} title={s.label} end={i === 0 ? `S  ${s.note}` : `${day(s.at)} ${s.note}`} onPick={() => (close(), void act(t, "snooze", s.at))} />
+                  // The hour's key is the row's own S (rowKeys), said before its clock time; the others say their day and time, and the one with no end says none.
+                  <Fragment key={s.label}>
+                    {s.forever && <Sep />}
+                    <Row title={s.label} note={s.forever ? "Only you wake it, or a turn starting in it" : undefined} end={s.forever ? undefined : i === 0 ? `S  ${s.note}` : `${day(new Date(s.at))} ${s.note}`} onPick={() => (close(), void act(t, "snooze", s.at))} />
+                  </Fragment>
                 ))}
                 {t.pr?.state === "OPEN" && (
                   <>
@@ -1730,6 +1736,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
               </div>
             )}
           </SubMenu>
+          <MoveToProject t={t} close={close} />
           <Sep />
         </>
       )}
@@ -1768,7 +1775,7 @@ function exportSession(threadId: string) {
   reached through `ctl`, which the sidebar keeps current, so the row takes no new callbacks.
 */
 type RowCtl = {
-  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => Promise<void>;
+  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => Promise<void>;
   unarchive: (t: Thread) => Promise<void>;
   archive: (t: Thread) => Promise<void>;
   wake: (t: Thread, kind: "checks" | "reply") => Promise<void>;

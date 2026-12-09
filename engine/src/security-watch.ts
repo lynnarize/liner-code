@@ -19,6 +19,7 @@ import { join } from "node:path";
 import type { PrItem, ScanTarget } from "../../contracts/src/index.ts";
 import { scmSettings, targetKey } from "../../contracts/src/index.ts";
 import { writeAtomic } from "./store.ts";
+import { backgroundPaused } from "./maintenance.ts";
 import type { Security } from "./security.ts";
 import { headOf, isWide, lastScanOf, scanTarget } from "./security-targets.ts";
 
@@ -190,7 +191,8 @@ export class Watcher {
       if (this.load().baselined) this.save(freshState());
       return undefined;
     }
-    if (this.busy || !this.host.windows() || (!force && now - this.last < this.intervalMs())) return undefined;
+    // Its looks wait while background checks do (Settings › Maintenance: locked, or on battery); one you ask for goes.
+    if (this.busy || !this.host.windows() || (!force && (now - this.last < this.intervalMs() || backgroundPaused(this.sec.store.settings)))) return undefined;
     this.busy = true;
     this.last = now;
     try {

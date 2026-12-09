@@ -41,7 +41,7 @@ test("Changes keeps its turn picker when a diff fails, so another turn is one pr
 });
 
 test("Settings' memory and rules editors say a failed read instead of empty or gone", () => {
-  const editors = span(app("Settings.tsx"), "function MemoryEditor(", "function RulesForm(");
+  const editors = span(app("settings/Projects.tsx"), "function MemoryEditor(", "function RulesForm(");
   assert.ok(count(editors, /role="alert"/g) >= 2, "both editors say the failure with role=alert");
   // The retry is the one Look again control (ui.tsx LookAgain), as every list's.
   assert.ok(count(editors, /<LookAgain onLook=/g) >= 2, "both editors offer a Look again retry");

@@ -157,10 +157,10 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
 test("Settings' tags are the app's one tag, New shows once per feature, and the default mode says Default in a muted tag", () => {
   assert.match(src("settings/parts.tsx"), /export \{ Tag \} from "\.\.\/ui";/, "Settings still draws a tag of its own");
   assert.equal(sheet("settings.css").match(/\.lc-st-tag/g)?.length ?? 0, 0, "the old tag's rules are still written");
-  // New stays on the nav (Source control & issues, Liner MCP, Computers), on Home and on Ping, and nowhere else in Settings.
+  // New stays on the nav (Source control & issues, Liner MCP, Computers, Maintenance), on Home and on Ping, and nowhere else in Settings.
   assert.deepEqual(
     (src("settings/places.ts").match(/\{ id: "(\w+)"[^}]*fresh: true/g) ?? []).map((m) => m.match(/id: "(\w+)"/)![1]),
-    ["source", "mcp", "computers"],
+    ["source", "mcp", "computers", "maintenance"],
   );
   assert.match(src("Settings.tsx"), /<Group title="Home" tag=\{<New \/>\}>/);
   assert.match(src("settings/LinerMcp.tsx"), /Ping an app when a session needs you <Tag tone="new">New<\/Tag>/);
@@ -203,7 +203,8 @@ test("A project's Remove and a session's Delete ask in the small dialog, naming 
   assert.match(del, /thread\.archived\s*\?\s*undefined/, "an archived session is offered Archive instead");
   assert.match(src("App.tsx"), /\{deleting && <DeleteSession thread=\{deleting\}/);
   assert.match(span(src("Settings.tsx"), "function Archive()"), /\{deleting && <DeleteSession thread=\{deleting\}/);
-  assert.match(span(src("Settings.tsx"), "function Projects()", "function MemoryEditor("), /<ConfirmDialog\s+\{\.\.\.removeAsk\(/);
+  // A project's Remove is on its own page since Settings › Projects became a list of pages (settings/Projects.tsx).
+  assert.match(span(src("settings/Projects.tsx"), "function ProjectPage(", "function worktreeRules("), /<ConfirmDialog\s+\{\.\.\.removeAsk\(/);
 });
 
 test("What you can get back asks with two presses in place: a key, an agent, a worktree's clean-up", () => {
@@ -256,7 +257,8 @@ test("An empty Settings card is the app's one empty state, read as a row with it
   assert.match(src("settings/LinerMcp.tsx"), /<Empty align="left" title="No apps yet"/);
   assert.match(src("settings/AgentTools.tsx"), /<Empty align="left" title=\{`No agent tool on \$\{os\.here\} yet`\}/);
   const settings = src("Settings.tsx");
-  for (const title of ["No connections yet", "No panels yet", "No projects yet"]) assert.match(settings, new RegExp(`<Empty align="left" title="${title}"`));
+  for (const title of ["No connections yet", "No panels yet"]) assert.match(settings, new RegExp(`<Empty align="left" title="${title}"`));
+  assert.match(src("settings/Projects.tsx"), /<Empty align="left" title="No projects yet"/);
   assert.match(span(settings, "function Archive()"), /<Empty icon=\{<I\.box size=\{16\} \/>\} title="Nothing archived"/);
   const css = sheet("settings.css");
   assert.equal(one(css, ".lc-st-paper .lc-st-card > .lc-empty", "grid-template-columns"), "minmax(0, 1fr) auto");

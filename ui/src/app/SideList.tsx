@@ -27,6 +27,7 @@ import { Num, Pop } from "./ui";
 import { here } from "./os";
 import { asleepNow, askWords, markLabelOf, markStateOf, prSaid, reviewHeld, seenAsk, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
 import { quietSays, rowShape, stopOf } from "./side-folders.ts";
+import { snoozeWords } from "./snooze.ts";
 
 /**
   ↑ and ↓ in every face's list (.lc-sl-list): from a row or a folder's header to the next one as they
@@ -430,7 +431,7 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
   if (t.status === "limited") return { text: `Hit its plan's limit${t.limit?.until ? `, back at ${clock(t.limit.until, o.now)}` : ""}`, tone: "warn" };
   if (o.snoozed) {
     if (t.wake) return { text: t.wake.kind === "checks" ? `Until #${t.wake.pr}'s checks finish` : `Until a reply on #${t.wake.pr}` };
-    if (t.snoozedUntil) return { text: `Until ${clock(t.snoozedUntil, o.now)}` };
+    if (t.snoozedUntil) return { text: snoozeWords(t.snoozedUntil, (at) => clock(at, o.now)) };
   }
   if (t.turns === 0) return { text: "Not started" };
   if (t.pr) {

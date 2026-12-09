@@ -161,6 +161,15 @@ async function gitRefuses(repo: string, root: string): Promise<string | null> {
 }
 
 /**
+  Why git itself won't let a worktree go, whatever is in it: another worktree inside with work in it, locked, or holding
+  submodules. null when it would. Maintenance asks this apart, since its rules say for themselves which changes keep one.
+*/
+export async function gitWontRemove(repo: string, root: string): Promise<string | null> {
+  if (!existsSync(root)) return null;
+  return (await heldInside(repo, root)) ?? (await gitRefuses(repo, root));
+}
+
+/**
   Why a worktree would stay were it removed now (work not committed, another worktree inside it, or git refusing it:
   locked, or holding submodules), else null: every check removeWorktree makes before it removes anything, with nothing
   touched, so a clean-up can say first what it would take.

@@ -20,8 +20,8 @@
   On the Demo (its own projects, while it is shown) nothing goes to GitHub: the pull requests and issues are the sample's,
   and the Demo plays the scan (security-demo.ts demoTargetScan).
 */
-import type { NewFinding, ProviderInfo, RpcParams, RpcResult, ScanReader, ScanReaderChoice, ScanRecord, ScanSummary, ScanTarget, SecurityFinding, Severity, SpecialistSource, Thread, ThreatModel } from "../../contracts/src/index.ts";
-import { familyOf, fixName, reviewerOf, scanName, sealable, SEVERITY_LABEL, SPECIALIST_MODELS, targetKey, targetName } from "../../contracts/src/index.ts";
+import type { Effort, NewFinding, ProviderInfo, RpcParams, RpcResult, ScanReader, ScanReaderChoice, ScanRecord, ScanSummary, ScanTarget, SecurityFinding, Severity, SpecialistSource, Thread, ThreatModel } from "../../contracts/src/index.ts";
+import { fixName, reviewerOf, scanName, scanReady, sealable, SEVERITY_LABEL, specialistModel, targetKey, targetName } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
 import { MODEL_FILE, specialists, type Security } from "./security.ts";
 import { briefOf, FIX_STARTED, ownDefault, refOf, startScan, wake, type TargetStart } from "./security-scan.ts";
@@ -302,7 +302,7 @@ const oneLine = (s: string) => s.replace(/[\r\n\u2028\u2029]+/g, " ").replace(/\
 /* ---------- Who scans it ---------- */
 
 /** A model counts as a security model (a Specialist's) by SPECIALIST_MODELS' names: it never runs unsealed, as a reader of your own. */
-const isSpecialistModel = (provider: string, model: string, label = "") => SPECIALIST_MODELS.some((w) => w.family === familyOf(provider as ProviderInfo["id"]) && `${model} ${label}`.toLowerCase().includes(w.match));
+const isSpecialistModel = specialistModel;
 
 /**
   Who can scan a target, as the chip's menu lists them: the default (your Liner Security default: the project's tool, else the
@@ -312,7 +312,7 @@ const isSpecialistModel = (provider: string, model: string, label = "") => SPECI
 export function readersOf(o: { providers: ProviderInfo[]; specialists: SpecialistSource[]; own: string; look?: string }): ScanReaderChoice[] {
   const out: ScanReaderChoice[] = [];
   // Ready: installed, driven, signed in by its own word, or (with no status command) its models listed by the tool itself.
-  const usable = o.providers.filter((p) => p.available && p.adapter && p.models.length && (p.id === "demo" || p.endpoint || p.signedIn === true || (p.signedIn === undefined && p.modelsFrom !== "builtin")));
+  const usable = o.providers.filter(scanReady);
   // A tool's name once, then its model: "Hermes · Kimi K3", not "Hermes · Hermes default". A tool's default row names the
   // model it is set to when the tool said, else says it is the tool's own default, so a row never reads as a bare tool.
   // The Demo has no model of its own to name: "Demo".
@@ -368,16 +368,36 @@ export function readers(sec: Security, projectId: string): ScanReaderChoice[] {
 }
 
 /**
-  The reader a scan of a target runs with, from the menu's id (or the default when none): a model of a tool you have, or a
-  Specialist source, which only runs sealed. A security model asked for as a plain reader is taken as its Specialist scan
-  when its tool can seal one, and refused when it can't (GPT Cyber through Codex).
+  The level a reader runs at: the one Who checks asked for when the model lists it as one of its own levels (an extra such as
+  Ultracode isn't one, and a scan denies workflows anyway); anything else is dropped, so the tool runs at its own default
+  rather than at a level guessed for it.
 */
-export function readerOf(sec: Security, projectId: string, id?: string): ScanReader {
+function levelOf(sec: Security, agent: string, effort?: string): Effort | undefined {
+  const want = str(effort, 40);
+  if (!want || !agent.startsWith("@")) return undefined;
+  const ref = refOf(agent);
+  const at = ref.indexOf(":");
+  const m = sec.host.providers().find((p) => p.id === ref.slice(0, at))?.models.find((x) => x.id === ref.slice(at + 1));
+  return m?.efforts?.some((e) => e.id === want && !e.extra) ? want : undefined;
+}
+const withLevel = (sec: Security, agent: string, effort?: string): ScanReader => {
+  const level = levelOf(sec, agent, effort);
+  return { kind: "own", agent, ...(level ? { effort: level } : {}) };
+};
+
+/**
+  The reader a scan of a target runs with, from the picker's id (or the default when none): any model of a tool that is
+  ready to scan (scanReady; the Demo only on its own sample), at the `effort` picked when its model lists that level, or a
+  Specialist source, which only runs sealed. A security model asked for as a plain reader is taken as its Specialist scan
+  when its tool can seal one, and refused when it can't (GPT Cyber through Codex); a model of a tool that isn't ready, or
+  one its tool doesn't list, is refused.
+*/
+export function readerOf(sec: Security, projectId: string, id?: string, effort?: string): ScanReader {
   const want = str(id, 300);
   if (!want) {
     const own = demoProject(sec, projectId) ? "@demo:demo" : ownDefault(sec, projectId);
     if (!own) throw wideError("No tool is ready to scan it. Sign in to one in Settings first.");
-    return { kind: "own", agent: own };
+    return withLevel(sec, own, effort);
   }
   if (want.startsWith("look:")) throw new Error("A double-check follows a scan; pick who scans it.");
   if (want.startsWith("cli:") || want.startsWith("endpoint:")) return { kind: "specialist", source: want, model: "" };
@@ -389,7 +409,12 @@ export function readerOf(sec: Security, projectId: string, id?: string): ScanRea
     if (!sealable(p.id)) throw new Error(`${p.models.find((m) => m.id === model)?.label ?? model} runs only in a sealed scan, and ${p.label} can't seal a session yet.`);
     return { kind: "specialist", source: `cli:${p.id}:${model}`, model: "" };
   }
-  return { kind: "own", agent: want };
+  if (want.startsWith("@")) {
+    // Any model of a ready tool may read, not only the few the old menu listed; the Demo plays only its own sample.
+    if (!p || !scanReady(p) || (p.id === "demo" && !demoProject(sec, projectId))) throw new Error(`${p?.label ?? provider} isn't ready to scan. Sign in to it in Settings first.`);
+    if (!p.models.some((m) => m.id === model)) throw new Error(`${p.label} doesn't list ${model || "that model"}. Pick one of its models.`);
+  }
+  return withLevel(sec, want, effort);
 }
 
 /* ---------- Starting one ---------- */
@@ -401,7 +426,7 @@ const starting = new WeakMap<Security, Map<string, Promise<{ scanId: string; thr
   security.scanTarget: a scan of a pull request or an issue, in the background. A target already being scanned isn't scanned
   twice: the running scan answers. `auto` is Scan new PRs starting it; `headSha` the commit it saw (the record keeps it).
 */
-export function scanTarget(sec: Security, p: { target: ScanTarget; reader?: string; auto?: boolean; look?: boolean }): Promise<{ scanId: string; threadId: string }> {
+export function scanTarget(sec: Security, p: { target: ScanTarget; reader?: string; auto?: boolean; look?: boolean; effort?: string }): Promise<{ scanId: string; threadId: string }> {
   const target = cleanTarget(p.target);
   // A Linear issue belongs to no project folder (the lists put it under "linear"), so there is no code here to check it against.
   if (target.kind === "issue" && (target.projectId === "linear" || !/^#\d+$/.test(target.key))) return Promise.reject(new Error(LINEAR_NOT_YET));
@@ -410,17 +435,17 @@ export function scanTarget(sec: Security, p: { target: ScanTarget; reader?: stri
   if (!mine) starting.set(sec, (mine = new Map()));
   const going = mine.get(key);
   if (going) return going;
-  const made = startTarget(sec, target, p.reader, p.auto, p.look !== false).finally(() => mine.delete(key));
+  const made = startTarget(sec, target, p.reader, p.auto, p.look !== false, p.effort).finally(() => mine.delete(key));
   mine.set(key, made);
   return made;
 }
 
-async function startTarget(sec: Security, target: ScanTarget, readerId?: string, auto?: boolean, second = true): Promise<{ scanId: string; threadId: string }> {
+async function startTarget(sec: Security, target: ScanTarget, readerId?: string, auto?: boolean, second = true, effort?: string): Promise<{ scanId: string; threadId: string }> {
   wake(sec);
   const p = sec.project(target.projectId);
   const now = lastScanOf(sec, target);
   if (now && (now.state === "running" || now.state === "asking") && now.threadId) return { scanId: now.id, threadId: now.threadId };
-  const reader = readerOf(sec, p.id, readerId);
+  const reader = readerOf(sec, p.id, readerId, effort);
   const info = await targetInfo(sec, target);
   if (target.kind === "pr" && info.draft && auto) throw new Error(`${targetName(target)} is a draft: Scan new PRs waits until it's ready.`);
   const agent = reader.kind === "own" ? reader.agent : (specialists(sec.host.providers(), sec.store.settings).find((s) => s.id === reader.source)?.ref ?? "");
@@ -565,7 +590,7 @@ type TargetMethod = "security.scanTarget" | "security.targetStatus" | "security.
 /** The handlers security.ts's rpc() spreads in. */
 export function targetRpc(x: () => Security): { [K in TargetMethod]: (p: RpcParams<K>) => Promise<RpcResult<K>> | RpcResult<K> } {
   return {
-    "security.scanTarget": ({ target, reader, look }) => scanTarget(x(), { target, ...(reader ? { reader } : {}), ...(look === false ? { look } : {}) }),
+    "security.scanTarget": ({ target, reader, look, effort }) => scanTarget(x(), { target, ...(reader ? { reader } : {}), ...(look === false ? { look } : {}), ...(effort ? { effort } : {}) }),
     "security.targetStatus": ({ targets }) => targetStatus(x(), targets),
     "security.readers": ({ projectId }) => readers(x(), projectId),
     "security.targetComment": ({ scanId }) => commentOn(x(), scanId),

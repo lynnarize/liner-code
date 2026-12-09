@@ -15,6 +15,11 @@ export const PICKER = { rail: 37, list: 303, width: 340, height: 400 } as const;
   stands over the chip: hung by its left, the rail goes before the chip's left edge; hung by its right, nothing hangs out.
 */
 export const pickerOut = (align: "start" | "end") => (align === "end" ? 0 : PICKER.rail);
+/**
+  The Settings place the rail's Add a tool opens (an `lc:open-settings` name, settings/places.ts MOVED): Agent tools, at its
+  Add more group, where a model from an API key, another account or another agent is added.
+*/
+export const ADD_TOOL_PLACE = "add-tool";
 
 /**
   How a model was picked: shift held (to compare), by a key (Enter, or Space on a row) rather than a click, whether it was

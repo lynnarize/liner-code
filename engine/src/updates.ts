@@ -24,6 +24,7 @@ import type { ReadableStream as WebStream } from "node:stream/web";
 import type { AppUpdate, BuiltinProvider, Settings, ToolUpdate, Updates } from "../../contracts/src/index.ts";
 import { APP_BUNDLE_ID as BUNDLE_ID, APP_BUNDLE_NAME as APP_NAME, newerVersion, repoName, teamIn, updateModes } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
+import { backgroundPaused } from "./maintenance.ts";
 import { enginePath } from "./paths.ts";
 import type { Store } from "./store.ts";
 
@@ -198,6 +199,8 @@ export class Updater {
   /** How long a download may go without a byte before it's given up on. */
   private stall = 60_000;
   private timers: NodeJS.Timeout[] = [];
+  /** A look that came due while background checks waited (Settings › Maintenance): made once they go again. */
+  private missed = false;
   private off?: () => void;
   private readonly dir: string;
   private readonly env: NodeJS.ProcessEnv;
@@ -360,15 +363,26 @@ export class Updater {
     // look made less than six hours ago (a restart, an update, a quick quit and reopen) isn't made
     // again: the first is due six hours after it. "Look now" (check) always looks.
     const due = this.checkedAt === undefined ? FIRST : Math.max(FIRST, this.checkedAt + EVERY - Date.now());
+    // While background checks wait (the Mac locked, or on battery as Settings › Maintenance says), a look that comes due
+    // waits too, and is made at the next half minute they go again.
+    const auto = (look = true) => (backgroundPaused(this.store.settings) ? void (this.missed = true) : void this.auto(look));
     this.timers.push(
       setTimeout(() => {
-        void this.auto();
-        this.timers.push(setInterval(() => void this.auto(), EVERY));
+        auto();
+        this.timers.push(setInterval(() => auto(), EVERY));
       }, due),
     );
     // A release found before this launch, with Liner Code set to update itself, still downloads soon.
-    if (due > FIRST) this.timers.push(setTimeout(() => void this.auto(false), FIRST));
-    this.timers.push(setInterval(() => void this.next(), 30_000));
+    if (due > FIRST) this.timers.push(setTimeout(() => auto(false), FIRST));
+    this.timers.push(
+      setInterval(() => {
+        if (this.missed && !backgroundPaused(this.store.settings)) {
+          this.missed = false;
+          void this.auto();
+        }
+        void this.next();
+      }, 30_000),
+    );
   }
 
   stop() {

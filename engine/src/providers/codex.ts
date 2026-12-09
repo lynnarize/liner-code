@@ -11,7 +11,7 @@ import type { Access, ModelInfo, PlanEntry, ProviderInfo } from "../../../contra
 import { rank } from "../../../contracts/src/index.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { closesOnExit, jsonLines, killTree, marking, run, spawn, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
-import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexWhy, codexWindows, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
+import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexUnstarted, codexWhy, codexWindows, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
 import { effortOf, skillsIn } from "./models.ts";
 import { ResumeFailed, scrub, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "./types.ts";
@@ -218,7 +218,8 @@ class CodexSession implements ProviderSession {
         late = setTimeout(() => child.kill("SIGKILL"), STOP_MS);
       };
       signal.addEventListener("abort", stop, { once: true });
-      child.on("error", (e) => reject(e));
+      // It didn't start: said for what it most likely is (codexUnstarted), or the folder that's gone.
+      child.on("error", (e: NodeJS.ErrnoException) => reject(new Error(existsSync(o.cwd) ? codexUnstarted({ stderr: "", spawned: e, code: null, env: o.env }) : `${o.cwd} isn't there any more.`)));
       child.on("close", (code) => {
         clearTimeout(late);
         signal.removeEventListener("abort", stop);
@@ -231,6 +232,8 @@ class CodexSession implements ProviderSession {
           return reject(new ResumeFailed(`Codex couldn't resume its thread ${resuming}.`));
         }
         if (code === 0 || signal.aborted || said.size) resolve();
+        // Nothing of the turn came: Codex didn't start, said for what it most likely is (an update that didn't finish, say).
+        else if (!begun) reject(new Error(codexUnstarted({ stderr: err, code, env: o.env })));
         else reject(new Error(scrub(err.trim().split("\n").slice(-3).join("\n"), o.env) || `Codex exited with ${code}.`));
       });
     });

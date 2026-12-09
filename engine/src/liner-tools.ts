@@ -144,6 +144,11 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: "object", properties: { query: { type: "string", description: "Words to look for" } }, required: ["query"] },
   },
   {
+    name: "machine_load",
+    description: "How much memory and disk this computer has free and how busy it is, with what is short. Ask before a heavy build, install or test run, and hold off or run it smaller when something is short. Reads only.",
+    inputSchema: none,
+  },
+  {
     name: "show_page",
     description:
       "Shows the person a page in the session, beside your answer: a chart, a table, a mockup, a diagram, a comparison. Write an HTML fragment or a whole document. It runs sandboxed: scripts work, but it can't reach the network or the app, so put data and code inline. For the app's look in light and dark, use the CSS variables --bg, --surface, --ink, --ink-2, --ink-3, --line, --accent and --font (already set on the page).",

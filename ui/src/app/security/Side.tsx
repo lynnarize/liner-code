@@ -255,11 +255,22 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       () => toast(`Archived ${name}`, { action: { label: "Undo", onClick: () => void rpc("thread.update", { id: t.id, archived: false }) } }),
       (e: Error) => toast.error(e.message),
     );
-  const archiveButton = (t: Thread, name: string) => (
-    <button type="button" className="lc-sb-a l-focus" aria-label={`Archive ${name}`} title="Archive" onClick={() => archive(t, name)}>
-      <I.box size={16} />
-    </button>
-  );
+  const unarchive = (t: Thread, name: string) =>
+    void rpc("thread.update", { id: t.id, archived: false }).then(
+      () => toast(`Brought ${name} back`, { action: { label: "Undo", onClick: () => void rpc("thread.update", { id: t.id, archived: true }) } }),
+      (e: Error) => toast.error(e.message),
+    );
+  // Under Archived the one action is the way back, as an archived row's in Code's list: archiving it again would do nothing.
+  const archiveButton = (t: Thread, name: string) =>
+    t.archived ? (
+      <button type="button" className="lc-sb-a l-focus" aria-label={`Bring ${name} back`} title="Bring it back from Archive" onClick={() => unarchive(t, name)}>
+        <I.undo size={16} />
+      </button>
+    ) : (
+      <button type="button" className="lc-sb-a l-focus" aria-label={`Archive ${name}`} title="Archive" onClick={() => archive(t, name)}>
+        <I.box size={16} />
+      </button>
+    );
 
   const scanItem = (s: ScanRecord): Item => {
     const t = s.threadId ? threads.find((x) => x.id === s.threadId) : undefined;

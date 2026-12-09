@@ -129,8 +129,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   - Every other route needs `Authorization: Bearer lcc_…` (401 without a good one), 120 calls a minute (429 past it).
   - `GET /config` → `{name, endpoints, keys, botAnswers, keepKeys, access, opencodeGo}`: only the endpoints you let it use, and
     only their keys (`endpoint.<id>`); with OpenCode Go on and a key found (pasted into Liner Code first, else OpenCode's own
-    with `readGoKey`, `computers.goSource` says which), also `keys["opencode-go"]`, else `opencodeGo: false` and no key. A Go
-    key that changes queues a config command for each computer using Go.
+    with `readGoKey`, `computers.goSource` says which), also `keys["opencode-go"]`, else `opencodeGo: false` and no key. Any
+    change to what a computer's config gives it (an endpoint's key, an endpoint taken out of Settings, the Go key) queues a
+    config command for that computer alone.
   - `POST /events` `{epoch, facts?, threads?, events: [{seq, event}]}` → `{ack}`. At most 500 events, 500 sessions and 4 MiB
     (413 past any), one push in flight per computer (429 before the body is read), 507 while its mirrors are over their
     budget, 400 without an `epoch`. Each

@@ -47,8 +47,10 @@ test("The message box presses Compact through the details card's guarded press, 
   assert.match(box, /useCompact\(thread\)/, "the box sends /compact on its own instead of through useCompact");
   assert.doesNotMatch(box, /\["claude", "codex"\]\.includes/, "the box still limits Compact to Claude Code and Codex");
   assert.doesNotMatch(box, /text: "\/compact"/, "the box has a send of /compact of its own");
-  // The button sits in the line under the box, right after the context's share.
-  const under = box.slice(box.indexOf('className="lc-under"'));
-  assert.ok(under.indexOf("% of context") > 0 && under.indexOf("compactBtn.shown") > under.indexOf("% of context"), "Compact isn't beside the context's share");
+  // Since 2026-12-06 the line under the box has no Compact of its own: the nearly-full context's pop-up holds the card's Context, Compact and all.
+  const under = box.slice(box.indexOf("const under = "), box.indexOf("const ready = Boolean(text"));
+  assert.doesNotMatch(under, /compactNow|compactBtn/, "the line under the box still has a Compact of its own");
+  assert.match(under, /\{\(\) => <ContextPop thread=\{thread\} \/>\}/, "the context's pop-up isn't the way to Compact");
+  assert.match(box.slice(box.indexOf("function ContextPop(")), /<CardContext thread=\{thread\} info=\{info\} \/>/);
   assert.match(source("DetailsParts.tsx"), /export function useCompact\(thread: Thread \| undefined\)/);
 });

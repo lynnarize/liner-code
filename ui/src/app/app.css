@@ -2805,11 +2805,7 @@ button.lc-dr-main {
   border-radius: 999px;
   background: var(--l-ok);
 }
-/* The small buttons at a row's end: show the folder, and the chevron that opens the row's own list. */
-.lc-dr > .lc-pop {
-  display: flex;
-  flex: none;
-}
+/* The small buttons at a row's end: show the folder, and the chevron that unfolds the row's own list under it. */
 .lc-dr-end {
   display: inline-grid;
   flex: none;
@@ -2823,21 +2819,21 @@ button.lc-dr-main {
   color: var(--lc-icon);
   cursor: pointer;
 }
-/* The chevron that opens a row's own list is the faint grey of a menu's ›; the folder button keeps the icon grey. */
-.lc-dr > .lc-pop > .lc-dr-end {
+/* The chevron that unfolds a row's own list is the faint grey of a menu's ›, and turns up while it is open; the folder button keeps the icon grey. */
+.lc-dr-fold {
   color: var(--lc-icon-faint);
+}
+.lc-dr-fold > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-dr-fold[aria-expanded="true"] > svg {
+  rotate: 180deg;
 }
 .lc-dr-end:last-child {
   margin-right: 4px;
 }
 .lc-dr[data-quiet] .lc-dr-main {
   color: var(--l-ink-2);
-}
-.lc-dr[data-quiet] > .lc-pop {
-  flex: 1;
-}
-.lc-dr-add {
-  width: 100%;
 }
 @media (hover: hover) {
   button.lc-dr-main:not(:disabled):hover,
@@ -2980,13 +2976,11 @@ button.lc-dr-main {
 /*
   The card's Context (DetailsParts.tsx CardContext, the owner's drawing of 2026-11-27): one row whose fill covers its own
   button, Compact and the chevron alike, so it reads as one row with two presses in it; the row's fill stays while it is
-  unfolded. Compact is a small soft button, 22 high at 12/500. The chevron turns down as the row unfolds.
+  unfolded. Compact is a small soft button, 22 high at 12/500. The chevron turns down as the row unfolds. Unfolded, the row
+  keeps no fill of its own (the owner, 2026-12-06: no box round Context once it is open), only the pointer's.
 */
 .lc-dc-ctx {
   border-radius: var(--lc-r-row);
-}
-.lc-dc-ctxw[data-open] > .lc-dc-ctx {
-  background: var(--lc-menu-hl);
 }
 @media (hover: hover) {
   .lc-dc-ctx:has(> .lc-dr-main:hover, > .lc-dc-chev:hover) {
@@ -3097,13 +3091,13 @@ button.lc-dr-main {
   line-height: 17px;
   color: var(--l-ink-3);
 }
-/* Setup: the whole row is its menu's button. */
-.lc-dr > .lc-dc-setup {
-  flex: 1;
-  min-width: 0;
+/* Setup: the whole row is its fold's button; its › turns down as it unfolds, as Context's does. */
+.lc-dc-setupw[data-open] .lc-dc-chev > svg {
+  rotate: 90deg;
 }
-.lc-dc-setup > .lc-dr-main {
-  width: 100%;
+/* A list unfolded in the card (Env.tsx DetailsCard): the menu's rows under the row that opened it, with a little air under them. */
+.lc-dfold > .lc-fold > div > * {
+  padding-bottom: 4px;
 }
 /* Keep this Mac awake in Setup's menu: a menu row's look whose one control is its switch, so the row itself takes no press. */
 .lc-row.lc-dc-sw {
@@ -4828,9 +4822,11 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
     transition: none;
   }
 }
-/* The line under a session's box (board Main's .under): 12px grey, where it runs and who works at the left, the context
-   at the right as a ring and its share, the plan's usage ring beside it. Its words start under the box's text. */
+/* The line under a session's box (board Main's .under): 12px grey, where it runs and who works at the left; at the right
+   what the session changed, its pull request, the context once nearly full, and the plan's usage ring. Its words start
+   under the box's text. It measures its own width, so in a narrow box the words give way and the counts stay. */
 .lc-under {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -4855,7 +4851,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-under-u:first-child {
   flex: 0 1 auto;
 }
-/* The context's share is a button: it shows the details card with Context unfolded. Quiet as the line, a wash on hover. */
+/* Changes, the pull request and a full context are buttons, quiet as the line, a wash on hover. */
 .lc-under-b {
   padding: 0 6px;
   border: 0;
@@ -4870,7 +4866,30 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
     background: var(--l-wash);
   }
 }
-/* Compact beside it while a turn runs or a compact is on its way: fainter, and no wash, since a press does nothing. */
+/* A pull request's state in its colour, as the session card says it; failed checks in the ink, the thing to look at. */
+.lc-under-w[data-tone="ok"] {
+  color: var(--l-ok-text);
+}
+.lc-under-w[data-tone="merged"] {
+  color: var(--lc-merged);
+}
+.lc-under-w[data-tone="bad"] {
+  color: var(--l-ink);
+  font-weight: 500;
+}
+/* The context nearly full (composer-rules.ts CONTEXT_WARN): its ring and words in amber. */
+.lc-under-u[data-warn] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-under-u[data-warn] > .lc-under-ring {
+  background: conic-gradient(currentColor var(--lc-v, 0%), var(--l-wash-2) 0);
+}
+/* A narrow box: "· 3 files", the pull request's state and "· compacts soon" go; the counts, #17 and the share stay. */
+@container (max-width: 520px) {
+  .lc-under-w {
+    display: none;
+  }
+}
 .lc-under-b:disabled {
   opacity: 0.45;
   cursor: default;

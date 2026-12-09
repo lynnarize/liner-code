@@ -39,7 +39,7 @@ const KEPT: [file: string, mark: string][] = [
   ["Crew.tsx", "lc-ccard-fold"],
   ["design/Layers.tsx", "ld-ly-tw"],
   ["DetailsParts.tsx", "lc-dc-chev"],
-  ["Env.tsx", 'triggerClass="lc-dr-end l-focus"'],
+  ["Env.tsx", 'className="lc-dr-end lc-dr-fold l-focus"'],
   ["Env.tsx", 'className="lc-dr-end l-focus" aria-label={`Show the folder in ${os.fileManager}`}'],
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],

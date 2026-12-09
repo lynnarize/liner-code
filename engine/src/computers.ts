@@ -147,8 +147,11 @@ export class Computers {
   private pack: { bytes: Buffer; sha256: string } | undefined;
   /** The keys this Mac sends each computer, as of its last push: taken out of what it sends back (redact). In memory only. */
   private sent = new Map<string, string[]>();
-  /** The Go key's hash as last seen, only while a computer uses Go: a change queues their config. */
-  private goWas = "";
+  /**
+    What each computer's config gives it (its endpoints, their keys, Go) as a hash, as it was last told or queued: a key
+    changed or an endpoint taken out of Settings queues its config, so it stops using what it no longer may. In memory only.
+  */
+  private given = new Map<string, string>();
   /** When the list was last sent to the app because a computer was heard from, so a push every two seconds isn't an event each. */
   private toldSeen = new Map<string, number>();
 
@@ -168,14 +171,18 @@ export class Computers {
         o.log?.(`[computers] the headless package didn't read: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    // The Go key it would send changed (pasted, removed, or OpenCode's own read or not): every computer using Go hears.
-    this.goWas = this.goSig();
+    // What a computer would be given changed (an endpoint's key, an endpoint taken out of Settings, the Go key pasted, removed,
+    // or OpenCode's own read or not): that computer hears, and only it. Never a throw out of here: this runs inside the
+    // store's emit, for whatever saved the key or the setting. One whose inbox is full hears from its next config anyway.
+    for (const c of this.data.computers) this.given.set(c.id, this.givenOf(c));
     o.store.on((e) => {
       if (e.type !== "keys" && e.type !== "settings") return;
-      const now = this.goSig();
-      if (now === this.goWas) return;
-      this.goWas = now;
-      for (const c of this.data.computers) if (c.opencodeGo && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+      for (const c of this.data.computers) {
+        const now = this.givenOf(c);
+        if (now === this.given.get(c.id)) continue;
+        this.given.set(c.id, now);
+        if (c.inbox.length < INBOX_MAX && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+      }
     });
     // Each computer's project and its empty folder are there, whatever happened to them while the engine was off.
     for (const c of this.data.computers) {
@@ -302,17 +309,14 @@ export class Computers {
     if (p.botAnswers !== undefined) c.botAnswers = p.botAnswers === true;
     if (p.keepKeys !== undefined) c.keepKeys = p.keepKeys === true;
     if (p.opencodeGo === true && !c.opencodeGo && this.goKey().source === "none") throw new Error("There's no OpenCode Go key to give it. Paste your Go key in Settings › Agent tools, or let Liner Code read the one OpenCode signed in with.");
-    if (p.opencodeGo !== undefined) {
-      c.opencodeGo = p.opencodeGo === true;
-      // From now on its Go key is watched for changes.
-      this.goWas = this.goSig();
-    }
+    if (p.opencodeGo !== undefined) c.opencodeGo = p.opencodeGo === true;
     if (p.access !== undefined) {
       if (!ACCESSES.has(p.access)) throw new Error("That isn't an access level.");
       c.access = p.access;
     }
     // One config command is enough: the computer fetches the config as it stands when it gets to it.
     if (!c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+    this.given.set(c.id, this.givenOf(c));
     this.save();
     this.emit();
     return shown(c);
@@ -462,11 +466,13 @@ export class Computers {
   goSource(): GoKeySource {
     return { source: this.goKey().source };
   }
-  /** Only looked for while a computer uses Go: reading OpenCode's sign-in on every key or setting change otherwise is waste. */
-  private goSig() {
-    if (!this.data.computers.some((c) => c.opencodeGo)) return this.goWas;
-    const k = this.goKey().key;
-    return k ? sha256(k) : "";
+  /**
+    What a computer's config gives it, as a hash (`given`). The Go key is only looked for while that computer uses Go
+    (configOf): reading OpenCode's sign-in on every key or setting change otherwise is waste.
+  */
+  private givenOf(c: Stored) {
+    const { endpoints, keys, opencodeGo } = this.configOf(c);
+    return sha256(JSON.stringify({ endpoints, keys, opencodeGo }));
   }
 
   /** What the computer may use: its endpoints and only their keys, and the Go key when it may use Go and there is one. */
@@ -782,6 +788,7 @@ export class Computers {
     mkdirSync(folder, { recursive: true });
     const c: Stored = { id, name, pairedAt: now, seenAt: now, ...(factsOf(body.facts) ? { facts: factsOf(body.facts) } : {}), endpoints: [], botAnswers: false, keepKeys: true, access: "ask", opencodeGo: false, keyHash: sha256(key), projectId, seq: 0, inbox: [] };
     this.data.computers.push(c);
+    this.given.set(c.id, this.givenOf(c));
     this.save();
     this.o.store.putProject({ id: projectId, name, path: folder, git: false, createdAt: now });
     this.emit();

@@ -75,7 +75,17 @@ async function run(name, { allow = true } = {}) {
     if (!e.isMainFrame && sealedFrame(e.frame?.url, e.url, origin)) e.preventDefault();
   });
   wc.loadURL(origin + path).catch(() => {});
-  await new Promise((ok) => setTimeout(ok, 3500));
+  // Until the page has said all three (its ping, the other place, its picture), not for a fixed time: a cold Electron on a
+  // slow CI runner had drawn nothing at 3.5 s. A frame that can't reach its program may never say some of them, so that
+  // case is still given its 3.5 s and stops waiting sooner.
+  const told = 'Array.isArray(self.heard)&&["ping","other","img"].every((k)=>self.heard.some((h)=>h.kind==="dsh-test"&&h[k]!==undefined))';
+  const start = Date.now();
+  const until = start + (allow ? 30_000 : 10_000);
+  while (Date.now() < until) {
+    await new Promise((ok) => setTimeout(ok, 250));
+    if (!allow && Date.now() - start < 3500) continue;
+    if (await wc.mainFrame.executeJavaScript(told).catch(() => false)) break;
+  }
   const out = { name, hits: { ...hits } };
   try {
     out.heard = await wc.mainFrame.executeJavaScript("self.heard");

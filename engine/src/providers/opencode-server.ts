@@ -19,7 +19,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, AgentStep, ModelInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, ApprovalWhy, ModelInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
+import { ACCESS_NAMES } from "../../../contracts/src/index.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
@@ -2411,10 +2412,16 @@ export class OpenCodeServerSession implements ProviderSession {
     const risk = loose || low === "execute" || secret || gitDir ? "high" : kind === "exec" ? highest(judged.map((c) => commandRisk(c))) : kind === "edit" ? "medium" : "low";
     const baseTitle = kind === "exec" ? `Run ${short(stripLeadingCd(command, this.o.cwd), 70)}` : kind === "edit" && file ? `Edit ${fromFolder(this.o.cwd, file)}` : this.askTitle(low, action, extDir || file, resources, data.message);
     const title = childLabel ? `${childLabel}: ${baseTitle}` : baseTitle;
+    // Why it comes as high, as the ACP driver's card and the runtime say it: what made it loose (the place it reaches, git's own
+    // folder, an edit naming no file), then a key or a .env file it names. A high card with no reason showed only the danger tone.
+    const reach = away ? reachWhy(away, left, this.o.cwd, this.o.env.HOME || homedir()) : undefined;
+    const why: ApprovalWhy[] = [];
+    if (loose) why.push(reach ? { kind: "outside", text: reach.text } : gitDir ? { kind: "changes", text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes", text: "the agent didn't say which files it changes" });
+    if (secret) why.push({ kind: "level", text: kind === "exec" ? `${ACCESS_NAMES[this.access]} leaves a command that names ${judged.some((c) => namesSecret(c)) ? "a .env file" : "a key or a folder of them"} to you` : `${ACCESS_NAMES[this.access]} leaves reading a .env file or a key to you` });
 
     this.pendingAsks++;
     try {
-      const ans = await sink.approve({ tool: kind === "edit" ? "edit" : low === "execute" ? "execute" : action, title, risk, fields, rule, unjudged: true }, signal);
+      const ans = await sink.approve({ tool: kind === "edit" ? "edit" : low === "execute" ? "execute" : action, title, risk, fields, rule, unjudged: true, ...(why.length ? { why } : {}) }, signal);
       await reply(ans.allow ? "once" : "reject", ans.reason);
     } catch {
       await reply("reject", "Cancelled.");

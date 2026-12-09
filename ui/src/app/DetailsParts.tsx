@@ -6,10 +6,10 @@
   Context: the ring, "N% used" and, at the right, Compact (its own button, so a press there never folds the row) and the
   chevron; under it the bar of dots, one colour per source, with the mark where the tool compacts by itself. Pressed, the row
   unfolds in place: "X of Y", a row per source with its round dot and its count, what is free, and the grey note.
-  Setup: one row, the tool preset in grey, opening a menu to the card's left with the six settings the surface had, each
-  opening what it opened there. Neither says what anything costs: Usage and cost is where that is.
+  Setup: one row, the tool preset in grey, unfolding in place into the six settings the surface had, each opening what it
+  opened there. Neither says what anything costs: Usage and cost is where that is.
 */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ContextPart, ContextSource, SessionInfo, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
@@ -19,7 +19,7 @@ import { compact } from "./model";
 import { MOTION } from "./motion";
 import { setContextOpen, useContextOpen } from "./pinned";
 import { addFive } from "./session-pop";
-import { MenuFoot, NamedSwitch, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
+import { MenuFoot, NamedSwitch, PanelHead, Row, Sep, SubMenu, usePresence } from "./ui";
 import * as os from "./os";
 
 const fail = (e: Error) => toast.error(e.message);
@@ -153,63 +153,61 @@ export function CardContext({ thread, info }: { thread: Thread; info: SessionInf
 }
 
 /**
-  The card's Setup: one row with the tool preset in grey, opening the menu of the six the Session surface had, to the card's
-  left (the card stands at the chat's right edge). Each row opens what its row there opened, from the same parts below.
+  The card's Setup: one row with the tool preset in grey, unfolding in the card under it (as the card's other lists do, the
+  owner, 2026-12-06) into the six the Session surface had. Each still opens its few choices to the side, from the same parts below.
 */
 export function CardSetup({ thread }: { thread: Thread }) {
   const keepAwake = useEngine((s) => s.settings.keepAwake !== false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [thread.id]);
   // The tool's effort as it runs, when that isn't what was asked (a usage limit moved it): the surface said so under Context.
   const moved = thread.effortNow && thread.effort && thread.effortNow !== thread.effort;
   return (
-    <div className="lc-dr">
-      <Pop
-        label="Setup"
-        menu
-        side="left"
-        width={260}
-        className="lc-dc-setup"
-        triggerClass="lc-dr-main l-focus"
-        trigger={
-          <>
-            <I.sliders size={14} />
-            <span className="lc-dr-t">Setup</span>
-            <em>{thread.toolPreset === "lean" ? "Lean" : "Standard"} preset</em>
-            <span className="lc-dr-v">
-              <I.chevR size={14} />
+    <div className="lc-dc-setupw" data-open={open || undefined}>
+      <div className="lc-dr">
+        <button type="button" className="lc-dr-main l-focus" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <I.sliders size={14} />
+          <span className="lc-dr-t">Setup</span>
+          <em>{thread.toolPreset === "lean" ? "Lean" : "Standard"} preset</em>
+          <span className="lc-dr-v lc-dc-chev">
+            <I.chevR size={14} />
+          </span>
+        </button>
+      </div>
+      <CardFold open={open}>
+        <div className="lc-envp" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), setOpen(false))}>
+          <Setup thread={thread} />
+          {/* The switch is the row's one control, as on the surface: it saves at once, for every session. */}
+          <div className="lc-row lc-dc-sw">
+            <span className="lc-row-tick">
+              <I.laptop size={14} />
             </span>
-          </>
-        }
-      >
-        {() => (
-          <>
-            <PanelHead>Setup</PanelHead>
-            <Setup thread={thread} />
-            {/* The switch is the row's one control, as on the surface: it saves at once, for every session. */}
-            <div className="lc-row lc-dc-sw">
-              <span className="lc-row-tick">
-                <I.laptop size={14} />
-              </span>
-              <span className="lc-row-t">
-                <b>Keep {os.here} awake</b>
-              </span>
-              <span className="lc-row-end">
-                <NamedSwitch name={`Keep ${os.here} awake`} size="sm" checked={keepAwake} onCheckedChange={(on) => void rpc("settings.save", { keepAwake: on }).catch(fail)} />
-              </span>
-            </div>
-            {moved && (
-              <>
-                <Sep />
-                <MenuFoot>
-                  Running at effort {thread.effortNow}, asked {thread.effort}
-                </MenuFoot>
-              </>
-            )}
-          </>
-        )}
-      </Pop>
+            <span className="lc-row-t">
+              <b>Keep {os.here} awake</b>
+            </span>
+            <span className="lc-row-end">
+              <NamedSwitch name={`Keep ${os.here} awake`} size="sm" checked={keepAwake} onCheckedChange={(on) => void rpc("settings.save", { keepAwake: on }).catch(fail)} />
+            </span>
+          </div>
+          {moved && <MenuFoot>Running at effort {thread.effortNow}, asked {thread.effort}</MenuFoot>}
+        </div>
+      </CardFold>
     </div>
   );
 }
+
+/** A list unfolding in the card under its row, on the app's fold (grid rows, so nothing resizes in one frame); drawn only while open or folding. */
+export function CardFold({ open, children }: { open: boolean; children: ReactNode }) {
+  const life = usePresence(open, MOTION.fold);
+  return (
+    <div className="lc-dfold" data-open={open || undefined}>
+      <div className="lc-fold">
+        <div>{life.mounted && children}</div>
+      </div>
+    </div>
+  );
+}
+
 
 /** The setup rows: each a value and a menu to its side, as the Session surface's Setup section had them. */
 function Setup({ thread }: { thread: Thread }) {

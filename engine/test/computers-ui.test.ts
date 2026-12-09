@@ -72,7 +72,7 @@ test("A mirror's message box has a plain chip for the model as its computer runs
   const composer = ui("Composer.tsx");
   assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<MirrorChip thread=\{thread\} \/>\s*\) : \(\s*<>\s*\{plus\}/);
   assert.match(composer, /if \(mirrored\) return void toast\("Files can't go to another computer"/);
-  assert.match(composer, /\{compactBtn\.shown && !mirrored && \(/);
+  assert.match(composer, /\{warn && !mirrored && \(/, "a mirror's full context opens a pop-up with Compact, which that computer's context can't take");
   // The model: this Mac's label when it knows it, else the last part of its id; the maker's mark, else the service in the id, else the cube.
   assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : model\.split\("\/"\)\.pop\(\)\) \|\| model \|\| "Its own model";/);
   assert.match(mirror, /const mark = maker !== "other" && maker !== toolMarkOf\(provider\) \? maker : sourceMarkOf\(model\.includes\("\/"\) \? model\.split\("\/"\)\[0\] : provider\);/);

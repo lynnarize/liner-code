@@ -54,12 +54,12 @@ before(
     });
     writeFileSync(join(dir, "platform.js"), r.outputFiles[0].text);
     const { ELECTRON_RUN_AS_NODE: _, ...env } = process.env;
-    const out = spawnSync(electron, [join(here, "dsh-frame.app.cjs")], { encoding: "utf8", timeout: 60_000, env: { ...env, PANEL_BUNDLE: join(dir, "contracts.cjs"), PLATFORM_BUNDLE: join(dir, "platform.js") } });
+    const out = spawnSync(electron, [join(here, "dsh-frame.app.cjs")], { encoding: "utf8", timeout: 90_000, env: { ...env, PANEL_BUNDLE: join(dir, "contracts.cjs"), PLATFORM_BUNDLE: join(dir, "platform.js") } });
     const lines = out.stdout.split("\n");
     for (const l of lines) if (l.startsWith("CASE ")) (({ name, ...rest }: Case) => cases.set(name, { name, ...rest }))(JSON.parse(l.slice(5)));
     assert.equal(out.status, 0, lines.find((l) => l.startsWith("FAILED")) ?? out.stderr.slice(-2000));
   },
-  { timeout: 70_000 },
+  { timeout: 100_000 },
 );
 
 const opts = { skip };

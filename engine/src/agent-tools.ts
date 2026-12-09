@@ -43,6 +43,7 @@ import type { DesignCtx, Shot } from "./canvas.ts";
 import type { Security } from "./security.ts";
 import * as scanTools from "./security-scan.ts";
 import { TOOLS as SECURITY_TOOLS } from "./security-tools.ts";
+import { loadSaid, machineLoad } from "./machine.ts";
 
 /** Liner Design's modules, one line each: their tools (TOOLS), answered by their call, titled by their titleOf. */
 const DESIGN = [canvas, lean, buildlinks, pictures];
@@ -93,6 +94,8 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Remember: ${s(a.fact)}`;
     case "sessions_search":
       return `Search earlier sessions for “${s(a.query)}”`;
+    case "machine_load":
+      return "Check this computer's load";
     case "liner_inspect":
       return "Read Liner Code's add-on guide";
     case "addon_install":
@@ -556,6 +559,8 @@ export class AgentTools {
           if (!hits.length) return text("Nothing in this project's earlier sessions matches that.");
           return text(hits.map((h) => `“${h.title}”, ${new Date(h.at).toISOString().slice(0, 10)}, ${h.who === "you" ? "the person asked" : "the agent answered"}:\n${h.snippet}`).join("\n\n"));
         }
+        case "machine_load":
+          return text(loadSaid(await machineLoad()));
         case "show_page": {
           const html = String(args.html ?? "");
           if (!html.trim()) return fail("The page is empty.");

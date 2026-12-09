@@ -336,7 +336,49 @@ export type Project = {
     Shown only in the Security face, and only while the Demo is: never in Code's or Design's project lists.
   */
   demoFor?: "security";
+  /** How Maintenance cleans this project's worktrees: as everywhere (unset or "inherit"), never, or by `cleanupRules` of its own. */
+  cleanup?: ProjectCleanup;
+  cleanupRules?: CleanupRules;
+  /** Its folder is gone (moved, renamed or deleted) as the engine last looked: Settings › Projects offers Find it… (project.relocate). */
+  missing?: true;
 };
+
+/* ---------- Maintenance (Settings › Maintenance) ---------- */
+
+/**
+  What Maintenance deletes, every rule off until you turn it on. Worktree rules: `deleted` (its sessions are deleted),
+  `merged` (its pull request merged, by merge, squash or rebase), `idleDays` (no session worked in it and no file changed
+  for that many days), `settledDays` (that many days after its session settled), `unchanged` (no commits of its own). A
+  worktree a session is working in, or with commits not pushed, is never deleted; `keep` says what else keeps one. Liner's
+  own files: `snapshots` (undo points of deleted sessions), `picturesDays` (Browser pictures and recordings), `logsDays`
+  (engine logs). A day count of null or unset is that rule off.
+*/
+export type CleanupRules = {
+  deleted?: boolean;
+  merged?: boolean;
+  idleDays?: number | null;
+  settledDays?: number | null;
+  unchanged?: boolean;
+  /** "uncommitted" (the default): uncommitted changes keep it; "any-local": any local file, untracked included; "tracked-edits": edited tracked files only. */
+  keep?: "uncommitted" | "any-local" | "tracked-edits";
+  snapshots?: boolean;
+  picturesDays?: number | null;
+  logsDays?: number | null;
+};
+export type ProjectCleanup = "inherit" | "never" | "own";
+/** One thing a clean-up looked at: removed (with what it freed), kept (and why), or failed. */
+export type CleanupItem = { kind: "worktree" | "snapshots" | "pictures" | "logs"; name: string; projectId?: string; why: string; bytes: number; outcome: "removed" | "kept" | "failed" };
+export type CleanupReport = { at: number; trigger: "hourly" | "now" | "session-deleted" | "rules-changed"; bytes: number; items: CleanupItem[] };
+/** A process Liner started for an agent tool (or the engine itself), for Maintenance's What's running. */
+export type RunningProcess = { pid: number; tool: string; label: string; threadId?: string; cpu: number; memBytes: number; stoppable: boolean };
+/** The Mac's load, and the first thing short enough to warn about. */
+export type MachineLoad = { memFreeBytes: number; memTotalBytes: number; diskFreeBytes: number; diskTotalBytes: number; load1: number; cpus: number; warn?: "memory" | "disk" | "cpu" };
+/** Something that went wrong that the person should hear about later: a tool that didn't start, a server that stopped answering. */
+export type MaintenanceFailure = { at: number; tool?: string; words: string };
+/** When background checks (pull request refreshes, tool checks, Security's watch) run: balanced pauses while the Mac is locked, saver also on battery. */
+export type BackgroundPolicy = "balanced" | "always" | "saver";
+/** A session snoozed with no end: it stays snoozed until you bring it back. */
+export const SNOOZE_FOREVER = Number.MAX_SAFE_INTEGER;
 
 /** limited: the tool's plan ran out mid-turn; Resume carries on once it resets. */
 export type ThreadStatus = "idle" | "running" | "waiting" | "done" | "error" | "limited";
@@ -1110,6 +1152,10 @@ export const SUBAGENT_MAX_LIMIT = 8;
 export const clampSubagentMax = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(SUBAGENT_MAX_MIN, Math.min(SUBAGENT_MAX_LIMIT, Math.round(n))) : SUBAGENT_MAX_DEFAULT);
 
 export type Settings = {
+  /** Maintenance's clean-up rules for every project that doesn't have its own (Project.cleanup). */
+  cleanup?: CleanupRules;
+  /** When background checks run (BackgroundPolicy); unset is "balanced". */
+  background?: BackgroundPolicy;
   /** You've been through the first run. */
   onboarded: boolean;
   /** Your lead, sidekick and Reviewer for new sessions (each automatic while unset). */
@@ -1728,7 +1774,7 @@ export type Rpc = {
   /** The app's answer to an agent.browser event. */
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
-  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[] }, Project];
+  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[]; cleanup?: ProjectCleanup; cleanupRules?: CleanupRules }, Project];
   /** A project's package.json script names, read without git (Settings › Projects suggests `npm run` from them). */
   "project.npmScripts": [{ projectId: string }, string[]];
   /** The project's branches and worktrees, for starting a session from one. */
@@ -1737,6 +1783,20 @@ export type Rpc = {
   /** `dry`: only count what a clean-up would take and keep, touching nothing, so Settings' confirm can name it. */
   "worktrees.clean": [{ projectId?: string; dry?: boolean }, { removed: number; kept: number; reasons?: { path: string; reason: string }[] }];
   "project.remove": [{ id: string }, null];
+  /** A project whose folder moved or is gone, pointed at its folder again; its sessions stay. */
+  "project.relocate": [{ id: string; path: string }, Project];
+  /** Maintenance: the last clean-up, what is running, the Mac's load and this week's failures. */
+  "maintenance.get": [Record<string, never>, { last: CleanupReport | null; running: RunningProcess[]; load: MachineLoad; failures: MaintenanceFailure[] }];
+  /** Clean up now by the rules that are on; `dry` only says what it would remove and keep. */
+  "maintenance.clean": [{ dry?: boolean }, CleanupReport];
+  /** Stop one process from What's running (only one Liner started for an agent tool). */
+  "maintenance.stop": [{ pid: number }, { ok: boolean }];
+  /** The Mac's load alone, without what runs (no `ps`): what the app asks every couple of minutes to say when something is short. */
+  "machine.load": [Record<string, never>, MachineLoad];
+  /** The desktop shell's word on the Mac, as it changes: locked, on battery (Settings.background reads it). */
+  "maintenance.power": [{ locked?: boolean; battery?: boolean }, null];
+  /** A session moved to another project: its history comes with it; a worktree of its own stays where it is. */
+  "thread.move": [{ id: string; projectId: string }, Thread];
   "thread.create": [{ projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
   "thread.update": [{ id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   "thread.items": [{ id: string }, Item[]];
@@ -2212,7 +2272,7 @@ export type Rpc = {
     last scan, keyed by targetKey; `readers` who can scan one in a project (only sealable tools lead a Specialist scan);
     `targetComment` posts a short summary of a finished scan on its pull request or issue (gh), after the person's yes.
   */
-  "security.scanTarget": [{ target: import("./security.ts").ScanTarget; reader?: string; /** false: no second look at its end (on unless said). */ look?: boolean }, { scanId: string; threadId: string }];
+  "security.scanTarget": [{ target: import("./security.ts").ScanTarget; reader?: string; /** false: no second look at its end (on unless said). */ look?: boolean; /** A level the reader's model lists (Who checks' Effort); one it doesn't list is dropped, never guessed. */ effort?: Effort }, { scanId: string; threadId: string }];
   "security.targetStatus": [{ targets: import("./security.ts").ScanTarget[] }, Record<string, import("./security.ts").ScanSummary>];
   "security.readers": [{ projectId: string }, import("./security.ts").ScanReaderChoice[]];
   "security.targetComment": [{ scanId: string }, { url?: string }];

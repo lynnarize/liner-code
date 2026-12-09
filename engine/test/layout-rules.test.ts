@@ -708,8 +708,8 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   const side = readFileSync(new URL("../../ui/src/app/Sidebar.tsx", import.meta.url), "utf8");
   const menu = side.slice(side.indexOf("function SessionMenu("), side.indexOf("\n}\n", side.indexOf("function SessionMenu(")));
   assert.ok(menu.length > 100, "SessionMenu is gone");
-  // Board RowMenu: Pin, Mark unread, Settle, Snooze until, Group; a rule; Open beside, Rename, Export as Markdown; a rule; Stop it, Archive. No note shows under any.
-  const order = ['"Pin"', "unreadRow(t).title", '"Settle"', '<SubMenu title="Snooze until"', '<SubMenu title="Group"', "<Sep />", '"Open beside"', '"Rename"', '"Export as Markdown"', "<Sep />", '"Stop it"', '<Row title="Archive"'];
+  // Board RowMenu: Pin, Mark unread, Settle, Snooze until, Group, Move to project; a rule; Open beside, Rename, Export as Markdown; a rule; Stop it, Archive. No note shows under any.
+  const order = ['"Pin"', "unreadRow(t).title", '"Settle"', '<SubMenu title="Snooze until"', '<SubMenu title="Group"', "<MoveToProject t={t}", "<Sep />", '"Open beside"', '"Rename"', '"Export as Markdown"', "<Sep />", '"Stop it"', '<Row title="Archive"'];
   let at = -1;
   for (const o of order) {
     const i = menu.indexOf(o, o === "<Sep />" ? at + 1 : 0);
@@ -727,7 +727,8 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   assert.match(side, /<SessionMenu\s+key=\{menu\.t\.id\}/, "the menu keeps one session's state for the next");
   // S still snoozes for an hour from the row, and the hour's row says so before its clock time.
   assert.match(side, /else if \(e\.key === "s" \|\| e\.key === "S"\) void act\(t, "snooze", snoozeTimes\(\)\[0\]\.at\);/, "S no longer snoozes for an hour");
-  assert.match(menu, /end=\{i === 0 \? `S  \$\{s\.note\}` : `\$\{day\(s\.at\)\} \$\{s\.note\}`\}/, "the hour's row lost its S, or the others their day and time at the end");
+  // The one with no end (Until I bring it back) says no time.
+  assert.match(menu, /end=\{s\.forever \? undefined : i === 0 \? `S  \$\{s\.note\}` : `\$\{day\(new Date\(s\.at\)\)\} \$\{s\.note\}`\}/, "the hour's row lost its S, or the others their day and time at the end");
   // Pointing at a row: the ··· alone, with Pin, Settle (the owner, 2026-11-28: "remove pin and settled session as they included in three dot menu") and Archive in the menu.
   const row = side.slice(side.indexOf("const acts = t.archived ?"), side.indexOf("return (", side.indexOf("const acts = t.archived ?")));
   assert.ok(row.indexOf("menuAt(t") > 0, "pointing at a row doesn't show the ···");

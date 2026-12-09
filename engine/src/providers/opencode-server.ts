@@ -24,7 +24,7 @@ import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
 import { commandRisk, isDestructive, namesSecret, readsOnly, ruleFor } from "../risk.ts";
-import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, opencodeOwn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
+import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeOwn, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
 import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
@@ -237,6 +237,19 @@ function yourRules(cwd: string, env: NodeJS.ProcessEnv): Json {
   }
 }
 
+/**
+  A subagent's rules: its lead session's, then only the denies OpenCode gave its session of its own (a nested subagent's deny, say).
+  OpenCode 2.4.6 copies the lead's rules onto a subagent's session as it makes it, and reads a session's rules after the agent's own
+  (`agent.<name>.permission` in your opencode.json), so the lead's leading ask is what decides there. They are written again all the
+  same: a subagent made before the lead's rules changed keeps the old copy, and an OpenCode that makes a subagent's session with
+  rules of its own (the lead's denies and its own allows, without the leading ask, as 1.x's task did) would let a step run unasked
+  at Read only.
+*/
+export function subagentRules(lead: PermRule[], own: PermRule[]): PermRule[] {
+  const same = (a: PermRule, b: PermRule) => a.action === b.action && a.resource === b.resource && a.effect === b.effect;
+  return [...lead, ...own.filter((r) => r.effect === "deny" && !lead.some((l) => same(l, r)))];
+}
+
 /** Two rule lists alike, rule by rule. */
 const sameRules = (a: PermRule[] | undefined, b: PermRule[]) => a?.length === b.length && a.every((r, i) => r.action === b[i].action && r.resource === b[i].resource && r.effect === b[i].effect);
 
@@ -249,7 +262,9 @@ const SESSION_VARS = [THREAD_ENV, "LINER_WORKTREE_PORT_OFFSET"];
   Builds daemon-level `OPENCODE_CONFIG_CONTENT`, keeping any endpoint's provider config and making every permission ask by
   default. It is only the fallback for a session with no rules of its own: a session's rules (`opencodeSessionRules`) are the
   last OpenCode reads and decide, so what is one session's (`liner_*` isolation, `task*`/`subagent*` gating) belongs there,
-  never in this config, which every session on the shared server reads.
+  never in this config, which every session on the shared server reads. Approvals saved in OpenCode are kept out here
+  (OPENCODE_SAVED_OFF), as no session's rules can: OpenCode 2.4.6 reads them after every session's rules, for a step those only
+  ask about. Its policy goes last of the endpoint's, since the last policy that fits wins.
 */
 export function daemonConfigContent(env: NodeJS.ProcessEnv): string {
   let base: Json = {};
@@ -267,7 +282,7 @@ export function daemonConfigContent(env: NodeJS.ProcessEnv): string {
     "execute*": "deny",
     ...Object.fromEntries(OPENCODE_UNASKED.map((n) => [n, "deny"])),
   };
-  return JSON.stringify({ ...base, permission });
+  return JSON.stringify({ ...base, permission, policies: [...(Array.isArray(base.policies) ? base.policies : []), OPENCODE_SAVED_OFF] });
 }
 
 /**
@@ -1052,6 +1067,8 @@ export class OpenCodeServerSession implements ProviderSession {
   private lastEventAt = 0;
   /** Permission and form request IDs already handled (deduplicates SSE + reconciliation polls). */
   private seenPerms = new Set<string>();
+  /** Subagents whose session OpenCode wouldn't take this session's rules for (ruleChild): held by being refused and stopped. */
+  private unheld = new Set<string>();
   private seenForms = new Set<string>();
   /** Each tool call's input as `session.tool.called` gave it, by call id (root and children): a shell ask names only its parts. */
   private inputs = new Map<string, Json>();
@@ -1254,6 +1271,19 @@ export class OpenCodeServerSession implements ProviderSession {
     return d;
   }
 
+  /**
+    Whether the server would read approvals saved in OpenCode for this folder after all (acp.ts savedApprovalsOn), from the
+    settings it says it read (`GET /api/config`, lowest priority first), your organization's included. A server that won't say
+    is judged from your files and the settings Liner Code handed it, as the ACP driver judges them.
+  */
+  private async savedOn(d: OpenCodeDaemon): Promise<boolean> {
+    const r = await d.request<unknown>("GET", `/api/config?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => null);
+    const body = r?.status === 200 ? r.data : undefined;
+    const entries = Array.isArray(body) ? body : Array.isArray((body as Json | undefined)?.data) ? ((body as Json).data as unknown[]) : undefined;
+    if (!entries) return opencodeSavedOn(this.o.cwd, { ...this.o.env, OPENCODE_CONFIG_CONTENT: daemonConfigContent(this.o.env) });
+    return savedApprovalsOn(entries.flatMap((e) => (e && typeof e === "object" && (e as Json).type === "document" ? [policiesIn(((e as Json).info ?? {}) as Json)] : [])));
+  }
+
   async turn(text: string, sink: TurnSink, signal: AbortSignal, attached?: string[], said: TurnText = {}): Promise<void> {
     if (this.closed) throw new Error("This OpenCode session was closed.");
     // A resume that starts over sends the conversation so far, which has the message OpenCode never got: it isn't carried as well.
@@ -1262,6 +1292,9 @@ export class OpenCodeServerSession implements ProviderSession {
       throw e;
     });
     if (!d) return this.fallback!.turn(text, sink, signal, attached, said);
+    // Below Full each step has to reach Liner Code as an ask; with your settings putting saved approvals back, one OpenCode saved
+    // would go by itself, so the turn doesn't run rather than seem to hold a level it can't.
+    if (this.access !== "full" && (await this.savedOn(d))) throw new Error(OPENCODE_SAVED_ON);
     const sid = this.sessionID!;
     const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
     // "/name args" naming one of the folder's commands runs it (POST /api/session/:id/command) rather than going to the model
@@ -1637,6 +1670,23 @@ export class OpenCodeServerSession implements ProviderSession {
     return vars;
   }
 
+  /**
+    Holds a subagent's session to this session's rules (subagentRules), keeping the denies its session has of its own; tried twice.
+    Its asks meanwhile go through handlePermission at this session's level, as the lead's do. Rules that never landed leave it under
+    OpenCode's own for it, which may run a step unasked: it fails closed, every ask of it refused and the subagent stopped.
+  */
+  private async ruleChild(d: OpenCodeDaemon, childID: string, data: Json): Promise<void> {
+    const at = `/api/session/${encodeURIComponent(childID)}`;
+    const said = Array.isArray(data.permissions) ? data.permissions : undefined;
+    const own = said ?? (await d.request<{ data?: { permissions?: unknown } }>("GET", at, undefined, AbortSignal.timeout(5000)).then((r) => r.data?.data?.permissions, () => undefined));
+    const rules = subagentRules(this.rules(), Array.isArray(own) ? (own as PermRule[]).filter((r) => r && typeof r.action === "string" && typeof r.resource === "string") : []);
+    const write = () => d.request("PATCH", at, { permissions: rules }, AbortSignal.timeout(10_000)).then((r) => r.status >= 200 && r.status < 300, () => false);
+    if ((await write()) || (await write())) return;
+    this.unheld.add(childID);
+    this.sink?.notice("OpenCode wouldn't hold a subagent to this session's access level, so Liner Code stopped it.");
+    await d.request("POST", `${at}/interrupt`).catch(() => null);
+  }
+
   private giveEnv(d: OpenCodeDaemon, sessionID: string): Promise<void> {
     return d.request("PUT", `/api/session/${encodeURIComponent(sessionID)}/environment`, { variables: this.sessionEnv(d) }, AbortSignal.timeout(5000)).then(
       () => undefined,
@@ -1832,6 +1882,7 @@ export class OpenCodeServerSession implements ProviderSession {
     };
     this.agents.set(childID, a);
     if (this.daemon?.alive) void this.giveEnv(this.daemon, childID);
+    if (this.daemon?.alive) void this.ruleChild(this.daemon, childID, data).catch(() => {});
     clearTimeout(this.settleTimer);
     this.settleTimer = undefined;
     this.paintAgent(a);
@@ -2253,6 +2304,11 @@ export class OpenCodeServerSession implements ProviderSession {
     if (this.seenPerms.size > 500) this.seenPerms.delete(this.seenPerms.values().next().value!);
     const reply = (decision: "once" | "reject", message?: string) =>
       d.request("POST", `/api/session/${encodeURIComponent(targetSession)}/permission/${encodeURIComponent(reqId)}/reply`, { decision, ...(message ? { message } : {}) }).catch(() => {});
+    // A subagent its rules never reached (ruleChild) gets nothing through: fail closed.
+    if (childID && this.unheld.has(childID)) {
+      await reply("reject", "Liner Code couldn't hold this subagent to the session's access level, so it may do nothing more.");
+      return;
+    }
 
     const action = String(data.action ?? "");
     const low = action.toLowerCase();

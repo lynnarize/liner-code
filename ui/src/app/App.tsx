@@ -12,6 +12,7 @@ import { Boundary } from "./Boundary";
 import { Backdrop, Scene } from "./Backdrop";
 import { bridge, onCommand } from "./bridge";
 import { EngineAway, getState, onNotify, onStream, RpcError, rpc, startEngine, useEngine } from "./engine";
+import { useLoadWatch } from "./LoadWatch";
 import { Home } from "./Home";
 import { I } from "./icons";
 import { ACCESS_LEVELS, agentOf, ago, markOf, onTheWall, threadModel, wallShown } from "./model";
@@ -206,6 +207,8 @@ function useToastPlace() {
 
 export function App() {
   useToastPlace();
+  // A word when the Mac runs short of memory, disk or processor, once a day for each.
+  useLoadWatch();
   const ready = useEngine((s) => s.ready);
   const connected = useEngine((s) => s.connected);
   const onboarded = useEngine((s) => s.settings.onboarded);

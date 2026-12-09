@@ -46,6 +46,8 @@ const KEPT: [file: string, mark: string][] = [
   ["Pane.tsx", "lc-pane-check"],
   ["Models.tsx", "lc-mp-star"],
   ["Models.tsx", "lc-pk-ib"],
+  // Add a tool at the foot of the picker's rail: 14 as the tools' marks above it are (polish-composer's rail rule).
+  ["Models.tsx", "lc-pk-add"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
   ["ui.tsx", 'className={cx("lc-send l-focus"'],
   // The Pull requests and Issues search's × in its 20px button, and the title menu's › beside Open in, a disclosure chevron

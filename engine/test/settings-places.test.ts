@@ -33,12 +33,12 @@ test("Every moved name leads to a place that exists, and no place's own id is al
   }
 });
 
-test("The places come in five groups, in order, with Archive and About and updates at the foot.", () => {
+test("The places come in five groups, in order, with Maintenance, Archive and About and updates at the foot.", () => {
   const order = ["", "Agents", "Code", "Connections", "foot"];
   const groups = PLACES.map((p) => order.indexOf(p.group));
   assert.ok(groups.every((g) => g >= 0));
   assert.deepEqual(groups, [...groups].sort((a, b) => a - b), "each group's places sit together, in the groups' order");
-  assert.deepEqual(PLACES.filter((p) => p.group === "foot").map((p) => p.id), ["archive", "about"]);
+  assert.deepEqual(PLACES.filter((p) => p.group === "foot").map((p) => p.id), ["maintenance", "archive", "about"]);
   assert.deepEqual(PLACES.filter((p) => p.group === "Connections").map((p) => p.id), ["mcp", "computers", "addons"]);
   assert.equal(new Set(PAGE_IDS).size, PAGE_IDS.length);
 });
@@ -89,4 +89,47 @@ test("Settings opened at a group lands on it however often the jump runs, since 
   const jump = src.slice(at, src.indexOf("\n", src.indexOf("sc.scrollTop =", at)));
   // A second run (React runs a layout effect twice while developing) used to measure from the spot the first had scrolled to, find the group 16px down, and go back to the top.
   assert.match(jump, /sc\.scrollTop = el \? Math\.max\(0, sc\.scrollTop \+ el\.getBoundingClientRect\(\)\.top - sc\.getBoundingClientRect\(\)\.top - 16\) : 0;/, "the jump measures from where the view stands, so running it again sends the page back to its top");
+});
+
+test("Maintenance is a new place at the foot that a search finds by what it holds, and Settings draws it with its icon and line.", () => {
+  const where = (q: string) => findPlaces(q).map((p) => p.id);
+  for (const q of ["maintenance", "clean up", "disk", "battery", "running", "stop", "memory", "update all", "new versions", "undo points", "engine logs"]) assert.ok(where(q).includes("maintenance"), q);
+  assert.equal(PLACES.find((p) => p.id === "maintenance")?.fresh, true, "it is marked New like the other new places");
+  assert.deepEqual(placeOf("maintenance"), { page: "maintenance" });
+  assert.deepEqual(placeOf("cleanup"), { page: "maintenance", at: "cleanup" });
+  assert.deepEqual(placeOf("running"), { page: "maintenance", at: "running" });
+  const st = ui("Settings.tsx");
+  assert.match(st, /\{page === "maintenance" && <MaintenancePlace onProject=\{openProject\} \/>\}/);
+  assert.match(st, /maintenance: <I\.\w+ \/>,/, "it has an icon in the column");
+  assert.match(st, /maintenance: "Keeps your tools up to date and clears what sessions leave behind\.",/);
+});
+
+test("Carry on after a restart and Keep the Mac awake moved from General to Maintenance, and a search finds them there and not in General.", () => {
+  const st = ui("Settings.tsx");
+  const general = st.slice(st.indexOf("function General("), st.indexOf("function PictureCards"));
+  assert.doesNotMatch(general, /continueAfterRestart|keepAwake/, "General still has a row that moved");
+  const m = ui("settings/Maintenance.tsx");
+  assert.match(m, /checked=\{s\.continueAfterRestart \?\? true\} onCheckedChange=\{\(continueAfterRestart\) => save\(\{ continueAfterRestart \}\)\}/, "Carry on after a restart keeps its setting and its default");
+  assert.match(m, /checked=\{s\.keepAwake !== false\} onCheckedChange=\{\(keepAwake\) => save\(\{ keepAwake \}\)\}/, "Keep the Mac awake keeps its setting and its default");
+  const where = (q: string) => findPlaces(q).map((p) => p.id);
+  for (const q of ["awake", "carry on after a restart", "lid"]) {
+    assert.ok(where(q).includes("maintenance"), `${q} finds Maintenance`);
+    assert.ok(!where(q).includes("general"), `${q} still finds General`);
+  }
+});
+
+test("The model picker's Add a tool opens Agent tools at its Add more group.", () => {
+  assert.deepEqual(placeOf("add-tool"), { page: "tools", at: "add" });
+  assert.match(ui("settings/AgentTools.tsx"), /<Section title="Add more" aside="All optional" anchor="add">/);
+});
+
+test("A project's page opens inside Projects, with its name in the crumbs, its own heading, and Escape back to the list.", () => {
+  const st = ui("Settings.tsx");
+  assert.match(st, /\{page === "projects" && <ProjectsPlace open=\{tool\} onOpen=\{openTool\} heading=\{heading\} \/>\}/);
+  assert.match(st, /page === "projects" \? \(s\.projects\.find\(\(p\) => p\.id === tool\)\?\.name \?\? ""\)/, "the crumbs name the open project");
+  assert.match(st, /\{!\(\(page === "tools" \|\| page === "projects"\) && tool\) && \(/, "a project's page draws its own head");
+  assert.match(st, /if \(toolNow\.current\) return \(e\.preventDefault\(\), openTool\(null\)\);/, "Escape goes back to the list first");
+  const pj = ui("settings/Projects.tsx");
+  assert.match(pj, /if \(gone\) onOpen\(null\);/, "a project removed while its page is open goes back to the list");
+  assert.match(pj, /rpc\("project\.relocate", \{ id: p\.id, path \}\)/, "a project whose folder is gone can be pointed at it again");
 });

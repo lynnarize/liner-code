@@ -72,6 +72,24 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   starts a run; AI steps read, audit or work in a session; then the gate, in code, checks its
   rules and only it acts (merge within a daily limit, comment, label, close, hand it to you).
   `routine.test` does everything but act.
+- **Maintenance** (`maintenance.ts`, Settings › Maintenance). Every rule is off until you turn it on. While one is, the
+  engine cleans up every hour, a few seconds after a session is deleted, a little after the rules change, and on
+  `maintenance.clean` (`dry` only says what it would take). Only worktrees in Liner's places that Liner made go, with `git
+  worktree remove` (their branches and the sessions' history stay; nothing is pruned): never one a session works in, one
+  with commits not pushed (with no upstream, detached included: commits no remote has and the default branch hasn't by hash
+  or patch; with no default branch, no other local branch), one git can't read, one `keep` holds, or the project's own
+  checkout. Projects sharing a repository each clean only their own sessions' worktrees; one with no session left is the
+  top project's to decide. "Merged" is a pull request Liner saw merge, or the branch's commits on the default branch as they
+  are, by patch (`git cherry`), or as one squash. Undo points of deleted sessions (`refs/liner/<id>/…`), pictures attached
+  to messages and the shell's old engine logs go by their own rules. The last run is kept in `maintenance.json`, failures to
+  start a tool (seven days, fifty) in `failures.json`. `maintenance.get` also lists the agent tools' processes and the Mac's
+  load (`machine.ts`; `machine.load` is the load alone, no `ps`, which the app asks every couple of minutes to say when
+  something runs short); `maintenance.stop` ends only one of those, its process group or its whole tree (SIGTERM, SIGKILL
+  after 3 s). `thread.move` moves a session to another project (its history comes along, a worktree of its own stays
+  where it is); `project.relocate` points a project whose folder moved or went at its folder again. The shell says when the Mac locks or goes on
+  battery (`maintenance.power`, from Electron's powerMonitor); tool update looks, the watch's pull request looks and pulls,
+  and Security's Scan new PRs then wait as Settings.background says (Balanced: while locked; Battery saver: also on
+  battery; Always: never). Headless, nothing ever waits.
 - **Liner MCP** (`mcp-http.ts`, `mcp-apps.ts`, `mcp-oauth.ts`, `tunnel.ts`, `mcp-webhook.ts`). Apps outside Liner Code
   (Claude Code or Codex in a terminal, Claude, ChatGPT, Grok Bot, Muse) list and read sessions, pull requests, issues and
   findings, start a session, message it, wait for it, scan a pull request or an issue, and stop one. Nothing is let in until

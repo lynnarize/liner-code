@@ -49,6 +49,7 @@ import { toComposer as putInComposer } from "./Find";
 import { onOpenSurface, SideKeys } from "./TopBar";
 import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
+import { MoveToProject } from "./MoveProject";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
@@ -764,6 +765,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                       {!thread.sideOf && !thread.security && <Row title="Agents" icon={<I.agents size={16} />} onPick={() => (close(), openAgents(thread.id))} />}
                       <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setRenaming(true))} />
                       <Row title={thread.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: thread.id, pinned: !thread.pinned }).catch(fail))} />
+                      <MoveToProject t={thread} close={close} size={16} />
                       {onBeside && <Row title="Open another session beside it" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
                       <Sep />
                     </>
@@ -1155,7 +1157,7 @@ function ReviewerSwitch({ thread }: { thread: Thread }) {
         </>
       }
     >
-      {() => <ReviewerMenu thread={thread} on={on} />}
+      {(close) => <ReviewerMenu thread={thread} on={on} close={close} />}
     </Pop>
   );
 }
@@ -1168,7 +1170,7 @@ function reviewerNow(thread: Thread, picks: ReturnType<typeof myPicks>, agents: 
   return { lead, writers, now: writers.length ? reviewerFor(writers, providers, picks) : null };
 }
 
-function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
+function ReviewerMenu({ thread, on, close }: { thread: Thread; on: boolean; /** The menu's own close: the picker's Add a tool shuts it before Settings opens. */ close: () => void }) {
   const settings = useEngine((s) => s.settings);
   const providers = useEngine((s) => s.providers);
   const agents = useEngine((s) => s.agents);
@@ -1216,7 +1218,7 @@ function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
           }}
         >
           {/* Automatic is a row over the short list, in the one panel, as the who panel has Fusion there. */}
-          <ModelPicker value={mine} height={360} onPick={(ref) => pick(ref)} first={<Row title="Automatic" rove note={auto ? (lead && makerOf(auto) === makerOf(lead) ? `${label(auto)} now: nothing of another maker is ready` : `${label(auto)} now: another maker than the lead's`) : "Nobody else is ready"} end={auto ? label(auto) : "None ready"} on={!mine} onPick={() => pick(undefined)} />} />
+          <ModelPicker value={mine} height={360} onClose={close} onPick={(ref) => pick(ref)} first={<Row title="Automatic" rove note={auto ? (lead && makerOf(auto) === makerOf(lead) ? `${label(auto)} now: nothing of another maker is ready` : `${label(auto)} now: another maker than the lead's`) : "Nobody else is ready"} end={auto ? label(auto) : "None ready"} on={!mine} onPick={() => pick(undefined)} />} />
         </div>
       )}
       <p className="lc-rvm-note">

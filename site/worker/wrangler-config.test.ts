@@ -28,9 +28,9 @@ function jsonc(text: string): any {
 const config = jsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 
 test("A pull request's preview has its own usage dataset for every one production writes to, so wrangler preview starts and the real counts stay clean", () => {
+  // Production may write to none: the usage dataset is off while Analytics Engine can't be enabled on the account.
   const live = (config.analytics_engine_datasets ?? []) as { binding: string; dataset: string }[];
   const preview = (config.previews?.analytics_engine_datasets ?? []) as { binding: string; dataset: string }[];
-  assert.ok(live.length > 0, "production writes to a dataset");
   for (const d of live) {
     const p = preview.find((x) => x.binding === d.binding);
     assert.ok(p, `the previews block names the ${d.binding} binding`);

@@ -1,40 +1,94 @@
 ---
 import Base from '../layouts/Base.astro';
-import { releases, longDate, isoDate } from '../lib/changelog';
+import { site } from '../data/site';
+import { releases, highlights, longDate, shortDate, monthOf, isoDate } from '../lib/changelog';
 
 const all = releases();
 const first = all.at(-1)!;
 const last = all[0]!;
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// The newest releases show; the rest wait behind one button, the way a long release log reads best.
+const SHOWN = 8;
+const months: { name: string; list: { r: (typeof all)[number]; i: number }[] }[] = [];
+all.forEach((r, i) => {
+  const name = monthOf(r.date);
+  const m = months.at(-1);
+  if (m && m.name === name) m.list.push({ r, i });
+  else months.push({ name, list: [{ r, i }] });
+});
+const older = all.length - SHOWN;
 ---
 <Base title="Changelog" description={`Every Liner Code release, from ${first.version} to ${last.version}: what's new, what changed and what was fixed.`}>
-  <section class="page-hero">
+  <header class="cl-hero">
     <div class="wrap">
-      <p class="eyebrow"><span class="eyebrow-sq"></span><span>Release log · {all.length} releases</span></p>
-      <h1 class="h1">Changelog</h1>
-      <p class="sec-sub">Every release from {first.version} ({longDate(first.date)}) to {last.version} ({longDate(last.date)}), built directly from the repository's <code class="mono">CHANGELOG.md</code>.</p>
-      <nav class="page-nav" aria-label="Releases">
-        {all.slice(0, 10).map((r, i) => (
-          <a class="btn btn--sm btn--outline mono" href={`#v${r.version}`}>{i === 0 ? `${r.version} · Latest` : r.version}</a>
-        ))}
-      </nav>
+      <p class="cl-crumb"><span class="cl-crumb-name mono">Liner Code</span><span class="cl-crumb-page">Release notes</span></p>
+      <div class="cl-hero-grid">
+        <h1 class="cl-h1">What's new in Liner&nbsp;Code.</h1>
+        <p class="cl-hero-sub"><span class="cl-ink">Updated {longDate(last.date)}.</span> Release notes for Liner Code on Mac and Windows, newest first.</p>
+      </div>
+    </div>
+  </header>
+
+  <section class="cl-log">
+    <div class="wrap">
+      <div class="cl-bar">
+        <div class="cl-bar-facts">
+          <span class="cl-ink">Liner Code</span>
+          <span class="cl-bar-plat"><span class="cl-ink">Mac</span><span>Windows</span></span>
+          <span class="cl-bar-latest">Latest <span class="mono">{last.version}</span>, {longDate(last.date)} · {all.length} releases</span>
+        </div>
+        <div class="cl-bar-links">
+          <a href={site.latest}>Download Liner Code <span aria-hidden="true">→</span></a>
+          <a href="/features/">About Liner Code <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+
+      {months.map((m) => (
+        <section class:list={['cl-month', { 'cl-older': m.list[0].i >= SHOWN }]} aria-labelledby={`m-${isoDate(m.list[0].r.date) ?? m.list[0].r.version}`}>
+          <div class="cl-month-head">
+            <h2 id={`m-${isoDate(m.list[0].r.date) ?? m.list[0].r.version}`}>{m.name}</h2>
+            <p>{m.list.length} {m.list.length === 1 ? 'release' : 'releases'}</p>
+          </div>
+          <div class="cl-month-list">
+            {m.list.map(({ r, i }) => (
+              <article class:list={['cl-rel', { 'cl-older': i >= SHOWN }]} id={`v${r.version}`} aria-labelledby={`h-${r.version}`}>
+                <time class="cl-date" datetime={isoDate(r.date)}>{shortDate(r.date)}</time>
+                <div class="cl-rel-main">
+                  <h3 class="cl-rel-title" id={`h-${r.version}`}>
+                    <a href={`#v${r.version}`}>Liner Code <span class="mono">{r.version}</span></a>
+                    {highlights(r).length > 0 && <span class="cl-rel-sub">{highlights(r).join(' · ')}</span>}
+                  </h3>
+                  <p class="cl-rel-stage">{cap(r.title) || 'Release'}{i === 0 && ' · Latest'}</p>
+                  <div class="cl-body" set:html={r.body} />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {older > 0 && (
+        <div class="cl-more">
+          <button class="btn btn--sm btn--outline" type="button" id="cl-more">Show {older} older releases</button>
+        </div>
+      )}
     </div>
   </section>
 
-  <section class="sec" style="border-bottom:0; padding-top:48px;">
-    <div class="wrap">
-      {all.map((r, i) => (
-        <article class="rel-block" id={`v${r.version}`} aria-labelledby={`h-${r.version}`}>
-          <header class="rel-head">
-            <div style="display:flex; align-items:center; gap:10px;">
-              {i === 0 ? <span class="micro-tag">{r.version}</span> : <span class="spec-code">{r.version}</span>}
-              <h2 id={`h-${r.version}`} style="margin:0; font-size:15px; font-weight:600;">{cap(r.title) || 'Release'}</h2>
-            </div>
-            <time class="mono" style="font-size:12px; color:var(--muted-faint);" datetime={isoDate(r.date)}>{longDate(r.date)}</time>
-          </header>
-          <div class="rel-body" set:html={r.html} />
-        </article>
-      ))}
-    </div>
-  </section>
+  <script is:inline>
+    (function () {
+      var log = document.querySelector('.cl-log');
+      var more = document.getElementById('cl-more');
+      if (!log || !more) return;
+      function open() { log.classList.add('cl-all'); more.parentNode.hidden = true; }
+      more.addEventListener('click', open);
+      // A link to an older release opens the whole log first, so the page can scroll to it.
+      function follow() {
+        var t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+        if (t && t.closest('.cl-older')) { open(); t.scrollIntoView(); }
+      }
+      follow();
+      addEventListener('hashchange', follow);
+    })();
+  </script>
 </Base>

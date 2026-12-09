@@ -12,7 +12,9 @@ const inline = (s: string) =>
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" rel="noopener">$1</a>');
 
-export type Release = { version: string; date: string; title: string; html: string };
+// lead is the release's first paragraph as written, body the HTML without it when it only says how to update (every
+// release repeats that): the changelog page shows the lead's highlights as a line under the version instead.
+export type Release = { version: string; date: string; title: string; html: string; lead: string; body: string };
 
 export function releases(): Release[] {
   const out: Release[] = [];
@@ -32,15 +34,27 @@ export function releases(): Release[] {
     item = null; subs = null; after = null;
   };
   const flushList = () => { flushItem(); if (list) html.push(`<ul>${list.join('')}</ul>`); list = null; };
-  const flushPara = () => { if (para.length) html.push(`<p>${inline(para.join(' '))}</p>`); para = []; };
-  const close = () => { flushPara(); flushList(); if (cur) { cur.html = html.join('\n'); out.push(cur); } html = []; };
+  const flushPara = () => {
+    if (!para.length) return;
+    // The first thing under a version, when it is a paragraph, is its lead.
+    if (lead === null && html.length === 0) { lead = para.join(' '); leadAt = 1; }
+    html.push(`<p>${inline(para.join(' '))}</p>`);
+    para = [];
+  };
+  let lead: string | null = null;
+  let leadAt = 0;
+  const close = () => {
+    flushPara(); flushList();
+    if (cur) { cur.html = html.join('\n'); cur.lead = lead ?? ''; cur.body = html.slice(lead !== null && /Update from/.test(lead) ? leadAt : 0).join('\n'); out.push(cur); }
+    html = []; lead = null; leadAt = 0;
+  };
   for (const raw of text.split('\n')) {
     const line = raw.trimEnd();
     const h2 = /^## (.+)$/.exec(line);
     if (h2) {
       close();
       const m = /^(\d+\.\d+\.\d+)\s*(\(([^)]+)\))?,?\s*(.*)$/.exec(h2[1]);
-      cur = { version: m ? m[1] : h2[1], title: m?.[3] ?? '', date: m?.[4] ?? '', html: '' };
+      cur = { version: m ? m[1] : h2[1], title: m?.[3] ?? '', date: m?.[4] ?? '', html: '', lead: '', body: '' };
       continue;
     }
     if (!cur) continue;
@@ -68,3 +82,20 @@ export const shortDate = (d: string) => day(d)?.toLocaleDateString('en-GB', { da
 /** 2026-11-19 as 19 November 2026. */
 export const longDate = (d: string) => day(d)?.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) ?? d;
 export const isoDate = (d: string) => (day(d) ? d : undefined);
+
+/** What a release is about in a few words: the phrases its lead puts in bold, or else those its first items start with. */
+export function highlights(r: Release, most = 3): string[] {
+  const said = [...r.lead.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
+  const clean = (list: string[]) =>
+    list.map((t) => t.trim().replace(/[.:,]+$/, '').replace(/^New: /, '')).filter((t) => t && !/^(update from|the first beta)/i.test(t)).map((t) => t[0].toUpperCase() + t.slice(1));
+  const picked = clean(said);
+  const list = picked.length ? picked : clean([...r.body.matchAll(/<li><strong>([^<]+)<\/strong>/g)].map((m) => m[1]));
+  // "Compact" and "/compact" are one thing said twice.
+  const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const once = list.filter((t, i) => list.findIndex((u) => key(u) === key(t)) === i);
+  if (!once.length) { const head = /^([^:.]{3,40}):/.exec(r.lead); return head ? [head[1]] : []; }
+  return once.slice(0, most);
+}
+
+/** 2026-11-19 as November 2026. */
+export const monthOf = (d: string) => day(d)?.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) ?? d;

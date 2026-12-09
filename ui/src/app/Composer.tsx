@@ -45,6 +45,7 @@ import { usePrecheck, type SendHow } from "./Precheck";
 import { draftRead, draftSaves, wordRead } from "./kept";
 import { coldCompact, commandIconOf, commandsAsk, contextWarns, stashKeyOf, steersHere } from "./composer-rules";
 import { UsageRing } from "./UsageRing";
+import { Speed } from "./Speed";
 import { CardContext, useCompact } from "./DetailsParts";
 import { setContextOpen } from "./pinned";
 
@@ -1120,7 +1121,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     The line under the box (board Main), in a session's own box only: where it runs (this Mac, or its worktree's branch), how
     many agents it sent still work (a small green dot while they do); at the right what the session changed and not yet
     committed, which opens Changes, and its pull request, which opens it (the owner approved the drawing, 2026-12-06: "built as
-    drawn, but can be deactivated in option"; Settings, Appearance, Under the message box), then the plan's usage ring. The
+    drawn, but can be deactivated in option"; Settings, Appearance, Under the message box), then how fast the model writes
+    (Speed.tsx) and the plan's bare usage ring, each opening a small pop-up of its own (approved 2026-12-07). The
     context is the session card's to say: here it shows only once it is nearly full (composer-rules.ts contextWarns), in
     amber, and its pop-up holds Compact, so the line has no Compact of its own. Each goes when there is nothing to say; in a
     narrow box the words give way first and the counts stay (app.css .lc-under-w).
@@ -1181,6 +1183,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           {() => <ContextPop thread={thread} />}
         </Pop>
       )}
+      {!mirrored && <Speed thread={thread} model={model} />}
       {!mirrored && <UsageRing model={model} />}
     </div>
   );

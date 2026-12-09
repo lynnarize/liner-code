@@ -5,82 +5,96 @@ description: Liner 2.0, Liner Code's own look, for anything an agent makes insid
 
 # Liner 2.0
 
-Liner 2.0 is the look of Liner Code itself: flat, quiet surfaces stepped in tone, one accent, one red
-main button, and text that does the work. What you make sits in the app beside its own panels, so draw
-it with the app's tokens and parts below. It isn't Liner UI: no glass, no white cards on frosted frames.
+Liner 2.0 is the look of Liner Code itself: one flat sheet, tone and space before lines, 0.5px rules,
+picks in ink, one red main button, and text that does the work. What you make sits in the app beside
+its own panels, so draw it with the app's tokens and parts below. No glass, blur or frosted frames.
 
 ## Colour: the tokens, never a hex
 
-- Surfaces, in steps: `--bg` (the window's ground) < `--surface` (the panel's paper; the body is this
-  already) < `--well` (a card, a field, a hover) < `--plate` (the picked row, a control that's open).
-- Ink: `--ink` text, `--ink-2` quieter text and most controls, `--ink-3` notes, labels and counts,
-  `--ink-4` placeholders and empty-state icons. Nothing lighter than `--ink-4`.
-- Lines: `--hair` for a hairline or a card's ring (`box-shadow: 0 0 0 1px var(--hair)`), `--line` where
-  it must read more. Space separates first, a hairline second; never a border round every box.
-- `--accent` is the one accent: focus, links, a switch that's on, a selected tick. Never a fill for
-  large areas.
-- `--act` with `--act-ink` is the main button's colour, the same as the app's Send. One per view.
-- Status only from `--ok`, `--warn`, `--danger`: a 6px dot or the text itself, never a filled banner.
-- A tint you need is a mix: `color-mix(in oklch, var(--ink) 6%, transparent)`.
+- Surfaces: `--bg` (the window's ground) < `--surface` (the sheet; the body is this already) < `--well`
+  (a card, a field, a menu: white in the light look) < `--plate` (a step darker than the sheet).
+- Ink: `--ink` text, `--ink-2` quieter text and most controls, `--ink-3` notes, labels and icons,
+  `--ink-4` counts and placeholders. Words never lighter than `--ink-4`.
+- Lines are 0.5px, never 1px: `--hair` inside a surface, `--line` at a card's or a field's edge
+  (`box-shadow: 0 0 0 0.5px var(--line)`). Space separates first; never a rule round every box.
+- Washes, see-through, for hover and picks: `--wash` (a hover, a field's fill), `--wash-2` (a pick, a
+  soft button), `--wash-3` (a soft button under the pointer).
+- `--act` with `--act-ink`, the app's red: the one main button and a switch that's on. Nothing else.
+- `--accent`: the focus ring, a link, a New tag's tint. Never a pick, never a fill.
+- Status only from `--ok`, `--warn`, `--danger`: the words in it, a 6px dot, or a tag's 12–16% tint.
 
 ## Type
 
-- `--font` for everything, `--font-display` for headings and big numbers (weight 600,
-  letter-spacing -0.02em; -0.035em from 24px up). `--font-mono` at 12px for paths, ids and code.
-- Sizes: body 13.5px/1.55, controls and rows 13px, notes 12–12.5px, labels and counts 11.5–12px.
-  A panel's heading 14px; a page's title 20–24px. Nothing under 11px.
-- Weights 400 and 500; 600 only for headings. Sentence case everywhere, labels too (no uppercase
-  with letter spacing). Numbers tabular: `font-variant-numeric: tabular-nums`.
+- `--font` for everything (the system's own face), `--font-mono` at 12px for paths, ids and code;
+  headings in `--font-display` with letter-spacing -0.012em, body text with none.
+- Sizes, seven and no others: headline 28px/34 · page title 20px/28 · dialog title 16px/22 · reading 14px/22 · controls 13px/18 · notes 12px/16 · tags 11px/14.
+- Weights 400 text, 500 a label or a row's title, 600 titles only. Sentence case everywhere (no
+  uppercase labels). Numbers tabular: `font-variant-numeric: tabular-nums`.
 
 ## Shape and space
 
-- Radii: controls 9px, rows 11px, fields and cards 12px, a page's sheet 14px, round buttons 999px.
-- Heights: a control 28–30px, a field 32px, the main button 32px, a row 34px on one line and about
-  52px with a note under its title.
-- Space on a 4px step: 4, 6, 8, 10, 12, 16, 20, 24. A dock panel pads 14–16px; a page 24px.
+- Corners: ticks 4px · tags 6px · controls 8px · cards 12px · sheets 16px · round 999px.
+- A tick is a checkbox or a swatch; a control is a button, a row, a field or a menu row; a card is
+  also a menu or a dialog. An inner one is the outer less its inset, never larger.
+- Heights: 28 a button, row, chip, icon button or field in a row; 32 a field and its buttons in a form;
+  24 a small button; 18 a tag. A row with a note under its title about 44.
+- Space on a 4px step: 4, 6, 8, 10, 12, 16, 20, 24. A dock panel pads 12–16px; a page 24px.
 - A page fills its whole column: html and body at 100%, never a small card centred on a big ground.
 
 ## The parts
 
-- **Header**: the name at 14px weight 600, a count beside it in `--ink-3`, actions at the right as
-  quiet buttons. 44–52px tall, no fill; a `--hair` line under it only while content scrolls under it.
-- **Quiet button** (most buttons): no border, no fill, `--ink-2`, 13px, 28–30px tall, padding 0 8px,
-  radius 9px, gap 6px to its icon. Hover fills `--well`, open or pressed fills `--plate`.
-- **Main button**: `--act` fill, `--act-ink` text, weight 500, 32px tall, padding 0 14px, radius 999px.
-- **Second button**: `--well` fill, `--ink` text, otherwise as the main one.
-- **Icon button**: 28px square, radius 9px, the icon at 15px in `--ink-2`, `aria-label` always.
-- **Row**: a 16px icon or tick column, then the title (13px, 500, `--ink`) with a note under it
-  (12px, `--ink-3`), each on one line with an ellipsis; anything at its end in `--ink-3` 12px. Padding
-  8px 9px, radius 11px. Hover `--well`, picked `--plate`. Keep 4px inside a scrolling list's edge so
-  a row's focus ring isn't cut.
-- **Section label**: 12px, weight 500, `--ink-3`, 8px above what it names.
-- **Card**: `--well` fill, or `--surface` with the hair ring; radius 12px; padding 12–16px.
-- **Field** (input, search, textarea): `--well` fill, no border, radius 10px, 32px tall, padding 0
-  10px, placeholder `--ink-4`.
-- **Focus**, on every control: `outline: 2px solid color-mix(in oklch, var(--accent) 60%,
+- **Header**: one row 44px tall, 16px in: the title 13px weight 500 in `--ink`, a count beside it
+  13px in `--ink-4`, its controls at the end, 8 apart. No fill and no rule under it.
+- **Button**: 28 tall, padding 0 12px, corner 8, 13px weight 500, gap 6 to a 16px icon. Soft (most):
+  `--wash-2` fill, `--ink`, hover `--wash-3`. Main, one per view: `--act` fill, `--act-ink`, hover
+  `filter: brightness(1.08)`. Outline: no fill, the 0.5px `--line` ring, `--ink-2`. Ghost: words alone
+  in `--ink-2`, padding 0 10px. Small: 24 tall, 12px, padding 0 8px. Pressed `scale(0.97)`; disabled
+  `opacity: 0.45`.
+- **Icon button**: 28 square, corner 8, a 16px icon in `--ink-3`; hover or open `--wash-2` with
+  `--ink`. An `aria-label` always.
+- **Row** (in a list or a menu): 28 tall, padding 0 8px, corner 8; a 14px icon column in `--ink-3`,
+  8 to the title (13px, 400 in a menu, 500 in a list, `--ink`), a value or count at the end in 12px
+  `--ink-3`; a note under the title in 12px `--ink-3`. One line each, with an ellipsis. Hover the
+  wash. Picked shows a tick in ink, no fill. Keep 4px inside a scrolling list's edge for the ring.
+- **Section label**: 12px, weight 400, `--ink-4`, 22px tall, its words on the rows' words.
+- **Card**: `--well` with the 0.5px `--line` ring, corner 12, padding 12–16px, no shadow.
+- **Field**: 28 tall (32 in a form), corner 8, padding 0 10px, `--wash` fill with the 0.5px `--line`
+  ring, 13px, placeholder `--ink-3`. Typing, `box-shadow: inset 0 0 0 1px color-mix(in oklab,
+  var(--accent) 70%, transparent), 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent)`.
+  A textarea starts 76px tall, padding 8px 10px.
+- **Focus**, every other control: `outline: 2px solid color-mix(in oklab, var(--accent) 60%,
   transparent); outline-offset: 2px`, on `:focus-visible` only.
-- **Choice of a few** (tabs, a view switch): a `--well` track with the picked one on a `--surface`
-  plate with the hair ring; one plate glides between choices, it doesn't blink.
-- **Switch**: 28 by 16, off `--plate`, on `--accent`, the knob `--surface`.
-- **Chip**: 22px tall, radius 999px, `--well` fill, 12px `--ink-2`.
-- **Divider in a row of controls**: 1px wide, 14px tall, `--hair`, 4px either side.
-- **Menu or popover**, the one thing that floats: `--surface`, radius 12px, padding 4px, rows as
-  above, `box-shadow: 0 0 0 1px var(--hair), 0 16px 40px -16px color-mix(in oklch, black 45%,
-  transparent)`.
-- **Empty state**: in the middle of its space, a 20px icon in `--ink-4`, one line of what's missing
-  (13px `--ink-2`), one of what to do (12.5px `--ink-3`), then its action as a main or quiet button.
-  No illustrations.
-- **Icons**: inline SVG on a 24 viewBox, drawn at 13–16px, `stroke: currentColor`, stroke width
-  1.75, round caps and joins, no fill. Plain line icons, one colour, never one colour per item.
+- **A pick is ink**: a tab, a segment, a mode card picked takes `--wash-2` and `--ink`; at rest no
+  fill, hover the wash. Never the accent, a ring or a raised plate. A picture tile picked: an inset
+  1px ring in `--ink-3`.
+- **Segmented**: a `--wash` track 2px in, options 24 tall at 13px 400, corner 8, the picked one 500 on
+  `--wash-2`; one plate glides between them.
+- **Switch**: 26 by 16, off `color-mix(in oklab, var(--ink) 10%, var(--surface))`, on `--act`, a white
+  knob with a hairline shadow.
+- **Checkbox**: 16 square, corner 4, an inset 1px `--ink-4` ring; ticked, `--ink` with a `--surface`
+  tick. **Radio**: 16 round; picked, a 5px `--ink` ring round a `--well` dot.
+- **Chip** (a filter, a picker): like a ghost button at 13px 400 `--ink-2`, padding 0 8px; open or
+  picked `--wash-2` and `--ink`; its icon 14 and caret 12 in `--ink-3`, a count in `--ink-4`.
+- **Tag** (tells, never pressed): 18 tall, padding 0 6px, corner 6, 11px weight 500, `--wash-2` with
+  `--ink-2`; a status one on its colour's tint, in its colour.
+- **Menu or popover**, what floats: `--well`, corner 12, padding 4, its rows touching, rules 0.5px
+  edge to edge, `box-shadow: 0 0 0 0.5px var(--line), 0 6px 18px rgb(0 0 0 / 0.04), 0 1px 1px
+  rgb(0 0 0 / 0.05)`.
+- **Empty state**: a 16px icon in `--ink-4`, 8, what's missing at 13px 500 `--ink`, 4, one 12px line
+  in `--ink-3`, 12, at most one small button. Centred in a page, at the left in a list. No pictures.
+- **Icons**: Phosphor's regular weight (phosphoricons.com) as inline SVG, `fill: currentColor`, 16px
+  (14 in rows and menus), one colour. One you draw yourself matches it: a 24 viewBox, stroke 1.5,
+  round caps and joins, no fill.
 
 ## Motion
 
-- Ease out without overshoot: `cubic-bezier(0.22, 1, 0.36, 1)`. Hovers change the background only,
-  in 140ms. Entrances 220–320ms; exits faster than entrances.
-- Text arrives by coming into focus (from `filter: blur(4px); opacity: 0`), never typed out, slid
-  in, or with a caret or dots.
+- Curves without overshoot: out `cubic-bezier(0, 0, 0.2, 1)`, in `cubic-bezier(0.4, 0, 1, 1)`. Hovers
+  change colour and background only, in 140ms.
+- A menu comes out of its trigger in 200ms (a fade, 4px and 0.96 to rest) and goes back in 140ms.
+  A dialog 225ms in, 160ms out; a fold 240ms. Exits are shorter than entrances.
+- Text and cards arrive with a short fade, 120–200ms: no blur, never typed out, no caret or dots.
 - Nothing changes size in one frame: hold room for what loads.
-- Under `prefers-reduced-motion: reduce`, no movement: a quick fade at most.
+- Under `prefers-reduced-motion: reduce`, nothing moves: a 100ms fade at most.
 
 ## Light and dark
 
@@ -89,18 +103,18 @@ colour by reading the theme yourself.
 
 ## Words
 
-Plain and specific, sentence case, warm, no exclamation marks. A button says what it does ("New
-note", "Send to chat", not "Submit" or "OK"). An error says what happened and what to do next.
-Counts in words: "3 notes · Saved". No emoji in place of icons.
+Plain and specific, sentence case, warm, no exclamation marks. The answer first, the detail after. A
+button says what it does ("New note", "Send to chat", not "Submit" or "OK"). An error says what
+happened and what to do next. Counts in words: "3 notes · Saved". No emoji in place of icons.
 
 ## Never
 
-No gradients, glows, glass or blur; no drop shadows but a floating menu's; no coloured icons or
-rainbow tags; no uppercase labels; no borders round every box; no fixed colours or fonts of your own;
-no small card centred on a page.
+No gradients, glows, glass or blur; no shadows but on what floats; no 1px rules; no coloured icons or
+rainbow tags; no uppercase labels; no accent for a pick; no borders round every box; no fixed colours
+or fonts of your own; no sizes or weights off the scale; no small card centred on a page.
 
 ## Before you add it
 
 Look at addon_check's picture against this list: tokens only, one main button at most, a header that
-matches, rows and fields in the shapes above, sentence case, nothing under 11px, and an empty state
-for each list.
+matches, rows, fields and buttons 28 tall with corner 8, picks in ink, sentence case, nothing under
+11px, and an empty state for each list.

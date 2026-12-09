@@ -108,6 +108,8 @@ export const I = {
   blocks: ph(ShapesIcon),
   lock: ph(LockIcon),
   effort: ph(GaugeIcon),
+  /** How fast the model writes (the speed under the message box). */
+  speed: ph(GaugeIcon),
   laptop: ph(LaptopIcon),
   /** An app that started a session through Liner MCP (Grok Bot), where a row says where the session runs. */
   robot: ph(RobotIcon),

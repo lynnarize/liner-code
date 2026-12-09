@@ -49,6 +49,18 @@ export function hermesGoKey(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 function storedKey(path: string, integration: string): string | undefined {
+  const v = stored(path, integration);
+  const server = typeof v?.metadata?.server === "string" ? URL.parse(v.metadata.server) : null;
+  return v && server && `${server.origin}${server.pathname.replace(/\/+$/, "")}` === "https://opencode.ai/console" ? v.key : undefined;
+}
+
+/**
+  The key OpenCode's database at `path` holds for `integration`, whichever server it is for. OpenCode 2 copies auth.json into
+  its database when it makes it, and from then on sends what the database holds and reads auth.json no more.
+*/
+export const heldKey = (path: string, integration: string): string | undefined => stored(path, integration)?.key;
+
+function stored(path: string, integration: string): { key: string; metadata?: { server?: unknown } } | undefined {
   try {
     // node:sqlite is loaded only here, and only when it's there: a Node without it reads auth.json alone.
     const { DatabaseSync } = (process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite") | undefined) ?? {};
@@ -58,9 +70,7 @@ function storedKey(path: string, integration: string): string | undefined {
       db.exec("PRAGMA busy_timeout = 100");
       const row = db.prepare("SELECT value FROM credential WHERE integration_id = ? AND active IS NOT 0 ORDER BY active DESC, time_created DESC, id DESC LIMIT 1").get(integration) as { value?: unknown } | undefined;
       const v = typeof row?.value === "string" ? (JSON.parse(row.value) as { type?: string; key?: string; metadata?: { server?: unknown } }) : undefined;
-      if (v?.type !== "key" || typeof v.key !== "string") return undefined;
-      const server = typeof v.metadata?.server === "string" ? URL.parse(v.metadata.server) : null;
-      return server && `${server.origin}${server.pathname.replace(/\/+$/, "")}` === "https://opencode.ai/console" ? v.key : undefined;
+      return v?.type === "key" && typeof v.key === "string" ? { key: v.key, metadata: v.metadata } : undefined;
     } finally {
       db.close();
     }

@@ -116,8 +116,12 @@ access to what the work needs, and run `liner run --folder <lab> "<task>"`. Use 
 ## Keys and the agents
 
 The agents never hold a real key. Each endpoint, and OpenCode Go, goes through a relay in the daemon on 127.0.0.1: the
-agents' tools are given a token made for this run of the daemon (in their environment, and in OpenCode's `auth.json` for
-Go), which works only on that computer and only while Liner runs. The relay sends each call on with the real key, over
+agents' tools are given a token made for this run of the daemon (in their environment), which works only on that computer
+and only while Liner runs. Go's token is the one exception to "this run": OpenCode 2 copies `auth.json` into its own
+database (`opencode.db` beside it) the first time it runs and never reads the file again, so the daemon keeps the token
+OpenCode already holds from one start to the next, and also puts it in OpenCode's settings for the run (`options.apiKey`
+in OPENCODE_CONFIG_CONTENT) for an OpenCode whose database came before Go was turned on. It is still not the key, and still
+answers only at the relay while Liner runs. The relay sends each call on with the real key, over
 https only, and follows no redirect. A key an agent prints anyway is replaced with `[key]` before it reaches the session's
 timeline, the outbox, your Mac, a handback (written 0600) or `daemon.log`.
 

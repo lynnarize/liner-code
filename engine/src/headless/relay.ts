@@ -64,10 +64,13 @@ export class KeyRelay {
     this.server?.close();
   }
 
-  /** Points `name` (an endpoint's id, or GO_PATH) at `url` with its real key; returns what the tool is given instead. */
-  set(name: string, url: string, key: string): { url: string; token: string } {
+  /**
+    Points `name` (an endpoint's id, or GO_PATH) at `url` with its real key; returns what the tool is given instead. `keep`
+    is a token the tool already holds and can't be handed anew (OpenCode's sign-in, daemon.ts setGo): it stays the token.
+  */
+  set(name: string, url: string, key: string, keep?: string): { url: string; token: string } {
     const had = this.targets.get(name);
-    const token = had && had.key === key && had.url === url ? had.token : randomBytes(24).toString("hex");
+    const token = keep ?? (had && had.key === key && had.url === url ? had.token : randomBytes(24).toString("hex"));
     this.tokens.add(token);
     this.targets.set(name, { url: url.trim().replace(/\/+$/, ""), key, token });
     return { url: this.addressOf(name), token };

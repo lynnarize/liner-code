@@ -41,3 +41,6 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   OpenCode config turns them back on, a session below Full stops and says which setting to remove.
 - When Codex can't start after an update, the session says why in plain words, with Codex's own reinstall
   command when it gives one.
+- OpenCode Go on another computer (a bot's own, running Liner headless) keeps working after Liner headless starts
+  again there. Before, every session after the first restart ended with "Unauthorized", and so did Go turned on
+  after OpenCode had already run once.

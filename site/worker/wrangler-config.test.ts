@@ -38,3 +38,8 @@ test("A pull request's preview has its own usage dataset for every one productio
     assert.notEqual(p.dataset, d.dataset, `${d.binding}'s preview dataset isn't production's`);
   }
 });
+
+test("The Wrangler file has a previews block even when no binding needs one, since wrangler preview won't start without it", () => {
+  assert.equal(typeof config.previews, "object");
+  assert.notEqual(config.previews, null);
+});

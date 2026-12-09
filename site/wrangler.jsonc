@@ -35,5 +35,7 @@
   // `wrangler preview`, which needs the previews block so a branch's pings land in a dataset of their own):
   //   "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "liner_usage" }],
   //   "previews": { "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "liner_usage_preview" }] },
+  // `wrangler preview` won't start without a previews block at all, so an empty one stays meanwhile.
+  "previews": {},
   "observability": { "enabled": true }
 }

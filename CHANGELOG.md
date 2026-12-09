@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.3.7 (beta), 2026-12-09
+
+Update from 0.3.6: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **Settings › Maintenance** keeps your tools up to date and
+cleans up old worktrees by rules you choose. **Projects** get a page each. **Who checks a pull
+request can be any model.** **How fast the model writes** shows under the message box.
+**OpenCode's saved approvals no longer get past Read only or Manual.**
+
+### Added
+
+- Settings › Maintenance keeps your tools up to date and clears what sessions leave behind. Your tools
+  says which have an update and offers Update all. Background checks (pull requests, tool checks and
+  Security's watch) pause while the Mac is locked, or also on battery with Battery saver, or never with
+  Always. "Carry on after a restart" and "Keep the Mac awake while agents work" moved here from General.
+- Clean up deletes worktrees by rules you turn on: its pull request merged, its session deleted, nobody
+  used it for some days, its session settled some days ago, or it has no commits of its own. It runs every
+  hour, right after a session is deleted and when you press Clean up now, and says what it freed. A
+  worktree a session is working in, one with commits not pushed, and one that is a project's folder are
+  always kept, and so is one with uncommitted changes unless you choose otherwise; each is looked at again
+  just before it goes. Its branch and its session stay. It can also delete undo points of deleted
+  sessions, pictures sent in sessions after some days, and old engine logs. A project can follow these
+  rules, never be cleaned, or have rules of its own.
+- What's running in Maintenance lists the tools Liner started, with their CPU and memory and a Stop for
+  each, and the week's failures.
+- Settings › Projects is a short list, and a project opens as a page of its own: who starts its sessions,
+  how its worktrees are cleaned up, its scripts, the rules and memory every agent there reads, what each
+  new worktree runs, and Remove at the foot.
+- Who checks a pull request or an issue can be any model of any tool you have ready, picked in the same
+  card as the session's model, with its effort.
+- The line under the message box says how fast the model writes, in tokens a second. Pressed, it says
+  whether that was faster or slower than the model's usual on your Mac, how soon the first word came, the
+  session's average, and your models side by side over the last 7 days.
+- A session can move to another project from its ··· menu or its title menu, with its side chats.
+- A project whose folder moved or is gone says "Folder not found", with Find it… to point it at the folder
+  again; its sessions and worktrees come along.
+- Every model picker ends its tools with Add a tool.
+- Snooze has "Until I bring it back".
+- When the Mac runs short of memory or disk, Liner says so once a day, and agents can ask how loaded the
+  Mac is before a heavy build.
+
+### Changed
+
+- The plan's usage ring is a bare ring, amber from 80%. Pressed, it opens a small pop-up with each of the
+  plan's windows (when it resets, a bar and its share) and Usage and cost for the whole page.
+
+### Fixed
+
+- Approvals you saved as "always" in OpenCode's own app no longer let OpenCode skip Read only or Manual in
+  Liner Code. They are turned off for Liner's sessions and your OpenCode files are left as they are; if
+  your OpenCode config turns them back on, a session below Full access stops and says which setting to
+  remove. Checked on the real OpenCode 2.4.6.
+- An OpenCode subagent whose session won't take the lead's access rules is stopped, instead of running
+  under OpenCode's own.
+- A message sent while Claude Code compacts its context waits for the compaction and joins the same turn,
+  instead of cutting it short with the context still full.
+- An ACP agent that cancels a turn by itself, or quits, no longer leaves its tools showing as running.
+- When Codex can't start after an update, the session says why in plain words, with the reinstall command.
+- OpenCode Go on another computer running Liner headless keeps working after Liner headless starts again
+  there, instead of every session ending with "Unauthorized".
+- The Permissions menu no longer runs down over the message box.
+
 ## 0.3.6 (beta), 2026-12-06
 
 Update from 0.3.5: on a Mac Liner Code does it by itself (Restart to update), or download the new

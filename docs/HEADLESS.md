@@ -23,7 +23,8 @@ turn Go off or Forget the computer, and kept in `keys.json` like the endpoints' 
 
 `liner run` refuses a model the tool doesn't list (exit 3, naming the nearest ones it does), rather than let OpenCode run
 on its own default; a turn OpenCode starts on another model anyway is stopped at once. A turn that shows nothing for ten
-minutes is stopped too (`liner start --stall-minutes N`, 0 for never), and `liner follow` exits 1.
+minutes is stopped too (`liner start --stall-minutes N`, 0 for never), and `liner follow` exits 1. Time the computer spent
+paused doesn't count as silence: a bot's computer is paused whole while its bot is idle, and the clock jumps on waking.
 
 ## Install
 
@@ -113,6 +114,33 @@ that computer a fine-grained token for that one repository, allowed to push bran
 For CVE reproductions and attack simulators that should never run on your Mac: let the computer use an endpoint, set the
 access to what the work needs, and run `liner run --folder <lab> "<task>"`. Use a computer that holds nothing else of yours.
 
+## Long scripts: jobs
+
+A bot's computer is paused while its bot is idle, and may be stopped: a script started in the background with `&` freezes
+then, or dies. `liner job` runs a script step by step and writes down each step's end, so the job carries on from where it
+was: by itself when the computer wakes from a pause, and from the step that was cut off once `liner start` runs after the
+computer was stopped. That step runs again from its start, so make each step safe to run twice (write results to a file,
+skip what is already there).
+
+```sh
+liner job start steps.sh --name "lab setup"                     # each line of steps.sh is one step
+liner job start --each targets.txt --keep-going -- ./scan.sh {}  # one step for each line of targets.txt
+liner job wait ID --for 5                                         # 0 done, 1 failed, 4 still running after 5 minutes
+liner job status ID   ·   liner job log ID 3   ·   liner job stop ID   ·   liner job resume ID   ·   liner job remove ID
+```
+
+Steps run one at a time, in the job's folder (`--folder`, else the one `liner job start` ran in), with that shell's
+environment, kept for the job's life so a step run again later sees the same. Each step also gets `LINER_JOB`,
+`LINER_STEP` and, with `--each`, `LINER_ITEM`: the line it runs for. `{}` stands for that line wherever it is in the
+command (bare, in double or single quotes), always as one word: a line from the list is never read as shell. A failed step
+stops the job unless `--keep-going`; `--retries N` runs it again up to N times first; `liner job resume` runs the failed
+steps again and goes on. Each step's output is in `jobs/<id>/<n>.log`, its first 5 MB.
+
+The computer stays awake only while the bot works, so a bot keeps it awake for a job by waiting on it: `liner job wait ID
+--for MIN`, with MIN under its command time limit, again and again until it exits 0 or 1. `liner job help` teaches the bot
+all of it. Jobs are that computer's own:
+they don't show on your Mac, and they use no endpoint or key.
+
 ## Keys and the agents
 
 The agents never hold a real key. Each endpoint, and OpenCode Go, goes through a relay in the daemon on 127.0.0.1: the
@@ -137,7 +165,8 @@ Everything is in `~/.liner-headless` (`LINER_HOME` moves it). The folder is 0700
 users of that computer; the files that hold a key or a token are also written 0600 themselves: `pairing.json` (your Mac's
 address and this computer's key), `config.json`, `keys.json` (the endpoints' keys, plain, not encrypted) and
 `headless.json` (the daemon's local port and token), as are `outbox.jsonl`, `reporter.json` and `daemon.log`. The folders
-Liner makes there (`runners/`, `runners/opencode-home/`, `work/`) are 0700. The sessions (`state.json`, `threads/`) and
+Liner makes there (`runners/`, `runners/opencode-home/`, `work/`, `jobs/<id>/`) are 0700, and a job's `env.json` and step
+logs are 0600. The sessions (`state.json`, `threads/`) and
 the copies in `work/` keep the usual modes, inside the 0700 folder: the daemon doesn't change the umask, so the files
 your agents make in a project are made as on any checkout.
 

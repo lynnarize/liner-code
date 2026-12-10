@@ -151,6 +151,10 @@ anything running there can read its pairing key and the keys it keeps (`keys.jso
   environment and memory under /proc (`environ`, `cmdline`, `mem`, `maps`) are key places for every tool (`acp.ts`
   CREDENTIAL, linerKey): a read, a search or a command naming them asks at every level below Full access, and OpenCode's
   own read path checks a command's words for keys and .env files too, as the runtime does for the rest.
+- Jobs (`liner job`, `jobs.ts`) run shell commands on that computer as its user, with the environment of the shell that
+  started them, through the daemon's local server (the token in `headless.json`). They hold no key and no agent, never reach
+  this Mac, and give nothing new to an agent: the token sits in the headless home, which an agent reads only at Full access,
+  where it can run any command anyway.
 - "Let the bot answer asks" (`botAnswers`, off by default) is a courtesy the headless engine keeps, not a boundary: whoever
   controls that computer can do whatever its agents can there. Its access level (Manual by default) is sent with its config;
   a higher one lets its agents work on there with no one asked, while this Mac may be off.

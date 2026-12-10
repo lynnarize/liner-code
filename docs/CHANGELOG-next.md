@@ -9,3 +9,6 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   paused or stopped: a steps file, or one command for each line of a list (`--each targets.txt -- ./scan.sh {}`), with
   `--keep-going`, `--retries`, `liner job wait --for` to keep the bot's turn (and so the computer) awake, and stop, resume
   and logs.
+- Changes opens a heavy turn at once and scrolls without lag. A file draws its lines only when it is near the
+  part you're looking at, and a long one shows its first 400 lines with a button for the rest. A turn of 60
+  long files used to freeze the window for seconds as it opened.

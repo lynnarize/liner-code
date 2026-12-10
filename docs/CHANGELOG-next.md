@@ -28,6 +28,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   needs you".
 - A model you reach through OpenCode Go is briefed as a sidekick the way the same model is through any other
   tool, so Fusion's lists show it once, in one class. It still never leads.
+- Changes opens a heavy turn at once and scrolls without lag. A file draws its lines only when it is near the
+  part you're looking at, and a long one shows its first 400 lines with a button for the rest. A turn of 60
+  long files used to freeze the window for seconds as it opened.
 - Tool versions no longer show stray terminal colour codes (OpenCode's, when FORCE_COLOR is set).
 - A session that needs you, works or ran into a problem is a plain two-line row in the sidebar like every
   other, with no card or border, and a row's model mark sits at its right end.

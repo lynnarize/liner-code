@@ -39,6 +39,7 @@ import { backoff, Reporter, threadOf } from "./reporter.ts";
 import { opencodeAuth, opencodeDirs, runnerFor, Runners, type MajorOf, type Npm, type RunnerId, type Warm } from "./runners.ts";
 import { GO_KEY } from "../../../contracts/src/computers.ts";
 import { endpointKey } from "../../../contracts/src/index.ts";
+import { Jobs, type JobStart } from "./jobs.ts";
 import { Redactor } from "./redact.ts";
 import { GO_API, GO_PATH, KeyRelay } from "./relay.ts";
 
@@ -104,9 +105,11 @@ export type DaemonOptions = {
   goApi?: string;
   /** A turn with nothing new (no item, text or status) for this long is stopped; 0 never. STALL_MS when unset. */
   stallMs?: number;
+  /** The clock the stall guard reads, for tests. */
+  now?: () => number;
 };
 
-export type Daemon = { redactor: Redactor; relay: KeyRelay; /** The engine's keys (runtime.keys): relay tokens only, never a real key. */ keys: Map<string, string>; port: number; token: string; maxAgents: number; quit: () => Promise<void>; done: Promise<void>; store: Store; reporter: Reporter; runners: Runners };
+export type Daemon = { jobs: Jobs; redactor: Redactor; relay: KeyRelay; /** The engine's keys (runtime.keys): relay tokens only, never a real key. */ keys: Map<string, string>; port: number; token: string; maxAgents: number; quit: () => Promise<void>; done: Promise<void>; store: Store; reporter: Reporter; runners: Runners };
 
 export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const { home, env } = o;
@@ -301,6 +304,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (others.length >= maxAgents) return `This computer already runs ${others.length} ${others.length === 1 ? "agent" : "agents"}, the most its free memory allows (${maxAgents}). Wait for one to finish, or stop one.`;
     return undefined;
   };
+
+  // Jobs (jobs.ts) left running when the daemon last stopped carry on once it's up, below.
+  const jobs = new Jobs(home);
 
   let lastFacts: ComputerFacts | undefined;
   const facts = async () => (lastFacts = await factsOf({ maxAgents, runners: runners.ready() }));
@@ -498,6 +504,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     outbox: reporter.outbox.length,
     ...(reporter.dropped ? { outboxDropped: reporter.dropped } : {}),
     running: running(),
+    jobs: jobs.list().filter((j) => j.state === "running").length,
     maxAgents,
     config: config ? { at: config.at, access: config.access, botAnswers: config.botAnswers, keepKeys: config.keepKeys, endpoints: config.endpoints.map((e) => ({ id: e.id, label: e.label, protocol: e.protocol, models: e.models, runner: runnerFor(e.protocol) })), notOffered: notOffered() } : null,
     ...(configError ? { configError } : {}),
@@ -559,6 +566,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       return { path: to, bytes: Buffer.byteLength(text) };
     },
     "headless.config": async () => (await fetchConfig(), status()),
+    // Jobs run as the shell that started them could, on this computer only: no agent, key or access level is involved.
+    "headless.job.start": (p) => jobs.start({ name: typeof p.name === "string" ? p.name : undefined, folder: String(p.folder ?? ""), commands: Array.isArray(p.commands) ? (p.commands as JobStart["commands"]) : [], keepGoing: p.keepGoing === true, retries: Number(p.retries ?? 0), env: p.env && typeof p.env === "object" ? (p.env as NodeJS.ProcessEnv) : {} }),
+    "headless.job.list": () => jobs.list(),
+    "headless.job.get": (p) => jobs.get(String(p.id ?? "")),
+    "headless.job.log": (p) => jobs.log(String(p.id ?? ""), p.n === undefined ? undefined : Number(p.n)),
+    "headless.job.stop": (p) => jobs.stop(String(p.id ?? "")),
+    "headless.job.resume": (p) => jobs.resume(String(p.id ?? "")),
+    "headless.job.remove": async (p) => (await jobs.remove(String(p.id ?? "")), null),
     "headless.quit": () => (setTimeout(() => void quit(), 20), null),
   };
   /*
@@ -581,6 +596,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const quit = (): Promise<void> =>
     (quitting ??= (async () => {
+      await jobs.close();
       await reporter.stop();
       try {
         await runtime.shutdown();
@@ -613,9 +629,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   };
   /** When each session last showed anything (an item, text, a change), for the stall guard. */
   const seen = new Map<string, number>();
+  const now = o.now ?? Date.now;
   store.on((e) => {
     const id = threadOf(e);
-    if (id) seen.set(id, Date.now());
+    if (id) seen.set(id, now());
     // OpenCode handed a model it couldn't switch to runs on its own default: stopped at once, so no tokens go to a model
     // nobody chose. Its own words are matched (acp.ts says it so), the model too, whichever tool name leads them.
     if (e.type === "item" && e.item.kind === "notice") {
@@ -625,26 +642,35 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   });
   const stallMs = o.stallMs ?? STALL_MS;
   if (stallMs > 0) {
+    const every = Math.max(50, Math.min(30_000, Math.floor(stallMs / 4)));
+    let tick = now();
     const guard = setInterval(() => {
-      const now = Date.now();
+      const at = now();
+      // A gap far longer than the guard's own beat is time this computer spent paused: a bot's computer is paused whole while
+      // its bot is idle, its agents with it, and the clock jumps on waking. That isn't the agent's silence, so it's taken off
+      // every session's count, and a turn that was fine when the computer paused carries on.
+      const paused = at - tick - every;
+      tick = at;
+      if (paused > Math.max(every, 5000)) for (const [id, last] of seen) seen.set(id, last + paused);
       for (const t of store.threads) {
         // Waiting on an answer isn't a stall: the person or the bot is the one to move.
         if (t.status !== "running") continue;
         const last = seen.get(t.id);
         if (last === undefined) {
-          seen.set(t.id, now);
+          seen.set(t.id, at);
           continue;
         }
-        if (now - last < stallMs) continue;
-        seen.set(t.id, now);
+        if (at - last < stallMs) continue;
+        seen.set(t.id, at);
         const mins = stallMs / 60_000;
         stopFor(t.id, `Nothing came from the agent for ${mins >= 1 ? `${Math.round(mins)} minute${Math.round(mins) === 1 ? "" : "s"}` : `${Math.round(stallMs / 1000)} seconds`}, so Liner stopped this turn.`);
       }
-    }, Math.max(50, Math.min(30_000, Math.floor(stallMs / 4))));
+    }, every);
     guard.unref();
     void done.then(() => clearInterval(guard));
   }
   reporter.start();
+  jobs.resumeAll();
   // The config: at once, and again with a backoff until the Mac answers (it may be asleep). Saved last time, it works meanwhile.
   await useConfig();
   void (async () => {
@@ -664,7 +690,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     }
   })();
 
-  return { redactor, relay, keys: runtime.keys, port: server.port, token, maxAgents, quit, done, store, reporter, runners };
+  return { jobs, redactor, relay, keys: runtime.keys, port: server.port, token, maxAgents, quit, done, store, reporter, runners };
 }
 
 /** The daemon as its own process (`liner __daemon`, started detached by `liner start`): runs until it's told to stop. */

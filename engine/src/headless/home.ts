@@ -7,6 +7,7 @@
     headless.json  the daemon's port, local token and pid, for the CLI
     outbox.jsonl   events not yet kept by the Mac; reporter.json the last seq it kept and the commands already run
     runners/       the agent tools fetched on demand (OpenCode, Claude Code's own binary)
+    jobs/          scripts run step by step, each step's end written down (jobs.ts)
     daemon.log     what the daemon says
 */
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";

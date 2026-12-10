@@ -33,7 +33,7 @@ type Ran = { code: number; out: string[]; err: string[] };
 type World = { root: string; home: string; door: FakeDoor; env: NodeJS.ProcessEnv; self: string; daemons: Daemon[]; cli: (...args: string[]) => Promise<Ran>; cliWith: (extra: Partial<Io>, ...args: string[]) => Promise<Ran>; down: () => Promise<void> };
 
 /** `bin: false`: no LINER_BIN_OPENCODE, so the runner is decided and fetched (from `env`'s release) as on a new computer. */
-type More = { bin?: boolean; npm?: Npm; pathOpencode?: string; opencode?: string; stallMs?: number; env?: NodeJS.ProcessEnv };
+type More = { bin?: boolean; npm?: Npm; pathOpencode?: string; opencode?: string; stallMs?: number; env?: NodeJS.ProcessEnv; now?: () => number };
 async function world(name: string, config: Partial<ComputerConfig> = {}, freemem = 8 * GiB, more: More = {}): Promise<World> {
   const root = temp(name);
   const home = join(root, "home");
@@ -67,7 +67,7 @@ async function world(name: string, config: Partial<ComputerConfig> = {}, freemem
     err: (l) => void err.push(l),
     env,
     cwd: root,
-    spawnDaemon: (h, o) => void startDaemon({ home: h, env: { ...env }, freemem, ...(o.stallMinutes !== undefined ? { stallMs: o.stallMinutes * 60_000 } : more.stallMs !== undefined ? { stallMs: more.stallMs } : {}), npm: more.npm ?? (async () => ({ code: 1, stderr: "no npm in tests" })), waits: { min: 30, max: 200, gather: 10 } }).then((d) => void daemons.push(d), (e) => console.error(e)),
+    spawnDaemon: (h, o) => void startDaemon({ home: h, env: { ...env }, freemem, ...(o.stallMinutes !== undefined ? { stallMs: o.stallMinutes * 60_000 } : more.stallMs !== undefined ? { stallMs: more.stallMs } : {}), npm: more.npm ?? (async () => ({ code: 1, stderr: "no npm in tests" })), waits: { min: 30, max: 200, gather: 10 }, ...(more.now ? { now: more.now } : {}) }).then((d) => void daemons.push(d), (e) => console.error(e)),
   });
   const cliWith = async (extra: Partial<Io>, ...args: string[]) => {
     const out: string[] = [];
@@ -513,6 +513,59 @@ test("A turn that shows nothing for the stall time is stopped with an error, and
       await new Promise((r) => setTimeout(r, 150));
     }
     assert.ok(!d.store.timeline("th_busy").some((x) => x.kind === "error"));
+  } finally {
+    await w.down();
+  }
+});
+
+test("A turn isn't stopped as stalled for the time this computer was paused: the clock jumping on waking isn't the agent's silence", async () => {
+  let asleep = 0;
+  const w = await paired("asleep", {}, undefined, { stallMs: 600, now: () => Date.now() + asleep });
+  try {
+    const d = w.daemons[0];
+    working(d, w.home, "th_nap");
+    d.store.putItem("th_nap", { kind: "notice", id: "it_nap", turn: 1, at: 1, text: "scanning" });
+    await new Promise((r) => setTimeout(r, 100));
+    // The computer is paused for an hour (a bot's computer is, while its bot is idle) and wakes: the clock jumps.
+    asleep += 60 * 60_000;
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!d.store.timeline("th_nap").some((x) => x.kind === "error"), "not stopped on waking");
+    // Silent for the stall time after waking, it's stopped as before.
+    await until(() => d.store.timeline("th_nap").some((x) => x.kind === "error"), 5000, "the stall after waking");
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner job runs a script step by step through the daemon; job wait --for exits 4 while it runs; after liner quit and start it carries on from the step it was in", async () => {
+  const w = await paired("job");
+  try {
+    writeFileSync(join(w.root, "targets.txt"), "alpha\nbeta\n");
+    const s = await w.cli("job", "start", "--each", "targets.txt", "--json", "--", "test -e go || sleep 30; echo {} >> out");
+    assert.equal(s.code, 0, s.err.join("\n"));
+    const id = lines(s.out)[0].id as string;
+    assert.equal(lines(s.out)[0].total, 2);
+    const waited = await w.cli("job", "wait", id, "--for", "0.005", "--json");
+    assert.equal(waited.code, 4, "still running");
+    assert.equal(lines(waited.out).at(-1)?.exit, 4);
+    assert.equal(lines((await w.cli("status", "--json")).out)[0].jobs, 1);
+    await w.cli("quit", "--json");
+    await Promise.all(w.daemons.splice(0).map((d) => d.done));
+    assert.ok(!existsSync(join(w.root, "out")), "the step was ended with the daemon");
+    writeFileSync(join(w.root, "go"), "");
+    assert.equal((await w.cli("start", "--json")).code, 0);
+    const done = await w.cli("job", "wait", id);
+    assert.equal(done.code, 0, done.out.join("\n"));
+    assert.equal(done.out.at(-1), "Done.");
+    assert.equal(readFileSync(join(w.root, "out"), "utf8"), "alpha\nbeta\n");
+    const st = await w.cli("job", "status");
+    assert.match(st.out[0], new RegExp(`^${id}  done +2/2 done  targets\\.txt: `));
+    const log = await w.cli("job", "log", id, "9");
+    assert.equal(log.code, 1, "there's no step 9");
+    const help = await w.cli("job", "help");
+    assert.match(help.out.join("\n"), /--each LIST/);
+    assert.ok(help.out.join("\n").split("\n").length <= 25, "the job help fits in 25 lines");
+    assert.equal((await w.cli("job", "nap")).code, 1);
   } finally {
     await w.down();
   }

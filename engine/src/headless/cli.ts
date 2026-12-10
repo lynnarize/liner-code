@@ -3,7 +3,8 @@
   server (127.0.0.1, the token in headless.json), except `start`, which pairs with the Mac and starts the daemon, and `help`.
   With --json every line on stdout is one JSON object and nothing else; without it, short plain text. Errors go to stderr
   (and, with --json, as {"ok":false,...} on stdout too, so a bot reading only stdout still learns why).
-  Exit codes: 0 done, 2 waiting for an answer, 3 refused (the limit, not paired, not allowed), 1 failed.
+  Exit codes: 0 done, 2 waiting for an answer, 3 refused (the limit, not paired, not allowed), 4 still running (`liner job
+  wait --for`), 1 failed.
 */
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,6 +15,7 @@ import { PACKAGE_FILE, PACKAGE_PATH } from "../../../contracts/src/computers.ts"
 import { setTimeout as wait } from "node:timers/promises";
 import { Door, DoorError } from "./door.ts";
 import { factsOf, gb, maxAgentsFor } from "./facts.ts";
+import { eachOf, stepsOf, type JobSummary } from "./jobs.ts";
 import { prepareRepo } from "./repo.ts";
 import { addLauncher, launcherThere, onPath, removeLauncher, whereLiner, whereLines } from "./desktop.ts";
 import { watchLines, type WatchSession, type WatchStatus } from "./watch.ts";
@@ -23,6 +25,7 @@ export const OK = 0;
 export const FAILED = 1;
 export const WAITING = 2;
 export const REFUSED = 3;
+export const STILL = 4;
 /** The daemon's error codes that mean "refused", not "failed" (contracts RpcErrorCode). */
 const REFUSALS = new Set(["BUSY", "UNAUTHORIZED", "UNAVAILABLE"]);
 const BUSY = new Set(["running", "waiting"]);
@@ -48,7 +51,7 @@ export type Io = {
 const realIo = (): Io => ({ out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`), env: process.env, cwd: process.cwd(), self: process.argv[1], tty: Boolean(process.stdout.isTTY && process.stdin.isTTY), input: process.stdin, write: (t) => void process.stdout.write(t) });
 
 /** Flags that take a value. */
-const VALUED = new Set(["pair", "to", "name", "provider", "model", "folder", "title", "access", "repo", "branch", "stall-minutes"]);
+const VALUED = new Set(["pair", "to", "name", "provider", "model", "folder", "title", "access", "repo", "branch", "stall-minutes", "each", "retries", "for"]);
 export function parse(argv: string[]) {
   const flags: Record<string, string | true> = {};
   const pos: string[] = [];
@@ -111,7 +114,7 @@ const need = async (home: string) => {
 };
 
 export const BOT_HELP = `Liner headless: run coding agents here; the person sees them in Liner Code on their Mac.
-Every command takes --json (one JSON object per line on stdout). Exit codes: 0 ok, 2 waiting for an answer, 3 refused, 1 failed.
+Every command takes --json (one JSON object per line on stdout). Exit codes: 0 ok, 2 waiting for an answer, 3 refused, 4 still running, 1 failed.
   liner start --pair CODE --to URL [--name NAME]   pair once with the code from the Mac, start the daemon
   liner start [--stall-minutes N]                  start again later (works while the Mac is off); a turn silent N min (10) is stopped
   liner status [--watch]                           daemon, Mac, endpoints, runners, sessions, agent limit; --watch redraws live
@@ -122,12 +125,12 @@ Every command takes --json (one JSON object per line on stdout). Exit codes: 0 o
   liner run --repo URL [--branch NAME] "PROMPT"    clone URL (or fetch the copy here) into the work folder, on NAME, run there
   liner run --provider opencode-go --model ID "PROMPT"   run on OpenCode Go, when the Mac turned it on (status lists its models)
   liner follow ID                                  print a session's events until its turn ends or an ask comes (exit 2)
-  liner sessions                                   list sessions with their status and what they ask
+  liner sessions  ·  liner stop ID  ·  liner quit  list sessions  ·  stop a session's turn  ·  stop the daemon
   liner send ID "TEXT"                             a message to a session (queued if it's working)
   liner answer ID allow|deny [--always]            answer its ask, only if the Mac lets the bot answer; else refused (3)
   liner handback ID --to FILE                      write the whole session (timeline, diffs) as one JSON file
-  liner stop ID  ·  liner quit                     stop a session's turn  ·  stop the daemon
   liner update                                     install the Liner your Mac carries (status says when it differs), restart
+  liner job start|wait|status|log|stop|resume ID   scripts that carry on after this computer sleeps: liner job help
 Rules:
   - Exit 3 from run means the limit of agents at once is reached (free memory) or it isn't allowed: wait, or stop one.
   - Exit 2 means an agent asks before acting. If the Mac answers asks, wait and run liner follow ID again.
@@ -136,8 +139,22 @@ Rules:
   - Endpoints, keys and which ones you may use are set on the Mac (Settings > Computers), never here.
   - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Computers where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
 
+export const JOB_HELP = `liner job: long scripts that carry on when this computer is paused or stopped (it is, while you're idle).
+Each step's end is written down, so a job goes on from where it was; a step cut off by a stop runs again from its start,
+so make each step safe to run twice (write results to a file, skip what's there already).
+  liner job start FILE [--name N] [--folder PATH] [--keep-going] [--retries N] [--wait [--for MIN]]
+                                                   run FILE's lines one by one as shell commands (# comments, blanks skipped)
+  liner job start --each LIST [...] -- COMMAND {}  run COMMAND once per line of LIST; {} (and $LINER_ITEM) is that line
+  liner job wait ID [--for MIN]                    print steps as they end: 0 done, 1 a step failed, 4 still running after MIN
+  liner job status [ID]                            jobs and their counts; with ID the step at work and the failed ones
+  liner job log ID [STEP]                          a step's output (the one at work, or the last)
+  liner job stop ID  ·  resume ID  ·  remove ID    stop it (its step runs again on resume)  ·  go on, failed steps again  ·  delete
+Steps run one at a time in the folder, with this shell's environment. Keep this computer awake while a job works: run
+liner job wait ID --for MIN (under your command time limit) again and again until it exits 0 or 1. After this computer was
+stopped, run liner start: running jobs carry on by themselves.`;
+
 const PLAIN_HELP = `liner: Liner Code without a screen, reporting to Liner Code on your Mac.
-Commands: start, status, run, follow, sessions, send, answer, stop, handback, quit, help.
+Commands: start, status, run, follow, sessions, send, answer, stop, handback, job, quit, help.
 Run "liner help --bot" for every command, its flags and exit codes.`;
 
 export async function main(argv: string[], io: Io = realIo()): Promise<number> {
@@ -235,6 +252,8 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
         say({ ok: true, id, path: r.path, bytes: r.bytes }, `Written to ${r.path}.`);
         return OK;
       }
+      case "job":
+        return await job(home, args, flags, json, io, say);
       case "update":
         return await update(home, io, say);
       case "quit": {
@@ -272,6 +291,7 @@ type Status = {
   outbox: number;
   outboxDropped?: number;
   running: string[];
+  jobs?: number;
   maxAgents: number;
   opencodeGo?: { models: string[] | null; note?: string };
   config: { access: string; botAnswers: boolean; keepKeys: boolean; endpoints: { id: string; label: string; protocol: string; runner: string | null }[]; notOffered: string[] } | null;
@@ -289,6 +309,7 @@ function statusLines(s: Status): string[] {
   if (s.note) out.push(s.note + ".");
   if (s.facts) out.push(`This computer: ${s.facts.os ?? s.facts.platform} ${s.facts.arch}, ${s.facts.cores} cores, ${gb(s.facts.memoryFree)} free of ${gb(s.facts.memoryTotal)}.`);
   out.push(`Agents: ${s.running.length} running, up to ${s.maxAgents} at once.`);
+  if (s.jobs) out.push(`Jobs: ${s.jobs} running (liner job status).`);
   if (s.lastPush) out.push(`Last push: ${s.lastPush.ok ? "went" : `failed (${s.lastPush.error})`} at ${new Date(s.lastPush.at).toLocaleTimeString()}; ${s.outbox} waiting to send.`);
   else out.push(`${s.outbox} events waiting to send.`);
   if (s.outboxDropped) out.push(`The outbox was full while the Mac was away: its ${s.outboxDropped} oldest events were dropped.`);
@@ -533,6 +554,134 @@ async function watchView(home: string, io: Io): Promise<number> {
   if (!result.follow) return result.code;
   write("\n");
   return await follow(result.follow.d, result.follow.id, false, io, false);
+}
+
+/** A job's line: its id, state, counts and name. */
+const jobLine = (j: JobSummary) => `${j.id}  ${j.state.padEnd(7)}  ${j.done}/${j.total} done${j.failed ? `, ${j.failed} failed` : ""}  ${j.name}`;
+
+/** A step as a line says it: the line of the --each list it runs for, else its command. */
+const stepWhat = (s: { command: string; item?: string }) => s.item ?? s.command;
+
+/** `liner job …`: start, wait, status, log, stop, resume, remove (jobs.ts). */
+async function job(home: string, args: string[], flags: Record<string, string | true>, json: boolean, io: Io, say: (o: Record<string, unknown>, ...l: string[]) => void): Promise<number> {
+  const [sub, ...rest] = args;
+  const d = await need(home);
+  const id = rest[0];
+  const needId = () => {
+    if (!id) throw new Failure(`Which job? liner job ${sub} ID`);
+    return id;
+  };
+  switch (sub) {
+    case "start": {
+      let commands: { command: string; item?: string }[];
+      if (flags.each !== undefined) {
+        if (typeof flags.each !== "string") throw new Failure("--each takes a file of lines: liner job start --each LIST -- COMMAND {}");
+        if (!rest.length) throw new Failure("Say the command to run for each line: liner job start --each LIST -- COMMAND {}");
+        commands = eachOf(readFileOr(resolve(io.cwd, flags.each)), rest);
+      } else {
+        if (rest.length !== 1) throw new Failure("liner job start FILE (one command per line), or liner job start --each LIST -- COMMAND {}");
+        commands = stepsOf(readFileOr(resolve(io.cwd, rest[0])));
+      }
+      const folder = resolve(io.cwd, typeof flags.folder === "string" ? flags.folder : ".");
+      const name = typeof flags.name === "string" ? flags.name : flags.each !== undefined ? `${basename(String(flags.each))}: ${rest.join(" ")}` : basename(rest[0]);
+      let retries = 0;
+      if (flags.retries !== undefined) {
+        retries = Number(flags.retries);
+        if (!Number.isInteger(retries) || retries < 0) throw new Failure("--retries is a whole number of times.");
+      }
+      // The environment of this shell, so a step sees what it would have seen typed here (a virtualenv, a token it exported).
+      const j = await rpc<JobSummary>(d, "headless.job.start", { name, folder, commands, keepGoing: flags["keep-going"] === true, retries, env: io.env });
+      say({ ok: true, type: "started", ...j }, j.id);
+      if (!flags.wait) return OK;
+      return await waitJob(d, j.id, flags, json, io);
+    }
+    case "wait":
+      return await waitJob(d, needId(), flags, json, io);
+    case "status": {
+      if (!id) {
+        const list = await rpc<JobSummary[]>(d, "headless.job.list");
+        if (json) for (const j of list) io.out(JSON.stringify(j));
+        else if (!list.length) io.out("No jobs yet.");
+        else for (const j of list) io.out(jobLine(j));
+        return OK;
+      }
+      const j = await rpc<JobSummary>(d, "headless.job.get", { id });
+      say({ ok: true, ...j }, jobLine(j), ...(j.current ? [`  at step ${j.current.n}: ${stepWhat(j.current)}`] : []), ...j.failedSteps.map((f) => `  step ${f.n} failed (${f.signal ?? `exit ${f.exit}`}): ${stepWhat(f)}`));
+      return OK;
+    }
+    case "log": {
+      const n = rest[1] === undefined ? undefined : Number(rest[1]);
+      if (n !== undefined && (!Number.isInteger(n) || n < 1)) throw new Failure("liner job log ID [STEP], STEP a number from 1.");
+      const l = await rpc<{ n: number; command: string; text: string; cut: boolean }>(d, "headless.job.log", { id: needId(), ...(n !== undefined ? { n } : {}) });
+      if (json) io.out(JSON.stringify({ ok: true, id, ...l }));
+      else {
+        io.out(`step ${l.n}: ${l.command}${l.cut ? " (its last 64 KB)" : ""}`);
+        if (l.text) io.out(l.text.replace(/\n$/, ""));
+      }
+      return OK;
+    }
+    case "stop":
+    case "resume": {
+      const j = await rpc<JobSummary>(d, `headless.job.${sub}`, { id: needId() });
+      say({ ok: true, ...j }, jobLine(j));
+      return OK;
+    }
+    case "remove": {
+      await rpc(d, "headless.job.remove", { id: needId() });
+      say({ ok: true, id, removed: true }, "Removed.");
+      return OK;
+    }
+    case undefined:
+    case "help":
+      say({ ok: true, help: JOB_HELP }, JOB_HELP);
+      return OK;
+    default:
+      throw new Failure(`There's no "liner job ${sub}". Run: liner job help`);
+  }
+}
+
+const readFileOr = (file: string) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    throw new Failure(`There's no file ${file}.`);
+  }
+};
+
+/**
+  Prints each step of a job as it ends until the job does: 0 done, 1 failed (or stopped). With --for MIN it gives up after MIN
+  minutes with 4, the job still running: a bot runs it again, each call short enough for its command time limit, which keeps
+  its turn, and so this computer, awake while the job works.
+*/
+async function waitJob(d: DaemonFile, id: string, flags: Record<string, string | true>, json: boolean, io: Io): Promise<number> {
+  let until = Infinity;
+  if (flags.for !== undefined) {
+    const mins = Number(flags.for);
+    if (!Number.isFinite(mins) || mins <= 0) throw new Failure("--for is a number of minutes.");
+    until = Date.now() + mins * 60_000;
+  }
+  let seen = -1;
+  for (;;) {
+    const j = await rpc<JobSummary>(d, "headless.job.get", { id });
+    const ended = j.done + j.failed;
+    if (ended !== seen) {
+      seen = ended;
+      if (json) io.out(JSON.stringify({ type: "progress", id, state: j.state, done: j.done, failed: j.failed, total: j.total, ...(j.current ? { current: j.current } : {}) }));
+      else io.out(`${j.done}/${j.total} done${j.failed ? `, ${j.failed} failed` : ""}${j.current ? `; at step ${j.current.n}: ${stepWhat(j.current)}` : ""}`);
+    }
+    if (j.state !== "running") {
+      const code = j.state === "done" ? OK : FAILED;
+      if (json) io.out(JSON.stringify({ type: "end", id, state: j.state, exit: code, failedSteps: j.failedSteps }));
+      else io.out(j.state === "done" ? "Done." : j.state === "stopped" ? "The job was stopped." : `The job failed: ${j.failedSteps.map((f) => `step ${f.n}`).join(", ")}. liner job log ${id} N shows why; liner job resume ${id} runs them again.`);
+      return code;
+    }
+    if (Date.now() >= until) {
+      if (json) io.out(JSON.stringify({ type: "end", id, state: "running", exit: STILL, message: `Still running. Run liner job wait ${id} again.` }));
+      else io.out(`Still running. Run: liner job wait ${id}${flags.for !== undefined ? ` --for ${flags.for}` : ""}`);
+      return STILL;
+    }
+    await wait(Math.min(1000, Math.max(50, until - Date.now())));
+  }
 }
 
 /** Where npm is: the one beside this Node (as a Node install puts it), else the one on PATH. */

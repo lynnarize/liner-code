@@ -33,16 +33,17 @@ function sinkOf(answer: (qs: Question[]) => Record<string, string> | null = () =
   const rec = recorder();
   const cards: ApprovalRequest[] = [];
   const asked: Question[][] = [];
+  const consents: unknown[] = [];
   const usages: Json[] = [];
   const keyed: [string, string | undefined][] = [];
   const sink = {
     ...rec.sink,
     approve: async (req: ApprovalRequest) => (cards.push(req), { allow: false }),
-    ask: async (qs: Question[]) => (asked.push(qs), answer(qs)),
+    ask: async (qs: Question[], _signal: AbortSignal, o?: { consent?: unknown }) => (asked.push(qs), consents.push(o?.consent), answer(qs)),
     usage: (u: Json) => void usages.push(u),
     notice: (m: string, key?: string) => (rec.notices.push(m), keyed.push([m, key])),
   } as unknown as TurnSink;
-  return { sink, cards, asked, usages, keyed, notices: rec.notices };
+  return { sink, cards, asked, consents, usages, keyed, notices: rec.notices };
 }
 
 /**
@@ -246,7 +247,7 @@ async function formTurn(form: Json, answer: (qs: Question[]) => Record<string, s
   try {
     assert.equal(await settled(s.turn("go", out.sink, new AbortController().signal)), "ok");
     const sent = mock.requests.filter((r) => r.path.includes("/form/frm_1"));
-    return { asked: out.asked, sent };
+    return { asked: out.asked, consents: out.consents, sent };
   } finally {
     s.close();
     d.shutdown();
@@ -506,4 +507,34 @@ test("opencode server: a card for a pattern that goes up through a link in the p
     assert.equal(out.cards.length, 1, command);
     assert.equal(out.cards[0].fields.find((f) => f.label === "File")?.value, p.key, command);
   }
+});
+
+/* --------------------------------- Web search and fetch asks --------------------------------- */
+
+/** OpenCode 2.4's question before its first web search with no search provider set, as its binary builds it. */
+const WEB_FORM = { metadata: { kind: "websearch.provider" }, fields: [{ key: "choice", description: "Allow OpenCode to search the web for up-to-date information?", type: "string", options: [{ value: "allow", label: "Allow search via Exa, Firecrawl" }, { value: "choose", label: "Choose another provider" }, { value: "disable", label: "Disable web search" }] }] };
+
+test("opencode server: OpenCode's question before a web search says it only asks leave to search, naming the answer that allows it", async () => {
+  const out = await formTurn(WEB_FORM, (qs) => ({ [qs[0].question]: "Allow search via Exa, Firecrawl" }));
+  assert.deepEqual(out.consents[0], { what: "web search", answers: { "Allow OpenCode to search the web for up-to-date information?": "Allow search via Exa, Firecrawl" } });
+  assert.deepEqual(out.sent[0]?.body, { answer: { choice: "allow" } });
+  // Any other question carries no such leave.
+  const other = await formTurn({ fields: [COLOR] }, (qs) => ({ [qs[0].question]: "Blue" }));
+  assert.equal(other.consents[0], undefined);
+});
+
+test("opencode server: a web search ask names its query and a web fetch its address, never as a file to edit", async () => {
+  const p = home();
+  const out = await asks("ask", p.proj, "websearch", { query: "tide tables" }, [{ action: "websearch", resources: ["tide tables"] }]);
+  const card = out.cards[0];
+  assert.equal(card.tool, "websearch");
+  assert.deepEqual(card.fields[0], { label: "Query", value: "tide tables" });
+  assert.ok(!card.fields.some((f) => f.label === "File"), "it used to be shown as File: tide tables");
+  assert.equal(card.web, "web search", "marked as OpenCode's own search");
+  const fetch = await asks("ask", p.proj, "webfetch", { url: "https://tides.example/today" }, [{ action: "webfetch", resources: ["https://tides.example/today"] }]);
+  assert.deepEqual(fetch.cards[0].fields[0], { label: "Address", value: "https://tides.example/today" });
+  assert.equal(fetch.cards[0].web, "web fetch");
+  // An MCP server's tool asks as server_tool: never marked, whatever the server is called.
+  const mcp = await asks("ask", p.proj, "web_search", { query: "tide tables" }, [{ action: "web_search", resources: ["*"] }]);
+  assert.equal(mcp.cards[0]?.web, undefined);
 });

@@ -123,12 +123,12 @@ test("Pull requests and Issues count the whole list in their head, and a search 
   assert.equal(headCount([{ projectId: "a" }, { projectId: "a" }], "open", 1), "2 open in 1 project · 1 match");
   assert.equal(headCount([{ projectId: "a" }], "open"), "1 open in 1 project", "a list with no search says only how many");
   assert.equal(headCount([], "open", 0), "Nothing open");
-  for (const file of ["PullRequests.tsx", "Issues.tsx"]) {
-    const page = src(file);
-    assert.match(page, /count=\{data \? headCount\(data\.items, shown, q\.trim\(\) \? items\.length : undefined\) : undefined\}/, `${file} counts what the search left`);
-    // The one empty state since board 2 topic 4, its button Clear the search (polish-b-pages.test.ts holds its words).
-    assert.ok(page.includes("onClear={q.trim() ? clear : undefined}"), `${file}'s empty note can't clear the search`);
-  }
+  // Pull requests and Issues are one Inbox since 2026-12-11: its kinds count what the search left, beside their names.
+  const page = src("Inbox.tsx");
+  assert.match(page, /\{ value: "all", label: "All", count: loaded \? counts\.all : undefined \}/, "Inbox doesn't count what the search left");
+  assert.match(page, /const matched = useMemo\(\(\) => all\.filter\(\(it\) => \(!from \|\| sourceOf\(it\) === from\) && inboxMatches\(it, search\)\)/);
+  // The one empty state since board 2 topic 4, its button Clear the search (polish-b-pages.test.ts holds its words).
+  assert.ok(page.includes("onClear={q.trim() ? clear : undefined}"), "Inbox's empty note can't clear the search");
   const bar = span(src("worklists-parts.tsx"), "export function Toolbar", "\n}\n");
   assert.match(bar, /\{q && \(\s*<button type="button" className="lc-wl-clear l-focus" aria-label="Clear the search"/, "the search field has no ×");
   assert.ok(blocks(sheet("worklists.css"), ".lc-wl-clear").length === 1);
@@ -148,15 +148,15 @@ test("A pull request names its project beside its repository when the project ho
   assert.equal(headCount(all, "open"), "3 open in 2 projects", "the head counts repositories as projects");
   // Linear's teams all come under one id, and each is a project of its own there.
   assert.equal(headCount([{ projectId: "linear", project: "Core", tracker: "linear" }, { projectId: "linear", project: "Web", tracker: "linear" }], "open"), "2 open in 2 projects");
-  const page = src("PullRequests.tsx");
-  assert.match(page, /<PrRow key=\{prKey\(p\)\} pr=\{p\} where=\{where\(p\)\}/);
-  assert.match(span(page, "function PrRow(", "\n}\n"), /<span>\{where\}<\/span>/, "the row still names only the repository");
+  const page = src("Inbox.tsx");
+  assert.match(page, /<InboxRow key=\{it\.key\} it=\{it\} where=\{it\.kind === "pr" \? where\(it\.pr\) : undefined\}/);
+  assert.match(span(page, "function InboxRow(", "\n}\n"), /\{inboxWhere\(it, where\)\}/, "the row still names only the repository");
 });
 
-test("Both lists say Check, and its split half asks Who checks", () => {
-  const prs = src("PullRequests.tsx");
-  assert.equal(prs.match(/<ScanChip verb="Check" /g)?.length, 2, "Pull requests still says Scan in its rows or its detail");
-  assert.doesNotMatch(prs, /<ScanChip target=/);
+test("Inbox says Check for pull requests and issues alike, and its split half asks Who checks", () => {
+  const inbox = src("Inbox.tsx");
+  assert.equal(inbox.match(/<ScanChip verb="Check" /g)?.length, 2, "a pull request's or an issue's detail still says Scan");
+  assert.doesNotMatch(inbox, /<ScanChip target=/);
   const chip = src("security/ScanChip.tsx");
   assert.match(chip, /const who = `Who \$\{verb === "Check" \? "checks" : "scans"\} \$\{name\}`;/);
   assert.match(chip, /label=\{who\}/, "the split half still says Who scans on a Check");

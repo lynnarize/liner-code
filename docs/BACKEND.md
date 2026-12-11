@@ -47,8 +47,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ OpenCode      (`opencode serve` on 127.0.0.1, HTTP + SSE, one process shared; ACP on older versions)
                                           ├─ git           (snapshots under refs/liner/, worktrees)
                                           ├─ gh            (pull requests, checks; the watch reads a session's open one each minute while its checks run, for two hours at most, or it waits on it; routines poll it; `#` in the message box lists open ones)
-                                          │                (the Pull requests and Issues pages, the sidebar's review dot, scans of a pull request or an issue, Scan new PRs)
-                                          ├─ Linear        (POST api.linear.app/graphql with the key you added, for the Issues page)
+                                          │                (Inbox, the sidebar's Inbox dot, scans of a pull request or an issue, Scan new PRs)
+                                          ├─ Linear        (POST api.linear.app/graphql with the key you added, for Inbox)
                                           ├─ tailscale, cloudflared  (a way in from the internet to Liner MCP's listener, only the one you pick)
                                           ├─ python3 pty   (the Terminal surface)
                                           ├─ xcrun simctl  (the Device surface)
@@ -174,8 +174,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **Pull requests and issues** (`worklists.ts`, `sourcecontrol.ts`). GitHub's come from `gh` in each project's folder
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
   list is kept for Settings › Source control & issues' refresh (`worklistRefresh`, 120 seconds), and a project that can't be
-  read is named with why. Once Pull requests has been opened on this Mac, the sidebar reads the open list every refresh
-  (60 seconds at the least, 0 for never) while the window shows, for its review dot. Open a session on it and Start a
+  read is named with why. Inbox shows both. Once it has been opened on this Mac, the sidebar reads the open pull requests
+  and issues every refresh (60 seconds at the least, 0 for never) while the window shows, for its dot. An opened pull
+  request reads `worklists.checks` (`gh pr checks --json`, whose exit 1 or 8 for failing or pending checks still carries
+  the list) and `worklists.comments` (`gh pr|issue view --json comments`, or Linear's `issue.comments`); Fix in a session
+  reads `worklists.checkLog` (`gh run view --job N --log-failed`, its last 40 lines). Only a press posts:
+  `worklists.comment` (`gh pr|issue comment N --body-file -`, or Linear's `commentCreate`) and `worklists.review`
+  (`gh pr review N --approve|--request-changes|--comment --body-file -`), the words on stdin, never in an argument; the
+  Demo's are kept in memory and posted nowhere. Open a session on it and Start a
   session from it use `thread.create`, Merge uses `pr.merge` after a confirm. The Source control scan asks each tool it
   finds for its version and its sign-in, never a token; a Linear key or a Bitbucket app password sits in the keychain as
   `scm.linear` or `scm.bitbucket` (the Bitbucket one is used for nothing yet).

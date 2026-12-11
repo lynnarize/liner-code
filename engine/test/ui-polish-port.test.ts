@@ -207,11 +207,13 @@ test("The simulator's bezel stays dark glass in the dark look, and the terminal 
   assert.equal(value(one(css, ".lc-term"), "position"), "relative", "the terminal's find bar is placed by some other ancestor");
 });
 
-test("The worklists' detail draws one hairline, lies over the list's rows when narrow, and its toolbar wraps", () => {
+test("Inbox's detail draws one hairline, lies over the list's rows when narrow, and its toolbar wraps", () => {
   const css = sheet("worklists.css");
-  assert.doesNotMatch(css, /inset 0\.5px 0 0 var\(--lc-hair\),\s*inset 0\.5px 0 0 var\(--lc-hair\)/, "the detail's edge is drawn twice");
-  const narrow = css.slice(css.indexOf("@media (max-width: 980px)"));
-  assert.equal(value(blocks(narrow, ".lc-wl-det")[0] ?? "", "z-index"), "20", "a narrow detail falls under the list's placed rows");
+  // The detail is Inbox's since 2026-12-11 (inbox.css); the toolbar is still the worklists' own.
+  const inbox = sheet("inbox.css");
+  assert.doesNotMatch(inbox, /inset 0\.5px 0 0 var\(--lc-hair\),\s*inset 0\.5px 0 0 var\(--lc-hair\)/, "the detail's edge is drawn twice");
+  const narrow = inbox.slice(inbox.indexOf("@media (max-width: 980px)"));
+  assert.equal(value(blocks(narrow, ".lc-ibx-det:not(.lc-ibx-none)")[0] ?? "", "z-index"), "20", "a narrow detail falls under the list's placed rows");
   const tools = one(css, ".lc-wl-tools");
   assert.equal(value(tools, "flex-wrap"), "wrap");
   assert.equal(value(tools, "min-height"), "52px");

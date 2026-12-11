@@ -290,6 +290,24 @@ test("Send, stop and answers on a mirror go to its computer's inbox and never st
   }
 });
 
+test("A mirror you archived keeps the time you archived it when its computer pushes it again", async () => {
+  const r = await rig();
+  try {
+    const { computerId, key } = await r.pairOne();
+    await r.call("/events", { key, body: { threads: [remoteThread("th_a")], events: [] } });
+    const { call } = await withApi(r);
+    const id = mirrorId(computerId, "th_a");
+    const archived = await call<Thread>("thread.update", { id, archived: true });
+    assert.ok(archived.archivedAt, "archiving sets the time");
+    await r.call("/events", { key, body: { threads: [remoteThread("th_a", { turns: 2, status: "done" })], events: [] } });
+    const t = r.store.threads.find((x) => x.id === id)!;
+    assert.equal(t.archived, true);
+    assert.equal(t.archivedAt, archived.archivedAt, "a push rebuilds the mirror but keeps when it was archived");
+  } finally {
+    await r.close();
+  }
+});
+
 test("Config gives the computer only the endpoints it may use and only their keys, and a change is queued for it", async () => {
   const r = await rig();
   try {
@@ -1136,5 +1154,28 @@ test("A computer hears when this Liner Code's package changed since its last con
     assert.deepEqual((await next.call("/inbox", { key })).json.commands, []);
   } finally {
     await next.close();
+  }
+});
+
+test("A mirror says why its session failed, that its turns come back empty, and when a limited one tries again, as its computer pushed it", async () => {
+  const r = await rig();
+  try {
+    const { computerId, key } = await r.pairOne();
+    const problem = { kind: "runner", message: "OpenCode's server exited unexpectedly (exit code 3).", exitCode: 3, stderr: "Error: database is locked", at: 5 };
+    const pushed = (seq: number, t: Thread) => r.call("/events", { key, body: { facts: FACTS, threads: [t], events: [{ seq, event: { type: "item", threadId: t.id, item: text(`it_${seq}`, "x") } }] } });
+    assert.equal((await pushed(1, remoteThread("th_p", { status: "error", problem: problem as never }))).status, 200);
+    const id = mirrorId(computerId, "th_p");
+    assert.deepEqual(r.store.thread(id).problem, problem);
+    await pushed(2, remoteThread("th_p", { status: "done", problem: undefined, emptyTurns: 2 }));
+    assert.equal(r.store.thread(id).emptyTurns, 2, "a change of these alone reaches the mirror");
+    assert.equal(r.store.thread(id).problem, undefined);
+    await pushed(3, remoteThread("th_p", { status: "limited", emptyTurns: undefined, retry: { at: 9, n: 2, of: 6 } }));
+    assert.deepEqual(r.store.thread(id).retry, { at: 9, n: 2, of: 6 });
+    // A kind the Mac doesn't know is read as unknown, and an overlong message is cut.
+    await pushed(4, remoteThread("th_p", { status: "error", problem: { kind: "weird", message: "x".repeat(5000), at: 1 } as never }));
+    assert.equal(r.store.thread(id).problem?.kind, "unknown");
+    assert.equal(r.store.thread(id).problem?.message.length, 1000);
+  } finally {
+    await r.close();
   }
 });

@@ -4,7 +4,7 @@
   the last push and the tools. A pure function of what the daemon said, so it's tested as text.
 */
 
-export type WatchSession = { id: string; title: string; status: string; agent: string; since?: number; updatedAt: number; asking?: string };
+export type WatchSession = { id: string; title: string; status: string; state?: string; agent: string; since?: number; updatedAt: number; asking?: string; quietMs?: number; step?: string };
 export type WatchStatus = {
   paired: { to: string; name: string } | null;
   unpaired?: string;
@@ -19,6 +19,9 @@ export type WatchStatus = {
   runners: Record<string, { state: string; error?: string }>;
   opencodeGo?: { models: string[] | null; note?: string };
 };
+
+/** What the agent is told when its turn has run --wrap-after long, or on `liner wrap ID` (daemon.ts wrap; said in liner help run). */
+export const WRAP_TEXT = "Time to wrap up: stop exploring and write the deliverable you were asked for now, then end your turn.";
 
 const BOLD = "\x1b[1m";
 const GREEN = "\x1b[1;32m";
@@ -66,7 +69,7 @@ export function watchLines(v: { up: boolean; s?: WatchStatus; sessions?: WatchSe
   out.push(`${c(BOLD, `Agents: ${s.running.length} running`)} of ${s.maxAgents}`);
   const busy = (v.sessions ?? []).filter((x) => x.status === "running" || x.status === "waiting");
   for (const x of busy) {
-    const state = x.status === "waiting" ? `waiting${x.asking ? `: ${x.asking}` : ""}` : "running";
+    const state = x.status === "waiting" ? `waiting${x.asking ? `: ${x.asking}` : ""}` : x.state === "quiet" && x.quietMs !== undefined ? `running, quiet ${took(x.quietMs)}${x.step ? ` at ${x.step}` : ""}` : "running";
     out.push(`  ${x.title} · ${whoOf(x.agent)} · ${state} · ${took(v.now - (x.since ?? x.updatedAt))}`);
   }
   if (!busy.length) out.push(c(DIM, "  no session at work"));

@@ -4,6 +4,7 @@
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
+import { PROBLEM_WORDS } from "../../../contracts/src/index.ts";
 
 export type Bucket = "pinned" | "needs" | "working" | "open" | "snoozed" | "settled";
 
@@ -135,6 +136,29 @@ export const markLabelOf = (t: Thread, mark: MarkState) => (mark === "problem" &
 /** What a session waits on you for, in its own words (Thread.asking, set by the engine), or the plain words for a session saved before it. */
 export const askWords = (t: Thread) => t.asking?.text || "Waits for your answer";
 
+/**
+  How a session's last turn ended badly, in its row's words (SideList.tsx rowWords) and only when it did: a problem says its kind
+  ("Stopped: the network failed", red), else the plain words when the tool gave no reason; a limit says when it reopens, or, on a
+  headless computer that tries again by itself (Thread.retry), which try is next and when, or that it gave up; a turn that
+  came back empty (Thread.emptyTurns) asks whether the model is throttled (amber), since its row would otherwise read Finished.
+  `at` writes a time as the row does (model.ts clock). Each fits a row at the sidebar's usual width (about 200px of 12px text):
+  the row's amber mark already says it's the plan's limit, so the words go to the try.
+*/
+export function endWords(t: Thread, at: (ms: number) => string): { text: string; tone: "danger" | "warn" } | undefined {
+  if (t.status === "error") {
+    const kind = t.problem && PROBLEM_WORDS[t.problem.kind];
+    return { text: kind ? `Stopped: ${kind}` : "Ran into a problem", tone: "danger" };
+  }
+  if (t.status === "limited") {
+    const r = t.retry;
+    if (r?.gaveUp) return { text: `Limit hit, gave up after ${r.of} ${r.of === 1 ? "try" : "tries"}`, tone: "warn" };
+    if (r) return { text: `Limit hit, try ${r.n} of ${r.of} at ${at(r.at)}`, tone: "warn" };
+    return { text: `Hit its plan's limit${t.limit?.until ? `, back at ${at(t.limit.until)}` : ""}`, tone: "warn" };
+  }
+  if (t.status !== "running" && (t.emptyTurns ?? 0) > 0) return { text: "Came back empty: throttled?", tone: "warn" };
+  return undefined;
+}
+
 /** How a row colours its pull request's number: green open or ready, purple merged, red when its checks failed, grey while they run or once it's closed. */
 export type PrTone = "open" | "merged" | "bad" | "checks" | "closed";
 /** A session's pull request as its row says it: the words for its second line, their tone, and its number's colour. */
@@ -177,6 +201,8 @@ export function liveRow(t: Thread, o: { busy: boolean; snoozed?: boolean; lookin
   if (t.archived) return false;
   if (o.busy) return true;
   if (reviewHeld(t) || t.status === "waiting" || t.status === "error" || t.status === "limited") return true;
+  // A turn that came back empty says so in amber (endWords), so it isn't a quiet Finished.
+  if ((t.emptyTurns ?? 0) > 0) return true;
   if (o.snoozed && (t.wake || t.snoozedUntil)) return true;
   if (t.turns === 0) return false;
   if (t.unread && !o.looking) return true;

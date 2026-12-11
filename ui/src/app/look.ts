@@ -25,7 +25,8 @@ import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
   nothing, which is what Home has until you choose (the owner, 2026-12-06: no whale in either look by default).
   `homeIn`: whether it shows in both looks or only the dark or the light one.
   `dots`: how your dots are drawn (DotLook), only what was chosen.
-  `underFacts`: false hides the session's changes and pull request from the line under its message box (on unless set).
+  `underFacts`: false hides the session's pull request from the line under its message box (on unless set); what it
+  changed left that line for the header menu and the Changes panel (board Foot).
 */
 export type Glass = "clear" | "tinted" | "solid";
 export type ActionColour = "red" | "accent" | "ink" | "own";

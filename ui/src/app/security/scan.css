@@ -1111,8 +1111,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 html[data-bg] .lsf-fix .lc-thread-foot > .lc-compose {
   background: linear-gradient(transparent, color-mix(in oklab, var(--lc-paper) 86%, transparent) 14px);
 }
-.lsf-fix .lc-under .lc-under-b,
-.lsf-fix .lc-under .lc-uring {
+.lsf-fix .lc-under .lc-under-b {
   display: none;
 }
 

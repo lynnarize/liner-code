@@ -1,6 +1,6 @@
 /*
-  The sidebar's parts for pull requests, issues and apps (board Approve, 2026-11-26): Pull requests and Issues at the
-  foot beside Settings, lit while their page is open, with an amber dot on Pull requests when one waits for your review;
+  The sidebar's parts for pull requests, issues and apps: Inbox and the usage ring at the foot beside Settings (board
+  Foot, 2026-12-11), Inbox lit while its page is open, with a blue dot when something needs you that you haven't read;
   and in a session's second line, the logo of the app that started it (its pull request's number is among the line's
   facts since line and dot: SideList.tsx SideFacts).
 */
@@ -18,8 +18,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--l-warn);
-  box-shadow: 0 0 0 2px var(--lc-ground);
+  background: var(--l-accent);
+  box-shadow: 0 0 0 1.5px var(--lc-ground);
   pointer-events: none;
 }
 .lc-sb-applogo {

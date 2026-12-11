@@ -50,6 +50,16 @@ test("search: earlier sessions in the project, best match first, the session ask
   assert.deepEqual(searchSessions(fresh, "p", "ok"), [], "words under three letters aren't searched");
 });
 
+test("search: Archive's find looks through the archived sessions alone, which the person's own search leaves out", () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-search-arch-"));
+  const store = new Store(home);
+  for (const t of [{ ...thread("old", "Put away"), archived: true }, thread("open", "Still here")]) store.putThread(t);
+  store.putItem("old", { kind: "text", id: "o1", turn: 1, at: 100, text: "The oracle rounding is off by one.", streaming: false });
+  store.putItem("open", { kind: "text", id: "p1", turn: 1, at: 200, text: "The oracle rounding looks fine.", streaming: false });
+  assert.deepEqual(searchSessions(store, "p", "oracle", { person: true }).map((h) => h.threadId), ["open"]);
+  assert.deepEqual(searchSessions(store, "p", "oracle", { person: true, archived: true }).map((h) => h.threadId), ["old"]);
+});
+
 test("agent tools: memory_add saves for the project, sessions_search reads its other sessions", async () => {
   const home = mkdtempSync(join(tmpdir(), "lc-mtools-"));
   const store = new Store(home);

@@ -69,8 +69,53 @@ their Mac carries with this computer's key, checks its SHA-256 against what the 
 npm, and starts Liner again, keeping the pairing. A package that doesn't match is refused (exit 3). The same version packed
 differently is noticed only once `liner update` has installed one here (it keeps that package's SHA-256).
 
-`liner help --bot` teaches every command and its exit codes: 0 done, 2 waiting for an answer, 3 refused, 1 failed. Every
-command takes `--json`: one JSON object per line on stdout, nothing else.
+`liner help --bot` teaches every command and its exit codes: 0 done, 2 waiting for an answer, 3 refused, 4 still running
+(`liner job wait --for`), 5 the turn came back empty, 1 failed. Every command takes `--json`: one JSON object per line on
+stdout, nothing else. `liner help run` has the details of a long run, and `liner job help` those of jobs.
+
+### What a session is doing, and why it stopped
+
+`liner sessions` lists each session with one word for its state and, beside it, why:
+
+- `running`, or `quiet 6m` when nothing has come from it for five minutes, with the step at work (`at Run npm test`). It is
+  a flag only: the stall guard (`--stall-minutes`, ten by default) is what stops a turn.
+- `waiting`, with what it asks: a step to allow, a plan to approve, or a question (OpenCode's "Allow OpenCode to search the
+  web?" is one, and so is a choice an MCP server asks for through elicitation). `liner answer ID allow|deny` answers any of them when the Mac lets the bot: for a question, allow takes
+  the option that allows (one that begins Allow, Yes, Approve, Continue, OK or Accept, else the first), `--text "…"` gives
+  words of its own, and deny declines it.
+- `done`, `stopped`, or `empty`: the turn ended well with 0 tokens written and nothing said or done, as a throttled free
+  model's turns do. The timeline says "The last turn came back empty: 0 tokens. The model may be throttled.", and the
+  session keeps a count of them in a row (`emptyTurns`) until a turn with something in it. `liner run --wait` and
+  `liner follow` exit 5 on one.
+- `error`, with its kind and the tool's own words: `auth` (a key refused), `rate-limit`, `network` (a closed socket, a
+  refused connection), `timeout` (the stall guard, `--stop-after`), `model` (a model not there), `runner` (the agent tool
+  died, with its exit code and the end of its stderr) or `unknown`. It is kept on the session as `problem`, so the
+  handback file and the Mac have it too, through the same redaction as everything else.
+- `limited`, with when it tries again: "rate-limited, retries at 14:05 (try 2 of 6)". A rate-limited session on this
+  computer tries again by itself: at the limit's reset when the tool said one, else after 2, 4, 8, 16, 30 and 30 minutes.
+  After the sixth it stops trying and says so. A computer that wakes long after tries were due spends one, not all it
+  slept through. `liner stop ID` stops the retries. (On the Mac nothing changes.)
+
+`liner status ID` shows one session: its state, turns, tokens in and out (in all and in the last turn), how full its
+context is when the tool says, its model and runner, its last activity ("2m ago", and the time in ISO in `--json` as
+`lastActivity`), what it waits on, its last problem, its limit and retry, and whether it is quiet (`quietSince`). It takes
+`--json` and `--watch`. `liner status` with no id is the computer's, as before.
+
+### A long run that lands
+
+A turn that has worked three hours is told to wrap up: "Time to wrap up: stop exploring and write the deliverable you were
+asked for now, then end your turn." With a tool that takes a message mid-turn it goes into the turn; with one that can't,
+Liner ends the turn and sends it as the next. `liner run --wrap-after 90m` sets that time (`0` for never),
+`--stop-after 4h` stops it for good after that long (never, unless given), and `liner wrap ID` sends the wrap-up
+now. `--stop-after` counts the turn the wrap-up starts in place of the one it ended as the same run, so
+`--wrap-after 3h --stop-after 4h` stops at four hours whichever kind of tool it is. A message that starts a turn counts
+against the agents this computer allows at once, the wrap-up's and a retry's too: a retry with no room waits for room and
+isn't spent. Durations read `90s`, `45m`, `3h` or `1h30m`; a bare number is minutes. Time the computer spent paused, or a session
+spent waiting on an answer, doesn't count.
+
+Exit codes of `liner run --wait` and `liner follow`: 0 the turn ended (or `liner stop` stopped it), 2 an ask waits, 5 it
+came back empty, 1 it failed (the stall guard and `--stop-after` count as failing) or was rate-limited. The `end` line
+says why.
 
 After the first time, `liner start` starts it again with the same pairing. It works while the Mac is off or unreachable,
 from the last config it kept, and catches the Mac up when it's back: events wait on disk (up to 200 MB, then the oldest go).
@@ -176,6 +221,11 @@ run on that computer can read those files. So:
 - Give it capped keys, made for it, with a spending limit, never your main ones.
 - If you think a key was read, revoke it at its provider and Forget the computer on your Mac (its key stops working at once).
 - "Let the bot answer asks" is a convenience, not a security boundary: the bot owns that computer and could answer anyway.
+  With it on, the agent tool's own web search or web fetch (Claude Code's WebSearch and WebFetch, OpenCode's websearch and
+  webfetch) goes ahead without stopping, and the timeline says so ("Allowed a web search: the bot may answer asks here."):
+  what the agent looks up, and the addresses it fetches, leave that computer without anyone answering first. A tool from
+  an MCP server is never one of them, whatever it is called. Every other ask still waits for the bot's `liner answer` or
+  for you, and `liner answer` reaches questions too, an MCP server's elicitation choices included.
   With it off, an ask waits for you on your Mac (and `liner follow` exits 2 saying so).
 - The daemon's local server, on 127.0.0.1 with the token in `headless.json`, answers only what the `liner` commands use;
   the checks (the Mac's access level, no Teamwork or Swarm, the agent limit) are made there. That keeps an agent with the

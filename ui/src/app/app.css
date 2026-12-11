@@ -3741,6 +3741,55 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a tool that died wrote last (Timeline.tsx ProblemTail): one grey line that opens, its chevron turning, onto the lines
+   in mono on a wash, scrolled sideways rather than wrapped, as a log is read. Under the error card's own row, or under the
+   engine's "This turn failed" line. */
+.lc-error-tail {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-error-tail > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: default;
+  list-style: none;
+}
+.lc-error-tail > summary::-webkit-details-marker {
+  display: none;
+}
+.lc-error-tail-ch {
+  transition: transform 120ms ease;
+}
+.lc-error-tail[open] .lc-error-tail-ch {
+  transform: rotate(90deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-error-tail > summary:hover {
+    color: var(--l-ink-2);
+  }
+}
+.lc-error-tail > pre {
+  max-height: 200px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--lc-r-tag);
+  background: var(--l-wash-2);
+  font: 400 12px/18px var(--l-font-mono);
+  color: var(--l-ink-2);
+  white-space: pre;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.lc-notice-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
 .lc-notice {
   margin: 0;
   font-size: 13px;
@@ -4822,9 +4871,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
     transition: none;
   }
 }
-/* The line under a session's box (board Main's .under): 12px grey, where it runs and who works at the left; at the right
-   what the session changed, its pull request, the context once nearly full, and the plan's usage ring. Its words start
-   under the box's text. It measures its own width, so in a narrow box the words give way and the counts stay. */
+/* The line under a session's box (board Main's .under, board Foot's "After"): 12px grey, where it runs and who works at the
+   left; at the right its pull request, the context once nearly full, and the speed. Its words start under the box's text.
+   It measures its own width, so in a narrow box the words give way and the counts stay. */
 .lc-under {
   container-type: inline-size;
   display: flex;
@@ -4851,7 +4900,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-under-u:first-child {
   flex: 0 1 auto;
 }
-/* Changes, the pull request and a full context are buttons, quiet as the line, a wash on hover. */
+/* The pull request and a full context are buttons, quiet as the line, a wash on hover. */
 .lc-under-b {
   padding: 0 6px;
   border: 0;
@@ -4884,7 +4933,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-under-u[data-warn] > .lc-under-ring {
   background: conic-gradient(currentColor var(--lc-v, 0%), var(--l-wash-2) 0);
 }
-/* A narrow box: "· 3 files", the pull request's state and "· compacts soon" go; the counts, #17 and the share stay. */
+/* A narrow box: the pull request's state and "· compacts soon" go; #17 and the share stay. */
 @container (max-width: 520px) {
   .lc-under-w {
     display: none;
@@ -4924,11 +4973,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   background: conic-gradient(var(--l-ink-2) var(--lc-v, 0%), var(--l-wash-2) 0);
   -webkit-mask-image: radial-gradient(circle, #0000 4.25px, #000 4.75px);
   mask-image: radial-gradient(circle, #0000 4.25px, #000 4.75px);
-}
-.lc-under .lc-pick.lc-uring {
-  width: 26px;
-  height: 22px;
-  border-radius: var(--lc-r-row);
 }
 /* A quiet picker on the ground: where Home's session works, and pickers elsewhere. */
 .lc-pb {

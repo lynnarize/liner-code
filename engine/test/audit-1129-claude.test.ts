@@ -289,3 +289,23 @@ test("A card for a Write or an Edit of a file under home outside the project nam
     process.env.HOME = was;
   }
 });
+
+test("Claude Code's own WebSearch and WebFetch asks are marked as its built-in web tools, and an MCP server's tool named for the web isn't", async () => {
+  const { made, restore } = standIn();
+  try {
+    const s = claude.open(opts({ access: "ask", env: bare(), cwd: mkdtempSync(join(tmpdir(), "lc-cwd-")) }));
+    const { sink } = recorder();
+    const asked: { tool: string; web?: string }[] = [];
+    const t = await begin(made, s, { ...sink, approve: async (req) => (asked.push({ tool: req.tool, ...(req.web ? { web: req.web } : {}) }), { allow: true }) }, "default");
+    const ask = made[0].options.canUseTool as Ask;
+    const o = (id: string) => ({ signal: new AbortController().signal, toolUseID: id });
+    await ask("WebSearch", { query: "tide tables" }, o("a"));
+    await ask("WebFetch", { url: "https://tides.example", prompt: "today" }, o("b"));
+    await ask("mcp__websearch__WebSearch", { query: "tide tables" }, o("c"));
+    assert.deepEqual(asked, [{ tool: "WebSearch", web: "web search" }, { tool: "WebFetch", web: "web fetch" }, { tool: "mcp__websearch__WebSearch" }]);
+    await t.end();
+    s.close();
+  } finally {
+    restore();
+  }
+});

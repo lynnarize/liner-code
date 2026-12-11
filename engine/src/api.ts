@@ -1520,7 +1520,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "memory.file.write": ({ projectId, text }) => writeWorkspaceMemory(store.project(projectId).path, text),
     "memory.distill": ({ threadId }) => distillSessionToMemory(store, threadId),
     // The person's own search: it may match and show what they read of a message (shown); an agent's never does.
-    "sessions.search": ({ projectId, query }) => searchSessions(store, store.project(projectId).id, query, { person: true, limit: 10 }),
+    // Archive's find looks for every archived session that matches, so it can narrow its whole list, not the ten best.
+    "sessions.search": ({ projectId, query, archived }) => searchSessions(store, store.project(projectId).id, query, archived ? { person: true, archived: true, limit: 500 } : { person: true, limit: 10 }),
     "thread.carryOn": async ({ id, model }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.carryOn(id, model), null),
     "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
     "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once }) => {
@@ -2475,6 +2476,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "worklists.issues": (q) => lists.issues(store, q ?? {}),
     "worklists.pr": ({ projectId, number }) => lists.pr(store, projectId, number),
     "worklists.issue": ({ projectId, key }) => lists.issue(store, projectId, key),
+    "worklists.checks": async ({ projectId, number }) => ({ checks: await lists.checks(store, projectId, number) }),
+    "worklists.checkLog": async ({ projectId, number, check }) => ({ log: await lists.checkLog(store, projectId, number, String(check ?? "")) }),
+    "worklists.comments": (t) => lists.comments(store, t),
+    "worklists.comment": async ({ body, ...t }) => (await lists.comment(store, t, body), null),
+    "worklists.review": async ({ projectId, number, event, body }) => (await lists.review(store, projectId, number, event, body), null),
     "sourcecontrol.scan": (p) => scm.scan(p?.force === true),
     "sourcecontrol.setToken": async ({ id, token }) => {
       if (id !== "bitbucket" && id !== "linear") throw new Error("Liner keeps a key for Bitbucket or Linear only.");

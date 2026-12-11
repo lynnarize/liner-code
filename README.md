@@ -222,19 +222,28 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.
-- **Pull requests and issues come through your own sign-ins.** The Pull requests and Issues pages
-  read each GitHub project's through `gh` in its folder (`gh pr list`, `gh pr view`, `gh issue
-  list`, `gh issue view`, and `gh api user` to tell which are yours), each list kept for the refresh
-  Settings › Source control & issues sets (two minutes unless you change it). Once you've opened
-  Pull requests on this Mac, the sidebar reads the open ones by itself to show when one waits on
-  your review: five seconds after the window comes up, then at that refresh (a minute at the
-  least) while the window shows; a refresh of 0 turns that off. Open on GitHub, Open on Linear and
-  Comment open the page in your browser, and Merge asks you first. Settings › Source control &
+- **Pull requests and issues come through your own sign-ins.** Inbox reads each GitHub project's
+  through `gh` in its folder (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, and
+  `gh api user` to tell which are yours), each list kept for the refresh Settings › Source control &
+  issues sets (two minutes unless you change it). Opening a pull request also reads its checks
+  (`gh pr checks`) and its comments (`gh pr view --json comments`, `gh issue view --json comments`,
+  or Linear's), and a failing check's log (`gh run view --log-failed`) only when you press Fix in a
+  session. Once you've opened Inbox on this Mac (or the Pull requests page of an earlier version: it
+  counts the same, so from this version issues, Linear's included when it's on, are read too), the
+  sidebar reads the open pull requests and issues by itself to show when one waits on your review or
+  is assigned to you: five seconds after the
+  window comes up, then at that refresh (a minute at the least) while the window shows; a refresh of
+  0 turns that off. **Liner posts for you only when you press it:** Comment posts your words with
+  `gh pr comment` or `gh issue comment` (or Linear's `commentCreate` with your key), Approve,
+  Request changes and a review's Comment use `gh pr review`, each as you, with the words sent on
+  stdin. Open on GitHub and Open on Linear open the page in your browser, and Merge asks you first.
+  Settings › Source control &
   issues asks each tool it finds (git, gh, glab, az, fj or tea, Cursor's `origin`) for its version
   and whether it's signed in; only names come back, never a token.
 - **Linear, once you add its key.** A Linear key you add in Settings › Source control & issues is
   sealed in the keychain with the others and goes to api.linear.app and nowhere else: once when you
-  add it, to check it, then whenever Linear's issues are listed or opened while its switch is on.
+  add it, to check it, then whenever Linear's issues are listed or opened while its switch is on,
+  and when you post a comment on one.
   A Bitbucket app password can be kept there too; this version sends it nowhere yet.
 - **Scans of pull requests and issues run on your own tool.** A scan is a read-only Liner Security
   session of your own agent tool, on your plan, and a model of another maker, when one is ready,

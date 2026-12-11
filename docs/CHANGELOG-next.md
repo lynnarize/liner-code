@@ -12,3 +12,37 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Changes opens a heavy turn at once and scrolls without lag. A file draws its lines only when it is near the
   part you're looking at, and a long one shows its first 400 lines with a button for the rest. A turn of 60
   long files used to freeze the window for seconds as it opened.
+- On a bot's computer every ask an agent stops on can be answered with `liner answer`, OpenCode's "Allow OpenCode to search
+  the web?" question and MCP servers' choices included, and `liner sessions` says what each one waits on. With the bot let
+  answer asks, the agent tool's own web search or fetch goes ahead by itself and the timeline says so; an MCP server's
+  tool never does, whatever it's called.
+- A web search ask reads as the search it is ("Search the web for tide tables?"), not as a file to edit.
+- A turn that comes back empty (0 tokens, nothing said or done, as a throttled free model's do) says so on the timeline,
+  and on a bot's computer `liner sessions` shows it as `empty` and `liner follow` exits 5.
+- A session that failed keeps why: a key refused, a rate limit, the network, a timeout, the model, or the agent tool dying
+  with its exit code and the end of what it wrote. It is on the timeline, in `liner sessions`, in the handback file, and
+  on the Mac for a bot's computer's sessions.
+- `liner status ID` shows one session on a bot's computer: its state, tokens in all and in the last turn, context, model,
+  last activity, what it waits on and why it last failed. A running session silent for five minutes shows as `quiet`.
+- On a bot's computer a rate-limited session tries again by itself, at the limit's reset or after a growing wait, six
+  times at most, and `liner stop` ends the tries.
+- `liner run` tells a turn that has worked three hours to wrap up and write what it was asked for (`--wrap-after`,
+  `--stop-after`, `liner wrap ID`).
+- "No word from … it may be stuck" no longer counts the time the computer spent asleep.
+- Settings › Archive finds a session by its title, its project or words said in it, narrows to the ones that finished,
+  ran into a problem, hit a limit or were stopped, and shows the one you pick beside the list: how it ended and why, its
+  turns, tokens and changes, and the agent's last words. Tick several to bring them back or delete them at once.
+- Pull requests and Issues are one Inbox. What needs you (a review asked of you, an issue assigned to you) comes first,
+  a blue dot marks what you haven't opened, and a picked one opens beside the list with its checks, its Liner Security
+  check, its latest comments and a box to answer it: Comment, or Approve and Request changes on a pull request, posted
+  as you through `gh` (or your Linear key) only when you press it.
+- A failing check has Fix in a session: a session on the pull request's branch that starts with the check's name and
+  the end of its log.
+- Inbox sits at the sidebar's foot beside Settings, with a blue dot when something needs you, and the plan ring moved
+  there too: the busiest limit of any of your tools, amber from 80%, and pressed, today's and this month's spend and
+  each tool's limits.
+- The line under the message box is quieter: where the session runs, agents at work, its pull request and a nearly full
+  context. What the session changed lives in Changes.
+- A session's row says why it stopped ("Stopped: the sign-in was refused"), which try a rate-limited one on a bot's
+  computer is on and when ("Limit hit, try 2 of 6 at 14:05") or that it gave up, and when its turns came back empty; the
+  failed turn adds the exit code and, folded, the last lines the agent tool wrote.

@@ -8,7 +8,7 @@
   they were.
 */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import type { Access, AddonInfo, AgentProfile, AppUpdate, KeyBinding, Thread, Settings as EngineSettings, ToolUpdate, UpdateMode } from "@contracts";
+import type { Access, AddonInfo, AgentProfile, AppUpdate, KeyBinding, Settings as EngineSettings, ToolUpdate, UpdateMode } from "@contracts";
 import { addonKey, carryOnOn, ROUTINES_ON, startOf, updateModes } from "@contracts";
 import { Breadcrumb } from "@liner/components/breadcrumb/breadcrumb";
 import { RadioGroup } from "@liner/components/radio-group/radio-group";
@@ -23,15 +23,12 @@ import { ownChanged, useBackgroundUrl } from "./Backdrop";
 import { bridge, isNative } from "./bridge";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
-import { ACCESS_LEVELS, accessOf, agentOf, ago, dollars, effortIn, effortsFor, levelName, listedProjects, markOf, modelLabel, plural, shortName, since } from "./model";
+import { ACCESS_LEVELS, accessOf, dollars, effortIn, effortsFor, levelName, listedProjects, markOf, modelLabel, plural, shortName, since } from "./model";
 import { appIcon, dayOf } from "./Addon";
-import { rowWords, SideFacts, SideMark, SideRow } from "./SideList";
-import { markLabelOf, markStateOf, prSaid } from "./session-state";
 import { ModesPlace } from "./Modes";
-import { Badge, Disc, Kbd, LookAgain, ModelTag, NamedSwitch, Pop, Row, Sep, SureButton } from "./ui";
+import { Badge, Disc, Kbd, LookAgain, ModelTag, NamedSwitch, Pop, Row, SureButton } from "./ui";
 import { confirmPress } from "./confirm";
 import { Dialog, Empty } from "./system";
-import { DeleteSession } from "./DeleteSession";
 import { CONFIRM_LAPSE } from "./confirm";
 import { bindingsOf, COMMANDS, FIXED, glyphs, onBindings, readBindings, specOf } from "./keymap";
 import { current, fromVSCode, readThemes, saveThemes, type Theme } from "./themes";
@@ -51,6 +48,7 @@ import { ALL_TOOLS, orList, UPDATED_TOOLS } from "./settings/tools";
 import { ComputersPlace } from "./settings/Computers";
 import { MaintenancePlace } from "./settings/Maintenance";
 import { ProjectsPlace } from "./settings/Projects";
+import { ArchivePlace } from "./settings/Archive";
 import "./settings.css";
 
 const isMac = /Mac/.test(navigator.platform);
@@ -105,7 +103,7 @@ const PAGE_LINES: Record<SettingsPage, string> = {
   computers: "Other computers that run Liner Code without a window, such as a bot's own, and report their sessions here.",
   addons: "Connections, panels and apps added to Liner Code.",
   maintenance: "Keeps your tools up to date and clears what sessions leave behind.",
-  archive: "Sessions you archived: bring one back, or delete it for good.",
+  archive: "Sessions you put away. Find one, look inside it, bring it back.",
   about: "Liner Code's version and updates, the agent tools' updates, and where its data lives.",
 };
 
@@ -391,8 +389,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
           <div ref={scroller} className="lc-st-scroll">
             <div className="lc-st-col" key={page}>
               {/* The page's title in the name's face and one grey line on what it is for; focus lands on the title when Settings opens or changes place. */}
-              {/* A tool's or a project's page draws its own head (its mark or tile, name and state), with the same heading. */}
-              {!((page === "tools" || page === "projects") && tool) && (
+              {/* A tool's or a project's page draws its own head (its mark or tile, name and state), with the same heading; Archive's holds its find field. */}
+              {!((page === "tools" || page === "projects") && tool) && page !== "archive" && (
                 <header className="lc-st-head">
                   <h1 ref={heading} tabIndex={-1}>
                     {place.label}
@@ -414,7 +412,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
               {page === "computers" && <ComputersPlace />}
               {page === "addons" && <AddonsPlace />}
               {page === "maintenance" && <MaintenancePlace onProject={openProject} />}
-              {page === "archive" && <Archive />}
+              {page === "archive" && <ArchivePlace heading={heading} onOpen={onOpen} />}
               {page === "about" && <About />}
               {reset && (
                 <p className="lc-st-restore">
@@ -872,8 +870,8 @@ function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) => void
         </Field>
       </Group>
       <Group title="Under the message box">
-        <Field title="Changes and pull request" note="What a session changed and its pull request, each a press away. Off, the line says only where it runs and who works; a context nearly full still shows.">
-          <NamedSwitch name="Changes and pull request under the message box" checked={look.underFacts !== false} onCheckedChange={(on) => set({ underFacts: on })} />
+        <Field title="Pull request" note="A session's pull request and how it stands, a press away. Off, the line says only where it runs and who works; a context nearly full still shows.">
+          <NamedSwitch name="Pull request under the message box" checked={look.underFacts !== false} onCheckedChange={(on) => set({ underFacts: on })} />
         </Field>
       </Group>
       <Group title="Motion">
@@ -1837,61 +1835,6 @@ function Git() {
         {null}
       </Group>
     </>
-  );
-}
-
-/* ----------------------------------- Archive ----------------------------------- */
-
-function Archive() {
-  const threads = useEngine((x) => x.threads);
-  const projects = useEngine((x) => x.projects);
-  const agents = useEngine((x) => x.agents);
-  const providers = useEngine((x) => x.providers);
-  const list = threads.filter((t) => t.archived).sort((a, b) => b.updatedAt - a.updatedAt);
-  // The session whose Delete is asking, in the small dialog (DeleteSession.tsx), as the command menu's does.
-  const [deleting, setDeleting] = useState<Thread | null>(null);
-  if (!list.length) return <Empty icon={<I.box size={16} />} title="Nothing archived" line={`Archive a session from its row's ··· or the command menu (${os.mod}K) to put it away without deleting it.`} />;
-  const back = (t: Thread) =>
-    void rpc("thread.update", { id: t.id, archived: false })
-      .then(() => toast(`Brought ${t.title} back`, { description: "Out of Archive, back in the list." }))
-      .catch(fail);
-  // The sidebar's row (SideList.tsx): the mark, the title and its time, the project and how it ended, its facts; its two actions under one ···.
-  return (
-    <Group title={plural(list.length, "session")}>
-      <div className="lc-sl-list lc-st-arch">
-        {list.map((t) => {
-          const mark = markStateOf(t);
-          const said = rowWords(t, { busy: false });
-          const ref = t.model ?? agentOf(t.agent, agents, providers).model;
-          return (
-            <SideRow
-              key={t.id}
-              quiet
-              mark={<SideMark state={mark} label={markLabelOf(t, mark)} />}
-              title={t.title || "New session"}
-              ago={ago(t.updatedAt)}
-              where={projects.find((p) => p.id === t.projectId)?.name ?? "No project"}
-              sub={said.text === "Finished" ? undefined : said.text}
-              tone={said.tone}
-              facts={<SideFacts branch={t.worktree?.branch} model={ref ? markOf(ref) : undefined} modelName={ref ? modelLabel(ref, providers) : undefined} pr={t.pr && { number: t.pr.number, tone: prSaid(t.pr).num, said: prSaid(t.pr).text }} />}
-              acts={
-                <Pop label={`Bring back or delete ${t.title || "this session"}`} menu align="end" width={220} triggerClass="lc-sb-a" triggerAttrs={{ title: "Bring it back, delete" }} trigger={<I.more size={16} />}>
-                  {(close) => (
-                    <>
-                      <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={16} />} onPick={() => (close(), back(t))} />
-                      <Sep />
-                      {/* Deleting can't be undone, so it asks in the small dialog, the same one the command menu's Delete opens. */}
-                      <Row title="Delete…" icon={<I.trash size={16} />} onPick={() => (close(), setDeleting(t))} />
-                    </>
-                  )}
-                </Pop>
-              }
-            />
-          );
-        })}
-      </div>
-      {deleting && <DeleteSession thread={deleting} onClose={() => setDeleting(null)} />}
-    </Group>
   );
 }
 

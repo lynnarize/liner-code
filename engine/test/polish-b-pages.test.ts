@@ -42,15 +42,14 @@ test("The header title is one style in every face: 13 at 500 in the ink, the ses
   assert.equal(blocks(sheet("wall.css"), ".lc-wall .lc-top .lc-title").length, 0, "The Wall still sizes its title on its own");
 });
 
-test("Home, The Wall, Pull requests, Issues and Add-ons each start with the one page header", () => {
+test("Home, The Wall, Inbox and Add-ons each start with the one page header", () => {
   // Home's header title is plain words (polish-b-review-ui.test.ts): the question over the box is its one h1.
   assert.match(src("Home.tsx"), /<PageHead plain title="New chat"/);
   assert.doesNotMatch(src("Home.tsx"), /lc-home-crumb/);
   assert.match(src("Wall.tsx"), /<PageHead[\s\S]{0,200}The Wall/);
   assert.doesNotMatch(src("Wall.tsx"), /className="lc-title"/);
-  // Pull requests and Issues share WorkHead, which is the page header now.
-  const work = span(src("worklists-parts.tsx"), "export function WorkHead", "\n}\n");
-  assert.match(work, /<PageHead title=\{title\} count=\{count\}/);
+  // Inbox (Pull requests and Issues in one since 2026-12-11) draws the page header's own row, its kinds and filters in it.
+  assert.match(src("Inbox.tsx"), /<header className="lc-top lc-phead lc-ibx-head" data-drag>[\s\S]{0,200}<h1 className="lc-phead-t">Inbox<\/h1>/);
   assert.doesNotMatch(sheet("worklists.css"), /\.lc-wl-title|\.lc-wl-count/);
   assert.match(src("AddonsPage.tsx"), /<PageHead title="Add-ons"/);
 });
@@ -92,7 +91,7 @@ test("A list hidden by a search says so at the list's left with no icon, how man
   const part = span(src("worklists-parts.tsx"), "export function ListEmpty", "\n}\n");
   assert.match(part, /<Empty align="left" title=\{title\} line=\{line\} action=\{onClear \? \{ label: "Clear the search", onClick: onClear \} : undefined\} \/>/);
   assert.doesNotMatch(part, /icon=/);
-  for (const page of ["PullRequests.tsx", "Issues.tsx"]) {
+  for (const page of ["Inbox.tsx"]) {
     const text = src(page);
     assert.match(text, /<ListEmpty \{\.\.\.listEmptyWords\(\{/, `${page} doesn't use the one empty state`);
     assert.match(text, /onClear=\{q\.trim\(\) \? clear : undefined\}/);
@@ -182,7 +181,7 @@ test("Lists take the one heading and the one badge: 12/500 in the third ink, a f
   assert.equal(one(wl, ".lc-wl-lbl", "border-radius"), "var(--lc-r-tag)");
   assert.equal(one(wl, ".lc-wl-tag", "height"), "18px");
   assert.equal(one(wl, ".lc-wl-tag", "font-weight"), "500");
-  assert.match(src("PullRequests.tsx"), /\{pr\.state === "draft" && <Tag>Draft<\/Tag>\}/);
+  assert.match(src("worklists-logic.ts"), /if \(p\.state === "draft"\) out\.push\(\{ text: "Draft", tone: "muted" \}\);/);
   // Add-ons is a magazine since 2026-12-06, not a list: its sections take a magazine's heads, and the old list's are gone.
   const ao = sheet("addons-page.css");
   assert.equal(one(ao, ".lc-ao-sh h2", "font-size"), "20px");
@@ -190,7 +189,7 @@ test("Lists take the one heading and the one badge: 12/500 in the third ink, a f
 });
 
 test("No page of board 2 draws the inverted ink button: its one main action is the action colour", () => {
-  for (const file of ["Home.tsx", "Wall.tsx", "Issues.tsx", "PullRequests.tsx", "worklists-parts.tsx", "AddonsPage.tsx"]) {
+  for (const file of ["Home.tsx", "Wall.tsx", "Inbox.tsx", "worklists-parts.tsx", "AddonsPage.tsx"]) {
     assert.doesNotMatch(src(file), /data-kind="(ink|primary|outline)"|"data-kind": "primary"/, `${file} still draws an ink button`);
   }
   assert.match(src("Wall.tsx"), /data-kind="accent" data-size="sm" disabled=\{busy\}/);

@@ -19,7 +19,7 @@ import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
-import type { IssueItem, PrDetail, PrItem, WorklistQuery, WorklistResult } from "./worklists.ts";
+import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
 export type BuiltinProvider = "claude" | "codex" | "hermes" | "opencode" | "cursor" | "grok" | "antigravity" | "demo";
@@ -382,6 +382,24 @@ export const SNOOZE_FOREVER = Number.MAX_SAFE_INTEGER;
 
 /** limited: the tool's plan ran out mid-turn; Resume carries on once it resets. */
 export type ThreadStatus = "idle" | "running" | "waiting" | "done" | "error" | "limited";
+/** What kind of failure ended a turn, from the tool's own words (engine/src/problems.ts problemOf). */
+export type ProblemKind = "auth" | "rate-limit" | "network" | "timeout" | "model" | "runner" | "unknown";
+/** Why a turn failed (Thread.problem): `stderr` is the last lines a tool that exited wrote there, keys taken out. */
+export type TurnProblem = { kind: ProblemKind; message: string; exitCode?: number; stderr?: string; at: number };
+/**
+  What a kind of failure is, as a clause that ends "failed" or says who did it, so it reads after "Stopped:" on a session's row,
+  in brackets on the timeline and in Settings › Archive alike: one set of words, so no two places name a failure differently.
+  Short, as a row is about 200px at the sidebar's usual width (12px text). `unknown` has none: each place says its own plain
+  fallback.
+*/
+export const PROBLEM_WORDS: Partial<Record<ProblemKind, string>> = {
+  auth: "the sign-in was refused",
+  "rate-limit": "the provider throttled it",
+  network: "the network failed",
+  timeout: "it took too long",
+  model: "the model failed",
+  runner: "the agent tool failed",
+};
 
 export type Usage = {
   inputTokens: number;
@@ -448,6 +466,8 @@ export type Thread = {
   effortNow?: string;
   forkOf?: string;
   archived?: boolean;
+  /** When it was archived (store.ts patchThread sets it, whatever archives it), so Archive's times don't move as it's read; unset once brought back, and in sessions archived before it was kept. */
+  archivedAt?: number;
   /** Where you put a session: Pinned on top, Snoozed until a time, or settled (`done`), out of the way until it's busy again. Only you settle a session, unless you turned on a rule that does. */
   pinned?: boolean;
   snoozedUntil?: number;
@@ -536,6 +556,28 @@ export type Thread = {
   worktree?: { path: string; branch: string; root?: string; made?: boolean };
   /** Why it's limited and when the window reopens, while `status` is "limited". */
   limit?: { message: string; until?: number; provider: string };
+  /**
+    Why its last turn failed (TurnProblem), kept until a turn ends that didn't fail and wasn't stopped, so a session in `error`
+    always says why: a short kind, the tool's own words, and for a tool that exited its exit code and last lines of stderr.
+  */
+  problem?: TurnProblem;
+  /**
+    How many turns in a row came back empty: done with 0 output tokens and nothing said or done (a throttled free model does
+    this). Unset once a turn produces something.
+  */
+  emptyTurns?: number;
+  /** What its last turn used, in tokens, for a view that shows the last turn beside the session's totals (`liner status ID`). */
+  lastTurn?: { inputTokens: number; outputTokens: number };
+  /**
+    On a headless computer, a limited session retries by itself (headless/daemon.ts): when (`at`), which try is next (`n` of
+    `of`). `gaveUp`: the tries ran out, said once on the timeline, and the session waits for a message.
+  */
+  retry?: { at: number; n: number; of: number; gaveUp?: true };
+  /**
+    On a headless computer: how long a turn may run before Liner tells the agent to wrap up (`wrapMs`) and before it stops the
+    turn for good (`stopMs`), from `liner run --wrap-after` and `--stop-after`. Unset is off.
+  */
+  guard?: { wrapMs?: number; stopMs?: number };
   /**
     While a turn runs: how long it's expected to take (`ms`), from this session's last finished turns on the same model,
     else from yours on that tool and model over 30 days, and when its clock started (`from`, moved on by the time it
@@ -1901,8 +1943,8 @@ export type Rpc = {
   "memory.file.write": [{ projectId: string; text: string }, { exists: boolean; text: string; path: string }];
   /** Manually distills concise session notes into the project's MEMORY.md file. */
   "memory.distill": [{ threadId: string }, { added: number; path: string; text: string }];
-  /** A project's earlier sessions, searched: your messages and the agents' answers. */
-  "sessions.search": [{ projectId: string; query: string }, { threadId: string; title: string; at: number; who: "you" | "agent"; snippet: string }[]];
+  /** A project's earlier sessions, searched: your messages and the agents' answers. `archived`: only its archived ones (Settings › Archive). */
+  "sessions.search": [{ projectId: string; query: string; archived?: boolean }, { threadId: string; title: string; at: number; who: "you" | "agent"; snippet: string }[]];
   /** A limited session carries on with another tool's model (`model`, else the one its limit card offers). */
   "thread.carryOn": [{ id: string; model?: string }, null];
   /** After an overload, the same model goes on where it stopped (Runtime.tryAgain). */
@@ -2103,6 +2145,16 @@ export type Rpc = {
   "worklists.issues": [WorklistQuery, WorklistResult<IssueItem>];
   "worklists.pr": [{ projectId: string; number: number }, PrDetail];
   "worklists.issue": [{ projectId: string; key: string }, IssueItem];
+  /**
+    Inbox's detail and answer box (worklists.ts): a pull request's checks one by one, the log a failing one left (its last
+    lines, "" when gh has none), a pull request's or issue's comments, and posting a comment or a review as you, through gh
+    for GitHub and the Linear key for Linear.
+  */
+  "worklists.checks": [{ projectId: string; number: number }, { checks: PrCheck[] }];
+  "worklists.checkLog": [{ projectId: string; number: number; check: string }, { log: string }];
+  "worklists.comments": [WorkTarget, WorkComments];
+  "worklists.comment": [WorkTarget & { body: string }, null];
+  "worklists.review": [{ projectId: string; number: number; event: ReviewEvent; body: string }, null];
   /** Settings › Source control & issues: the tools found on this Mac, and the two keys Liner keeps in the keychain (never returned). */
   "sourcecontrol.scan": [{ force?: boolean }, ScmTool[]];
   "sourcecontrol.setToken": [{ id: ScmTokenId; token: string }, ScmTool];

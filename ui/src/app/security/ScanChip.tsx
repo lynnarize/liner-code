@@ -1,6 +1,5 @@
 /*
-  A pull request's or an issue's Liner Security chip, in the Pull requests and Issues lists and their detail (board
-  PullRequests). Never scanned: a split chip, "Scan" (or "Check" for an issue) on the left runs with the reader shown, and
+  A pull request's or an issue's Liner Security chip, in Inbox's list and its detail (Inbox.tsx). Never scanned: a split chip, "Scan" (or "Check" for an issue) on the left runs with the reader shown, and
   the right half, that reader's tool mark and a ⌄, opens "Who checks #128": the app's one model picker as a card, every
   model of every tool that can read for a scan, your default marked, the level picked for the model in its foot, then
   Specialist scan (its models open in the list's place) and whether a double-check follows. A pick is this project's next

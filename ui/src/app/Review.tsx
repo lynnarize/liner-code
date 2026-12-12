@@ -37,7 +37,7 @@ import { MoreFiles, SurfaceNote, TurnPicker } from "./Surfaces";
 import { SideKeys } from "./TopBar";
 import { PANE_PICK, PANE_TOOL, PaneButton, PaneCheck, PaneFile, PaneFoot, PaneHead, PaneStatus, PaneTool, PaneWords, useWrap, WrapTool } from "./Pane";
 import { linesSaid, moreFilesSaid, SPLIT_CHANGE, SPLIT_LINE, viewedSaid } from "./review-words.ts";
-import { firstLines, roomOf } from "./review-draw.ts";
+import { firstLines, nearStep, roomOf } from "./review-draw.ts";
 import { undoTurn } from "./undo";
 
 type Checkpoint = Extract<Item, { kind: "checkpoint" }>;
@@ -752,10 +752,13 @@ function useNear(el: RefObject<HTMLElement | null>, root: RefObject<HTMLElement 
     const node = el.current;
     if (!node || typeof IntersectionObserver === "undefined") return setNear(true);
     const io = new IntersectionObserver(
-      ([e]) => {
+      (es) => {
+        // The newest entry is how it stands now, when one callback carries several (hidden and shown again at once).
+        const step = nearStep(es[es.length - 1].isIntersecting, node.getClientRects().length > 0);
+        if (step === "keep") return;
         // The lines are still drawn when this is called: their height is kept for the room they leave.
-        if (!e.isIntersecting) leave.current();
-        setNear(e.isIntersecting);
+        if (step === "far") leave.current();
+        setNear(step === "near");
       },
       { root: root.current, rootMargin: "1600px 0px" },
     );
@@ -772,7 +775,7 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
   // The height the lines had when last drawn, which their room keeps while they aren't; another turn's file of the same path had its own.
   const had = useRef<{ p: Prepared; h: number } | null>(null);
   const near = useNear(me, scroller, () => {
-    if (code.current) had.current = { p, h: code.current.offsetHeight };
+    if (code.current?.offsetHeight) had.current = { p, h: code.current.offsetHeight };
   });
   const drawn = near || whole;
   // A long file draws its first lines; one with a question, a finding or a picked line on it draws whole, so none is out of sight.

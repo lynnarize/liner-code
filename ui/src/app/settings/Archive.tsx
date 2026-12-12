@@ -55,7 +55,9 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
   const shown = ending === "all" ? found : found.filter((t) => endingOf(t) === ending);
   const groups = groupsOf(shown, now);
   const ids = groups.flatMap((g) => g.rows.map((t) => t.id));
-  const tickedShown = all.filter((t) => ticked.has(t.id));
+  // What the bar acts on: ticked rows that are shown. One hidden by the find field or a filter stays ticked for when it shows
+  // again, but Bring back and Delete never reach a session the person can't see.
+  const tickedShown = all.filter((t) => ticked.has(t.id) && ids.includes(t.id));
   const pick = all.find((t) => t.id === picked);
 
   // Words said are looked for in each project that has archived sessions (or the one picked), once typing pauses.
@@ -252,9 +254,9 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
             ))}
             {!groups.length && <p className="lc-ar-none">Nothing in Archive matches that.</p>}
           </div>
-          {ticked.size > 0 && (
+          {tickedShown.length > 0 && (
             <div className="lc-ar-bar" role="toolbar" aria-label="Selected sessions">
-              <span>{ticked.size} selected</span>
+              <span>{tickedShown.length} selected</span>
               <span className="lc-grow" />
               <button type="button" className="lc-btn lc-ar-bar-back" onClick={() => bringBack(tickedShown)}>
                 Bring back

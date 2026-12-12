@@ -19,6 +19,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, rmSync, statSync, writeSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { CodedError } from "../../../contracts/src/index.ts";
+import { closesOnExit } from "../exec.ts";
 import { privateHome, readJson, writePrivate } from "./home.ts";
 
 /** A step's output kept in its log; past it, the rest is left out and the log says so. */
@@ -67,7 +68,8 @@ export class Jobs {
     if (!existsSync(this.dir)) return;
     for (const id of readdirSync(this.dir)) {
       const j = readJson<Job>(join(this.dir, id, "job.json"));
-      if (j && j.id === id && Array.isArray(j.steps)) this.jobs.set(id, j);
+      // A file that isn't a job as this writes one is left out: a step read from it would stop the daemon at every start.
+      if (j && j.id === id && wellFormed(j)) this.jobs.set(id, j);
     }
   }
 
@@ -260,6 +262,9 @@ export class Jobs {
     try {
       // A process group of its own, so a stop reaches everything the step started.
       child = spawn(SHELL, ["-c", s.command], { cwd: j.folder, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      // A step ends when its shell does: something it left running in the background (`server &`) holds its output pipes, and
+      // "close" alone would wait for that to end, the job stuck on the step meanwhile.
+      closesOnExit(child);
     } catch (e) {
       closeSync(fd);
       this.finish(j, n, 127, null, e instanceof Error ? e.message : String(e));
@@ -315,6 +320,14 @@ export class Jobs {
     this.save(j);
     this.next(j);
   }
+}
+
+const STEP_STATES = new Set<unknown>(["pending", "running", "done", "failed"]);
+const JOB_STATES = new Set<unknown>(["running", "done", "failed", "stopped"]);
+/** Whether a saved job is in the shape this writes: each step a command with a state, its folder a path. */
+function wellFormed(j: Job) {
+  if (typeof j.folder !== "string" || !JOB_STATES.has(j.state) || !Array.isArray(j.steps) || !j.steps.length) return false;
+  return j.steps.every((s) => Boolean(s) && typeof s === "object" && typeof s.command === "string" && STEP_STATES.has(s.state) && (s.item === undefined || typeof s.item === "string") && Number.isFinite(s.failures) && Number.isFinite(s.cut));
 }
 
 /** The step that started last (0-based), or the first when none has. */

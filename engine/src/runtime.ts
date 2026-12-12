@@ -2092,7 +2092,7 @@ export class Runtime {
       const said = mine.findLast((x): x is Extract<Item, { kind: "error" }> => x.kind === "error" && Boolean(x.message.trim()));
       const exited = failure instanceof RunnerExited ? failure : undefined;
       // From the tool's own output, so keys and your home are taken out, as each driver does for what it shows (scrub).
-      problem = problemOf(scrub(said?.message ?? (failure instanceof Error ? failure.message : failure !== undefined ? String(failure) : ""), this.env), { ...(exited ? { exitCode: exited.exitCode, stderr: scrub(exited.stderr, this.env) } : {}), ...(said?.why === "overloaded" ? { kind: "rate-limit" as const } : said?.why === "refusal" ? { kind: "model" as const } : {}) });
+      problem = problemOf(scrub(said?.message ?? (failure instanceof Error ? failure.message : failure !== undefined ? String(failure) : ""), this.env), { ...(exited ? { exitCode: exited.exitCode, stderr: scrub(exited.stderr, this.env) } : {}), ...(said?.why === "overloaded" ? { kind: "rate-limit" as const } : said?.why === "refusal" ? { kind: "model" as const } : exited ? { kind: "runner" as const } : {}) });
       const code = exited ? (exited.exitCode !== null ? `exit code ${exited.exitCode}` : `signal ${exited.signal ?? "unknown"}`) : "";
       if (!said) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `This turn failed (${KIND_WORDS[problem.kind]}): ${problem.message}${code ? ` (${code})` : ""}` });
       else if (exited) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `The agent tool ended (${code}).` });
@@ -4456,9 +4456,10 @@ export class Runtime {
         // The tool's own web search or fetch, where the person let this computer answer such asks (a headless computer whose bot may answer):
         // allowed without stopping, said in one line on the timeline. Anything else still comes to the card.
         // Only the tool's own web search or fetch, as its driver marks it (ApprovalRequest.web): never by a tool's name, which an
-        // MCP server chooses.
+        // MCP server chooses. Never at Read only: a fetch carries what's in its address out, and Read only lets nothing leave by
+        // itself (OpenCode's driver refuses a web step there outright).
         const web = req.web;
-        const auto = web && req.risk !== "high" && !now.sideOf && !this.unattended.has(threadId) ? this.botAnswer?.(threadId, web, req.title) : undefined;
+        const auto = web && req.risk !== "high" && now.access !== "read" && !now.sideOf && !this.unattended.has(threadId) ? this.botAnswer?.(threadId, web, req.title) : undefined;
         if (auto) {
           store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: auto });
           return Promise.resolve({ allow: true });
@@ -4588,7 +4589,9 @@ export class Runtime {
         if (over || (o?.optional && this.unattended.has(threadId))) return Promise.resolve(null);
         settle();
         // A question that only asks leave to search the web (OpenCode's), answered by this computer as an approval of it would be.
-        const auto = o?.consent && !this.unattended.has(threadId) ? this.botAnswer?.(threadId, o.consent.what, questions[0]?.question ?? o.consent.what) : undefined;
+        // Not at Read only, nor in a side chat, as with the web step's own ask.
+        const here = store.thread(threadId);
+        const auto = o?.consent && here.access !== "read" && !here.sideOf && !this.unattended.has(threadId) ? this.botAnswer?.(threadId, o.consent.what, questions[0]?.question ?? o.consent.what) : undefined;
         if (auto && o?.consent) {
           // OpenCode asks this right after the search's own ask, already said: one line for the one search.
           const said = store.timeline(threadId).findLast((x): x is Extract<Item, { kind: "notice" }> => x.turn === turn && x.kind === "notice");

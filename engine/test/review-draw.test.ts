@@ -43,3 +43,18 @@ test("A file not drawn yet keeps the room its lines and folds will take, and the
   assert.equal(roomOf([{ kind: "rows", rows: lines(10) }], 0), 8 + 10 * 20);
   assert.equal(roomOf([{ kind: "rows", rows: lines(10) }, { kind: "fold", id: 0, rows: lines(99) }], 120), 8 + 10 * 20 + 24 + 24);
 });
+
+test("Changes hidden behind another tab keeps each file's lines, so coming back to it keeps your place", async () => {
+  const { nearStep } = await import("../../ui/src/app/review-draw.ts");
+  // Hidden (display: none), the watcher says every file went out of reach with no size at all: a file keeps its lines.
+  assert.equal(nearStep(false, false), "keep");
+  assert.equal(nearStep(false, true), "far");
+  assert.equal(nearStep(true, true), "near");
+  // Review.tsx asks it, with whether the file is drawn on screen at all, and reads the newest of the watcher's entries.
+  const src = (await import("node:fs")).readFileSync(new URL("../../ui/src/app/Review.tsx", import.meta.url), "utf8");
+  const near = src.slice(src.indexOf("function useNear"), src.indexOf("const FileBody"));
+  assert.match(near, /nearStep\([^)]*getClientRects\(\)\.length/);
+  assert.match(near, /es\[es\.length - 1\]/);
+  // A room is never kept at no height.
+  assert.match(src, /if \(code\.current\?\.offsetHeight\) had\.current = /);
+});

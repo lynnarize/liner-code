@@ -159,7 +159,8 @@ anything running there can read its pairing key and the keys it keeps (`keys.jso
   controls that computer can do whatever its agents can there. With it on, the headless engine also allows the agent
   tool's own built-in web search or web fetch without stopping (`Runtime.botAnswer`, set in `headless/daemon.ts`; OpenCode's
   "Allow OpenCode to search the web?" question is answered with its Allow option the same way), saying so on the timeline:
-  what the agent searches for and the addresses it fetches leave that computer with no one asked first. Only those two,
+  what the agent searches for and the addresses it fetches leave that computer with no one asked first. Never in a Read
+  only session (or a side chat), where those asks still wait. Only those two,
   and only as the driver marks them (`ApprovalRequest.web`: Claude Code's WebSearch and WebFetch, OpenCode's websearch and
   webfetch), never by a tool's name, so an MCP server's tool called "web_search" still waits like any other ask; every
   other ask waits for the bot or for you, and with the switch off nothing is answered for it. With it on, `liner answer`

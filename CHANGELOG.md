@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.3.8 (beta), 2026-12-12
+
+Update from 0.3.7: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **One Inbox** for pull requests and issues you can answer from.
+**A rounder, lit look**, with one mark for every state. **Archive** you can search and bring back
+from. **Every failed session says why.** **`liner job`** runs long scripts on a bot's computer that
+carry on after it sleeps. **Changes opens a heavy turn at once.**
+
+### Added
+
+- Pull requests and Issues are one Inbox, at the sidebar's foot with a blue dot when something needs
+  you. What needs you comes first, and a picked one opens beside the list the way the panel's Overview
+  does, with its checks, its Liner Security check, its latest comments and a box to answer it: Comment,
+  or Approve and Request changes on a pull request, posted as you only when you press it. A failing
+  check has Fix in a session.
+- The panel's Pull request tab opens with an Overview: each fact under its name, the summary, the
+  checks, and the Reviewer's findings, each opening to the lines of code it is about.
+- Settings › Archive finds a session by its title, its project or words said in it, narrows to how it
+  ended, and shows the one you pick beside the list: how it ended and why, its turns, tokens and changes,
+  and the agent's last words. Tick several to bring them back or delete them at once.
+- A session that failed keeps why: a key refused, a rate limit, the network, a timeout, the model, or the
+  agent tool ending with its exit code and the last lines it wrote. Its row says it ("Stopped: the
+  sign-in was refused"), and a turn that came back empty says so.
+- The plan ring sits at the sidebar's foot: the busiest limit of any of your tools, amber from 80%, and
+  pressed, today's and this month's spend and each tool's limits on solid bars.
+- On a bot's computer, `liner job` runs long scripts step by step and carries on from where it was after
+  the computer is paused or stopped (a steps file, or `--each list -- command {}`, with retries, wait,
+  stop, resume and logs). `liner status ID` shows one session; a rate-limited session tries again by
+  itself, six times at most; `liner run` tells a turn that has worked three hours to wrap up; and every
+  ask, OpenCode's web search question included, can be answered with `liner answer`.
+- Stop shows how long the turn has run.
+
+### Changed
+
+- A calmer, rounder look: buttons are pills and small facts are chips, the chat reads a size larger
+  (15 on 24), and menus name their groups with the pick checked at the right.
+- One mark for every state: a finished session shows the 3x3 box at rest in place of a green tick.
+- The sidebar is drawn closer, the current row is a soft filled shape, and settled sessions fold under
+  their project behind a quiet "4 settled" line.
+- The Sidekick row in the model picker opens the whole chooser in a pop-up of its own.
+- Session details stays open while you work elsewhere and lies over the panel when the chat is narrow.
+- Liner Security's Problems page gives the answer first, then a card for each severity.
+- The line under the message box is quieter; what the session changed lives in Changes.
+- A web search ask reads as the search it is ("Search the web for tide tables?"), with its query or
+  address, not as a file.
+
+### Fixed
+
+- Changes opens a heavy turn at once and scrolls without lag: a file draws its lines only near where you
+  look, and a long one shows its first 400 lines with a button for the rest. It keeps your place when you
+  come back from another tab.
+- On a bot's computer let answer asks, a Read only session's web search or fetch still waits for someone.
+- What Claude Code wrote on stderr when it crashed is saved without your keys or your home folder.
+- A session on a bot's computer is no longer stopped as stalled the moment the computer wakes.
+- On a bot's computer, a job step that leaves something running in the background no longer holds the job,
+  and a damaged job file no longer stops Liner headless from starting.
+
 ## 0.3.7 (beta), 2026-12-09
 
 Update from 0.3.6: on a Mac Liner Code does it by itself (Restart to update), or download the new

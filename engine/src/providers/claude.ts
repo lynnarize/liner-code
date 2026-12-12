@@ -33,7 +33,7 @@ import { commandRisk, isDestructive, ruleFor } from "../risk.ts";
 import { subagentName } from "../review.ts";
 import { effortOf, skillsIn, ULTRACODE, ULTRATHINK } from "./models.ts";
 import { compareVersions, versionOf as nameVersion } from "../../../contracts/src/lineup.ts";
-import { LINER_WAIT_SEC, ResumeFailed, saysOf, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
 
 /** The SDK's query() and transcript reader, held here so tests can stand in a Claude Code of their own. */
@@ -1370,9 +1370,10 @@ class ClaudeSession implements ProviderSession {
       for await (const m of q) if (!this.retired.has(q)) this.onMessage(m);
       if (!this.retired.has(q)) this.fail?.(new Error("Claude Code stopped."));
     } catch (e) {
-      // What it said on stderr, which the SDK adds to its words only for a process it started itself (spawnMarked).
+      // What it said on stderr, which the SDK adds to its words only for a process it started itself (spawnMarked), with keys and
+      // your home taken out: it goes into the timeline's error and the failures file, which the runtime doesn't scrub.
       const said = this.marks.get(q)?.said?.trim();
-      const err = e instanceof Error && said && /^Claude Code process (?:exited|terminated)/.test(e.message) && !e.message.includes(". stderr: ") ? Object.assign(e, { message: `${e.message}. stderr: ${said.slice(-1000)}` }) : e;
+      const err = e instanceof Error && said && /^Claude Code process (?:exited|terminated)/.test(e.message) && !e.message.includes(". stderr: ") ? Object.assign(e, { message: `${e.message}. stderr: ${scrub(said.slice(-1000), this.o.env)}` }) : e;
       if (!this.retired.has(q)) this.fail?.(err instanceof Error ? err : new Error(String(err)));
     } finally {
       if (this.q === q) this.lost();

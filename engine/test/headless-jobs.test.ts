@@ -188,6 +188,43 @@ test("A step's log keeps its first 5 MB and says the rest was left out", async (
   }
 });
 
+test("A step that leaves a process running in the background ends when its shell does, and the job goes on to the next step", async () => {
+  const p = place("behind");
+  const jobs = new Jobs(p.home);
+  try {
+    // The sleep keeps the step's output pipe open after its shell has exited: the step is still over when the shell is.
+    const j = jobs.start({ folder: p.work, env: p.env, commands: stepsOf("sleep 8 &\necho next >> out") });
+    await ended(jobs, j.id, 4000);
+    assert.equal(jobs.get(j.id).state, "done");
+    assert.equal(read(join(p.work, "out")), "next\n");
+  } finally {
+    await jobs.close();
+  }
+});
+
+test("A job whose saved file is malformed is left out rather than stopping the daemon from starting or listing its jobs", async () => {
+  const p = place("malformed");
+  const first = new Jobs(p.home);
+  const good = first.start({ folder: p.work, env: p.env, commands: stepsOf("echo good >> out") });
+  await ended(first, good.id);
+  await first.close();
+  const bad = (id: string, job: unknown) => {
+    mkdirSync(join(p.home, "jobs", id), { recursive: true });
+    writeFileSync(join(p.home, "jobs", id, "job.json"), JSON.stringify(job));
+  };
+  const base = { name: "x", folder: p.work, createdAt: 1, state: "running", keepGoing: false, retries: 0 };
+  bad("job_nullstep", { ...base, id: "job_nullstep", steps: [null] });
+  bad("job_numcommand", { ...base, id: "job_numcommand", steps: [{ command: 42, state: "running", failures: 0, cut: 0 }] });
+  bad("job_nofolder", { ...base, id: "job_nofolder", folder: 7, steps: [{ command: "true", state: "pending", failures: 0, cut: 0 }] });
+  const again = new Jobs(p.home);
+  try {
+    again.resumeAll();
+    assert.deepEqual(again.list().map((j) => j.id), [good.id]);
+  } finally {
+    await again.close();
+  }
+});
+
 test("A job's folder must be there, and a job needs a step", () => {
   const p = place("bad");
   const jobs = new Jobs(p.home);

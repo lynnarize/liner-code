@@ -223,7 +223,8 @@ run on that computer can read those files. So:
 - "Let the bot answer asks" is a convenience, not a security boundary: the bot owns that computer and could answer anyway.
   With it on, the agent tool's own web search or web fetch (Claude Code's WebSearch and WebFetch, OpenCode's websearch and
   webfetch) goes ahead without stopping, and the timeline says so ("Allowed a web search: the bot may answer asks here."):
-  what the agent looks up, and the addresses it fetches, leave that computer without anyone answering first. A tool from
+  what the agent looks up, and the addresses it fetches, leave that computer without anyone answering first. In a Read
+  only session they still wait. A tool from
   an MCP server is never one of them, whatever it is called. Every other ask still waits for the bot's `liner answer` or
   for you, and `liner answer` reaches questions too, an MCP server's elicitation choices included.
   With it off, an ask waits for you on your Mac (and `liner follow` exits 2 saying so).

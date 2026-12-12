@@ -29,10 +29,10 @@ import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
 import { turnStartOf } from "./stop-clock";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
 import { computerOf, MirrorChip } from "./mirror";
-import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, providerLabel, wayOf, whoOf, type AccessLevel, type Way } from "./model";
+import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, wayOf, whoOf, type AccessLevel, type Way } from "./model";
 import { onComposerInsert, toComposer } from "./Find";
 import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
-import { EffortLine, EffortPart, FusionMark, ModelPicker, ModelSearch, offerRefs, StarButton, tabOfRef, type EffortHook, type InList } from "./Models";
+import { EffortLine, EffortPart, FusionMark, ModelPicker, offerRefs, StarButton, tabOfRef, type EffortHook, type InList } from "./Models";
 import { howNote, PICKER, pickCloses, pickerOut, pickSends, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
@@ -1747,25 +1747,21 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
   const startTool = way === "demo" ? "demo" : (tools.find((p) => p.id === listedOn) ?? tools.find((p) => p.id === toolNow) ?? tools[0])?.id;
   const yours = agents.filter((a) => a.id !== "demo");
   /*
-    What of Fusion's is open in the list's place: nothing (""), the sidekick being picked (`side`, a search over every
-    model in `pairQ`), how the pair works as its lines ("lines"), or one line's choices (its key).
+    What of Fusion's is open in the list's place: nothing (""), how the pair works as its lines ("lines"), or one line's
+    choices (its key). The sidekick is picked in a pop-up of its own over this one, the whole picker (sideChooser).
   */
-  const [open, setOpen] = useState<"" | "side" | "lines" | HowKey>("");
-  const [pairQ, setPairQ] = useState("");
-  const pairFind = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState<"" | "lines" | HowKey>("");
   const pairCol = useRef<HTMLDivElement>(null);
-  const sideBtn = useRef<HTMLButtonElement>(null);
+  const leadRow = useRef<HTMLDivElement>(null);
   const howBtn = useRef<HTMLButtonElement>(null);
-  const picking = open === "side";
-  const line = open && open !== "lines" && !picking ? open : undefined;
+  const line = open && open !== "lines" ? open : undefined;
   const label = (ref: string) => modelLabel(ref, providers);
   // A list that goes takes the focus it had back to what opened it, not to the page.
   const refocus = (el: () => HTMLElement | null | undefined) => requestAnimationFrame(() => el()?.focus({ preventScroll: true }));
-  const shut = () => (setOpen(""), setPairQ(""), refocus(() => (open === "side" ? sideBtn : howBtn).current));
+  const shut = () => (setOpen(""), refocus(() => howBtn.current));
   /** The lines, on the one a list of choices was opened from (`from`), else the first. */
   const toLines = (from?: HowKey) => (setOpen("lines"), refocus(() => pairCol.current?.querySelector<HTMLElement>(from ? `[data-line="${from}"]` : ".lc-how-row")));
   const toLine = (k: HowKey) => (setOpen(k), refocus(() => pairCol.current?.querySelector<HTMLElement>(".lc-how-opt[data-on]") ?? pairCol.current?.querySelector<HTMLElement>(".lc-how-opt")));
-  const pickSidekick = () => (setOpen("side"), setPairQ(""), refocus(() => pairFind.current));
 
   // The pair: this session's own when it is one, else the one Fusion would start.
   const lead = own ? settings.agent : pairNow ? `@${pairNow.lead}` : undefined;
@@ -1810,11 +1806,12 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     onSettings(own ? { agent: id, model: undefined } : { agent: id, sidekick: undefined, model: undefined });
     close();
   };
-  const pickSide = (ref: string) => {
+  /** A sidekick picked in its pop-up, which closes (`done`) and leaves this card open on the pair, the new sidekick in it. */
+  const pickSide = (ref: string, done: () => void) => {
     if (ref === leadModel) return toast("The lead and its sidekick are two different models", { description: `${leadName} leads: pick another model to work for it.` });
     // Another sidekick is another class: the session's own class lines go with the old one.
     onSettings(ref === side ? { sidekick: ref } : { sidekick: ref, tuning: keepHandOver(settings.tuning) });
-    shut();
+    done();
   };
 
   /*
@@ -1853,17 +1850,6 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     refocus(() => pairCol.current?.querySelector<HTMLElement>(".lc-how-row"));
   };
 
-  // The best few ready for the sidekick, your own pick first when it isn't one of them; never the lead's model.
-  const fewSide = useMemo(() => [...new Set([...(side ? [side] : []), ...shortlistOf(providers, "quicker", { except: leadModel ? [leadModel] : [] })])].slice(0, 5), [providers, side, leadModel]);
-  const modelRow = (ref: string, on: boolean, onPick: () => void) => (
-    <button key={ref} type="button" className="lc-who-opt l-focus" data-rove data-on={on || undefined} aria-pressed={on} onClick={onPick}>
-      <ModelMark kind={markOf(ref)} size={14} />
-      <span className="lc-who-opt-t">{label(ref)}</span>
-      <span className="lc-who-opt-n">{providerLabel(ref, providers)}</span>
-      {/* Picked as the models list's row is: a plate and an ink tick at the end. */}
-      <span className="lc-who-opt-on" aria-hidden>{on && <I.check size={14} />}</span>
-    </button>
-  );
   // A shift-click gives more models the same ask, side by side: said on the rows themselves, and while it's so, over the foot.
   const compareHint = onCompare ? (settings.sidekick ? "Shift-click more models to give them the same ask, side by side: each works alone, without the sidekick" : "Shift-click more models to give them the same ask, side by side") : undefined;
   const compareLine = onCompare && compare.length > 0 && <p className="lc-who-note">{`Sending to ${compare.length + 1}: each gets its own session and worktree from ${project.branch ?? "main"}. When they finish, compare and keep one.`}</p>;
@@ -1882,10 +1868,51 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     list's place. Nothing here costs or prices: what the pair does is on How it works.
   */
   const leadTool = providers.find((p) => leadRuns?.replace(/^@/, "").startsWith(`${p.id}:`))?.label;
+  /*
+    The Sidekick line opens a pop-up of its own beside this card (over it where the window has no room): the whole picker
+    the lead is picked from, every tool on its rail and every model each lists, with its Find. Any model may help except
+    the lead's own, which stays in the list in grey with "Lead" at its end (pickSide says why to a key that picks it). A
+    pick sets the sidekick and closes only that pop-up; so do Escape and a press outside it, the focus back on this line.
+  */
+  const sideChooser = (side: string) => (
+    <Pop
+      label={`Sidekick: ${label(side)}. Change it`}
+      side="right"
+      width={PICKER.width}
+      bare
+      over
+      within={() => leadRow.current?.closest<HTMLElement>(".lc-pop-panel") ?? null}
+      triggerClass="lc-who-row"
+      triggerAttrs={{ "data-rove": true, title: "Pick the sidekick from every model" }}
+      trigger={
+        <>
+          <span className="lc-pk-k">Sidekick</span>
+          <ModelMark kind={markOf(side)} size={14} />
+          <span className="lc-who-row-t lc-pk-name">{label(side)}</span>
+          <I.chevR size={14} />
+        </>
+      }
+    >
+      {(done) => (
+        <ModelPicker
+          value={side}
+          only={notDemo}
+          side="foot"
+          autoFocus
+          refuse={(ref) => (ref === leadModel ? "Lead" : undefined)}
+          onPick={(ref, how) => pickSends(how) && pickSide(ref, done)}
+          // Another source of the same model is still this sidekick: it changes where it runs from and leaves the pop-up open.
+          onSource={(ref) => onSettings({ sidekick: ref })}
+          // Add a tool opens Settings over the app: both pop-ups go first.
+          onClose={() => (done(), close())}
+        />
+      )}
+    </Pop>
+  );
   const pairBlock =
     own && lead && side ? (
       <>
-        <div className="lc-pk-sh">
+        <div ref={leadRow} className="lc-pk-sh">
           <span className="lc-pk-k">Lead</span>
           {isModelAgent(lead) ? <ModelMark kind={markOf(leadModel ?? "")} size={14} /> : leadWho && <Glyph glyph={leadWho.glyph} size={14} />}
           <span className="lc-pk-sh-t">{leadName}</span>
@@ -1893,15 +1920,10 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
         </div>
         {/* The session's own pair holds the effort, so its stored word goes in, never one resolved to the tool's default. */}
         <EffortLine list={efforts.list} fallback={efforts.fallback} value={settings.effort} label="Effort" say="The lead's effort" keyed tool={leadTool} onPick={(id) => onSettings({ effort: id })} />
-        <button ref={sideBtn} type="button" className="lc-who-row l-focus" data-rove aria-pressed={open === "side"} aria-label={`Sidekick: ${label(side)}. Change it`} title="Pick the sidekick from the list" onClick={() => (open === "side" ? shut() : pickSidekick())}>
-          <span className="lc-pk-k">Sidekick</span>
-          <ModelMark kind={markOf(side)} size={14} />
-          <span className="lc-who-row-t lc-pk-name">{label(side)}</span>
-          <I.chevR size={14} />
-        </button>
+        {sideChooser(side)}
         {ways && (
           <HoverNote note={howSaid(ways, isModelAgent(lead) ? nameAlone(leadName) : leadName, nameAlone(label(side)))}>
-            <button ref={howBtn} type="button" className="lc-who-row l-focus" data-rove data-own={changed > 0 || undefined} aria-pressed={open !== "" && open !== "side"} aria-label={`How Fusion works here: ${CLASS_TAG[ways.cls]}${changed ? `, ${changed} changed for this session` : ""}. Change it for this session`} onClick={() => (open !== "" && open !== "side" ? shut() : toLines())}>
+            <button ref={howBtn} type="button" className="lc-who-row l-focus" data-rove data-own={changed > 0 || undefined} aria-pressed={open !== ""} aria-label={`How Fusion works here: ${CLASS_TAG[ways.cls]}${changed ? `, ${changed} changed for this session` : ""}. Change it for this session`} onClick={() => (open !== "" ? shut() : toLines())}>
               <span className="lc-pk-k lc-pk-how">How it works</span>
               <span className="lc-who-row-n lc-pk-note-n">{howNote(CLASS_TAG[ways.cls], changed)}</span>
               <I.chevR size={14} />
@@ -1911,31 +1933,11 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       </>
     ) : undefined;
 
-  /** What of the pair's is open in the list's place: the sidekick's list (with Find a sidekick), how the pair works, or one line's choices. */
+  /** What of the pair's is open in the list's place: how the pair works, or one line's choices. */
   // A press on the rail leaves each whole (onClose) and puts no focus back on the foot; closeLists is reached through an
   // arrow since it is defined further down.
   let pairList: InList | undefined;
-  if (own && picking)
-    pairList = {
-      title: "Find a sidekick",
-      find: { value: pairQ, onChange: setPairQ, field: pairFind },
-      onBack: shut,
-      onClose: () => closeLists(),
-      body: (
-        <div ref={pairCol} className="lc-pk-own" role="group" aria-label="Sidekick">
-          {/* A search over every model, else the few best ready. */}
-          {pairQ.trim() ? (
-            <ModelSearch query={pairQ} keysFrom={pairFind} only={notDemo} value={side} height={2000} onPick={(ref) => pickSide(ref)} />
-          ) : (
-            <>
-              <div className="lc-pk-lab">Sidekick, from what's ready</div>
-              {fewSide.map((r) => modelRow(r, r === side, () => pickSide(r)))}
-            </>
-          )}
-        </div>
-      ),
-    };
-  else if (own && open === "lines" && ways)
+  if (own && open === "lines" && ways)
     pairList = {
       title: "How Fusion works here",
       onBack: shut,
@@ -2011,8 +2013,8 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
   // On, the switch sets the pair's effort; off again in the same look, the lead goes back to the level it ran at before,
   // unless a level was picked in between.
   const beforeFusion = useRef<{ effort: Effort; set: Effort } | null>(null);
-  /** Fusion off or on starts the pair afresh: a list it had open in the list's place goes, and with it what its Find held. */
-  const closeLists = () => (setOpen(""), setPairQ(""));
+  /** Fusion off or on starts the pair afresh: a list it had open in the list's place goes. */
+  const closeLists = () => setOpen("");
   const fusionOn = () => {
     if (solo || own || !freshSide) return;
     closeLists();

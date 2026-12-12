@@ -231,6 +231,10 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [tiles, setTiles] = useStored<"letters" | "folder" | "none">("lc:sb-tile", "letters", ["letters", "folder", "none"]);
   // The line down a folder's sessions (the guide, through its settled line too), on by default; off, the rows keep their marks where they are and lose the line (app.css and side-guide.css, the nav's data-line).
   const [line, setLine] = useStored<"on" | "off">("lc:sb-line", "on", ["on", "off"]);
+  // Where a row's state mark stands (the owner, 2026-12-12: "give the option 3x3 inside the rail or outside"): beside the line,
+  // which then runs unbroken past the marks (the lit sheets mockup, the default), or on the line, which parts round each mark.
+  // Drawn by side-guide.css from the nav's data-mark, so Code's list, Liner Design's and Liner Security's take it alike.
+  const [markAt, setMarkAt] = useStored<"beside" | "line">("lc:sb-mark", "beside", ["beside", "line"]);
   // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
   // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
   // status its headings are that order. The sort menu ticks it beside the time order, so it says the order it draws.
@@ -1099,6 +1103,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       data-tile={tiles === "letters" ? undefined : tiles}
       // The line down each folder switched off in the list's menu: no line (app.css, side-guide.css).
       data-line={line === "off" ? "off" : undefined}
+      data-mark={markAt}
     >
       {/*
         The traffic lights, then Hide and Search beside them, the window's drag area, and Back and Forward at the row's end
@@ -1147,7 +1152,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       {places}
       {/*
         The list header: "Sessions" switches what the list shows (Active, Settled, Snoozed, Archive, Carry on) and ··· at
-        its end holds layout and organization options (Group by, Sort by, Folder icon, Session line, New group, Add a project).
+        its end holds layout and organization options (Group by, Sort by, Folder icon, Session line, State mark, New group, Add a project).
         In a put-away place or your add-ons it is that place's back row, "‹ Settled 12", "‹ Add-ons".
       */}
       <div className="lc-sb-lrow">
@@ -1236,6 +1241,11 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
                   <Sep />
                   {/* The line down a folder's sessions, on or off; its marks and filled dots stay where they are either way. */}
                   <Row title="Line down each folder" keepIcon on={line === "on"} onPick={() => (close(), setLine(line === "on" ? "off" : "on"))} />
+                  <Sep />
+                  {/* Where each row's 3x3 state mark stands: beside the line (the default), or on it. */}
+                  <PanelHead>State mark</PanelHead>
+                  <Row title="Beside the line" keepIcon on={markAt === "beside"} onPick={() => (close(), setMarkAt("beside"))} />
+                  <Row title="On the line" keepIcon on={markAt === "line"} onPick={() => (close(), setMarkAt("line"))} />
                   <Sep />
                   {/* Your groups are folders: by status nothing would show a new one. */}
                   {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
@@ -2196,9 +2206,11 @@ function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: 
         <PlaceIcon place={place} />
         <span>{place.name}</span>
       </span>
+      {/* Its pull request as the mockup's chip at the line's end: the open or merged mark, then the number, in its tone (lit sheets, 2026-12-12). */}
       {t.pr && pr && (
-        <span className="lc-sb-ln-fact lc-sb-ln-pr" data-tone={PR_TONE[pr.num]} title={pr.text}>
-          <span>#{t.pr.number}</span>
+        <span className="lc-sb-ln-fact lc-sb-ln-pr" data-tone={PR_TONE[pr.num]} title={pr.text} aria-label={`Pull request #${t.pr.number}, ${pr.text.toLowerCase()}`}>
+          {pr.num === "merged" ? <I.merge size={12} /> : <I.pr size={12} />}
+          <span>{t.pr.number}</span>
         </span>
       )}
       {/* The model's mark last, at the row's very end (the owner, 2026-12-04), after the pull request's number when it has one. */}

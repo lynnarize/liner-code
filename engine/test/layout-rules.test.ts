@@ -83,8 +83,7 @@ test("Beside the thread the panel is a flush column of the paper: no card, no ri
       assert.ok(!(value(b, "margin") ?? "").includes("--lc-card-top"), `${sel} still sets the card's margin`);
     }
   }
-  // Its first shadow is the hairline; the lit sheets (2026-12-12) add the sheet's lit top edge after it, which the panel's fill would cover.
-  assert.ok(blocks(css, ".lc-session[data-beside] .lc-panel").some((b) => (value(b, "box-shadow") ?? "").replace(/\s+/g, " ").startsWith("inset 0.5px 0 0 var(--lc-line2),")), "the panel has no 0.5px rule, in the edge's strength, down its left edge");
+  assert.ok(blocks(css, ".lc-session[data-beside] .lc-panel").some((b) => value(b, "box-shadow") === "inset 0.5px 0 0 var(--lc-line2)"), "the panel has no 0.5px rule, in the edge's strength, down its left edge");
   assert.ok(blocks(css, ".lc-session .lc-body > .lc-panel").some((b) => value(b, "background") === "var(--lc-paper)" && value(b, "flex-direction") === "column"), "the panel isn't a column on the paper");
   assert.ok(blocks(css, ".lc-session:not([data-wide]) .lc-grip::after").some((b) => value(b, "top") === "0" && value(b, "bottom") === "0"), "the grip's line stops short of the panel's ends, as it did round the card");
   // A surface out of sight lies over the whole panel, now that no strip of tabs stands over them.
@@ -146,7 +145,7 @@ test("Over the whole paper, and in a session too narrow for both, the panel lies
   const narrow = [...css.matchAll(/@container lc-session \(max-width: 786px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
   assert.ok(blocks(narrow, ".lc-session[data-panel]:not([data-wide]) .lc-body > .lc-panel:not([data-leaving])").some(over), "a narrow session's panel doesn't lie under the header");
   assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-body > .lc-thread").some((b) => value(b, "grid-area") === "1 / 1"), "a narrow session's thread loses its cell");
-  assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-thread > :not(.lc-top)").some((b) => value(b, "visibility") === "hidden"), "a narrow session's thread stays in sight under the panel");
+  assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-thread > :not(.lc-top):not(.lc-pin)").some((b) => value(b, "visibility") === "hidden"), "a narrow session's thread stays in sight under the panel");
   // The panel never has a row of its own as the paper's header, so nothing puts one under the Mac's lights.
   assert.ok(!css.includes(".lc-panel-top {\n  --lc-up"), "a rule still puts the panel's own row under the traffic lights");
   assert.ok(!sheet("dock.css").includes(".lc-stabs-lead"), "the sidebar's button still has a place in a panel row");
@@ -231,13 +230,13 @@ test("a finding's panel folds by its page's width, not the window's", () => {
   assert.equal(css.includes("@container lf-page (max-width: 1228px)"), true, "the finding panel does not fold by its page's own width");
 });
 
-test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 2 apart like its rows", () => {
+test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 1 apart like its rows", () => {
   // Since lines with live sessions (2026-11-29) forks are only drawn under a session on a folder's line (.lc-sb-kids holds .lc-sb-ln rows), so the flat rows' fork spacing went.
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-sb-kids > .lc-sl-row:first-child").length, 0, "the flat rows' fork spacing is left over");
   assert.equal(css.includes(".lc-sb-kids + .lc-sl-row"), false, "the flat rows' fork spacing is left over");
-  // Board 2 (2026-12-05): a folder's rows stand 2 apart, and its forks with them.
-  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "2px");
+  // The lit sheets mockup (2026-12-12): a folder's rows stand 1 apart, and its forks with them.
+  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "1px");
 });
 
 test("the Limits card keeps the grid's single gap under it", () => {

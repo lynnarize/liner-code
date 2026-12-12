@@ -138,7 +138,7 @@ test("The state line carries the state alone: not the app that started the sessi
   assert.match(row, /!said\.pr && \(mark === "working" \|\| mark === "needs" \|\| mark === "limit" \|\| mark === "problem" \|\| mark === "fresh" \|\| mark === "stopped"\)/);
 });
 
-test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 13/500, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point, focus, or while it is folded", () => {
+test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 13/500, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point or focus", () => {
   // Every folder, Pinned, your groups, Designs and No project too, is drawn by FolderLabel with a tile before its name (Pinned's, the groups', Designs' and No project's grey).
   assert.doesNotMatch(side, /<SideFolder\b/, "a folder in Code's sidebar is still the shared section label");
   assert.match(side, /tile: <ProjectTile id=\{x\.id \|\| undefined\} name=\{x\.name\} neutral=\{x\.id === DESIGNS\} \/>,/);
@@ -146,15 +146,16 @@ test("A project's folder is its label: its 16px tile in the project's colour on 
   // A screen reader hears how many it holds and what waits in it, in words.
   // Its count is spoken, not drawn; its settled sessions are said apart (2026-12-12), so a folder of settled ones alone doesn't read as empty.
   assert.match(side, /label=\{`\$\{f\.name\}, \$\{\[f\.all\.length \|\| !f\.settled\?\.list\.length \? plural\(f\.all\.length, "session"\) : "", f\.settled\?\.list\.length \? `\$\{f\.settled\.list\.length\} settled` : ""\]\.filter\(Boolean\)\.join\(", "\)\}\$\{m \? `, \$\{MARK_WORD\[m\.state\]\.toLowerCase\(\)\}` : ""\}`\}/);
-  assert.match(block(".lc-sb-fd-b"), /height: 32px;/);
+  assert.match(block(".lc-sb-fd-b"), /height: 30px;/);
   assert.match(block(".lc-sb-fd-b"), /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;\s*height: 16px;/);
   // A row, not a heading (board 2): 13/500 in the third ink, a size above the Sessions heading's 12.
   const name = block(".lc-sb-fd-n");
   assert.match(name, /font-size: var\(--lc-t-ui\);/);
   assert.match(name, /font-weight: 500;/);
-  assert.match(name, /color: var\(--l-ink-3\);/);
-  // The chevron turns down while open; it shows on the label you point at, the one the keyboard is in and a folded one, and is never taken out of the label's layout.
+  // The name in full ink (lit sheets, 2026-12-12).
+  assert.match(name, /color: var\(--l-ink\);/);
+  // The chevron turns down while open; it shows on the label you point at or the one the keyboard is in, folded or not (lit sheets, 2026-12-12), and is never taken out of the label's layout.
   for (const r of rulesFor(".lc-sb-fd-b")) if (/> svg/.test(r.sel)) assert.doesNotMatch(r.body, /visibility: hidden|display: none/, `"${r.sel}" takes the chevron out`);
   // ··· and + come just left of the chevron, and the folded mark leaves them its room.
   assert.match(block(".lc-sb-fd-acts"), /right: 30px;/);
@@ -253,7 +254,7 @@ test("The top row is the lights, then Hide and Search beside them and Back and F
   assert.doesNotMatch(head, /<Pop/, "a menu is in the top row");
 });
 
-test("The Wall and Add-ons live in the top nav strip under New, above a hairline, with a waiting pill while a session needs you", () => {
+test("The Wall and Add-ons live in the top nav strip under New, 30 high with no hairline under them, with a waiting pill while a session needs you", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
   assert.doesNotMatch(tools, /lc-sb-wall|puzzle/, "The Wall or Add-ons is in the New row");
   const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
@@ -261,8 +262,9 @@ test("The Wall and Add-ons live in the top nav strip under New, above a hairline
   assert.match(places, /<N\.wall size=\{14\} \/>\s*<span>The Wall<\/span>/);
   assert.match(places, /onClick=\{onWall\}/);
   assert.match(places, /<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
-  assert.match(block(".lc-sb-places"), /border-bottom: 0\.5px solid var\(--lc-hair\);/);
-  assert.match(block(".lc-sb-place"), /height: 28px;/);
+  // The lit sheets mockup (2026-12-12): rows 30 high, and no hairline under the strip.
+  assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
+  assert.match(block(".lc-sb-place"), /height: 30px;/);
   assert.doesNotMatch(side, /<span>More<\/span>/);
 });
 

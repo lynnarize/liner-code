@@ -103,16 +103,18 @@ test("What you press with words is a round pill with a 0.5px ring and a 1px drop
   assert.equal(value(rules(sys, ".lc-chip")[0], "height"), "28px");
 });
 
-test("The sheet catches light at its top-left corner and along its top edge, a still background with no blur, and the see-through window paints its tint in its place", () => {
+test("The sheet carries no corner light and no lit top edge on any page, in either look: it is the flat paper with its 0.5px edge, and the panel and the thread's top fade add none", () => {
   const css = sheet("app.css");
-  assert.equal(value(rules(css, '[data-theme="dark"]').join("\n"), "--lc-sheen"), "rgba(255, 255, 255, 0.065)");
-  assert.equal(value(rules(css, '[data-theme="dark"]').join("\n"), "--lc-rim"), "rgba(255, 255, 255, 0.2)");
-  assert.equal(value(rules(css, ":root").join("\n"), "--lc-sheen"), "rgba(255, 255, 255, 1)");
-  const paper = rules(css, ".lc-paper").find((b) => value(b, "border-radius")) ?? "";
-  assert.equal(value(paper, "background"), "radial-gradient(560px 400px at 0 0, var(--lc-sheen), transparent 70%), var(--lc-paper)");
-  assert.match(value(paper, "box-shadow") ?? "", /inset 0 0\.5px 0 var\(--lc-rim\)/);
-  for (const prop of ["filter", "backdrop-filter", "animation", "will-change"]) assert.equal(value(paper, prop), undefined, `the sheet sets ${prop}`);
-  assert.doesNotMatch(value(rules(css, 'html[data-bg="desktop"] .lc-paper')[0], "background") ?? "", /sheen/, "the glow covers the desktop's tint");
+  assert.doesNotMatch(css, /--lc-sheen|--lc-rim/, "the corner light's tokens are still there");
+  assert.doesNotMatch(css, /radial-gradient\(560px 400px/, "a corner glow is still drawn");
+  for (const b of rules(css, ".lc-paper")) {
+    if (value(b, "background")) assert.equal(value(b, "background"), "var(--lc-paper)", "the sheet is not the flat paper");
+    if (value(b, "box-shadow")) assert.equal(value(b, "box-shadow"), "0 0 0 0.5px var(--lc-line2)", "the sheet has more than its 0.5px edge");
+  }
+  assert.ok(!css.includes(".lc-paper:not([data-page="), "a rule for pages without the light is left over");
+  assert.ok(!/data-page=/.test(src("app/App.tsx")), "the sheet still names its page for a light that is gone");
+  assert.equal(value(rules(css, ".lc-session[data-beside] .lc-panel")[0], "box-shadow"), "inset 0.5px 0 0 var(--lc-line2)");
+  assert.ok(rules(css, "html:not([data-bg]) .lc-thread .lc-stage::before").some((b) => value(b, "background") === "linear-gradient(var(--lc-paper), transparent)"), "the thread's top fade is not the plain paper");
 });
 
 test("A menu names its groups with a grey label 26 high, its rows are 30, the pick is a check in the second ink at the row's end, and where a session works is one named group", () => {

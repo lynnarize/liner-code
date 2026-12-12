@@ -4,6 +4,8 @@
   words, the Reviewer's findings as a card, and the checks as a card of rows. A finding that names a line opens to it
   in place: a small well with the lines around it, read from the session's folder as they are now (fs.read, what Files
   reads with). Every fact comes from what the surface already has, and one the app doesn't know isn't drawn.
+  The Inbox's detail (Inbox.tsx) draws a pull request and an issue with the same parts: the head (OverHead), the facts
+  row (OverFacts), a card with a head (OverCard) and the checks card (ChecksCard), so the two places read as one.
 */
 import { useEffect, useState, type ReactNode } from "react";
 import type { Finding, Item } from "@contracts";
@@ -26,35 +28,8 @@ export const withCode = (text: string) => text.split(/(`[^`]+`)/).map((part, i) 
 export function PrOverview({ threadId, title, number, tone, base, branch, by, facts, summary, note, review, checks }: { threadId?: string; title: string; number?: number; tone?: Tone; base: string; branch: string; by?: string; facts: OverFact[]; summary?: string; note?: ReactNode; review?: Review; checks: OverCheck[] }) {
   return (
     <div className="lc-pov">
-      <h2 className="lc-pov-title">{title}</h2>
-      <div className="lc-pov-way">
-        {number ? (
-          <span className="lc-pov-num" data-tone={tone}>
-            <I.pr size={12} />#{number}
-          </span>
-        ) : null}
-        <code title={`${base} ← ${branch}`}>
-          {base} <span className="lc-pov-arrow">←</span> {branch}
-        </code>
-        {by && <span className="lc-pov-by">by {by}</span>}
-      </div>
-      {facts.length > 0 && (
-        <div className="lc-pov-facts">
-          {facts.map((f) => (
-            <div key={f.name} className="lc-pov-fact">
-              <span className="lc-pov-name">{f.name}</span>
-              <span className="lc-chip">
-                {f.mark && (
-                  <span className="lc-pov-ic" data-tone={f.tone} aria-hidden>
-                    {f.mark}
-                  </span>
-                )}
-                {f.word}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+      <OverHead title={title} number={number ? `#${number}` : undefined} tone={tone} way={{ base, branch }} by={by} />
+      <OverFacts facts={facts} />
       {summary && <p className="lc-pov-sum">{withCode(summary)}</p>}
       {note}
       {review && threadId && <ReviewerCard threadId={threadId} review={review} />}
@@ -63,20 +38,104 @@ export function PrOverview({ threadId, title, number, tone, base, branch, by, fa
   );
 }
 
-/** The checks as rows: how each stands (the app's step mark, its tick green), its name, what it said, and its state at the end. */
-function ChecksCard({ checks }: { checks: OverCheck[] }) {
+/**
+  The head: the title large, then one line: the number in the state's colour beside its mark (the pull request's, or
+  an issue's `mark`; none before a pull request exists), the branch into its base in mono for a pull request, and who opened it. `extra` follows on the same line.
+*/
+export function OverHead({ title, number, mark, tone, way, by, extra }: { title: string; number?: string; mark?: ReactNode; tone?: Tone; way?: { base: string; branch: string }; by?: ReactNode; extra?: ReactNode }) {
   return (
-    <section className="lc-pov-card lc-pov-checks" aria-label="Checks">
+    <>
+      <h2 className="lc-pov-title">{title}</h2>
+      <div className="lc-pov-way">
+        {number ? (
+          <span className="lc-pov-num" data-tone={tone}>
+            {mark ?? <I.pr size={12} />}
+            {number}
+          </span>
+        ) : null}
+        {way && (
+          <code title={`${way.base} ← ${way.branch}`}>
+            {way.base} <span className="lc-pov-arrow">←</span> {way.branch}
+          </code>
+        )}
+        {by && <span className="lc-pov-by">by {by}</span>}
+        {extra}
+      </div>
+    </>
+  );
+}
+
+/** The facts row: each fact's grey name over its round chip; the row wraps at a narrow width rather than clipping. A fact may bring its own chips (`chips`), a label's in its colour say. */
+export function OverFacts({ facts }: { facts: (OverFact & { chips?: ReactNode })[] }) {
+  if (!facts.length) return null;
+  return (
+    <div className="lc-pov-facts">
+      {facts.map((f) => (
+        <div key={f.name} className="lc-pov-fact">
+          <span className="lc-pov-name">{f.name}</span>
+          {f.chips ?? (
+            <span className="lc-chip">
+              {f.mark && (
+                <span className="lc-pov-ic" data-tone={f.tone} aria-hidden>
+                  {f.mark}
+                </span>
+              )}
+              {f.word}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A card on the sheet: the panel's card style, with a head row (a mark, its name, a grey line, then what it offers at the end) when it has one. */
+export function OverCard({ label, mark, title, meta, end, className, children }: { label: string; mark?: ReactNode; title?: ReactNode; meta?: ReactNode; end?: ReactNode; className?: string; children?: ReactNode }) {
+  return (
+    <section className={className ? `lc-pov-card ${className}` : "lc-pov-card"} aria-label={label}>
+      {title !== undefined && (
+        <div className="lc-pov-card-h">
+          {mark}
+          <b>{title}</b>
+          {meta !== undefined && meta !== null && meta !== false && <span className="lc-pov-card-meta">{meta}</span>}
+          {end && (
+            <>
+              <span className="lc-grow" />
+              {end}
+            </>
+          )}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/**
+  The checks as rows: how each stands (the app's step mark, its tick green), its name, what it said, and its state at the
+  end. The Inbox gives a row more (`end`: how long it took and Fix in a session on a failed one, in place of the state
+  word), a head, and a name that opens the check's page (`onOpen`, for a check with an address).
+*/
+export function ChecksCard({ checks, title, end, onOpen, children }: { checks: OverCheck[]; title?: ReactNode; end?: (k: OverCheck) => ReactNode; onOpen?: (k: OverCheck) => void; children?: ReactNode }) {
+  return (
+    <OverCard label="Checks" title={title} className="lc-pov-checks">
       {checks.map((k) => (
         <div key={k.id} className="lc-pov-check" title={k.detail}>
           <StepMark state={STEP[k.state]} tone={k.state === "passed" ? "ok" : undefined} size={14} />
-          <span className="lc-pov-check-n">{k.label}</span>
+          {onOpen && k.url ? (
+            <button type="button" className="lc-pov-check-n lc-pov-check-a l-focus" title={`Open ${k.label}'s page`} onClick={() => onOpen(k)}>
+              {k.label}
+            </button>
+          ) : (
+            <span className="lc-pov-check-n">{k.label}</span>
+          )}
           {k.result && <span className="lc-pov-check-r">{k.result}</span>}
           <span className="lc-grow" />
-          <span className="lc-pov-check-s">{STATE[k.state]}</span>
+          {end ? end(k) : <span className="lc-pov-check-s">{STATE[k.state]}</span>}
         </div>
       ))}
-    </section>
+      {children}
+    </OverCard>
   );
 }
 
@@ -85,15 +144,7 @@ function ReviewerCard({ threadId, review }: { threadId: string; review: Review }
   const providers = useEngine((s) => s.providers);
   const groups = findingGroups(review.findings);
   return (
-    <section className="lc-pov-card lc-pov-rv" aria-label="The Reviewer">
-      <div className="lc-pov-rv-h">
-        <ModelMark kind={markOf(review.reviewer)} size={14} />
-        <b>The Reviewer</b>
-        <span className="lc-pov-rv-who">
-          {modelLabel(review.reviewer, providers)} · {reviewCount(review)}
-          {review.round > 1 ? ` · round ${review.round}` : ""}
-        </span>
-      </div>
+    <OverCard label="The Reviewer" className="lc-pov-rv" mark={<ModelMark kind={markOf(review.reviewer)} size={14} />} title="The Reviewer" meta={`${modelLabel(review.reviewer, providers)} · ${reviewCount(review)}${review.round > 1 ? ` · round ${review.round}` : ""}`}>
       {review.summary && <p className="lc-pov-rv-sum">{withCode(review.summary)}</p>}
       {groups.map((g) => (
         <div key={g.key} className="lc-pov-grp" data-sev={g.key}>
@@ -103,7 +154,7 @@ function ReviewerCard({ threadId, review }: { threadId: string; review: Review }
           ))}
         </div>
       ))}
-    </section>
+    </OverCard>
   );
 }
 

@@ -58,9 +58,8 @@ test("Everything but the sidebar is one sheet, inset 8 at the top, right and foo
   assert.ok(has(css, ".lc-app", "--lc-paper-r", "var(--lc-r-card)"), "the sheet's corner is not the card corner");
   const paper = blocks(css, ".lc-paper");
   assert.ok(paper.some((b) => value(b, "border-radius") === "var(--lc-paper-r)"));
-  // The ring, then the lit top edge inside it (lit sheets, 2026-12-12), which is no shadow cast.
-  assert.ok(paper.some((b) => (value(b, "box-shadow") ?? "").replace(/\s+/g, " ") === "0 0 0 0.5px var(--lc-line2), inset 0 0.5px 0 var(--lc-rim)"), "the sheet's edge is not one 0.5px ring and its lit top edge");
-  assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "").replace("inset 0 0.5px 0", "") ?? "")), "the sheet still casts a shadow");
+  assert.ok(paper.some((b) => value(b, "box-shadow") === "0 0 0 0.5px var(--lc-line2)"), "the sheet's edge is not one 0.5px ring");
+  assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "") ?? "")), "the sheet still casts a shadow");
   assert.equal(blocks(css, 'html[data-native="mac"] .lc-app').length, 0, "the Mac app gives the sheet a corner of its own again");
 });
 

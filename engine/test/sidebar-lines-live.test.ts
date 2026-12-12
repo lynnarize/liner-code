@@ -48,7 +48,7 @@ test("The face's New is a row of its own under the lights, with The Wall and Add
   assert.match(places, /\{onAddons && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.doesNotMatch(side, /lc-sb-kcap|lc-sb-new\b/, "the key cap or the solid New is still drawn");
   assert.doesNotMatch(css, /\.lc-sb-kcap|\.lc-sb-new\b/, "the key cap's or the solid New's style is left over");
-  assert.match(block(".lc-sb-place"), /height: 28px;/);
+  assert.match(block(".lc-sb-place"), /height: 30px;/);
 });
 
 /* ---------- 2. No sections on top ---------- */
@@ -90,15 +90,17 @@ test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry
 
 /* ---------- 4. Grouped by folder ---------- */
 
-test("A folder's label is 32 high with its 16px tile on the 24 axis and its name at 13/500 in the third ink, and its chevron shows only when pointed at, focused or folded", () => {
+test("A folder's label is 30 high with its 16px tile on the 24 axis and its name at 13/500 in full ink, and its chevron shows only when pointed at or focused, folded or not", () => {
   assert.match(label, /<span className="lc-sb-fd-tile">\{tile\}<\/span>\s*<span className="lc-sb-fd-n">\{name\}<\/span>\s*\{!open && mark && <span className="lc-sb-fd-mk">\{mark\}<\/span>\}/);
   assert.match(label, /className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded=\{open\}/);
   const b = block(".lc-sb-fd-b");
-  assert.match(b, /height: 32px;/);
+  assert.match(b, /height: 30px;/);
   assert.match(b, /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
-  assert.match(block(".lc-sb-fd-n"), /font-size: var\(--lc-t-ui\);\s*font-weight: 500;[\s\S]*color: var\(--l-ink-3\);/);
+  assert.match(block(".lc-sb-fd-n"), /font-size: var\(--lc-t-ui\);\s*font-weight: 500;[\s\S]*color: var\(--l-ink\);/);
   assert.match(block(".lc-sb-fd-b > svg"), /opacity: 0;\s*rotate: 90deg;/);
-  assert.match(bare, /\.lc-sb-fd-h:is\(:hover, :has\(:focus-visible\), :has\(\[data-open\]\)\) > \.lc-sb-fd-b > svg,\n\.lc-sb-fd:not\(\[data-open\]\) > \.lc-sb-fd-h > \.lc-sb-fd-b > svg \{\s*opacity: 1;/);
+  // A folded project shows no chevron at rest (lit sheets, 2026-12-12): its tile and name alone, as an open one.
+  assert.match(bare, /\.lc-sb-fd-h:is\(:hover, :has\(:focus-visible\), :has\(\[data-open\]\)\) > \.lc-sb-fd-b > svg \{\s*opacity: 1;/);
+  assert.doesNotMatch(bare, /\.lc-sb-fd:not\(\[data-open\]\) > \.lc-sb-fd-h > \.lc-sb-fd-b > svg,/, "a folded project still shows its chevron at rest");
   assert.match(block(".lc-sb-fd:not([data-open]) > .lc-sb-fd-h > .lc-sb-fd-b > svg"), /rotate: 0deg;/);
   // Its buttons lie over the label and show for the pointer and the keyboard, the folded mark giving way to them.
   assert.match(block(".lc-sb-fd-acts"), /position: absolute;[\s\S]*opacity: 0;\s*pointer-events: none;/);
@@ -190,7 +192,7 @@ test("Every row's stop is its state mark, a quiet row's too, save a question you
   assert.equal(quietSays(t("g", { status: "waiting" }), { text: "Waits for your answer", asks: true }), true);
   assert.equal(quietSays(t("h", { status: "waiting", held: "review" }), { text: "Reviewer blocked it" }), true);
   // One line rows are 28 high, two-line rows 44 (board 2): the row's padding sets it, from one place, round a 13/18 title and a 12/16 second line.
-  assert.match(block(".lc-sb-ln"), /--lc-sb-pad: 5px;[\s\S]*padding-bottom: 5px;/);
+  assert.match(block(".lc-sb-ln"), /--lc-sb-pad: 6px;[\s\S]*padding-bottom: 6px;/);
   assert.match(block(".lc-sb-ln-t"), /font-size: var\(--lc-t-ui\);[\s\S]*line-height: var\(--lc-lh-ui\);/);
   assert.match(block(".lc-sb-ln-s"), /height: var\(--lc-lh-meta\);/);
   assert.match(lineRow, /const two = facts !== undefined \|\| words !== undefined;[\s\S]*data-two=\{two \|\| undefined\}/);
@@ -221,9 +223,9 @@ test("A live session is a row like any other on the line, with no fill, ring or 
   assert.match(block(".lc-sb-nd-s"), /top: calc\(var\(--lc-sb-pad\) \+ 1px\);/);
 });
 
-test("The open session is a flat tint where it stands, with no ring or lift, joined to nothing, and its working mark keeps moving", () => {
-  // At the row corner, as board 2 draws every row.
-  assert.match(block(".lc-sb-ln[data-current]"), /border-radius: var\(--lc-r-row\);\s*background: var\(--l-wash-2\);\s*box-shadow: none;/);
+test("The open session is a soft filled plate where it stands, with no ring or lift, joined to nothing, and its working mark keeps moving", () => {
+  // At the row corner, on the plate fill (the lit sheets mockup, 2026-12-12).
+  assert.match(block(".lc-sb-ln[data-current]"), /border-radius: var\(--lc-r-row\);\s*background: var\(--lc-plate\);\s*box-shadow: none;/);
   assert.match(block(".lc-sb-app[aria-current]"), /background: var\(--l-wash-2\);/);
   assert.doesNotMatch(block(".lc-sb-app[aria-current]"), /box-shadow/);
   assert.doesNotMatch(css, /--lc-sb-open-ring/, "the open row still has a ring and a lift");
@@ -243,8 +245,8 @@ test("The open session is a flat tint where it stands, with no ring or lift, joi
 test("The line is 0.5px in the line colour on the axis, drawn a row at a time round each stop, ending at the last stop, and the Session line switch takes it away", () => {
   assert.match(css, /--lc-sb-rail: var\(--l-line-2\);/);
   assert.match(block(".lc-sb-nd::before,\n.lc-sb-nd::after"), /left: 7\.75px;\s*width: 0\.5px;\s*background: var\(--lc-sb-rail\);/);
-  // From 2 above the row (rows stand 2 apart) to the stop's halo, and from the halo to the row's foot; the stop's middle is 9 under the pad.
-  assert.match(block(".lc-sb-nd::before"), /top: -2px;\s*height: max\(0px, calc\(var\(--lc-sb-pad\) \+ 11px - var\(--lc-sb-gap\)\)\);/);
+  // From 1 above the row (rows stand 1 apart) to the stop's halo, and from the halo to the row's foot; the stop's middle is 9 under the pad.
+  assert.match(block(".lc-sb-nd::before"), /top: -1px;\s*height: max\(0px, calc\(var\(--lc-sb-pad\) \+ 10px - var\(--lc-sb-gap\)\)\);/);
   assert.match(block(".lc-sb-nd::after"), /top: calc\(var\(--lc-sb-pad\) \+ 9px \+ var\(--lc-sb-gap\)\);\s*bottom: 0;/);
   // The last row's ends at its stop; a fork's first row has the branch instead.
   assert.match(block(".lc-sb-ln:last-child .lc-sb-nd::after,\n.lc-sb-kids > .lc-sb-ln:first-child .lc-sb-nd::before"), /display: none;/);
@@ -498,9 +500,10 @@ test("A quiet row with files left to review or a pull request shows where it run
   assert.match(css, /\.lc-sb-ln-who \{[^}]*margin-left: auto;/, "the model's mark isn't pushed to the row's end");
   assert.match(css, /\.lc-sb-ln-pr \+ \.lc-sb-ln-who \{\s*margin-left: 0;/, "the mark doesn't sit beside the pull request's number");
   assert.doesNotMatch(facts, /<span>\{(model|tool)\}<\/span>/, "the row writes the model's or the tool's name beside the mark");
-  // Where it runs leads with its own icon (the owner, 2026-12-05); the pull request's number is a word with none, at the row's end.
+  // Where it runs leads with its own icon (the owner, 2026-12-05); the pull request is the mockup's chip at the row's end, its
+  // open or merged mark before its number (lit sheets, 2026-12-12), and no other fact draws an icon.
   assert.match(facts, /<span className="lc-sb-ln-fact" data-k=\{place\.kind\}[^>]*>\s*<PlaceIcon place=\{place\} \/>\s*<span>\{place\.name\}<\/span>/);
-  assert.doesNotMatch(facts, /<I\.|<N\.|<AppLogo/, "a fact draws an icon besides where it runs and the model");
+  assert.doesNotMatch(facts.replace('{pr.num === "merged" ? <I.merge size={12} /> : <I.pr size={12} />}', ""), /<I\.|<N\.|<AppLogo/, "a fact draws an icon besides where it runs, the pull request and the model");
   assert.match(css, /\.lc-sb-ln-pr \{[^}]*margin-left: auto;/);
   assert.match(lineRow, /\{facts !== undefined \? \(\s*<span className="lc-sb-ln-f">\{facts\}<\/span>/);
   assert.doesNotMatch(lineRow.slice(lineRow.indexOf("lc-sb-ln-f")), /to review/);

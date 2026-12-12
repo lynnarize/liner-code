@@ -73,8 +73,8 @@ test("The thread says the card is up by an attribute, and only a card opened or 
   assert.match(css, /@keyframes lc-room-in \{\s*from \{\s*translate: calc\(var\(--lc-card-room\) \/ 2\) 0;/);
   assert.match(css, /@keyframes lc-room-out \{\s*from \{\s*translate: calc\(var\(--lc-card-room\) \/ -2\) 0;/);
   assert.doesNotMatch(css, /transition:[^;]*padding-right/, "the chat's width is laid out again on every frame of the move");
-  // Escape, a press in the chat and the toggle still put the card away.
-  assert.match(session, /if \(t\?\.closest\("\.lc-stage, \.lc-thread-foot"\) && !t\.closest\("\.lc-pin"\)\) setSessionOpen\(false\);/);
+  // Escape inside the card and the toggle still put it away; a press in the chat no longer does (popup-stays.test.ts).
+  assert.match(session, /if \(!\(e\.target instanceof Element && e\.target\.closest\("\.lc-pin"\)\)\) return;/);
 });
 
 test("The open card gives the chat a right gutter of its width and a gap: the 720 measure kept while there is room, and never under 420", () => {

@@ -4,13 +4,13 @@
   their two groups, and which lines of a file a finding opens to. Every fact is said only from what the app already
   has (PrInfo, the PR flow's checks and conflicts, the session's last review); with nothing to say, there is no fact.
 */
-import type { Finding, PrInfo } from "../../../contracts/src/index.ts";
+import type { Finding, IssueItem, PrCheck as WorkCheck, PrInfo, PrItem } from "../../../contracts/src/index.ts";
 
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 
-export type Tone = "ok" | "warn" | "danger";
+export type Tone = "ok" | "warn" | "danger" | "merged";
 /** A check as the Overview's card lists it: the PR flow's states, and GitHub's mapped onto them. */
-export type OverCheck = { id: string; label: string; state: "queued" | "running" | "passed" | "failed" | "skipped"; result?: string; detail?: string };
+export type OverCheck = { id: string; label: string; state: "queued" | "running" | "passed" | "failed" | "skipped"; result?: string; detail?: string; url?: string };
 
 /** GitHub's checks, in the PR flow's states; a skipped one stays skipped, so it neither passes nor fails anything. */
 export const checksOfPr = (checks: PrInfo["checks"]): OverCheck[] =>
@@ -136,4 +136,46 @@ export function firstParagraph(body: string | undefined, most = 480): string {
     return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), most - 40)).trimEnd()}…`;
   }
   return "";
+}
+
+/* ---------- The Inbox's detail, in the Overview's shape ---------- */
+
+/** A fact as the Inbox's detail says it: its name, its words and tone, which mark leads its chip, and a change's counts. */
+export type FactSaid = { name: string; word: string; tone?: Tone; mark?: "pr" | "passed" | "failed" | "running" | "review" | "fork" | "clock" | "issue" | "you"; add?: number; del?: number };
+
+/** A check from the Inbox's read of a pull request (gh), in the Overview's states: a pending one that started runs, one that hasn't waits. */
+export const checksOfInbox = (list: WorkCheck[], said: (c: WorkCheck) => string): OverCheck[] =>
+  list.map((c, i) => ({ id: `${i}:${c.name}`, label: c.workflow && c.workflow !== c.name ? `${c.workflow} · ${c.name}` : c.name, state: c.state === "pass" ? "passed" : c.state === "fail" ? "failed" : c.state === "skipped" ? "skipped" : c.startedAt ? "running" : "queued", detail: said(c), ...(c.url ? { url: c.url } : {}) }));
+
+/**
+  An Inbox pull request's facts, from what its row and its detail carry and nothing else: how it stands, its checks (the
+  failing count of all of them, in the danger tone), where your review stands (the row's own badge words), a fork, what it
+  changes and when it last moved. Its branch and base are the head's line, so no fact says them again; the list carries no
+  review decision, so none is said. `when` is how long ago, in the app's words.
+*/
+export function inboxPrFacts(p: Pick<PrItem, "state" | "checks" | "mine" | "reviewRequested" | "files" | "additions" | "deletions">, o: { when: string; fork?: boolean }): FactSaid[] {
+  const out: FactSaid[] = [];
+  const status = { open: { word: "Open", tone: "ok" as Tone }, draft: { word: "Draft" }, merged: { word: "Merged", tone: "merged" as Tone }, closed: { word: "Closed", tone: "danger" as Tone } }[p.state];
+  out.push({ name: "Status", mark: "pr", ...status });
+  const c = p.checks;
+  const total = c ? c.passed + c.failed + c.pending : 0;
+  if (c && total) out.push(c.failed ? { name: "Checks", word: `${c.failed} of ${total} failing`, tone: "danger", mark: "failed" } : c.pending ? { name: "Checks", word: `${c.pending} running`, mark: "running" } : { name: "Checks", word: `${c.passed} passed`, tone: "ok", mark: "passed" });
+  if (p.mine) out.push({ name: "Review", word: "Yours", mark: "you" });
+  else if (p.reviewRequested && (p.state === "open" || p.state === "draft")) out.push({ name: "Review", word: "Review requested", tone: "warn", mark: "review" });
+  if (o.fork) out.push({ name: "Branch", word: "From a fork", mark: "fork" });
+  out.push({ name: "Changes", word: plural(p.files, "file"), add: p.additions, del: p.deletions });
+  out.push({ name: p.state === "merged" ? "Merged" : p.state === "closed" ? "Closed" : "Updated", word: o.when, mark: "clock" });
+  return out;
+}
+
+/**
+  An issue's facts: how it stands, that it is assigned to you (the only assignee the list knows), when it last moved.
+  Its labels and its linked pull requests are facts too, drawn as their own chips by the detail; its comments are counted
+  in the Comments card's head, so no fact counts them again.
+*/
+export function inboxIssueFacts(i: Pick<IssueItem, "state" | "assignedToMe">, o: { when: string }): FactSaid[] {
+  const out: FactSaid[] = [{ name: "Status", word: i.state === "closed" ? "Closed" : "Open", tone: i.state === "closed" ? "merged" : "ok", mark: "issue" }];
+  if (i.assignedToMe) out.push({ name: "Assigned", word: "To you", tone: "warn", mark: "you" });
+  out.push({ name: i.state === "closed" ? "Closed" : "Updated", word: o.when, mark: "clock" });
+  return out;
 }

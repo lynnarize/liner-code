@@ -90,13 +90,12 @@ test("The details card floats with the float shadow, and the chat and the messag
   assert.equal(value(pin, "pointer-events"), "none", "the column round the card takes presses meant for the chat");
 });
 
-test("Escape, a press in the chat or its toggle put the details card away, and Escape is left to an open menu, a dialog or a shell first", () => {
+test("Escape inside the details card or its toggle put it away, and Escape is left to an open menu or a dialog first", () => {
   const session = app("Session.tsx");
-  const effect = span(session, "  useEffect(() => {\n    const el = threadRef.current;\n    if (!cardShown || !el) return;", "}, [cardShown]);");
-  assert.match(effect, /if \(t\?\.closest\("\.lc-stage, \.lc-thread-foot"\) && !t\.closest\("\.lc-pin"\)\) setSessionOpen\(false\);/, "a press in the chat leaves the card up");
+  const effect = span(session, "  useEffect(() => {\n    if (!cardShown) return;", "}, [cardShown]);");
+  // Since 2026-12-12 a press in the chat leaves the card up (popup-stays.test.ts).
   assert.match(effect, /if \(e\.key !== "Escape" \|\| e\.isComposing \|\| e\.defaultPrevented \|\| !keysOn\.current \|\| anyModal\(document\.querySelectorAll\(MODAL\)\)\) return;/, "Escape closes the card over a menu or a dialog, or after something else took it");
-  assert.match(effect, /e\.target\.closest\("\.xterm"\)\) return;/, "Escape in a shell closes the card");
-  assert.match(effect, /el\.addEventListener\("pointerdown", onDown, true\);/);
+  assert.match(effect, /if \(!\(e\.target instanceof Element && e\.target\.closest\("\.lc-pin"\)\)\) return;/, "Escape outside the card, in a shell or the message box, closes the card");
   assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/, "its toggle doesn't put it away");
   // The card is the thread's own child, before the stage that steps away over the whole window.
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");

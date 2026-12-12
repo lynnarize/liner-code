@@ -31,25 +31,24 @@ export const liveNow = (t: Thread, now = Date.now()) => {
 export const rowShape = (t: Thread, now = Date.now()): "card" | "quiet" => (liveNow(t, now) ? "card" : "quiet");
 
 /**
-  The marks a quiet row shows as its stop: what is not a live one (a pull request ready, its checks running or failed,
-  merged), a limit, finished news on a session never sent a turn, and a turn that was stopped (its grey middle row, so it
-  never reads as Finished). Working and needs you are always cards, so they are not here; finished, not started and a seen
-  question have no mark.
+  The marks a quiet row can show that say more than that it ended: what is not a live one (a pull request ready, its checks
+  running or failed, merged), a limit, finished news on a session never sent a turn, and a turn that was stopped (its grey
+  middle row, so it never reads as Finished). Working and needs you are always cards, so they are not here. Since
+  2026-12-12 a quiet row shows its mark whatever it is (stopOf); finished and not started draw the box at rest.
 */
 export const QUIET_MARKS: ReadonlySet<MarkState> = new Set<MarkState>(["limit", "problem", "fresh", "ready", "checks", "merged", "stopped"]);
 
-/** A row's place on its folder's line: its state mark, a filled dot, a grey dot or a hollow ring. */
-export type Stop = "mark" | "dot" | "grey" | "ring";
+/** A row's place on its folder's line: its state mark, or the grey dot of a question you have seen. */
+export type Stop = "mark" | "grey";
 
 /**
-  The stop a row wears. A card's is its state mark, or a plain grey dot where its state draws none (a question you have
-  seen: the calm look). A quiet row's is its mark when it has one to show, else a filled dot when something is left for you
-  (`left`: files to review, an open pull request's words, a seen question), else a hollow ring (finished, nothing left).
+  The stop a row wears: its state mark, card or quiet, so every row reads one way (the owner, 2026-12-12: "unified 3x3
+  design", finished is the box at rest, never a ring or a filled dot in the mark's place). The one exception is a question
+  you have seen, which the mark draws as nothing ("Grey once seen"): its calm grey dot stays. `card` and `left` are still
+  taken from the places that pass them, and no longer change the stop.
 */
-export function stopOf(o: { card: boolean; mark: MarkState; left: boolean }): Stop {
-  if (o.card) return o.mark === "seen" || o.mark === "done" || o.mark === "new" || o.mark === "pr" ? "grey" : "mark";
-  if (QUIET_MARKS.has(o.mark)) return "mark";
-  return o.left ? "dot" : "ring";
+export function stopOf(o: { card: boolean; mark: MarkState; left?: boolean }): Stop {
+  return o.mark === "seen" ? "grey" : "mark";
 }
 
 /** What a row's words say (SideList.tsx rowWords): its text, and whether it is a question, a pull request's or files left (`strong`). */
@@ -183,17 +182,40 @@ export function folderOrder<T extends FolderFacts>(fs: T[]): T[] {
 
 /**
   Which projects get a folder in the list, in the order given: only one with something to show there, a session that is not
-  put away and not shown under Pinned or one of your groups, or the one holding the open session. A project with nothing
-  else (only settled, snoozed or archived sessions, or none) is not listed: it is still a project, on Home and in Settings
-  (the owner, 2026-11-29, on sixteen folders the old setup page had ticked, most hidden behind a row that counted the rest).
-  No cap: every one listed shows.
+  put away and not shown under Pinned or one of your groups, or a settled session (which sits on the folder's settled line,
+  2026-12-12: settling a project's last session must not take its folder away), or the one holding the open session. A
+  project with nothing else (only snoozed or archived sessions, or none) is not listed: it is still a project, on Home and
+  in Settings (the owner, 2026-11-29, on sixteen folders the old setup page had ticked, most hidden behind a row that counted
+  the rest). No cap: every one listed shows.
 */
 export function listedProjects(ids: readonly string[], ts: Thread[], o: { now?: number; current?: string | null; groups?: ReadonlySet<string> } = {}): string[] {
   const now = o.now ?? Date.now();
-  const shows = (t: Thread) => !putAway(t, now) && !t.pinned && !(t.group && o.groups?.has(t.group));
+  const shows = (t: Thread) => (!putAway(t, now) && !t.pinned && !(t.group && o.groups?.has(t.group))) || (!t.archived && bucketOf(t, now) === "settled");
   const has = new Set(ts.filter(shows).map((t) => t.projectId));
   const holds = o.current ? ts.find((t) => t.id === o.current)?.projectId : undefined;
   return ids.filter((id) => has.has(id) || id === holds);
+}
+
+/**
+  The settled sessions under each folder's last line ("4 settled", which unfolds them in place under it), by the folder they
+  belong to: their project's id, or "" (No project) for a project the app no longer knows (`known` holds every project's id).
+  Settled is bucketOf's, so this counts what the Sessions menu's Settled lists; archived is not settled. Each list keeps the
+  order given (the list's own sort).
+*/
+export function settledByFolder(ts: Thread[], known: ReadonlySet<string>, now = Date.now()): Map<string, Thread[]> {
+  const by = new Map<string, Thread[]>();
+  for (const t of ts) {
+    if (t.archived || bucketOf(t, now) !== "settled") continue;
+    const id = known.has(t.projectId) ? t.projectId : "";
+    by.set(id, [...(by.get(id) ?? []), t]);
+  }
+  return by;
+}
+
+/** What a folder's settled line says, "4 settled", and what its button does, said whole for a screen reader. */
+export function settledWords(n: number, folder: string, open: boolean): { text: string; label: string } {
+  const what = `${n} settled ${n === 1 ? "session" : "sessions"} ${folder ? `in ${folder}` : "with no project"}`;
+  return { text: `${n} settled`, label: open ? `Fold the ${what}` : `Show ${what}` };
 }
 
 /** "Step k of n" for a working card's plan: the running step, or the next one to do when none runs, never past the last. */

@@ -185,7 +185,9 @@ test("Every empty note in the panel starts on one line, 38% down the surface's r
   assert.equal(value(rule(css, ".lc-panel .lc-panel-empty b"), "font-size"), "var(--lc-t-ui)");
   assert.equal(value(rule(css, ".lc-panel .lc-panel-empty p"), "font-size"), "var(--lc-t-meta)");
   assert.equal(value(rule(css, ".lc-panel .lc-panel-empty :is(.lc-pane-btn, .lc-btn)"), "height"), "32px");
-  assert.equal(value(rule(css, ".lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink])"), "background"), "var(--l-wash-2)");
+  // Its one action is the neutral pill since the lit sheets (2026-12-12), from pane.css; the second wash it wore is gone.
+  assert.equal(value(rule(css, ".lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink])"), "background"), undefined);
+  assert.equal(value(rule(app("pane.css"), ".lc-pane-btn"), "box-shadow"), "var(--lc-pill-shadow)");
 });
 
 test("A surface's one main action is the red primary, not the inverted ink board 1 retired", () => {

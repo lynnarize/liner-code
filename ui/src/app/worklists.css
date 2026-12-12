@@ -456,7 +456,7 @@
 }
 .lc-wl-dfoot .lc-btn[data-size="sm"],
 .lc-wl-chk .lc-btn[data-size="sm"] {
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-pill);
 }
 .lc-wl-h {
   margin: 0;

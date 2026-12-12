@@ -25,8 +25,8 @@ import { I, MARK_WORD, ModelMark, N, StateMark, type MarkKind } from "./icons";
 import { clock, plural } from "./model";
 import { Num, Pop } from "./ui";
 import { here } from "./os";
-import { asleepNow, askWords, markLabelOf, markStateOf, prSaid, reviewHeld, seenAsk, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
-import { quietSays, rowShape, stopOf } from "./side-folders.ts";
+import { asleepNow, askWords, markLabelOf, markStateOf, prSaid, reviewHeld, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
+import { rowShape, stopOf } from "./side-folders.ts";
 
 /**
   ↑ and ↓ in every face's list (.lc-sl-list): from a row or a folder's header to the next one as they
@@ -110,14 +110,13 @@ export function SideMark({ state, tint, brand, label, size, still }: { state: Si
 
 /**
   A session's mark where it is listed outside the sidebar (⌘K's sessions): what its row in Code's sidebar stands on, its state
-  mark, or the grey dot, filled dot or hollow ring of a quiet row (side-folders.ts stopOf), so one session never reads two ways
-  (a finished one was a green tick there and a ring here). `brand`: its model's maker, for a mark that takes one.
+  mark, or the grey dot of a question you have seen (side-folders.ts stopOf), so one session never reads two ways (a finished
+  one was a green tick there and a ring here; both are the box at rest now). `brand`: its model's maker, for a mark that takes one.
 */
 export function SessionMark({ t, brand, now }: { t: Thread; brand?: MarkKind; now?: number }) {
   const busy = worksNow(t);
   const mark = markStateOf(t, { busy });
-  const card = rowShape(t, now) === "card";
-  const stop = stopOf({ card, mark, left: !card && quietSays(t, rowWords(t, { busy, seenQ: seenAsk(t), now })) });
+  const stop = stopOf({ card: rowShape(t, now) === "card", mark });
   if (stop === "mark") return <SideMark state={mark} brand={brand} label={markLabelOf(t, mark)} />;
   return (
     <span className="lc-sl-stop" role="img" aria-label={MARK_WORD[mark]}>

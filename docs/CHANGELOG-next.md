@@ -3,6 +3,17 @@
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
 
+- A calmer, rounder look. Buttons are round pills and the small facts beside them (Read 1, Ran 1) are round chips,
+  so what you press and what you read no longer look alike. What you read in the chat is a size larger (15 on 24),
+  and the sheet catches a little light at its top-left corner.
+- One mark for every state. A finished session shows the 3x3 box at rest in place of a green tick, and every
+  state keeps all nine pixels, so the mark never loses its shape.
+- Settled sessions stay under their project: a quiet last line ("4 settled") unfolds them in place, and a project
+  whose sessions are all settled keeps its folder. A thin line ties a project's sessions to it.
+- The panel's Pull request tab opens with an Overview: the title, the branch, each fact under its name (status,
+  checks, the Reviewer, the branch, the changes), the pull request's summary, the checks, and the Reviewer's
+  findings, each of which opens to the lines of code it is about.
+- Stop shows how long the turn has run, and menus name their groups, with the pick marked by a check at the right.
 - Add-ons reads like a magazine. Your newest add-on is the cover story, and everything you've added sits on a
   shelf of cards, each with a cover in its own colour showing where it opens and a switch to turn it on or off.
   Removed ones fold under the shelf. Ideas an agent can make, in three tabs, start Workshop with one press, and

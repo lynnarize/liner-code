@@ -54,10 +54,10 @@ test("Your message is a bubble on the right in a grey of its own (#ebebed in the
   // The cards' ring since the polish audit (CHAT-42): its own was a lighter one.
   assert.equal(one(css, ".lc-you p", "box-shadow"), "var(--lc-card-ring)");
   assert.equal(one(css, ".lc-you p", "border-radius"), "var(--lc-r-card) var(--lc-r-card) 4px var(--lc-r-card)");
-  assert.equal(one(css, ".lc-you p", "line-height"), "22px");
+  assert.equal(one(css, ".lc-you p", "line-height"), "var(--lc-line-chat)");
 });
 
-test("The chat keeps the board's measure and type at every width: a 720 column, a box 32 wider (752), answers and your message 14/22", () => {
+test("The chat keeps the board's measure and type at every width: a 720 column, a box 32 wider (752), answers and your message 15/24", () => {
   const css = sheet("app.css");
   assert.equal(value(blocks(css, ".lc-thread > *")[0], "--lc-measure"), "720px", "the chat column is not the board's 720");
   // Wider, the column may grow, from 720; the type does not go a size up.
@@ -65,12 +65,13 @@ test("The chat keeps the board's measure and type at every width: a 720 column, 
   assert.match(wide, /--lc-measure: clamp\(720px, 58cqi, 840px\);/);
   assert.doesNotMatch(wide, /font-size|line-height/, "a wide session sets the answers or your message a size up");
   assert.equal(one(css, ".lc-compose", "max-width"), "calc(var(--lc-measure) + 32px + 28px)", "the box isn't 32 wider than the column inside the foot's 14 a side");
-  // Liner's .l-md (15/1.65) loads after app.css: in the thread the pair of classes holds the board's 14/22.
-  assert.equal(one(css, ".lc-thread .l-md.lc-md", "font-size"), "14px");
-  assert.equal(one(css, ".lc-thread .l-md.lc-md", "line-height"), "22px");
+  // Liner's .l-md (15/1.65) loads after app.css: in the thread the pair of classes holds the reading size, 15/24 since the lit sheets (2026-12-12).
+  assert.equal(one(css, ".lc-thread .l-md.lc-md", "font-size"), "var(--lc-text-chat)");
+  assert.equal(one(css, ".lc-thread .l-md.lc-md", "line-height"), "var(--lc-line-chat)");
+  assert.ok(css.includes("--lc-text-chat: 15px;") && css.includes("--lc-line-chat: 24px;"), "the chat's reading size is not 15/24");
   // Inline code at reading size in 400 since board 3 (topic 5): the tag's corner and fill, not set bolder than the words.
   assert.equal(one(css, ".lc-thread .l-md.lc-md :where(:not(pre)) > code", "font"), "400 13px/1 var(--l-font-mono)");
-  assert.equal(one(css, ".lc-you p", "font-size"), "14px");
+  assert.equal(one(css, ".lc-you p", "font-size"), "var(--lc-text-chat)");
 });
 
 test("The agent's inline code is a small chip in the mono face, a file's name a blue chip, and a code block is an inset with a 28px head", () => {
@@ -140,9 +141,9 @@ test("The ask on the message box is drawn as the board's: an amber edge and no d
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-dask", "border-radius"), "var(--lc-r-card)");
   assert.match(one(css, ".lc-dask", "box-shadow") ?? "", /^0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%, var\(--lc-line2\)\)/);
-  // The other answers are the app's plain buttons; the Security question card's Skip keeps the outlined one.
+  // The other answers are the app's plain buttons; the Security question card's Skip is the neutral pill without .lc-btn (lit sheets, 2026-12-12; it was outlined).
   assert.match(acts, /className="lc-btn l-focus" data-kind="plain" onClick=\{\(\) => \(dock\.setMode\("back"\)[^\n]*\n\s*Not this/, "Not this isn't a plain button");
-  assert.equal(one(css, ".lc-dask-ghost", "box-shadow"), "inset 0 0 0 0.5px var(--lc-line2)", "the question card's Skip isn't outlined");
+  assert.equal(one(css, ".lc-dask-ghost", "box-shadow"), "var(--lc-pill-shadow)", "the question card's Skip isn't the neutral pill");
   // No other kind of ask in the chat carries dots either: questions, the plan's go-ahead and app asks.
   const tl = src("Timeline.tsx");
   assert.doesNotMatch(fn(tl, "QuestionCard"), /lc-ht/);

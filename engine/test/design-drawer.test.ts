@@ -113,7 +113,7 @@ test("Thumbnails are cheap: no origin and no scripts, CSS zoom and never a trans
   assert.doesNotMatch(box, /border-radius/, "the thumbnail's clip is round");
   // Off, a design is the plain line Code draws.
   assert.match(drawer, /const thumb = thumbs && !card;/);
-  assert.match(drawer, /const stop = thumb \? "mark" : stopOf\(\{ card, mark, left: false \}\);/);
+  assert.match(drawer, /const stop = thumb \? "mark" : stopOf\(\{ card, mark \}\);/);
 });
 
 test("A row says no time and no count, and its one quiet sign is said once: the warn dot only while the checks are on", () => {
@@ -140,4 +140,15 @@ test("Every action Design Home's list of designs had stays on a design's ··· 
   assert.match(feet, /<I\.settle size=\{14\} \/>\s*<span>Settled<\/span>/);
   // A settled design leaves the list for Settled, unless it is open.
   assert.match(drawer, /const active = entries\.filter\(\(e\) => match\(e\) && \(!e\.settled \|\| e\.k === at\)\);/);
+});
+
+test("With Thumbnails off, a design drawn in a Code session stands on the state mark at rest, never on an empty stop where the ring was", () => {
+  const codeRow = span(drawer, "const codeRow = ", "\n  };\n");
+  // stopOf gives every quiet row the "mark" stop (2026-12-12), so the row must hand LineRow a mark to stand there.
+  assert.match(codeRow, /stop=\{thumb \? "mark" : stopOf\(\{ card: false, mark: "done" \}\)\}/);
+  assert.match(codeRow, /mark=\{thumb \? <CodeThumb c=\{c\} live=\{liveThumbs\.has\(e\.k\)\} \/> : <SideMark state="done" size=\{12\} still \/>\}/, "Thumbnails off, the row's stop has no mark in it");
+  // No other row on the line hands a "mark" stop with nothing in it: each draws its mark whenever its stop is "mark".
+  assert.match(drawer, /const stopMark = thumb \? <Thumb[^\n]*: stop === "mark" \? <SideMark /);
+  assert.match(read("Sidebar.tsx"), /const stopMark = appAsk \? leadMark : stop === "mark" \? <SideMark /);
+  assert.match(read("security/Side.tsx"), /mark=\{stop === "mark" \? <SideMark /);
 });

@@ -441,8 +441,10 @@ button.lc-pane-row,
   height: 28px;
   padding: 0 11px;
   border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
+  /* A pane's button with words is the neutral pill (lit sheets): its fill, ring and drop; the icon-only pane tool stays square. */
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -452,7 +454,7 @@ button.lc-pane-row,
 }
 @media (hover: hover) {
   .lc-pane-btn:hover:not(:disabled) {
-    background: var(--l-wash);
+    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
     color: var(--l-ink);
   }
 }
@@ -460,6 +462,7 @@ button.lc-pane-row,
 .lc-pane-btn[data-ink] {
   padding: 0 12px;
   background: var(--lc-act);
+  box-shadow: none;
   font-weight: 500;
   color: var(--lc-act-ink);
 }

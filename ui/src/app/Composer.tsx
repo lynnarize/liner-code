@@ -19,13 +19,14 @@
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
-import type { Access, CommandInfo, SkillInfo, Effort, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, SessionInfo, SessionMode, SidekickClass, Thread } from "@contracts";
+import type { Access, CommandInfo, SkillInfo, Effort, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, Item, SessionInfo, SessionMode, SidekickClass, Thread } from "@contracts";
 import { castOf, frontierClass, listedHere, openCodeHasGo, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { is } from "./keymap";
 import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
 import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
+import { turnStartOf } from "./stop-clock";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
 import { computerOf, MirrorChip } from "./mirror";
 import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, providerLabel, wayOf, whoOf, type AccessLevel, type Way } from "./model";
@@ -249,6 +250,8 @@ function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoi
   tray resizes, a control changes, or a font arrives.
 */
 const GIVE = ["short", "note", "access", "effort", "who", "wrap"];
+/** One empty list for a thread with no items yet, never a fresh [] in a selector (Stop's clock, turnStartOf). */
+const NO_TURN: Item[] = [];
 function useTrayFit(tray: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const row = tray.current;
@@ -1168,6 +1171,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     words left of who works, and the button's name says what it does.
   */
   const turning = busy && variant === "session";
+  // When the running turn began, from its own mark on the timeline (stop-clock.ts), so Stop can say how long it has run; a number, so a new item redraws nothing.
+  const turnFrom = useEngine((s) => (turning && thread ? turnStartOf(s.items[thread.id] ?? NO_TURN) : undefined));
   // Steer is offered only while the tool running the turn can take a message mid-turn (the engine says so, Thread.steers);
   // with one that can't, Enter queues whatever was last picked, and a ⌘Enter steer waits in the queue saying why.
   const canSteer = turning && Boolean(thread?.steers);
@@ -1175,7 +1180,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
   const sendTitle = editing || comparing || !turning ? `${sendSay} (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
-  const sendButton = <SendButton ready={ready} disabled={Boolean(editing) && !ready} stop={turning && !editing ? { title: "Stop (Esc)", onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
+  const sendButton = <SendButton ready={ready} disabled={Boolean(editing) && !ready} stop={turning && !editing ? { title: "Stop (Esc)", from: turnFrom, onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
   const steerNote = !editing && canSteer && (
     <span className="lc-seg" role="group" aria-label="Mid-turn delivery">

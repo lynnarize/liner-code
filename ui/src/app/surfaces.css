@@ -3600,8 +3600,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* What a part did, as the app's one tag each (ui.tsx Tag: 18 high, 11/500, the tag corner, the second wash), 4 apart at the
-   line's end. The row takes the room the line's words leave and holds as many whole tags as fit, then "+2" for the rest
+/* What a part did ("Read 1", "Ran 2"), a fact each, so the small round chip (lit sheets, 2026-12-12; system.css
+   span.lc-chip[data-size="sm"]: 20 high, 11/14 at 400 in the second ink, the wash and its ring), 4 apart at the line's end. The row takes the room the line's words leave and holds as many whole tags as fit, then "+2" for the rest
    (Timeline.tsx DidTags), which it measures from a hidden copy of them all. */
 .lc-trail-tags {
   position: relative;
@@ -3622,6 +3622,10 @@
   pointer-events: none;
 }
 .lc-badge.lc-trail-tag {
+  height: 20px;
+  padding: 0 8px;
+  line-height: var(--lc-lh-tag);
+  font-weight: 400;
   animation: none;
 }
 .lc-trail-chev {
@@ -4170,8 +4174,8 @@ html[data-motion="quick"] .lc-dask {
   padding: 0 6px;
   font-size: 12px;
 }
-/* The ask's answers are the app's buttons (.lc-btn, 28 high, the row corner): the white one, then plain ones. The question
-   card's Skip (security/Questions.tsx) keeps this outlined one. */
+/* The ask's answers are the app's buttons (.lc-btn, 28 high, round): the white one, then plain ones. The question
+   card's Skip (security/Questions.tsx) keeps this one, the neutral pill drawn without .lc-btn. */
 .lc-dask-ghost {
   display: inline-flex;
   flex: none;
@@ -4180,9 +4184,9 @@ html[data-motion="quick"] .lc-dask {
   height: 28px;
   padding: 0 11px;
   border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
   color: var(--l-ink);
   font: inherit;
   font-size: 13px;
@@ -4215,21 +4219,21 @@ html[data-motion="quick"] .lc-dask {
   white-space: nowrap;
 }
 /* Run it and its arrow (shown only when there is a way to say yes for longer) are one white button of two halves: the
-   outer corners are the row's 8, the halves meet square, a hairline of gap between. */
+   outer ends round as a pill's, the halves meet square, a hairline of gap between. */
 .lc-dask-split {
   display: inline-flex;
   flex: none;
   gap: 1px;
 }
 .lc-dask-split > .lc-btn {
-  border-radius: var(--lc-r-row) 0 0 var(--lc-r-row);
+  border-radius: var(--lc-r-pill) 0 0 var(--lc-r-pill);
 }
 /* The arrow half is 26 wide with its chevron in the middle, as Add one's on the Add-ons page (addons-page.css .lc-ao-split-more). */
 .lc-pick.lc-dask-arrow {
   justify-content: center;
   width: 26px;
   padding: 0;
-  border-radius: 0 var(--lc-r-row) var(--lc-r-row) 0;
+  border-radius: 0 var(--lc-r-pill) var(--lc-r-pill) 0;
 }
 @media (hover: hover) {
   .lc-dask-ghost:hover,

@@ -43,9 +43,12 @@
   --lc-r-field: 8px;
   --lc-r-card: 12px;
   --lc-r-sheet: 16px;
+  /* What you press with words on it is fully round, a pill (lit sheets, 2026-12-12): one shape for what you press, the chip's
+     for what you read. Icon-only buttons, the message box's controls, tabs, rows and fields keep the row's 8. */
+  --lc-r-pill: 999px;
   /* Type, seven sizes and no others (board 1): 28 the Home and Setup headline, 20 a page's title in the page, 16 a dialog's,
-     sheet's or Settings page's title, 14 reading (the chat, your message), 13 every control and row, 12 second lines and
-     labels, 11 tags, counts and keys. Each has its line. 400 text, 500 a label or a row's title, 600 titles only. Mapping
+     sheet's or Settings page's title, 14 reading (15 on 24 in a session's chat, the answers and your message, since the lit
+     sheets of 2026-12-12: --lc-text-chat), 13 every control and row, 12 second lines and labels, 11 tags, counts and keys. Each has its line. 400 text, 500 a label or a row's title, 600 titles only. Mapping
      for what is off the scale: 12.5 → 12, 13.5 → 13, 11.5 → 12, 9 to 10.5 → 11, 14.5 to 15 → 14, 17 to 19 → 16, 22 to 26 → 20. */
   --lc-t-display: 28px;
   --lc-lh-display: 34px;
@@ -68,11 +71,11 @@
      your own is set on the page. The dark look has a lighter red of its own, below. */
   --lc-act: oklch(0.6 0.215 29);
   --lc-act-ink: #fff;
-  /* Type, line and dot: 13px chrome on a 1.45 line, the chat at 14 on 22. No stylistic sets: Inter's cv11 and ss03
-     were for Inter alone, and the system face has sets of its own under the same names. */
+  /* Type, line and dot: 13px chrome on a 1.45 line, the chat at 15 on 24 (lit sheets; 14 on 22 before). No stylistic sets:
+     Inter's cv11 and ss03 were for Inter alone, and the system face has sets of its own under the same names. */
   --lc-text: 13px;
-  --lc-text-chat: 14px;
-  --lc-line-chat: 22px;
+  --lc-text-chat: 15px;
+  --lc-line-chat: 24px;
   --lc-features: "calt";
   /* Motion for what opens and closes (the motion study, approved 2026-11-27): one place for its curves and lengths, the
      same numbers as motion.ts MOTION. Out of its button and settling (ease-out), into it and quick (ease-in), an even curve
@@ -171,6 +174,15 @@ html[data-action="ink"] {
   /* A card on the sheet: its own fill and a 0.5px edge, no shadow. */
   --lc-card: var(--l-raised);
   --lc-card-ring: 0 0 0 0.5px var(--lc-line2);
+  /* The sheet catches a little light (lit sheets, 2026-12-12): a glow from its top-left corner (--lc-sheen) and a brighter
+     top edge (--lc-rim). In the light look both are pure white over the near-white paper, so it barely shows, as meant. */
+  --lc-sheen: rgba(255, 255, 255, 1);
+  --lc-rim: rgba(255, 255, 255, 1);
+  /* What you press is a round pill: its fill, a 0.5px ring and a 1px drop under it (lit sheets). A fact is a chip (system.css). */
+  --lc-pill: #ffffff;
+  --lc-pill-ring: rgba(24, 24, 27, 0.14);
+  --lc-pill-drop: rgba(0, 0, 0, 0.05);
+  --lc-pill-shadow: 0 0 0 0.5px var(--lc-pill-ring), 0 0.5px 1px 1px var(--lc-pill-drop);
   --lc-ctl: oklch(0.215 0.007 265);
   --lc-ctl-hover: oklch(0.285 0.007 265);
   --lc-ctl-ink: oklch(0.965 0.002 265);
@@ -241,6 +253,11 @@ html[data-action="ink"] {
   --lc-bubble: var(--lc-well);
   --lc-card: color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper));
   --lc-card-ring: 0 0 0 0.5px var(--lc-line2);
+  --lc-sheen: rgba(255, 255, 255, 0.065);
+  --lc-rim: rgba(255, 255, 255, 0.2);
+  --lc-pill: #1a1a1d;
+  --lc-pill-ring: rgba(255, 255, 255, 0.13);
+  --lc-pill-drop: rgba(0, 0, 0, 0.32);
   --lc-ctl: oklch(0.13 0.003 265);
   --lc-ctl-hover: oklch(0.2 0.004 265);
   --lc-ctl-ink: oklch(0.94 0.003 265);
@@ -485,8 +502,11 @@ html:not([data-motion="quick"]) .lc-app:not([data-sidebar]) .lc-side > .lc-sb {
      scrollable, and opening a diff (scrollIntoView) scrolled the session's head out of sight. */
   overflow: clip;
   border-radius: var(--lc-paper-r);
-  background: var(--lc-paper);
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  /* Lit from its top-left corner, with a brighter top edge (lit sheets): a still background, drawn once, no layer of its own. */
+  background: radial-gradient(560px 400px at 0 0, var(--lc-sheen), transparent 70%), var(--lc-paper);
+  box-shadow:
+    0 0 0 0.5px var(--lc-line2),
+    inset 0 0.5px 0 var(--lc-rim);
 }
 /* The picture behind the session (Settings, Appearance): blurred, under a wash of the ground so
    the work reads. It's still, so it costs the graphics card nothing once drawn. The sidebar
@@ -564,6 +584,7 @@ html[data-bg="desktop"] body {
 html[data-bg="desktop"] :is(.lc-app, .lc-boot) {
   background: color-mix(in oklab, var(--lc-ground) calc((1 - min(var(--lc-see), var(--lc-see-most))) * 100%), transparent);
 }
+/* The tint takes the place of the sheet's corner glow too: in the light look the glow is white enough to cover the desktop. The top edge stays. */
 html[data-bg="desktop"] .lc-paper {
   background: color-mix(in oklab, var(--lc-paper) calc((1 - min(var(--lc-see), var(--lc-see-most))) * 60%), transparent);
 }
@@ -719,11 +740,12 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   letter-spacing: 0;
 }
 /*
-  The one tag (board 1, board 3 topic 5, board 5 topic 4; ui.tsx Tag and Badge): 18 high, 11 at 500, the tag corner (6),
-  a fill and no ring. A tag tells, a button does, so nothing pressable wears it. Its tones: neutral (Beta, a trail's
-  count, a size) on the second wash in the second ink; new (New, once per feature) on a tint of your accent; ok (In use,
-  Up to date); warn (2 waiting); danger; muted (Default, No token) on the first wash in the third ink. "accent" is new's
-  old name.
+  The one tag (board 1, board 3 topic 5, board 5 topic 4; ui.tsx Tag and Badge): 18 high, 11 at 500, round since the lit
+  sheets (2026-12-12), as every fact is a round chip (system.css .lc-chip). A tag tells, a button does, so nothing
+  pressable wears it. Its tones: neutral (Beta, a trail's count, a size) on the wash with the chip's 0.5px ring inside, in
+  the second ink; muted (Default, No token) the ring alone in the third ink, as the state word (.lc-chip-tag); new (New,
+  once per feature) on a tint of your accent; ok (In use, Up to date); warn (2 waiting); danger: a tint and no ring.
+  "accent" is new's old name.
 */
 .lc-badge {
   display: inline-flex;
@@ -732,15 +754,19 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   gap: 4px;
   height: 18px;
   box-sizing: border-box;
-  padding: 0 6px;
-  border-radius: var(--lc-r-tag);
-  background: var(--l-wash-2);
+  padding: 0 7px;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   font-size: var(--lc-t-tag);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   color: var(--l-ink-2);
   animation: l-swap-in 280ms var(--l-ease-out) backwards;
+}
+.lc-badge:not([data-tone="neutral"], [data-tone="muted"]) {
+  box-shadow: none;
 }
 .lc-badge[data-tone="ok"] {
   background: color-mix(in oklab, var(--l-ok) 14%, transparent);
@@ -755,7 +781,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   color: var(--l-danger-text);
 }
 .lc-badge[data-tone="muted"] {
-  background: var(--l-wash);
+  background: none;
   color: var(--l-ink-3);
 }
 .lc-badge:is([data-tone="new"], [data-tone="accent"]) {
@@ -794,11 +820,11 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   color: var(--l-ink-2);
 }
 
-/* Buttons (line and dot's .btn): 28 high (small 24, large 32), the row corner, 13 at 500. The soft one (no kind, plain,
-   secondary) is a wash; ink and primary are the one main action a surface has, in the action colour as accent is (board 1
-   and the owner's choice 3 retired the inverted ink button: red is the main button and the switches, and nothing else);
-   outline is no fill with a 0.5px edge; ghost is words alone; accent is the action colour (Send's); danger is words on a
-   tint of red. */
+/* Buttons (line and dot's .btn): 28 high (small 24, large 32), round as a pill since the lit sheets (2026-12-12), 13 at
+   500. The neutral one (no kind, plain, secondary, outline) is the pill: its own fill, a 0.5px ring and a 1px drop; ink and
+   primary are the one main action a surface has, in the action colour as accent is (board 1 and the owner's choice 3
+   retired the inverted ink button: red is the main button and the switches, and nothing else), round with no ring; ghost
+   is words alone, round only under the pointer; accent is the action colour (Send's); danger is words on a tint of red. */
 .lc-btn {
   display: inline-flex;
   flex: none;
@@ -808,8 +834,9 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   height: 28px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash-2);
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
@@ -844,27 +871,28 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 .lc-btn[data-kind="ink"],
 .lc-btn[data-kind="accent"] {
   background: var(--lc-act);
+  box-shadow: none;
   color: var(--lc-act-ink);
 }
 .lc-btn[data-kind="plain"],
-.lc-btn[data-kind="secondary"] {
-  background: var(--l-wash-2);
-}
+.lc-btn[data-kind="secondary"],
 .lc-btn[data-kind="outline"] {
-  background: none;
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  color: var(--l-ink-2);
+  background: var(--lc-pill);
 }
 .lc-btn[data-kind="ghost"] {
   padding: 0 10px;
   background: none;
+  box-shadow: none;
   color: var(--l-ink-2);
 }
 @media (hover: hover) {
   .lc-btn:not([data-kind]):hover:not(:disabled),
   .lc-btn[data-kind="plain"]:hover:not(:disabled),
   .lc-btn[data-kind="secondary"]:hover:not(:disabled),
-  .lc-btn[data-kind="outline"]:hover:not(:disabled),
+  .lc-btn[data-kind="outline"]:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
+    color: var(--l-ink);
+  }
   .lc-btn[data-kind="ghost"]:hover:not(:disabled) {
     background: var(--l-wash-3);
     color: var(--l-ink);
@@ -995,15 +1023,20 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   background: #fff;
   box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.35);
 }
+/* A view switch is a row of plain round segments 4px apart, the picked one on the plate with the pill's ring (lit sheets,
+   2026-12-12): no well round them. 28 high as before (24 and 2 in on each side then), so a row's right edge still lines up. */
 .l-scope .l-seg,
 .l-scope .l-seg[data-size] {
-  --sg-h: 24px;
-  --sg-px: 10px;
+  --sg-h: 28px;
+  --sg-px: 11px;
   --sg-fs: var(--lc-t-ui);
-  --sg-r: var(--lc-r-row);
-  --sg-pad: 2px;
-  background: var(--l-wash);
+  --sg-r: var(--lc-r-pill);
+  --sg-pad: 0px;
+  background: none;
   box-shadow: none;
+}
+.l-scope .l-seg:not([data-variant="underline"]) .l-seg__track {
+  gap: 4px;
 }
 /* Interface text holds to three weights (400, 500, 600): Liner's in-between 450 and 560 drew the system face heavier. */
 .l-scope .l-seg .l-seg__text {
@@ -1017,8 +1050,8 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   box-shadow: inset 0 -0.5px 0 var(--lc-line2);
 }
 .l-scope .l-seg .l-seg__pill {
-  background: var(--l-wash-2);
-  box-shadow: none;
+  background: var(--lc-plate);
+  box-shadow: 0 0 0 0.5px var(--lc-pill-ring);
 }
 .l-scope .l-seg[data-variant="underline"] .l-seg__pill {
   background: var(--l-ink);
@@ -1050,7 +1083,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   overflow: auto;
   overscroll-behavior: contain;
   /* One lean menu shape in the app (2026-11-27; its corner 12 since board 1, 2026-12-04): the menu corner, 4px above and below and at the sides, its rows
-     touching, each 28 high with the row corner 4px in; the menu's own fill, a 0.5px edge and a very soft shadow, no blur; its
+     touching, each 30 high since the lit sheets (28 before) with the row corner 4px in; the menu's own fill, a 0.5px edge and a very soft shadow, no blur; its
      icons muted and drawn lighter (--lc-stroke, icons.tsx). Liner's own sheet loads after this one, so the selector carries
      Liner's class to outweigh it. */
   --lc-stroke: var(--lc-menu-stroke);
@@ -1147,15 +1180,17 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 }
 /* A menu's grey label: 12px, at least 22 high and 4 under what is over it, its words on the rows' words (8 in from the
    4px edge), one line cut with an ellipsis (a long session title never takes two); a live note at its right end in the same grey. */
+/* A group's name over its rows (ui.tsx PanelHead; menus in named groups, lit sheets 2026-12-12): 26 high, 12px in the fourth
+   ink, 10 in from the menu's edge, one hairline (Sep) over it between groups. */
 .lc-pop-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 22px;
+  min-height: 26px;
   margin-top: 4px;
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 0 10px;
   font-size: 12px;
   font-weight: 400;
   color: var(--l-ink-4);
@@ -1349,8 +1384,13 @@ svg.lc-mark {
   flex: none;
   color: var(--lc-icon-faint);
 }
+/* The pick is marked at the row's right end in the second ink, and only there: the row itself takes no fill for it. */
 .lc-row-end > .lc-row-on {
-  color: var(--l-ink);
+  color: var(--l-ink-2);
+}
+/* In a menu a row is 30 high (lit sheets), at the row corner, 4 in from the menu's edge. */
+.l-pop.lc-pop-panel .lc-row {
+  min-height: 30px;
 }
 /* A key at a row's end is plain grey glyphs at 12px, not a key cap. */
 .lc-row-end .lc-kbd {
@@ -1938,8 +1978,9 @@ html[data-native="mac"] .lc-sb-head {
    in the live blue, travelling round the outer eight in steps, the rest at rest: the one mark that moves. Needs you and
    every warning (limit) light all nine in amber; Failed (problem) is an × in red, the corners and the middle; finished
    and not opened (fresh) is a cross in ink, news but no alarm; Stopped is the middle row in grey, halted and not news.
-   The pixels a shape leaves out stay faintly there, so the box still reads as a box. A change of state runs across the
-   pixels corner to corner, 35ms a diagonal.
+   Finished (done) is the box at rest: all nine in the third ink, faint, nothing moving (the owner's "unified 3x3 design",
+   2026-12-12, in place of the green tick). Every state keeps all nine pixels: the ones a shape leaves out stay faintly
+   there, so the box is never missing a part. A change of state runs across the pixels corner to corner, 35ms a diagonal.
    The mark keeps moving whatever Reduce motion and the app's Motion setting say: it is how a person reads state, not
    decoration (the block's end holds it against foundation.css; look.ts HINTS keeps Quick's entering window off it). */
 .lc-mk {
@@ -1985,15 +2026,30 @@ html[data-native="mac"] .lc-sb-head {
   opacity: 1;
   transform: none;
 }
-/* The pixels a cross, an × or a row leaves out stay faintly there, so the box still reads as a box. */
+/* The pixels a cross, an ×, a row or a pull request's diamond leaves out stay faintly there, so the box still reads as a box. */
 .lc-mk[data-s="fresh"] > i:is(:nth-child(1), :nth-child(3), :nth-child(7), :nth-child(9)),
 .lc-mk[data-s="problem"] > i:nth-child(even),
-.lc-mk[data-s="stopped"] > i:is(:nth-child(1), :nth-child(2), :nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9)) {
+.lc-mk[data-s="stopped"] > i:is(:nth-child(1), :nth-child(2), :nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9)),
+.lc-mk[data-s="pr"] > i:is(:nth-child(1), :nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9)),
+.lc-mk[data-s="ready"] > i:nth-child(5) {
   opacity: 0.24;
   transform: none;
 }
+/* Not started: a faint cross over fainter corners, all nine there, so it never reads as the resting box of Finished. */
 .lc-mk[data-s="new"] > i:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(8)) {
-  opacity: 0.28;
+  opacity: 0.45;
+  transform: none;
+}
+.lc-mk[data-s="new"] > i:is(:nth-child(1), :nth-child(3), :nth-child(7), :nth-child(9)) {
+  opacity: 0.16;
+  transform: none;
+}
+/* Finished: the box at rest, all nine at one faint step in the third ink. Settled, so nothing is lit and nothing moves. */
+.lc-mk[data-s="done"] {
+  color: var(--l-ink-3);
+}
+.lc-mk[data-s="done"] > i {
+  opacity: 0.34;
   transform: none;
 }
 /* Needs you and every warning: all nine in amber. */
@@ -2008,7 +2064,6 @@ html[data-native="mac"] .lc-sb-head {
 .lc-mk[data-s="stopped"] {
   color: var(--l-ink-3);
 }
-/* Done is no box of pixels: the step mark's tick in the ok green (icons.tsx StateMark, data-step="tick" data-tone="ok"). */
 .lc-mk[data-s="checks"] {
   --mk-loop: 1.5s;
   color: var(--lc-progress);
@@ -3221,10 +3276,17 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   left: 0;
   pointer-events: none;
 }
+/* The top fade is the lit paper where it lies (the sheet's corner glow, placed from under the 44px top row), faded by a mask on
+   this 18px strip alone; a plain paper fade would draw a darker band under the top row. */
 html:not([data-bg]) .lc-thread .lc-stage::before {
   top: 0;
   height: 18px;
-  background: linear-gradient(var(--lc-paper), transparent);
+  background: radial-gradient(560px 400px at 0 calc(-1 * var(--lc-head)), var(--lc-sheen), transparent 70%), var(--lc-paper);
+  mask-image: linear-gradient(#000, transparent);
+}
+/* A second session beside the first is past the corner's glow: its fade is the plain paper. */
+html:not([data-bg]) .lc-beside + .lc-beside .lc-thread .lc-stage::before {
+  background: var(--lc-paper);
 }
 html:not([data-bg]) .lc-thread .lc-stage::after {
   bottom: 0;
@@ -3339,7 +3401,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   margin-bottom: 6px;
 }
 /* Your message: a bubble on the right in a grey of its own in the light look with the cards' 0.5px ring, its corner small
-   where it points at you (board Main), at the answers' 14/22. */
+   where it points at you (board Main), at the answers' 15/24. */
 .lc-you p {
   max-width: 84%;
   margin: 0;
@@ -3347,8 +3409,8 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   border-radius: var(--lc-r-card) var(--lc-r-card) 4px var(--lc-r-card);
   background: var(--lc-bubble);
   box-shadow: var(--lc-card-ring);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--lc-text-chat);
+  line-height: var(--lc-line-chat);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -3516,13 +3578,13 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
     --lc-measure: clamp(720px, 58cqi, 840px);
   }
 }
-/* The answers at the board's 14/22. Liner's own .l-md (ai-kit.css, loaded after this sheet) sets 15/1.65 on the same
+/* The answers at the reading size, 15/24 (lit sheets, 2026-12-12; the board's 14/22 before). Liner's own .l-md (ai-kit.css, loaded after this sheet) sets 15/1.65 on the same
    element, so in a session's thread (and a scan's) the pair of classes is what holds it; the side chat and Liner Design's
    chat keep their own type. */
 .lc-md,
 .lc-thread .l-md.lc-md {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--lc-text-chat);
+  line-height: var(--lc-line-chat);
   color: var(--lc-ink-chat);
 }
 .lc-md p {
@@ -3634,7 +3696,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   margin-top: 4px;
 }
 /* Headings a step apart in the thread (Liner's own set ## and ### a hair apart). Liner's markdown draws # and ## as h3 and the
-   rest as h4, so the answer's top heading is the h3 at 16/600 and the next the h4 at 14/600; h2 is kept at 16/600 for a
+   rest as h4, so the answer's top heading is the h3 at 16/600 and the next the h4 at 14/600 (headings keep the type scale while the text is 15); h2 is kept at 16/600 for a
    renderer that draws one. */
 .lc-thread .l-md.lc-md h2 {
   font-size: 16px;
@@ -4665,6 +4727,31 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-send[data-stop] {
   color: var(--lc-act-ink);
 }
+/* Stop with its clock (lit sheets, 2026-12-12; ui.tsx SendButton `stop.from`): the neutral pill with the red square and how
+   long the turn has run, 12/16 at 500 in tabular figures. The red is the square's alone. */
+.lc-send[data-stop][data-clock] {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 11px 0 9px;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
+  color: var(--l-ink);
+}
+.lc-send[data-clock] > .lc-send-up {
+  display: none;
+}
+.lc-send[data-clock] > .lc-send-sq {
+  color: var(--lc-act);
+}
+.lc-send-t {
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
 .lc-send:is([data-ready], [data-stop]):not(:disabled):active,
 .lc-plus-b:active {
   transform: scale(0.95);
@@ -4703,6 +4790,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   .lc-send[data-ready]:hover,
   .lc-send[data-stop]:hover {
     background: color-mix(in oklab, var(--lc-act) 88%, black);
+  }
+  .lc-send[data-stop][data-clock]:hover {
+    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
   }
 }
 /*
@@ -5674,9 +5764,12 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
     opacity: 0;
   }
 }
-/* Beside the thread the panel is a card; over the whole paper it is flat with its row. */
+/* Beside the thread the panel is a card; over the whole paper it is flat with its row. One 0.5px hairline parts it from the
+   chat, and it carries on the sheet's lit top edge, which its own fill would otherwise cover. */
 .lc-session[data-beside] .lc-panel {
-  box-shadow: inset 0.5px 0 0 var(--lc-line2);
+  box-shadow:
+    inset 0.5px 0 0 var(--lc-line2),
+    inset 0 0.5px 0 var(--lc-rim);
 }
 /* The surfaces start past that hairline: a diff's tinted lines and pinned rows run edge to edge of
    the column, and would paint over it. */
@@ -5815,11 +5908,11 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   box-sizing: border-box;
   padding: 0 14px 0 16px;
 }
-/* Its buttons are the panel's: 30 high, an 8px corner. */
+/* Its buttons are the panel's: 30 high, round as every button with words. */
 .lc-panel-foot .lc-btn {
   height: 30px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--lc-r-pill);
   font-size: 13px;
 }
 /* A surface's empty state (line and dot, board Empty): its own small icon in grey, a short title, one sentence, at most one
@@ -5860,7 +5953,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   In the panel (board 4 topic 4) an empty surface draws no bar, and its note starts on one line, 38% down the room under the
   tab row whatever the note holds, so going from one empty surface to another nothing jumps. Its words are board 1's empty
   state: the icon 16 in the fourth ink, 8 over the title at 13/500, its line at 12 in the third ink 4 under, and its one
-  action 12 under that, 32 high on the second wash (the one main action keeps its own colour).
+  action 12 under that, 32 high, the neutral pill (the one main action keeps its own colour).
 */
 .lc-surface > .lc-panel-empty {
   display: flex;
@@ -5891,13 +5984,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   padding: 0 14px;
 }
 .lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink]) {
-  background: var(--l-wash-2);
   color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink]):hover:not(:disabled) {
-    background: var(--l-wash-3);
-  }
 }
 .lc-agents-panel {
   overflow: auto;
@@ -6766,6 +6853,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 }
 .lc-btn[data-kind="danger"] {
   background: color-mix(in oklab, var(--l-danger) 12%, transparent);
+  box-shadow: none;
   color: var(--l-danger-text);
 }
 /* Light, dark or the system's: cards with a swatch of the ground and its well, the picked one ringed. */
@@ -8120,21 +8208,24 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 
 /* ---------- The Reviewer's switch: its word in the session's bar, and its menu ---------- */
-/* The word is a button now, still quiet text in its colour (surfaces.css .lc-verdict), with a plate only when you reach for it. */
+/* The word is a button, a small pill (lit sheets, 2026-12-12): its words still in their colour (surfaces.css .lc-verdict), on the
+   pill's fill and ring, 24 high as the app's small button. */
 .lc-pick.lc-rvw {
   gap: 5px;
-  height: 28px;
+  height: 24px;
   padding: 0 7px 0 8px;
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
   transition: background 140ms ease;
 }
 @media (hover: hover) {
   .lc-pick.lc-rvw:hover {
-    background: var(--l-wash-2);
+    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
   }
 }
 .lc-pick.lc-rvw[aria-expanded="true"] {
-  background: var(--l-wash-2);
+  background: var(--lc-plate);
 }
 .lc-rvw > svg:last-child {
   flex: none;
@@ -10160,7 +10251,8 @@ span.lc-sb-name {
   /* The line and its stops, 16 in from the list's edge; a row's words, 32 in. */
   --lc-sb-axis: 16px;
   --lc-sb-words: 32px;
-  --lc-sb-rail: color-mix(in oklab, var(--l-ink) 16%, transparent);
+  /* The guide is 0.5px in the line colour (lit sheets, 2026-12-12; it was 1px of the ink at 16%). */
+  --lc-sb-rail: var(--l-line-2);
 }
 
 /* ---------- The list header: "Sessions" view switcher and ··· options, or a place's back row ---------- */
@@ -10604,8 +10696,8 @@ span.lc-sb-name {
 .lc-sb-nd::after {
   content: "";
   position: absolute;
-  left: 7.5px;
-  width: 1px;
+  left: 7.75px;
+  width: 0.5px;
   background: var(--lc-sb-rail);
 }
 .lc-sb-nd::before {
@@ -10623,10 +10715,10 @@ span.lc-sb-name {
 .lc-sb-ln[data-stop="mark"] {
   --lc-sb-gap: 9px;
 }
-.lc-sb-ln:is([data-stop="dot"], [data-stop="grey"]) {
+.lc-sb-ln[data-stop="grey"] {
   --lc-sb-gap: 6px;
 }
-/* A filled dot when something is left for you, a grey one for a card whose state draws no mark, a hollow ring when nothing is. */
+/* A grey dot for a question you have seen, which the state mark draws as nothing (side-folders.ts stopOf); every other row wears its mark. */
 .lc-sb-st {
   display: block;
   box-sizing: border-box;
@@ -10634,14 +10726,8 @@ span.lc-sb-name {
   height: 7px;
   border-radius: 50%;
 }
-.lc-sb-st[data-k="dot"] {
-  background: var(--l-ink-2);
-}
 .lc-sb-st[data-k="grey"] {
   background: var(--l-ink-4);
-}
-.lc-sb-st[data-k="ring"] {
-  border: 1.25px solid var(--l-ink-5);
 }
 /* Forks: 16 further in, on a short branch off the parent's stop; the parent's line runs on past them to the next row. */
 .lc-sb-kids {
@@ -10655,12 +10741,12 @@ span.lc-sb-name {
   content: "";
   position: absolute;
   top: -2px;
-  left: calc(var(--lc-sb-axis) - 16.5px + var(--lc-sb-in));
+  left: calc(var(--lc-sb-axis) - 16.25px + var(--lc-sb-in));
   width: 11px;
   height: calc(var(--lc-sb-kid-y) + 2.5px);
   box-sizing: border-box;
-  border-bottom: 1px solid var(--lc-sb-rail);
-  border-left: 1px solid var(--lc-sb-rail);
+  border-bottom: 0.5px solid var(--lc-sb-rail);
+  border-left: 0.5px solid var(--lc-sb-rail);
   border-bottom-left-radius: 10px;
 }
 .lc-sb-kids:has(> .lc-sb-ln:first-child[data-stop="mark"])::before {
@@ -10671,11 +10757,11 @@ span.lc-sb-name {
   position: absolute;
   top: calc(var(--lc-sb-kid-y) - 9.5px);
   bottom: 0;
-  left: calc(var(--lc-sb-axis) - 16.5px + var(--lc-sb-in));
-  width: 1px;
+  left: calc(var(--lc-sb-axis) - 16.25px + var(--lc-sb-in));
+  width: 0.5px;
   background: var(--lc-sb-rail);
 }
-/* By status (no folder over the rows) and with the Session line off there is no line; off, no hollow rings either, and nothing else moves. */
+/* By status (no folder over the rows) and with the Session line off there is no line, and nothing else moves. */
 .lc-sb[data-line="off"] .lc-sb-nd::before,
 .lc-sb[data-line="off"] .lc-sb-nd::after,
 .lc-sb[data-line="off"] .lc-sb-kids::before,
@@ -10683,9 +10769,6 @@ span.lc-sb-name {
 .lc-sb-rows[data-flat] .lc-sb-nd::before,
 .lc-sb-rows[data-flat] .lc-sb-nd::after {
   display: none;
-}
-.lc-sb[data-line="off"] .lc-sb-st[data-k="ring"] {
-  visibility: hidden;
 }
 
 /* ---------- What a card answers or watches in place, and a row's one button ---------- */

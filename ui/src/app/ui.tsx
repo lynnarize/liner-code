@@ -10,6 +10,7 @@ import type { AgentProfile, LimitWindow } from "@contracts";
 import { Glyph, I, ModelMark, N, StateMark, type MarkKind, type MarkState } from "./icons";
 import { clock } from "./model";
 import { stopIgnored } from "./stop-guard";
+import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
 import { shortcutOf } from "./keymap";
 import { panelLeft, panelSide, placeMenu, sideMenuLeft, TOP_ROW, type Box } from "./menu-place";
@@ -762,7 +763,8 @@ export function SureButton({ className, attrs, sure, onConfirm, children }: { cl
   );
 }
 /**
-  A menu's grey label (12.5px, fourth ink, 28px), over the rows it names: "Dev servers", "This session".
+  A menu's grey label (12px, fourth ink, 26 high, 10 in), over the rows it names: "Dev servers", "This session". A menu
+  with more than one kind of choice names each group with one, a Sep between groups (lit sheets, 2026-12-12).
   `end` is a live note at its right end ("1 running", "1 open"), in the same grey.
 */
 export const PanelHead = ({ children, end }: { children: ReactNode; end?: ReactNode }) => (
@@ -887,10 +889,25 @@ export function Badge({ tone = "neutral", children, mark }: { tone?: TagTone | "
   The composer's one round button: while a turn runs
   and there's nothing to send it is Stop, a neutral ink square; the moment you write, it is Send in
   the action colour. Both marks are always drawn and only the one in use shows, so one turns into the
-  other in place (app.css, .lc-send[data-stop]). `stop` unset is a plain Send.
+  other in place (app.css, .lc-send[data-stop]). `stop` unset is a plain Send. `stop.from`, when the running turn began
+  (stop-clock.ts turnStartOf), makes Stop a pill with the red square and how long the turn has run, "0:08" (lit sheets,
+  2026-12-12); without it Stop is the square alone. The clock ticks on one timer while it shows. Its name stays "Stop", so
+  a focused Stop is never renamed each second; the time is its description, read on demand, in whole minutes, so even that
+  changes at most once a minute.
 */
-export function SendButton({ ready, stop, label, title, disabled, submit, className, size = 16, onSend }: { ready: boolean; size?: number; stop?: { onStop: () => void; title?: string }; label: string; title?: string; disabled?: boolean; submit?: boolean; className?: string; onSend?: () => void }) {
+export function SendButton({ ready, stop, label, title, disabled, submit, className, size = 16, onSend }: { ready: boolean; size?: number; stop?: { onStop: () => void; title?: string; from?: number }; label: string; title?: string; disabled?: boolean; submit?: boolean; className?: string; onSend?: () => void }) {
   const stopping = Boolean(stop) && !ready;
+  const from = stopping ? stop?.from : undefined;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (from === undefined) return;
+    setNow(Date.now());
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [from]);
+  const ran = from === undefined ? undefined : runFor(from, now);
+  const face = ran === undefined ? undefined : clockWords(ran);
+  const said = ran === undefined ? undefined : ran < 60 ? "Running for under a minute" : `Running for ${clockSaid(ran - (ran % 60))}`;
   // When it last became Stop, so the second click of a double-click on Send doesn't stop the turn it just sent to (stop-guard.ts).
   const since = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -901,9 +918,11 @@ export function SendButton({ ready, stop, label, title, disabled, submit, classN
       type={submit && !stopping ? "submit" : "button"}
       className={cx("lc-send l-focus", className)}
       aria-label={stopping ? "Stop" : label}
+      aria-description={said}
       title={stopping ? (stop?.title ?? "Stop") : title}
       data-ready={(ready && !disabled) || undefined}
       data-stop={stopping || undefined}
+      data-clock={face !== undefined || undefined}
       // Nothing to send yet: a press does nothing, and a screen reader hears so, while the button still takes the focus and its tip.
       aria-disabled={(!stopping && !(ready && !disabled)) || undefined}
       disabled={!stopping && disabled}
@@ -917,6 +936,12 @@ export function SendButton({ ready, stop, label, title, disabled, submit, classN
     >
       <I.send size={size} className="lc-send-up" />
       <I.stop size={Math.round((size * 11) / 16)} className="lc-send-sq" />
+      {/* As wide as its digits, so the button holds still as they change (tabular figures, one width a character). */}
+      {face !== undefined && (
+        <span className="lc-send-t l-num" aria-hidden style={{ minWidth: `${face.length}ch` }}>
+          {face}
+        </span>
+      )}
     </button>
   );
 }

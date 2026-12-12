@@ -413,8 +413,10 @@ function WhereChip({ project, worktree, onWorktree, inWorktree, comparing }: { p
     >
       {(close) => (
         <>
-          <Row title="This checkout" on={!worktree} onPick={() => (onWorktree(false), close())} />
-          <Row title="A new worktree" on={worktree} onPick={() => (onWorktree(true), close())} />
+          {/* Named for what the group is (menus in named groups): the places on this computer it can work in. */}
+          <PanelHead>{os.Here}</PanelHead>
+          <Row title="This checkout" icon={<I.laptop size={14} />} on={!worktree} onPick={() => (onWorktree(false), close())} />
+          <Row title="A new worktree" icon={<I.branch size={14} />} on={worktree} onPick={() => (onWorktree(true), close())} />
         </>
       )}
     </Pop>

@@ -27,13 +27,20 @@ const SAYS: Record<PrStage, string> = { idle: "Not opened", creating: "Opening",
 type Act = "open" | "resolve" | "merge" | "resume" | "view";
 /** What the panel's head is told: the pull request's number and address once there is one, and the state as one word in its tone. */
 export type PrHeadOf = { number?: number; url?: string; word: string; tone?: "ok" | "warn" };
+/**
+  What the panel's Overview is told, on top of the head's: the checks as the card has them, how many clashes are still
+  open, how many commits reached the base meanwhile, whether the branch has been read yet (before that its state is
+  unknown, not up to date), and the agent's last note, drawn for the Overview to place under the pull request's words.
+*/
+export type PrOverOf = PrHeadOf & { checks: PrCheck[]; conflicts: number; landed: number; looked: boolean; note: ReactNode };
 
 /**
   In the panel (`variant="panel"`) the card draws the whole surface: `head` draws the head with the state it
-  is handed, `what` is the section before the commits (the title and description, before one exists), `more`
+  is handed, `over` the Overview in place of the plain title card (it lists the checks, so the card's own Checks
+  section goes), `what` is the section before the commits (the title and description, before one exists), `more`
   the sections after the checks (Reviews), and `by` who opened it.
 */
-export function PrCard({ title, branch, base = "main", agent, diff, start, variant = "chat", head, what, more, by }: { title: string; branch: string; base?: string; agent: PrAgent; diff?: { add: number; del: number }; start?: boolean; variant?: "chat" | "panel"; head?: (s: PrHeadOf) => ReactNode; what?: ReactNode; more?: ReactNode; by?: string }) {
+export function PrCard({ title, branch, base = "main", agent, diff, start, variant = "chat", head, over, what, more, by }: { title: string; branch: string; base?: string; agent: PrAgent; diff?: { add: number; del: number }; start?: boolean; variant?: "chat" | "panel"; head?: (s: PrHeadOf) => ReactNode; over?: (s: PrOverOf) => ReactNode; what?: ReactNode; more?: ReactNode; by?: string }) {
   const [stage, setStage] = useState<PrStage>("idle");
   const [commits, setCommits] = useState<PrCommit[]>([]);
   const [conflicts, setConflicts] = useState<PrConflict[]>([]);
@@ -43,6 +50,8 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
   const [note, setNote] = useState("");
   const [paused, setPaused] = useState(false);
   const [showFix, setShowFix] = useState(false);
+  // The branch has been read once (its commits came): from then on the Overview can say it is up to date.
+  const [looked, setLooked] = useState(false);
   const step = useRef<keyof PrAgent>("create");
   const abort = useRef<AbortController | null>(null);
   const [ref, seen] = useSeen<HTMLElement>(Boolean(start));
@@ -50,7 +59,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
   const emit = (e: PrEvent) => {
     if (e.type === "status") setStatus(e.text);
     else if (e.type === "stage") setStage(e.stage);
-    else if (e.type === "commits") setCommits(e.commits);
+    else if (e.type === "commits") (setCommits(e.commits), setLooked(true));
     else if (e.type === "conflicts") setConflicts(e.conflicts);
     else if (e.type === "checks") setChecks(e.checks);
     else if (e.type === "pr") setPr({ number: e.number, url: e.url });
@@ -101,10 +110,18 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
     // The one thing to press, in ink and last; merged, Open on GitHub is the head's tool.
     const act =
       want === "open" ? { say: "Open a pull request", go: begin } : want === "resolve" ? { say: "Resolve conflicts", go: () => void run("resolve") } : want === "merge" ? { say: "Squash and merge", go: () => void run("merge") } : want === "resume" ? { say: "Continue", go: () => void run(step.current) } : null;
+    const said: PrHeadOf = { number: pr?.number, url: pr?.url, word: merged ? "Merged" : stage === "ready" ? "Open" : SAYS[stage], tone: stage === "conflicts" || failing ? "warn" : stage === "ready" || merged || (pr && !busy) ? "ok" : undefined };
+    const noteNode = note && (
+      <p className="lc-pr-note" key={note}>
+        {note.split(/(`[^`]+`)/).map((part, i) => (part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part))}
+      </p>
+    );
     return (
       <section ref={ref} className="lc-pr-card" data-stage={stage} data-busy={busy || undefined} aria-label={`Pull request: ${title}`}>
-        {head?.({ number: pr?.number, url: pr?.url, word: merged ? "Merged" : stage === "ready" ? "Open" : SAYS[stage], tone: stage === "conflicts" || failing ? "warn" : stage === "ready" || merged || (pr && !busy) ? "ok" : undefined })}
+        {head?.(said)}
         <PaneBody>
+          {over ? over({ ...said, checks, conflicts: open, landed: landed.length, looked, note: noteNode }) : (
+          <>
           <div className="lc-pr-top">
             <b className="lc-pr-name">{title}</b>
             <span className="lc-pr-way">
@@ -116,10 +133,8 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
               {diff && diff.add + diff.del > 0 && <Lines added={diff.add} removed={diff.del} />}
             </span>
           </div>
-          {note && (
-            <p className="lc-pr-note" key={note}>
-              {note.split(/(`[^`]+`)/).map((part, i) => (part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part))}
-            </p>
+          {noteNode}
+          </>
           )}
           {what}
           {conflicts.length > 0 && (
@@ -177,7 +192,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
               ))}
             </PaneSection>
           )}
-          {checks.length > 0 && (
+          {checks.length > 0 && !over && (
             <PaneSection label="Checks" note={`${passed} of ${checks.length} passed`}>
               {checks.map((k) => (
                 <PaneRow key={k.id} title={k.detail} icon={<StepMark state={CHECK_STEP[k.state]} tone={k.state === "passed" ? "ok" : undefined} size={14} />} value={k.result ?? STATE[k.state]} quiet>

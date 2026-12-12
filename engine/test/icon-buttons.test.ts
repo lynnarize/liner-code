@@ -24,8 +24,9 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
   - the info mark set in the Add-ons page's opening sentence, an inline glyph in text;
   - the model picker's stars, icons inside a menu's rows (14, as the lean menus have them);
   - the details card's buttons, which draw at 14 as the card is one of the lean, menu-like surfaces (lean-menus.test.ts);
-  - Routines, switched off on purpose (ROUTINES_ON) and left as they are;
-  - Send, whose arrow and square are sized from its own `size` prop (16 unless a caller asks otherwise, ui.tsx).
+  - Routines, switched off on purpose (ROUTINES_ON) and left as they are.
+  Send is not here: since Stop can carry its clock (lit sheets, 2026-12-12) it holds words as well as its marks, so the scan
+  no longer counts it as icon-only.
 */
 const KEPT: [file: string, mark: string][] = [
   ["Composer.tsx", "aria-label={clear.label}"],
@@ -47,7 +48,6 @@ const KEPT: [file: string, mark: string][] = [
   ["Models.tsx", "lc-mp-star"],
   ["Models.tsx", "lc-pk-ib"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
-  ["ui.tsx", 'className={cx("lc-send l-focus"'],
   // The Pull requests and Issues search's × in its 20px button, and the title menu's › beside Open in, a disclosure chevron
   // as the menu's rows draw theirs at 14 (polish SHELL-07 and SHELL-12, 2026-12-04).
   ["worklists-parts.tsx", "lc-wl-clear"],

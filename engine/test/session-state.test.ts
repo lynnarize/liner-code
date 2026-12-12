@@ -98,7 +98,8 @@ test("A session that waits on your answer is amber until you have seen it, then 
   // "seen" draws nothing: no box of pixels and no tick, only its name for a screen reader.
   const icons = read("icons.tsx");
   assert.match(icons, /if \(state === "seen"\) return label \? <span className="l-sr-only" data-s="seen" role="img" aria-label=\{label\} \/> : null;/);
-  assert.ok(icons.indexOf('if (state === "seen")') < icons.indexOf('if (state === "done")'), "seen falls through to another drawing");
+  const drawn = icons.slice(icons.indexOf("export function StateMark("));
+  assert.ok(drawn.indexOf('if (state === "seen")') > 0 && drawn.indexOf('if (state === "seen")') < drawn.indexOf("<i />"), "seen falls through to another drawing");
   assert.match(icons, /seen: "Waits for your answer",/);
   // Its words are grey once seen, amber before, in the shared line (the sidebar, The Wall) and in Security's and Design's.
   assert.match(read("SideList.tsx"), /if \(t\.status === "waiting"\) return \{ text: askWords\(t\), tone: o\.seenQ \? undefined : "warn", asks: true \};/);

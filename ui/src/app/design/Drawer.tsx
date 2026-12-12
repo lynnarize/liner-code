@@ -522,7 +522,7 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
     const current = k === at;
     const thumb = thumbs && !card;
     if (thumb) thumbOrder.push(k);
-    const stop = thumb ? "mark" : stopOf({ card, mark, left: false });
+    const stop = thumb ? "mark" : stopOf({ card, mark });
     // One moving mark a session: the open design's holds still (the live line over its box moves), a quiet row's too.
     const stopMark = thumb ? <Thumb cwd={cwd} f={f} live={liveThumbs.has(k)} /> : stop === "mark" ? <SideMark state={mark} size={12} brand={ref ? markOf(ref) : undefined} label={s ? markLabelOf(s, mark) : undefined} still={current || !card} /> : undefined;
     const where = e.folder === OWN ? "On its own" : project.name;
@@ -618,8 +618,9 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
         data-thumb={thumb || undefined}
         data-code=""
         shape="quiet"
-        stop={thumb ? "mark" : stopOf({ card: false, mark: "done", left: false })}
-        mark={thumb ? <CodeThumb c={c} live={liveThumbs.has(e.k)} /> : undefined}
+        stop={thumb ? "mark" : stopOf({ card: false, mark: "done" })}
+        // Thumbnails off, the state mark at rest, as every quiet row's stop is now (side-folders.ts stopOf): a "mark" stop with no mark left a gap on the line.
+        mark={thumb ? <CodeThumb c={c} live={liveThumbs.has(e.k)} /> : <SideMark state="done" size={12} still />}
         title={c.title}
         words={shape !== "line" ? e.project.name : undefined}
         pick={{

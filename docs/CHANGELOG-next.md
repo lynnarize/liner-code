@@ -46,3 +46,14 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A session's row says why it stopped ("Stopped: the sign-in was refused"), which try a rate-limited one on a bot's
   computer is on and when ("Limit hit, try 2 of 6 at 14:05") or that it gave up, and when its turns came back empty; the
   failed turn adds the exit code and, folded, the last lines the agent tool wrote.
+- A calmer, rounder look. Buttons are round pills and the small facts beside them (Read 1, Ran 1) are round chips,
+  so what you press and what you read no longer look alike. What you read in the chat is a size larger (15 on 24),
+  and the sheet catches a little light at its top-left corner.
+- One mark for every state. A finished session shows the 3x3 box at rest in place of a green tick, and every
+  state keeps all nine pixels, so the mark never loses its shape.
+- Settled sessions stay under their project: a quiet last line ("4 settled") unfolds them in place, and a project
+  whose sessions are all settled keeps its folder. A thin line ties a project's sessions to it.
+- The panel's Pull request tab opens with an Overview: the title, the branch, each fact under its name (status,
+  checks, the Reviewer, the branch, the changes), the pull request's summary, the checks, and the Reviewer's
+  findings, each of which opens to the lines of code it is about.
+- Stop shows how long the turn has run, and menus name their groups, with the pick marked by a check at the right.

@@ -1,0 +1,139 @@
+/*
+  The Pull request surface's Overview (PrOver.tsx), apart from the markup so it can be tried without a window: the
+  facts each under its name, the pull request's own words cut to their first paragraph, the Reviewer's findings in
+  their two groups, and which lines of a file a finding opens to. Every fact is said only from what the app already
+  has (PrInfo, the PR flow's checks and conflicts, the session's last review); with nothing to say, there is no fact.
+*/
+import type { Finding, PrInfo } from "../../../contracts/src/index.ts";
+
+const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
+
+export type Tone = "ok" | "warn" | "danger";
+/** A check as the Overview's card lists it: the PR flow's states, and GitHub's mapped onto them. */
+export type OverCheck = { id: string; label: string; state: "queued" | "running" | "passed" | "failed" | "skipped"; result?: string; detail?: string };
+
+/** GitHub's checks, in the PR flow's states; a skipped one stays skipped, so it neither passes nor fails anything. */
+export const checksOfPr = (checks: PrInfo["checks"]): OverCheck[] =>
+  checks.map((c, i) => ({ id: `${i}:${c.name}`, label: c.name, state: c.state === "pass" ? "passed" : c.state === "skipped" ? "skipped" : c.state === "fail" ? "failed" : "running", detail: c.detail }));
+
+/** The session card's checks for the Overview: its agent marks a skipped GitHub check passed with "Skipped" as its result, which is a skipped one here. */
+export const checksOfCard = (checks: OverCheck[]): OverCheck[] => checks.map((k) => (k.state === "passed" && k.result === "Skipped" ? { ...k, state: "skipped", result: undefined } : k));
+
+/**
+  The Checks fact: what failed first, then what still runs, then how many passed, counting only the checks that ran
+  (prChecksOf leaves the skipped ones out the same way). When every check was skipped it says so, in no tone.
+  None when there are no checks.
+*/
+export function checksFact(checks: OverCheck[]): { word: string; tone?: Tone; state: "passed" | "failed" | "running" | "skipped" } | undefined {
+  if (!checks.length) return undefined;
+  const ran = checks.filter((c) => c.state !== "skipped");
+  if (!ran.length) return { word: `${checks.length} skipped`, state: "skipped" };
+  const failed = ran.filter((c) => c.state === "failed").length;
+  if (failed) return { word: `${failed} failed`, tone: "danger", state: "failed" };
+  const waiting = ran.filter((c) => c.state === "running" || c.state === "queued").length;
+  if (waiting) return { word: `${waiting} running`, state: "running" };
+  return { word: `${ran.length} passed`, tone: "ok", state: "passed" };
+}
+
+/**
+  One read at a time per key: a second ask while the first is out shares it, and the key is let go as soon as it
+  settles, so the next ask reads afresh and nothing is kept beyond the reads in flight.
+*/
+export function shared<T>(inFlight: Map<string, Promise<T>>, key: string, start: () => Promise<T>): Promise<T> {
+  const out = inFlight.get(key);
+  if (out) return out;
+  const p = start();
+  inFlight.set(key, p);
+  const done = () => {
+    if (inFlight.get(key) === p) inFlight.delete(key);
+  };
+  p.then(done, done);
+  return p;
+}
+
+/**
+  The Branch fact, for the session's own pull request, from what the card's agent last read of the branch: clashes
+  with the base first, then how far the base moved on under it, else up to date. Nothing before the first read, when
+  it isn't known yet.
+*/
+export function branchFact(o: { looked: boolean; conflicts: number; landed: number; base: string }): { word: string; tone?: Tone } | undefined {
+  if (o.conflicts) return { word: plural(o.conflicts, "conflict"), tone: "warn" };
+  if (!o.looked) return undefined;
+  if (o.landed) return { word: `${o.landed} behind ${o.base}` };
+  return { word: "Up to date", tone: "ok" };
+}
+
+/** The Branch fact for a pull request picked from "#N": GitHub says only whether it merges cleanly. */
+export function branchFactOfPr(p: Pick<PrInfo, "state" | "mergeable">): { word: string; tone?: Tone } | undefined {
+  if (p.state !== "OPEN") return undefined;
+  if (p.mergeable === "CONFLICTING") return { word: "Conflicts", tone: "warn" };
+  if (p.mergeable === "MERGEABLE") return { word: "Merges cleanly", tone: "ok" };
+  return undefined;
+}
+
+type ReviewLike = { status: "running" | "passed" | "blocked" | "error"; findings: Finding[] };
+
+/** The Reviewer fact, in the words its verdict uses in the turn's foot (Timeline.tsx): reading, blockers, notes, passed. */
+export function reviewerFact(r: ReviewLike): { word: string; tone?: Tone } {
+  if (r.status === "running") return { word: "Reading" };
+  const blockers = r.findings.filter((f) => f.severity === "blocking").length;
+  if (blockers) return { word: plural(blockers, "blocker"), tone: "warn" };
+  if (r.status === "error") return { word: "No verdict" };
+  if (r.findings.length) return { word: plural(r.findings.length, "note") };
+  return { word: "Passed", tone: "ok" };
+}
+
+/** What the Reviewer card's head says after its name: how many of each, or that it is still reading or found nothing. */
+export function reviewCount(r: ReviewLike) {
+  if (r.status === "running") return "reading";
+  const blockers = r.findings.filter((f) => f.severity === "blocking").length;
+  const notes = r.findings.length - blockers;
+  if (!r.findings.length) return r.status === "error" ? "gave no verdict" : "nothing to note";
+  return [blockers && plural(blockers, "blocker"), notes && plural(notes, "note")].filter(Boolean).join(", ");
+}
+
+/** The findings in their two groups, blockers first, named with the words the app already uses for them; an empty group isn't there. */
+export function findingGroups(findings: Finding[]): { key: Finding["severity"]; label: string; list: Finding[] }[] {
+  const groups = [
+    { key: "blocking" as const, label: "Blockers", list: findings.filter((f) => f.severity === "blocking") },
+    { key: "note" as const, label: "Notes", list: findings.filter((f) => f.severity !== "blocking") },
+  ];
+  return groups.filter((g) => g.list.length);
+}
+
+/** Where a finding is, as its line says it: "src/tides.js:18", "src/tides.js:17–19", or the file alone. */
+export const whereSaid = (f: Pick<Finding, "file" | "line" | "endLine">) => (f.line ? `${f.file}:${f.line}${f.endLine && f.endLine > f.line ? `–${f.endLine}` : ""}` : f.file);
+
+/** The range a finding names, as the well's head says it: "L18", "L17–19". */
+export const rangeSaid = (line: number, endLine?: number) => (endLine && endLine > line ? `L${line}–${endLine}` : `L${line}`);
+
+/**
+  Which lines of a file a finding opens to (1-based, both ends in): the lines it names, with `around` on each side,
+  inside the file. A long range keeps its first lines, so the well stays a few lines tall. Undefined when the file has
+  no such line any more (it changed since the review).
+*/
+export function peekRange(total: number, line: number, endLine = line, around = 2, most = 14): { from: number; to: number; hotFrom: number; hotTo: number } | undefined {
+  if (!Number.isFinite(line) || line < 1 || line > total) return undefined;
+  const hotTo = Math.min(Math.max(endLine, line), total, line + most - 1);
+  const from = Math.max(1, line - around);
+  const to = Math.min(total, hotTo + around, from + most + around * 2 - 1);
+  return { from, to, hotFrom: line, hotTo };
+}
+
+/**
+  A pull request's own words, cut to the first paragraph that says something: comments a template leaves and lines
+  that are only headings are skipped, the lines of the paragraph are joined, and a long one is cut at a word.
+*/
+export function firstParagraph(body: string | undefined, most = 480): string {
+  if (!body) return "";
+  const text = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
+  for (const para of text.split(/\n\s*\n/)) {
+    const lines = para.split("\n").map((l) => l.trim()).filter((l) => l && !/^#{1,6}\s/.test(l) && !/^(-{3,}|\*{3,}|_{3,})$/.test(l));
+    const said = lines.join(" ").replace(/\s+/g, " ").trim();
+    if (!said) continue;
+    if (said.length <= most) return said;
+    const cut = said.slice(0, most);
+    return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), most - 40)).trimEnd()}…`;
+  }
+  return "";
+}

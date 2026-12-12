@@ -16,9 +16,12 @@ import type { PrAgent, PrCheck, PrCommit, PrConflict, PrEvent, PrStage } from "@
 import { toast } from "@liner/components/toast/toast";
 import { bridge, ghInstall } from "./bridge";
 import { getState, isCheckpoint, rpc, subscribe, useEngine, useItemsWhere } from "./engine";
-import { I, StateMark, StepMark } from "./icons";
-import { agentOf, checkpointsOf, duration, plural, sumLines } from "./model";
+import { I, ModelMark, StepMark } from "./icons";
+import { agentOf, checkpointsOf, duration, markOf, plural, sumLines } from "./model";
 import { PrCard } from "./PrCard";
+import { PrOverview, type OverFact } from "./PrOver";
+import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, firstParagraph, reviewerFact, type OverCheck } from "./pr-over.ts";
+import "./pr-over.css";
 import { SurfaceNote } from "./Surfaces";
 import { Lines, MenuFoot, PanelHead, Pop, Row, Sep } from "./ui";
 import { PANE_PICK, PaneBody, PaneButton, PaneCheck, PaneFoot, PaneHead, PaneRow, PaneSection, PaneTool } from "./Pane";
@@ -90,6 +93,8 @@ const pause = (ms: number, signal: AbortSignal) =>
     const t = window.setTimeout(() => (signal.removeEventListener("abort", stop), resolve()), ms);
     signal.addEventListener("abort", stop, { once: true });
   });
+/** The session's reviews, for the Overview's Reviewer card: only they, so the surface doesn't redraw with every word of a reply. */
+const isReview = (it: Item) => it.kind === "review";
 const names = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : (list[0] ?? ""));
 
 type Emit = (e: PrEvent) => void;
@@ -467,6 +472,28 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
   useEffect(() => {
     if (visible && takePicker(thread.id)) setPicking(true);
   }, [visible, thread.id]);
+  // The Overview's words: the pull request's own description, which pr.status doesn't carry, read through the Pull requests
+  // page's read of one (worklists.pr, gh) while the surface shows: once per number and Look again, and again after a read
+  // that failed. The words already there stay up while it is read again; without any the Overview has no summary.
+  const reviews = useItemsWhere(thread.id, isReview) as Extract<Item, { kind: "review" }>[];
+  const [words, setWords] = useState<Record<number, string>>({});
+  const wordsRead = useRef(new Set<string>());
+  const wordsOf = other ?? (st?.pr?.state === "CLOSED" ? undefined : st?.pr?.number);
+  useEffect(() => {
+    const key = `${wordsOf}:${n}`;
+    if (!visible || wordsOf === undefined || wordsRead.current.has(key)) return;
+    let live = true;
+    void rpc("worklists.pr", { projectId: thread.projectId, number: wordsOf })
+      .then((d) => {
+        if (!live) return;
+        wordsRead.current.add(key);
+        setWords((w) => ({ ...w, [wordsOf]: firstParagraph(d.body) }));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [visible, wordsOf, thread.projectId, n]);
   const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId)?.name);
   const again = () => setN((x) => x + 1);
   const lookAgain = <PaneTool label="Look again" icon={<I.refresh size={16} />} onClick={again} />;
@@ -512,6 +539,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
 
   if (shown) {
     const w = prWord(shown);
+    const picked = checksOfPr(shown.checks);
     const acts = prActions(shown, thread);
     const merge = async () => {
       setBusy(true);
@@ -542,32 +570,13 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
       <>
         <PaneHead shows={<>{picker()}<span className="lc-pr-word" data-tone={w.tone}>{w.word}</span></>} tools={<>{lookAgain}<PaneTool label={`Open #${shown.number} on GitHub`} icon={<I.external size={16} />} onClick={() => bridge.openExternal(shown.url)} /></>} />
         <PaneBody>
-          {/* The head card (board Panel). */}
-          <div className="lc-pr-top" data-open={shown.state === "OPEN" || undefined}>
-            <b className="lc-pr-name">{shown.title}</b>
-            <span className="lc-pr-way">
-              <code title={shown.head}>{shown.head}</code>
-              <I.forward size={12} />
-              <code>{shown.base}</code>
-              {shown.author && <span className="lc-pr-by">by {shown.author}</span>}
-              <span className="lc-grow" />
-              <Lines added={shown.additions} removed={shown.deletions} />
-            </span>
-          </div>
+          {/* The Overview (board Main, lit sheets): from what GitHub says of it; no Reviewer, which reads this session's changes only. */}
+          <PrOverview title={shown.title} number={shown.number} tone={w.tone} base={shown.base} branch={shown.head} by={shown.author} facts={overFacts({ status: w, checks: picked, branch: branchFactOfPr(shown), diff: { add: shown.additions, del: shown.deletions } })} summary={words[shown.number]} checks={picked} />
           {shown.commits.length > 0 && (
             <PaneSection label="Commits" note={shown.commits.length}>
               {shown.commits.map((c) => (
                 <PaneRow key={c.sha} icon={<I.commit size={14} />} value={c.sha.slice(0, 7)} quiet>
                   {c.title}
-                </PaneRow>
-              ))}
-            </PaneSection>
-          )}
-          {shown.checks.length > 0 && (
-            <PaneSection label="Checks" note={`${shown.checks.filter((c) => c.state === "pass").length} of ${shown.checks.length} passed`}>
-              {shown.checks.map((c, i) => (
-                <PaneRow key={`${i}:${c.name}`} title={c.detail} icon={c.state === "pass" ? <StateMark state="done" size={14} /> : <StepMark state={c.state === "fail" ? "failed" : c.state === "pending" ? "working" : "skipped"} size={14} />} value={c.state === "pass" ? "Passed" : c.state === "fail" ? "Failed" : c.state === "pending" ? "Running" : "Skipped"} quiet>
-                  {c.name}
                 </PaneRow>
               ))}
             </PaneSection>
@@ -608,6 +617,14 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
           const number = h.number ?? pr?.number;
           return <PaneHead shows={<>{picker(number)}<span className="lc-pr-word" data-tone={h.tone}>{h.word}</span></>} tools={<>{lookAgain}{url && <PaneTool label={`Open #${number} on GitHub`} icon={<I.external size={16} />} onClick={() => bridge.openExternal(url)} />}</>} />;
         }}
+        over={(o) => {
+          const number = o.number ?? pr?.number;
+          const changes = pr ? { add: pr.additions, del: pr.deletions } : diff;
+          const review = reviews[reviews.length - 1];
+          const branchAt = branchFact({ looked: o.looked, conflicts: o.conflicts, landed: o.landed, base: pr?.base ?? base ?? "main" });
+          const checks = checksOfCard(o.checks);
+          return <PrOverview threadId={thread.id} title={pr?.title ?? (title.trim() || thread.title)} number={number} tone={o.tone} base={pr?.base ?? base ?? "main"} branch={st.branch ?? "this branch"} by={pr?.author} facts={overFacts({ status: o, checks, review, branch: branchAt, diff: changes })} summary={number ? words[number] : undefined} note={o.note} review={review} checks={checks} />;
+        }}
         what={
           !pr && (
             <PaneSection label="What it does" note={editing || title || body ? "Yours" : "Written from the branch when it opens"}>
@@ -636,6 +653,23 @@ const PrRowTitle = ({ number, title }: { number: number; title: string }) => (
     <span className="lc-pr-num">#{number}</span> {title}
   </>
 );
+
+/**
+  The Overview's facts, in the board's order, each only when the surface knows it: how it stands, its checks, the
+  Reviewer's verdict on this session's changes, how the branch stands against its base, and the lines it changes.
+*/
+function overFacts(o: { status: { word: string; tone?: "ok" | "warn" | "danger" }; checks: OverCheck[]; review?: Extract<Item, { kind: "review" }>; branch?: { word: string; tone?: "ok" | "warn" | "danger" }; diff?: { add: number; del: number } }): OverFact[] {
+  const out: OverFact[] = [{ name: "Status", mark: <I.pr size={12} />, word: o.status.word, tone: o.status.tone }];
+  const checks = checksFact(o.checks);
+  if (checks) out.push({ name: "Checks", mark: <StepMark state={checks.state === "passed" ? "done" : checks.state === "failed" ? "failed" : checks.state === "skipped" ? "skipped" : "working"} tone={checks.tone === "ok" ? "ok" : undefined} size={12} />, word: checks.word, tone: checks.tone });
+  if (o.review) {
+    const r = reviewerFact(o.review);
+    out.push({ name: "Reviewer", mark: <ModelMark kind={markOf(o.review.reviewer)} size={12} />, word: r.word, tone: r.tone });
+  }
+  if (o.branch) out.push({ name: "Branch", mark: o.branch.tone === "warn" ? <I.alert size={12} /> : o.branch.tone === "ok" ? <StepMark state="done" tone="ok" size={12} /> : <I.branch size={12} />, word: o.branch.word, tone: o.branch.tone });
+  if (o.diff && o.diff.add + o.diff.del > 0) out.push({ name: "Changes", word: <Lines added={o.diff.add} removed={o.diff.del} /> });
+  return out;
+}
 
 /** Who approved, who asked for changes and who is still asked: one row each, the state at the end. */
 function Reviews({ pr, approved = pr.reviews.filter((r) => r.state === "APPROVED").length }: { pr: PrInfo; approved?: number }) {
@@ -863,9 +897,9 @@ function PrConsole({ threadId, run, agentName }: { threadId: string; run: Tool; 
           <code>{run.input}</code>
           <span className="lc-quiet">on {os.here}</span>
           <span className="lc-grow" />
-          {/* Mounted once so a run's change of state plays across the mark's dots. */}
+          {/* A run that passed is a check's green tick; while it runs it is the moving Working box. */}
           <span className="lc-prcon-st">
-            <StateMark state={running ? "working" : run.status === "done" ? "done" : "problem"} size={12} />
+            <StepMark state={running ? "working" : run.status === "done" ? "done" : "failed"} tone={run.status === "done" ? "ok" : undefined} live size={12} />
             {running ? "Running" : run.status === "done" ? "Passed" : "Failed"}
           </span>
           {!running && <span className="lc-quiet l-num">{duration(run.seconds)}</span>}

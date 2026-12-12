@@ -147,7 +147,7 @@ test("An ask is answered in the chat's words everywhere: Run it for a command, A
   const cards = src("SideCards.tsx");
   // The first is the one main button in the action red (board 2), no longer the inverted ink.
   assert.match(cards, /className="lc-btn lc-sb-bt l-focus"\s*data-size="sm"\s*data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
-  assert.equal(value(block(".lc-btn"), "border-radius"), "var(--lc-r-row)");
+  assert.equal(value(block(".lc-btn"), "border-radius"), "var(--lc-r-pill)");
   assert.equal(value(block(".lc-sb-bt"), "border-radius"), undefined, "the card's buttons keep a corner of their own");
 });
 
@@ -171,9 +171,9 @@ test("⌘K opened with nothing typed lists five recent sessions above the action
   assert.match(app, /items\.unshift\(\.\.\.recent\.map\(\(t\) => \(\{ id: `t-\$\{t\.id\}`, \.\.\.sessionPick\(t\), group: "Recent sessions"/);
   assert.match(app, /!first\.has\(x\.id\)/, "a recent session is listed twice");
   assert.match(app, /icon: <SessionMark t=\{t\} brand=\{ref \? markOf\(ref\) : undefined\} \/>/);
-  // The mark is the row's stop: its state mark, or a quiet row's dot or ring (a finished session was a green tick in ⌘K).
+  // The mark is the row's stop: its state mark, or the grey dot of a question you have seen (a finished session was a green tick in ⌘K, then a ring; since 2026-12-12 the box at rest).
   const list = src("SideList.tsx");
-  assert.match(list, /const stop = stopOf\(\{ card, mark, left: !card && quietSays\(t, rowWords\(t, \{ busy, seenQ: seenAsk\(t\), now \}\)\) \}\);/);
+  assert.match(list, /const stop = stopOf\(\{ card: rowShape\(t, now\) === "card", mark \}\);/);
   assert.match(list, /<i className="lc-sb-st" data-k=\{stop\} \/>/);
 });
 

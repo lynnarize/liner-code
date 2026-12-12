@@ -61,7 +61,8 @@ test("A menu's label is 12px grey on one line cut with an ellipsis, and its rows
   const css = read("app.css");
   const head = one(css, ".lc-pop-head");
   assert.equal(value(head, "font-size"), "12px");
-  assert.equal(value(head, "min-height"), "22px");
+  // 26 high since menus in named groups (lit sheets, 2026-12-12); 22 before.
+  assert.equal(value(head, "min-height"), "26px");
   const words = one(css, ".lc-pop-head > span:first-child");
   assert.equal(value(words, "white-space"), "nowrap", "a long session title takes two lines in +");
   assert.equal(value(words, "text-overflow"), "ellipsis");
@@ -73,7 +74,8 @@ test("A menu's label is 12px grey on one line cut with an ellipsis, and its rows
   assert.equal(value(kbd, "font-weight"), "400");
   assert.equal(value(kbd, "background"), "none", "a key at a row's end is a chip again");
   assert.equal(value(one(css, ".lc-row-end > svg"), "color"), "var(--lc-icon-faint)", "a ›'s grey is not the faint one");
-  assert.equal(value(one(css, ".lc-row-end > .lc-row-on"), "color"), "var(--l-ink)", "the tick is not in ink");
+  // The pick's check is in the second ink since menus in named groups (lit sheets, 2026-12-12); it was the ink.
+  assert.equal(value(one(css, ".lc-row-end > .lc-row-on"), "color"), "var(--l-ink-2)", "the tick is not in the second ink");
 });
 
 test("Nothing in a menu is set heavier than 500, and a menu row's words and label are regular", () => {

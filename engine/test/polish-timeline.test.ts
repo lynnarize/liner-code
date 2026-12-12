@@ -186,9 +186,9 @@ test("An agent's row in the fan reads as a step's row: 13px on 26, names at 500,
   assert.doesNotMatch(fan, /`\$\{working\} working`/);
 });
 
-test("Your message is set at the answers' 14/22 with the cards' ring, and its hover actions are 28 icon buttons with 16 icons, as every icon-only button's (CHAT-42)", () => {
+test("Your message is set at the answers' 15/24 with the cards' ring, and its hover actions are 28 icon buttons with 16 icons, as every icon-only button's (CHAT-42)", () => {
   const css = sheet("app.css");
-  assert.equal(one(css, ".lc-you p", "line-height"), "22px");
+  assert.equal(one(css, ".lc-you p", "line-height"), "var(--lc-line-chat)");
   assert.equal(one(css, ".lc-you p", "padding"), "8px 12px");
   assert.equal(one(css, ".lc-you p", "box-shadow"), "var(--lc-card-ring)");
   const you = fn(src("Timeline.tsx"), "You");

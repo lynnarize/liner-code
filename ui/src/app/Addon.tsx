@@ -723,7 +723,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
       {done && (
         <div className="lc-offer-done" role="status" data-good={done.good || undefined}>
           {/* How the making ended is the state mark (finished, or a problem); putting it away or passing on it is an act, with its own icon. */}
-          <span className="lc-offer-tick">{done.good ? <StateMark state="done" size={14} /> : it.state === "failed" ? <StateMark state="problem" size={14} /> : it.state === "removed" ? <I.undo size={14} /> : <I.close size={14} />}</span>
+          <span className="lc-offer-tick">{done.good ? <StepMark state="done" tone="ok" size={14} /> : it.state === "failed" ? <StateMark state="problem" size={14} /> : it.state === "removed" ? <I.undo size={14} /> : <I.close size={14} />}</span>
           <span className="lc-offer-said">
             <b>{done.title}</b>
             <span>{done.note}</span>

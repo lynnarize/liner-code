@@ -1,0 +1,89 @@
+/*
+  The guide and the settled line in Code's sidebar (lit sheets, 2026-12-12, the owner's "Build it"). A thin plain line ties a
+  folder's sessions to it, down the axis under the centre of the folder's tile, where every row's state mark already sits, so
+  no row moves: it runs from just under the folder's label to the middle of its last line, passing each mark by its halo.
+  Settled sessions fold into that last line, "4 settled" behind a small caret on the guide (Sidebar.tsx settledLine), which
+  unfolds them in place as ordinary rows on the line.
+  The rows, their stop column and the line's segments, with the line's colour and 0.5px weight, are app.css's block "The
+  stop and the line"; this sheet holds the settled line alone.
+*/
+
+/* ---------- The settled line: the quiet last line under a folder's rows ---------- */
+/* 26 high, its words on the rows' words edge at 12/16 in the fourth ink, its 11px caret in the stop column on the guide. */
+.lc-sb-settled {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px 0 var(--lc-sb-words);
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-4);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-sb-settled:hover {
+    background: var(--l-wash);
+    color: var(--l-ink-3);
+  }
+}
+.lc-sb-settled-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-sb-settled-c {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  left: calc(var(--lc-sb-axis) - 8px);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+/* Right while folded, down while its rows show, turning as a folder's chevron does. */
+.lc-sb-settled-c > svg {
+  transition: rotate 140ms ease;
+}
+.lc-sb-settled[data-open] .lc-sb-settled-c > svg {
+  rotate: 90deg;
+}
+/* Still under the system's Reduce motion only: folds move the same at both of the app's Motion levels, so this caret turns at Quick as a folder's chevron does. */
+@media (prefers-reduced-motion: reduce) {
+  .lc-sb-settled-c > svg {
+    transition: none;
+  }
+}
+/* The guide through it: from the row above down to its caret, stopping short by the caret's halo, and on past it only while its rows show under it. */
+.lc-sb-settled::before,
+.lc-sb-settled::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--lc-sb-axis) - 0.25px);
+  width: 0.5px;
+  background: var(--lc-sb-rail);
+  pointer-events: none;
+}
+.lc-sb-settled::before {
+  top: -2px;
+  height: 8px;
+}
+.lc-sb-settled::after {
+  top: 20px;
+  bottom: 0;
+}
+.lc-sb-settled:last-child::after,
+.lc-sb[data-line="off"] .lc-sb-settled::before,
+.lc-sb[data-line="off"] .lc-sb-settled::after {
+  display: none;
+}

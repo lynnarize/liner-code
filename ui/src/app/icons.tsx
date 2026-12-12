@@ -377,7 +377,8 @@ const markGrid = (size: number): [number, number] => {
   colour is never the only difference. Working is three lit pixels travelling round the box in steps, in the
   live blue, the rest of the box at rest: the one mark that moves. Needs you and every warning light all nine
   in amber; Failed is an × in red; finished and not opened is a cross in ink; Stopped is the middle row in
-  grey. Pixels a shape leaves out stay faint. The sidebar's rows, ⌘K, The Wall and the turn's live line all
+  grey; Finished is the box at rest, all nine faint in grey (2026-12-12, in place of the green tick: a step that
+  passed is StepMark's tick, not this). Every state keeps all nine pixels: the ones a shape leaves out stay faint. The sidebar's rows, ⌘K, The Wall and the turn's live line all
   draw this one part, so a state reads the same wherever it is. No tint by model. `brand` is still taken (the places that pass a model's mark need no change)
   but no longer colours it, and nor does `tint`: a Working mark is the same blue wherever it is. Only a mark on a coloured chip (a Design frame's lead or sidekick tag)
   takes the chip's own white, from app.css, so a dark dot never sits on the lead's colour. Checks is a light
@@ -396,13 +397,6 @@ export function StateMark({ state, size = 14, label, tint, brand, className, sti
   // A question you have seen and not answered yet ("Grey once seen", the owner's ruling): no mark is drawn, never the done tick,
   // since it still waits. Its name stays for a screen reader where one is given.
   if (state === "seen") return label ? <span className="l-sr-only" data-s="seen" role="img" aria-label={label} /> : null;
-  // Done is the board's tick in the ok green (the step mark's tick), never a box of pixels: a grey plus read as New to you.
-  if (state === "done")
-    return (
-      <span className={className ? `lc-mk ${className}` : "lc-mk"} data-s="done" data-step="tick" data-tone="ok" style={{ width: size, height: size } as CSSProperties} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-        <I.check size={size} />
-      </span>
-    );
   return (
     <span className={className ? `lc-mk ${className}` : "lc-mk"} data-s={still && state === "working" ? "held" : state} data-brand={brand} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <i />

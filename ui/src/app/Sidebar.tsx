@@ -49,7 +49,7 @@ import { EDGE as MENU_EDGE, type Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
 import { asleepNow, asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, RowSteps, takeAnswered } from "./SideCards";
-import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, quietSays, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, stopOf } from "./side-folders.ts";
+import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, settledByFolder, settledWords, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
@@ -61,6 +61,7 @@ import { MOTION } from "./motion";
 import { useInboxDot, useInboxWatch } from "./worklists-store";
 import { FootUsage } from "./UsageRing";
 import "./sidebar-foot.css";
+import "./side-guide.css";
 import { toast } from "@liner/components/toast/toast";
 // Stop drawn in outline, as the menu's other icons are (I.stop is the message box's filled square).
 import { StopIcon } from "@phosphor-icons/react";
@@ -228,7 +229,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [groupBy, setGroupBy] = useStored<"folder" | "status">("lc:sb-group", "folder", ["folder", "status"]);
   // A folder's tile: its initials on its own colour (the default), the usual folder icon, or nothing before its name (the owner, 2026-11-29). Drawn by app.css from the nav's data-tile.
   const [tiles, setTiles] = useStored<"letters" | "folder" | "none">("lc:sb-tile", "letters", ["letters", "folder", "none"]);
-  // The line down a folder's sessions, on by default; off, the rows keep their marks and filled dots where they are and lose the line and the hollow rings (app.css, the nav's data-line).
+  // The line down a folder's sessions (the guide, through its settled line too), on by default; off, the rows keep their marks where they are and lose the line (app.css and side-guide.css, the nav's data-line).
   const [line, setLine] = useStored<"on" | "off">("lc:sb-line", "on", ["on", "off"]);
   // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
   // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
@@ -240,6 +241,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [openFolders, setOpenFolders] = useIds("lc:sb-open");
   const [foldedFolders, setFoldedFolders] = useIds("lc:sb-folded");
   const [shutForks, , toggleForks] = useIds("lc:sb-shut-forks");
+  // The folders whose settled line you unfolded (its "4 settled" under the last row), kept as a folder's open state is; folded by default.
+  const [settledOpen, , toggleSettled] = useIds("lc:sb-settled-open");
   // Which edges the list runs on past, for the blur that dissolves it there.
   const [edges, setEdges] = useState({ up: false, down: false });
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -388,6 +391,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const byGroup = allGroups;
   // How many each put-away place holds: the menu's counts and the foot's.
   const putAwayAll = useMemo(() => ({ snoozed: allList.filter((t) => place(t) === "snoozed").length, settled: allList.filter((t) => place(t) === "settled").length, archive: threads.filter((t) => t.archived).length }), [allList, threads, now]);
+  // Each folder's settled sessions, for the quiet last line under its rows ("4 settled"): a project's under its own id, those of a project the app no longer knows under No project's "" (side-folders.ts settledByFolder).
+  const settledBy = useMemo(() => settledByFolder(byBucket.settled, new Set(projects.map((p) => p.id)), now), [byBucket, projects, now]);
   // Open as you left it, else open while it holds a live session or the open session.
   const folds = { opened: openFolders, folded: foldedFolders };
   const isOpen = (id: string, sum: { live: boolean; holdsCurrent: boolean }) => folderShown(id, folds, sum);
@@ -847,11 +852,34 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       </section>
     );
   /**
-    One folder (SideCards.tsx FolderLabel), with what it needs from here: open or folded (side-folders.ts folderShown, over
-    lc:sb-open and lc:sb-folded), its one folded mark, and open, its sessions on the line. No date and no count on the label
-    (the owner, 2026-11-29: "remove date"): the order already says which was used last. `all` is every session it lists, forks too.
+    A folder's settled sessions as one quiet last line on its guide, "4 settled" behind a small caret (the owner, 2026-12-12),
+    which unfolds them in place under it as ordinary rows on the line, so their menus, keys and marks are a row's; a press
+    again folds them. Open or not is kept per folder (lc:sb-settled-open). Nothing with none settled. Settled in the Sessions
+    menu still lists them all. `folder` is the name its button speaks ("" for No project).
   */
-  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; gone?: ReactNode }) => {
+  const settledLine = (id: string, folder: string, ts: Thread[]) => {
+    const open = settledOpen.includes(id);
+    const w = settledWords(ts.length, folder, open);
+    drawn.push(`~${id}:${open ? "open" : ""}`);
+    return (
+      <Fragment key="~settled">
+        <button type="button" className="lc-sb-settled lc-sb-stop l-focus" data-open={open || undefined} aria-expanded={open} aria-label={w.label} title={open ? "Fold the settled sessions" : "Show the settled sessions"} onClick={() => foldSettled(id)} onKeyDown={listArrows}>
+          <span className="lc-sb-settled-c" aria-hidden>
+            <I.chevR size={11} />
+          </span>
+          <span className="lc-sb-settled-n">{w.text}</span>
+        </button>
+        {open && ts.map((t) => row(t, "settled", "line"))}
+      </Fragment>
+    );
+  };
+  /**
+    One folder (SideCards.tsx FolderLabel), with what it needs from here: open or folded (side-folders.ts folderShown, over
+    lc:sb-open and lc:sb-folded), its one folded mark, and open, its sessions on the line, then its settled line when it has
+    settled sessions. No date and no count on the label (the owner, 2026-11-29: "remove date"): the order already says which
+    was used last. `all` is every session it lists, forks too; the settled ones are not among them.
+  */
+  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; settled?: { folder: string; list: Thread[] }; gone?: ReactNode }) => {
     const open = isOpen(f.id, f.sum);
     const m = f.sum.mark;
     drawn.push(`▸${f.id}:${open ? "open" : ""}`);
@@ -862,7 +890,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         // Where the keyboard goes back to once a fold moves the label (foldProject).
         data-fd={f.id}
         name={f.name}
-        label={`${f.name}, ${plural(f.all.length, "session")}${m ? `, ${MARK_WORD[m.state].toLowerCase()}` : ""}`}
+        // Its settled ones are said apart, so a folder holding only settled sessions doesn't read as empty.
+        label={`${f.name}, ${[f.all.length || !f.settled?.list.length ? plural(f.all.length, "session") : "", f.settled?.list.length ? `${f.settled.list.length} settled` : ""].filter(Boolean).join(", ")}${m ? `, ${MARK_WORD[m.state].toLowerCase()}` : ""}`}
         tile={f.tile}
         // Folded, the one mark for what waits inside, moving while one of them works, the open session too (as its card's does).
         mark={m ? <SideMark state={m.state} size={12} /> : undefined}
@@ -873,7 +902,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       >
         {/* Built only while open: a folded folder's sessions cost nothing on each of the engine's events. */}
         {open && f.gone}
-        {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : f.empty}
+        {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : !f.settled?.list.length && f.empty}
+        {open && f.settled && f.settled.list.length > 0 && settledLine(f.id, f.settled.folder, f.settled.list)}
       </FolderLabel>
     );
   };
@@ -940,7 +970,10 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       tile: <ProjectTile id={x.id || undefined} name={x.name} neutral={x.id === DESIGNS} />,
       top: x.section?.list ?? [],
       all: x.section?.all ?? [],
-      sum: x.section?.sum ?? { live: false, holdsCurrent: false, mark: null },
+      // A folder holding only settled sessions: open while one of them is the open session (as any folder holding it is), never live, no folded mark.
+      sum: x.section?.sum ?? { live: false, holdsCurrent: Boolean(current && settledBy.get(x.id)?.some((t) => t.id === current)), mark: null },
+      // Its settled sessions on one quiet last line; Designs keeps none (Code's folders leave designs out).
+      settled: x.id === DESIGNS ? undefined : { folder: x.id ? x.name : "", list: settledBy.get(x.id) ?? [] },
       menu: (e) => (e.preventDefault(), setProjMenu({ id: x.id, name: x.name, x: e.clientX, y: e.clientY })),
       // Its folder gone (moved, renamed, deleted): one quiet line, and the way to point it at where the folder is now.
       gone: projects.find((p) => p.id === x.id)?.missing ? (
@@ -982,7 +1015,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   /** A list with nothing in it, in the one empty state (system.tsx Empty, board 2 topic 4) at the sidebar's left: its own small icon, what's missing, one sentence on how to fill it, and at most one small button where there is a next step. */
   const none = (icon: ReactNode, what: string, how: string, next?: { label: string; onClick: () => void }) => <Empty className="lc-sb-none" align="left" icon={icon} title={what} line={how} action={next} />;
   const listed: Record<View, number> = {
-    folder: groupBy === "status" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none ? 1 : 0),
+    folder: groupBy === "status" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none || settledBy.has("") ? 1 : 0),
     // Your add-ons are never empty: with no apps the list holds the one row to the Add-ons page.
     addons: 1,
     snoozed: byBucket.snoozed.length,
@@ -1064,7 +1097,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       aria-label={face === "design" ? "Designs" : face === "security" ? "Security" : "Sessions"}
       // A folder's tile as the usual folder icon in place of its initials, or none at all (the list menu's Project mark).
       data-tile={tiles === "letters" ? undefined : tiles}
-      // The line down each folder switched off in the list's menu: no line and no hollow rings (app.css).
+      // The line down each folder switched off in the list's menu: no line (app.css, side-guide.css).
       data-line={line === "off" ? "off" : undefined}
     >
       {/*
@@ -1260,7 +1293,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
               {pinned()}
               {groupBlocks()}
               {folders.shown.map(projectFolder)}
-              {folders.none && projectFolder({ id: "", name: "No project", last: lastUsed(folders.none.all), section: folders.none })}
+              {/* No project too while its sessions are all settled: they sit on its settled line. */}
+              {(folders.none || settledBy.has("")) && projectFolder({ id: "", name: "No project", last: lastUsed(folders.none?.all ?? settledBy.get("") ?? []), section: folders.none })}
             </>
           )}
           {/*
@@ -1607,6 +1641,11 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     setOpenFolders(next.opened);
     setFoldedFolders(next.folded);
   };
+  /** A folder's settled line unfolded or folded: its rows come or go under it at once, and nothing else glides for it. The choice sticks (lc:sb-settled-open). */
+  const foldSettled = (id: string) => {
+    still.current = true;
+    toggleSettled(id);
+  };
   ctl.current = {
     act,
     unarchive,
@@ -1758,8 +1797,8 @@ function exportSession(threadId: string) {
   A session's row, in one of its shapes. On its folder's line (lines with live sessions, 2026-11-29, SideCards.tsx LineRow): a
   card while it is live, its state mark as its stop, the title, the state words in their tone (what it waits on you for in
   its own words, what it does now, a problem) and, when there is one, what can be answered or watched from here (CardLive); or
-  a quiet row, its stop a mark, a filled dot or a hollow ring (side-folders.ts stopOf), its title, and a second line only when
-  that says something the stop does not. Grouped by status (2026-12-05) a put-away row's three lines with the same words and answers.
+  a quiet row, its stop its state mark too (side-folders.ts stopOf; finished is the box at rest), its title, and a second line
+  only when that says something the stop does not. Grouped by status (2026-12-05) a put-away row's three lines with the same words and answers.
   In a put-away list (SideRow, three-line shapes since 2026-11-28) three lines: the project's tile and name with the time, the
   title, the state line, led by the state mark or its pull request's mark (rowWords; a pull request as "#131 open, checks
   passed", prLine), and while you point at it or the keyboard is on it the tool that runs it and where at its end (SideFacts).
@@ -1992,9 +2031,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   */
   if (shape === "line" || shape === "loose") {
     const card = Boolean(appAsk) || rowShape(t, now) === "card";
-    // Something left for you on a quiet row fills its stop (side-folders.ts quietSays).
-    const says = !card && quietSays(t, said);
-    const stop = appAsk ? "mark" : stopOf({ card, mark, left: says });
+    // Every row's stop is its state mark, a quiet one's too, save a question you have seen (side-folders.ts stopOf).
+    const stop = appAsk ? "mark" : stopOf({ card, mark });
     // A card's mark moves, the open session's too: held while it was open, it read as the work paused (the owner, 2026-12-02). A quiet row's is held.
     const stopMark = appAsk ? leadMark : stop === "mark" ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} still={!card} /> : undefined;
     // Every row two lines (the owner, 2026-12-05): a card's words; a quiet row's where they say a state (a question, the Reviewer's block, Stopped), else

@@ -711,8 +711,8 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 22px;
-  padding: 0 8px;
+  min-height: 26px;
+  padding: 0 10px;
   font-size: 12px;
   font-weight: 400;
   color: var(--l-ink-3);

@@ -31,13 +31,13 @@
   flex: none;
   gap: 1px;
 }
-/* The pair keeps its round ends without clipping, so a focus ring shows whole. */
+/* The pair keeps its round ends without clipping, so a focus ring shows whole: one pill of two halves, round at its outer ends. */
 .lc-ao-split > button:first-child {
   padding: 0 10px;
-  border-radius: var(--lc-r-row) 0 0 var(--lc-r-row);
+  border-radius: var(--lc-r-pill) 0 0 var(--lc-r-pill);
 }
 .lc-btn.lc-ao-split-more {
-  border-radius: 0 var(--lc-r-row) var(--lc-r-row) 0;
+  border-radius: 0 var(--lc-r-pill) var(--lc-r-pill) 0;
   justify-content: center;
   width: 26px;
   padding: 0;

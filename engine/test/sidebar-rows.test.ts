@@ -144,7 +144,8 @@ test("A project's folder is its label: its 16px tile in the project's colour on 
   assert.match(side, /tile: <ProjectTile id=\{x\.id \|\| undefined\} name=\{x\.name\} neutral=\{x\.id === DESIGNS\} \/>,/);
   assert.match(folderRow, /onKeyDown=\{listArrows\}>\s*<span className="lc-sb-fd-tile">\{tile\}<\/span>\s*<span className="lc-sb-fd-n">\{name\}<\/span>\s*\{!open && mark && <span className="lc-sb-fd-mk">\{mark\}<\/span>\}\s*\{\/\*[^\n]*\*\/\}\s*<span className="lc-sb-fd-at" aria-hidden \/>\s*<I\.chevR size=\{14\} \/>\s*<\/button>/, "the label isn't the tile, the name, the folded mark, the buttons' room, then the chevron");
   // A screen reader hears how many it holds and what waits in it, in words.
-  assert.match(side, /label=\{`\$\{f\.name\}, \$\{plural\(f\.all\.length, "session"\)\}\$\{m \? `, \$\{MARK_WORD\[m\.state\]\.toLowerCase\(\)\}` : ""\}`\}/);
+  // Its count is spoken, not drawn; its settled sessions are said apart (2026-12-12), so a folder of settled ones alone doesn't read as empty.
+  assert.match(side, /label=\{`\$\{f\.name\}, \$\{\[f\.all\.length \|\| !f\.settled\?\.list\.length \? plural\(f\.all\.length, "session"\) : "", f\.settled\?\.list\.length \? `\$\{f\.settled\.list\.length\} settled` : ""\]\.filter\(Boolean\)\.join\(", "\)\}\$\{m \? `, \$\{MARK_WORD\[m\.state\]\.toLowerCase\(\)\}` : ""\}`\}/);
   assert.match(block(".lc-sb-fd-b"), /height: 32px;/);
   assert.match(block(".lc-sb-fd-b"), /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;\s*height: 16px;/);

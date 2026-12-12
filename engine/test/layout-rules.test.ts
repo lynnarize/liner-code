@@ -56,7 +56,7 @@ test("Every menu has the one lean menu shape's corner (12 since board 1) and 4px
   assert.equal(stale.length, 0, "a block whose selector contains lc-pop-panel still draws 13 or 14px");
   // A rule runs edge to edge, a label is grey, and a foot line sits under a rule.
   assert.ok(blocks(css, ".lc-pop-panel > .lc-sep").some((b) => value(b, "margin") === "4px -4px"), "a menu's rule doesn't run edge to edge");
-  assert.ok(blocks(css, ".lc-pop-head").some((b) => value(b, "font-size") === "12px" && value(b, "min-height") === "22px" && value(b, "color") === "var(--l-ink-4)"), "a menu's label isn't 12px and 22 high in the fourth ink");
+  assert.ok(blocks(css, ".lc-pop-head").some((b) => value(b, "font-size") === "12px" && value(b, "min-height") === "26px" && value(b, "color") === "var(--l-ink-4)"), "a menu's label isn't 12px and 26 high (menus in named groups, 2026-12-12) in the fourth ink");
   assert.ok(blocks(css, ".lc-pop-foot").some((b) => value(b, "border-top") === "0.5px solid var(--lc-line2)" && value(b, "color") === "var(--l-ink-3)"), "a menu's foot line isn't grey under a 0.5px rule edge to edge (line and dot)");
 });
 
@@ -83,7 +83,8 @@ test("Beside the thread the panel is a flush column of the paper: no card, no ri
       assert.ok(!(value(b, "margin") ?? "").includes("--lc-card-top"), `${sel} still sets the card's margin`);
     }
   }
-  assert.ok(blocks(css, ".lc-session[data-beside] .lc-panel").some((b) => value(b, "box-shadow") === "inset 0.5px 0 0 var(--lc-line2)"), "the panel has no 0.5px rule, in the edge's strength, down its left edge");
+  // Its first shadow is the hairline; the lit sheets (2026-12-12) add the sheet's lit top edge after it, which the panel's fill would cover.
+  assert.ok(blocks(css, ".lc-session[data-beside] .lc-panel").some((b) => (value(b, "box-shadow") ?? "").replace(/\s+/g, " ").startsWith("inset 0.5px 0 0 var(--lc-line2),")), "the panel has no 0.5px rule, in the edge's strength, down its left edge");
   assert.ok(blocks(css, ".lc-session .lc-body > .lc-panel").some((b) => value(b, "background") === "var(--lc-paper)" && value(b, "flex-direction") === "column"), "the panel isn't a column on the paper");
   assert.ok(blocks(css, ".lc-session:not([data-wide]) .lc-grip::after").some((b) => value(b, "top") === "0" && value(b, "bottom") === "0"), "the grip's line stops short of the panel's ends, as it did round the card");
   // A surface out of sight lies over the whole panel, now that no strip of tabs stands over them.
@@ -397,13 +398,13 @@ test("the checks' dots and counts keep their round sides at 999px", () => {
   }
 });
 
-test("the add-on split button's halves take the row corner of the 28px button they are, and no 11px corner is left on the page", () => {
+test("the add-on split button's halves take the round ends of the 28px pill they are, and no 11px corner is left on the page", () => {
   const css = sheet("addons-page.css");
-  // Since the polish of 2026-12-04 (SHELL-22) Add one is the app's 28px primary .lc-btn, at the row corner.
+  // Since the polish of 2026-12-04 (SHELL-22) Add one is the app's 28px primary .lc-btn; round as a pill since the lit sheets (2026-12-12).
   const left = blocks(css, ".lc-ao-split > button:first-child");
-  assert.ok(left.some((b) => value(b, "border-radius") === "var(--lc-r-row) 0 0 var(--lc-r-row)"), "the split's first half isn't at the row corner");
+  assert.ok(left.some((b) => value(b, "border-radius") === "var(--lc-r-pill) 0 0 var(--lc-r-pill)"), "the split's first half isn't round at its end");
   const right = blocks(css, ".lc-btn.lc-ao-split-more");
-  assert.ok(right.some((b) => value(b, "border-radius") === "0 var(--lc-r-row) var(--lc-r-row) 0"), "the split's chevron half isn't at the row corner");
+  assert.ok(right.some((b) => value(b, "border-radius") === "0 var(--lc-r-pill) var(--lc-r-pill) 0"), "the split's chevron half isn't round at its end");
   const stale = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => (value(m[2], "border-radius") ?? "").includes("11px"));
   assert.equal(stale.length, 0, "a border-radius on the Add-ons page still draws 11px");
 });
@@ -579,7 +580,7 @@ test("The model picker is one card, the rail and the list side by side with the 
   assert.doesNotMatch(pickerSheet, /font-size: 1[12]\.5px/, "the picker draws a text size of its own between the app's");
   assert.equal(value(one(".lc-pk-scroll"), "gap"), undefined, "the models' rows have room between them");
   assert.equal(value(one(".lc-pk-models"), "gap"), undefined, "the models' rows have room between them");
-  // A menu's label (app.css .lc-pop-head): 12px, 22 high; the search line keeps its 32; the rail its 28px buttons.
+  // A menu's label (app.css .lc-pop-head): 12px, 26 high since the lit sheets; the search line keeps its 32; the rail its 28px buttons.
   const label = blocks(app, ".lc-pop-head")[0];
   assert.equal(value(one(".lc-pk-lab"), "min-height"), value(label, "min-height"), "a label isn't a menu label's height");
   assert.equal(value(one(".lc-pk-lab"), "font-size"), value(label, "font-size"), "a label isn't a menu label's size");

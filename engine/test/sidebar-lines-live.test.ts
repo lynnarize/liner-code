@@ -168,15 +168,17 @@ test("Inside a folder what needs you comes first, then what works, then the rest
   assert.equal(liveNow(t("arc", { status: "running", archived: true }), now), false);
 });
 
-test("A row's stop is a card's mark or a calm grey dot, and a quiet row's mark, filled dot or hollow ring; a quiet row has a second line only when it says more", () => {
+test("Every row's stop is its state mark, a quiet row's too, save a question you have seen, which keeps its calm grey dot; a quiet row has a second line only when it says more", () => {
   assert.equal(stopOf({ card: true, mark: "needs", left: false }), "mark");
   assert.equal(stopOf({ card: true, mark: "working", left: false }), "mark");
   assert.equal(stopOf({ card: true, mark: "seen", left: true }), "grey", "a question you have seen keeps its calm look");
   assert.equal(stopOf({ card: false, mark: "merged", left: false }), "mark");
   assert.equal(stopOf({ card: false, mark: "ready", left: true }), "mark");
-  assert.equal(stopOf({ card: false, mark: "done", left: true }), "dot", "files left to review");
-  assert.equal(stopOf({ card: false, mark: "done", left: false }), "ring");
-  assert.equal(stopOf({ card: false, mark: "new", left: false }), "ring", "never started");
+  // The owner, 2026-12-12 ("unified 3x3 design"): finished is the box at rest, never a filled dot or a hollow ring in the mark's place.
+  assert.equal(stopOf({ card: false, mark: "done", left: true }), "mark", "files left to review drew a filled dot");
+  assert.equal(stopOf({ card: false, mark: "done", left: false }), "mark", "finished drew a hollow ring");
+  assert.equal(stopOf({ card: false, mark: "new", left: false }), "mark", "never started drew a hollow ring");
+  assert.equal(stopOf({ card: true, mark: "pr", left: false }), "mark", "a card with an open pull request drew a grey dot");
   assert.ok(!QUIET_MARKS.has("done") && !QUIET_MARKS.has("seen") && !QUIET_MARKS.has("new"));
   // The second line: files to review, an open pull request's words, a seen question, the Reviewer's block; never plain Finished, Merged or Not started.
   assert.equal(quietSays(t("a", { toReview: 2 }), { text: "2 files to review", tone: "strong" }), true);
@@ -238,9 +240,9 @@ test("The open session is a flat tint where it stands, with no ring or lift, joi
   assert.match(side, /sc\.querySelector<HTMLElement>\(`\.lc-sl-row\[data-row="\$\{CSS\.escape\(current\)\}"\]`\)/);
 });
 
-test("The line is 1px of the ink at 16% on the axis, drawn a row at a time round each stop, ending at the last stop, and the Session line switch takes it and the hollow rings away", () => {
-  assert.match(css, /--lc-sb-rail: color-mix\(in oklab, var\(--l-ink\) 16%, transparent\);/);
-  assert.match(block(".lc-sb-nd::before,\n.lc-sb-nd::after"), /left: 7\.5px;\s*width: 1px;\s*background: var\(--lc-sb-rail\);/);
+test("The line is 0.5px in the line colour on the axis, drawn a row at a time round each stop, ending at the last stop, and the Session line switch takes it away", () => {
+  assert.match(css, /--lc-sb-rail: var\(--l-line-2\);/);
+  assert.match(block(".lc-sb-nd::before,\n.lc-sb-nd::after"), /left: 7\.75px;\s*width: 0\.5px;\s*background: var\(--lc-sb-rail\);/);
   // From 2 above the row (rows stand 2 apart) to the stop's halo, and from the halo to the row's foot; the stop's middle is 9 under the pad.
   assert.match(block(".lc-sb-nd::before"), /top: -2px;\s*height: max\(0px, calc\(var\(--lc-sb-pad\) \+ 11px - var\(--lc-sb-gap\)\)\);/);
   assert.match(block(".lc-sb-nd::after"), /top: calc\(var\(--lc-sb-pad\) \+ 9px \+ var\(--lc-sb-gap\)\);\s*bottom: 0;/);
@@ -248,10 +250,10 @@ test("The line is 1px of the ink at 16% on the axis, drawn a row at a time round
   assert.match(block(".lc-sb-ln:last-child .lc-sb-nd::after,\n.lc-sb-kids > .lc-sb-ln:first-child .lc-sb-nd::before"), /display: none;/);
   // Each stop wears a halo the size of its mark, so the line never runs through it whatever the fill.
   assert.match(block('.lc-sb-ln[data-stop="mark"]'), /--lc-sb-gap: 9px;/);
-  // Off: no line and no hollow rings; marks and filled dots stay where they are.
+  // Off: no line; marks and the seen question's grey dot stay where they are (no row draws a hollow ring since 2026-12-12).
   assert.match(side, /data-line=\{line === "off" \? "off" : undefined\}/);
   assert.match(bare, /\.lc-sb\[data-line="off"\] \.lc-sb-nd::before,\n\.lc-sb\[data-line="off"\] \.lc-sb-nd::after,/);
-  assert.match(block('.lc-sb[data-line="off"] .lc-sb-st[data-k="ring"]'), /visibility: hidden;/);
+  assert.ok(!css.includes('data-k="ring"') && !css.includes('data-k="dot"'), "the dead ring and dot stops are still styled");
   // The axis, the words' edge and the line's colour have one home.
   for (const v of ["--lc-sb-axis: 16px;", "--lc-sb-words: 32px;"]) assert.equal(css.split(v).length - 1, 1, `${v} is set more than once`);
 });
@@ -289,7 +291,7 @@ test("After you answer an ask from its card the keyboard stays on that session's
 
 test("A fork sits under its session 16 further in, on a short branch off its parent's stop, and folds as before", () => {
   assert.match(side, /<div className="lc-sb-kids" style=\{\{ "--lc-sb-in": `\$\{\(depth \+ 1\) \* 16\}px` \} as CSSProperties\}>/);
-  assert.match(block(".lc-sb-kids::before"), /left: calc\(var\(--lc-sb-axis\) - 16\.5px \+ var\(--lc-sb-in\)\);[\s\S]*border-bottom: 1px solid var\(--lc-sb-rail\);\s*border-left: 1px solid var\(--lc-sb-rail\);\s*border-bottom-left-radius: 10px;/);
+  assert.match(block(".lc-sb-kids::before"), /left: calc\(var\(--lc-sb-axis\) - 16\.25px \+ var\(--lc-sb-in\)\);[\s\S]*border-bottom: 0\.5px solid var\(--lc-sb-rail\);\s*border-left: 0\.5px solid var\(--lc-sb-rail\);\s*border-bottom-left-radius: 10px;/);
   // The parent's line runs on past its forks to the next row.
   assert.match(block(".lc-sb-kids:not(:last-child)::after"), /background: var\(--lc-sb-rail\);/);
   assert.match(side, /const \[shutForks, , toggleForks\] = useIds\("lc:sb-shut-forks"\);/);
@@ -307,8 +309,9 @@ test("Only a project with a session to show, or the open session, gets a folder,
     t("d1", { projectId: "d", group: "g1" }),
     t("e1", { projectId: "e", done: true }),
   ];
-  // Settled, snoozed or archived only, or none at all: not listed. Pinned or in a group: shown there, not as a folder.
-  assert.deepEqual(listedProjects(["a", "b", "c", "d", "e", "empty"], ts, { now: now2, groups: new Set(["g1"]) }), ["a"]);
+  // Snoozed or archived only, or none at all: not listed. Pinned or in a group: shown there, not as a folder. A settled one lists
+  // its project (2026-12-12): it sits on the folder's settled line.
+  assert.deepEqual(listedProjects(["a", "b", "c", "d", "e", "empty"], ts, { now: now2, groups: new Set(["g1"]) }), ["a", "b", "e"]);
   // Holding the open session lists it, whatever else it holds.
   assert.deepEqual(listedProjects(["a", "e"], ts, { now: now2, current: "e1" }), ["a", "e"]);
   // A group that is gone does not hide a session: its project lists it.
@@ -324,7 +327,7 @@ test("Only a project with a session to show, or the open session, gets a folder,
   assert.match(side, /const order = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\)\);\s*return \{ shown: hold\(order, \(f\) => f\.id, "folders"\), none: sec\.get\(""\) \};/);
   assert.match(side, /listedProjects\(own\.map\(\(p\) => p\.id\), threads, \{ now, current, groups: new Set\(groups\.map\(\(g\) => g\.id\)\) \}\)/);
   const folders = side.slice(side.indexOf('{view === "folder" && groupBy === "folder" && ('), side.indexOf('{view === "addons" && onAddons && ('));
-  const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.none &&"];
+  const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{(folders.none || settledBy.has(\"\")) &&"];
   // Code's folders leave designs to Liner Design (2026-12-03): no Designs folder.
   assert.doesNotMatch(folders, /folders\.designs|name: "Designs"/, "Code's list still draws a Designs folder");
   for (let i = 1; i < seq.length; i++) assert.ok(folders.indexOf(seq[i - 1]) >= 0 && folders.indexOf(seq[i - 1]) < folders.indexOf(seq[i]), `${seq[i - 1]} isn't before ${seq[i]}`);
@@ -452,7 +455,9 @@ test("The released build's choices carry over once: its status list groups by st
 });
 
 test("A folded folder builds none of its rows", () => {
-  assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : f\.empty\}/);
+  // Its settled line and the settled rows under it too (2026-12-12): both are built only while the folder is open.
+  assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : !f\.settled\?\.list\.length && f\.empty\}/);
+  assert.match(side, /\{open && f\.settled && f\.settled\.list\.length > 0 && settledLine\(/);
 });
 
 test("Any row you point at, live or quiet, shows it by the same wash and no ring", () => {

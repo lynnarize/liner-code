@@ -58,16 +58,17 @@ test("Everything but the sidebar is one sheet, inset 8 at the top, right and foo
   assert.ok(has(css, ".lc-app", "--lc-paper-r", "var(--lc-r-card)"), "the sheet's corner is not the card corner");
   const paper = blocks(css, ".lc-paper");
   assert.ok(paper.some((b) => value(b, "border-radius") === "var(--lc-paper-r)"));
-  assert.ok(paper.some((b) => value(b, "box-shadow") === "0 0 0 0.5px var(--lc-line2)"), "the sheet's edge is not one 0.5px ring");
-  assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "") ?? "")), "the sheet still casts a shadow");
+  // The ring, then the lit top edge inside it (lit sheets, 2026-12-12), which is no shadow cast.
+  assert.ok(paper.some((b) => (value(b, "box-shadow") ?? "").replace(/\s+/g, " ") === "0 0 0 0.5px var(--lc-line2), inset 0 0.5px 0 var(--lc-rim)"), "the sheet's edge is not one 0.5px ring and its lit top edge");
+  assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "").replace("inset 0 0.5px 0", "") ?? "")), "the sheet still casts a shadow");
   assert.equal(blocks(css, 'html[data-native="mac"] .lc-app').length, 0, "the Mac app gives the sheet a corner of its own again");
 });
 
-test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for the Settings sheet, and the sheet and cards use them", () => {
+test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for the Settings sheet, a button with words is round, and the sheet and cards use them", () => {
   const css = sheet("app.css");
   for (const t of ["--lc-r-row: 8px", "--lc-r-field: 8px", "--lc-r-card: 12px", "--lc-r-sheet: 16px"]) assert.ok(css.includes(t), `${t} is not declared`);
   assert.ok(has(css, ".l-frame-card", "border-radius", "var(--lc-r-card)"));
-  assert.ok(has(css, ".lc-btn", "border-radius", "var(--lc-r-row)"), "a button is not at the row corner");
+  assert.ok(has(css, ".lc-btn", "border-radius", "var(--lc-r-pill)"), "a button is not a round pill (lit sheets, 2026-12-12)");
   assert.ok(has(css, ".lc-input", "border-radius", "var(--lc-r-field)"), "a field is not at the field corner");
 });
 
@@ -98,10 +99,9 @@ test("Every state mark is a compact 3x3 box of square pixels: Needs you and ever
   assert.ok(has(css, '.lc-mk[data-s="problem"]', "color", "var(--l-danger)"), "Failed is not red");
   // Finished and unread: the cross (2, 4, 5, 6, 8), in ink since board 2.
   assert.ok(css.includes('.lc-mk[data-s="fresh"] > i:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(8))'), "New to you is not a cross");
-  // Done is no box at all, so it can't be read as New to you: the step mark's tick in the ok green (2026-11-27 ruling B3).
-  assert.ok(!/\[data-s="done"\][^{]*> i/.test(css), "Done still lights pixels of the box, as New to you does");
-  assert.match(icons, /if \(state === "done"\)\s*return \(\s*<span [^>]*data-s="done" data-step="tick" data-tone="ok"[^>]*>\s*<I\.check size=\{size\} \/>/, "Done is not the green tick");
-  assert.ok(has(css, '.lc-mk[data-step="tick"][data-tone="ok"]', "color", "var(--l-ok)"), "the done tick is not green");
+  // Finished is the box at rest since 2026-12-12 (it was the green tick): checked in lit-sheets.test.ts. A check that passed keeps the green tick.
+  assert.ok(!/if \(state === "done"\)/.test(mark), "Finished still draws something other than the box");
+  assert.ok(has(css, '.lc-mk[data-step="tick"][data-tone="ok"]', "color", "var(--l-ok)"), "a passed check's tick is not green");
   assert.ok(has(css, '.lc-mk[data-s="fresh"]', "color", "var(--l-ink-2)"), "finished and unread is not in ink");
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-blue") === "oklch(0.77 0.11 264)"), "the dark blue is not the board's");
 });

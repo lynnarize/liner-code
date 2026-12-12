@@ -23,4 +23,3 @@ export function documentOf(id: string, html: string, vars: Record<string, string
   const withHead = `<!doctype html>${head}${own}`;
   return /<\/body>/i.test(withHead) ? withHead.replace(/<\/body>/i, `${tail}</body>`) : `${withHead}${tail}`;
 }
-

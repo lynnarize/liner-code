@@ -81,7 +81,7 @@ test("The Wall's count of what needs you is the app's one tag in amber, and the 
   assert.match(side, /\{wallWaits > 0 \? <Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
   assert.doesNotMatch(side, /<span className="lc-sb-pill" data-k="warn">\{wallWaits\}/, "The Wall's count is still a round pill");
   assert.equal(one(".lc-badge", "height"), "18px");
-  assert.equal(one(".lc-badge", "border-radius"), "var(--lc-r-tag)");
+  assert.equal(one(".lc-badge", "border-radius"), "var(--lc-r-pill)");
   for (const sel of [".lc-sb-a", ".lc-sb-vw", ".lc-sb-lopt", ".lc-sb-lab .lc-ib"]) {
     assert.equal(one(sel, "height"), "24px", `${sel} is not 24`);
     assert.equal(one(sel, "border-radius"), "var(--lc-r-row)", `${sel} keeps a corner of its own`);

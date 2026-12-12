@@ -172,8 +172,8 @@ test("Add-ons' two actions sit centred on one line, and Add one is the app's 28p
   assert.match(acts, /triggerClass="lc-btn lc-ao-split-more" triggerAttrs=\{\{ "data-kind": "accent" \}\}/);
   const css = sheet("addons-page.css");
   assert.ok(has(sheet("system.css"), ".lc-phead-end", "align-items", "center"), "the actions aren't centred on one line");
-  assert.ok(has(css, ".lc-ao-split > button:first-child", "border-radius", "var(--lc-r-row) 0 0 var(--lc-r-row)"));
-  assert.ok(has(css, ".lc-btn.lc-ao-split-more", "border-radius", "0 var(--lc-r-row) var(--lc-r-row) 0"));
+  assert.ok(has(css, ".lc-ao-split > button:first-child", "border-radius", "var(--lc-r-pill) 0 0 var(--lc-r-pill)"));
+  assert.ok(has(css, ".lc-btn.lc-ao-split-more", "border-radius", "0 var(--lc-r-pill) var(--lc-r-pill) 0"));
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
 });
 
@@ -192,7 +192,7 @@ test("The session's title menu: no Push with nothing to push, one row for the ed
   assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
 });
 
-test("With nobody ready to read, the bar's Reviewer says so, without its shield, by the menu's own test, 28 high", () => {
+test("With nobody ready to read, the bar's Reviewer says so, without its shield, by the menu's own test, as a small round pill 24 high", () => {
   const session = src("Session.tsx");
   const sw = span(session, "function ReviewerSwitch(", "\n}\n");
   assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the bar doesn't ask who reads");
@@ -200,7 +200,8 @@ test("With nobody ready to read, the bar's Reviewer says so, without its shield,
   assert.match(sw, /\{state !== "off" && state !== "nobody" && <I\.shield size=\{14\} \/>\}/, "the shield promises a reading nobody will do");
   assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the bar");
   const css = sheet("app.css");
-  assert.ok(has(css, ".lc-pick.lc-rvw", "height", "28px"), "the Reviewer is not 28 high like its neighbours");
+  assert.ok(has(css, ".lc-pick.lc-rvw", "height", "24px"), "the Reviewer is not the small button's 24");
+  assert.ok(has(css, ".lc-pick.lc-rvw", "border-radius", "var(--lc-r-pill)") && has(css, ".lc-pick.lc-rvw", "box-shadow", "var(--lc-pill-shadow)"), "the Reviewer is not a pill");
   assert.match(css, /\.lc-rvw:is\(\[data-state="off"\], \[data-state="nobody"\]\) \{\s*color: var\(--l-ink-3\);/, "nobody ready doesn't read as quietly as off");
   assert.ok(has(css, ".lc-rvw > span", "white-space", "nowrap"), "the Reviewer's words wrap in a narrow bar");
 });

@@ -92,9 +92,10 @@ test("Every pick in the review's list is ink: the second wash or the ink, never 
   assert.doesNotMatch(one(surfaces, ".lc-kb-rec[data-on]", "box-shadow") ?? "", /accent-soft/, "the recorder still has the accent's halo");
   assert.equal(one(surfaces, ".lc-rv-l[data-sel]", "background"), "var(--l-wash-2)");
   assert.equal(one(surfaces, ".lc-rv-l[data-sel]", "box-shadow"), "inset 2px 0 0 var(--l-ink)");
-  // Liner's segmented control: its pick the second wash with no edge, its words 13 like every control.
-  assert.equal(one(app, ".l-scope .l-seg .l-seg__pill", "background"), "var(--l-wash-2)");
-  assert.equal(one(app, ".l-scope .l-seg .l-seg__pill", "box-shadow"), "none");
+  // Liner's segmented control: round segments 4 apart, its pick the plate with the pill's ring (lit sheets, 2026-12-12), its words 13 like every control.
+  assert.equal(one(app, ".l-scope .l-seg .l-seg__pill", "background"), "var(--lc-plate)");
+  assert.equal(one(app, ".l-scope .l-seg .l-seg__pill", "box-shadow"), "0 0 0 0.5px var(--lc-pill-ring)");
+  assert.equal(one(app, '.l-scope .l-seg:not([data-variant="underline"]) .l-seg__track', "gap"), "4px");
   assert.equal(one(app, ".l-scope .l-seg[data-size]", "--sg-fs"), "var(--lc-t-ui)");
 });
 

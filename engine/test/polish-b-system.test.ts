@@ -104,21 +104,23 @@ test("Each state is its own shape: needs you all nine in amber, working three go
   assert.equal(one(css, '.lc-mk[data-s="fresh"]', "color"), "var(--l-ink-2)", "finished and unread is not in ink");
   assert.equal(one(css, '.lc-mk[data-s="stopped"]', "color"), "var(--l-ink-3)", "stopped is not grey");
   // The pixels a shape leaves out stay faint, so the box still reads as a box; failed no longer lights all nine.
-  assert.match(css, /\.lc-mk\[data-s="problem"\] > i:nth-child\(even\),\s*\.lc-mk\[data-s="stopped"\] > i:is\(:nth-child\(1\), :nth-child\(2\), :nth-child\(3\), :nth-child\(7\), :nth-child\(8\), :nth-child\(9\)\) \{\s*opacity: 0\.24;/);
+  assert.match(css, /\.lc-mk\[data-s="problem"\] > i:nth-child\(even\),\s*\.lc-mk\[data-s="stopped"\] > i:is\(:nth-child\(1\), :nth-child\(2\), :nth-child\(3\), :nth-child\(7\), :nth-child\(8\), :nth-child\(9\)\),[^{]*\{\s*opacity: 0\.24;/);
   assert.doesNotMatch(css, /\[data-s="problem"\]\) > i/, "failed still lights all nine with needs you");
   // The live blue is the board's, in both looks.
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-blue") === "oklch(0.77 0.11 264)"));
 });
 
-test("The one tag is 18 high, 11 at 500, at the tag corner with a fill and no ring, in its six tones", () => {
+test("The one tag is 18 high, 11 at 500 and round, the neutral one on the wash with the chip's ring, the muted one the ring alone, the coloured tones a tint with no ring", () => {
   const css = sheet("app.css");
   const tag = blocks(css, ".lc-badge")[0] ?? "";
   assert.equal(value(tag, "height"), "18px");
-  assert.equal(value(tag, "border-radius"), "var(--lc-r-tag)");
+  assert.equal(value(tag, "border-radius"), "var(--lc-r-pill)");
   assert.equal(value(tag, "font-size"), "var(--lc-t-tag)");
   assert.equal(value(tag, "font-weight"), "500");
-  assert.equal(value(tag, "background"), "var(--l-wash-2)");
-  for (const b of [...css.matchAll(/([^{}]*\.lc-badge[^{}]*)\{([^{}]*)\}/g)]) assert.equal(value(b[2], "box-shadow"), undefined, `${b[1].trim()} draws a ring`);
+  assert.equal(value(tag, "background"), "var(--l-wash)");
+  assert.equal(value(tag, "box-shadow"), "inset 0 0 0 0.5px var(--lc-line2)");
+  assert.equal(one(css, '.lc-badge:not([data-tone="neutral"], [data-tone="muted"])', "box-shadow"), "none", "a coloured tag draws a ring");
+  assert.equal(one(css, '.lc-badge[data-tone="muted"]', "background"), "none");
   assert.equal(one(css, '.lc-badge[data-tone="muted"]', "color"), "var(--l-ink-3)");
   assert.ok(blocks(css, '.lc-badge:is([data-tone="new"], [data-tone="accent"])').length === 1, "New has no tone of its own");
   const ui = src("app/ui.tsx");

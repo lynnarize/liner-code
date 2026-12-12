@@ -228,22 +228,22 @@
 .lc-ibx-ck .lc-btn[data-size="sm"],
 .lc-ibx-secline .lc-btn[data-size="sm"],
 .lc-ibx-ans .lc-btn[data-size="sm"] {
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-pill);
 }
-/* Merge and its other ways: one split button, its halves joined. */
+/* Merge and its other ways: one split button, its halves joined, round at its two ends as every button is a pill (the add-on's split, addons-page.css). */
 .lc-ibx-split {
   display: inline-flex;
 }
 .lc-ibx-split > .lc-btn,
 .lc-ibx-split > .lc-pop > .lc-btn {
-  border-radius: var(--lc-r-row) 0 0 var(--lc-r-row);
+  border-radius: var(--lc-r-pill) 0 0 var(--lc-r-pill);
 }
 .lc-ibx-split > .lc-pop {
   margin-left: -0.5px;
 }
 .lc-ibx-split > .lc-pop > .lc-btn.lc-ibx-split-more {
   padding: 0 7px;
-  border-radius: 0 var(--lc-r-row) var(--lc-r-row) 0;
+  border-radius: 0 var(--lc-r-pill) var(--lc-r-pill) 0;
 }
 .lc-ibx-h {
   margin: 14px 0 8px;

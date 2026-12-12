@@ -598,7 +598,10 @@ export class Store {
     // (unread.ts), and the sidebar draws a question you have seen in grey. Every way into waiting comes through here; a new ask
     // while it already waits is marked where the ask is put (putItem).
     const news = patch.status === "waiting" && t.status !== "waiting" && patch.unread === undefined ? { unread: true } : {};
-    return this.putThread({ ...t, ...patch, ...news });
+    // When it was put away (Thread.archivedAt), set here so every way of archiving keeps it, and only as it's archived: a
+    // later change (opened, marked read) moves updatedAt but not this. Brought back, it goes.
+    const put = patch.archived && !t.archived ? { archivedAt: Date.now() } : patch.archived === false ? { archivedAt: undefined } : {};
+    return this.putThread({ ...t, ...patch, ...news, ...put });
   }
   /** What a session waits on you for now (Thread.asking): the newest approval, question or plan still asking, in a few words. */
   private askingNow(id: string): Thread["asking"] {

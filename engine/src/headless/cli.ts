@@ -4,7 +4,7 @@
   With --json every line on stdout is one JSON object and nothing else; without it, short plain text. Errors go to stderr
   (and, with --json, as {"ok":false,...} on stdout too, so a bot reading only stdout still learns why).
   Exit codes: 0 done, 2 waiting for an answer, 3 refused (the limit, not paired, not allowed), 4 still running (`liner job
-  wait --for`), 1 failed.
+  wait --for`), 5 the turn came back empty (`run --wait`, `follow`), 1 failed.
 */
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,7 +18,7 @@ import { factsOf, gb, maxAgentsFor } from "./facts.ts";
 import { eachOf, stepsOf, type JobSummary } from "./jobs.ts";
 import { prepareRepo } from "./repo.ts";
 import { addLauncher, launcherThere, onPath, removeLauncher, whereLiner, whereLines } from "./desktop.ts";
-import { watchLines, type WatchSession, type WatchStatus } from "./watch.ts";
+import { took, watchLines, WRAP_TEXT, type WatchSession, type WatchStatus } from "./watch.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type DaemonFile, type Pairing } from "./home.ts";
 
 export const OK = 0;
@@ -26,6 +26,8 @@ export const FAILED = 1;
 export const WAITING = 2;
 export const REFUSED = 3;
 export const STILL = 4;
+/** `liner run --wait` and `follow`: the turn ended well but came back empty (0 tokens, nothing said or done). */
+export const EMPTY = 5;
 /** The daemon's error codes that mean "refused", not "failed" (contracts RpcErrorCode). */
 const REFUSALS = new Set(["BUSY", "UNAUTHORIZED", "UNAVAILABLE"]);
 const BUSY = new Set(["running", "waiting"]);
@@ -51,7 +53,18 @@ export type Io = {
 const realIo = (): Io => ({ out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`), env: process.env, cwd: process.cwd(), self: process.argv[1], tty: Boolean(process.stdout.isTTY && process.stdin.isTTY), input: process.stdin, write: (t) => void process.stdout.write(t) });
 
 /** Flags that take a value. */
-const VALUED = new Set(["pair", "to", "name", "provider", "model", "folder", "title", "access", "repo", "branch", "stall-minutes", "each", "retries", "for"]);
+const VALUED = new Set(["pair", "to", "name", "provider", "model", "folder", "title", "access", "repo", "branch", "stall-minutes", "each", "retries", "for", "wrap-after", "stop-after", "text"]);
+
+/** "90s", "45m", "3h", "1h30m" in ms; a bare number is minutes; undefined for anything else. */
+export function durationOf(v: string): number | undefined {
+  const t = v.trim().toLowerCase();
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t) * 60_000;
+  const m = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(t);
+  if (!m || (!m[1] && !m[2] && !m[3])) return undefined;
+  return Math.round((Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)) * 1000);
+}
+/** --wrap-after's default. */
+const WRAP_DEFAULT = 3 * 3_600_000;
 export function parse(argv: string[]) {
   const flags: Record<string, string | true> = {};
   const pos: string[] = [];
@@ -114,20 +127,19 @@ const need = async (home: string) => {
 };
 
 export const BOT_HELP = `Liner headless: run coding agents here; the person sees them in Liner Code on their Mac.
-Every command takes --json (one JSON object per line on stdout). Exit codes: 0 ok, 2 waiting for an answer, 3 refused, 4 still running, 1 failed.
+Every command takes --json (one JSON object per line on stdout). Exit codes: 0 ok, 2 waiting for an answer, 3 refused, 4 still running, 5 empty turn, 1 failed.
   liner start --pair CODE --to URL [--name NAME]   pair once with the code from the Mac, start the daemon
   liner start [--stall-minutes N]                  start again later (works while the Mac is off); a turn silent N min (10) is stopped
-  liner status [--watch]                           daemon, Mac, endpoints, runners, sessions, agent limit; --watch redraws live
+  liner status [ID] [--watch]                      daemon, Mac, endpoints, sessions; with ID one session: tokens, last activity, why
   liner desktop [--remove]                         a launcher in the menu and on ~/Desktop that opens liner status --watch
   liner run [--provider ENDPOINT] [--model ID] [--folder PATH] [--title T] [--access LEVEL] [--wait] "PROMPT"
                                                    start a session in PATH (default: here); prints its id at once
-                                                   --wait: follow it until its turn ends (0), an ask comes (2) or it fails (1)
-  liner run --repo URL [--branch NAME] "PROMPT"    clone URL (or fetch the copy here) into the work folder, on NAME, run there
-  liner run --provider opencode-go --model ID "PROMPT"   run on OpenCode Go, when the Mac turned it on (status lists its models)
+                                                   --wait: follow it until its turn ends (0), an ask comes (2), it's empty (5) or fails (1)
+                                                   --wrap-after 3h, --stop-after, --repo URL, OpenCode Go: liner help run
   liner follow ID                                  print a session's events until its turn ends or an ask comes (exit 2)
-  liner sessions  ·  liner stop ID  ·  liner quit  list sessions  ·  stop a session's turn  ·  stop the daemon
-  liner send ID "TEXT"                             a message to a session (queued if it's working)
-  liner answer ID allow|deny [--always]            answer its ask, only if the Mac lets the bot answer; else refused (3)
+  liner sessions  ·  liner stop ID  ·  liner quit  list them (quiet, empty, error, limited say why)  ·  stop a turn or retries  ·  stop the daemon
+  liner send ID "TEXT"  ·  liner wrap ID           a message to a session (queued if it's working)  ·  tell it to wrap up now
+  liner answer ID allow|deny [--always] [--text T] answer its ask (a step, a plan, a question) if the Mac lets the bot; else refused (3)
   liner handback ID --to FILE                      write the whole session (timeline, diffs) as one JSON file
   liner update                                     install the Liner your Mac carries (status says when it differs), restart
   liner job start|wait|status|log|stop|resume ID   scripts that carry on after this computer sleeps: liner job help
@@ -138,6 +150,25 @@ Rules:
   - With --repo, when the work is done push it as a branch yourself (git push origin NAME): the person reviews it as a PR.
   - Endpoints, keys and which ones you may use are set on the Mac (Settings > Computers), never here.
   - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Computers where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
+
+export const RUN_HELP = `liner run: start a session on this computer, and land a long run.
+  liner run [--provider ENDPOINT] [--model ID] [--folder PATH] [--title T] [--access LEVEL] [--wait] "PROMPT"
+  liner run --repo URL [--branch NAME] "PROMPT"    clone URL (or fetch the copy here) into the work folder, on NAME, run there
+  liner run --provider opencode-go --model ID "PROMPT"   run on OpenCode Go, when the Mac turned it on (status lists its models)
+  --wrap-after DURATION   once a turn has worked this long (default 3h, 0 for never) Liner tells the agent: "${WRAP_TEXT}"
+                          into the turn when its tool takes a message mid-turn, else it ends the turn and sends that as the next
+  --stop-after DURATION   stop it for good once it has worked this long, the turn the wrap-up starts included (default: never)
+  DURATION: 90s, 45m, 3h or 1h30m; a bare number is minutes. Time this computer was paused, or waiting on an answer, doesn't count.
+  liner wrap ID                          tell a session to wrap up now, the same way
+  liner status ID [--watch] [--json]     one session: state, turns, tokens in and out (total and last turn), context %, model and
+                                         runner, last activity, what it waits on, its last problem, its rate limit and retry
+States in liner sessions and liner status ID:
+  running · quiet 6m (nothing from it for 5 minutes, with the step at work; --stall-minutes still stops it) · waiting (an ask)
+  done · empty (0 tokens and nothing said or done: the model may be throttled) · stopped
+  error, with why: auth, rate-limit, network, timeout, model, runner (with its exit code and stderr) or unknown
+  limited: rate-limited, retries at HH:MM (try 2 of 6), at the limit's reset when the tool said it, else after 2, 4, 8, 16, 30,
+  30 minutes; after the sixth it gives up and says so. liner stop ID stops the retries.
+Exit codes of run --wait and follow: 0 done (or stopped with liner stop), 2 an ask waits, 5 it came back empty, 1 it failed or was limited.`;
 
 export const JOB_HELP = `liner job: long scripts that carry on when this computer is paused or stopped (it is, while you're idle).
 Each step's end is written down, so a job goes on from where it was; a step cut off by a stop runs again from its start,
@@ -166,12 +197,15 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
   try {
     switch (cmd) {
       case "help":
-      case "--help":
-        say({ ok: true, help: flags.bot ? BOT_HELP : PLAIN_HELP }, flags.bot ? BOT_HELP : PLAIN_HELP);
+      case "--help": {
+        const text = args[0] === "run" ? RUN_HELP : args[0] === "job" ? JOB_HELP : flags.bot ? BOT_HELP : PLAIN_HELP;
+        say({ ok: true, help: text }, text);
         return OK;
+      }
       case "start":
         return await start(home, flags, io, say);
       case "status": {
+        if (args[0]) return await sessionStatus(await need(home), args[0], json, flags.watch === true, io);
         if (flags.watch && !json) return await watchView(home, io);
         const d = await daemonOf(home);
         const p = readPairing(home);
@@ -204,9 +238,18 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
           repo = await prepareRepo({ url: flags.repo, branch: typeof flags.branch === "string" ? flags.branch : undefined, home, env: io.env });
           if (!json) io.err(`${repo.cloned ? "Cloned into" : "Fetched"} ${repo.path}, on ${repo.branch}.`);
         }
+        const guard = (flag: string, or: number | undefined) => {
+          const v = flags[flag];
+          if (v === undefined) return or;
+          const ms = typeof v === "string" ? durationOf(v) : undefined;
+          if (ms === undefined) throw new Failure(`--${flag} takes a duration: 90s, 45m, 3h or 1h30m (0 for never).`);
+          return ms || undefined;
+        };
+        const wrapMs = guard("wrap-after", WRAP_DEFAULT);
+        const stopMs = guard("stop-after", undefined);
         const folder = repo?.path ?? resolve(io.cwd, typeof flags.folder === "string" ? flags.folder : ".");
         if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Failure(`There's no folder ${folder}.`);
-        const r = await rpc<{ threadId: string; title: string; endpoint: string; model: string; access: string }>(d, "headless.run", { prompt, folder, ...(typeof flags.provider === "string" ? { provider: flags.provider } : {}), ...(typeof flags.model === "string" ? { model: flags.model } : {}), ...(typeof flags.title === "string" ? { title: flags.title } : {}), ...(typeof flags.access === "string" ? { access: flags.access } : {}) });
+        const r = await rpc<{ threadId: string; title: string; endpoint: string; model: string; access: string }>(d, "headless.run", { prompt, folder, ...(typeof flags.provider === "string" ? { provider: flags.provider } : {}), ...(typeof flags.model === "string" ? { model: flags.model } : {}), ...(typeof flags.title === "string" ? { title: flags.title } : {}), ...(typeof flags.access === "string" ? { access: flags.access } : {}), ...(wrapMs ? { wrapMs } : {}), ...(stopMs ? { stopMs } : {}) });
         say({ ok: true, type: "started", id: r.threadId, endpoint: r.endpoint, model: r.model, access: r.access, folder, ...(repo ? { repo: { path: repo.path, branch: repo.branch, cloned: repo.cloned } } : {}) }, r.threadId);
         if (!flags.wait) return OK;
         return await follow(d, r.threadId, json, io, true);
@@ -217,10 +260,17 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
         return await follow(await need(home), id, json, io, false);
       }
       case "sessions": {
-        const list = await rpc<{ id: string; title: string; status: string; turns: number; folder: string; asking?: string }[]>(await need(home), "headless.sessions");
+        const list = await rpc<Session[]>(await need(home), "headless.sessions");
         if (json) for (const s of list) io.out(JSON.stringify(s));
         else if (!list.length) io.out("No sessions yet.");
-        else for (const s of list) io.out(`${s.id}  ${s.status.padEnd(7)}  ${s.title}${s.asking ? `  (asks: ${s.asking})` : ""}`);
+        else for (const s of list) io.out(sessionLine(s));
+        return OK;
+      }
+      case "wrap": {
+        const id = args[0];
+        if (!id) throw new Failure("liner wrap ID");
+        const r = await rpc<{ how: string }>(await need(home), "headless.wrap", { id });
+        say({ ok: true, id, how: r.how }, r.how === "steered" ? "Told it to wrap up, in its turn." : r.how === "restarted" ? "Ended its turn and sent the wrap-up as the next." : "Sent the wrap-up.");
         return OK;
       }
       case "send": {
@@ -233,9 +283,10 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
       }
       case "answer": {
         const [id, word] = args;
-        if (!id || (word !== "allow" && word !== "deny")) throw new Failure("liner answer ID allow|deny [--always]");
-        const r = await rpc<{ itemId: string }>(await need(home), "headless.answer", { id, allow: word === "allow", always: flags.always === true });
-        say({ ok: true, id, itemId: r.itemId, allow: word === "allow" }, word === "allow" ? "Allowed." : "Denied.");
+        if (!id || (word !== "allow" && word !== "deny")) throw new Failure("liner answer ID allow|deny [--always] [--text WORDS]");
+        const r = await rpc<{ itemId: string; kind: string; answers?: Record<string, string> }>(await need(home), "headless.answer", { id, allow: word === "allow", always: flags.always === true, ...(typeof flags.text === "string" ? { text: flags.text } : {}) });
+        const picked = r.answers ? Object.values(r.answers) : [];
+        say({ ok: true, id, itemId: r.itemId, kind: r.kind, allow: word === "allow", ...(r.answers ? { answers: r.answers } : {}) }, r.kind === "question" ? (word === "allow" ? `Answered: ${picked.join("; ")}.` : "Declined the question.") : word === "allow" ? "Allowed." : "Denied.");
         return OK;
       }
       case "stop": {
@@ -411,10 +462,14 @@ async function follow(d: DaemonFile, id: string, json: boolean, io: Io, fresh: b
   };
   /** An error in the session after the turn began (a stall, a model OpenCode couldn't use): the turn failed, however it ended. */
   let failed = false;
-  const end = (status: string) => {
-    const code = failed || status === "error" || status === "limited" ? FAILED : OK;
-    if (json) io.out(JSON.stringify({ type: "end", id, status, exit: code }));
-    else io.out(code === OK ? "Done." : `The turn ended: ${status}.`);
+  const end = (t: Thread) => {
+    const status = t.status;
+    // A turn that ended well with nothing in it (0 tokens, nothing said or done) has its own exit, so a bot sees a throttled model.
+    const empty = status === "done" && !failed && Boolean(t.emptyTurns);
+    const code = failed || status === "error" || status === "limited" ? FAILED : empty ? EMPTY : OK;
+    const why = status === "error" && t.problem ? `${t.problem.kind}: ${t.problem.message}` : status === "limited" ? limitWords(t) : empty ? `it came back empty: 0 tokens${(t.emptyTurns ?? 0) > 1 ? ` (${t.emptyTurns} in a row)` : ""}. The model may be throttled.` : undefined;
+    if (json) io.out(JSON.stringify({ type: "end", id, status, exit: code, ...(empty ? { empty: true, emptyTurns: t.emptyTurns } : {}), ...(t.problem && status === "error" ? { problem: t.problem } : {}), ...(t.retry ? { retry: t.retry } : {}), ...(why ? { message: why } : {}) }));
+    else io.out(code === OK ? "Done." : `The turn ended: ${empty ? "empty" : status}${why ? ` (${why})` : ""}.`);
     return code;
   };
   const controller = new AbortController();
@@ -442,7 +497,7 @@ async function follow(d: DaemonFile, id: string, json: boolean, io: Io, fresh: b
           if (!t) throw new Failure(`There's no session ${id}. liner sessions lists them.`);
           if (t.status === "waiting") return ask(t);
           if (BUSY.has(t.status)) started = true;
-          else if (started) return end(t.status);
+          else if (started) return end(t);
           continue;
         }
         if (e.type === "thread" && e.thread?.id === id) {
@@ -450,7 +505,7 @@ async function follow(d: DaemonFile, id: string, json: boolean, io: Io, fresh: b
           if (json) io.out(JSON.stringify({ type: "status", id, status: t.status }));
           if (t.status === "waiting") return ask(t);
           if (BUSY.has(t.status)) started = true;
-          else if (started) return end(t.status);
+          else if (started) return end(t);
           continue;
         }
         if (e.type === "item" && e.threadId === id && e.item) {
@@ -479,7 +534,95 @@ async function follow(d: DaemonFile, id: string, json: boolean, io: Io, fresh: b
   throw new Failure("Liner headless stopped while following. Run: liner start");
 }
 
-type Thread = { id: string; status: string; asking?: { text: string } };
+type Thread = { id: string; status: string; asking?: { text: string }; emptyTurns?: number; problem?: Problem; retry?: { at: number; n: number; of: number; gaveUp?: true }; limit?: { message: string; until?: number } };
+type Problem = { kind: string; message: string; exitCode?: number; stderr?: string };
+/** A session as the daemon lists it (headless.sessions), and with `liner status ID` more (headless.session). */
+type Session = { id: string; title: string; status: string; state: string; agent: string; turns: number; folder: string; asking?: string; emptyTurns?: number; problem?: Problem; limit?: { message: string; until?: string }; retry?: { at: string; n: number; of: number; gaveUp?: true }; quietSince?: string; quietMs?: number; step?: string };
+type Detail = Session & { model: string; runner: { tool: string; path?: string; state?: string }; tokens: { in: number; out: number; lastIn?: number; lastOut?: number }; context?: { used: number; window: number; pct: number }; lastActivity: string; lastActivityMs: number; guard?: { wrapMs?: number; stopMs?: number } };
+
+/** A time of day as HH:MM on this computer's clock, the same on every locale, for a bot to read. */
+const hhmm = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+/** "rate-limited, retries at 14:05 (try 2 of 6)", or that it stopped trying. */
+function limitWords(t: { retry?: { at: number | string; n: number; of: number; gaveUp?: true }; limit?: { until?: number | string } }) {
+  const r = t.retry;
+  if (r?.gaveUp) return "rate-limited, not retrying any more: send a message to go on";
+  if (r) return `rate-limited, retries at ${hhmm(new Date(r.at).getTime())} (try ${r.n} of ${r.of})`;
+  return t.limit?.until ? `rate-limited until ${hhmm(new Date(t.limit.until).getTime())}` : "rate-limited";
+}
+/** "12.3k" for a count of tokens. */
+const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
+/** What a session's state needs said beside it, or "". */
+function why(s: Session) {
+  if (s.state === "quiet") return s.step ? `at ${s.step}` : "no step running";
+  if (s.status === "waiting" && s.asking) return `asks: ${s.asking}`;
+  if (s.state === "empty") return `last turn empty: 0 tokens${(s.emptyTurns ?? 0) > 1 ? `, ${s.emptyTurns} in a row` : ""}; the model may be throttled`;
+  if (s.status === "limited") return limitWords(s);
+  if (s.problem && (s.status === "error" || s.state === "stopped")) return `${s.problem.kind}: ${s.problem.message.split("\n")[0].slice(0, 120)}`;
+  return "";
+}
+/** The state column: "quiet 6m" for a quiet one. */
+const stateWord = (s: Session) => (s.state === "quiet" && s.quietMs !== undefined ? `quiet ${took(s.quietMs).split(" ")[0]}` : s.state);
+/** One session in `liner sessions`. */
+export const sessionLine = (s: Session) => `${s.id}  ${stateWord(s).padEnd(8)}  ${s.title}${why(s) ? `  (${why(s)})` : ""}`;
+/** One session in `liner status ID`. */
+export function detailLines(d: Detail): string[] {
+  const out = [`${d.id}  ${stateWord(d)} · ${d.title}`, `  Model ${d.model} on ${d.runner.tool}${d.runner.path ? ` (${d.runner.path})` : d.runner.state ? ` (${d.runner.state})` : ""}`];
+  out.push(`  Turns ${d.turns} · tokens ${k(d.tokens.in)} in, ${k(d.tokens.out)} out${d.tokens.lastIn !== undefined ? ` (last turn ${k(d.tokens.lastIn)} in, ${k(d.tokens.lastOut ?? 0)} out)` : ""}${d.context ? ` · context ${d.context.pct}% of ${k(d.context.window)}` : ""}`);
+  out.push(`  Last activity ${took(d.lastActivityMs)} ago (${hhmm(new Date(d.lastActivity).getTime())})`);
+  if (d.state === "quiet" && d.quietMs !== undefined) out.push(`  Quiet for ${took(d.quietMs)}${d.step ? `, at ${d.step}` : ", no step running"}`);
+  else if (d.step) out.push(`  At ${d.step}`);
+  if (d.asking) out.push(`  Waits on: ${d.asking}`);
+  if (d.state === "empty") out.push(`  The last turn came back empty: 0 tokens${(d.emptyTurns ?? 0) > 1 ? ` (${d.emptyTurns} in a row)` : ""}. The model may be throttled.`);
+  if (d.status === "limited" || d.retry) out.push(`  ${limitWords(d).replace(/^r/, "R")}${d.limit ? `: ${d.limit.message.slice(0, 160)}` : ""}`);
+  if (d.problem) {
+    out.push(`  Last problem: ${d.problem.kind}: ${d.problem.message}${d.problem.exitCode !== undefined ? ` (exit code ${d.problem.exitCode})` : ""}`);
+    if (d.problem.stderr) for (const l of d.problem.stderr.split("\n").slice(-6)) out.push(`    ${l}`);
+  }
+  if (d.guard) out.push(`  ${d.guard.wrapMs ? `Told to wrap up after ${took(d.guard.wrapMs)} of work` : "Never told to wrap up"}${d.guard.stopMs ? `, stopped after ${took(d.guard.stopMs)}` : ""}`);
+  return out;
+}
+
+/** `liner status ID`: one session, once, or redrawn every two seconds with --watch on a terminal until q. */
+async function sessionStatus(d: DaemonFile, id: string, json: boolean, watch: boolean, io: Io): Promise<number> {
+  const once = async () => {
+    const s = await rpc<Detail>(d, "headless.session", { id });
+    return { s, lines: detailLines(s) };
+  };
+  if (!watch || !io.tty || !io.input || !io.write) {
+    const { s, lines } = await once();
+    if (json) io.out(JSON.stringify({ ok: true, ...s }));
+    else for (const l of lines) io.out(l);
+    return OK;
+  }
+  const input = io.input;
+  const write = io.write;
+  const draw = async () => {
+    try {
+      write(`\x1b[2J\x1b[H${(await once()).lines.join("\n")}\n\n\x1b[2mq quit the view\x1b[0m\n`);
+    } catch (e) {
+      write(`\x1b[2J\x1b[H${e instanceof Error ? e.message : String(e)}\n`);
+    }
+  };
+  input.setRawMode?.(true);
+  input.resume();
+  await draw();
+  const timer = setInterval(() => void draw(), io.everyMs ?? 2000);
+  await new Promise<void>((done) => {
+    const onKey = (chunk: Buffer | string) => {
+      const key = String(chunk);
+      if (key === "q" || key === "Q" || key === "\x03" || key === "\x1b") (input.off("data", onKey), done());
+    };
+    input.on("data", onKey);
+    input.once("end", () => (input.off("data", onKey), done()));
+  });
+  clearInterval(timer);
+  input.setRawMode?.(false);
+  input.pause();
+  return OK;
+}
 type Item = { kind: string; text?: string; streaming?: boolean; status?: string; title?: string; message?: string; state?: string };
 function itemLine(it: Item): string | undefined {
   if (it.kind === "text" && it.text) return it.text;

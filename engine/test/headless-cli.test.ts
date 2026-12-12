@@ -20,7 +20,7 @@ import { PassThrough } from "node:stream";
 import { daemonOf, main, type Io } from "../src/headless/cli.ts";
 import { execArg } from "../src/headless/desktop.ts";
 import type { Npm } from "../src/headless/runners.ts";
-import { startDaemon, type Daemon } from "../src/headless/daemon.ts";
+import { startDaemon, type Daemon, type DaemonOptions } from "../src/headless/daemon.ts";
 import { readPairing, writeJson } from "../src/headless/home.ts";
 import { VERSION } from "../src/version.ts";
 import { fakeDoor, until, type FakeDoor } from "./headless-fake-door.ts";
@@ -33,7 +33,7 @@ type Ran = { code: number; out: string[]; err: string[] };
 type World = { root: string; home: string; door: FakeDoor; env: NodeJS.ProcessEnv; self: string; daemons: Daemon[]; cli: (...args: string[]) => Promise<Ran>; cliWith: (extra: Partial<Io>, ...args: string[]) => Promise<Ran>; down: () => Promise<void> };
 
 /** `bin: false`: no LINER_BIN_OPENCODE, so the runner is decided and fetched (from `env`'s release) as on a new computer. */
-type More = { bin?: boolean; npm?: Npm; pathOpencode?: string; opencode?: string; stallMs?: number; env?: NodeJS.ProcessEnv; now?: () => number };
+type More = { bin?: boolean; npm?: Npm; pathOpencode?: string; opencode?: string; stallMs?: number; env?: NodeJS.ProcessEnv; now?: () => number; daemon?: Partial<DaemonOptions> };
 async function world(name: string, config: Partial<ComputerConfig> = {}, freemem = 8 * GiB, more: More = {}): Promise<World> {
   const root = temp(name);
   const home = join(root, "home");
@@ -67,7 +67,7 @@ async function world(name: string, config: Partial<ComputerConfig> = {}, freemem
     err: (l) => void err.push(l),
     env,
     cwd: root,
-    spawnDaemon: (h, o) => void startDaemon({ home: h, env: { ...env }, freemem, ...(o.stallMinutes !== undefined ? { stallMs: o.stallMinutes * 60_000 } : more.stallMs !== undefined ? { stallMs: more.stallMs } : {}), npm: more.npm ?? (async () => ({ code: 1, stderr: "no npm in tests" })), waits: { min: 30, max: 200, gather: 10 }, ...(more.now ? { now: more.now } : {}) }).then((d) => void daemons.push(d), (e) => console.error(e)),
+    spawnDaemon: (h, o) => void startDaemon({ home: h, env: { ...env }, freemem, ...(o.stallMinutes !== undefined ? { stallMs: o.stallMinutes * 60_000 } : more.stallMs !== undefined ? { stallMs: more.stallMs } : {}), npm: more.npm ?? (async () => ({ code: 1, stderr: "no npm in tests" })), waits: { min: 30, max: 200, gather: 10 }, ...(more.now ? { now: more.now } : {}), ...more.daemon }).then((d) => void daemons.push(d), (e) => console.error(e)),
   });
   const cliWith = async (extra: Partial<Io>, ...args: string[]) => {
     const out: string[] = [];
@@ -884,6 +884,331 @@ test("liner update refuses a package whose SHA-256 isn't the one the Mac named o
     assert.equal(installs, 0, "nothing was installed");
   } finally {
     w.door.refuse = false;
+    await w.down();
+  }
+});
+
+test("liner answer reaches a question too: allow takes its option that allows, --text gives words, deny declines it", async () => {
+  const w = await paired("question", { botAnswers: true });
+  try {
+    const d = w.daemons[0];
+    asking(d, w.home);
+    d.store.putItem("th_ask", { kind: "approval", id: "it_ask", turn: 1, at: 1, tool: "bash", title: "Run npm test", risk: "low", fields: [], state: "allowed" } as never);
+    const q = { question: "Allow OpenCode to search the web for up-to-date information?", header: "Web Search", options: [{ label: "Choose another provider", description: "" }, { label: "Allow search via Exa", description: "" }, { label: "Disable web search", description: "" }], multiSelect: false };
+    const got: unknown[] = [];
+    const ask = (id: string, question = q) => {
+      d.store.putItem("th_ask", { kind: "question", id, turn: 1, at: 1, questions: [question], state: "asking" } as never);
+      // The turn waiting on it, as the engine keeps it while a tool waits for an answer.
+      (d.runtime as unknown as { questions: Map<string, { resolve: (v: unknown) => void; reject: () => void }> }).questions.set(id, { resolve: (v) => void got.push(v), reject() {} });
+    };
+    ask("it_q1");
+    const sessions = lines((await w.cli("sessions", "--json")).out);
+    assert.equal(sessions[0].asking, "Allow OpenCode to search the web for up-to-date information?", "liner sessions says what it waits on");
+    const a = await w.cli("answer", "th_ask", "allow", "--json");
+    assert.equal(a.code, 0, a.out.join("\n"));
+    assert.equal(lines(a.out)[0].kind, "question");
+    assert.deepEqual(got.at(-1), { [q.question]: "Allow search via Exa" });
+    const open = { question: "Which branch should I use?", header: "Branch", options: [], multiSelect: false };
+    ask("it_q2", open);
+    assert.equal((await w.cli("answer", "th_ask", "allow", "--json")).code, 1, "a question that wants words wants --text");
+    assert.equal((await w.cli("answer", "th_ask", "allow", "--text", "main", "--json")).code, 0);
+    assert.deepEqual(got.at(-1), { "Which branch should I use?": "main" });
+    ask("it_q3");
+    assert.equal((await w.cli("answer", "th_ask", "deny", "--json")).code, 0);
+    assert.equal(got.at(-1), null, "declined");
+    assert.equal((d.store.item("th_ask", "it_q3") as { state?: string }).state, "skipped");
+  } finally {
+    await w.down();
+  }
+});
+
+test("With the bot let answer, the engine allows a web search or fetch by itself and says so; with it not, nothing is answered for it", async () => {
+  const on = await paired("web-on", { botAnswers: true });
+  const off = await paired("web-off");
+  try {
+    assert.equal(on.daemons[0].runtime.botAnswer?.("th", "web search", "Search the web for tides"), "Allowed a web search: the bot may answer asks here.");
+    assert.equal(on.daemons[0].runtime.botAnswer?.("th", "web fetch", "Fetch tides.example"), "Allowed a web fetch: the bot may answer asks here.");
+    assert.equal(off.daemons[0].runtime.botAnswer?.("th", "web search", "Search the web for tides"), undefined);
+  } finally {
+    await on.down();
+    await off.down();
+  }
+});
+
+test("liner sessions and liner status ID say why: an error's kind and words, an empty turn, a quiet session's step, a limit's retry", async () => {
+  const w = await paired("why", {}, undefined, { daemon: { quietMs: 300, retryMs: [600_000, 600_000], everyMs: 40 } });
+  try {
+    const d = w.daemons[0];
+    working(d, w.home, "th_err");
+    d.store.patchThread("th_err", { status: "error", problem: { kind: "auth", message: "Incorrect API key provided: sk-tes*****cret.", at: 1 }, usage: { ...emptyUsage(), inputTokens: 12_400, outputTokens: 310, contextTokens: 20_000, contextWindow: 200_000 }, lastTurn: { inputTokens: 400, outputTokens: 10 } });
+    working(d, w.home, "th_empty");
+    d.store.patchThread("th_empty", { status: "done", emptyTurns: 2 });
+    working(d, w.home, "th_lim");
+    const until = Date.now() + 10 * 60_000;
+    d.store.patchThread("th_lim", { status: "limited", limit: { message: "Rate limit reached for requests.", provider: "opencode.e1", until } });
+    working(d, w.home, "th_quiet");
+    d.store.putItem("th_quiet", { kind: "tool", id: "it_t", turn: 1, at: Date.now(), key: "k", tool: "bash", toolKind: "exec", title: "Run npm test", status: "running" } as never);
+    await until_(() => Boolean(d.store.thread("th_lim").retry), "the retry to be planned");
+    await new Promise((r) => setTimeout(r, 600));
+    const list = Object.fromEntries(lines((await w.cli("sessions", "--json")).out).map((s) => [s.id, s]));
+    assert.equal(list.th_err.state, "error");
+    assert.deepEqual(list.th_err.problem, { kind: "auth", message: "Incorrect API key provided: sk-tes*****cret.", at: 1 });
+    assert.equal(list.th_empty.state, "empty");
+    assert.equal(list.th_empty.emptyTurns, 2);
+    assert.equal(list.th_quiet.state, "quiet");
+    assert.equal(list.th_quiet.step, "Run npm test");
+    assert.ok(typeof list.th_quiet.quietSince === "string");
+    assert.equal(list.th_lim.state, "limited");
+    assert.deepEqual({ n: (list.th_lim.retry as { n: number }).n, of: (list.th_lim.retry as { of: number }).of }, { n: 1, of: 2 });
+    assert.equal(new Date(String((list.th_lim.retry as { at: string }).at)).getTime(), until + 30_000, "at the limit's reset, a moment after");
+    const text = (await w.cli("sessions")).out.join("\n");
+    assert.match(text, /th_err\s+error\s+Working {2}\(auth: Incorrect API key provided/);
+    assert.match(text, /th_empty\s+empty .*0 tokens, 2 in a row/);
+    assert.match(text, /th_quiet\s+quiet \d+s .*at Run npm test/);
+    assert.match(text, /th_lim\s+limited .*rate-limited, retries at \d\d:\d\d \(try 1 of 2\)/);
+    const s = lines((await w.cli("status", "th_err", "--json")).out)[0];
+    assert.equal(s.state, "error");
+    assert.deepEqual(s.tokens, { in: 12_400, out: 310, lastIn: 400, lastOut: 10 });
+    assert.deepEqual(s.context, { used: 20_000, window: 200_000, pct: 10 });
+    assert.equal(s.model, "opencode-go/hy4-flash-free");
+    assert.equal((s.runner as { tool: string }).tool, "opencode");
+    assert.ok(!Number.isNaN(Date.parse(String(s.lastActivity))));
+    const shown = (await w.cli("status", "th_err")).out.join("\n");
+    assert.match(shown, /Turns 1 · tokens 12\.4k in, 310 out \(last turn 400 in, 10 out\) · context 10% of 200k/);
+    assert.match(shown, /Last activity \d+s ago/);
+    assert.match(shown, /Last problem: auth: Incorrect API key provided/);
+    // With no id, status is the computer's as before.
+    assert.ok("daemon" in lines((await w.cli("status", "--json")).out)[0] || "pid" in lines((await w.cli("status", "--json")).out)[0]);
+  } finally {
+    await w.down();
+  }
+});
+
+const until_ = (ok: () => boolean, what: string) => until(ok, 5000, what);
+
+test("A limited session tries again by itself, one try per look; limited again it waits for the next, and after the last it says it stopped trying", async () => {
+  const w = await paired("retry", {}, undefined, { daemon: { retryMs: [100, 100], everyMs: 40 } });
+  try {
+    const d = w.daemons[0];
+    const sends: string[] = [];
+    // The tool: every try comes back limited again, without a reset time.
+    d.runtime.send = (async (id: string, text: string) => {
+      sends.push(text);
+      const t = d.store.thread(id);
+      d.store.patchThread(id, { status: "running", turns: t.turns + 1 });
+      setTimeout(() => d.store.patchThread(id, { status: "limited", limit: { message: "Rate limit reached.", provider: "opencode.e1" } }), 30);
+    }) as never;
+    working(d, w.home, "th_r");
+    d.store.patchThread("th_r", { status: "limited", limit: { message: "Rate limit reached.", provider: "opencode.e1" } });
+    await until_(() => d.store.thread("th_r").retry?.gaveUp === true, "the retries to end");
+    assert.deepEqual(sends, ["Continue where you left off.", "Continue where you left off."], "two tries, no more");
+    const said = d.store.timeline("th_r").filter((x) => x.kind === "notice").map((x) => (x as { text: string }).text);
+    assert.ok(said.includes("Rate-limited: trying again (try 1 of 2)."));
+    assert.ok(said.includes("Rate-limited: trying again (try 2 of 2)."));
+    assert.ok(said.includes("Still rate-limited after 2 tries, so Liner stopped trying. Send a message to go on."));
+    assert.match((await w.cli("sessions")).out.join("\n"), /rate-limited, not retrying any more/);
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner stop on a limited session stops its retries", async () => {
+  const w = await paired("retry-stop", {}, undefined, { daemon: { retryMs: [400, 400], everyMs: 40 } });
+  try {
+    const d = w.daemons[0];
+    const sends: string[] = [];
+    d.runtime.send = (async (_id: string, text: string) => void sends.push(text)) as never;
+    working(d, w.home, "th_rs");
+    d.store.patchThread("th_rs", { status: "limited", limit: { message: "Rate limit reached.", provider: "opencode.e1" } });
+    await until_(() => Boolean(d.store.thread("th_rs").retry), "the retry to be planned");
+    assert.equal((await w.cli("stop", "th_rs", "--json")).code, 0);
+    await new Promise((r) => setTimeout(r, 700));
+    assert.deepEqual(sends, [], "no try after the stop");
+    assert.equal(d.store.thread("th_rs").retry?.gaveUp, true);
+  } finally {
+    await w.down();
+  }
+});
+
+test("A paused computer doesn't spend a limited session's tries: waking long after several were due spends one", async () => {
+  let asleep = 0;
+  const w = await paired("retry-sleep", {}, undefined, { now: () => Date.now() + asleep, daemon: { retryMs: [200, 200, 200], everyMs: 40 } });
+  try {
+    const d = w.daemons[0];
+    const sends: string[] = [];
+    d.runtime.send = (async (id: string, text: string) => {
+      sends.push(text);
+      d.store.patchThread(id, { status: "running", turns: d.store.thread(id).turns + 1 });
+    }) as never;
+    working(d, w.home, "th_rz");
+    d.store.patchThread("th_rz", { status: "limited", limit: { message: "Rate limit reached.", provider: "opencode.e1" } });
+    await until_(() => Boolean(d.store.thread("th_rz").retry), "the retry to be planned");
+    asleep += 60 * 60_000;
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(sends.length, 1, "one try on waking");
+    assert.equal(d.store.thread("th_rz").retry?.n, 1);
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner run keeps --wrap-after (3 hours unless said) and --stop-after on the session, and refuses a duration it can't read", async () => {
+  const w = await paired("guard");
+  try {
+    const r = await w.cli("run", "--wrap-after", "90m", "--stop-after", "4h", "--json", "Write the report");
+    assert.equal(r.code, 0, r.out.join("\n"));
+    const id = String(lines(r.out)[0].id);
+    assert.deepEqual(w.daemons[0].store.thread(id).guard, { wrapMs: 90 * 60_000, stopMs: 4 * 3_600_000 });
+    const plain = await w.cli("run", "--json", "Write the report");
+    assert.deepEqual(w.daemons[0].store.thread(String(lines(plain.out)[0].id)).guard, { wrapMs: 3 * 3_600_000 });
+    const none = await w.cli("run", "--wrap-after", "0", "--json", "Write the report");
+    assert.equal(w.daemons[0].store.thread(String(lines(none.out)[0].id)).guard, undefined);
+    const bad = await w.cli("run", "--wrap-after", "soon", "--json", "Write the report");
+    assert.equal(bad.code, 1);
+    assert.match(String(lines(bad.out)[0].error), /--wrap-after takes a duration/);
+  } finally {
+    await w.down();
+  }
+});
+
+test("A turn past --wrap-after is told to wrap up, in its turn when its tool takes a message mid-turn, else as its next message; past --stop-after it's stopped", async () => {
+  const w = await paired("wrap", {}, undefined, { daemon: { everyMs: 40 } });
+  try {
+    const d = w.daemons[0];
+    const sent: { id: string; text: string; mode?: string }[] = [];
+    const running = new Set<string>();
+    d.runtime.send = (async (id: string, text: string, ...rest: unknown[]) => void sent.push({ id, text, ...(rest.find((x) => x && typeof x === "object" && "mode" in (x as object)) as object) })) as never;
+    d.runtime.isRunning = ((id: string) => running.has(id)) as never;
+    working(d, w.home, "th_steer");
+    d.store.patchThread("th_steer", { steers: true, guard: { wrapMs: 200 } });
+    running.add("th_steer");
+    working(d, w.home, "th_stop");
+    d.store.patchThread("th_stop", { guard: { stopMs: 200 } });
+    d.store.putItem("th_stop", { kind: "notice", id: "it_s", turn: 1, at: 1, text: "working" });
+    await until_(() => d.store.timeline("th_stop").some((x) => x.kind === "error"), "the stop");
+    assert.match((d.store.timeline("th_stop").find((x) => x.kind === "error") as { message: string }).message, /past its --stop-after, so Liner stopped it/);
+    assert.equal(d.store.thread("th_stop").problem?.kind, "timeout");
+    await until_(() => d.store.timeline("th_steer").some((x) => x.kind === "notice" && /past its --wrap-after/.test(x.text)), "the wrap-up");
+    // liner wrap ID sends it now, to a session at rest as its next message.
+    working(d, w.home, "th_rest");
+    d.store.patchThread("th_rest", { status: "done" });
+    const r = await w.cli("wrap", "th_rest", "--json");
+    assert.equal(r.code, 0);
+    assert.equal(lines(r.out)[0].how, "sent");
+    assert.ok(sent.some((x) => x.id === "th_rest" && x.text === "Time to wrap up: stop exploring and write the deliverable you were asked for now, then end your turn."));
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner follow ends with exit 5 when the turn came back empty, saying the model may be throttled", async () => {
+  const w = await paired("empty");
+  try {
+    const d = w.daemons[0];
+    working(d, w.home, "th_e");
+    const f = w.cli("follow", "th_e", "--json");
+    await new Promise((r) => setTimeout(r, 200));
+    d.store.patchThread("th_e", { status: "done", emptyTurns: 1 });
+    const r = await f;
+    assert.equal(r.code, 5);
+    const end = lines(r.out).at(-1)!;
+    assert.equal(end.empty, true);
+    assert.match(String(end.message), /came back empty: 0 tokens\. The model may be throttled/);
+  } finally {
+    await w.down();
+  }
+});
+
+test("The bot's help stays within 25 lines and names status ID, wrap and the exit for an empty turn; liner help run has the details", async () => {
+  const w = await world("help");
+  try {
+    const h = (await w.cli("help", "--bot")).out.join("\n");
+    assert.ok(h.split("\n").length <= 25, "the bot's help fits in 25 lines");
+    assert.match(h, /liner status \[ID\]/);
+    assert.match(h, /liner wrap ID/);
+    assert.match(h, /5 empty turn/);
+    assert.match(h, /liner help run/);
+    const run = (await w.cli("help", "run")).out.join("\n");
+    assert.ok(run.split("\n").length <= 25, "the run help fits in 25 lines");
+    assert.match(run, /--wrap-after DURATION/);
+    assert.match(run, /--stop-after DURATION/);
+    assert.match(run, /try 2 of 6/);
+  } finally {
+    await w.down();
+  }
+});
+
+test("A retry and liner wrap count against the agents this computer allows: with no room the try waits, unspent and unsaid, and wrap is refused", async () => {
+  // Two GiB free: one agent at once.
+  const w = await paired("retry-room", {}, 2 * GiB, { daemon: { retryMs: [60, 60], everyMs: 30 } });
+  try {
+    const d = w.daemons[0];
+    const sends: string[] = [];
+    d.runtime.send = (async (id: string, text: string) => void sends.push(`${id}: ${text}`)) as never;
+    working(d, w.home, "th_busy");
+    working(d, w.home, "th_room");
+    d.store.patchThread("th_room", { status: "limited", limit: { message: "Rate limit reached.", provider: "opencode.e1" } });
+    await until_(() => Boolean(d.store.thread("th_room").retry), "the retry to be planned");
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(sends.length, 0, "no try while the other agent works");
+    assert.equal(d.store.thread("th_room").retry?.n, 1, "the try isn't spent");
+    assert.ok(!d.store.timeline("th_room").some((x) => x.kind === "notice" && /trying again|didn't start/.test(x.text)), "nothing said while it waits");
+    // liner wrap on a session at rest would start a turn too: refused while there's no room.
+    working(d, w.home, "th_rest");
+    d.store.patchThread("th_rest", { status: "done" });
+    const r = await w.cli("wrap", "th_rest", "--json");
+    assert.equal(r.code, 3);
+    assert.match(String(lines(r.out)[0].error), /the most its free memory allows/);
+    // The other agent finishes: the try goes.
+    d.store.patchThread("th_busy", { status: "done" });
+    await until_(() => sends.includes("th_room: Continue where you left off."), "the try once there's room");
+  } finally {
+    await w.down();
+  }
+});
+
+test("--stop-after counts the turn the wrap-up starts in place of the one it ended, so a tool that can't take a mid-turn message is still stopped in time", async () => {
+  const w = await paired("stop-carry", {}, undefined, { daemon: { everyMs: 20 } });
+  try {
+    const d = w.daemons[0];
+    const running = new Set<string>();
+    let restartedAt = 0;
+    d.runtime.isRunning = ((id: string) => running.has(id)) as never;
+    d.runtime.stop = ((id: string) => {
+      running.delete(id);
+      d.store.patchThread(id, { status: "done" });
+    }) as never;
+    d.runtime.send = (async (id: string) => {
+      restartedAt = Date.now();
+      running.add(id);
+      d.store.patchThread(id, { status: "running", turns: d.store.thread(id).turns + 1 });
+    }) as never;
+    working(d, w.home, "th_long");
+    d.store.patchThread("th_long", { guard: { wrapMs: 300, stopMs: 400 } });
+    running.add("th_long");
+    await until_(() => d.store.timeline("th_long").some((x) => x.kind === "error"), "the stop");
+    assert.ok(restartedAt > 0, "the wrap-up ended the turn and started the next");
+    assert.ok(Date.now() - restartedAt < 280, `stopped ${Date.now() - restartedAt} ms into the new turn: the run's time went on counting`);
+    assert.match((d.store.timeline("th_long").find((x) => x.kind === "error") as { message: string }).message, /past its --stop-after/);
+  } finally {
+    await w.down();
+  }
+});
+
+test("liner stop the moment a session goes limited, before its first retry is planned, keeps that retry from happening", async () => {
+  const w = await paired("retry-stop-first", {}, undefined, { daemon: { retryMs: [50, 50], everyMs: 150 } });
+  try {
+    const d = w.daemons[0];
+    const sends: string[] = [];
+    d.runtime.send = (async (_id: string, text: string) => void sends.push(text)) as never;
+    working(d, w.home, "th_sf");
+    d.store.patchThread("th_sf", { status: "limited", limit: { message: "Rate limit reached.", provider: "opencode.e1" } });
+    assert.equal(d.store.thread("th_sf").retry, undefined, "no retry planned yet");
+    assert.equal((await w.cli("stop", "th_sf", "--json")).code, 0);
+    await new Promise((r) => setTimeout(r, 600));
+    assert.deepEqual(sends, []);
+    assert.equal(d.store.thread("th_sf").retry?.gaveUp, true);
+  } finally {
     await w.down();
   }
 });

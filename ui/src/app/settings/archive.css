@@ -1,0 +1,512 @@
+/*
+  Settings › Archive (Archive.tsx), the approved board: the head with its find field and project menu, the filter chips, then
+  the list and the preview as two cards that fill the page's height, each scrolling inside itself. The cards are Settings'
+  own (--lc-st-card, --lc-st-ring), so light and dark come with them. Below 640px of page the preview goes under the list and
+  the page scrolls instead.
+*/
+
+/* The page fills the sheet's height, so the list can scroll inside its card rather than the page under it. */
+.lc-st-paper .lc-st-col:has(> .lc-ar:not([data-empty])) {
+  height: 100%;
+  box-sizing: border-box;
+  padding-bottom: 18px;
+}
+.lc-ar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.lc-ar-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.lc-ar-what {
+  flex: 1;
+  min-width: 0;
+}
+.lc-ar-find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  width: 240px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-st-card);
+  box-shadow: var(--lc-st-ring);
+  color: var(--l-ink-4);
+}
+.lc-ar-find:focus-within {
+  box-shadow:
+    inset 0 0 0 0.5px var(--l-accent),
+    0 0 0 3px var(--l-accent-soft);
+}
+.lc-ar-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--l-ink);
+}
+.lc-ar-find input::placeholder {
+  color: var(--l-ink-4);
+}
+.lc-pick.lc-ar-proj {
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-st-card);
+  box-shadow: var(--lc-st-ring);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--l-ink-2);
+}
+@media (hover: hover) {
+  .lc-pick.lc-ar-proj:hover {
+    color: var(--l-ink);
+  }
+}
+
+/* The chips: a dot in the ending's colour, its name and how many; the one on wears the plate. */
+.lc-ar-chips {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lc-ar-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-ar-chip small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
+}
+.lc-ar-chip[aria-pressed="true"] {
+  background: var(--l-wash-2);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-ar-chip:not([aria-pressed="true"]):hover:not(:disabled) {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+.lc-ar-chip.lc-ar-all {
+  color: var(--l-ink-3);
+}
+.lc-ar-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lc-ar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--l-ink-4);
+}
+.lc-ar-dot[data-e="finished"] {
+  background: var(--l-ok);
+}
+.lc-ar-dot[data-e="problem"] {
+  background: var(--l-danger);
+}
+.lc-ar-dot[data-e="limit"] {
+  background: var(--l-warn);
+}
+
+/* The two cards. The list is a little the wider; both fill what's left of the page's height. */
+.lc-ar-two {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 280px;
+}
+.lc-ar-card {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-st-card);
+  box-shadow: var(--lc-st-ring);
+}
+.lc-ar-listcard {
+  display: flex;
+  flex-direction: column;
+}
+.lc-ar-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Room under the last row for the bar that floats over the list's foot. */
+.lc-ar-listcard[data-ticking] .lc-ar-list {
+  padding-bottom: 60px;
+}
+.lc-ar-when {
+  padding: 10px 10px 4px;
+  font-size: 12px;
+  color: var(--l-ink-4);
+}
+.lc-ar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: var(--lc-r-row);
+  cursor: default;
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .lc-ar-row:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-ar-row[tabindex="0"] {
+  background: var(--l-wash-2);
+}
+/* The box is faint until the row is hovered or anything is ticked, so a list you only read stays quiet. */
+.lc-ar-cb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--lc-st-card);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--l-ink) 28%, transparent);
+  color: var(--l-surface);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.lc-ar-row:hover .lc-ar-cb,
+.lc-ar-listcard[data-ticking] .lc-ar-cb {
+  opacity: 1;
+}
+.lc-ar-cb[data-on] {
+  background: var(--l-ink);
+  box-shadow: none;
+}
+.lc-ar-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lc-ar-t,
+.lc-ar-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lc-ar-t {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-ar-sub {
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-ar-sub[data-tone="danger"] {
+  color: var(--l-danger-text);
+}
+.lc-ar-sub[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-ar-age {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
+}
+/* Hovered (or reached by the keys), a row trades its age for Bring back. */
+.lc-btn.lc-ar-back {
+  display: none;
+  background: var(--lc-st-card);
+}
+.lc-ar-row:is(:hover, :focus-visible) .lc-ar-back {
+  display: inline-flex;
+}
+.lc-ar-row:is(:hover, :focus-visible) .lc-ar-age {
+  display: none;
+}
+.lc-ar-model {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--l-ink-2);
+}
+.lc-ar-none {
+  margin: 0;
+  padding: 24px 12px;
+  color: var(--l-ink-3);
+}
+
+/*
+  What ticking shows: a bar over the list's foot with what you can do to them all, on the inverse of the page so it stands
+  off the list: dark on the light look, light on the dark one, whose own dark would read as a disabled grey on the list.
+*/
+.lc-ar-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--lc-r-card);
+  background: oklch(0.25 0.006 286);
+  box-shadow: 0 8px 24px oklch(0 0 0 / 0.18);
+  font-weight: 500;
+  color: #fff;
+  animation: lc-ar-bar-in 160ms var(--lc-ease-even) backwards;
+}
+[data-theme="dark"] .lc-ar-bar {
+  background: oklch(0.94 0.003 286);
+  box-shadow: 0 8px 24px oklch(0 0 0 / 0.45);
+  color: #1f1f23;
+}
+@keyframes lc-ar-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-ar-bar {
+    animation: none;
+  }
+}
+.lc-btn.lc-ar-bar-back {
+  background: #fff;
+  color: #26262b;
+}
+.lc-btn.lc-ar-bar-del {
+  background: none;
+  box-shadow: inset 0 0 0 0.5px oklch(1 0 0 / 0.25);
+  color: #ffb4ab;
+}
+.lc-btn.lc-ar-bar-x {
+  padding: 0 8px;
+  background: none;
+  color: #c9c9ce;
+}
+@media (hover: hover) {
+  .lc-btn.lc-ar-bar-back:hover {
+    background: #ececee;
+  }
+  .lc-btn:is(.lc-ar-bar-del, .lc-ar-bar-x):hover {
+    background: oklch(1 0 0 / 0.08);
+  }
+}
+/* On the light bar of the dark look, each button turns over with it. */
+[data-theme="dark"] .lc-btn.lc-ar-bar-back {
+  background: #26262b;
+  color: #fff;
+}
+[data-theme="dark"] .lc-btn.lc-ar-bar-del {
+  box-shadow: inset 0 0 0 0.5px oklch(0 0 0 / 0.2);
+  color: oklch(0.5 0.19 27);
+}
+[data-theme="dark"] .lc-btn.lc-ar-bar-x {
+  color: #55555d;
+}
+@media (hover: hover) {
+  [data-theme="dark"] .lc-btn.lc-ar-bar-back:hover {
+    background: #3a3a40;
+  }
+  [data-theme="dark"] .lc-btn:is(.lc-ar-bar-del, .lc-ar-bar-x):hover {
+    background: oklch(0 0 0 / 0.06);
+  }
+}
+
+/* The preview: where it ran and on what, its title, a tinted box with how it ended and why, its facts, its last words, then what to do. */
+.lc-ar-peek {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+.lc-ar-from {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-ar-from svg {
+  flex: none;
+}
+.lc-ar-from span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lc-ar-peek h2 {
+  margin: 8px 0 14px;
+  font-family: var(--lc-font-name);
+  font-size: var(--lc-t-title);
+  line-height: var(--lc-lh-title);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: var(--l-ink);
+}
+.lc-ar-end {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  color: var(--l-ink-2);
+}
+.lc-ar-end b {
+  font-weight: 500;
+}
+.lc-ar-end span {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.lc-ar-end[data-e="finished"] {
+  background: color-mix(in oklab, var(--l-ok) 10%, transparent);
+  color: var(--l-ok-text);
+}
+.lc-ar-end[data-e="problem"] {
+  background: color-mix(in oklab, var(--l-danger) 10%, transparent);
+  color: var(--l-danger-text);
+}
+.lc-ar-end[data-e="limit"] {
+  background: color-mix(in oklab, var(--l-warn) 12%, transparent);
+  color: var(--l-warn-text);
+}
+.lc-ar-facts {
+  flex: none;
+  margin: 14px 0 0;
+}
+.lc-ar-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13px;
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+}
+.lc-ar-facts div:last-child {
+  box-shadow: none;
+}
+.lc-ar-facts dt {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-ar-facts dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--l-ink-2);
+}
+.lc-ar-lastlabel {
+  margin: 16px 0 6px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-ar-last {
+  display: -webkit-box;
+  flex: none;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--l-ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.lc-ar-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.lc-btn.lc-ar-del {
+  color: var(--l-danger-text);
+}
+.lc-ar-pickone {
+  margin: auto;
+  color: var(--l-ink-4);
+}
+.lc-ar-foot {
+  flex: none;
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--l-ink-4);
+}
+
+/* A narrow page: the preview goes under the list, the list keeps a height of its own, and the page scrolls. */
+@container lc-st-page (max-width: 640px) {
+  .lc-st-paper .lc-st-col:has(> .lc-ar:not([data-empty])) {
+    height: auto;
+  }
+  .lc-ar-head {
+    flex-wrap: wrap;
+  }
+  .lc-ar-what {
+    flex-basis: 100%;
+  }
+  .lc-ar-find {
+    flex: 1;
+    width: auto;
+  }
+  .lc-ar-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lc-ar-listcard {
+    height: 420px;
+  }
+}

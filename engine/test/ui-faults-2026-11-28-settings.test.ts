@@ -86,6 +86,7 @@ test("A linked pull request opened from an issue shows even when it is no longer
   assert.equal(missing!("p1#7", undefined, "merged", false), "close");
   assert.equal(missing!("p1#42", "p1#42", "open", true), "keep");
   assert.equal(missing!(null, "p1#42", "open", false), "keep");
-  const page = (await import("node:fs")).readFileSync(new URL("../../ui/src/app/PullRequests.tsx", import.meta.url), "utf8");
-  assert.match(page, /missingPick\(open, pick, shown, Boolean\(picked\)\)/, "the page doesn't ask what to do with a pick it can't find");
+  // Inbox holds pull requests and issues since 2026-12-11, and asks the same for a pick it can't find.
+  const page = (await import("node:fs")).readFileSync(new URL("../../ui/src/app/Inbox.tsx", import.meta.url), "utf8");
+  assert.match(page, /missingPick\(open, asked, shown, Boolean\(picked\)\)/, "the page doesn't ask what to do with a pick it can't find");
 });

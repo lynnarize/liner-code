@@ -510,6 +510,12 @@ export function askingOf(it: AskingItem): string | undefined {
   if (it.addon) return asked(said("Add", safe(it.addon.name), "Add an add-on"));
   if (SERVER_TOOL.exec(it.tool)?.[1] === "start") return asked(said("Start", safe(serverOf({ tool: it.tool, toolKind: "exec", title: it.title })), "Start a server"));
   if (BROWSER_TOOL.test(it.tool)) return "Use the Browser?";
+  // The tool's own web search or fetch, by what it looks up: its Query field, else its Address. By the exact names OpenCode
+  // (websearch, webfetch) and Claude Code (WebSearch, WebFetch) give their own, so an MCP server's `web_search` doesn't
+  // read as one.
+  const web = it.tool === "websearch" || it.tool === "WebSearch" ? "websearch" : it.tool === "webfetch" || it.tool === "WebFetch" ? "webfetch" : "";
+  if (web === "websearch") return asked(said("Search the web for", it.fields.find((f) => f.label === "Query")?.value, "Search the web"));
+  if (web === "webfetch") return asked(said("Fetch", it.fields.find((f) => f.label === "Address")?.value, "Fetch a web page"));
   const command = it.fields.find((f) => f.label === "Command")?.value;
   if (command !== undefined) {
     const ran = doingCommand(command);

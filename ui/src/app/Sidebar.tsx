@@ -58,7 +58,8 @@ import * as os from "./os";
 import { APP_LOGO } from "./app-logos";
 import { appAskWords } from "./worklists-logic";
 import { MOTION } from "./motion";
-import { usePrDot, usePrWatch } from "./worklists-store";
+import { useInboxDot, useInboxWatch } from "./worklists-store";
+import { FootUsage } from "./UsageRing";
 import "./sidebar-foot.css";
 import { toast } from "@liner/components/toast/toast";
 // Stop drawn in outline, as the menu's other icons are (I.stop is the message box's filled square).
@@ -93,11 +94,9 @@ type Props = {
   onMakeAddon?: () => void;
   /** Opens a session beside the one on screen. */
   onBeside?: (id: string) => void;
-  /** Pull requests and Issues, the icons at the foot beside Settings, lit while their page is open. */
-  onPullRequests?: () => void;
-  prsOn?: boolean;
-  onIssues?: () => void;
-  issuesOn?: boolean;
+  /** Inbox, the tray at the foot beside the usage ring and Settings, lit while its page is open. */
+  onInbox?: () => void;
+  inboxOn?: boolean;
   /** A session was archived from here: if it's on screen, the window moves off it. */
   onPutAway?: (id: string) => void;
   /** Liner Code, Liner Design or Liner Security: the switch under the name, the same in each. */
@@ -177,7 +176,7 @@ function useIds(key: string) {
   return [ids, set, toggle] as const;
 }
 
-export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onPullRequests, prsOn, onIssues, issuesOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn }: Props) {
+export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onInbox, inboxOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn }: Props) {
   const addons = useEngine((s) => s.addons);
   const pages = addons.filter((a) => a.panel?.place === "page" && a.enabled && !a.removed);
   const update = useEngine((s) => s.updates);
@@ -288,9 +287,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     six leave it shut, and if the sixth opened it after all, it shuts again, uncounted.
   */
   const showDemo = useEngine((s) => s.settings.showDemo === true);
-  // A pull request waiting on your review: an amber dot on Pull requests at the foot (worklists-store.ts says when it is read).
-  usePrWatch();
-  const prDot = usePrDot();
+  // Something that needs you and you haven't read (a review asked of you, an issue assigned to you): a blue dot on Inbox at the foot (worklists-store.ts says when it is read).
+  useInboxWatch();
+  const inboxDot = useInboxDot();
   // What apps outside Liner Code wait on you for (Liner MCP's Asks first): the session each is about says so in amber (board Approve).
   // Read again after a reconnect, as their card is (mcp-cards.ts): an ask that died with the engine leaves the row.
   const appAsks = useMcpCards().asks;
@@ -1413,7 +1412,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         );
       })()}
 
-      {/* Along the foot, under a hairline: the name, which is the Code, Design and Security switch, then Settings (your account is in Settings; Usage and cost is in ⌘K). */}
+      {/* Along the foot, under a hairline: the name, which is the Code, Design and Security switch, then Inbox and the usage ring in Code, then Settings (your account is in Settings). */}
       <div className="lc-sb-foot" onClick={tapMe}>
         {onFace ? (
           <Pop
@@ -1470,18 +1469,14 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
           </span>
         )}
         <span className="lc-grow" />
-        {/* Pull requests and Issues beside Settings, lit while their page is open: Code's pages, so in Code alone (Design's and Security's longer names need the room). */}
-        {onPullRequests && face === "code" && (
-          <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={prsOn ? "page" : undefined} aria-label={prDot ? "Pull requests, one waits for your review" : "Pull requests"} title={prDot ? "Pull requests: one waits for your review" : "Pull requests"} onClick={onPullRequests}>
-            <N.pr size={16} />
-            {prDot && <span className="lc-sb-fdot" aria-hidden />}
+        {/* Inbox and the usage ring beside Settings (board Foot): Code's, so in Code alone (Design's and Security's longer names need the room). */}
+        {onInbox && face === "code" && (
+          <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={inboxOn ? "page" : undefined} aria-label={inboxDot ? "Inbox, something needs you" : "Inbox"} title={inboxDot ? "Inbox: something needs you" : "Inbox"} onClick={onInbox}>
+            <N.inbox size={16} />
+            {inboxDot && <span className="lc-sb-fdot" aria-hidden />}
           </button>
         )}
-        {onIssues && face === "code" && (
-          <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={issuesOn ? "page" : undefined} aria-label="Issues" title="Issues" onClick={onIssues}>
-            <IssuesNav size={16} />
-          </button>
-        )}
+        {face === "code" && <FootUsage />}
         <button type="button" className="lc-ib l-focus" aria-label="Settings and your account" title="Settings and your account" onClick={onSettings}>
           <N.settings size={16} />
         </button>
@@ -2120,13 +2115,6 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     </SideRow>
   );
 });
-
-/** Issues at the foot: a ringed dot drawn on the navigation grid (icons.tsx N), so it weighs what Pull requests beside it does. */
-function IssuesNav({ size = 20 }: { size?: number }) {
-  return (
-    <N.issue size={size} />
-  );
-}
 
 /** The logo of the app that started a session through Liner MCP (app-logos.ts), or a terminal's or a cube's mark for one without (as Settings and the ask card draw it). */
 function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"]; name: string }) {

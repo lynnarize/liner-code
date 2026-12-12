@@ -1193,6 +1193,8 @@ class ClaudeSession implements ProviderSession {
             unjudged: Boolean(this.noAuto),
             // Bash's own `description`: what the model says the command does.
             ...(kind === "exec" && saysOf(input.description) ? { says: saysOf(input.description) } : {}),
+            // Claude Code's own web tools, by their exact names: an MCP server's tools are mcp__server__tool.
+            ...(name === "WebSearch" ? { web: "web search" as const } : name === "WebFetch" ? { web: "web fetch" as const } : {}),
           },
           signal,
         );

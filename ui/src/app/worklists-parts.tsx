@@ -1,41 +1,25 @@
 /*
-  What the Pull requests and Issues pages share (boards PullRequests, ScanDone and Issues, 2026-11-26): the page's head
-  ("Pull requests · 6 open in 3 projects"), its toolbar (the search field, All projects, the state, the sort and filter
-  menu, Look again), a group's label, a row's avatar and labels, the detail column with its head, facts and foot, the
-  "Checked against the code" card, a project that couldn't be read, and how a session starts from either.
-  Rows are a pick button (the words) beside the scan chip (security/ScanChip.tsx), so no button sits in another.
+  The pieces of Inbox (Inbox.tsx) that came from the Pull requests and Issues pages (boards PullRequests, ScanDone and
+  Issues, 2026-11-26): the toolbar over the list (the search field, All projects, the sort and filter menu), a group's
+  label, a row's avatar and labels, the keys, a scan's line and findings, a project that couldn't be read, and how a
+  session starts from a pull request or an issue. Rows carry data-pick, so ↑ and ↓ find them.
   Styles: worklists.css (class prefix lc-wl-).
 */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import type { IssueItem, PrItem, ScanSummary, ScanTarget, SecurityFinding } from "@contracts";
 import { targetKey } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { bridge } from "./bridge";
 import { getState, onStream, rpc, subscribe, useEngine } from "./engine";
 import { I } from "./icons";
 import { codeProjects, since } from "./model";
-import { PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
-import { ChipFace, Empty, PageHead } from "./system";
+import { PanelHead, Pop, Row, Sep } from "./ui";
+import { ChipFace, Empty } from "./system";
 import { openSession } from "./Addon";
 import { avatarOf, headShaOf, labelColor, prStart } from "./worklists-logic";
 import "./worklists.css";
 
-const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
-
 /* ---------- Marks ---------- */
 
-const PR_TINT: Record<PrItem["state"], string> = { open: "var(--l-ok-text)", draft: "var(--l-ink-4)", merged: "var(--lc-merged)", closed: "var(--l-danger-text)" };
-export const PR_WORD: Record<PrItem["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
-/** A pull request's state as its mark: open green, a draft grey, merged purple, closed red. */
-export function PrMark({ state, size = 16 }: { state: PrItem["state"]; size?: number }) {
-  return state === "merged" ? <I.merge size={size} style={{ color: PR_TINT.merged }} /> : <I.pr size={size} style={{ color: PR_TINT[state] }} />;
-}
-/** An issue's mark, a ringed dot: open green, closed purple (GitHub's own). */
-export function IssueMark({ state, size = 16 }: { state: IssueItem["state"]; size?: number }) {
-  return (
-    <I.issue size={size} style={{ color: state === "open" ? "var(--l-ok-text)" : "var(--lc-merged)", flex: "none" }} />
-  );
-}
 /** Someone's initial on a soft disc of their own colour, then their name. */
 export function Who({ name, small }: { name: string; small?: boolean }) {
   const a = avatarOf(name);
@@ -60,11 +44,6 @@ export function Label({ name, color }: { name: string; color?: string }) {
 }
 
 /* ---------- The page's head and toolbar ---------- */
-
-/** The page's top row, the one page header (system.tsx PageHead): Show the sidebar while it's hidden, the page's name and how many it shows. */
-export function WorkHead({ title, count, sidebar, onSidebar }: { title: string; count?: string; sidebar: boolean; onSidebar: () => void }) {
-  return <PageHead title={title} count={count} lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />;
-}
 
 export type Choice<T extends string> = { value: T; label: string };
 
@@ -94,22 +73,23 @@ export function useProjectChoices(): Choice<string>[] {
   The toolbar under the head: the search field (/ or ⌘F puts the keyboard in it), the project, the state, the sort and
   quick filters, and Look again. `filters` are words the menu puts in the search or takes out (is:draft, is:mine).
 */
-export function Toolbar<S extends string, O extends string>({ field, q, onQ, placeholder, project, onProject, state, states, onState, sort, sorts, onSort, filters, looking, onLook }: {
+export function Toolbar<S extends string, O extends string>({ field, q, onQ, placeholder, project, onProject, state, states, onState, sort, sorts, onSort, filters, looking = false, onLook }: {
   field: RefObject<HTMLInputElement | null>;
   q: string;
   onQ: (q: string) => void;
   placeholder: string;
   project: string;
   onProject: (id: string) => void;
-  state: S;
-  states: Choice<S>[];
-  onState: (s: S) => void;
+  /** The state and Look again, where the page's head doesn't hold them (Inbox's does). */
+  state?: S;
+  states?: Choice<S>[];
+  onState?: (s: S) => void;
   sort: O;
   sorts: Record<O, string>;
   onSort: (o: O) => void;
   filters: { word: string; label: string }[];
-  looking: boolean;
-  onLook: () => void;
+  looking?: boolean;
+  onLook?: () => void;
 }) {
   const projects = useProjectChoices();
   const has = (w: string) => q.split(/\s+/).includes(w);
@@ -128,7 +108,7 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
           onKeyDown={(e) => {
             // ↓ goes on into the list's first row.
             if (e.key === "ArrowDown") {
-              const first = e.currentTarget.closest(".lc-wl-main")?.querySelector<HTMLElement>(".lc-wl-pick");
+              const first = e.currentTarget.closest(".lc-wl-tools")?.parentElement?.querySelector<HTMLElement>("[data-pick]");
               if (first) {
                 e.preventDefault();
                 first.focus();
@@ -151,7 +131,7 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
         )}
       </label>
       <ChoiceChip label="Which projects" value={project} choices={projects} onPick={onProject} width={240} />
-      <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} width={180} />
+      {state !== undefined && states && onState && <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} width={180} />}
       <Pop label="Sort and filter" menu align="end" width={230} triggerClass="lc-ib lc-wl-ib" trigger={<I.filter size={16} />}>
         {(close) => (
           <div className="lc-sb-menu">
@@ -167,9 +147,11 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
           </div>
         )}
       </Pop>
-      <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label={looking ? "Looking again" : "Look again"} title="Look again" disabled={looking} onClick={onLook}>
-        <I.refresh size={16} className={looking ? "lc-wl-spin" : undefined} />
-      </button>
+      {onLook && (
+        <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label={looking ? "Looking again" : "Look again"} title="Look again" disabled={looking} onClick={onLook}>
+          <I.refresh size={16} className={looking ? "lc-wl-spin" : undefined} />
+        </button>
+      )}
     </div>
   );
 }
@@ -189,7 +171,7 @@ export const GroupHead = ({ name, count }: { name: string; count: number }) => (
 export function listKeys(e: React.KeyboardEvent<HTMLElement>) {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(".lc-wl-pick")];
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-pick]")];
   const at = rows.indexOf(document.activeElement as HTMLElement);
   const to = rows[at < 0 ? (e.key === "ArrowDown" ? 0 : rows.length - 1) : at + (e.key === "ArrowDown" ? 1 : -1)];
   if (!to) return;
@@ -240,71 +222,6 @@ export function Unavailable({ list }: { list: { projectId: string; project: stri
         </p>
       ))}
     </div>
-  );
-}
-
-/* ---------- The detail column ---------- */
-
-/**
-  The detail beside the list, 520 wide: its head (the mark, the number, its state, Open on GitHub, ··· and Close), the
-  body that scrolls, and the foot with what you'd do next.
-*/
-export function Detail({ label, mark, num, state, tone, url, host, menu, onClose, children, foot }: {
-  label: string;
-  mark: ReactNode;
-  num: string;
-  state: string;
-  tone: "ok" | "grey" | "merged" | "danger";
-  url: string;
-  host: string;
-  menu: (close: () => void) => ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-  foot: ReactNode;
-}) {
-  const body = useRef<HTMLDivElement>(null);
-  // Another one opened in the same column starts at its top (in braces: scrollTo answers with a promise in newer Chromium, and an effect may only return its clean-up).
-  useEffect(() => {
-    body.current?.scrollTo({ top: 0 });
-  }, [num, label]);
-  return (
-    <aside className="lc-wl-det" aria-label={label}>
-      <header className="lc-wl-dhead">
-        {mark}
-        <span className="lc-wl-dnum">{num}</span>
-        <span className="lc-wl-tag" data-tone={tone}>
-          {state}
-        </span>
-        <span className="lc-grow" />
-        <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label={`Open on ${host}`} title={`Open on ${host}`} onClick={() => bridge.openExternal(url)}>
-          <I.external size={16} />
-        </button>
-        <Pop label="More" menu align="end" width={260} triggerClass="lc-ib lc-wl-ib" trigger={<I.more size={16} />}>
-          {(close) => <div className="lc-sb-menu">{menu(close)}</div>}
-        </Pop>
-        <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label="Close (Esc)" title="Close (Esc)" onClick={onClose}>
-          <I.close size={16} />
-        </button>
-      </header>
-      <div ref={body} className="lc-wl-dbody">
-        {children}
-      </div>
-      <footer className="lc-wl-dfoot">{foot}</footer>
-    </aside>
-  );
-}
-
-/** The detail's facts, a name and its value a line. */
-export function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="lc-wl-kv">
-      {rows.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -373,8 +290,8 @@ export function SecurityLine({ s }: { s: ScanSummary }) {
 const SEV: Record<SecurityFinding["severity"], string> = { critical: "h", high: "h", medium: "m", low: "l" };
 const SEV_WORD: Record<SecurityFinding["severity"], string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
-/** The findings a scan left open, for the issue's "Checked against the code" card. */
-function useFindings(scanId: string | undefined) {
+/** The findings a scan left open, for an issue's Liner Security part in Inbox. */
+export function useFindings(scanId: string | undefined) {
   const [list, setList] = useState<SecurityFinding[]>([]);
   useEffect(() => {
     setList([]);
@@ -407,53 +324,6 @@ export function FindingRow({ f }: { f: SecurityFinding }) {
           {note}
         </small>
       )}
-    </div>
-  );
-}
-
-/**
-  "Checked against the code" (board Issues): the closing sentence of the issue's last scan, the findings it left open,
-  Show in Liner Security (the scan's own session there) and Ask about it (a question about its first finding, else the
-  scan's session). While it runs it says so; with no scan it isn't there.
-*/
-export function CheckedCard({ s }: { s: ScanSummary }) {
-  const finds = useFindings(s.state === "done" ? s.scanId : undefined);
-  if (s.state === "running")
-    return (
-      <div className="lc-wl-chk" aria-live="polite">
-        <div className="lc-wl-chk-h">
-          <I.shield size={14} />
-          <b>Checking it against the code</b>
-        </div>
-        <p className="lc-wl-prose lc-quiet l-shimmer">Reading where it happens</p>
-      </div>
-    );
-  if (s.state !== "done") return null;
-  const ask = () =>
-    finds[0]
-      ? void rpc("security.finding.ask", { id: finds[0].id }).then((t) => openSession(t.id), fail)
-      : openSession(s.threadId);
-  return (
-    <div className="lc-wl-chk">
-      <div className="lc-wl-chk-h">
-        <I.shield size={14} />
-        <b>Checked against the code</b>
-        <span className="lc-grow" />
-        <span className="lc-quiet">{since(s.at)}</span>
-      </div>
-      {s.lead && <p className="lc-wl-prose lc-wl-lead">{s.lead}</p>}
-      {finds.map((f) => (
-        <FindingRow key={f.id} f={f} />
-      ))}
-      <div className="lc-wl-chk-acts">
-        <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => openSession(s.threadId)}>
-          <I.external size={14} />
-          Show in Liner Security
-        </button>
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={ask}>
-          Ask about it
-        </button>
-      </div>
     </div>
   );
 }

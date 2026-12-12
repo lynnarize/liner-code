@@ -27,7 +27,7 @@ import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner
 import { commandRisk, isDestructive, namesSecret, readsOnly, ruleFor } from "../risk.ts";
 import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeOwn, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
-import { LINER_WAIT_SEC, ResumeFailed, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
@@ -386,8 +386,12 @@ export class OpenCodeDaemon {
   /** Whether it's OpenCode's own server (not an API endpoint's), so a change to its models is a change to the tool's list. */
   own = false;
 
-  private constructor(url: string, password: string, child: ChildProcessWithoutNullStreams | null, onDead?: () => void, mark?: Mark) {
+  /** The last of what the server wrote (stdout and stderr), for why it ended (RunnerExited). */
+  private tail: () => string;
+
+  private constructor(url: string, password: string, child: ChildProcessWithoutNullStreams | null, onDead?: () => void, mark?: Mark, tail: () => string = () => "") {
     this.url = url.replace(/\/+$/, "");
+    this.tail = tail;
     this.auth = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     this.child = child;
     this.onDead = onDead;
@@ -397,13 +401,15 @@ export class OpenCodeDaemon {
       this.markSseReady = resolve;
     });
     if (child) {
-      child.once("exit", () => {
+      child.once("exit", (code, signal) => {
         if (this.closed) return;
         this.closed = true;
         this.markSseReady?.();
         this.markSseReady = null;
         this.sseAbort?.abort();
-        for (const s of this.sessions.values()) s.onDaemonLost();
+        // How it ended goes with the turns it ends: a turn that failed this way says so (Thread.problem), not only "exited".
+        const how = new RunnerExited(`OpenCode's server exited unexpectedly (${code !== null ? `exit code ${code}` : `signal ${signal ?? "unknown"}`}).`, { exitCode: code, signal, stderr: this.tail().trim().split("\n").slice(-12).join("\n") });
+        for (const s of this.sessions.values()) s.onDaemonLost(how);
         this.sessions.clear();
         this.parents.clear();
         // What it started (a dev server, its pty helper) is pid 1's now: ended by its marker, as a shutdown would.
@@ -464,10 +470,12 @@ export class OpenCodeDaemon {
       done();
     }
     let out = "";
+    /** The end of what it printed, keys and your home taken out (scrub), for an error that says why it didn't start. */
+    const said = () => scrub(out.slice(-300), { ...env, ...childEnv });
     let url = "";
     try {
       url = await new Promise<string>((resolveUrl, rejectUrl) => {
-        const timer = setTimeout(() => rejectUrl(new NoV2Server(`opencode serve didn't start in ${Math.round(START_MS / 1000)}s: ${out.slice(-300)}`)), START_MS);
+        const timer = setTimeout(() => rejectUrl(new NoV2Server(`opencode serve didn't start in ${Math.round(START_MS / 1000)}s: ${said()}`)), START_MS);
         const onData = (chunk: Buffer) => {
           out += chunk.toString("utf8");
           if (out.length > 16_000) out = out.slice(-16_000);
@@ -480,7 +488,7 @@ export class OpenCodeDaemon {
         child.stdout.on("data", onData);
         child.stderr.on("data", onData);
         child.once("error", (err) => (clearTimeout(timer), rejectUrl(new NoV2Server(`Couldn't start opencode serve: ${err.message}`))));
-        child.once("exit", (code) => (clearTimeout(timer), rejectUrl(new NoV2Server(`opencode serve exited (${code ?? "signal"}): ${out.slice(-300)}`))));
+        child.once("exit", (code) => (clearTimeout(timer), rejectUrl(new NoV2Server(`opencode serve exited (${code ?? "signal"}): ${said()}`))));
         // Stopped while it starts (a look that was called off): ended below with all it started, not left to its 25 seconds.
         signal?.addEventListener("abort", () => (clearTimeout(timer), rejectUrl(new Error("Stopped while opencode serve started."))), { once: true });
       });
@@ -489,7 +497,8 @@ export class OpenCodeDaemon {
       const bodyText = await r.text().catch(() => "");
       const info = (() => { try { return r.ok ? JSON.parse(bodyText) : null; } catch { return null; } })();
       if (!info || typeof info !== "object" || !("version" in info)) throw new NoV2Server(`opencode serve doesn't expose V2 /api/info (status ${r.status}, body: ${bodyText.slice(0, 120)}).`);
-      return new OpenCodeDaemon(url, password, child, onDead, mark);
+      // What it printed goes into errors a session keeps (Thread.problem), so keys and your home are taken out first, as acp.ts does.
+      return new OpenCodeDaemon(url, password, child, onDead, mark, () => scrub(out, { ...env, ...childEnv }));
     } catch (e) {
       killTree(child);
       void endMarked(mark);
@@ -1836,10 +1845,10 @@ export class OpenCodeServerSession implements ProviderSession {
     }
   }
 
-  onDaemonLost() {
+  onDaemonLost(how?: RunnerExited) {
     // Ended after a Stop it never answered (doubt): the turn ends as stopped, not as a failure.
     if (this.signal?.aborted) this.finishTurn();
-    else this.failTurn(new Error("OpenCode server exited unexpectedly."));
+    else this.failTurn(how ?? new Error("OpenCode server exited unexpectedly."));
   }
 
   /** Called by `OpenCodeDaemon` when a child subagent session is created under this session (or under one of its children). */
@@ -2333,7 +2342,9 @@ export class OpenCodeServerSession implements ProviderSession {
     // A search's resource is what it looks for, not a place: OpenCode 2.4.2's grep and glob ask with the pattern (`/api/v1`,
     // `// TODO`) and the folder they search as `metadata.path`, whose reach outside the project came as its own
     // external_directory ask first. So the folder is what's judged, the project when it names none.
-    const paths = kind === "exec" ? [] : low === "grep" || low === "glob" ? (metaPath ? [metaPath] : []) : [...resources.filter((r) => r && r !== "*"), ...(resources.length === 0 && metaPath ? [metaPath] : [])];
+    // A web search's resource is its query and a fetch's its address: neither is a place in the folder.
+    const web = low === "websearch" || low === "webfetch";
+    const paths = kind === "exec" || web ? [] : low === "grep" || low === "glob" ? (metaPath ? [metaPath] : []) : [...resources.filter((r) => r && r !== "*"), ...(resources.length === 0 && metaPath ? [metaPath] : [])];
     const handed = (p: string) => kind !== "edit" && (kind !== "exec" || reader) && dirs.some((dir) => inFolder(dir, resolve(this.o.cwd, p)));
     // At Auto, a temporary folder is as good as the project, and a read or a search may go to any place outside it that holds no
     // secret (acp.ts, tempPlace and readableOutside), and a command that only lists names any folder there (listsNames), as the
@@ -2406,7 +2417,8 @@ export class OpenCodeServerSession implements ProviderSession {
     // The place it reaches as the ACP driver's cards say it (reachWhy): where a pattern through a link really leads, not its letters from the project.
     const left = beyond !== undefined && away === beyond ? words.find((w) => w.at === beyond)?.as : undefined;
     const file = (away ? reachWhy(away, left, this.o.cwd, this.o.env.HOME || homedir()).place : undefined) ?? (gitDir ? paths.find((p) => gitInside(this.o.cwd, p)) : undefined) ?? paths[0];
-    const fields = [command && { label: "Command", value: command }, file && { label: "File", value: fromFolder(this.o.cwd, file) }, { label: "Where", value: this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
+    const asked = web ? resources.find((r) => r && r !== "*") : undefined;
+    const fields = [command && { label: "Command", value: command }, asked && { label: low === "websearch" ? "Query" : "Address", value: asked }, file && { label: "File", value: fromFolder(this.o.cwd, file) }, { label: "Where", value: this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
     const loose = Boolean(away) || (kind === "edit" && !scoped);
     const rule = loose || low === "execute" ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? low : /^[\w.:-]+$/.test(action) ? `tool ${action}` : undefined;
     const risk = loose || low === "execute" || secret || gitDir ? "high" : kind === "exec" ? highest(judged.map((c) => commandRisk(c))) : kind === "edit" ? "medium" : "low";
@@ -2421,7 +2433,10 @@ export class OpenCodeServerSession implements ProviderSession {
 
     this.pendingAsks++;
     try {
-      const ans = await sink.approve({ tool: kind === "edit" ? "edit" : low === "execute" ? "execute" : action, title, risk, fields, rule, unjudged: true, ...(why.length ? { why } : {}) }, signal);
+      // OpenCode's own web tools ask as exactly `websearch` and `webfetch`; an MCP server's tools ask as `server_tool`, so no
+      // server's tool is taken for them, whatever it's called.
+      const builtin = action === "websearch" ? "web search" : action === "webfetch" ? "web fetch" : undefined;
+      const ans = await sink.approve({ tool: kind === "edit" ? "edit" : low === "execute" ? "execute" : action, title, risk, fields, rule, unjudged: true, ...(why.length ? { why } : {}), ...(builtin ? { web: builtin } : {}) }, signal);
       await reply(ans.allow ? "once" : "reject", ans.reason);
     } catch {
       await reply("reject", "Cancelled.");
@@ -2491,9 +2506,14 @@ export class OpenCodeServerSession implements ProviderSession {
         multiSelect: f.type === "multiselect",
       };
     });
+    // OpenCode 2.4's web search asks leave once, before its first search, as a form (`metadata.kind` "websearch.provider") whose
+    // "allow" option uses the providers it offers: said to the sink as such, so a computer whose bot may answer gives it.
+    const meta = ((form as { metadata?: Json } | undefined)?.metadata ?? data.metadata) as Json | undefined;
+    const allow = meta?.kind === "websearch.provider" && fields.length === 1 ? fields[0].options?.find((o) => o.value === "allow") : undefined;
+    const consent = allow && questions[0] ? { what: "web search" as const, answers: { [questions[0].question]: labelOf(allow) } } : undefined;
     this.pendingAsks++;
     try {
-      const answers = questions.length ? await sink.ask(questions, signal).catch(() => null) : {};
+      const answers = questions.length ? await sink.ask(questions, signal, consent ? { consent } : undefined).catch(() => null) : {};
       if (!answers) {
         await cancel(signal.aborted ? undefined : "The user dismissed this question. Continue without an answer.");
         return;

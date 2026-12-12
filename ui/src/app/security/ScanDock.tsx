@@ -1,5 +1,5 @@
 /*
-  The scans of pull requests and issues running in the background (board PullRequests' pop-up, ScanDone, Issues' pill),
+  The scans of pull requests and issues running in the background (started from Inbox's chips; boards ScanDone and the pill),
   mounted once in App.tsx at the window's bottom right, lifted above the message box when one is there. One scan shows as a
   card: its head (Scanning #131, the title, fold, close), who reads it (Read only), its steps with the live line, a box to
   tell it where to look or ask (sent to the scan's own session, queued or steering as any message is), and Show in Liner
@@ -35,8 +35,8 @@ export function ScanDock() {
   useEffect(() => watchScans(), []);
   const box = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState(GAP);
-  // Above what sits at the foot under the dock's column: the message box, or a Pull requests or Issues detail's foot with its
-  // buttons (as the boards place it, about 78px up). Looked at as the window moves, and once a second.
+  // Above what sits at the foot under the dock's column: the message box, or an Inbox detail's foot with its answer box
+  // (lc-wl-dfoot). Looked at as the window moves, and once a second.
   useEffect(() => {
     if (!list.length) return;
     const place = () => {

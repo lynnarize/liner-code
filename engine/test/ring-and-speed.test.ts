@@ -145,12 +145,13 @@ test("the speed's pop-up weighs the last turn against that model's other turns t
   assert.deepEqual(speedInsight(store, "none", now), { models: s.models });
 });
 
-test("the plan ring is bare, its fill the only figure, and pressed opens a compact pop-up of the plan's windows before Usage and cost", () => {
+test("the plan ring is bare, its fill the only figure, and pressed opens a compact pop-up of the plan's windows under Usage and cost", () => {
   const ring = read("ui/src/app/UsageRing.tsx");
   const css = read("ui/src/app/usage-ring.css");
   assert.doesNotMatch(ring, /\{ring\.pct\}%/, "no percentage beside the ring");
-  assert.match(ring, /<Pop label=\{`\$\{ring\.tip\}\. Plan limits`\} tip=\{ring\.tip\}[^>]*width=\{320\}[^>]*trigger=\{<RingMark pct=\{ring\.pct\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on the tip");
-  assert.match(ring, /Usage and cost[\s\S]*?<I\.chevR/, "Usage and cost at its head, for the whole page");
+  // Since board Foot (2026-12-11) it stands at the sidebar's foot, the busiest window of every tool.
+  assert.match(ring, /<Pop label=\{`Usage and cost\. \$\{ring\.tip\}`\} tip=\{ring\.tip\}[^>]*width=\{300\}[^>]*trigger=\{<RingMark pct=\{ring\.pct\} size=\{15\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on the tip");
+  assert.match(ring, /Usage and cost[\s\S]*?Open the page[\s\S]*?<I\.chevR/, "Usage and cost at its head, with the way to the whole page");
   assert.match(ring, /close\(\), window\.dispatchEvent\(new CustomEvent\("lc:usage"\)\)/);
   assert.doesNotMatch(ring, /MenuFoot|lc-pop-foot/, "no foot");
   // One line a window, never two: names give way with an ellipsis.
@@ -159,12 +160,13 @@ test("the plan ring is bare, its fill the only figure, and pressed opens a compa
   assert.match(css, /\.lc-lim-w\[data-high\] \.lc-lim-bar > \* \{\s*background: var\(--l-warn\);/, "amber from 80%");
 });
 
-test("the speed stands on the line before the ring with no dot of its own, and its pop-up has a verdict in place of a chart of turns", () => {
+test("the speed stands on the line, the ring gone to the sidebar's foot, with no dot of its own, and its pop-up has a verdict in place of a chart of turns", () => {
   const composer = read("ui/src/app/Composer.tsx");
   const speed = read("ui/src/app/Speed.tsx");
   const under = composer.slice(composer.indexOf("const ctxPct = usage"), composer.indexOf("const ready = Boolean(text"));
   const at = under.indexOf("<Speed thread={thread} model={model} />");
-  assert.ok(at > 0 && at < under.indexOf("<UsageRing model={model} />"), "the speed comes before the ring");
+  assert.ok(at > 0, "the speed is on the line");
+  assert.doesNotMatch(under, /UsageRing/, "the ring moved to the sidebar's foot (board Foot)");
   assert.match(under, /\{!mirrored && <Speed thread=\{thread\} model=\{model\} \/>\}/, "not on a session mirrored from another computer, whose records are there");
   assert.doesNotMatch(speed, /lc-under-dot|l-ok\b/, "nothing but the figure moving says it's live");
   assert.match(speed, /trigger=\{<><I\.speed size=\{12\} \/><b>\{s\.tps\}<\/b>tok\/s<\/>\}/);

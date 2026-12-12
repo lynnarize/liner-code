@@ -1,4 +1,4 @@
-/* The message box's usage ring (UsageRing.tsx): a bare 14px ring in the row's third ink, amber from 80%; no percentage. */
+/* The usage ring at the sidebar's foot (UsageRing.tsx FootUsage): a bare 15px ring in the foot's third ink, amber from 80%; no percentage. */
 .lc-pick.lc-uring {
   display: inline-grid;
   flex: none;
@@ -24,7 +24,7 @@
   }
 }
 
-/* Its pop-up (LimitsPop): every line 28 high and never two lines; a long name gives way with an ellipsis. */
+/* Its pop-up (UsagePop): the head, two spend tiles, then each tool's lines, every line 28 high and never two lines; a long name gives way with an ellipsis. */
 .lc-lim {
   display: grid;
   /* Its lines never wider than the pop-up: a long name gives way, the bar and share stay. */
@@ -45,8 +45,50 @@
 .lc-lim-head {
   gap: 6px;
 }
+.lc-lim-title {
+  font-weight: 600;
+}
+.lc-lim-spend {
+  display: flex;
+  gap: 6px;
+  padding: 4px 4px 8px;
+}
+.lc-lim-tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash);
+  white-space: nowrap;
+}
+.lc-lim-tile small {
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-lim-tile b {
+  font-family: var(--l-font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lc-lim-group + .lc-lim-group {
+  margin-top: 4px;
+}
+.lc-lim-toolrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .lc-lim-tool {
   font-weight: 500;
+  color: var(--l-ink-2);
 }
 .lc-lim-plan {
   color: var(--l-ink-3);

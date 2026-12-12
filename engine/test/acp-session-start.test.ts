@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { ProviderInfo, Thread, Usage } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { ANTIGRAVITY, setCommandsWaitMs, setHandshakeMs, toolGate } from "../src/providers/acp.ts";
-import type { OpenOptions, Provider, ProviderSession, TurnSink } from "../src/providers/types.ts";
+import { RunnerExited, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "../src/providers/types.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { fakeAgent, live, recorder, tick } from "./acp-fake-agent.ts";
@@ -308,4 +308,13 @@ test("Antigravity's update_steps is known by an update too, and its steps' other
   }
   assert.deepEqual(r.plans, [[{ title: "a", status: "completed" }, { title: "b", status: "in_progress" }, { title: "c", status: "pending" }, { title: "d", status: "in_progress" }, { title: "e", status: "pending" }]]);
   assert.ok(!r.tools.some((t) => t.key === "u1" && t.status === "done"), "its end drew a row");
+});
+
+/* An agent that dies mid-turn. */
+
+test("An ACP agent that dies in a turn fails it with its exit code and the end of its stderr, its last words still the message", async () => {
+  const agent = fakeAgent({ prompt: `process.stderr.write("loading\\nError: database is locked\\n"); process.exit(3)` });
+  const s = agent.open();
+  await assert.rejects(s.turn("hello", recorder().sink, live()), (e: unknown) => e instanceof RunnerExited && e.exitCode === 3 && /database is locked/.test(e.stderr) && /database is locked/.test(e.message));
+  await s.close();
 });

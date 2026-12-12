@@ -936,7 +936,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
                   top={asking ? <AskDock dock={asking} /> : undefined}
                   // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
-                  facts={{ files: openFiles || wtChanges, added: openFiles > 0 ? lines.added : wtLines.added, removed: openFiles > 0 ? lines.removed : wtLines.removed, onChanges: () => setDock((d) => openTab(d, "changes")), onPr: () => setDock((d) => openTab(d, "pr")) }}
+                  facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
                 />
               </div>
             )}

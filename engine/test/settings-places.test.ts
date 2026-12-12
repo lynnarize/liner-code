@@ -127,7 +127,8 @@ test("A project's page opens inside Projects, with its name in the crumbs, its o
   const st = ui("Settings.tsx");
   assert.match(st, /\{page === "projects" && <ProjectsPlace open=\{tool\} onOpen=\{openTool\} heading=\{heading\} \/>\}/);
   assert.match(st, /page === "projects" \? \(s\.projects\.find\(\(p\) => p\.id === tool\)\?\.name \?\? ""\)/, "the crumbs name the open project");
-  assert.match(st, /\{!\(\(page === "tools" \|\| page === "projects"\) && tool\) && \(/, "a project's page draws its own head");
+  // Archive draws its own head too, always, as its find field sits beside its title (settings/Archive.tsx).
+  assert.match(st, /\{!\(\(page === "tools" \|\| page === "projects"\) && tool\) && page !== "archive" && \(/, "a project's page draws its own head");
   assert.match(st, /if \(toolNow\.current\) return \(e\.preventDefault\(\), openTool\(null\)\);/, "Escape goes back to the list first");
   const pj = ui("settings/Projects.tsx");
   assert.match(pj, /if \(gone\) onOpen\(null\);/, "a project removed while its page is open goes back to the list");

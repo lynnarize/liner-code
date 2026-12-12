@@ -22,7 +22,7 @@ import { acpCommands, acpModelRequest, acpModels, agyModels, thoughtLevels } fro
 import { imagePart } from "./attachments.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { openOpenCodeServer, opencodeModels } from "./opencode-server.ts";
-import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
 
 type Json = Record<string, unknown>;
@@ -2020,8 +2020,9 @@ class AcpSession implements ProviderSession {
         }, 2000).unref();
       });
     closesOnExit(child);
-    child.on("close", (code) => {
-      fail(new Error(this.said() || unstarted || `${bin} exited with ${code}.`));
+    child.on("close", (code, signal) => {
+      // How it ended goes with the turn it ends (Thread.problem): its exit code and the end of its stderr, its words as before.
+      fail(new RunnerExited(this.said() || unstarted || `${bin} exited with ${code}.`, { exitCode: code, signal, stderr: scrub(this.stderr.trim().split("\n").slice(-12).join("\n"), this.o.env) }));
       if (this.child !== child && this.child) return;
       this.child = null;
       this.booting = null;

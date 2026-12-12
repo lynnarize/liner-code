@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import type { Access, Endpoint, EngineEvent, GrantKind, Item, Thread } from "../../contracts/src/index.ts";
+import type { Access, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread } from "../../contracts/src/index.ts";
 import { endpointKey } from "../../contracts/src/index.ts";
 import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest } from "../../contracts/src/computers.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
@@ -116,6 +116,7 @@ const plainCode = (s: unknown) => String(s ?? "").toUpperCase().replace(/[^A-Z0-
 /** A computer's access, as kept: one saved before there was one, or one that isn't a level, asks first. */
 const accessOf = (a: unknown): Access => (ACCESSES.has(a as string) ? (a as Access) : "ask");
 const STATUSES = new Set(["idle", "running", "waiting", "done", "error", "limited"]);
+const PROBLEM_KINDS: ProblemKind[] = ["auth", "rate-limit", "network", "timeout", "model", "runner", "unknown"];
 const ACCESSES = new Set(["read", "ask", "auto", "edits", "review", "full"]);
 
 /** What a computer says of itself, kept only in the shape the Computers page reads, each piece short. */
@@ -613,13 +614,17 @@ export class Computers {
       ...(status === "running" && t.doing && typeof t.doing.text === "string" ? { doing: { text: t.doing.text.slice(0, 200) } } : {}),
       ...(t.limit && typeof t.limit.message === "string" ? { limit: { message: t.limit.message.slice(0, 500), provider: String(t.limit.provider ?? "").slice(0, 60), ...(num(t.limit.until) ? { until: num(t.limit.until) } : {}) } } : {}),
       ...(t.goal && typeof t.goal.text === "string" ? { goal: { text: t.goal.text.slice(0, 2000), status: t.goal.status === "met" || t.goal.status === "stopped" ? t.goal.status : "active", turns: num(t.goal.turns) ?? 0, max: num(t.goal.max) ?? 0 } } : {}),
+      // Why its last turn failed, whether its turns come back empty, and when a limited one tries again: what that computer says of them.
+      ...(t.problem && typeof t.problem.message === "string" ? { problem: { kind: PROBLEM_KINDS.includes(t.problem.kind) ? t.problem.kind : "unknown", message: t.problem.message.slice(0, 1000), ...(num(t.problem.exitCode) !== undefined ? { exitCode: num(t.problem.exitCode) } : {}), ...(str(t.problem.stderr, 2000) ? { stderr: str(t.problem.stderr, 2000) } : {}), at: num(t.problem.at) ?? now } } : {}),
+      ...(num(t.emptyTurns) ? { emptyTurns: Math.max(0, Math.floor(num(t.emptyTurns)!)) } : {}),
+      ...(t.retry && num(t.retry.at) !== undefined ? { retry: { at: num(t.retry.at)!, n: num(t.retry.n) ?? 0, of: num(t.retry.of) ?? 0, ...(t.retry.gaveUp === true ? { gaveUp: true as const } : {}) } } : {}),
     }, this.sent.get(c.id) ?? []);
-    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal }) : "";
-    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal };
+    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal, problem: had.problem, emptyTurns: had.emptyTurns, retry: had.retry }) : "";
+    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal, problem: pick.problem, emptyTurns: pick.emptyTurns, retry: pick.retry };
     if (had && was === JSON.stringify(next)) return had;
     // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
     const news = !had || (had.status === "running" && status !== "running");
-    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, unread: had.unread || news } : { unread: true };
+    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
     const created = had?.createdAt ?? Math.min(num(t.createdAt) ?? now, now);
     const mirrored = { id, projectId: c.projectId, ...pick, ...keep, remote: { computerId: c.id, threadId: t.id }, createdAt: created, updatedAt: now } as Thread;
     for (const k of Object.keys(mirrored) as (keyof Thread)[]) if (mirrored[k] === undefined) delete mirrored[k];

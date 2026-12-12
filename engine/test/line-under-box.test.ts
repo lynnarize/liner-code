@@ -1,8 +1,8 @@
 /*
   The line under a session's message box, as the owner approved the drawing (2026-12-06: "built as drawn, but can be
-  deactivated in option, also remove the compact button"): at the right what the session changed and its pull request, each
-  a press away; the context only once it is nearly full, in amber, its pop-up holding Compact; no Compact of its own; and a
-  switch in Settings, Appearance, that takes the changes and the pull request off. The rule runs as a pure function
+  deactivated in option, also remove the compact button"): at the right its pull request, a press away (what the session
+  changed left the line with board Foot, 2026-12-11); the context only once it is nearly full, in amber, its pop-up holding Compact; no Compact of its own; and a
+  switch in Settings, Appearance, that takes the pull request off. The rule runs as a pure function
   (composer-rules.ts); the wiring is read from the source. Run with `node --test engine/test/line-under-box.test.ts`.
 */
 import assert from "node:assert/strict";
@@ -23,14 +23,17 @@ test("The context shows under the box only from three quarters full, and not bef
   assert.equal(contextWarns(100), true);
 });
 
-test("The line says what the session changed and opens Changes, and says its pull request and opens it", () => {
-  assert.match(under, /const changed = shown && \(facts\.files > 0 \|\| facts\.added > 0 \|\| facts\.removed > 0\);|changed && \(/);
-  assert.match(under, /onClick=\{facts\.onChanges\}>\s*<I\.changes size=\{12\} \/>\s*<Lines added=\{facts\.added\} removed=\{facts\.removed\} \/>/, "the changes don't show their lines or don't open Changes");
-  assert.match(under, /\{facts\.files > 0 && <span className="lc-under-w">· \{plural\(facts\.files, "file"\)\}<\/span>\}/);
+test("The line says its pull request and opens it, and no longer what the session changed (board Foot, 2026-12-11)", () => {
+  // The changes have their own place in the panel's Changes tab; on the line they were a second door to it.
+  assert.doesNotMatch(under, /facts\.onChanges|<Lines |I\.changes/, "the line still shows what the session changed");
   assert.match(under, /onClick=\{facts!\.onPr\}>\s*<I\.pr size=\{12\} \/>\s*<span className="l-num">#\{thread\.pr\.number\}<\/span>/, "the pull request doesn't show its number or doesn't open it");
   assert.match(under, /<span className="lc-under-w" data-tone=\{pr\.tone\}>/, "the pull request's state isn't in its colour");
-  // The session hands over the same counts the details card and the panel show, and opens the panel's tabs.
-  assert.match(source("Session.tsx"), /facts=\{\{ files: openFiles \|\| wtChanges, added: openFiles > 0 \? lines\.added : wtLines\.added, removed: openFiles > 0 \? lines\.removed : wtLines\.removed, onChanges: \(\) => setDock\(\(d\) => openTab\(d, "changes"\)\), onPr: \(\) => setDock\(\(d\) => openTab\(d, "pr"\)\) \}\}/);
+  // The session hands over only what opens its pull request in the panel.
+  assert.match(source("Session.tsx"), /facts=\{\{ onPr: \(\) => setDock\(\(d\) => openTab\(d, "pr"\)\) \}\}/);
+  // What it changed left the line (board Foot), so the session hands over nothing the line no longer reads.
+  assert.match(composer, /facts\?: \{ onPr: \(\) => void \};/);
+  // Liner Security's fix sessions hid the line's ring when it was there; it left the line, and so did that rule.
+  assert.doesNotMatch(readFileSync(new URL("../../ui/src/app/security/scan.css", import.meta.url), "utf8"), /\.lc-under \.lc-uring/);
 });
 
 test("The line has no Compact of its own, and the context comes back only nearly full, its pop-up holding Compact", () => {
@@ -42,11 +45,11 @@ test("The line has no Compact of its own, and the context comes back only nearly
   assert.match(source("app.css"), /\.lc-under-u\[data-warn\] \{\s*color: var\(--l-warn-text, var\(--l-warn\)\);/);
 });
 
-test("A switch in Appearance takes the changes and the pull request off the line, on until you turn it off", () => {
+test("A switch in Appearance takes the pull request off the line, on until you turn it off", () => {
   assert.match(under, /const shown = look\.underFacts !== false && !mirrored && facts;/);
   assert.match(composer, /const look = useLook\(\);/);
   const settings = source("Settings.tsx");
-  assert.match(settings, /<NamedSwitch name="Changes and pull request under the message box" checked=\{look\.underFacts !== false\} onCheckedChange=\{\(on\) => set\(\{ underFacts: on \}\)\} \/>/);
+  assert.match(settings, /<NamedSwitch name="Pull request under the message box" checked=\{look\.underFacts !== false\} onCheckedChange=\{\(on\) => set\(\{ underFacts: on \}\)\} \/>/);
   assert.match(settings, /dots: undefined, underFacts: undefined \}\)/, "Restore defaults doesn't turn it back on");
 });
 

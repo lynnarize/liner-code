@@ -43,11 +43,9 @@ const Usage = UsageScreen.View;
 const Wall = WallScreen.View;
 const RoutinesPage = lazyAgain(() => import("./Routines").then((m) => m.RoutinesPage));
 const Compare = lazyAgain(() => import("./Compare").then((m) => m.Compare));
-// Pull requests and Issues, from the sidebar's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on them.
-const PullRequestsScreen = early(() => import("./PullRequests").then((m) => m.PullRequests));
-const IssuesScreen = early(() => import("./Issues").then((m) => m.Issues));
-const PullRequests = PullRequestsScreen.View;
-const Issues = IssuesScreen.View;
+// Inbox, from the sidebar's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on it.
+const InboxScreen = early(() => import("./Inbox").then((m) => m.Inbox));
+const Inbox = InboxScreen.View;
 import { keepDock, keptDock, SURFACES, type SurfaceId, type Tab } from "./Surfaces";
 import { openTab } from "./dock";
 import { openSurface } from "./TopBar";
@@ -89,7 +87,7 @@ import { DeleteSession } from "./DeleteSession";
 const DELETE_ASK = "Delete this session";
 
 /** `wall` on a session: opened from the Wall, so its header has the way back and Esc goes there. */
-type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string; wall?: true } | { kind: "wall" } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "prs"; pick?: string } | { kind: "issues" };
+type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string; wall?: true } | { kind: "wall" } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" };
 
 /** The same place: the same kind of screen, and the same session, app or comparison on it. */
 const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id : undefined) === ("id" in b ? b.id : undefined);
@@ -97,12 +95,20 @@ const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id :
 const trailed = (v: View): View => (v.kind === "home" ? { kind: "home", projectId: v.projectId } : { ...v });
 
 /** A kept place is trusted only for its outer kind, the words the View type names: a corrupted value starts at Home instead of passing its cast into the code. */
-const VIEW_KINDS = ["home", "addons", "session", "wall", "usage", "routines", "routine", "compare", "app", "prs", "issues"];
+const VIEW_KINDS = ["home", "addons", "session", "wall", "usage", "routines", "routine", "compare", "app", "inbox"];
+/** Pull requests and Issues became one Inbox (2026-12-11): a place kept from before opens Inbox on that kind, the pull request it showed picked. */
+const OLD_KINDS = ["prs", "issues"];
 const isView = (v: unknown): v is View => {
   const kind = typeof v === "object" && v !== null ? (v as { kind?: unknown }).kind : undefined;
-  return typeof kind === "string" && VIEW_KINDS.includes(kind);
+  return typeof kind === "string" && (VIEW_KINDS.includes(kind) || OLD_KINDS.includes(kind));
 };
-const readView = (): View => keptRead<View>(sessionStorage, "lc:view", { kind: "home" }, isView);
+const inboxOf = (v: View): View => {
+  const old = v as unknown as { kind: string; pick?: unknown };
+  if (old.kind === "prs") return { kind: "inbox", tab: "pr", ...(typeof old.pick === "string" && old.pick ? { pick: `pr:${old.pick}` } : {}) };
+  if (old.kind === "issues") return { kind: "inbox", tab: "issue" };
+  return v;
+};
+const readView = (): View => inboxOf(keptRead<View>(sessionStorage, "lc:view", { kind: "home" }, isView));
 
 /*
   F6 and ⇧F6 move between the window's areas:
@@ -311,7 +317,7 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     const idle = (fn: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 4000 }) : window.setTimeout(fn, 0));
-    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), PullRequestsScreen.fetch(), IssuesScreen.fetch()]).catch(() => {})), 1500);
+    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
   }, [ready]);
   useEffect(() => startDesigns(), []);
@@ -624,7 +630,7 @@ export function App() {
     window.addEventListener("lc:wall", on);
     return () => window.removeEventListener("lc:wall", on);
   }, []);
-  // The message box's usage ring opens Usage and cost (UsageRing.tsx).
+  // The usage ring's pop-up at the sidebar's foot opens Usage and cost (UsageRing.tsx).
   const goRef = useRef(go);
   goRef.current = go;
   useEffect(() => {
@@ -927,8 +933,7 @@ export function App() {
       { id: "next-needs", label: "Next session that needs you", group: "Actions", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
       { id: "wall", label: "The Wall", group: "Actions", icon: <I.wall size={16} />, keywords: ["every session", "all sessions", "grid", "overview"], shortcut: shortcutOf("wall"), onSelect: showWall },
       { id: "usage", label: "Usage and cost", group: "Actions", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
-      { id: "prs", label: "Pull requests", group: "Actions", icon: <I.pr size={16} />, keywords: ["pr", "review", "github", "merge"], onSelect: () => go({ kind: "prs" }) },
-      { id: "issues", label: "Issues", group: "Actions", icon: <I.ring size={16} />, keywords: ["issue", "bug", "github", "linear"], onSelect: () => go({ kind: "issues" }) },
+      { id: "inbox", label: "Inbox", group: "Actions", icon: <I.inbox size={16} />, keywords: ["pr", "pull request", "issue", "review", "github", "linear", "merge", "bug"], onSelect: () => go({ kind: "inbox" }) },
       // Direct face switch commands, with ⌥⌘E shown on the next face in cycle.
       ...(face !== "code" ? [{ id: "face-code", label: "Switch to Liner Code", group: "Actions", icon: <I.code size={16} />, keywords: ["code", "sessions", "face"], shortcut: face === "security" ? shortcutOf("face") : undefined, onSelect: () => setFace("code") }] : []),
       ...(face !== "design" ? [{ id: "face-design", label: "Switch to Liner Design", group: "Actions", icon: <I.edit size={16} />, keywords: ["design", "canvas", "face"], shortcut: face === "code" ? shortcutOf("face") : undefined, onSelect: () => setFace("design") }] : []),
@@ -1096,7 +1101,7 @@ export function App() {
                 )
               }
               faceHomeOn={face === "design" && (view.kind === "home" || view.kind === "session") && !settings && designTabs.at === HOME_TAB}
-              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onPullRequests={() => go({ kind: "prs" })} prsOn={view.kind === "prs" && !settings} onIssues={() => go({ kind: "issues" })} issuesOn={view.kind === "issues" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
+              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onInbox={() => go({ kind: "inbox" })} inboxOn={view.kind === "inbox" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
           </div>
           {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
@@ -1140,10 +1145,8 @@ export function App() {
               </Suspense>
             ) : view.kind === "compare" ? (
               <Compare id={view.id} sidebar={sidebar} onSidebar={() => setSidebar(true)} onOpen={(id) => openSession(id)} onDone={(id) => openSession(id)} />
-            ) : view.kind === "prs" ? (
-              <PullRequests key={view.pick ?? ""} sidebar={sidebar} onSidebar={() => setSidebar(true)} pick={view.pick} />
-            ) : view.kind === "issues" ? (
-              <Issues sidebar={sidebar} onSidebar={() => setSidebar(true)} onPr={(projectId, number) => go({ kind: "prs", pick: `${projectId}#${number}` })} />
+            ) : view.kind === "inbox" ? (
+              <Inbox key={`${view.tab ?? ""}${view.pick ?? ""}`} sidebar={sidebar} onSidebar={() => setSidebar(true)} pick={view.pick} tab={view.tab} />
             ) : view.kind === "usage" ? (
               <Usage sidebar={sidebar} onSidebar={() => setSidebar(true)} />
             ) : view.kind === "addons" ? (

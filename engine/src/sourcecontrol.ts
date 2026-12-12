@@ -14,7 +14,8 @@ import type { MergeMethod, ScmTool, ScmTokenId, Settings } from "../../contracts
 import { scmKey, scmSettings } from "../../contracts/src/index.ts";
 import { run as runCmd, which as whichCmd, type RunResult } from "./exec.ts";
 
-export type Runner = (cmd: string, args: string[], o: { env?: NodeJS.ProcessEnv; timeout?: number; cwd?: string }) => Promise<RunResult>;
+/** `input`: written to the command's stdin (a comment's words go to gh that way, never in its arguments, where `ps` would show them). */
+export type Runner = (cmd: string, args: string[], o: { env?: NodeJS.ProcessEnv; timeout?: number; cwd?: string; input?: string }) => Promise<RunResult>;
 /** What a scan is handed: the PATH agents get, the keys in memory, and (for tests) stand-ins for running and finding commands and for fetch. */
 export type ScmCtx = { env: NodeJS.ProcessEnv; keys: Map<string, string>; run?: Runner; which?: (cmd: string, env: NodeJS.ProcessEnv) => string | null; fetch?: typeof fetch };
 

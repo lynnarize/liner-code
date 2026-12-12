@@ -34,7 +34,7 @@ import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
 import { EffortLine, EffortPart, FusionMark, ModelPicker, ModelSearch, offerRefs, StarButton, tabOfRef, type EffortHook, type InList } from "./Models";
 import { howNote, PICKER, pickCloses, pickerOut, pickSends, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
-import { BackRow, HoverNote, Lines, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
+import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
 import { prEnd } from "./surface-row";
 import { useLook } from "./look";
 import * as os from "./os";
@@ -44,7 +44,6 @@ import { ACCESS_ICONS } from "./access-icons";
 import { usePrecheck, type SendHow } from "./Precheck";
 import { draftRead, draftSaves, wordRead } from "./kept";
 import { coldCompact, commandIconOf, commandsAsk, contextWarns, stashKeyOf, steersHere } from "./composer-rules";
-import { UsageRing } from "./UsageRing";
 import { Speed } from "./Speed";
 import { CardContext, useCompact } from "./DetailsParts";
 import { setContextOpen } from "./pinned";
@@ -120,10 +119,10 @@ type Props = {
   */
   aside?: boolean;
   /**
-    A session: what it changed and not yet committed, for the line under the box, and what pressing it or the pull request
-    opens (Session.tsx: the panel's Changes and Pull request tabs).
+    A session: what its pull request opens on the line under the box (Session.tsx: the panel's Pull request tab). What it
+    changed and Changes are no longer on the line (board Foot), so the pull request is all it hands over.
   */
-  facts?: { files: number; added: number; removed: number; onChanges: () => void; onPr: () => void };
+  facts?: { onPr: () => void };
 };
 export type SlashRow = { name: string; hint?: string; note?: string; tag?: string; onPick: () => void };
 /**
@@ -1119,19 +1118,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
 
   /*
     The line under the box (board Main), in a session's own box only: where it runs (this Mac, or its worktree's branch), how
-    many agents it sent still work (a small green dot while they do); at the right what the session changed and not yet
-    committed, which opens Changes, and its pull request, which opens it (the owner approved the drawing, 2026-12-06: "built as
-    drawn, but can be deactivated in option"; Settings, Appearance, Under the message box), then how fast the model writes
-    (Speed.tsx) and the plan's bare usage ring, each opening a small pop-up of its own (approved 2026-12-07). The
-    context is the session card's to say: here it shows only once it is nearly full (composer-rules.ts contextWarns), in
-    amber, and its pop-up holds Compact, so the line has no Compact of its own. Each goes when there is nothing to say; in a
-    narrow box the words give way first and the counts stay (app.css .lc-under-w).
+    many agents it sent still work (a small green dot while they do); at the right its pull request, which opens it (the owner
+    approved the drawing, 2026-12-06: "built as drawn, but can be deactivated in option"; Settings, Appearance, Under the
+    message box), then how fast the model writes (Speed.tsx), which opens a small pop-up of its own. Since board Foot
+    (2026-12-11) what the session changed lives in the session's header menu and the Changes panel, and the usage ring at the
+    sidebar's foot. The context is the session card's to say: here it shows only once it is nearly full (composer-rules.ts
+    contextWarns), in amber, and its pop-up holds Compact, so the line has no Compact of its own. Each goes when there is
+    nothing to say; in a narrow box the words give way first and the counts stay (app.css .lc-under-w).
   */
   const ctxPct = usage?.contextTokens && usage.contextWindow ? Math.min(100, Math.round((usage.contextTokens / usage.contextWindow) * 100)) : undefined;
   const warn = contextWarns(ctxPct);
   const working = thread?.agentsAtWork ?? 0;
   const shown = look.underFacts !== false && !mirrored && facts;
-  const changed = shown && (facts.files > 0 || facts.added > 0 || facts.removed > 0);
   const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
   const under = variant === "session" && thread && !canvas && !aside && (
     <div className="lc-under">
@@ -1155,13 +1153,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </span>
       )}
       <span className="lc-grow" />
-      {changed && (
-        <button type="button" className="lc-under-u lc-under-b l-focus" title={`${plural(facts.files, "file")} changed and not committed. Open Changes`} onClick={facts.onChanges}>
-          <I.changes size={12} />
-          <Lines added={facts.added} removed={facts.removed} />
-          {facts.files > 0 && <span className="lc-under-w">· {plural(facts.files, "file")}</span>}
-        </button>
-      )}
       {pr && thread.pr && (
         <button type="button" className="lc-under-u lc-under-b l-focus" title={`Pull request #${thread.pr.number}: ${pr.word}. Open it`} onClick={facts!.onPr}>
           <I.pr size={12} />
@@ -1184,7 +1175,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </Pop>
       )}
       {!mirrored && <Speed thread={thread} model={model} />}
-      {!mirrored && <UsageRing model={model} />}
     </div>
   );
 
@@ -1614,9 +1604,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             <span className="lc-grow" />
             {editing ? <span className="lc-tray-note" title="Enter saves it, Esc leaves it as it was">Editing a queued message</span> : comparing && <span className="lc-tray-note">Sending to {compare.length + 1} models</span>}
             {steerNote}
-            {/* How much of the chosen tool's plan limit is used now: gone when the tool reports none. In a session it stands in
-                the line under the box instead, beside the context ring. */}
-            {!under && <UsageRing model={model} />}
             {sendButton}
           </div>
           <input ref={clip} type="file" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />

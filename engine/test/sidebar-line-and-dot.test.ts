@@ -36,13 +36,14 @@ test("Search is an icon beside Hide in the lights' row, Back and Forward at its 
   assert.equal(/\.lc-sb-field\b|\.lc-sb-fs\b|\.lc-sb-fnew\b|\.lc-sb-kcap/.test(css), false, "the old field's parts are still in the stylesheet");
 });
 
-test("The name at the foot stays: Liner in ink and the face in grey, the small arrow, Instrument Sans 16/600, with Pull requests, Issues and Settings beside it in Code", () => {
+test("The name at the foot stays: Liner in ink and the face in grey, the small arrow, Instrument Sans 16/600, with Inbox, the usage ring and Settings beside it", () => {
   const foot = side.slice(side.indexOf('<div className="lc-sb-foot"'), side.indexOf("</nav>", side.indexOf('<div className="lc-sb-foot"')));
   assert.match(foot, /triggerClass="lc-sb-facepick lc-sb-name"/, "the name is no longer the face switch");
   assert.match(foot, /<span className="lc-brand">Liner<\/span>\s*<span className="lc-sb-name-face">\{FACE_NAME\[face\]\}<\/span>\s*<I\.chevD size=\{12\} \/>/);
   for (const f of ['"code"', '"design"', '"security"']) assert.ok(foot.includes(`onFace(${f})`), `the menu can't switch to ${f}`);
-  assert.match(foot, /onPullRequests && face === "code"/);
-  assert.match(foot, /onIssues && face === "code"/);
+  // Pull requests and Issues are one Inbox since board Foot (2026-12-11), and the plan's ring stands beside it in Code.
+  assert.match(foot, /onInbox && face === "code"/);
+  assert.match(foot, /\{face === "code" && <FootUsage \/>\}/);
   assert.match(foot, /aria-label="Settings and your account"/);
   const name = block(css, ".lc-sb-foot .lc-sb-name");
   assert.match(name, /font-family: var\(--lc-font-name\);/);

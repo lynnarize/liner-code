@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holders, markDir } from "../src/exec.ts";
 import { OpenCodeDaemon } from "../src/providers/opencode-server.ts";
+import { RunnerExited } from "../src/providers/types.ts";
 
 const win = process.platform === "win32";
 const tick = (ms = 50) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +32,7 @@ const kill = (pid?: number) => {
 };
 
 /** A fake `opencode` whose `serve` answers /api/info and /api/event, and starts a `sleep` the way a session's command would. */
-function fakeOpenCode(opts: { ignoreTerm?: boolean } = {}) {
+function fakeOpenCode(opts: { ignoreTerm?: boolean; dieAfter?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "lc-oc-daemon-"));
   const bin = join(dir, "opencode");
   const pids = join(dir, "pids.json");
@@ -50,6 +51,7 @@ const s = http.createServer((req, res) => {
   res.writeHead(404); res.end();
 });
 s.listen(0, "127.0.0.1", () => console.log("opencode server listening on http://127.0.0.1:" + s.address().port));
+${opts.dieAfter ? `setTimeout(() => { kid.kill(); console.error("key sk-live1234567890abcdef in " + require("os").homedir() + "/.config"); console.error("Error: database is locked"); process.exit(3); }, ${opts.dieAfter});` : ""}
 `,
   );
   chmodSync(bin, 0o755);
@@ -102,6 +104,27 @@ test("The shared OpenCode server holds a marker in the engine's folder, so an en
     assert.ok(held.some((h) => h?.has(daemon)), "the server holds a run marker, which what it starts inherits");
     await d.shutdown();
     assert.equal(readdirSync(dir).filter((f) => f.startsWith("liner-run-")).length, 0, "the marker goes with an orderly shutdown");
+  } finally {
+    kill(kid);
+    kill(daemon);
+  }
+});
+
+test("A shared OpenCode server that dies fails its sessions' turns with its exit code and the end of what it wrote to stderr, scrubbed", { skip: win }, async () => {
+  const fake = fakeOpenCode({ dieAfter: 300 });
+  const d = await OpenCodeDaemon.spawn(fake.bin, { ...process.env });
+  const { daemon, kid } = await fake.read();
+  try {
+    let lost: unknown;
+    (d as unknown as { sessions: Map<string, { onDaemonLost: (how?: unknown) => void }> }).sessions.set("ses_x", { onDaemonLost: (how) => void (lost = how) });
+    for (let i = 0; i < 60 && lost === undefined; i++) await tick();
+    assert.ok(lost instanceof RunnerExited, "it says how the server ended");
+    assert.equal(lost.exitCode, 3);
+    assert.match(lost.message, /exit code 3/);
+    assert.match(lost.stderr, /database is locked/);
+    // What it printed is scrubbed before any session keeps it: no key, no home folder.
+    assert.ok(!lost.stderr.includes("sk-live1234567890abcdef"), lost.stderr);
+    assert.match(lost.stderr, /key \[redacted\] in ~\/\.config/);
   } finally {
     kill(kid);
     kill(daemon);

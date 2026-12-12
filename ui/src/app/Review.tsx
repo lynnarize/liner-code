@@ -10,7 +10,7 @@
   (`wide`) the files keep a column of their own on the left with what the subagents checked, and the
   panel's tab row above is the paper's header; ··· and the right edge's menu lead back to the session.
 */
-import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { FileChange, FileDiff, Finding, Item, Thread } from "@contracts";
 import type { Token } from "@liner/components/code-block/tokenize";
 import { CodeDiff } from "@liner/pro/code-diff/code-diff";
@@ -37,6 +37,7 @@ import { MoreFiles, SurfaceNote, TurnPicker } from "./Surfaces";
 import { SideKeys } from "./TopBar";
 import { PANE_PICK, PANE_TOOL, PaneButton, PaneCheck, PaneFile, PaneFoot, PaneHead, PaneStatus, PaneTool, PaneWords, useWrap, WrapTool } from "./Pane";
 import { linesSaid, moreFilesSaid, SPLIT_CHANGE, SPLIT_LINE, viewedSaid } from "./review-words.ts";
+import { firstLines, roomOf } from "./review-draw.ts";
 import { undoTurn } from "./undo";
 
 type Checkpoint = Extract<Item, { kind: "checkpoint" }>;
@@ -125,7 +126,7 @@ function writeViewed(all: Record<string, number>) {
 type Anchor = { file: string; line: number; endLine?: number };
 /** A question on lines: its answer is read on its own (Answer), so a reply's words redraw that answer and not the diff. */
 type Thread_ = { id: string; anchor: Anchor; question: string; turn: number; who: string; model: string; at: number; running: boolean };
-type Prepared = { file: FileDiff; binary: boolean; rows: Row[]; at: Map<Row, number>; segs: ReturnType<typeof segment>; tb: ReturnType<typeof tokensOf>; ta: ReturnType<typeof tokensOf>; added: number; removed: number; isNew: boolean; gone: boolean; moved?: string; seenKey: string };
+type Prepared = { file: FileDiff; binary: boolean; rows: Row[]; at: Map<Row, number>; segs: ReturnType<typeof segment>; before: string[]; after: string[]; lang: ReturnType<typeof langOf>; added: number; removed: number; isNew: boolean; gone: boolean; moved?: string; seenKey: string };
 
 /*
   Review's views of the timeline (useItemsWhere): none holds a reply's words, so a streamed frame
@@ -189,6 +190,10 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   const [open, setOpen] = useState<Set<string>>(new Set());
   // Files folded down to their row, by path.
   const [folded, setFolded] = useState<Set<string>>(new Set());
+  // Files drawn whole and whether near the screen or not, by path: the ones you asked to see all of, or stepped to a change in.
+  const [inFull, setInFull] = useState<Set<string>>(new Set());
+  // While something is searched for, every file is drawn whole, as the search reads what's drawn.
+  const [findAll, setFindAll] = useState(false);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState<"undo" | null>(null);
   const [finding, setFinding] = useState(false);
@@ -253,6 +258,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     setAt(0);
     setOpen(new Set());
     setFolded(new Set());
+    setInFull(new Set());
     setSel(null);
   }, [pick]);
 
@@ -284,7 +290,8 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
         // git show hands a binary file over as it is: it says so rather than drawing its bytes as lines.
         const binary = f.before?.includes("\u0000") || f.after?.includes("\u0000") || false;
         const rows = binary ? [] : diffRows(before, after);
-        return { file: f, binary, rows, at: new Map(rows.map((r, i) => [r, i])), segs: segment(rows, 3), tb: binary ? [] : tokensOf(before, lang), ta: binary ? [] : tokensOf(after, lang), added: rows.filter((r) => r.kind === "add").length, removed: rows.filter((r) => r.kind === "del").length, isNew: fileStatus(f) === "added", gone: fileStatus(f) === "deleted", moved: f.from && f.from !== f.path ? f.from : undefined, seenKey: `${thread.id}|${f.path}|${hashOf(f.after)}` };
+        // Coloured when the file is first drawn (FileBody), not here: a turn's 60 files coloured at once froze the panel.
+        return { file: f, binary, rows, at: new Map(rows.map((r, i) => [r, i])), segs: segment(rows, 3), before, after, lang, added: rows.filter((r) => r.kind === "add").length, removed: rows.filter((r) => r.kind === "del").length, isNew: fileStatus(f) === "added", gone: fileStatus(f) === "deleted", moved: f.from && f.from !== f.path ? f.from : undefined, seenKey: `${thread.id}|${f.path}|${hashOf(f.after)}` };
       }),
     [diff],
   );
@@ -304,6 +311,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     writeViewed(all);
   });
   const unfold = (path: string) => setFolded((f) => (f.has(path) ? new Set([...f].filter((x) => x !== path)) : f));
+  const showWhole = useStable((path: string) => setInFull((w) => new Set(w).add(path)));
   const fold = useStable((path: string) => setFolded((f) => (f.has(path) ? new Set([...f].filter((x) => x !== path)) : new Set(f).add(path))));
   const allFolded = shown.length > 0 && shown.every((p) => folded.has(p.file.path));
   // In the desktop app a file of the turn opens in your editor; the shell checks it's inside the session's folder.
@@ -334,9 +342,10 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     const n = (i + changes.length) % changes.length;
     setAt(n);
     const c = changes[n];
-    // A change in a folded file opens it first, then comes into view once it's drawn.
+    // A change in a folded file opens it first, and a file not drawn yet, or drawn only in part, is drawn whole; then it comes into view once it's drawn.
     unfold(c.path);
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(c.path)}"] [data-change="${c.change}"]`)?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" }));
+    setInFull((w) => (w.has(c.path) ? w : new Set(w).add(c.path)));
+    requestAnimationFrame(() => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(c.path)}"] [data-change="${c.change}"]`)?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" })));
   };
   const stepTo = useRef(goChange);
   stepTo.current = goChange;
@@ -449,7 +458,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
             ) : shown.length > 0 ? (
               shown.map((p) => {
                 const mine = sel?.file === p.file.path;
-                return <FileBody key={p.file.path} p={p} threadId={thread.id} open={open} setOpen={setOpen} sel={mine ? sel : null} setSel={setSel} ask={mine ? ask : ""} setAsk={setAsk} send={send} asks={askedAt.get(p.file.path)} notes={notesAt.get(p.file.path)} reviewer={reviewer} coder={coder.name} folded={folded.has(p.file.path)} onFold={fold} viewed={viewed.has(p.file.path)} onViewed={setViewed} onOpen={canOpen ? openFile : undefined} wrap={wrap} spaces={spaces} />;
+                return <FileBody key={p.file.path} p={p} threadId={thread.id} open={open} setOpen={setOpen} sel={mine ? sel : null} setSel={setSel} ask={mine ? ask : ""} setAsk={setAsk} send={send} asks={askedAt.get(p.file.path)} notes={notesAt.get(p.file.path)} reviewer={reviewer} coder={coder.name} folded={folded.has(p.file.path)} onFold={fold} viewed={viewed.has(p.file.path)} onViewed={setViewed} onOpen={canOpen ? openFile : undefined} wrap={wrap} spaces={spaces} whole={findAll || inFull.has(p.file.path)} onWhole={showWhole} scroller={box} />;
               })
             ) : (
               wtFiles.map((f) => {
@@ -621,10 +630,11 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
             <FindBar
               root={box}
               label="Find in the changes"
-              onClose={() => setFinding(false)}
+              onClose={() => (setFinding(false), setFindAll(false))}
               // Folded lines and folded files are searched too: finding opens every fold.
               onQuery={(q) => {
                 if (!q.trim()) return;
+                setFindAll(true);
                 setOpen(new Set(prepared.flatMap((p) => p.segs.flatMap((sg) => (sg.kind === "fold" ? [`${p.file.path}:${sg.id}`] : [])))));
                 setFolded(new Set());
               }}
@@ -671,7 +681,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
             ) : (
               shown.map((p) => {
                 const mine = sel?.file === p.file.path;
-                return <FileBody key={p.file.path} p={p} threadId={thread.id} open={open} setOpen={setOpen} sel={mine ? sel : null} setSel={setSel} ask={mine ? ask : ""} setAsk={setAsk} send={send} asks={askedAt.get(p.file.path)} notes={notesAt.get(p.file.path)} reviewer={reviewer} coder={coder.name} folded={folded.has(p.file.path)} onFold={fold} viewed={viewed.has(p.file.path)} onViewed={setViewed} onOpen={canOpen ? openFile : undefined} wrap={wrap} spaces={spaces} />;
+                return <FileBody key={p.file.path} p={p} threadId={thread.id} open={open} setOpen={setOpen} sel={mine ? sel : null} setSel={setSel} ask={mine ? ask : ""} setAsk={setAsk} send={send} asks={askedAt.get(p.file.path)} notes={notesAt.get(p.file.path)} reviewer={reviewer} coder={coder.name} folded={folded.has(p.file.path)} onFold={fold} viewed={viewed.has(p.file.path)} onViewed={setViewed} onOpen={canOpen ? openFile : undefined} wrap={wrap} spaces={spaces} whole={findAll || inFull.has(p.file.path)} onWhole={showWhole} scroller={box} />;
               })
             )}
           </div>
@@ -723,15 +733,60 @@ type FileProps = {
   onOpen?: (path: string) => void;
   wrap: boolean;
   spaces: boolean;
+  /** Drawn in full, near the screen or not: you asked to see all of it, stepped to a change in it, or are searching. */
+  whole: boolean;
+  onWhole: (path: string) => void;
+  /** The list that scrolls, which says whether the file is near enough to draw. */
+  scroller: RefObject<HTMLDivElement | null>;
 };
-const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSel, ask, setAsk, send, asks, notes, reviewer, coder, folded, onFold, viewed, onViewed, onOpen, wrap, spaces }: FileProps) {
+
+/**
+  Whether a file is near the part of the list in view: about two screens above or below. Out of reach its lines aren't
+  drawn and the room they took holds their place, so a turn of 60 long files opens and scrolls as one of a few.
+*/
+function useNear(el: RefObject<HTMLElement | null>, root: RefObject<HTMLElement | null>, onLeave: () => void) {
+  const [near, setNear] = useState(false);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(() => {
+    const node = el.current;
+    if (!node || typeof IntersectionObserver === "undefined") return setNear(true);
+    const io = new IntersectionObserver(
+      ([e]) => {
+        // The lines are still drawn when this is called: their height is kept for the room they leave.
+        if (!e.isIntersecting) leave.current();
+        setNear(e.isIntersecting);
+      },
+      { root: root.current, rootMargin: "1600px 0px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, []);
+  return near;
+}
+
+const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSel, ask, setAsk, send, asks, notes, reviewer, coder, folded, onFold, viewed, onViewed, onOpen, wrap, spaces, whole, onWhole, scroller }: FileProps) {
   const providers = useEngine((s) => s.providers);
+  const me = useRef<HTMLElement>(null);
+  const code = useRef<HTMLDivElement>(null);
+  // The height the lines had when last drawn, which their room keeps while they aren't; another turn's file of the same path had its own.
+  const had = useRef<{ p: Prepared; h: number } | null>(null);
+  const near = useNear(me, scroller, () => {
+    if (code.current) had.current = { p, h: code.current.offsetHeight };
+  });
+  const drawn = near || whole;
+  // A long file draws its first lines; one with a question, a finding or a picked line on it draws whole, so none is out of sight.
+  const cut = useMemo(() => (whole || asks?.size || notes?.size || sel ? { segs: p.segs, rest: 0 } : firstLines(p.segs)), [p, whole, asks, notes, sel]);
+  // Coloured once, the first time the file is drawn, and kept while it scrolls out and back.
+  const toks = useRef<{ p: Prepared; tb: ReturnType<typeof tokensOf>; ta: ReturnType<typeof tokensOf> } | null>(null);
+  const tokens = () => (toks.current?.p === p ? toks.current : (toks.current = { p, tb: p.binary ? [] : tokensOf(p.before, p.lang), ta: p.binary ? [] : tokensOf(p.after, p.lang) }));
   // A folded run doesn't hide what's on its lines: a finding, a question, the line you picked.
   const st = statusOf(p);
   const carries = (r: Row) => r.new !== undefined && (Boolean(asks?.has(r.new)) || Boolean(notes?.has(r.new)) || (sel !== null && (sel.endLine ?? sel.line) === r.new));
 
   const lineRow = (r: Row, k: number) => {
-    const tok = r.kind === "del" ? p.tb[(r.old ?? 1) - 1] : p.ta[(r.new ?? 1) - 1];
+    const { tb, ta } = tokens();
+    const tok = r.kind === "del" ? tb[(r.old ?? 1) - 1] : ta[(r.new ?? 1) - 1];
     const inSel = sel && r.new !== undefined && r.new >= sel.line && r.new <= (sel.endLine ?? sel.line);
     const here = r.new !== undefined ? (asks?.get(r.new) ?? []) : [];
     const said = r.new !== undefined ? (notes?.get(r.new) ?? []) : [];
@@ -796,7 +851,7 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
   };
 
   return (
-    <article className="lc-rv-file" data-file={p.file.path}>
+    <article ref={me} className="lc-rv-file" data-file={p.file.path}>
       {/* The file's own strip (Pane.tsx), as Files draws one: the fold, what happened, the path, its lines, your editor, Viewed. Sticky, so it stays over its lines. The path folds the file too, as the whole strip once did. */}
       <PaneFile className="lc-rv-fh" path={p.file.path} status={st} lines={{ added: p.added, removed: p.removed }} fold={{ open: !folded, onToggle: () => onFold(p.file.path) }} onOpen={() => onFold(p.file.path)}>
         {p.moved && (
@@ -807,10 +862,11 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
         {onOpen && !p.gone && <PaneTool label="Open in your editor" icon={<I.external size={16} />} onClick={() => onOpen(p.file.path)} />}
         <PaneCheck checked={viewed} label="Viewed" onChange={(on) => onViewed(p.file.path, on)} />
       </PaneFile>
-      {!folded && (
-        <div className="lc-rv-code lc-mono">
+      {!folded && !drawn && <div className="lc-rv-room" style={{ height: had.current?.p === p ? had.current.h : roomOf(cut.segs, cut.rest) }} aria-hidden />}
+      {!folded && drawn && (
+        <div ref={code} className="lc-rv-code lc-mono">
           {p.binary && <p className="lc-rv-bin lc-quiet">A binary file, so there's no text to compare.</p>}
-          {p.segs.map((s, si) =>
+          {cut.segs.map((s, si) =>
             s.kind === "fold" && !open.has(`${p.file.path}:${s.id}`) && !s.rows.some(carries) ? (
               <button key={si} type="button" className="lc-rv-fold l-focus" onClick={() => setOpen((o) => new Set(o).add(`${p.file.path}:${s.id}`))}>
                 <I.chevD size={12} />
@@ -819,6 +875,12 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
             ) : (
               <Fragment key={si}>{s.rows.map((r) => lineRow(r, p.at.get(r) ?? 0))}</Fragment>
             ),
+          )}
+          {cut.rest > 0 && (
+            <button type="button" className="lc-rv-fold l-focus" onClick={() => onWhole(p.file.path)}>
+              <I.chevD size={12} />
+              Show {plural(cut.rest, "more line")}
+            </button>
           )}
         </div>
       )}

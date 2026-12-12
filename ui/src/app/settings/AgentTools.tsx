@@ -238,7 +238,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
           })}
         </Section>
       )}
-      <Section title="Add more" aside="All optional">
+      <Section title="Add more" aside="All optional" anchor="add">
         <Row lead={<HostTile><I.globe size={16} /></HostTile>} title="A model from an API key" note={`DeepSeek, Kimi, OpenRouter, or a model running on ${os.here} in LM Studio or Ollama`}>
           {adding !== "endpoint" && (
             <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding("endpoint")}>

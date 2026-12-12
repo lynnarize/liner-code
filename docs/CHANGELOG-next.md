@@ -3,6 +3,49 @@
 Notes for the next release are collected here, then moved into `CHANGELOG.md` when it ships
 (the website is built from `CHANGELOG.md`).
 
+- A session on a bot's computer is no longer stopped as stalled the moment that computer wakes: the time it spent paused
+  doesn't count as the agent's silence.
+- `liner job` runs long scripts on a bot's computer step by step and carries on from where it was after the computer is
+  paused or stopped: a steps file, or one command for each line of a list (`--each targets.txt -- ./scan.sh {}`), with
+  `--keep-going`, `--retries`, `liner job wait --for` to keep the bot's turn (and so the computer) awake, and stop, resume
+  and logs.
+- Changes opens a heavy turn at once and scrolls without lag. A file draws its lines only when it is near the
+  part you're looking at, and a long one shows its first 400 lines with a button for the rest. A turn of 60
+  long files used to freeze the window for seconds as it opened.
+- On a bot's computer every ask an agent stops on can be answered with `liner answer`, OpenCode's "Allow OpenCode to search
+  the web?" question and MCP servers' choices included, and `liner sessions` says what each one waits on. With the bot let
+  answer asks, the agent tool's own web search or fetch goes ahead by itself and the timeline says so; an MCP server's
+  tool never does, whatever it's called.
+- A web search ask reads as the search it is ("Search the web for tide tables?"), not as a file to edit.
+- A turn that comes back empty (0 tokens, nothing said or done, as a throttled free model's do) says so on the timeline,
+  and on a bot's computer `liner sessions` shows it as `empty` and `liner follow` exits 5.
+- A session that failed keeps why: a key refused, a rate limit, the network, a timeout, the model, or the agent tool dying
+  with its exit code and the end of what it wrote. It is on the timeline, in `liner sessions`, in the handback file, and
+  on the Mac for a bot's computer's sessions.
+- `liner status ID` shows one session on a bot's computer: its state, tokens in all and in the last turn, context, model,
+  last activity, what it waits on and why it last failed. A running session silent for five minutes shows as `quiet`.
+- On a bot's computer a rate-limited session tries again by itself, at the limit's reset or after a growing wait, six
+  times at most, and `liner stop` ends the tries.
+- `liner run` tells a turn that has worked three hours to wrap up and write what it was asked for (`--wrap-after`,
+  `--stop-after`, `liner wrap ID`).
+- "No word from … it may be stuck" no longer counts the time the computer spent asleep.
+- Settings › Archive finds a session by its title, its project or words said in it, narrows to the ones that finished,
+  ran into a problem, hit a limit or were stopped, and shows the one you pick beside the list: how it ended and why, its
+  turns, tokens and changes, and the agent's last words. Tick several to bring them back or delete them at once.
+- Pull requests and Issues are one Inbox. What needs you (a review asked of you, an issue assigned to you) comes first,
+  a blue dot marks what you haven't opened, and a picked one opens beside the list with its checks, its Liner Security
+  check, its latest comments and a box to answer it: Comment, or Approve and Request changes on a pull request, posted
+  as you through `gh` (or your Linear key) only when you press it.
+- A failing check has Fix in a session: a session on the pull request's branch that starts with the check's name and
+  the end of its log.
+- Inbox sits at the sidebar's foot beside Settings, with a blue dot when something needs you, and the plan ring moved
+  there too: the busiest limit of any of your tools, amber from 80%, and pressed, today's and this month's spend and
+  each tool's limits.
+- The line under the message box is quieter: where the session runs, agents at work, its pull request and a nearly full
+  context. What the session changed lives in Changes.
+- A session's row says why it stopped ("Stopped: the sign-in was refused"), which try a rate-limited one on a bot's
+  computer is on and when ("Limit hit, try 2 of 6 at 14:05") or that it gave up, and when its turns came back empty; the
+  failed turn adds the exit code and, folded, the last lines the agent tool wrote.
 - A calmer, rounder look. Buttons are round pills and the small facts beside them (Read 1, Ran 1) are round chips,
   so what you press and what you read no longer look alike. What you read in the chat is a size larger (15 on 24),
   and the sheet catches a little light at its top-left corner.
@@ -14,45 +57,3 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   checks, the Reviewer, the branch, the changes), the pull request's summary, the checks, and the Reviewer's
   findings, each of which opens to the lines of code it is about.
 - Stop shows how long the turn has run, and menus name their groups, with the pick marked by a check at the right.
-- Add-ons reads like a magazine. Your newest add-on is the cover story, and everything you've added sits on a
-  shelf of cards, each with a cover in its own colour showing where it opens and a switch to turn it on or off.
-  Removed ones fold under the shelf. Ideas an agent can make, in three tabs, start Workshop with one press, and
-  the other ways to add one are at the foot. An add-on opens as a page of its own: what it does, what it can
-  touch, its versions and who made it. Nothing new is downloaded: the covers are drawn by the app.
-- Text is softer on the eyes in both looks: the darkest ink in the light look and the brightest in the dark one
-  are toned down, and the greys with them, while small words still read clearly. The open session in the sidebar
-  is a flat tint now, not a raised card with a ring.
-- Settings › Appearance has a Text contrast slider, from 60% to 150%, for softer or firmer words in both looks,
-  with Reset to go back to Liner's own.
-- Home no longer shows Carry on's three cards. While Claude Code, Codex, OpenCode or Hermes has sessions not
-  brought in yet, one quiet banner at the foot of Home offers to import them. It opens a pop-up listing them
-  newest first, with a chip for each tool when there are several, so you can bring in one or many at once. Closing it keeps it away until a new session turns up. Work
-  not committed is still in the sidebar's Carry on panel.
-- Experiential Labs is a service you can pick when you add an API endpoint. It runs through Claude Code,
-  and its unrestricted models (DeepSeek V4.1 Flash and GLM 5.3 Flash, uncensored) fill in as you pick it.
-- Settings reads more plainly. Agent tools says at the top how many tools are ready and how many need you,
-  lists each tool on one line, and opens each one as a page of its own with its models, a picture switch for
-  each, "Is it working?" and its technical details folded away. Fusion and review shows the lead, the
-  sidekick and the Reviewer side by side, Liner MCP shows how apps reach it as two cards, and on General and
-  Fusion what most people never change sits in folds that show their value.
-- The Liner MCP switch is now called "Let other apps in", and "Tell an app" is now "Ping an app when a session
-  needs you".
-- A model you reach through OpenCode Go is briefed as a sidekick the way the same model is through any other
-  tool, so Fusion's lists show it once, in one class. It still never leads.
-- Changes opens a heavy turn at once and scrolls without lag. A file draws its lines only when it is near the
-  part you're looking at, and a long one shows its first 400 lines with a button for the rest. A turn of 60
-  long files used to freeze the window for seconds as it opened.
-- Tool versions no longer show stray terminal colour codes (OpenCode's, when FORCE_COLOR is set).
-- A session that needs you, works or ran into a problem is a plain two-line row in the sidebar like every
-  other, with no card or border, and a row's model mark sits at its right end.
-- Liner Security's sidebar looks like Code's and Design's: the same place rows, a "Scans and fixes" header with
-  its filter and Archived, Code's rows and folder lines, and one list per session by default (Group by Folder
-  or Kind in its ··· menu). Importing GitHub alerts or a report file is at its foot.
-
-### Other computers
-
-- A computer that runs Liner Code headless, such as a bot's own computer, can report to this Mac: pair it once in Settings › Computers with a code, and its sessions show here as a project of their own. What you send, stop or answer there goes to that computer, and nothing of it runs on this Mac.
-
-### Liner Design
-
-- A frame the agent draws without a height fits its page, so the canvas no longer cuts a tall board or long page off at 800 px. The agent picks each frame's size for what it holds, and can resize a cut-off frame to fit without drawing it again.

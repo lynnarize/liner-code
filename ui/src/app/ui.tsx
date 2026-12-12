@@ -179,8 +179,20 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
     window.addEventListener("scroll", moved, true);
     // Content that arrives after it opens (a list still loading) gets room, or the other side.
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => place());
-    if (panel.current?.firstElementChild) ro?.observe(panel.current.firstElementChild);
+    const watch = () => {
+      ro?.disconnect();
+      for (const c of panel.current?.children ?? []) ro?.observe(c);
+    };
+    watch();
+    // A panel whose parts are swapped for others (Permissions' "What this session no longer asks about" and back) is
+    // placed again for the new parts and watches them: watching only the parts it opened with, it kept the short list's
+    // place and the levels ran down over the message box and off the window. Only its own parts: what changes deeper in
+    // (a long list's rows as it scrolls) is not watched, as measuring would put that list back at its top.
+    // A closing panel stays where it was for its exit.
+    const mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => panel.current?.hasAttribute("data-closing") || (watch(), place()));
+    if (panel.current) mo?.observe(panel.current, { childList: true });
     return () => {
+      mo?.disconnect();
       ro?.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", moved, true);

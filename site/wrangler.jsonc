@@ -29,9 +29,13 @@
   //   SELECT blob5 AS day, count(DISTINCT index1) AS people, sum(_sample_interval * double1) AS output_tokens
   //   FROM liner_usage WHERE timestamp > NOW() - INTERVAL '30' DAY GROUP BY day ORDER BY day
   // The dataset is made by the first point written; the dashboard lists it under Workers & Pages > Analytics Engine.
-  "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "liner_usage" }],
-  // A pull request's build runs `wrangler preview`, which won't start without this: a preview writes its usage points
-  // to a dataset of its own, so testing a branch never counts as people using the app.
-  "previews": { "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "liner_usage_preview" }] },
+  // Off since 2026-12-09: Cloudflare stopped deploying (code 10089) until Analytics Engine is enabled on the account, and
+  // the account can't enable it while a bill is open. Without the binding /api/usage still answers 204 and keeps nothing.
+  // To count again, enable Analytics Engine in the dashboard and put back these two lines (a pull request's build runs
+  // `wrangler preview`, which needs the previews block so a branch's pings land in a dataset of their own):
+  //   "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "liner_usage" }],
+  //   "previews": { "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "liner_usage_preview" }] },
+  // `wrangler preview` won't start without a previews block at all, so an empty one stays meanwhile.
+  "previews": {},
   "observability": { "enabled": true }
 }

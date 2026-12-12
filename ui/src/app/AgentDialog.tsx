@@ -267,7 +267,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
                     </>
                   }
                 >
-                  {(close) => <ModelPicker value={model} autoFocus side="foot" effort={{ of: effortHere, held: holds, pick: (ref, id) => (setModel(ref), pickLevel(id)) }} onPick={(r, how) => (pickSends(how) && setModel(r), pickCloses(how) && close())} />}
+                  {(close) => <ModelPicker value={model} autoFocus side="foot" onClose={close} effort={{ of: effortHere, held: holds, pick: (ref, id) => (setModel(ref), pickLevel(id)) }} onPick={(r, how) => (pickSends(how) && setModel(r), pickCloses(how) && close())} />}
                 </Pop>
               </div>
               <div className="lc-ad-f">

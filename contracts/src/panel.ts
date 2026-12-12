@@ -177,7 +177,7 @@ export function panelDocument(o: { files: Record<string, string>; entry: string;
   const head =
     `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${panelPolicy(o.access, base)}"><meta http-equiv="x-dns-prefetch-control" content="off">${base ? `<base href="${base}">` : ""}` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><script>${shim(o.access, o.theme, o.place)}</script>` +
-    `<style>:root{${root};color-scheme:light dark}html,body{margin:0}body{background:var(--surface);color:var(--ink);font:13.5px/1.55 var(--font),system-ui,sans-serif}code,pre{font-family:var(--font-mono),ui-monospace,monospace}</style>${dsh}`;
+    `<style>:root{${root};color-scheme:light dark}html,body{margin:0}body{background:var(--surface);color:var(--ink);font:13px/1.45 var(--font),system-ui,sans-serif}code,pre{font-family:var(--font-mono),ui-monospace,monospace}</style>${dsh}`;
   // Its own scripts, styles and pictures, inlined from its files; anything else it names stays out.
   const body = html
     .replace(/<script\b([^>]*)>\s*<\/script>/gi, (whole, a: string) => {

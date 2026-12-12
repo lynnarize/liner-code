@@ -1,0 +1,484 @@
+/*
+  Inbox (Inbox.tsx; board Main, idea A): the head across the page, then the list in a column 452 wide under a hairline,
+  and beside it the detail with the answer box at its foot. Rows are a plate under the open one, 8 in from the column's
+  edges; the detail's sections are small grey labels over their parts, no boxes. Measured from the board, drawn in the
+  app's own tokens, so light and dark both follow them.
+*/
+.lc-ibx {
+  min-width: 0;
+}
+.lc-ibx-head {
+  flex-wrap: nowrap;
+}
+.lc-ibx-headmark {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-ibx-head > .lc-phead-t {
+  margin-right: 6px;
+  font-weight: 600;
+}
+.lc-ibx-head .l-seg {
+  flex: none;
+}
+.lc-ibx-head .lc-phead-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* GitHub and Linear: two quiet toggles, pressed a soft wash under the ink. */
+.lc-ibx-srcs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: 6px;
+}
+.lc-ibx-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-ibx-src[aria-pressed="true"] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-ibx-src:hover {
+    color: var(--l-ink);
+  }
+}
+
+.lc-ibx-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-ibx-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: min(452px, 42%);
+  min-width: 300px;
+  min-height: 0;
+  box-shadow: inset -0.5px 0 0 var(--lc-hair);
+}
+.lc-ibx-list .lc-wl-tools {
+  min-height: 48px;
+  padding: 10px 14px 4px 16px;
+}
+.lc-ibx-list .lc-wl-group {
+  padding: 0 22px 6px;
+}
+
+/* A row: one button, the logo in a 16 column, then its three lines. */
+.lc-ibx-row {
+  display: flex;
+  gap: 11px;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+@media (hover: hover) {
+  .lc-ibx-row:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-ibx-row[data-on] {
+  background: var(--lc-plate);
+  box-shadow: 0 0 0 0.5px var(--lc-hair);
+}
+.lc-ibx-logo {
+  display: grid;
+  flex: none;
+  width: 16px;
+  padding-top: 1px;
+  color: var(--l-ink);
+}
+.lc-ibx-rbody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lc-ibx-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+.lc-ibx-wt {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--l-font-mono);
+  text-overflow: ellipsis;
+}
+/* The unread dot keeps its room when read, so the ages stay in one column. */
+.lc-ibx-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.lc-ibx-dot[data-on] {
+  background: var(--l-accent);
+}
+.lc-ibx-title {
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-ibx-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lc-ibx-tags:empty {
+  display: none;
+}
+.lc-badge.lc-ibx-size {
+  font-family: var(--l-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The detail: what it is, scrolling, over the answer box. */
+.lc-ibx-det {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lc-ibx-none {
+  display: grid;
+  place-items: center;
+  font-size: var(--lc-t-ui);
+}
+.lc-ibx-dscroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 28px 20px;
+}
+.lc-ibx-dtop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.lc-ibx-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-ibx-repo > .lc-mono {
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ibx-repo > svg {
+  flex: none;
+  color: var(--l-ink-4);
+}
+@media (hover: hover) {
+  .lc-ibx-repo:hover {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+.lc-ibx-dtop .lc-btn[data-size="sm"],
+.lc-ibx-ck .lc-btn[data-size="sm"],
+.lc-ibx-secline .lc-btn[data-size="sm"],
+.lc-ibx-ans .lc-btn[data-size="sm"] {
+  border-radius: var(--lc-r-pill);
+}
+/* Merge and its other ways: one split button, its halves joined, round at its two ends as every button is a pill (the add-on's split, addons-page.css). */
+.lc-ibx-split {
+  display: inline-flex;
+}
+.lc-ibx-split > .lc-btn,
+.lc-ibx-split > .lc-pop > .lc-btn {
+  border-radius: var(--lc-r-pill) 0 0 var(--lc-r-pill);
+}
+.lc-ibx-split > .lc-pop {
+  margin-left: -0.5px;
+}
+.lc-ibx-split > .lc-pop > .lc-btn.lc-ibx-split-more {
+  padding: 0 7px;
+  border-radius: 0 var(--lc-r-pill) var(--lc-r-pill) 0;
+}
+.lc-ibx-h {
+  margin: 14px 0 8px;
+  font-size: var(--lc-t-page);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-ibx-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-ibx-by > .lc-wl-who {
+  color: var(--l-ink-2);
+  font-weight: 500;
+}
+.lc-ibx-branch {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ibx-size {
+  white-space: nowrap;
+}
+.lc-ibx-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: var(--lc-t-ui);
+}
+/* A section's label: Description, Checks, Liner Security, Comments (2). */
+.lc-ibx-sec {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 22px 0 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-ibx-sec > .lc-wl-link {
+  margin-left: auto;
+  font-size: var(--lc-t-meta);
+}
+.lc-ibx-det .lc-wl-prose {
+  max-width: 640px;
+  color: var(--l-ink);
+}
+.lc-ibx-det .lc-wl-prose.lc-quiet {
+  color: var(--l-ink-3);
+}
+.lc-ibx-det .lc-wl-lbls {
+  margin-top: 10px;
+}
+.lc-ibx-files {
+  margin-top: 12px;
+}
+
+/* Checks: a line each, its mark in its state's colour, its name, its state and time, and Fix in a session on a failing one. */
+.lc-ibx-checks {
+  display: flex;
+  flex-direction: column;
+}
+.lc-ibx-ck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+  font-size: var(--lc-t-ui);
+}
+.lc-ibx-ck-m {
+  display: inline-flex;
+  flex: none;
+  color: var(--l-ink-4);
+}
+.lc-ibx-ck[data-state="pass"] .lc-ibx-ck-m {
+  color: var(--l-ok-text);
+}
+.lc-ibx-ck[data-state="fail"] .lc-ibx-ck-m {
+  color: var(--l-danger-text);
+}
+.lc-ibx-ck[data-state="pending"] .lc-ibx-ck-m {
+  color: var(--l-warn-text);
+}
+.lc-ibx-ck-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.lc-ibx-ck-n {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.lc-ibx-ck-n:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--l-line-2);
+    text-underline-offset: 3px;
+  }
+}
+.lc-ibx-ck-t {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.lc-ibx-ck .lc-btn > .lc-badge {
+  margin-left: 2px;
+}
+
+/* Liner Security: the shield, how it stands, and Check or Check again. */
+.lc-ibx-secline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: var(--lc-t-ui);
+}
+.lc-ibx-secline > svg {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-ibx-secw {
+  flex: 1;
+  min-width: 0;
+}
+.lc-ibx-det .lc-wl-prose.lc-ibx-lead {
+  margin-top: 4px;
+}
+.lc-ibx-det .lc-wl-find {
+  margin-top: 6px;
+}
+
+/* The latest comment, on a soft well. */
+.lc-ibx-comment {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 640px;
+  padding: 12px 14px;
+  border-radius: var(--lc-r-field);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+}
+.lc-ibx-comment > .lc-wl-prose {
+  grid-column: 1 / 3;
+}
+
+/* The answer box: a card at the detail's foot (it carries lc-wl-dfoot for the scans' dock to stand above). */
+.lc-ibx-ans {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin: 12px 20px 16px;
+  padding: 8px 10px 10px;
+  border-radius: var(--lc-r-card, 12px);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--l-line-2), 0 2px 8px oklch(0 0 0 / 0.04);
+}
+.lc-ibx-ans-top,
+.lc-ibx-ans-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lc-ibx-ans-one {
+  padding: 0 4px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-ibx-ans-via {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ibx-ans-t {
+  min-height: 44px;
+  max-height: 200px;
+  margin: 6px 0 8px;
+  padding: 6px;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 1.5;
+  color: var(--l-ink);
+  resize: vertical;
+  field-sizing: content;
+}
+.lc-ibx-ans-t::placeholder {
+  color: var(--l-ink-4);
+}
+
+/* A narrow window: the detail lies over the list rather than squeezing it. */
+@media (max-width: 980px) {
+  .lc-ibx-body {
+    position: relative;
+  }
+  .lc-ibx-list {
+    flex: 1;
+    width: auto;
+  }
+  .lc-ibx-det:not(.lc-ibx-none) {
+    position: absolute;
+    z-index: 20;
+    inset: 0 0 0 auto;
+    width: min(620px, 100%);
+    background: var(--lc-paper);
+    box-shadow: inset 0.5px 0 0 var(--lc-hair), -24px 0 48px -24px oklch(0 0 0 / 0.25);
+  }
+  .lc-ibx-none {
+    display: none;
+  }
+}

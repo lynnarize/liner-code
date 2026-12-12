@@ -19,7 +19,7 @@ import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
-import type { IssueItem, PrDetail, PrItem, WorklistQuery, WorklistResult } from "./worklists.ts";
+import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
 export type BuiltinProvider = "claude" | "codex" | "hermes" | "opencode" | "cursor" | "grok" | "antigravity" | "demo";
@@ -336,10 +336,70 @@ export type Project = {
     Shown only in the Security face, and only while the Demo is: never in Code's or Design's project lists.
   */
   demoFor?: "security";
+  /** How Maintenance cleans this project's worktrees: as everywhere (unset or "inherit"), never, or by `cleanupRules` of its own. */
+  cleanup?: ProjectCleanup;
+  cleanupRules?: CleanupRules;
+  /** Its folder is gone (moved, renamed or deleted) as the engine last looked: Settings › Projects offers Find it… (project.relocate). */
+  missing?: true;
 };
+
+/* ---------- Maintenance (Settings › Maintenance) ---------- */
+
+/**
+  What Maintenance deletes, every rule off until you turn it on. Worktree rules: `deleted` (its sessions are deleted),
+  `merged` (its pull request merged, by merge, squash or rebase), `idleDays` (no session worked in it and no file changed
+  for that many days), `settledDays` (that many days after its session settled), `unchanged` (no commits of its own). A
+  worktree a session is working in, or with commits not pushed, is never deleted; `keep` says what else keeps one. Liner's
+  own files: `snapshots` (undo points of deleted sessions), `picturesDays` (Browser pictures and recordings), `logsDays`
+  (engine logs). A day count of null or unset is that rule off.
+*/
+export type CleanupRules = {
+  deleted?: boolean;
+  merged?: boolean;
+  idleDays?: number | null;
+  settledDays?: number | null;
+  unchanged?: boolean;
+  /** "uncommitted" (the default): uncommitted changes keep it; "any-local": any local file, untracked included; "tracked-edits": edited tracked files only. */
+  keep?: "uncommitted" | "any-local" | "tracked-edits";
+  snapshots?: boolean;
+  picturesDays?: number | null;
+  logsDays?: number | null;
+};
+export type ProjectCleanup = "inherit" | "never" | "own";
+/** One thing a clean-up looked at: removed (with what it freed), kept (and why), or failed. */
+export type CleanupItem = { kind: "worktree" | "snapshots" | "pictures" | "logs"; name: string; projectId?: string; why: string; bytes: number; outcome: "removed" | "kept" | "failed" };
+export type CleanupReport = { at: number; trigger: "hourly" | "now" | "session-deleted" | "rules-changed"; bytes: number; items: CleanupItem[] };
+/** A process Liner started for an agent tool (or the engine itself), for Maintenance's What's running. */
+export type RunningProcess = { pid: number; tool: string; label: string; threadId?: string; cpu: number; memBytes: number; stoppable: boolean };
+/** The Mac's load, and the first thing short enough to warn about. */
+export type MachineLoad = { memFreeBytes: number; memTotalBytes: number; diskFreeBytes: number; diskTotalBytes: number; load1: number; cpus: number; warn?: "memory" | "disk" | "cpu" };
+/** Something that went wrong that the person should hear about later: a tool that didn't start, a server that stopped answering. */
+export type MaintenanceFailure = { at: number; tool?: string; words: string };
+/** When background checks (pull request refreshes, tool checks, Security's watch) run: balanced pauses while the Mac is locked, saver also on battery. */
+export type BackgroundPolicy = "balanced" | "always" | "saver";
+/** A session snoozed with no end: it stays snoozed until you bring it back. */
+export const SNOOZE_FOREVER = Number.MAX_SAFE_INTEGER;
 
 /** limited: the tool's plan ran out mid-turn; Resume carries on once it resets. */
 export type ThreadStatus = "idle" | "running" | "waiting" | "done" | "error" | "limited";
+/** What kind of failure ended a turn, from the tool's own words (engine/src/problems.ts problemOf). */
+export type ProblemKind = "auth" | "rate-limit" | "network" | "timeout" | "model" | "runner" | "unknown";
+/** Why a turn failed (Thread.problem): `stderr` is the last lines a tool that exited wrote there, keys taken out. */
+export type TurnProblem = { kind: ProblemKind; message: string; exitCode?: number; stderr?: string; at: number };
+/**
+  What a kind of failure is, as a clause that ends "failed" or says who did it, so it reads after "Stopped:" on a session's row,
+  in brackets on the timeline and in Settings › Archive alike: one set of words, so no two places name a failure differently.
+  Short, as a row is about 200px at the sidebar's usual width (12px text). `unknown` has none: each place says its own plain
+  fallback.
+*/
+export const PROBLEM_WORDS: Partial<Record<ProblemKind, string>> = {
+  auth: "the sign-in was refused",
+  "rate-limit": "the provider throttled it",
+  network: "the network failed",
+  timeout: "it took too long",
+  model: "the model failed",
+  runner: "the agent tool failed",
+};
 
 export type Usage = {
   inputTokens: number;
@@ -406,6 +466,8 @@ export type Thread = {
   effortNow?: string;
   forkOf?: string;
   archived?: boolean;
+  /** When it was archived (store.ts patchThread sets it, whatever archives it), so Archive's times don't move as it's read; unset once brought back, and in sessions archived before it was kept. */
+  archivedAt?: number;
   /** Where you put a session: Pinned on top, Snoozed until a time, or settled (`done`), out of the way until it's busy again. Only you settle a session, unless you turned on a rule that does. */
   pinned?: boolean;
   snoozedUntil?: number;
@@ -495,11 +557,38 @@ export type Thread = {
   /** Why it's limited and when the window reopens, while `status` is "limited". */
   limit?: { message: string; until?: number; provider: string };
   /**
+    Why its last turn failed (TurnProblem), kept until a turn ends that didn't fail and wasn't stopped, so a session in `error`
+    always says why: a short kind, the tool's own words, and for a tool that exited its exit code and last lines of stderr.
+  */
+  problem?: TurnProblem;
+  /**
+    How many turns in a row came back empty: done with 0 output tokens and nothing said or done (a throttled free model does
+    this). Unset once a turn produces something.
+  */
+  emptyTurns?: number;
+  /** What its last turn used, in tokens, for a view that shows the last turn beside the session's totals (`liner status ID`). */
+  lastTurn?: { inputTokens: number; outputTokens: number };
+  /**
+    On a headless computer, a limited session retries by itself (headless/daemon.ts): when (`at`), which try is next (`n` of
+    `of`). `gaveUp`: the tries ran out, said once on the timeline, and the session waits for a message.
+  */
+  retry?: { at: number; n: number; of: number; gaveUp?: true };
+  /**
+    On a headless computer: how long a turn may run before Liner tells the agent to wrap up (`wrapMs`) and before it stops the
+    turn for good (`stopMs`), from `liner run --wrap-after` and `--stop-after`. Unset is off.
+  */
+  guard?: { wrapMs?: number; stopMs?: number };
+  /**
     While a turn runs: how long it's expected to take (`ms`), from this session's last finished turns on the same model,
     else from yours on that tool and model over 30 days, and when its clock started (`from`, moved on by the time it
     waited on you). Unset with no record to go by, and once the turn ends.
   */
   eta?: { from: number; ms: number };
+  /**
+    How fast the model wrote, in tokens a second (speedOf): while a turn runs, from what its tool streams so far (`live`), and after it the
+    last turn's. `whole`: counted over the whole turn, as its tool sends its words only at the end or wrote too little to time.
+  */
+  speed?: { tps: number; live?: true; whole?: true };
   /** A goal it keeps working toward across turns (/goal), until it says the goal is met. */
   goal?: { text: string; status: "active" | "met" | "stopped"; turns: number; max: number };
   /** The provider's own session id, for resume. */
@@ -1110,6 +1199,10 @@ export const SUBAGENT_MAX_LIMIT = 8;
 export const clampSubagentMax = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(SUBAGENT_MAX_MIN, Math.min(SUBAGENT_MAX_LIMIT, Math.round(n))) : SUBAGENT_MAX_DEFAULT);
 
 export type Settings = {
+  /** Maintenance's clean-up rules for every project that doesn't have its own (Project.cleanup). */
+  cleanup?: CleanupRules;
+  /** When background checks run (BackgroundPolicy); unset is "balanced". */
+  background?: BackgroundPolicy;
   /** You've been through the first run. */
   onboarded: boolean;
   /** Your lead, sidekick and Reviewer for new sessions (each automatic while unset). */
@@ -1542,8 +1635,57 @@ export type Device = { udid: string; name: string; runtime: string; state: strin
   `worked`: set on a session's own turn (not the Reviewer's or a sidekick's), in seconds, the time it waited on you left out: what a turn's ETA is worked out from (Thread.eta).
   `turn`: the session's turn the record is for (a turn's own record). `late`: a count that came after that turn had ended and its record was written
   (OpenCode's for a stopped turn): more of the same turn, added to its record by what reads them, never a turn of its own.
+  `first`: how long the first word of a session's own turn took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
+  words its tool streamed with short gaps between them (WRITING_GAP_MS), and about how many tokens came in that time, for its speed (speedOf).
 */
-export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true };
+export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true; first?: number; writing?: number; wrote?: number };
+
+/**
+  A gap between two streamed words longer than this is the tool doing something else (running a step, waiting): it isn't writing time.
+  Tokens written are counted from the streamed words at CHARS_PER_TOKEN, since a tool's output count also holds what it never streams
+  (the input of its steps, thinking it keeps to itself), which would make a turn that writes a file look a hundred times faster.
+*/
+export const WRITING_GAP_MS = 2000;
+export const CHARS_PER_TOKEN = 4;
+/** Less writing than this says too little to time. */
+export const WRITING_MIN_S = 1;
+/**
+  How fast a turn wrote, in tokens a second: over the time it was writing when its tool streams its words, else over the whole turn
+  (`whole`: a tool that sends its answer at the end, or too short an answer to time, so the time its steps ran is in it).
+*/
+export function speedOf(r: Pick<UsageRecord, "outputTokens" | "seconds" | "worked" | "writing" | "wrote">): { tps: number; whole?: true } | undefined {
+  if (r.writing !== undefined && r.writing >= WRITING_MIN_S && r.wrote) return { tps: r.wrote / r.writing };
+  const s = r.worked ?? r.seconds;
+  if (r.outputTokens > 0 && s >= WRITING_MIN_S) return { tps: r.outputTokens / s, whole: true };
+  return undefined;
+}
+/** Several turns' speed together: their writing over their time, or over their whole turns when none of them streamed. */
+export function speedOver(rs: Pick<UsageRecord, "outputTokens" | "seconds" | "worked" | "writing" | "wrote">[]): { tps: number; whole?: true; turns: number } | undefined {
+  const timed = rs.filter((r) => r.writing !== undefined && r.writing >= WRITING_MIN_S && r.wrote);
+  if (timed.length) return { tps: timed.reduce((n, r) => n + r.wrote!, 0) / timed.reduce((n, r) => n + r.writing!, 0), turns: timed.length };
+  const whole = rs.filter((r) => r.outputTokens > 0 && (r.worked ?? r.seconds) >= WRITING_MIN_S);
+  if (!whole.length) return undefined;
+  return { tps: whole.reduce((n, r) => n + r.outputTokens, 0) / whole.reduce((n, r) => n + (r.worked ?? r.seconds), 0), whole: true, turns: whole.length };
+}
+/** Turns a model needs on record before its usual speed means anything. */
+export const USUAL_MIN_TURNS = 3;
+/** Faster or slower than usual by more than this share; in between is its usual. */
+export const USUAL_BAND = 0.15;
+export function speedVerdict(tps: number, usual: number | undefined): "faster" | "usual" | "slower" | undefined {
+  if (!usual || !(tps > 0)) return undefined;
+  return tps > usual * (1 + USUAL_BAND) ? "faster" : tps < usual * (1 - USUAL_BAND) ? "slower" : "usual";
+}
+/**
+  What the speed's pop-up says (usage.speed): the session's last turn of its own and how fast it was, the model's usual on this Mac
+  over the last 7 days (other turns than this one, `undefined` with fewer than USUAL_MIN_TURNS), this session's own, and every model you
+  used in those days side by side. A `whole` figure was counted over whole turns: its tool sends its words only at the end, or wrote too little to time.
+*/
+export type SpeedInsight = {
+  last?: { provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; wholeTps?: number };
+  usual?: number;
+  session?: { tps: number; whole?: true };
+  models: { provider: ProviderId; model: string; tps: number; whole?: true; turns: number }[];
+};
 export type UsageSummary = {
   from: number;
   to: number;
@@ -1728,7 +1870,7 @@ export type Rpc = {
   /** The app's answer to an agent.browser event. */
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
-  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[] }, Project];
+  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[]; cleanup?: ProjectCleanup; cleanupRules?: CleanupRules }, Project];
   /** A project's package.json script names, read without git (Settings › Projects suggests `npm run` from them). */
   "project.npmScripts": [{ projectId: string }, string[]];
   /** The project's branches and worktrees, for starting a session from one. */
@@ -1737,6 +1879,20 @@ export type Rpc = {
   /** `dry`: only count what a clean-up would take and keep, touching nothing, so Settings' confirm can name it. */
   "worktrees.clean": [{ projectId?: string; dry?: boolean }, { removed: number; kept: number; reasons?: { path: string; reason: string }[] }];
   "project.remove": [{ id: string }, null];
+  /** A project whose folder moved or is gone, pointed at its folder again; its sessions stay. */
+  "project.relocate": [{ id: string; path: string }, Project];
+  /** Maintenance: the last clean-up, what is running, the Mac's load and this week's failures. */
+  "maintenance.get": [Record<string, never>, { last: CleanupReport | null; running: RunningProcess[]; load: MachineLoad; failures: MaintenanceFailure[] }];
+  /** Clean up now by the rules that are on; `dry` only says what it would remove and keep. */
+  "maintenance.clean": [{ dry?: boolean }, CleanupReport];
+  /** Stop one process from What's running (only one Liner started for an agent tool). */
+  "maintenance.stop": [{ pid: number }, { ok: boolean }];
+  /** The Mac's load alone, without what runs (no `ps`): what the app asks every couple of minutes to say when something is short. */
+  "machine.load": [Record<string, never>, MachineLoad];
+  /** The desktop shell's word on the Mac, as it changes: locked, on battery (Settings.background reads it). */
+  "maintenance.power": [{ locked?: boolean; battery?: boolean }, null];
+  /** A session moved to another project: its history comes with it; a worktree of its own stays where it is. */
+  "thread.move": [{ id: string; projectId: string }, Thread];
   "thread.create": [{ projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
   "thread.update": [{ id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   "thread.items": [{ id: string }, Item[]];
@@ -1787,8 +1943,8 @@ export type Rpc = {
   "memory.file.write": [{ projectId: string; text: string }, { exists: boolean; text: string; path: string }];
   /** Manually distills concise session notes into the project's MEMORY.md file. */
   "memory.distill": [{ threadId: string }, { added: number; path: string; text: string }];
-  /** A project's earlier sessions, searched: your messages and the agents' answers. */
-  "sessions.search": [{ projectId: string; query: string }, { threadId: string; title: string; at: number; who: "you" | "agent"; snippet: string }[]];
+  /** A project's earlier sessions, searched: your messages and the agents' answers. `archived`: only its archived ones (Settings › Archive). */
+  "sessions.search": [{ projectId: string; query: string; archived?: boolean }, { threadId: string; title: string; at: number; who: "you" | "agent"; snippet: string }[]];
   /** A limited session carries on with another tool's model (`model`, else the one its limit card offers). */
   "thread.carryOn": [{ id: string; model?: string }, null];
   /** After an overload, the same model goes on where it stopped (Runtime.tryAgain). */
@@ -1941,6 +2097,8 @@ export type Rpc = {
   "usage.summary": [{ days?: number; projectId?: string }, UsageSummary];
   /** Each signed-in plan's windows: how much is used and when it resets. */
   "usage.limits": [{ fresh?: boolean }, { tools: ToolLimits[] }];
+  /** How fast a session's last turn wrote, against that model's usual and your other models' (the speed's pop-up). */
+  "usage.speed": [{ threadId: string }, SpeedInsight];
   /** What `/` and `$` offer in the composer, for the tool an agent runs on in a project. */
   "agent.commands": [{ projectId: string; agent: string; threadId?: string; /** False from a box that never takes a team (a side chat before its first turn has no thread to say so). */ team?: boolean }, { commands: CommandInfo[]; skills: SkillInfo[] }];
   /** Why the tool's own Auto is off for a model in a project or a session's folder (Claude Code's settings turning auto mode off), read from its settings files; null when nothing says so. */
@@ -1987,6 +2145,16 @@ export type Rpc = {
   "worklists.issues": [WorklistQuery, WorklistResult<IssueItem>];
   "worklists.pr": [{ projectId: string; number: number }, PrDetail];
   "worklists.issue": [{ projectId: string; key: string }, IssueItem];
+  /**
+    Inbox's detail and answer box (worklists.ts): a pull request's checks one by one, the log a failing one left (its last
+    lines, "" when gh has none), a pull request's or issue's comments, and posting a comment or a review as you, through gh
+    for GitHub and the Linear key for Linear.
+  */
+  "worklists.checks": [{ projectId: string; number: number }, { checks: PrCheck[] }];
+  "worklists.checkLog": [{ projectId: string; number: number; check: string }, { log: string }];
+  "worklists.comments": [WorkTarget, WorkComments];
+  "worklists.comment": [WorkTarget & { body: string }, null];
+  "worklists.review": [{ projectId: string; number: number; event: ReviewEvent; body: string }, null];
   /** Settings › Source control & issues: the tools found on this Mac, and the two keys Liner keeps in the keychain (never returned). */
   "sourcecontrol.scan": [{ force?: boolean }, ScmTool[]];
   "sourcecontrol.setToken": [{ id: ScmTokenId; token: string }, ScmTool];
@@ -2212,7 +2380,7 @@ export type Rpc = {
     last scan, keyed by targetKey; `readers` who can scan one in a project (only sealable tools lead a Specialist scan);
     `targetComment` posts a short summary of a finished scan on its pull request or issue (gh), after the person's yes.
   */
-  "security.scanTarget": [{ target: import("./security.ts").ScanTarget; reader?: string; /** false: no second look at its end (on unless said). */ look?: boolean }, { scanId: string; threadId: string }];
+  "security.scanTarget": [{ target: import("./security.ts").ScanTarget; reader?: string; /** false: no second look at its end (on unless said). */ look?: boolean; /** A level the reader's model lists (Who checks' Effort); one it doesn't list is dropped, never guessed. */ effort?: Effort }, { scanId: string; threadId: string }];
   "security.targetStatus": [{ targets: import("./security.ts").ScanTarget[] }, Record<string, import("./security.ts").ScanSummary>];
   "security.readers": [{ projectId: string }, import("./security.ts").ScanReaderChoice[]];
   "security.targetComment": [{ scanId: string }, { url?: string }];

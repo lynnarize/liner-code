@@ -13,7 +13,7 @@
   without a GitHub account: nothing is asked of gh or Linear for it.
 */
 import { resolve } from "node:path";
-import type { IssueItem, PrCheckCounts, PrDetail, PrItem, PrState, Project, WorklistQuery, WorklistResult } from "../../contracts/src/index.ts";
+import type { IssueItem, PrCheck, PrCheckCounts, PrDetail, PrItem, PrState, Project, ReviewEvent, WorkComment, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "../../contracts/src/index.ts";
 import { hostOn, scmKey, scmSettings, trackerOn } from "../../contracts/src/index.ts";
 import { run as runCmd, which as whichCmd } from "./exec.ts";
 import type { Runner } from "./sourcecontrol.ts";
@@ -190,8 +190,16 @@ export class Worklists {
   private now() {
     return this.ctx.now?.() ?? Date.now();
   }
-  private run(args: string[], cwd?: string, timeout = 30_000) {
-    return (this.ctx.run ?? runCmd)("gh", args, { cwd, env: this.ctx.env, timeout }).catch((e: Error) => ({ code: 1, stdout: "", stderr: e.message }));
+  /**
+    The Demo's times count back from its first read, not from each read: Inbox marks a row read as of its time, so a time
+    that moved on with the clock made every Demo row unread again at the next read.
+  */
+  private demoAt?: number;
+  private demoNow() {
+    return (this.demoAt ??= this.now());
+  }
+  private run(args: string[], cwd?: string, timeout = 30_000, input?: string) {
+    return (this.ctx.run ?? runCmd)("gh", args, { cwd, env: this.ctx.env, timeout, ...(input !== undefined ? { input } : {}) }).catch((e: Error) => ({ code: 1, stdout: "", stderr: e.message }));
   }
   /** How long a list is kept: a little under the page's refresh, so its timer finds a fresh one; a minute when it only refreshes as it opens. */
   private ttl(store: WorklistStore) {
@@ -260,7 +268,7 @@ export class Worklists {
     const projects = this.projectsFor(store, q);
     const ttl = this.ttl(store);
     await pool(projects, AT_ONCE, async (p) => {
-      if (this.isDemo(store, p)) return void items.push(...demoPrs(p, this.now()).filter((x) => stateFits(x.state, state)));
+      if (this.isDemo(store, p)) return void items.push(...demoPrs(p, this.demoNow()).filter((x) => stateFits(x.state, state)));
       if (!hostOn(store.settings, "github")) return;
       const off = await this.notGithub(p);
       if (off) return void unavailable.push({ projectId: p.id, project: p.name, why: off });
@@ -290,7 +298,7 @@ export class Worklists {
     const ttl = this.ttl(store);
     const projects = q.projectId === LINEAR_PROJECT ? [] : this.projectsFor(store, q);
     const github = pool(projects, AT_ONCE, async (p) => {
-      if (this.isDemo(store, p)) return void items.push(...demoIssues(p, this.now()).filter((x) => state === "all" || x.state === state));
+      if (this.isDemo(store, p)) return void items.push(...demoIssues(p, this.demoNow()).filter((x) => state === "all" || x.state === state));
       if (!trackerOn(store.settings, "github")) return;
       const off = await this.notGithub(p);
       if (off) return void unavailable.push({ projectId: p.id, project: p.name, why: off });
@@ -336,7 +344,7 @@ export class Worklists {
     const p = store.projects.find((x) => x.id === projectId);
     if (!p) throw new Error("That project isn't in Liner Code.");
     if (this.isDemo(store, p)) {
-      const it = demoPrs(p, this.now()).find((x) => x.number === n);
+      const it = demoPrs(p, this.demoNow()).find((x) => x.number === n);
       if (!it) throw new Error(`There's no pull request #${n} here.`);
       // A made-up head commit: no branch in the Sample project has it, so a session on one starts from the pull request's branch as gh would fetch it.
       return { ...it, fileList: DEMO_FILES[n] ?? [], headSha: demoSha(n), isCrossRepository: false };
@@ -367,7 +375,7 @@ export class Worklists {
     const n = Number(key.replace(/^#/, ""));
     if (!Number.isInteger(n) || n <= 0) throw new Error("That isn't an issue's number.");
     if (this.isDemo(store, p)) {
-      const it = demoIssues(p, this.now()).find((x) => x.number === n);
+      const it = demoIssues(p, this.demoNow()).find((x) => x.number === n);
       if (!it) throw new Error(`There's no issue #${n} here.`);
       return it;
     }
@@ -376,6 +384,190 @@ export class Worklists {
     const [r, me] = await Promise.all([this.run(["issue", "view", String(n), "--json", `${ISSUE_LIST_FIELDS},body`], p.path), this.me()]);
     if (r.code !== 0) throw new Error(ghWhy(r.stderr, `gh couldn't read issue #${n}.`));
     return issueItemOf(JSON.parse(r.stdout) as GhIssueRow, p, me);
+  }
+
+  /* ---------- Inbox's detail and answer box ---------- */
+
+  /** A project whose pull requests and issues come from gh, or why it can't be read; the Demo's is answered from the mockup. */
+  private async ghProject(store: WorklistStore, projectId: string): Promise<{ p: Project; demo: boolean }> {
+    const p = store.projects.find((x) => x.id === projectId);
+    if (!p) throw new Error("That project isn't in Liner Code.");
+    if (this.isDemo(store, p)) return { p, demo: true };
+    const off = (await this.notGithub(p)) ?? (await this.ghReady());
+    if (off) throw new Error(off);
+    return { p, demo: false };
+  }
+
+  /** A pull request's checks one by one (gh pr checks), for its detail's Checks. None reported yet is an empty list. */
+  async checks(store: WorklistStore, projectId: string, n: number): Promise<PrCheck[]> {
+    prNumber(n);
+    const { p, demo } = await this.ghProject(store, projectId);
+    if (demo) {
+      const it = demoPrs(p, this.demoNow()).find((x) => x.number === n);
+      if (!it) throw new Error(`There's no pull request #${n} here.`);
+      return demoChecks(it);
+    }
+    const r = await this.run(["pr", "checks", String(n), "--json", CHECK_FIELDS], p.path);
+    // gh pr checks exits 1 with failing checks and 8 with pending ones, its JSON written all the same.
+    const rows = jsonOf<GhCheckRow[]>(r.stdout);
+    if (Array.isArray(rows)) return rows.map(checkOf);
+    if (/no checks reported/i.test(r.stderr)) return [];
+    throw new Error(ghWhy(r.stderr, `gh couldn't read #${n}'s checks.`));
+  }
+
+  /**
+    What a failing check left in its log, its last lines (gh run view --job --log-failed), for "Fix in a session"'s first
+    message. Only a GitHub Actions job has one; any other check, or a log gh can't give, is "".
+  */
+  async checkLog(store: WorklistStore, projectId: string, n: number, check: string): Promise<string> {
+    prNumber(n);
+    const { p, demo } = await this.ghProject(store, projectId);
+    if (demo) return check === "lint" && n === 131 ? DEMO_LOG : "";
+    const c = (await this.checks(store, projectId, n)).find((x) => x.name === check);
+    const job = c?.url ? /\/actions\/runs\/\d+\/jobs?\/(\d+)/.exec(c.url)?.[1] : undefined;
+    if (!job) return "";
+    const r = await this.run(["run", "view", "--job", job, "--log-failed"], p.path, 60_000);
+    return r.code === 0 ? logTail(r.stdout) : "";
+  }
+
+  /** A pull request's or an issue's comments: how many, and the latest three, newest first. */
+  async comments(store: WorklistStore, t: WorkTarget): Promise<WorkComments> {
+    if (isLinear(t)) {
+      const key = this.linearKey(t.key);
+      const d = await linear<{ issue: { comments?: { nodes?: { body?: string; createdAt?: string; user?: { name?: string; displayName?: string } | null }[] } } | null }>(this.ctx.fetch ?? fetch, key, `query Comments($id: String!) { issue(id: $id) { comments(first: ${LINEAR_COMMENTS}) { nodes { body createdAt user { name displayName } } } } }`, { id: t.key });
+      if (!d.issue) throw new Error(`Linear has no issue ${t.key}.`);
+      const nodes = d.issue.comments?.nodes ?? [];
+      const got = newest(nodes.map((c) => ({ author: c.user?.displayName || c.user?.name || "someone", body: c.body ?? "", at: timeOf(c.createdAt) })));
+      // Only the first LINEAR_COMMENTS are asked for: a full page may hide more, so the count says so ("100+").
+      return nodes.length >= LINEAR_COMMENTS ? { ...got, more: true } : got;
+    }
+    const n = targetNumber(t);
+    const { p, demo } = await this.ghProject(store, t.projectId);
+    if (demo) return newest([...(DEMO_COMMENTS[`${t.kind}:${n}`] ?? []).map((c) => ({ ...c, at: this.demoNow() - c.ago })), ...(this.demoSaid.get(`${t.kind}:${n}`) ?? [])]);
+    const r = await this.run([t.kind, "view", String(n), "--json", "comments"], p.path);
+    if (r.code !== 0) throw new Error(ghWhy(r.stderr, `gh couldn't read the comments on ${t.kind === "pr" ? "pull request" : "issue"} #${n}.`));
+    const rows = (jsonOf<{ comments?: { author?: { login?: string } | null; body?: string; createdAt?: string }[] }>(r.stdout)?.comments ?? []);
+    return newest(rows.map((c) => ({ author: c.author?.login ?? "someone", body: c.body ?? "", at: timeOf(c.createdAt) })));
+  }
+
+  /**
+    Posts a comment as you: on GitHub through gh (gh pr comment, gh issue comment, its words on gh's stdin), on Linear with
+    your key. The project's kept lists are let go, so the next read counts it.
+  */
+  async comment(store: WorklistStore, t: WorkTarget, body: string): Promise<void> {
+    const text = bodyOf(body, true);
+    if (isLinear(t)) {
+      const key = this.linearKey(t.key);
+      const f = this.ctx.fetch ?? fetch;
+      const d = await linear<{ issue: { id: string } | null }>(f, key, `query Issue($id: String!) { issue(id: $id) { id } }`, { id: t.key });
+      if (!d.issue?.id) throw new Error(`Linear has no issue ${t.key}.`);
+      const m = await linear<{ commentCreate?: { success?: boolean } }>(f, key, `mutation Comment($input: CommentCreateInput!) { commentCreate(input: $input) { success } }`, { input: { issueId: d.issue.id, body: text } });
+      if (!m.commentCreate?.success) throw new Error("Linear didn't take the comment.");
+      for (const k of [...this.kept.keys()]) if (k.startsWith("linear:")) this.kept.delete(k);
+      return;
+    }
+    const n = targetNumber(t);
+    const { p, demo } = await this.ghProject(store, t.projectId);
+    if (demo) return void this.demoSaid.set(`${t.kind}:${n}`, [...(this.demoSaid.get(`${t.kind}:${n}`) ?? []), { author: "you", body: text, at: this.now() }]);
+    const r = await this.run([t.kind, "comment", String(n), "--body-file", "-"], p.path, 30_000, text);
+    if (r.code !== 0) throw new Error(ghWhy(r.stderr, "gh couldn't post the comment."));
+    this.forget(p.id);
+  }
+
+  /** Submits your review of a pull request through gh pr review: Approve, Request changes or Comment, with your words (needed but for Approve). */
+  async review(store: WorklistStore, projectId: string, n: number, event: ReviewEvent, body: string): Promise<void> {
+    prNumber(n);
+    if (event !== "approve" && event !== "request-changes" && event !== "comment") throw new Error("A review approves, requests changes or comments.");
+    const text = bodyOf(body, event !== "approve");
+    const { p, demo } = await this.ghProject(store, projectId);
+    if (demo) {
+      if (text) this.demoSaid.set(`pr:${n}`, [...(this.demoSaid.get(`pr:${n}`) ?? []), { author: "you", body: text, at: this.now() }]);
+      return;
+    }
+    const r = await this.run(["pr", "review", String(n), `--${event}`, ...(text ? ["--body-file", "-"] : [])], p.path, 30_000, text || undefined);
+    if (r.code !== 0) throw new Error(ghWhy(r.stderr, "gh couldn't post the review."));
+    this.forget(p.id);
+  }
+
+  /** Comments said in the Demo, kept while the engine runs, so its answer box can be tried without posting anywhere. */
+  private demoSaid = new Map<string, WorkComment[]>();
+
+  /** The Linear key, for a key that is a Linear issue's. */
+  private linearKey(issueKey: string) {
+    const k = this.ctx.keys.get(scmKey("linear"));
+    if (!k) throw new Error("Linear isn't connected. Connect it in Settings › Source control & issues.");
+    if (!LINEAR_KEY.test(issueKey)) throw new Error("That isn't a Linear issue's key.");
+    return k;
+  }
+}
+
+/* ---------- Inbox's pieces ---------- */
+
+/** gh pr checks' fields: `bucket` sorts its many states into pass, fail, pending, skipping and cancel. */
+const CHECK_FIELDS = "name,state,bucket,startedAt,completedAt,link,workflow";
+export type GhCheckRow = { name?: string; state?: string; bucket?: string; startedAt?: string; completedAt?: string; link?: string; workflow?: string };
+
+/** One of gh pr checks' rows as Inbox shows it. A time gh gives for a step not run yet (year 1) is none. */
+export function checkOf(c: GhCheckRow): PrCheck {
+  const b = (c.bucket ?? "").toLowerCase();
+  const state: PrCheck["state"] = b === "pass" ? "pass" : b === "fail" || b === "cancel" ? "fail" : b === "skipping" ? "skipped" : b === "pending" ? "pending" : ghCheck({ name: c.name, state: c.state }).state;
+  const at = (s?: string) => {
+    const t = timeOf(s);
+    return t > 0 ? t : undefined;
+  };
+  const startedAt = at(c.startedAt);
+  const completedAt = at(c.completedAt);
+  return { name: c.name || "Check", state, ...(startedAt ? { startedAt } : {}), ...(completedAt ? { completedAt } : {}), ...(c.link && /^https:\/\//.test(c.link) ? { url: c.link } : {}), ...(c.workflow ? { workflow: c.workflow } : {}) };
+}
+
+/**
+  The end of a failed job's log as gh run view --log-failed prints it ("job<TAB>step<TAB>2026-12-10T09:00:00.1Z words"):
+  the words alone, colour codes taken out, its last 40 lines and 3,000 characters at most.
+*/
+export function logTail(out: string, lines = 40, chars = 3000) {
+  const said = out
+    .split(/\r?\n/)
+    .map((l) => l.split("\t").pop() ?? "")
+    .map((l) => l.replace(/\u001b\[[0-9;]*m/g, "").replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").trimEnd())
+    .filter((l) => l.trim());
+  const tail = said.slice(-lines).join("\n");
+  return tail.length > chars ? tail.slice(tail.length - chars) : tail;
+}
+
+/** A Linear issue's target: under Linear's own id, or a key like "LIN-12". */
+const isLinear = (t: WorkTarget) => t.kind === "issue" && (t.projectId === LINEAR_PROJECT || LINEAR_KEY.test(t.key));
+/** Only a positive whole number reaches gh: anything else it would read as a branch or a flag. */
+function prNumber(n: number) {
+  if (!Number.isInteger(n) || n <= 0) throw new Error("That isn't a pull request's number.");
+}
+/** A GitHub target's number from its key ("#42" or "42"). */
+function targetNumber(t: WorkTarget) {
+  if (t.kind !== "pr" && t.kind !== "issue") throw new Error("Only a pull request or an issue takes a comment.");
+  const n = /^#?(\d+)$/.exec(String(t.key ?? "").trim())?.[1];
+  if (!n || Number(n) <= 0) throw new Error(`That isn't ${t.kind === "pr" ? "a pull request's" : "an issue's"} number.`);
+  return Number(n);
+}
+/** GitHub takes a comment of 65,536 characters at most. */
+const BODY_MAX = 65_536;
+/** The words to post, trimmed; empty is turned away when they're needed, too long always. */
+function bodyOf(body: unknown, needed: boolean) {
+  const t = typeof body === "string" ? body.trim() : "";
+  if (needed && !t) throw new Error("Write something first.");
+  if (t.length > BODY_MAX) throw new Error("That's longer than GitHub takes in one comment (65,536 characters).");
+  return t;
+}
+/** Comments counted, the latest three kept, newest first. */
+/** How many of a Linear issue's comments are read for Inbox's detail. */
+const LINEAR_COMMENTS = 100;
+function newest(all: WorkComment[]): WorkComments {
+  return { count: all.length, latest: [...all].sort((a, b) => b.at - a.at).slice(0, 3) };
+}
+/** JSON gh wrote, or null when it wrote none. */
+function jsonOf<T>(s: string): T | null {
+  try {
+    return s.trim() ? (JSON.parse(s) as T) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -468,3 +660,46 @@ export function demoIssues(p: Pick<Project, "id">, now: number): IssueItem[] {
     issue({ number: 12, title: "The harbours page is a 404", project: "liner-site", author: "devon", updatedAt: now - 7 * D, body: "The link in the footer goes to /harbours, which isn't there." }),
   ];
 }
+
+/** The names the Demo's checks go by, after any failing one its pull request names. */
+const DEMO_CHECKS = ["Linux", "macOS", "Core tests", "Types", "Dependencies and licences", "Docs"];
+
+/** A Demo pull request's checks, one by one, from its counts: its failing ones by name, then passed, then running, each with a made-up time. */
+export function demoChecks(pr: PrItem): PrCheck[] {
+  const c = pr.checks;
+  if (!c) return [];
+  const failing = c.failing ?? [];
+  const names = DEMO_CHECKS.filter((n) => !failing.includes(n));
+  const out: PrCheck[] = [];
+  const end = pr.updatedAt;
+  const took = (i: number) => (40 + ((pr.number * 37 + i * 53) % 320)) * 1000;
+  failing.slice(0, c.failed).forEach((name, i) => out.push({ name, state: "fail", startedAt: end - took(i), completedAt: end }));
+  for (let i = failing.length; i < c.failed; i++) out.push({ name: names.shift() ?? `Check ${i + 1}`, state: "fail", startedAt: end - took(i), completedAt: end });
+  for (let i = 0; i < c.passed; i++) out.push({ name: names.shift() ?? `Check ${out.length + 1}`, state: "pass", startedAt: end - took(out.length), completedAt: end });
+  for (let i = 0; i < c.pending; i++) out.push({ name: names.shift() ?? `Check ${out.length + 1}`, state: "pending", startedAt: end - took(out.length) });
+  return out;
+}
+
+/** The Demo's #131 lint log, for its Fix in a session. */
+const DEMO_LOG = "src/alerts/store.ts\n  42:7  error  'harbour' is assigned a value but never used  no-unused-vars\n  88:3  error  Unexpected console statement                  no-console\n\n✖ 2 problems (2 errors, 0 warnings)";
+
+/** The Demo's comments, by "pr:131" and "issue:42", as long ago as `ago`; as many as each list row says. */
+const DEMO_COMMENTS: Record<string, { author: string; body: string; ago: number }[]> = {
+  "pr:131": [
+    { author: "kai", body: "Whitby's alerts no longer show in Scarborough's list with this. The admin page still needs a sign-in check.", ago: 3 * H },
+    { author: "github-actions", body: "lint failed on src/alerts/store.ts: two errors.", ago: 5 * H },
+  ],
+  "pr:128": [{ author: "devon", body: "The leaves look lovely. Could the slider stop at 0 rather than going below it?", ago: H }],
+  "issue:42": [
+    { author: "kai", body: "Same for Filey: its master sees Whitby's.", ago: 26 * H },
+    { author: "devon", body: "It's the alerts list: it has no harbour on it. #131 keeps them per harbour.", ago: 25 * H },
+    { author: "rui", body: "Can we get this into the next release?", ago: 24 * H + 30 * 60_000 },
+    { author: "kai", body: "Checked #131 on staging: Whitby only sees Whitby's now.", ago: 24 * H },
+  ],
+  "issue:40": [
+    { author: "rui", body: "Safari 18.1 too.", ago: 2 * D },
+    { author: "mara", body: "The canvas is 0 pixels tall there: the chart's box has no height until it's resized.", ago: 47 * H },
+    { author: "rui", body: "Resizing the window does draw it.", ago: 46 * H },
+  ],
+  "issue:35": [{ author: "an outside reporter", body: "Happy to share the alert text privately.", ago: 3 * H }],
+};

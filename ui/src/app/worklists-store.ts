@@ -1,30 +1,49 @@
 /*
-  What the Pull requests page last read, kept for the window's life, so the amber dot on Pull requests at the sidebar's
-  foot can say one waits on your review without the page open. The engine asks gh (worklists.prs); nothing here asks on
-  its own until you have opened Pull requests once on this Mac (lc:prs-seen), so someone who never uses the page sends
-  nothing to GitHub for it. After that the sidebar reads the open list again every worklistRefresh seconds while the
-  window shows (Settings › Source control & issues; 0 is only when the page is opened).
+  What Inbox last read, kept for the window's life, so the blue dot on Inbox at the sidebar's foot can say something needs
+  you (a review asked of you, an issue assigned to you) that you haven't read, without the page open. The engine asks gh
+  and Linear (worklists.prs, worklists.issues); nothing here asks on its own until you have opened Inbox (or Pull requests,
+  before it) once on this Mac (lc:prs-seen), so someone who never uses the page sends nothing to GitHub or Linear for it.
+  After that the sidebar reads the open lists again every worklistRefresh seconds while the window shows (Settings ›
+  Source control & issues; 0 is only when the page is opened).
+  Read marks: when you last opened each row (its updatedAt then), kept on this Mac (lc:inbox-read), so a row that changed
+  since is unread again. Mark all as read marks what Inbox shows.
 */
 import { useEffect, useSyncExternalStore } from "react";
-import type { PrItem, WorklistQuery, WorklistResult } from "@contracts";
+import type { IssueItem, PrItem, WorklistQuery, WorklistResult } from "@contracts";
 import { scmSettings } from "@contracts";
 import { rpc, useEngine } from "./engine";
-import { waitsOnYourReview } from "./worklists-logic";
+import { inboxDot } from "./worklists-logic";
 
-let last: PrItem[] | null = null;
+let prs: PrItem[] | null = null;
+let issues: IssueItem[] | null = null;
 const subs = new Set<() => void>();
-const SEEN = "lc:prs-seen";
-
-/** The open pull requests as the page or the sidebar last read them. */
-export function keepPrs(items: PrItem[], q: WorklistQuery) {
-  // Only an unfiltered read of what's open says whether one waits on you; a search or another state would hide it.
-  if ((q.state ?? "open") !== "open" || q.projectId || q.q) return;
-  last = items;
+const tell = () => {
   for (const f of subs) f();
+};
+/** The name is the Pull requests page's from before Inbox, so someone who opened that page needn't open Inbox to keep the dot. */
+const SEEN = "lc:prs-seen";
+const READ = "lc:inbox-read";
+/** Read marks kept at most: the newest, so the store never grows past a few kilobytes. */
+const READ_MAX = 600;
+
+/** Only an unfiltered read of what's open says whether something waits on you; a search, a project or another state would hide it. */
+const whole = (q: WorklistQuery) => (q.state ?? "open") === "open" && !q.projectId && !q.q;
+
+/** The open pull requests as Inbox or the sidebar last read them. */
+export function keepPrs(items: PrItem[], q: WorklistQuery) {
+  if (!whole(q)) return;
+  prs = items;
+  tell();
+}
+/** The open issues as Inbox or the sidebar last read them. */
+export function keepIssues(items: IssueItem[], q: WorklistQuery) {
+  if (!whole(q)) return;
+  issues = items;
+  tell();
 }
 
-/** The page was opened: from now on the sidebar may read the list on its own. */
-export function markPrsSeen() {
+/** Inbox was opened: from now on the sidebar may read the lists on its own. */
+export function markInboxSeen() {
   try {
     localStorage.setItem(SEEN, "1");
   } catch {
@@ -39,26 +58,65 @@ const seen = () => {
   }
 };
 
-/** A pull request's title as the open list last had it, for an issue's Linked line; unknown is undefined. */
-export const knownPrTitle = (projectId: string, n: number) => last?.find((p) => p.projectId === projectId && p.number === n)?.title;
+let read: Record<string, number> = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(READ) ?? "{}") as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === "number")) : {};
+  } catch {
+    return {};
+  }
+})();
 
-/** Whether a pull request waits on your review, as last read. */
-export function usePrDot() {
-  return useSyncExternalStore(
-    (f) => (subs.add(f), () => void subs.delete(f)),
-    () => (last ? waitsOnYourReview(last) : false),
-  );
+/** Marks rows read as they stand now (`at`, each one's updatedAt): opening one, or Mark all as read. */
+export function markRead(list: { key: string; updatedAt: number }[]) {
+  const next = { ...read };
+  let changed = false;
+  for (const x of list)
+    if ((next[x.key] ?? 0) < x.updatedAt) {
+      next[x.key] = x.updatedAt;
+      changed = true;
+    }
+  if (!changed) return;
+  const keys = Object.keys(next);
+  read = keys.length > READ_MAX ? Object.fromEntries(Object.entries(next).sort((a, b) => b[1] - a[1]).slice(0, READ_MAX)) : next;
+  try {
+    localStorage.setItem(READ, JSON.stringify(read));
+  } catch {
+    // private window: the marks last for this window
+  }
+  tell();
 }
 
-/** One read of the open list for the dot; a failure leaves the last answer as it was. */
+const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+
+/** The read marks, by row key; a new object whenever one changes. */
+export function useReadMarks() {
+  return useSyncExternalStore(sub, () => read);
+}
+
+/** A pull request's title as the open list last had it, for an issue's Linked line; unknown is undefined. */
+export const knownPrTitle = (projectId: string, n: number) => prs?.find((p) => p.projectId === projectId && p.number === n)?.title;
+
+/** Whether something needs you that you haven't read, as last read: the dot on Inbox. */
+export function useInboxDot() {
+  return useSyncExternalStore(sub, () => inboxDot(prs, issues, read));
+}
+
+/** One read of the open lists for the dot; a failure leaves the last answer as it was. */
 const readOpen = () =>
-  rpc("worklists.prs", { state: "open" }).then(
-    (r: WorklistResult<PrItem>) => keepPrs(r.items, { state: "open" }),
-    () => {},
-  );
+  Promise.all([
+    rpc("worklists.prs", { state: "open" }).then(
+      (r: WorklistResult<PrItem>) => keepPrs(r.items, { state: "open" }),
+      () => {},
+    ),
+    rpc("worklists.issues", { state: "open" }).then(
+      (r: WorklistResult<IssueItem>) => keepIssues(r.items, { state: "open" }),
+      () => {},
+    ),
+  ]);
 
 /** The sidebar's own reads for the dot: a moment after the window is up, then every worklistRefresh seconds while it shows. */
-export function usePrWatch() {
+export function useInboxWatch() {
   const every = useEngine((s) => scmSettings(s.settings).worklistRefresh);
   useEffect(() => {
     if (!every) return;

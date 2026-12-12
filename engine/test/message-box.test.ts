@@ -74,14 +74,15 @@ test("The box's controls are 28 high, the chips end in a small chevron, and ther
   const composer = code("Composer.tsx");
   assert.ok((composer.match(/<I\.chevD size=\{12\} className="lc-chip-cv" \/>/g) ?? []).length >= 3, "the who and access chips have no chevron");
   assert.doesNotMatch(composer, /\bmic\b|[Dd]ictat/, "a microphone was added though the app has no dictation");
-  // Queue and Steer, the +, the usage ring and Send all stay.
-  for (const part of ['aria-label="Mid-turn delivery"', 'triggerClass="lc-plus-b"', "<UsageRing model={model} />", "const sendButton = <SendButton"]) assert.ok(composer.includes(part), `the box lost ${part}`);
+  // Queue and Steer, the + and Send all stay; the usage ring went to the sidebar's foot (board Foot, 2026-12-11).
+  for (const part of ['aria-label="Mid-turn delivery"', 'triggerClass="lc-plus-b"', "const sendButton = <SendButton"]) assert.ok(composer.includes(part), `the box lost ${part}`);
+  assert.doesNotMatch(composer, /UsageRing/, "the box still draws the usage ring the sidebar's foot has");
 });
 
-test("The box's row runs as drawn: the +, the who chip, the access chip, then the gap, then what Enter does, the usage ring and Send", () => {
+test("The box's row runs as drawn: the +, the who chip, the access chip, then the gap, then what Enter does and Send", () => {
   const composer = code("Composer.tsx");
   const row = composer.slice(composer.indexOf('<div className="lc-card-row" ref={tray}>'), composer.indexOf("<input ref={clip}"));
-  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{accessPick}", '<span className="lc-grow" />', "{steerNote}", "{!under && <UsageRing model={model} />}", "{sendButton}"];
+  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{accessPick}", '<span className="lc-grow" />', "{steerNote}", "{sendButton}"];
   let at = -1;
   for (const o of order) {
     const i = row.indexOf(o);
@@ -109,16 +110,17 @@ test("Send is 28 square at the row corner and flat: quiet on a wash until there 
   assert.equal(value(base, "height"), "28px");
 });
 
-test("A session's box has one grey line under it: where it runs, the agents at work with a green dot, and the context as a ring and its share", () => {
+test("A session's box has one grey line under it: where it runs, the agents at work with a green dot, and the context as a ring and its share once nearly full", () => {
   const composer = code("Composer.tsx");
   const under = composer.slice(composer.indexOf("const under = "), composer.indexOf("const ready = Boolean(text"));
   assert.match(under, /variant === "session" && thread && !canvas && !aside/, "the line shows in the side chat or Liner Design's dock, or on Home");
   assert.match(under, /thread\.worktree \? thread\.worktree\.branch : os\.Here/, "the line doesn't say where it runs");
   assert.match(under, /\{working > 0 && \(/, "the agents' count shows with none at work");
   assert.match(under, /<i className="lc-under-dot" aria-hidden \/>/, "no green dot while agents work");
-  assert.match(under, /\{ctxPct\}% of context/, "the context isn't said as a share");
-  assert.match(under, /<UsageRing model=\{model\} \/>/, "the plan's usage ring is lost from a session's box");
-  assert.match(composer, /\{!under && <UsageRing model=\{model\} \/>\}/, "the usage ring shows twice in a session");
+  assert.match(under, /\{ctxPct\}%<span className="lc-under-w">· compacts soon<\/span>/, "the context isn't said as a share");
+  assert.match(under, /\{warn && !mirrored && \(/, "the context shows before it is nearly full");
+  // The plan's ring is at the sidebar's foot since board Foot (2026-12-11), not on the line or in the row.
+  assert.doesNotMatch(composer, /UsageRing/, "the plan's usage ring is still drawn in the box");
   assert.match(composer, /<\/div>\s*\{under\}\s*<\/div>\s*\);\s*\}/, "the line isn't under the tray");
   const css = sheet("app.css");
   assert.equal(value(one(css, ".lc-under"), "font-size"), "12px");

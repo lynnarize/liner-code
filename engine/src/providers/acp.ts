@@ -22,7 +22,7 @@ import { acpCommands, acpModelRequest, acpModels, agyModels, thoughtLevels } fro
 import { imagePart } from "./attachments.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { openOpenCodeServer, opencodeModels } from "./opencode-server.ts";
-import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
 
 type Json = Record<string, unknown>;
@@ -439,13 +439,8 @@ function overlay(under: Json, over: Json) {
   return out;
 }
 
-/**
-  What your OpenCode settings say that Liner Code has to keep to: your permission rules, later files
-  over earlier, and whether /review is your own. `tools: { x: false }`, the older way to say deny,
-  counts too, under whatever `permission` says of the same name. A file that won't parse counts for
-  nothing.
-*/
-export function opencodeOwn(cwd: string, env: NodeJS.ProcessEnv, content: Json) {
+/** Your OpenCode settings files for a session in `cwd` that parse, in the order OpenCode reads them, the last standing over the rest. */
+function opencodeFiles(cwd: string, env: NodeJS.ProcessEnv): Json[] {
   const { global, walk, dots } = opencodeFolders(cwd, env);
   const names = ["opencode.json", "opencode.jsonc"];
   const files = [join(global, "config.json"), ...names.map((n) => join(global, n)), ...(env.OPENCODE_CONFIG ? [env.OPENCODE_CONFIG] : []), ...walk.flatMap((d) => names.map((n) => join(d, n))), ...dots.flatMap((d) => names.map((n) => join(d, n)))];
@@ -456,7 +451,18 @@ export function opencodeOwn(cwd: string, env: NodeJS.ProcessEnv, content: Json) 
       return null;
     }
   };
-  const configs = [...files.map(read), content].filter((c) => c !== null);
+  return files.map(read).filter((c): c is Json => c !== null && typeof c === "object" && !Array.isArray(c));
+}
+
+/**
+  What your OpenCode settings say that Liner Code has to keep to: your permission rules, later files
+  over earlier, and whether /review is your own. `tools: { x: false }`, the older way to say deny,
+  counts too, under whatever `permission` says of the same name. A file that won't parse counts for
+  nothing.
+*/
+export function opencodeOwn(cwd: string, env: NodeJS.ProcessEnv, content: Json) {
+  const { global, dots } = opencodeFolders(cwd, env);
+  const configs = [...opencodeFiles(cwd, env), content];
   // OpenCode 2's own list form, `permissions: [{ action, resource, effect }]`, after `permission` as it reads them: only its denies count here.
   const listed = (c: Json) => (Array.isArray(c.permissions) ? (c.permissions as Json[]) : []).filter((r) => isRules(r) && r.effect === "deny" && typeof r.action === "string").reduce<Json>((out, r) => overlay(out, { [String(r.action)]: (r.resource ?? "*") === "*" ? "deny" : { [String(r.resource)]: "deny" } }), {});
   const rules = (c: Json) => overlay(typeof c.permission === "string" ? { "*": c.permission } : ((c.permission ?? {}) as Json), listed(c));
@@ -464,6 +470,41 @@ export function opencodeOwn(cwd: string, env: NodeJS.ProcessEnv, content: Json) 
   const older = Object.fromEntries(tools.map(([name, on]) => [/^(?:write|edit|patch)$/.test(name) ? "edit" : name, on ? "allow" : "deny"]));
   const review = configs.some((c) => (c.command as Json | undefined)?.review) || [global, ...dots].some((d) => ["command", "commands"].some((f) => existsSync(join(d, f, "review.md"))));
   return { permission: overlay(older, configs.map(rules).reduce(overlay, {})), review };
+}
+
+/**
+  OpenCode 2's policy against saved approvals. A step answered "always" in OpenCode is saved for the project (opencode.db), and
+  2.4.6 then allows it whenever a session's rules only ask, before asking anyone: a saved `shell touch *` ran at Read only with no
+  ask Liner Code could refuse. With saving denied by a policy it reads none of them, and an "always" saves nothing. The person's
+  saved approvals stay as they are, for OpenCode on its own: only the OpenCode Liner Code starts is told this.
+*/
+export const OPENCODE_SAVED_OFF = { action: "experimental.permission.save", resource: "*", effect: "deny" } as const;
+
+/** Why a session below Full won't run when your own OpenCode settings put saved approvals back (opencodeSavedOn). */
+export const OPENCODE_SAVED_ON = "Your OpenCode config lets approvals saved in OpenCode skip Liner Code's asks (a policy allowing experimental.permission.save), so no level below Full access can hold. Remove that policy, or use Full access.";
+
+/** A config's policies as OpenCode 2 reads them from one file: `experimental.policies`, then the top-level `policies`. */
+export const policiesIn = (c: Json): Json[] => [...(Array.isArray((c.experimental as Json | undefined)?.policies) ? ((c.experimental as Json).policies as Json[]) : []), ...(Array.isArray(c.policies) ? (c.policies as Json[]) : [])].filter((p) => p !== null && typeof p === "object");
+
+/**
+  Whether OpenCode would read saved approvals after all, from each settings document's policies, lowest priority first (as
+  `GET /api/config` lists them). OpenCode 2.4.6 turns that list around before the last policy that fits wins, so a policy of a
+  lower file stands over one of a higher: an allow of yours read after Liner Code's deny of every resource brings saved
+  approvals back, for what it names. Only allows after the last such deny count; one before it is overruled for everything.
+*/
+export function savedApprovalsOn(docs: Json[][]): boolean {
+  const read = docs.toReversed().flat().filter((p) => p.action === "experimental.permission.save");
+  const shut = read.findLastIndex((p) => p.effect === "deny" && p.resource === "*");
+  return read.some((p, i) => i > shut && p.effect === "allow");
+}
+
+/**
+  The same for an OpenCode Liner Code starts over ACP, from the files it reads (opencodeFiles) and the settings handed to it last
+  (OPENCODE_CONFIG_CONTENT, which opencodeEnv made). A file that won't parse counts for nothing, as it does for OpenCode.
+*/
+export function opencodeSavedOn(cwd: string, env: NodeJS.ProcessEnv): boolean {
+  const content = jsonc(env.OPENCODE_CONFIG_CONTENT || "{}") ?? {};
+  return savedApprovalsOn([...opencodeFiles(cwd, env), content].map(policiesIn));
 }
 
 /**
@@ -476,7 +517,9 @@ export function opencodeOwn(cwd: string, env: NodeJS.ProcessEnv, content: Json) 
   The rules go both ways: OPENCODE_PERMISSION for OpenCode 1.x, which lays it over everything, and the
   config's `permission` for 2.x, which reads only that (see opencodeRules), with the endpoint's provider
   and model kept beside them. 2.3.0 drops continue_loop_on_deny as an old setting, so there a refusal still
-  ends the turn: ACP's reject carries no words it could go on with.
+  ends the turn: ACP's reject carries no words it could go on with. experimental.policies keeps 2.x from
+  applying approvals saved in OpenCode (OPENCODE_SAVED_OFF), last since the last policy that fits wins; it
+  goes under experimental, which 2.x reads policies from too, rather than as a top-level key 1.x doesn't know.
 */
 export function opencodeEnv(cwd: string, env: NodeJS.ProcessEnv, linerServer = true, deny: string[] = []) {
   const parsed = jsonc(env.OPENCODE_CONFIG_CONTENT || "{}");
@@ -494,7 +537,7 @@ export function opencodeEnv(cwd: string, env: NodeJS.ProcessEnv, linerServer = t
   // stay (they're in `rules` already, from opencodeOwn). Its `permission` is replaced outright, by rules that carry its denies and bring its allows to the level.
   const { permissions, ...kept } = had;
   const denies = Array.isArray(permissions) ? permissions.filter((r) => isRules(r) && r.effect === "deny") : [];
-  const config = { ...kept, ...(denies.length ? { permissions: denies } : {}), permission: rules, experimental: { ...experimental, continue_loop_on_deny: true, mcp_timeout: wait }, ...(review ? {} : { command: { ...(had.command as Json | undefined), review: OPENCODE_REVIEW } }) };
+  const config = { ...kept, ...(denies.length ? { permissions: denies } : {}), permission: rules, experimental: { ...experimental, continue_loop_on_deny: true, mcp_timeout: wait, policies: [...(Array.isArray(experimental.policies) ? experimental.policies : []), OPENCODE_SAVED_OFF] }, ...(review ? {} : { command: { ...(had.command as Json | undefined), review: OPENCODE_REVIEW } }) };
   return { OPENCODE_PERMISSION: JSON.stringify(rules), OPENCODE_CONFIG_CONTENT: JSON.stringify(config) };
 }
 
@@ -1631,6 +1674,8 @@ class AcpSession implements ProviderSession {
   private checkout: string | null | undefined;
   /** It has said this turn that Read only refused a step. */
   private readRefused = false;
+  /** Liner Code said no to a step this turn (the level, a card, work past the turn): a cancel after it is the agent taking that no. */
+  private saidNo = false;
   /** What it has said this turn. */
   private spoken = "";
   /** The calls refused this turn as work that would run on after it: they never ran. */
@@ -1975,11 +2020,19 @@ class AcpSession implements ProviderSession {
         }, 2000).unref();
       });
     closesOnExit(child);
-    child.on("close", (code) => {
-      fail(new Error(this.said() || unstarted || `${bin} exited with ${code}.`));
+    child.on("close", (code, signal) => {
+      // How it ended goes with the turn it ends (Thread.problem): its exit code and the end of its stderr, its words as before.
+      fail(new RunnerExited(this.said() || unstarted || `${bin} exited with ${code}.`, { exitCode: code, signal, stderr: scrub(this.stderr.trim().split("\n").slice(-12).join("\n"), this.o.env) }));
       if (this.child !== child && this.child) return;
       this.child = null;
       this.booting = null;
+      // Ended by itself (a crash, a kill from outside): its work in the background went with it (its group, above), and nothing is
+      // left to say how that ended. A turn it began by itself ends here, and its agents' rows say they stopped, as at a close;
+      // left alone, a step it had open kept that turn running for good, and the rows working for hours.
+      if (this.own?.state === "running") this.sink?.notice(`${bin} ended before this turn of its own did, so it ends here.`);
+      this.dropOwn();
+      for (const f of [...this.follows.values()]) f.end();
+      this.follows.clear();
     });
     return child;
   }
@@ -2313,7 +2366,7 @@ class AcpSession implements ProviderSession {
       const places = [...new Set([...(Array.isArray(asked?.locations) ? asked.locations.map((l) => l?.path) : []), ...(seen?.places ?? [])].filter((x): x is string => typeof x === "string"))];
       call.locations = places.map((path) => ({ path }));
       const options = (p.options as { optionId: string; kind: string }[]) ?? [];
-      const pick = (allow: boolean) => (options.find((o) => o.kind === (allow ? "allow_once" : "reject_once")) ?? options.find((o) => o.kind.startsWith(allow ? "allow" : "reject")))?.optionId;
+      const pick = (allow: boolean) => ((this.saidNo ||= !allow), (options.find((o) => o.kind === (allow ? "allow_once" : "reject_once")) ?? options.find((o) => o.kind.startsWith(allow ? "allow" : "reject")))?.optionId);
       // A command meant to run on after its turn (a daemon) is refused at every level, Full too: nobody would see it run. agy 1.5.6
       // asks for one (seen); it asks nothing for schedule or swarm, which endWork ends with the turn, and the model is told so up front.
       const raw0 = (call.rawInput ?? {}) as Json;
@@ -2578,6 +2631,7 @@ class AcpSession implements ProviderSession {
       this.reached.clear();
       this.refused = 0;
       this.readRefused = false;
+      this.saidNo = false;
       this.kept.clear();
       this.calls.clear();
       this.touched.clear();
@@ -2626,7 +2680,7 @@ class AcpSession implements ProviderSession {
     if (kind === "tool_call" || kind === "tool_call_update") {
       const id = String(u.toolCallId);
       if (kind === "tool_call") o.said = false;
-      if (u.status === "completed" || u.status === "failed") o.open.delete(id);
+      if (u.status === "completed" || u.status === "failed" || u.status === "cancelled") o.open.delete(id);
       else if (kind === "tool_call" || u.status === "pending" || u.status === "in_progress") o.open.add(id);
     } else if (kind === "agent_message_chunk" && blockText(u.content).trim()) o.said = true;
     clearTimeout(o.timer);
@@ -2759,6 +2813,18 @@ class AcpSession implements ProviderSession {
     if (typeof code === "number") t.exit = code;
   }
 
+  /** Every call of this turn still pending or under way, shown as stopped: its agent won't say any more of it. */
+  private settleOpen(sink: TurnSink) {
+    for (const call of this.calls.values()) {
+      if (call.status !== "pending" && call.status !== "in_progress" && call.status !== undefined) continue;
+      clearTimeout(this.later.get(call.toolCallId));
+      this.later.delete(call.toolCallId);
+      const stopped = { ...call, status: "stopped" };
+      this.calls.set(call.toolCallId, stopped);
+      this.showCall(stopped, sink);
+    }
+  }
+
   /** A tool call as its row shows it, with the end of its output. */
   private showCall(call: ToolCall, sink: TurnSink) {
     this.shown.set(call.toolCallId, Date.now());
@@ -2771,7 +2837,7 @@ class AcpSession implements ProviderSession {
     if (term?.exit) parts.push(`[exit ${term.exit}]`);
     const out = parts.filter(Boolean).join("\n");
     // A command that exited with a code other than 0 failed, whatever the agent calls its end.
-    const status = call.status === "completed" && !term?.exit ? "done" : call.status === "completed" || call.status === "failed" ? "failed" : call.status === "stopped" ? "stopped" : "running";
+    const status = call.status === "completed" && !term?.exit ? "done" : call.status === "completed" || call.status === "failed" ? "failed" : call.status === "stopped" || call.status === "cancelled" ? "stopped" : "running";
     if (isDelegation(call.title)) return this.delegated(call, out, status === "stopped" ? "failed" : status, sink);
     const path = call.locations?.[0]?.path ?? ((call.content ?? []).find((c) => c.type === "diff")?.path as string | undefined);
     // Liner Code's own tools, under the name the agent gives them ("liner_design_show"): named and titled as every tool names them.
@@ -2921,6 +2987,9 @@ class AcpSession implements ProviderSession {
   }
 
   async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
+    // Below Full each step has to reach Liner Code as an ask; with your settings putting saved approvals back, one OpenCode saved
+    // would go by itself, so the turn doesn't run rather than seem to hold a level it can't.
+    if (this.opencode && this.o.access !== "full" && opencodeSavedOn(this.o.cwd, this.o.env)) throw new Error(OPENCODE_SAVED_ON);
     if (!this.child && !this.gating) this.boot();
     // Stop reaches an agent that's still starting too: one that never answers would hold the turn for good.
     const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
@@ -2950,6 +3019,7 @@ class AcpSession implements ProviderSession {
     this.reached.clear();
     this.refused = 0;
     this.readRefused = false;
+    this.saidNo = false;
     this.kept.clear();
     this.spoken = "";
     // A call is only asked about in its turn.
@@ -3128,6 +3198,13 @@ class AcpSession implements ProviderSession {
       // An error, not a notice: this turn didn't do what was asked, and a routine's step mustn't read as done.
       if (cut && !signal.aborted) sink.error(cut);
       if (!r) return;
+      // The agent ended the turn as cancelled with nobody pressing Stop (it was shutting down, or was stopped from elsewhere): what
+      // it still had under way didn't finish, so those rows say stopped, where the turn's end would have read them as done. After a
+      // no of Liner Code's the cancel is the agent taking it (OpenCode ends its turn on a refusal): that no was said already.
+      if (r.stopReason === "cancelled" && !signal.aborted && !cut) {
+        this.settleOpen(sink);
+        if (!this.saidNo) sink.notice(`${this.cmd[0]} cancelled this turn by itself before it finished.`);
+      }
       // OpenCode's /compact ends with nothing said, and its count says only what the compaction itself used: the timeline says it was done.
       if (compacting && this.opencode && !signal.aborted && (r.stopReason === "end_turn" || r.stopReason === undefined)) {
         sink.notice("OpenCode compacted the conversation.");

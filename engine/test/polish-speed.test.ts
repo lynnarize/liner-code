@@ -95,12 +95,12 @@ test("The details card asks nothing of the thread with :has(), looked at again f
   assert.match(session, /<aside className="lc-pin"[^>]*>\s*\{cardShown && project && \(/, "the card is drawn on another condition than its toggle's");
 });
 
-test("Pages Home and a session don't draw stay out of the first script, and Pull requests and Issues are fetched at idle so their first open doesn't wait", () => {
+test("Pages Home and a session don't draw stay out of the first script, and Inbox is fetched at idle so its first open doesn't wait", () => {
   const app = src("app/App.tsx");
-  for (const page of ["Settings", "Usage", "Wall", "AddonsPage", "AgentDialog", "PullRequests", "Issues", "Routines", "RoutineBuilder", "Compare", "design/Shell", "security/Shell", "security/Side"]) {
+  for (const page of ["Settings", "Usage", "Wall", "AddonsPage", "AgentDialog", "Inbox", "Routines", "RoutineBuilder", "Compare", "design/Shell", "security/Shell", "security/Side"]) {
     assert.doesNotMatch(app, new RegExp(`^import [^;]* from "\\./${page.replace("/", "\\/")}(\\.tsx)?";`, "m"), `${page} is imported with launch`);
     assert.match(app, new RegExp(`import\\("\\./${page.replace("/", "\\/")}"\\)`), `${page} is not loaded apart`);
   }
   const idle = /requestIdleCallback[\s\S]*?Promise\.all\(\[([^\]]*)\]\)/.exec(app)?.[1] ?? "";
-  for (const s of ["SettingsScreen", "UsageScreen", "WallScreen", "AddonsScreen", "AgentScreen", "PullRequestsScreen", "IssuesScreen"]) assert.ok(idle.includes(`${s}.fetch()`), `${s} isn't fetched at idle`);
+  for (const s of ["SettingsScreen", "UsageScreen", "WallScreen", "AddonsScreen", "AgentScreen", "InboxScreen"]) assert.ok(idle.includes(`${s}.fetch()`), `${s} isn't fetched at idle`);
 });

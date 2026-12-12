@@ -1044,6 +1044,13 @@ class ClaudeSession implements ProviderSession {
   /** The notice an API retry or a compaction updates in place while it lasts. */
   private retryKey: string | null = null;
   private compactKey: string | null = null;
+  /** Claude Code is compacting the conversation mid-turn (its status "compacting", till its next status other than "requesting"). */
+  private compacting = false;
+  /**
+    Steers sent as "next" (while compacting) that no result has answered. One Claude Code didn't read before the turn's end it runs
+    as a turn of its own after it, with no queued turn counted in the result: that turn is yours, your follow-up its prompt.
+  */
+  private queued = new Set<string>();
   /** Why the sign-in failed, said when the turn ends. */
   private authFailure: string | undefined;
   /** What this turn was told before its result of a refusal (model_refusal_no_fallback's words) or an overload (an assistant error): read when it ends (whyOf). */
@@ -1186,6 +1193,8 @@ class ClaudeSession implements ProviderSession {
             unjudged: Boolean(this.noAuto),
             // Bash's own `description`: what the model says the command does.
             ...(kind === "exec" && saysOf(input.description) ? { says: saysOf(input.description) } : {}),
+            // Claude Code's own web tools, by their exact names: an MCP server's tools are mcp__server__tool.
+            ...(name === "WebSearch" ? { web: "web search" as const } : name === "WebFetch" ? { web: "web fetch" as const } : {}),
           },
           signal,
         );
@@ -1732,6 +1741,10 @@ class ClaudeSession implements ProviderSession {
       const other = echoed.length ? !ours : !this.sent.size || m.origin?.kind === "task-notification" || (this.echoes && m.origin !== undefined && m.origin.kind !== "human");
       if (other && !this.woke) return;
       for (const id of echoed) this.sent.delete(id);
+      for (const id of echoed) this.queued.delete(id);
+      // A result that doesn't list all it answered can't tell whether a queued steer was read: it isn't waited on. An older Claude
+      // Code names only the message the turn began with, not one folded into it, and waiting on that one would hold the turn for good.
+      if (!m.user_message_uuids) this.queued.clear();
       // A failure after the sign-in stopped working says what to do about it.
       // Claude Code calls a 403 a failed sign-in too, and signing in can't grant that.
       const denied = m.subtype === "success" && m.api_error_status === 403;
@@ -1761,10 +1774,11 @@ class ClaudeSession implements ProviderSession {
       }
       this.limited = false;
       this.authFailure = undefined;
-      // A steer runs as a turn of its own after this one (sent after the last step, or one that cut in now and
-      // cut this short), with its own result: the turn waits for that.
+      // A steer runs as a turn of its own after this one (sent after the last step, one that cut in now and
+      // cut this short, or one sent as "next" while compacting that the turn ended before reading), with its own result: the
+      // turn waits for that, so it reads as yours rather than one Claude Code began by itself.
       const cut = m.terminal_reason === "aborted_streaming" || m.terminal_reason === "aborted_tools";
-      if (this.sent.size && ((m.queued_turn_count ?? 0) > 0 || cut) && !this.signal?.aborted) return;
+      if (this.sent.size && ((m.queued_turn_count ?? 0) > 0 || cut || [...this.queued].some((id) => this.sent.has(id))) && !this.signal?.aborted) return;
       this.finish?.();
     }
   }
@@ -1800,6 +1814,8 @@ class ClaudeSession implements ProviderSession {
         sink.heard?.();
         return;
       case "status":
+        // Read as Claude Code reads it for a message sent now: "requesting" says nothing of a compaction, any other status ends one.
+        if (m.status !== "requesting") this.compacting = m.status === "compacting";
         if (m.status === "compacting") {
           this.compactKey ??= randomUUID();
           sink.notice("Compacting the conversation…", this.compactKey);
@@ -2014,8 +2030,10 @@ class ClaudeSession implements ProviderSession {
     this.limited = false;
     this.authFailure = undefined;
     this.failedHow = {};
+    this.compacting = false;
     // Only this turn's messages are waited on; a steer an earlier turn never answered isn't.
     this.sent = new Set();
+    this.queued = new Set();
     // Your turn takes in what Claude Code had to say about work you stopped.
     if (!woke) this.hushedNotes = 0;
     // A turn Claude Code began has nothing to send a new process.
@@ -2321,6 +2339,8 @@ class ClaudeSession implements ProviderSession {
     which could be many minutes. Running subagents are moved to the background first, waiting up to
     five seconds, so their work goes on and reports back instead of being lost. A turn that ended
     meanwhile takes no steer: the message goes as the next one instead.
+    While Claude Code compacts the conversation mid-turn the steer goes as "next": "now" would cut the compaction short, losing
+    it and ending the turn with the context still full, where "next" waits for the compaction to end and joins the same turn.
   */
   steer(text: string, files: string[] = []): boolean | Promise<boolean> {
     const q = this.q;
@@ -2330,7 +2350,9 @@ class ClaudeSession implements ProviderSession {
     const send = () => {
       if (this.q !== q || this.sink !== sink) return false;
       for (const f of files) this.attached.add(dirname(f));
-      this.sent.add(this.inbox.push(this.message(text, files), "now"));
+      const id = this.inbox.push(this.message(text, files), this.compacting ? "next" : "now");
+      this.sent.add(id);
+      if (this.compacting) this.queued.add(id);
       return true;
     };
     if (!agents.length) return send();

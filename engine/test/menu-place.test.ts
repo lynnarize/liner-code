@@ -140,3 +140,16 @@ test("A side menu opens to the right of its menu while the window has room there
   // Room on neither side (a narrow window): kept inside the window's right edge.
   assert.equal(sideMenuLeft({ left: 60, right: 400 }, 240, 480), 480 - EDGE - 240);
 });
+
+test("A panel whose parts are swapped for others is placed again for them, so Permissions comes back from its list above the message box", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ui = readFileSync(new URL("../../ui/src/app/ui.tsx", import.meta.url), "utf8");
+  const usePlace = ui.slice(ui.indexOf("function usePlace("), ui.indexOf("/** Rows inside a menu are its items"));
+  // Every part is watched for its size, not only the one it opened with, and watched again once the parts change.
+  assert.match(usePlace, /for \(const c of panel\.current\?\.children \?\? \[\]\) ro\?\.observe\(c\);/);
+  assert.match(usePlace, /new MutationObserver\(\(\) => panel\.current\?\.hasAttribute\("data-closing"\) \|\| \(watch\(\), place\(\)\)\)/);
+  // Only the panel's own parts: rows changing deeper in (a long list scrolling) would put that list back at its top.
+  assert.match(usePlace, /mo\?\.observe\(panel\.current, \{ childList: true \}\);/);
+  assert.match(usePlace, /mo\?\.disconnect\(\);/);
+  assert.doesNotMatch(usePlace, /ro\?\.observe\(panel\.current\.firstElementChild\)/);
+});

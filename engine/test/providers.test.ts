@@ -1273,7 +1273,7 @@ test("acp: OpenCode goes on after a refusal and reviews in the session, added to
   const endpoint = config({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { x: { npm: "n" } }, model: "x/y", experimental: { other: 1 } }) });
   assert.deepEqual(endpoint.provider, { x: { npm: "n" } }, "an endpoint's stays");
   assert.equal(endpoint.model, "x/y");
-  assert.deepEqual(endpoint.experimental, { other: 1, continue_loop_on_deny: true, mcp_timeout: LINER_WAIT_SEC * 1000 });
+  assert.deepEqual(endpoint.experimental, { other: 1, continue_loop_on_deny: true, mcp_timeout: LINER_WAIT_SEC * 1000, policies: [{ action: "experimental.permission.save", resource: "*", effect: "deny" }] });
   assert.equal(config({ OPENCODE_CONFIG_CONTENT: '{ // yours\n "model": "a/b", }' }).model, "a/b", "with comments, as OpenCode takes it");
   assert.equal(config({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ command: { review: { template: "mine" } } }) }).command?.review.template, "mine", "a /review of your own stays yours");
   const was = console.error;

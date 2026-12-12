@@ -40,13 +40,16 @@ const KEPT: [file: string, mark: string][] = [
   ["Crew.tsx", "lc-ccard-fold"],
   ["design/Layers.tsx", "ld-ly-tw"],
   ["DetailsParts.tsx", "lc-dc-chev"],
-  ["Env.tsx", 'triggerClass="lc-dr-end l-focus"'],
+  ["Env.tsx", 'className="lc-dr-end lc-dr-fold l-focus"'],
   ["Env.tsx", 'className="lc-dr-end l-focus" aria-label={`Show the folder in ${os.fileManager}`}'],
   ["AddonsPage.tsx", "lc-ao-split-more"],
+  ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],
   ["Pane.tsx", "lc-pane-check"],
   ["Models.tsx", "lc-mp-star"],
   ["Models.tsx", "lc-pk-ib"],
+  // Add a tool at the foot of the picker's rail: 14 as the tools' marks above it are (polish-composer's rail rule).
+  ["Models.tsx", "lc-pk-add"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
   // The Pull requests and Issues search's × in its 20px button, and the title menu's › beside Open in, a disclosure chevron
   // as the menu's rows draw theirs at 14 (polish SHELL-07 and SHELL-12, 2026-12-04).

@@ -22,7 +22,7 @@ import {
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
   NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, ParagraphIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PushPinIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
   ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
-  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UsersIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XIcon,
+  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UsersIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
 } from "@phosphor-icons/react";
 import type { AgentGlyph } from "@contracts";
@@ -108,6 +108,8 @@ export const I = {
   blocks: ph(ShapesIcon),
   lock: ph(LockIcon),
   effort: ph(GaugeIcon),
+  /** How fast the model writes (the speed under the message box). */
+  speed: ph(GaugeIcon),
   laptop: ph(LaptopIcon),
   /** An app that started a session through Liner MCP (Grok Bot), where a row says where the session runs. */
   robot: ph(RobotIcon),
@@ -192,6 +194,9 @@ export const I = {
   home: ph(HouseIcon),
   rotate: ph(ArrowCounterClockwiseIcon),
   inbox: ph(TrayIcon),
+  /** A check on a pull request that passed, or failed (Inbox's Checks): ringed, so they read as a result, not as Settle or Close. */
+  checkPassed: ph(CheckCircleIcon),
+  checkFailed: ph(XCircleIcon),
   dot: (p: P) => <S {...p} w={0}><circle cx="8" cy="8" r="3" fill="currentColor" /></S>,
   /** Not started, or waiting its turn: an empty ring, the size of the tick's reach, so a list of steps keeps one column. */
   ring: (p: P) => <S {...p}><circle cx="8" cy="8" r="4.25" /></S>,
@@ -294,6 +299,8 @@ export const N = {
   link: n(LinkIcon),
   device: n(DeviceMobileIcon),
   issue: n(RadioButtonIcon),
+  /** Inbox at the sidebar's foot: pull requests and issues in one tray. */
+  inbox: n(TrayIcon),
   more: n(DotsThreeIcon, { weight: "bold" }),
 };
 

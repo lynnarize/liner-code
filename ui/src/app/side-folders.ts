@@ -84,10 +84,10 @@ export function rowPlace(t: Pick<Thread, "startedBy" | "worktree" | "remote">, m
   rather than its words. Every row has two lines (the owner, 2026-12-05, "for more consistent"), so a row whose words would only
   say it ended or what is left (Not started, Finished, files to review, a pull request, whose number the place line keeps) says
   its place; words that say a state keep it, in rowWords' order: what it does while it works (`busy`), the Reviewer's block, a
-  question, a problem, its plan's limit, a snooze's end (`snoozed`) and Stopped.
+  question, a problem, its plan's limit, a turn that came back empty, a snooze's end (`snoozed`) and Stopped.
 */
 export function saysPlace(t: Thread, said: Said, o: { busy: boolean; snoozed?: boolean }): boolean {
-  if (o.busy || said.asks || reviewHeld(t) || t.status === "error" || t.status === "limited") return false;
+  if (o.busy || said.asks || reviewHeld(t) || t.status === "error" || t.status === "limited" || (t.emptyTurns ?? 0) > 0) return false;
   if (o.snoozed && (t.wake || t.snoozedUntil)) return false;
   if (t.turns === 0 || said.pr || said.tone === "strong") return true;
   return !t.stopped;

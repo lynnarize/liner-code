@@ -15,7 +15,7 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
-import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
+import { ADD_TOOL_PLACE, clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelTag, Pop } from "./ui";
 import "./models.css";
 
@@ -162,9 +162,10 @@ export function FindField({ value, onChange, field, label = "Find a model", auto
   What a search finds, from every tool: one row a model, a model one tool offers from several sources once (the offer
   that runs it), the tool it runs in at its end in grey; which source runs it the picker's foot says once it is picked.
   The arrows and Enter come from the search field (`keysFrom`), whose focus stays put while the lit row is said through
-  aria-activedescendant. `refuse` greys a row the place won't pick, as the list's (the sidekick's while Fusion is on).
+  aria-activedescendant. `refuse` greys a row the place won't pick, as the list's (the sidekick's while Fusion is on);
+  `hide` leaves out a model the place never offers, as the list does (a security model in Who checks).
 */
-export function ModelSearch({ query, keysFrom, value, also = [], only, height = 330, hint, refuse, onPick }: { query: string; keysFrom: RefObject<HTMLElement | null>; value?: string; also?: string[]; only?: (p: ProviderInfo) => boolean; height?: number; hint?: string; refuse?: (ref: string) => string | undefined; onPick: (ref: string, how: PickHow) => void }) {
+export function ModelSearch({ query, keysFrom, value, also = [], only, height = 330, hint, refuse, hide, onPick }: { query: string; keysFrom: RefObject<HTMLElement | null>; value?: string; also?: string[]; only?: (p: ProviderInfo) => boolean; height?: number; hint?: string; refuse?: (ref: string) => string | undefined; hide?: (ref: string, label: string) => boolean; onPick: (ref: string, how: PickHow) => void }) {
   const providers = useEngine((s) => s.providers);
   const { favs, star } = useStars();
   const showDemo = useEngine((s) => s.settings.showDemo === true);
@@ -172,7 +173,7 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, height = 
   const offered = useOffered(value);
   const tools = useMemo(() => providers.filter((p) => p.available && p.adapter && p.models.length && (showDemo || p.id !== "demo") && (!only || only(p))), [providers, only, showDemo]);
   // Judged against every tool, so a search of some tools still leaves out Hermes's Go models when OpenCode has Go.
-  const models = useMemo(() => allModels(tools, providers), [tools, providers]);
+  const models = useMemo(() => allModels(tools, providers).filter((m) => !hide?.(m.ref, m.label)), [tools, providers, hide]);
   const tabOf = tabberOf(tools);
   const q = query.trim().toLowerCase();
   const rows = useMemo(() => offered(models.filter((m) => `${m.label} ${m.ref} ${m.group ?? ""} ${m.provider} ${m.description}`.toLowerCase().includes(q)), tabOf).slice(0, 80), [models, q, offered]);
@@ -250,9 +251,10 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, height = 
   sources: the foot says where the model picked runs. An older version reads in the third ink. With `star`, a star follows
   at its very end (a picker with no foot to star from), shown while the row is pointed at or focused, and always once
   starred. `title` says what a shift-click does, where it does something. `refused` is a row the place won't pick (the
-  sidekick's while Fusion is on): grey, its word at its end, a click doing nothing (picker.ts pressPicks).
+  sidekick's while Fusion is on): grey, its word at its end, a click doing nothing (picker.ts pressPicks). `end` is a word
+  the place says of the row, in grey before the tick (Who checks marks its Default so).
 */
-export function ModelRow({ model: id, label, on, also, old, favNo, star, title, refused, onPick }: { model: string; label: string; on?: boolean; also?: boolean; old?: boolean; favNo?: number; star?: { on: boolean; toggle: () => void }; title?: string; refused?: string; onPick: (ref: string, how: PickHow) => void }) {
+export function ModelRow({ model: id, label, on, also, old, favNo, star, title, refused, end, onPick }: { model: string; label: string; on?: boolean; also?: boolean; old?: boolean; favNo?: number; star?: { on: boolean; toggle: () => void }; title?: string; refused?: string; end?: string; onPick: (ref: string, how: PickHow) => void }) {
   const pick = (
     <button
       type="button"
@@ -272,6 +274,7 @@ export function ModelRow({ model: id, label, on, also, old, favNo, star, title, 
       <span className="lc-who-row-t">{label}</span>
       {/* A row the place won't pick says why, in grey at its end. */}
       {refused && <span className="lc-pk-eff lc-pk-end">{refused}</span>}
+      {!refused && end && <span className="lc-pk-endw">{end}</span>}
       {/* At the end a tick on the one picked, else a starred model's place among your stars. */}
       {!refused && (
         <span className="lc-pk-tick" aria-hidden data-fav={(!on && !also && favNo) || undefined}>
@@ -350,9 +353,14 @@ export type RailExtra = { id: string; label: string; mark: MarkKind; title?: str
   The rail: one 28px button a tool that is ready, its own mark, the tool whose models show pressed. A tool installed
   but not signed in is there all the same (its models can still be read), quieter, and says so in its name. Under a
   hairline, the places that open a list in the list's place (your agents): kept out of the list so the models have its
-  whole height. A place pressed while its list is open, with a dot when what it holds is the pick.
+  whole height. A place pressed while its list is open, with a dot when what it holds is the pick. At its foot, Add a tool,
+  which closes the place holding the picker first (`onClose`).
 */
-function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace }: { tools: ProviderInfo[]; extras: RailExtra[]; places: Place[]; on: string; open: string; rail: RefObject<HTMLDivElement | null>; onPick: (id: string) => void; onPlace: (id: string) => void }) {
+function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onClose }: { tools: ProviderInfo[]; extras: RailExtra[]; places: Place[]; on: string; open: string; rail: RefObject<HTMLDivElement | null>; onPick: (id: string) => void; onPlace: (id: string) => void; onClose?: () => void }) {
+  // In a dialog (a new agent, an app asking for a model) Settings would open under it, out of sight: no Add a tool there.
+  // Any dialog, open or not: one drawn with the picker in it opens itself only after the picker is placed.
+  const [inDialog, setInDialog] = useState(false);
+  useLayoutEffect(() => setInDialog(Boolean(rail.current?.closest("dialog"))), []);
   return (
     <div ref={rail} className="lc-pk-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools">
       {tools.map((p) => {
@@ -378,8 +386,23 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace }: { 
           </button>
         );
       })}
+      {!inDialog && (
+        <button type="button" className="lc-pk-tool lc-pk-add l-focus" aria-label="Add a tool" title="Add a tool" onClick={() => openAddTool(onClose)}>
+          <I.plus size={14} />
+        </button>
+      )}
     </div>
   );
+}
+
+/**
+  Add a tool, from the foot of every picker's rail: Settings › Agent tools, at its Add more group, where a model from an API
+  key, another account or another agent is added. The pop-up holding the picker is closed first through its own close (the
+  picker's onClose), so no picker stands over the sheet; a new tool is on the rail the next time it opens.
+*/
+export function openAddTool(close?: () => void) {
+  close?.();
+  window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: ADD_TOOL_PLACE }));
 }
 
 /**
@@ -387,7 +410,7 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace }: { 
   never resolved to the tool's default), whether a model holds it (`held`: the session's own model; another model's foot
   shows the level carried over, which a press picks rather than takes back), and what a press on a level does.
 */
-export type EffortHook = { label?: string; of: (ref: string) => string | undefined; held?: (ref: string) => boolean; pick: (ref: string, id: string) => void };
+export type EffortHook = { label?: string; of: (ref: string) => string | undefined; held?: (ref: string) => boolean; pick: (ref: string, id: string) => void; /** Levels the place can't run (a scan denies workflows, so no Ultracode there). */ leave?: string[] };
 /**
   A list of a caller's in the list's place (Fusion's sidekick, how the pair works): its title, or a Find of its own that
   stands in the Find row after a back arrow, what it holds, and its way back (the arrow, Escape).
@@ -636,7 +659,9 @@ function ModelFoot({ row, effort, onSource, onSources }: { row: Offered<ModelCho
   const providers = useEngine((s) => s.providers);
   const m = row.pick;
   const toolLabel = providers.find((p) => p.id === m.providerId)?.label ?? m.provider;
-  const { list, fallback } = effortsFor(m.ref, providers);
+  const every = effortsFor(m.ref, providers);
+  const list = effort?.leave ? every.list.filter((e) => !effort.leave!.includes(e.id)) : every.list;
+  const fallback = every.fallback;
   const src = sourceOf(m);
   const where = (x: ModelChoice) => shortSource(sourceOf(x), providers.find((p) => p.id === x.providerId)?.label ?? x.provider);
   return (
@@ -713,6 +738,16 @@ type Props = {
   refuse?: (ref: string) => string | undefined;
   /** The model the place says runs, when it isn't `value` (a session run by one of your agents, or moved by a usage limit): the foot shows it (picker.ts footOf). */
   runs?: string;
+  /** A line over the whole card, given how many models and tools it offers (Who checks #131 · 24 models in 6 tools). */
+  head?: (count: { models: number; tools: number }) => ReactNode;
+  /** Rows pinned under the whole card, past the foot (Who checks' Specialist scan and Double-check, and its last line). */
+  under?: ReactNode;
+  /** Models the place never offers, left out of the list and of Find (a security model in Who checks, which runs only as its Specialist scan). */
+  hide?: (ref: string, label: string) => boolean;
+  /** A word the place says of a row, in grey before its tick (Who checks' Default). */
+  endOf?: (ref: string) => string | undefined;
+  /** Closes the place holding the picker (its Pop's close): Add a tool calls it before Settings opens over the app. */
+  onClose?: () => void;
 };
 
 /**
@@ -723,7 +758,7 @@ type Props = {
   the rail, Right into the foot (Left or Escape there comes back to the row it left), Enter picks, a letter goes to Find,
   Escape steps back out of a list opened in place.
 */
-export function ModelPicker({ value, also = [], onPick, only, height = PICKER.height, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, onSource, details, inList: callerList, footEnd, refuse, runs }: Props) {
+export function ModelPicker({ value, also = [], onPick, only, height = PICKER.height, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, onSource, details, inList: callerList, footEnd, refuse, runs, head, under, hide, endOf, onClose }: Props) {
   const providers = useEngine((s) => s.providers);
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   // The tools' limits as the engine already keeps them (the usage ring's): their plan's name, for the Find row's end. No read of its own.
@@ -733,7 +768,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
   // The model picked now runs from the source it was picked from, whatever is kept for the others: its row says that one (as Find's does).
   const offered = useOffered(value);
   const tools = useMemo(() => providers.filter((p) => p.available && p.adapter && p.models.length && (showDemo || p.id !== "demo") && (!only || only(p))), [providers, only, showDemo]);
-  const models = useMemo(() => allModels(tools, providers), [tools, providers]);
+  const models = useMemo(() => allModels(tools, providers).filter((m) => !hide?.(m.ref, m.label)), [tools, providers, hide]);
   const tabOf = tabberOf(tools);
   const picked = value ? models.find((m) => m.ref === value) : undefined;
   // The tool that holds the place's own pick, which the rail opens on.
@@ -768,6 +803,17 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
   const scroll = useRef<HTMLDivElement>(null);
   // The row the keyboard went into the foot from, for Left and Escape there to come back to.
   const leftRow = useRef<HTMLElement | null>(null);
+  // A line over the card and rows under it (Who checks) take their height from the list's, so the whole card still fits its room.
+  const card = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const underRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    const more = (headRef.current?.offsetHeight ?? 0) + (underRef.current?.offsetHeight ?? 0);
+    if (more) (el.style.setProperty("--lc-pk-more", `${more}px`), el.setAttribute("data-more", ""));
+    else (el.style.removeProperty("--lc-pk-more"), el.removeAttribute("data-more"));
+  });
   useEffect(() => {
     if (autoFocus && !open) find.current?.focus({ preventScroll: true });
   }, []);
@@ -859,6 +905,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
         favNo={favNoOf(r)}
         title={hint}
         refused={refused}
+        end={endOf ? r.offers.map((m) => endOf(m.ref)).find(Boolean) : undefined}
         star={side === false ? { on: isStarred(r), toggle: () => star((rowsAll.find((x) => x.key === r.key) ?? r).offers.map((x) => x.ref)) } : undefined}
         onPick={(ref, how) => onPick(ref, { ...how, again: on })}
       />
@@ -912,7 +959,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
     );
   // A place on the rail (your agents) is its own short list: the rail is its way back, so it draws none of its own.
   else if (placeOpen) body = placeOpen.body;
-  else if (query.trim()) body = <ModelSearch query={query} keysFrom={find} value={value} also={also} only={only} height={2000} hint={hint} refuse={refuse} onPick={onPick} />;
+  else if (query.trim()) body = <ModelSearch query={query} keysFrom={find} value={value} also={also} only={only} height={2000} hint={hint} refuse={refuse} hide={hide} onPick={onPick} />;
   else if (extra) body = extra.body;
   else if (tool)
     body = (
@@ -967,10 +1014,16 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
   const shownList = listShown({ tool: toolId, view, finding: Boolean(query.trim()), source, inList: inList?.title });
   const hasFoot = older.length > 0 || Boolean(footEnd);
   const shows = withFoot && (details !== undefined || shownRow !== undefined);
+  const counted = head ? { models: offered(models, tabOf).length, tools: tools.length } : undefined;
   return (
-    <div className="lc-pk" data-side={side || undefined} style={{ "--lc-pk-h": `${height}px` } as CSSProperties} onKeyDown={keys}>
+    <div ref={card} className="lc-pk" data-side={side || undefined} style={{ "--lc-pk-h": `${height}px` } as CSSProperties} onKeyDown={keys}>
+      {counted && (
+        <div ref={headRef} className="lc-pk-under lc-pk-cap">
+          {head!(counted)}
+        </div>
+      )}
       {/* While a place's list is open no tool is pressed: the rail says what the list shows. */}
-      <ToolRail tools={tools} extras={railExtras} places={places} on={placeOpen ? "" : extra ? extra.id : (tool?.id ?? "")} open={view} rail={rail} onPick={pickTool} onPlace={(id) => (callerList ? (leaveCallerList(callerList), enter(id)) : view === id ? leave() : enter(id))} />
+      <ToolRail tools={tools} extras={railExtras} places={places} on={placeOpen ? "" : extra ? extra.id : (tool?.id ?? "")} open={view} rail={rail} onPick={pickTool} onPlace={(id) => (callerList ? (leaveCallerList(callerList), enter(id)) : view === id ? leave() : enter(id))} onClose={onClose} />
       <section ref={mid} className="lc-pk-mid" aria-label="Models">
         {top}
         {pinned && !inList && <div className="lc-pk-pin">{pinned}</div>}
@@ -1000,6 +1053,11 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
           </div>
         )}
       </section>
+      {under && (
+        <div ref={underRef} className="lc-pk-under lc-pk-pins">
+          {under}
+        </div>
+      )}
       {foot && <div className="lc-mp-foot lc-pk-under">{foot}</div>}
     </div>
   );
@@ -1053,7 +1111,7 @@ export function ModelPop({ label, value, onPick, only, choices = [], align = "en
         </>
       }
     >
-      {(close) => <ModelPicker value={model?.ref} only={only} autoFocus side="foot" first={choices.length > 0 && <ChoiceRows choices={choices} value={value} onPick={(id) => (onPick(id), close())} />} onPick={(ref, how) => (pickSends(how) && onPick(ref), pickCloses(how) && close())} />}
+      {(close) => <ModelPicker value={model?.ref} only={only} autoFocus side="foot" onClose={close} first={choices.length > 0 && <ChoiceRows choices={choices} value={value} onPick={(id) => (onPick(id), close())} />} onPick={(ref, how) => (pickSends(how) && onPick(ref), pickCloses(how) && close())} />}
     </Pop>
   );
 }

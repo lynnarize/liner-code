@@ -1,12 +1,12 @@
 /*
-  The Pull requests and Issues pages' words and order, and the one small thing beside them (the message box's usage
-  ring; a session's pull request on its sidebar row is said in session-state.ts), with no React and no alias imports, so plain Node can
-  test them (engine/test/worklists-pages.test.ts). The lists come from the engine (worklists.prs, worklists.issues);
-  everything here only reads them.
+  Inbox's words and order (pull requests and issues in one list, Inbox.tsx), and the one small thing beside it (the usage
+  ring at the sidebar's foot; a session's pull request on its sidebar row is said in session-state.ts), with no React and
+  no alias imports, so plain Node can test them (engine/test/worklists-pages.test.ts). The lists come from the engine
+  (worklists.prs, worklists.issues); everything here only reads them.
   The search field takes words and a few filters, read on this Mac: label:bug, label:"good first issue", author:devon,
   is:draft, is:mine. Words match the title, the number, the project, the branch and the author.
 */
-import type { IssueItem, LimitWindow, PrItem, ToolLimits } from "../../../contracts/src/index.ts";
+import type { IssueItem, LimitWindow, PrCheck, PrItem, ToolLimits } from "../../../contracts/src/index.ts";
 
 export type Search = { words: string[]; labels: string[]; authors: string[]; draft: boolean; mine: boolean };
 
@@ -40,7 +40,7 @@ export function prMatches(pr: PrItem, s: Search) {
 }
 
 export function issueMatches(issue: IssueItem, s: Search) {
-  // An issue is never a draft: asking for drafts on the Issues page finds none, rather than ignoring what you typed.
+  // An issue is never a draft: asking Inbox for drafts finds no issue, rather than ignoring what you typed.
   if (s.draft) return false;
   if (s.mine && !issue.assignedToMe) return false;
   if (s.authors.length && !s.authors.includes(issue.author.toLowerCase())) return false;
@@ -84,7 +84,7 @@ export function groupIssues(items: IssueItem[], sort: IssueSort = "updated"): Gr
 }
 
 /**
-  What the Pull requests page does with an open detail its list doesn't hold. One asked for as the page came up (`pick`,
+  What Inbox does with an open detail its list doesn't hold. One asked for as the page came up (`pick`,
   an issue's Linked line) may be merged or closed, so the open list hasn't it: the page looks in every state first. Any
   other (a row a search or another state now hides, or a pick not there in any state) closes.
 */
@@ -135,15 +135,15 @@ export function headCount(items: { projectId: string; project?: string; tracker?
   project couldn't be read, `unread`, and says why under the list), or none in your projects at all, with where they
   would come from (`from`).
 */
-export function listEmptyWords({ noun, query, total, state, project, unread, from }: { noun: string; query: string; total: number; state: string; project?: boolean; unread?: boolean; from: string }): { title: string; line?: string } {
+export function listEmptyWords({ noun, nouns = `${noun}s`, query, total, state, project, unread, from }: { noun: string; nouns?: string; query: string; total: number; state: string; project?: boolean; unread?: boolean; from: string }): { title: string; line?: string } {
   const word = STATE_WORD[state] ?? "";
   const q = query.trim();
   if (q) {
-    const hidden = total === 0 ? undefined : total === 1 ? `The one ${word ? `${word} ` : ""}${noun} is hidden by this search.` : `All ${total} ${word ? `${word} ` : ""}${noun}s are hidden by this search.`;
+    const hidden = total === 0 ? undefined : total === 1 ? `The one ${word ? `${word} ` : ""}${noun} is hidden by this search.` : `All ${total} ${word ? `${word} ` : ""}${nouns} are hidden by this search.`;
     return { title: `No ${noun} matches “${q}”`, line: hidden };
   }
-  if (total > 0 || project || unread) return { title: `No ${word ? `${word} ` : ""}${noun}s${project ? " in this project" : ""}` };
-  return { title: `No ${noun}s in your projects`, line: from };
+  if (total > 0 || project || unread) return { title: `No ${word ? `${word} ` : ""}${nouns}${project ? " in this project" : ""}` };
+  return { title: `No ${nouns} in your projects`, line: from };
 }
 
 /**
@@ -158,6 +158,12 @@ export function prWhere(all: { projectId: string; project: string }[], names: Ma
     const name = names.get(pr.projectId);
     return name && name !== pr.project && (repos.get(pr.projectId)?.size ?? 0) > 1 ? `${name} · ${pr.project}` : pr.project;
   };
+}
+
+/** Where a pull request or issue lives, from its page's address: "lynnarize/foreshore" for github.com/lynnarize/foreshore/pull/131; else undefined. */
+export function repoOf(url: string) {
+  const m = /^https:\/\/[^/]+\/([^/\s]+\/[^/\s]+)\/(?:pull|pulls|issues|merge_requests|-)\b/.exec(url);
+  return m?.[1];
 }
 
 /** "now", "9m", "5h", "2d", "3w", "4mo", "2y": a row's age, short. */
@@ -258,22 +264,30 @@ export function issueBrief(issue: IssueItem) {
     .join("\n\n");
 }
 
-/**
-  The message box's usage ring: the chosen tool's busiest plan window right now, as a percentage and its tooltip
-  ("Claude Code: 38% of the 5-hour limit used"). `ref` is the model the box runs ("<provider>:<model>"). Nothing when the
-  tool reports no limit. A window whose reset has passed counts as empty until the tool is asked again (ui.tsx LimitRow).
-*/
-export function ringOf(limits: ToolLimits[], ref: string, now = Date.now()): { pct: number; tip: string; high: boolean } | null {
+/** The plan windows that count for the model the box runs ("<provider>:<model>"), if its tool reports any. */
+export function limitsFor(limits: ToolLimits[], ref: string): ToolLimits | undefined {
   const i = ref.indexOf(":");
   const provider = i < 0 ? ref : ref.slice(0, i);
   const model = i < 0 ? "" : ref.slice(i + 1);
   // A tool's windows that count only for some of its models (OpenCode Go's, not Zen's) are shown only on those.
-  const tool = limits.find((l) => l.provider === provider && l.windows.length > 0 && (!l.models || model.startsWith(l.models)));
+  return limits.find((l) => l.provider === provider && l.windows.length > 0 && (!l.models || model.startsWith(l.models)));
+}
+/** How much of a window is used now, 0 to 100: one whose reset has passed counts as empty until the tool is asked again. */
+export const usedNow = (w: LimitWindow, now = Date.now()) => (w.resetsAt !== undefined && w.resetsAt <= now ? 0 : Math.max(0, Math.min(100, w.usedPercent)));
+/** From this share of a window the ring and its line turn amber. */
+export const LIMIT_HIGH = 80;
+
+/**
+  The message box's usage ring: the chosen tool's busiest plan window right now, its fill and its tooltip ("Claude Code: 38%
+  of the 5-hour limit used"). `ref` is the model the box runs ("<provider>:<model>"). Nothing when the tool reports no limit.
+*/
+export function ringOf(limits: ToolLimits[], ref: string, now = Date.now()): { pct: number; tip: string; high: boolean } | null {
+  const tool = limitsFor(limits, ref);
   if (!tool) return null;
-  const used = (w: LimitWindow) => (w.resetsAt !== undefined && w.resetsAt <= now ? 0 : Math.max(0, Math.min(100, w.usedPercent)));
+  const used = (w: LimitWindow) => usedNow(w, now);
   const busiest = tool.windows.reduce((a, w) => (used(w) > used(a) ? w : a));
   const pct = Math.round(used(busiest));
-  return { pct, tip: `${tool.label}: ${pct}% of the ${spanWord(busiest)} limit used`, high: pct >= 80 };
+  return { pct, tip: `${tool.label}: ${pct}% of the ${spanWord(busiest)} limit used`, high: pct >= LIMIT_HIGH };
 }
 
 /** A window named for a sentence: "5-hour", "weekly", "monthly", else its own label in small letters. */
@@ -282,4 +296,142 @@ export function spanWord(w: LimitWindow) {
   if (w.kind === "weekly" || w.minutes === 10080) return "weekly";
   if (w.kind === "monthly") return "monthly";
   return w.label.replace(/ window$/i, "").toLowerCase();
+}
+
+/**
+  The usage ring at the sidebar's foot: the busiest plan window right now across every tool that reports limits, its fill,
+  whose it is and its tooltip ("Claude Code: 38% of the 5-hour limit used"). Nothing when no tool reports one (API keys
+  alone, the Demo).
+*/
+export function footRing(limits: ToolLimits[], now = Date.now()): { pct: number; tip: string; high: boolean; tool: string } | null {
+  let best: { tool: ToolLimits; w: LimitWindow; used: number } | null = null;
+  for (const tool of limits) for (const w of tool.windows) {
+    const used = usedNow(w, now);
+    if (!best || used > best.used) best = { tool, w, used };
+  }
+  if (!best) return null;
+  const pct = Math.round(best.used);
+  return { pct, tip: `${best.tool.label}: ${pct}% of the ${spanWord(best.w)} limit used`, high: pct >= LIMIT_HIGH, tool: best.tool.provider };
+}
+
+/* ---------- Inbox ---------- */
+
+/** One of Inbox's rows: a pull request or an issue, under one key that says which ("pr:<project>#131", "issue:<project>#LIN-12"). */
+export type InboxItem = { kind: "pr"; key: string; pr: PrItem; updatedAt: number } | { kind: "issue"; key: string; issue: IssueItem; updatedAt: number };
+export const inboxPr = (pr: PrItem): InboxItem => ({ kind: "pr", key: `pr:${prKey(pr)}`, pr, updatedAt: pr.updatedAt });
+export const inboxIssue = (issue: IssueItem): InboxItem => ({ kind: "issue", key: `issue:${issueKey(issue)}`, issue, updatedAt: issue.updatedAt });
+/** A pull request's Inbox key from its project and number, for a pick (an issue's Linked line, a kept place from before Inbox). */
+export const inboxPrKey = (projectId: string, n: number) => `pr:${prKey({ projectId, number: n })}`;
+
+/** Whether it waits on you: a review asked of you on one that isn't yours and is still open, or an open issue assigned to you. */
+export function needsYou(it: InboxItem) {
+  if (it.kind === "pr") return it.pr.reviewRequested && !it.pr.mine && (it.pr.state === "open" || it.pr.state === "draft");
+  return it.issue.assignedToMe && it.issue.state === "open";
+}
+
+/** Unread: never opened here, or changed since it was (`read` holds when each was last read, by key). */
+export const isUnread = (it: { key: string; updatedAt: number }, read: Record<string, number>) => (read[it.key] ?? 0) < it.updatedAt;
+
+/** The blue dot on Inbox at the sidebar's foot: something that needs you and that you haven't read since it changed. */
+export function inboxDot(prs: PrItem[] | null, issues: IssueItem[] | null, read: Record<string, number>) {
+  return [...(prs ?? []).map(inboxPr), ...(issues ?? []).map(inboxIssue)].some((it) => needsYou(it) && isUnread(it, read));
+}
+
+/** Matches the search field's words and filters, as each page did on its own (prMatches, issueMatches). */
+export const inboxMatches = (it: InboxItem, s: Search) => (it.kind === "pr" ? prMatches(it.pr, s) : issueMatches(it.issue, s));
+
+export type InboxSort = "updated" | "number" | "size" | "comments";
+/** Each page's sorts in one menu: Most changed orders pull requests by their size, Most talked about issues by their comments. */
+export const INBOX_SORTS: Record<InboxSort, string> = { updated: "Recently updated", number: "Newest first", size: "Most changed", comments: "Most talked about" };
+const numberOf = (it: InboxItem) => (it.kind === "pr" ? it.pr.number : (it.issue.number ?? 0));
+const sizeOf = (it: InboxItem) => (it.kind === "pr" ? it.pr.additions + it.pr.deletions : -1);
+const talkOf = (it: InboxItem) => (it.kind === "issue" ? it.issue.comments : -1);
+const inboxOrder = (sort: InboxSort) => (a: InboxItem, b: InboxItem) =>
+  (sort === "number" ? numberOf(b) - numberOf(a) : sort === "size" ? sizeOf(b) - sizeOf(a) : sort === "comments" ? talkOf(b) - talkOf(a) : 0) || b.updatedAt - a.updatedAt;
+
+/** Needs you, then Everything else, each in the sort picked; an empty group is left out. */
+export function groupInbox(items: InboxItem[], sort: InboxSort = "updated"): Group<InboxItem>[] {
+  const by = inboxOrder(sort);
+  return [
+    { id: "needs", name: "Needs you", items: items.filter(needsYou).sort(by) },
+    { id: "rest", name: "Everything else", items: items.filter((i) => !needsYou(i)).sort(by) },
+  ].filter((g) => g.items.length > 0);
+}
+
+/** A row's first line: "Pull request · foreshore #131", "Issue · foreshore #48", "Linear · LIN-12". `where`: the pull request's place (prWhere). */
+export function inboxWhere(it: InboxItem, where?: string) {
+  if (it.kind === "pr") return `Pull request · ${where ?? it.pr.project} #${it.pr.number}`;
+  return it.issue.tracker === "linear" ? `Linear · ${it.issue.key}` : `Issue · ${it.issue.project} ${it.issue.key}`;
+}
+
+export type InboxTag = { text: string; tone: "warn" | "danger" | "ok" | "new" | "merged" | "neutral" | "muted" };
+/**
+  A row's tags after its title, as board Main draws them: why it is yours to look at (Review requested, Assigned, Yours),
+  a draft, merged or closed, a pull request's size and how its checks stand. Its labels follow in their own colours.
+*/
+export function inboxTags(it: InboxItem): InboxTag[] {
+  const out: InboxTag[] = [];
+  if (it.kind === "pr") {
+    const p = it.pr;
+    if (p.reviewRequested && !p.mine) out.push({ text: "Review requested", tone: "warn" });
+    else if (p.mine) out.push({ text: "Yours", tone: "new" });
+    if (p.state === "draft") out.push({ text: "Draft", tone: "muted" });
+    if (p.state === "merged") out.push({ text: "Merged", tone: "merged" });
+    if (p.state === "closed") out.push({ text: "Closed", tone: "danger" });
+    out.push({ text: `+${p.additions.toLocaleString("en-US")} −${p.deletions.toLocaleString("en-US")}`, tone: "neutral" });
+    const c = checksSaid(p.checks);
+    const n = c?.tone === "bad" ? (p.checks?.failed ?? 0) : 0;
+    if (c && p.state !== "merged" && p.state !== "closed") out.push(c.tone === "bad" ? { text: `${n} ${n === 1 ? "check" : "checks"} failing`, tone: "danger" } : c.tone === "ok" ? { text: "Checks passed", tone: "ok" } : { text: c.short, tone: "neutral" });
+    return out;
+  }
+  const i = it.issue;
+  if (i.assignedToMe) out.push({ text: "Assigned", tone: "warn" });
+  if (i.state === "closed") out.push({ text: "Closed", tone: "merged" });
+  return out;
+}
+
+/** "4m 12s", "22s", "1h 3m": how long a check took. */
+export function tookWords(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** A check's state and time for its line: "Failed · 4m 12s", "Passed · 22s", "Running · 2m 05s", "Skipped", "Waiting". */
+export function checkSaid(c: PrCheck, now = Date.now()) {
+  const word = c.state === "pass" ? "Passed" : c.state === "fail" ? "Failed" : c.state === "skipped" ? "Skipped" : c.startedAt ? "Running" : "Waiting";
+  const end = c.completedAt ?? (c.state === "pending" ? now : undefined);
+  return c.startedAt && end && c.state !== "skipped" ? `${word} · ${tookWords(end - c.startedAt)}` : word;
+}
+
+/** Failing first, then running, passed and skipped, each in gh's order. */
+export const checksInOrder = (list: PrCheck[]) => {
+  const rank = { fail: 0, pending: 1, pass: 2, skipped: 3 } as const;
+  return list.map((c, i) => ({ c, i })).sort((a, b) => rank[a.c.state] - rank[b.c.state] || a.i - b.i).map((x) => x.c);
+};
+
+/** Fix in a session: the pull request, the check that failed and the end of its log when gh gave one, and what to do. */
+export function fixBrief(pr: PrItem, check: string, log: string) {
+  return [
+    `Pull request #${pr.number}, "${pr.title}": ${pr.branch} into ${pr.base}.`,
+    pr.url,
+    `Its check "${check}" failed.`,
+    log.trim() && `The end of its log:\n\n\`\`\`\n${clip(log, 3000)}\n\`\`\``,
+    `Find why it fails and fix it on this branch, with a test where one is missing. Run the check here if you can. Don't push, comment or merge unless I ask.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
+  Where the answer box says a comment or review goes, and the toast once it went: on GitHub as you through gh, or on Linear
+  through your key. In the Demo the engine keeps it in the detail and posts nothing (worklists.ts demoSaid), so it says so
+  rather than claim GitHub.
+*/
+export function postsWhere(host: string, via: string, demo = false): { via: string; posted: string } {
+  if (demo) return { via: "In the Demo nothing is posted", posted: "In the Demo nothing is posted" };
+  if (host === "Linear") return { via: `Posts to Linear ${via}`, posted: "On Linear" };
+  return { via: `Posts to ${host} as you, ${via}`, posted: `On ${host}, as you` };
 }

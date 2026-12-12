@@ -17,14 +17,17 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ComputerConfig, ComputerFacts } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Thread } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import { problemOf } from "../problems.ts";
+import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
 import { PATCH } from "../checkpoints.ts";
 import { run } from "../exec.ts";
 import { sessionJson } from "../export.ts";
 import { providers, Runtime } from "../runtime.ts";
+import { heldKey } from "../providers/opencode-go.ts";
 import type { Provider } from "../providers/types.ts";
 import { startServer } from "../server.ts";
 import { holdHome, Store, uid } from "../store.ts";
@@ -38,8 +41,23 @@ import { backoff, Reporter, threadOf } from "./reporter.ts";
 import { opencodeAuth, opencodeDirs, runnerFor, Runners, type MajorOf, type Npm, type RunnerId, type Warm } from "./runners.ts";
 import { GO_KEY } from "../../../contracts/src/computers.ts";
 import { endpointKey } from "../../../contracts/src/index.ts";
+import { Jobs, type JobStart } from "./jobs.ts";
 import { Redactor } from "./redact.ts";
 import { GO_API, GO_PATH, KeyRelay } from "./relay.ts";
+
+/**
+  A question's answers when the bot says allow: `text` for every question when it gave words, else for each the option that
+  allows (its label begins Allow, Yes, Approve, Continue, OK or Accept), else the first. One with no options takes words only.
+*/
+export function answersOf(questions: Question[], text?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const q of questions) {
+    if (text?.trim()) out[q.question] = text.trim();
+    else if (q.options.length) out[q.question] = (q.options.find((o) => /^(allow|yes|approve|continue|ok|accept)\b/i.test(o.label)) ?? q.options[0]).label;
+    else throw new CodedError("INVALID", `“${q.question}” wants words, not a choice: liner answer ID allow --text "YOUR ANSWER"`);
+  }
+  return out;
+}
 
 /** The engine's own methods the local server passes on: only ones that read, or stop. */
 export const PASSED = new Set(["thread.stop", "state.get"]);
@@ -56,6 +74,12 @@ export const runnersFor = (c?: { endpoints: Endpoint[] }): RunnerId[] => [...new
 
 /** How long a running turn may show nothing before the daemon stops it (`liner start --stall-minutes`). */
 export const STALL_MS = 10 * 60_000;
+/** How long a running session may show nothing before `liner sessions` and `liner status ID` call it quiet (a flag only). */
+export const QUIET_MS = 5 * 60_000;
+/** How long a limited session waits before each try when its tool gave no reset time, in minutes; after the last it gives up. */
+export const RETRY_MINUTES = [2, 4, 8, 16, 30, 30];
+/** What a retry sends, as the desktop's carrying on does. */
+const CONTINUE = "Continue where you left off.";
 /** acp.ts's words when OpenCode didn't take the model it was handed and runs on its own default: the model is group 1. */
 export const SWITCH_FAILED = /\bdidn't switch to (\S+?); it runs on its own default\b/;
 
@@ -103,9 +127,17 @@ export type DaemonOptions = {
   goApi?: string;
   /** A turn with nothing new (no item, text or status) for this long is stopped; 0 never. STALL_MS when unset. */
   stallMs?: number;
+  /** The clock the stall guard reads, for tests. */
+  now?: () => number;
+  /** QUIET_MS, for tests. */
+  quietMs?: number;
+  /** How long each retry of a limited session waits when its tool said no reset time (RETRY_MINUTES in ms), for tests. */
+  retryMs?: number[];
+  /** How often the guard looks, for tests; else a quarter of the stall time, at most 30 seconds. */
+  everyMs?: number;
 };
 
-export type Daemon = { redactor: Redactor; relay: KeyRelay; /** The engine's keys (runtime.keys): relay tokens only, never a real key. */ keys: Map<string, string>; port: number; token: string; maxAgents: number; quit: () => Promise<void>; done: Promise<void>; store: Store; reporter: Reporter; runners: Runners };
+export type Daemon = { runtime: Runtime; jobs: Jobs; redactor: Redactor; relay: KeyRelay; /** The engine's keys (runtime.keys): relay tokens only, never a real key. */ keys: Map<string, string>; port: number; token: string; maxAgents: number; quit: () => Promise<void>; done: Promise<void>; store: Store; reporter: Reporter; runners: Runners };
 
 export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const { home, env } = o;
@@ -132,6 +164,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   store.patchThread = (id, patch) => patchThread(id, redactor.value(patch));
   // No Liner Code tools inside sessions: no AgentTools, so no Liner MCP, Browser, Design or add-ons reach an agent here.
   const runtime = new Runtime(store, env);
+  // With the bot let answer asks, a web search or fetch goes ahead without stopping the turn, and the trail says so. Everything
+  // else still waits: for the bot's `liner answer`, or the Mac's.
+  runtime.botAnswer = (_threadId, what) => (config?.botAnswers ? `Allowed a ${what}: the bot may answer asks here.` : undefined);
   // No Reviewer reading each change (another model at work, and memory here is short); a new session is one model.
   store.setSettings({ onboarded: true, review: false, start: "fast" });
 
@@ -172,7 +207,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     Go through the relay too: OpenCode's own `opencode-go` provider is pointed at it (OPENCODE_CONFIG_CONTENT, options.baseURL,
     over the person's own settings there) and its sign-in, auth.json (0600) in its own data folder, holds the relay's token,
     never the real key. Both go once Go is turned off, and the file when the Mac forgets this computer.
+    The token is the one OpenCode already holds, when it holds one of Liner's: OpenCode 2 copies auth.json into its database
+    when it makes it and reads the file no more, so a new token each start left it sending the old one, and Go answered
+    "Unauthorized" from the daemon's second start on. An OpenCode whose database came before Go holds no sign-in at all and
+    never reads the file, so the token is in its settings too (options.apiKey), where it looks then.
   */
+  const ownToken = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{48}$/.test(v) ? v : undefined);
   const setGo = () => {
     const file = opencodeAuth(runnersDir);
     const base = (() => {
@@ -183,12 +223,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       }
     })();
     if (config?.opencodeGo && goKey) {
-      const g = relay.set(GO_PATH, o.goApi ?? GO_API, goKey);
+      const db = env.OPENCODE_DB ?? "opencode.db";
+      const held = ownToken(db === ":memory:" ? undefined : heldKey(resolve(dirname(file), db), GO_KEY)) ?? ownToken(readJson<Record<string, { key?: unknown }>>(file)?.[GO_KEY]?.key);
+      const g = relay.set(GO_PATH, o.goApi ?? GO_API, goKey, held);
       redactor.add(g.token);
       writeJson(file, { [GO_KEY]: { type: "api", key: g.token } });
       const provider = (base.provider ?? {}) as Record<string, Record<string, unknown>>;
       const go = provider[GO_KEY] ?? {};
-      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...base, provider: { ...provider, [GO_KEY]: { ...go, options: { ...((go.options as Record<string, unknown>) ?? {}), baseURL: g.url } } } });
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...base, provider: { ...provider, [GO_KEY]: { ...go, options: { ...((go.options as Record<string, unknown>) ?? {}), baseURL: g.url, apiKey: g.token } } } });
     } else {
       relay.drop(GO_PATH);
       rmSync(file, { force: true });
@@ -294,6 +336,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     return undefined;
   };
 
+  // Jobs (jobs.ts) left running when the daemon last stopped carry on once it's up, below.
+  const jobs = new Jobs(home);
+
   let lastFacts: ComputerFacts | undefined;
   const facts = async () => (lastFacts = await factsOf({ maxAgents, runners: runners.ready() }));
 
@@ -301,7 +346,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     store,
     home,
     door,
-    call,
+    // The Mac's Stop on a rate-limited session stops its retries too, as `liner stop` does.
+    call: (method, params) => (method === "thread.stop" && stopRetries(String((params as { id?: unknown } | undefined)?.id ?? "")), call(method, params)),
     facts,
     waits: o.waits,
     redact: (t) => redactor.text(t),
@@ -393,6 +439,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     // OpenCode Go runs through the plain OpenCode tool with its own sign-in (auth.json in its own data folder), not as an endpoint.
     const agent = e ? `@${ENDPOINT_TOOL[e.protocol]}.${e.id}:${model}` : `@opencode:${GO_KEY}/${model}`;
     const t = (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(p.title ? { title: String(p.title) } : {}), ...(typeof p.id === "string" ? { id: p.id } : {}) })) as Thread;
+    // `liner run`'s wrap-up guard (--wrap-after, --stop-after), kept on the session so it holds after a restart.
+    const ms = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
+    const guard = { ...(ms(p.wrapMs) ? { wrapMs: ms(p.wrapMs) } : {}), ...(ms(p.stopMs) ? { stopMs: ms(p.stopMs) } : {}) };
+    if (guard.wrapMs || guard.stopMs) store.patchThread(t.id, { guard });
     await call("thread.send", { id: t.id, text: prompt });
     return { threadId: t.id, title: t.title, endpoint: e?.id ?? GO_KEY, model, access };
   };
@@ -490,6 +540,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     outbox: reporter.outbox.length,
     ...(reporter.dropped ? { outboxDropped: reporter.dropped } : {}),
     running: running(),
+    jobs: jobs.list().filter((j) => j.state === "running").length,
     maxAgents,
     config: config ? { at: config.at, access: config.access, botAnswers: config.botAnswers, keepKeys: config.keepKeys, endpoints: config.endpoints.map((e) => ({ id: e.id, label: e.label, protocol: e.protocol, models: e.models, runner: runnerFor(e.protocol) })), notOffered: notOffered() } : null,
     ...(configError ? { configError } : {}),
@@ -507,14 +558,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const own: Record<string, (p: Record<string, unknown>) => unknown> = {
     "headless.status": () => status(),
-    "headless.sessions": () =>
-      store.threads
-        .filter((t) => !t.archived && !t.sideOf)
-        .map((t) => {
-          // Since when its turn has been under way (its turn marker), for "how long" in the status view; else its last change.
-          const turn = BUSY.has(t.status) ? store.timeline(t.id).findLast((x) => x.kind === "turn") : undefined;
-          return { id: t.id, title: t.title, status: t.status, agent: t.agent, turns: t.turns, updatedAt: t.updatedAt, since: turn?.at ?? t.updatedAt, folder: t.worktree?.path ?? store.project(t.projectId).path, ...(t.asking ? { asking: t.asking.text } : {}) };
-        }),
+    "headless.sessions": () => store.threads.filter((t) => !t.archived && !t.sideOf).map((t) => view(t)),
+    "headless.session": (p) => detail(store.thread(String(p.id ?? ""))),
+    "headless.wrap": async (p) => {
+      const id = String(p.id ?? "");
+      store.thread(id);
+      return { how: await wrap(id, "asked") };
+    },
     "headless.run": async (p) => (paired(), begin(p)),
     "headless.send": async (p) => {
       const id = String(p.id ?? "");
@@ -529,12 +579,19 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const id = String(p.id ?? "");
       store.thread(id);
       if (!config?.botAnswers) throw new CodedError("UNAUTHORIZED", "On this computer the answer comes from Liner Code on your Mac. The person can let the bot answer in Settings › Computers there.");
-      const it = store.timeline(id).findLast((x) => (x.kind === "approval" || x.kind === "proposal") && x.state === "asking");
+      // Every kind of ask a session stops on: a step to allow, a plan to approve, and a question (OpenCode's "Allow OpenCode to
+      // search the web?" is one), so nothing a session waits on is out of the bot's reach.
+      const it = store.timeline(id).findLast((x): x is Extract<Item, { kind: "approval" | "proposal" | "question" }> => (x.kind === "approval" || x.kind === "proposal" || x.kind === "question") && x.state === "asking");
       if (!it) throw new CodedError("NOT_FOUND", "Nothing in that session waits for an allow or deny.");
       const allow = p.allow === true;
       if (it.kind === "proposal") await call("proposal.answer", { threadId: id, itemId: it.id, approve: allow });
-      else await call("approval.answer", { threadId: id, itemId: it.id, allow, ...(p.always === true && allow ? { always: true } : {}) });
-      return { itemId: it.id, allow };
+      else if (it.kind === "approval") await call("approval.answer", { threadId: id, itemId: it.id, allow, ...(p.always === true && allow ? { always: true } : {}) });
+      else {
+        const answers = allow ? answersOf(it.questions, typeof p.text === "string" ? p.text : undefined) : undefined;
+        await call("question.answer", { threadId: id, itemId: it.id, ...(answers ? { answers } : {}) });
+        return { itemId: it.id, allow, kind: it.kind, ...(answers ? { answers } : {}) };
+      }
+      return { itemId: it.id, allow, kind: it.kind };
     },
     "headless.handback": async (p) => {
       const id = String(p.id ?? "");
@@ -551,6 +608,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       return { path: to, bytes: Buffer.byteLength(text) };
     },
     "headless.config": async () => (await fetchConfig(), status()),
+    // Jobs run as the shell that started them could, on this computer only: no agent, key or access level is involved.
+    "headless.job.start": (p) => jobs.start({ name: typeof p.name === "string" ? p.name : undefined, folder: String(p.folder ?? ""), commands: Array.isArray(p.commands) ? (p.commands as JobStart["commands"]) : [], keepGoing: p.keepGoing === true, retries: Number(p.retries ?? 0), env: p.env && typeof p.env === "object" ? (p.env as NodeJS.ProcessEnv) : {} }),
+    "headless.job.list": () => jobs.list(),
+    "headless.job.get": (p) => jobs.get(String(p.id ?? "")),
+    "headless.job.log": (p) => jobs.log(String(p.id ?? ""), p.n === undefined ? undefined : Number(p.n)),
+    "headless.job.stop": (p) => jobs.stop(String(p.id ?? "")),
+    "headless.job.resume": (p) => jobs.resume(String(p.id ?? "")),
+    "headless.job.remove": async (p) => (await jobs.remove(String(p.id ?? "")), null),
     "headless.quit": () => (setTimeout(() => void quit(), 20), null),
   };
   /*
@@ -562,6 +627,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     ready: api.ready,
     call: (method: string, params: unknown) => {
       if (Object.hasOwn(own, method)) return Promise.resolve(own[method]((params ?? {}) as Record<string, unknown>));
+      // `liner stop` on a limited session stops its retries too: it waits for a message after that.
+      if (method === "thread.stop") stopRetries(String((params as { id?: unknown } | undefined)?.id ?? ""));
       if (PASSED.has(method)) return api.call(method, params);
       return Promise.reject(new CodedError("UNAUTHORIZED", `${method} isn't offered on Liner headless.`));
     },
@@ -573,6 +640,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const quit = (): Promise<void> =>
     (quitting ??= (async () => {
+      await jobs.close();
       await reporter.stop();
       try {
         await runtime.shutdown();
@@ -590,8 +658,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   reporterNow = reporter;
 
-  /** Ends a turn that mustn't go on, saying why in its session as an error (so `liner follow` exits 1). */
-  const stopFor = (id: string, why: string) => {
+  /**
+    Ends a turn that mustn't go on, saying why in its session as an error (so `liner follow` exits 1), and on the thread as its
+    problem (Thread.problem), so `liner sessions` and the Mac say why too.
+  */
+  const stopFor = (id: string, why: string, kind: ProblemKind) => {
     let t: Thread;
     try {
       t = store.thread(id);
@@ -599,44 +670,248 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       return;
     }
     store.putItem(id, { kind: "error", id: uid("it"), turn: t.turns, at: Date.now(), message: why });
+    store.patchThread(id, { problem: problemOf(why, { kind }) });
     void call("thread.stop", { id }).catch(() => {});
     // A session that says it's working with no turn behind it (the turn already gone) is put right, so nothing waits on it.
     if (!runtime.isRunning(id) && BUSY.has(store.thread(id).status)) store.patchThread(id, { status: "error" });
   };
-  /** When each session last showed anything (an item, text, a change), for the stall guard. */
+  /** When each session last showed anything (an item, text, a change), moved on by the time this computer was paused: for the stall guard and the quiet flag. */
   const seen = new Map<string, number>();
+  /** When each session really last showed anything, for "last activity". */
+  const activeAt = new Map<string, number>();
+  const now = o.now ?? Date.now;
   store.on((e) => {
     const id = threadOf(e);
-    if (id) seen.set(id, Date.now());
+    if (id) {
+      seen.set(id, now());
+      activeAt.set(id, now());
+    }
     // OpenCode handed a model it couldn't switch to runs on its own default: stopped at once, so no tokens go to a model
     // nobody chose. Its own words are matched (acp.ts says it so), the model too, whichever tool name leads them.
     if (e.type === "item" && e.item.kind === "notice") {
       const m = SWITCH_FAILED.exec(e.item.text);
-      if (m) setImmediate(() => stopFor(e.threadId, `OpenCode couldn't use ${m[1]}; stopped rather than run on another model.`));
+      if (m) setImmediate(() => stopFor(e.threadId, `OpenCode couldn't use ${m[1]}; stopped rather than run on another model.`, "model"));
     }
   });
+  const quietMs = o.quietMs ?? QUIET_MS;
+  const retryMs = o.retryMs ?? RETRY_MINUTES.map((m) => m * 60_000);
+  /**
+    How long each session's current turn has worked, paused time and time waiting on an answer left out, for the wrap-up guard.
+    The turn the wrap-up starts in place of one it ended (`carry`) goes on with the same count, so --stop-after still comes.
+  */
+  type Ran = { turn: number; ms: number; wrapped?: boolean; stopped?: boolean; carry?: boolean };
+  const ran = new Map<string, Ran>();
+  /** Limited sessions whose retry is under way now, and whether its turn has begun: its end says whether the limit held. */
+  const trying = new Map<string, { begun: boolean; turns: number }>();
+  const note = (id: string, text: string) => {
+    try {
+      store.putItem(id, { kind: "notice", id: uid("it"), turn: store.thread(id).turns, at: Date.now(), text });
+    } catch {
+      // gone
+    }
+  };
+
+  /**
+    Tells the agent to wrap up (WRAP_TEXT): into its running turn when its tool takes a message mid-turn, else by ending the
+    turn and sending it as the next one; to a session at rest, as its next message. Says which it did.
+  */
+  const wrap = async (id: string, why: "asked" | "time"): Promise<"steered" | "restarted" | "sent"> => {
+    const t = store.thread(id);
+    // A message that starts a turn counts against the agents this computer's memory allows, as `liner send`'s does.
+    const room = () => {
+      const no = refuseSend(id, WRAP_TEXT);
+      if (no) throw new CodedError("BUSY", no);
+    };
+    if (!runtime.isRunning(id)) {
+      room();
+      await call("thread.send", { id, text: WRAP_TEXT });
+      return "sent";
+    }
+    if (t.steers) {
+      if (why === "time") note(id, `This turn has run ${took(ran.get(id)?.ms ?? 0)}, past its --wrap-after, so Liner told the agent to wrap up.`);
+      await call("thread.send", { id, text: WRAP_TEXT, mode: "steer" });
+      return "steered";
+    }
+    note(id, why === "time" ? `This turn has run ${took(ran.get(id)?.ms ?? 0)}, past its --wrap-after, and its tool can't take a message mid-turn: Liner ended the turn and sends the wrap-up as the next.` : "Its tool can't take a message mid-turn, so Liner ended the turn and sends the wrap-up as the next.");
+    // The turn that follows is the same run: --stop-after goes on counting through it (ran).
+    const r = ran.get(id);
+    if (r) r.carry = true;
+    await call("thread.stop", { id });
+    for (let i = 0; i < 600 && runtime.isRunning(id); i++) await new Promise((r) => setTimeout(r, 100));
+    room();
+    await call("thread.send", { id, text: WRAP_TEXT });
+    return "restarted";
+  };
+
+  /** A limited session's retries stop (`liner stop`): it waits for a message. */
+  const stopRetries = (id: string) => {
+    const t = store.threads.find((x) => x.id === id);
+    // One limited a moment ago has no retry planned yet: the stop keeps the first from being planned at all.
+    if (!t || t.retry?.gaveUp || (!t.retry && t.status !== "limited")) return;
+    trying.delete(id);
+    store.patchThread(id, { retry: { ...(t.retry ?? { at: now(), n: 1, of: retryMs.length }), gaveUp: true } });
+    note(id, "Liner stopped retrying this session, as asked. Send a message to go on.");
+  };
+  /** The next try of a limited session: at its limit's reset when the tool gave one (a moment after), else after the backoff. */
+  const schedule = (t: Thread, n: number, at: number) => {
+    const until = t.limit?.until;
+    const when = until && until > at ? until + 30_000 : at + retryMs[Math.min(n - 1, retryMs.length - 1)];
+    store.patchThread(t.id, { retry: { at: when, n, of: retryMs.length } });
+  };
+  /**
+    Limited sessions on this computer try again by themselves, one try per look, so a computer that wakes long after a try was
+    due spends one try, not every try it slept through. A try's end decides the next: limited again, the next one (or none
+    after the last); anything else, the retries are over. A message that starts a turn of its own ends them too.
+  */
+  const retries = (at: number) => {
+    for (const t of store.threads) {
+      if (t.archived || t.sideOf) continue;
+      const r = t.retry;
+      const mine = trying.get(t.id);
+      // A try sent but not begun yet: nothing to judge until its turn has run (one that ran between two looks counted a turn).
+      if (mine && !mine.begun) {
+        if (!runtime.isRunning(t.id) && t.status !== "running" && t.turns <= mine.turns) continue;
+        mine.begun = true;
+      }
+      if (runtime.isRunning(t.id) || BUSY.has(t.status)) {
+        if (r && !mine) store.patchThread(t.id, { retry: undefined });
+        continue;
+      }
+      if (mine) {
+        trying.delete(t.id);
+        if (t.status !== "limited" || !r) store.patchThread(t.id, { retry: undefined });
+        else if (r.n >= r.of) {
+          store.patchThread(t.id, { retry: { ...r, gaveUp: true } });
+          note(t.id, `Still rate-limited after ${r.of} tries, so Liner stopped trying. Send a message to go on.`);
+        } else schedule(t, r.n + 1, at);
+        continue;
+      }
+      if (t.status !== "limited") {
+        if (r) store.patchThread(t.id, { retry: undefined });
+        continue;
+      }
+      if (!r) schedule(t, 1, at);
+      else if (!r.gaveUp && at >= r.at) {
+        // No room for another agent now (the limit free memory sets): the try waits for the next look, and isn't spent.
+        if (refuseSend(t.id, CONTINUE)) continue;
+        trying.set(t.id, { begun: false, turns: t.turns });
+        note(t.id, `Rate-limited: trying again (try ${r.n} of ${r.of}).`);
+        store.patchThread(t.id, { status: "idle", limit: undefined });
+        void call("thread.send", { id: t.id, text: CONTINUE }).catch((e: unknown) => {
+          trying.delete(t.id);
+          note(t.id, `The retry didn't start: ${e instanceof Error ? e.message : String(e)}`);
+        });
+      }
+    }
+  };
+
+  /** What a session is, in one word, as `liner sessions` and `liner status ID` say it. */
+  const stateOf = (t: Thread, at: number) => {
+    if (t.status === "running" && at - (seen.get(t.id) ?? at) >= quietMs) return "quiet";
+    if (t.status === "done" && t.emptyTurns) return "empty";
+    if (t.status === "done" && t.stopped) return "stopped";
+    return t.status;
+  };
+  /** The step at work in its current turn, by its title. */
+  const stepOf = (t: Thread) => store.timeline(t.id).findLast((x): x is Extract<Item, { kind: "tool" }> => x.kind === "tool" && x.turn === t.turns && x.status === "running")?.title;
+  /** A session as `liner sessions` lists it. */
+  const view = (t: Thread) => {
+    const at = now();
+    // Since when its turn has been under way (its turn marker), for "how long" in the status view; else its last change.
+    const turn = BUSY.has(t.status) ? store.timeline(t.id).findLast((x) => x.kind === "turn") : undefined;
+    const state = stateOf(t, at);
+    const quiet = state === "quiet" ? seen.get(t.id) : undefined;
+    const step = t.status === "running" ? stepOf(t) : undefined;
+    return {
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      state,
+      agent: t.agent,
+      turns: t.turns,
+      updatedAt: t.updatedAt,
+      since: turn?.at ?? t.updatedAt,
+      folder: t.worktree?.path ?? store.project(t.projectId).path,
+      ...(t.asking ? { asking: t.asking.text } : {}),
+      ...(t.emptyTurns ? { emptyTurns: t.emptyTurns } : {}),
+      ...(t.problem && t.status === "error" ? { problem: t.problem } : t.problem && t.stopped ? { problem: t.problem } : {}),
+      ...(t.status === "limited" && t.limit ? { limit: { message: t.limit.message, ...(t.limit.until ? { until: new Date(t.limit.until).toISOString() } : {}) } } : {}),
+      ...(t.retry ? { retry: { at: new Date(t.retry.at).toISOString(), n: t.retry.n, of: t.retry.of, ...(t.retry.gaveUp ? { gaveUp: true } : {}) } } : {}),
+      ...(quiet !== undefined ? { quietSince: new Date(quiet).toISOString(), quietMs: at - quiet } : {}),
+      ...(step ? { step } : {}),
+    };
+  };
+  /** A session as `liner status ID` shows it: `view`, with its tokens, context, model, runner and last activity. */
+  const detail = (t: Thread) => {
+    const at = now();
+    const last = activeAt.get(t.id) ?? t.updatedAt;
+    const ref = t.agent.replace(/^@/, "");
+    const tool = ref.split(":")[0].split(".")[0];
+    const runner = runners.states.get(tool as RunnerId);
+    const { contextTokens, contextWindow } = t.usage;
+    return {
+      ...view(t),
+      model: t.model ?? ref.slice(ref.indexOf(":") + 1),
+      runner: { tool, ...(runner?.state === "ready" ? { path: runner.path } : runner ? { state: runner.state } : {}) },
+      tokens: { in: t.usage.inputTokens, out: t.usage.outputTokens, ...(t.usage.cacheReadTokens ? { cacheRead: t.usage.cacheReadTokens } : {}), ...(t.lastTurn ? { lastIn: t.lastTurn.inputTokens, lastOut: t.lastTurn.outputTokens } : {}) },
+      ...(contextTokens && contextWindow ? { context: { used: contextTokens, window: contextWindow, pct: Math.round((contextTokens / contextWindow) * 100) } } : {}),
+      lastActivity: new Date(last).toISOString(),
+      lastActivityMs: Math.max(0, at - last),
+      ...(t.problem ? { problem: t.problem } : {}),
+      ...(t.guard ? { guard: t.guard } : {}),
+    };
+  };
+
   const stallMs = o.stallMs ?? STALL_MS;
-  if (stallMs > 0) {
-    const guard = setInterval(() => {
-      const now = Date.now();
-      for (const t of store.threads) {
-        // Waiting on an answer isn't a stall: the person or the bot is the one to move.
-        if (t.status !== "running") continue;
-        const last = seen.get(t.id);
-        if (last === undefined) {
-          seen.set(t.id, now);
+  const every = o.everyMs ?? (stallMs > 0 ? Math.max(50, Math.min(30_000, Math.floor(stallMs / 4))) : 30_000);
+  let tick = now();
+  const guard = setInterval(() => {
+    const at = now();
+    // A gap far longer than the guard's own beat is time this computer spent paused: a bot's computer is paused whole while
+    // its bot is idle, its agents with it, and the clock jumps on waking. That isn't the agent's silence, so it's taken off
+    // every session's count, and a turn that was fine when the computer paused carries on.
+    const gap = at - tick;
+    const paused = gap - every;
+    tick = at;
+    const slept = paused > Math.max(every, 5000);
+    if (slept) for (const [id, last] of seen) seen.set(id, last + paused);
+    const worked = slept ? Math.max(0, gap - paused) : gap;
+    for (const t of store.threads) {
+      // Waiting on an answer isn't a stall, nor time the turn worked: the person or the bot is the one to move.
+      if (t.status !== "running") continue;
+      // The wrap-up guard: this turn's working time, against --wrap-after and --stop-after.
+      if (t.guard) {
+        const r = ran.get(t.id);
+        // A new turn starts the count again, but for the one the wrap-up started in place of the turn it ended: the same run.
+        const mine: Ran = r && (r.turn === t.turns || r.carry) ? Object.assign(r, { turn: t.turns, carry: false }) : { turn: t.turns, ms: 0 };
+        mine.ms += worked;
+        ran.set(t.id, mine);
+        if (t.guard.stopMs && mine.ms >= t.guard.stopMs && !mine.stopped) {
+          mine.stopped = true;
+          stopFor(t.id, `This run has worked ${took(mine.ms)}, past its --stop-after, so Liner stopped it.`, "timeout");
           continue;
         }
-        if (now - last < stallMs) continue;
-        seen.set(t.id, now);
-        const mins = stallMs / 60_000;
-        stopFor(t.id, `Nothing came from the agent for ${mins >= 1 ? `${Math.round(mins)} minute${Math.round(mins) === 1 ? "" : "s"}` : `${Math.round(stallMs / 1000)} seconds`}, so Liner stopped this turn.`);
+        if (t.guard.wrapMs && mine.ms >= t.guard.wrapMs && !mine.wrapped) {
+          mine.wrapped = true;
+          void wrap(t.id, "time").catch((e: unknown) => note(t.id, `Liner couldn't tell the agent to wrap up: ${e instanceof Error ? e.message : String(e)}`));
+        }
       }
-    }, Math.max(50, Math.min(30_000, Math.floor(stallMs / 4))));
-    guard.unref();
-    void done.then(() => clearInterval(guard));
-  }
+      const last = seen.get(t.id);
+      if (last === undefined) {
+        seen.set(t.id, at);
+        continue;
+      }
+      if (stallMs <= 0 || at - last < stallMs) continue;
+      seen.set(t.id, at);
+      const mins = stallMs / 60_000;
+      stopFor(t.id, `Nothing came from the agent for ${mins >= 1 ? `${Math.round(mins)} minute${Math.round(mins) === 1 ? "" : "s"}` : `${Math.round(stallMs / 1000)} seconds`}, so Liner stopped this turn.`, "timeout");
+    }
+    retries(at);
+  }, every);
+  guard.unref();
+  void done.then(() => clearInterval(guard));
   reporter.start();
+  jobs.resumeAll();
   // The config: at once, and again with a backoff until the Mac answers (it may be asleep). Saved last time, it works meanwhile.
   await useConfig();
   void (async () => {
@@ -656,7 +931,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     }
   })();
 
-  return { redactor, relay, keys: runtime.keys, port: server.port, token, maxAgents, quit, done, store, reporter, runners };
+  return { runtime, jobs, redactor, relay, keys: runtime.keys, port: server.port, token, maxAgents, quit, done, store, reporter, runners };
 }
 
 /** The daemon as its own process (`liner __daemon`, started detached by `liner start`): runs until it's told to stop. */

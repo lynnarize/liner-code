@@ -598,7 +598,10 @@ export class Store {
     // (unread.ts), and the sidebar draws a question you have seen in grey. Every way into waiting comes through here; a new ask
     // while it already waits is marked where the ask is put (putItem).
     const news = patch.status === "waiting" && t.status !== "waiting" && patch.unread === undefined ? { unread: true } : {};
-    return this.putThread({ ...t, ...patch, ...news });
+    // When it was put away (Thread.archivedAt), set here so every way of archiving keeps it, and only as it's archived: a
+    // later change (opened, marked read) moves updatedAt but not this. Brought back, it goes.
+    const put = patch.archived && !t.archived ? { archivedAt: Date.now() } : patch.archived === false ? { archivedAt: undefined } : {};
+    return this.putThread({ ...t, ...patch, ...news, ...put });
   }
   /** What a session waits on you for now (Thread.asking): the newest approval, question or plan still asking, in a few words. */
   private askingNow(id: string): Thread["asking"] {
@@ -631,6 +634,14 @@ export class Store {
     const i = this.state.threads.findIndex((x) => x.id === id);
     if (i < 0) return;
     const next: Thread = { ...this.state.threads[i], usage };
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+  }
+  /** How fast a running turn is writing (Thread.speed, live): as often as usage, so like setUsage it is only sent to the app. */
+  setSpeed(id: string, speed: Thread["speed"]) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0 || this.state.threads[i].status !== "running") return;
+    const next: Thread = { ...this.state.threads[i], speed };
     this.state.threads[i] = next;
     this.emit({ type: "thread", thread: next });
   }

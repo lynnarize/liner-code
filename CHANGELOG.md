@@ -1,5 +1,143 @@
 # Changelog
 
+## 0.3.7 (beta), 2026-12-09
+
+Update from 0.3.6: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **Settings › Maintenance** keeps your tools up to date and
+cleans up old worktrees by rules you choose. **Projects** get a page each. **Who checks a pull
+request can be any model.** **How fast the model writes** shows under the message box.
+**OpenCode's saved approvals no longer get past Read only or Manual.**
+
+### Added
+
+- Settings › Maintenance keeps your tools up to date and clears what sessions leave behind. Your tools
+  says which have an update and offers Update all. Background checks (pull requests, tool checks and
+  Security's watch) pause while the Mac is locked, or also on battery with Battery saver, or never with
+  Always. "Carry on after a restart" and "Keep the Mac awake while agents work" moved here from General.
+- Clean up deletes worktrees by rules you turn on: its pull request merged, its session deleted, nobody
+  used it for some days, its session settled some days ago, or it has no commits of its own. It runs every
+  hour, right after a session is deleted and when you press Clean up now, and says what it freed. A
+  worktree a session is working in, one with commits not pushed, and one that is a project's folder are
+  always kept, and so is one with uncommitted changes unless you choose otherwise; each is looked at again
+  just before it goes. Its branch and its session stay. It can also delete undo points of deleted
+  sessions, pictures sent in sessions after some days, and old engine logs. A project can follow these
+  rules, never be cleaned, or have rules of its own.
+- What's running in Maintenance lists the tools Liner started, with their CPU and memory and a Stop for
+  each, and the week's failures.
+- Settings › Projects is a short list, and a project opens as a page of its own: who starts its sessions,
+  how its worktrees are cleaned up, its scripts, the rules and memory every agent there reads, what each
+  new worktree runs, and Remove at the foot.
+- Who checks a pull request or an issue can be any model of any tool you have ready, picked in the same
+  card as the session's model, with its effort.
+- The line under the message box says how fast the model writes, in tokens a second. Pressed, it says
+  whether that was faster or slower than the model's usual on your Mac, how soon the first word came, the
+  session's average, and your models side by side over the last 7 days.
+- A session can move to another project from its ··· menu or its title menu, with its side chats.
+- A project whose folder moved or is gone says "Folder not found", with Find it… to point it at the folder
+  again; its sessions and worktrees come along.
+- Every model picker ends its tools with Add a tool.
+- Snooze has "Until I bring it back".
+- When the Mac runs short of memory or disk, Liner says so once a day, and agents can ask how loaded the
+  Mac is before a heavy build.
+
+### Changed
+
+- The plan's usage ring is a bare ring, amber from 80%. Pressed, it opens a small pop-up with each of the
+  plan's windows (when it resets, a bar and its share) and Usage and cost for the whole page.
+
+### Fixed
+
+- Approvals you saved as "always" in OpenCode's own app no longer let OpenCode skip Read only or Manual in
+  Liner Code. They are turned off for Liner's sessions and your OpenCode files are left as they are; if
+  your OpenCode config turns them back on, a session below Full access stops and says which setting to
+  remove. Checked on the real OpenCode 2.4.6.
+- An OpenCode subagent whose session won't take the lead's access rules is stopped, instead of running
+  under OpenCode's own.
+- A message sent while Claude Code compacts its context waits for the compaction and joins the same turn,
+  instead of cutting it short with the context still full.
+- An ACP agent that cancels a turn by itself, or quits, no longer leaves its tools showing as running.
+- When Codex can't start after an update, the session says why in plain words, with the reinstall command.
+- OpenCode Go on another computer running Liner headless keeps working after Liner headless starts again
+  there, instead of every session ending with "Unauthorized".
+- The Permissions menu no longer runs down over the message box.
+
+## 0.3.6 (beta), 2026-12-06
+
+Update from 0.3.5: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **Other computers**: a bot's own computer can run Liner Code
+headless and its sessions show on yours. **Add-ons reads like a magazine.** **A new mark**, the
+slanted ribbon. **A calmer app**: one design system, Phosphor icons, softer text and plain two-line
+rows. **Keys stay asked about**: OpenCode and Claude Code at Auto ask before reading Liner's own keys.
+
+### Added
+
+- **Other computers.** A computer that runs Liner Code headless, such as a bot's own computer, can
+  report to this Mac: pair it once in Settings › Computers with a code, and its sessions show here as a
+  project of their own, named after that computer. What you send, stop or answer there goes to that
+  computer, and nothing of it runs on this Mac. Your Liner Code hands the bot its headless package in
+  the one line you paste to it, and `liner update` keeps that computer on the same version as yours.
+- Sessions an app starts through Liner MCP run where you choose: this Mac, a paired computer, or ask
+  each time. Settings › Computers shows where sessions run as a map or a list.
+- Add-ons reads like a magazine. Your newest add-on is the cover story, and everything you've added
+  sits on a shelf of cards, each with a cover in its own colour and a switch to turn it on or off.
+  Ideas an agent can make start Workshop with one press, and an add-on opens as a page of its own:
+  what it does, what it can touch, its versions and who made it. Nothing new is downloaded.
+- A line under a session's message box says what the session changed and its pull request, each a
+  press away. The context shows there only once it is three quarters full, in amber, with Compact in
+  its pop-up. A switch in Settings › Appearance takes the line off.
+- Home offers to import sessions from Claude Code, Codex, OpenCode and Hermes in one quiet banner,
+  instead of Carry on's three cards. It opens a pop-up where you tick the ones to bring in.
+- A plan waiting on you can be approved from its sidebar row and its Wall tile.
+- Settings › Appearance has a Text contrast slider, from 60% to 150%, with Reset.
+- Experiential Labs is a service you can pick when you add an API endpoint. It runs through Claude
+  Code, and its unrestricted models fill in as you pick it.
+
+### Changed
+
+- Liner Code has a new mark, a slanted ribbon, on its app icon, and it breathes while the engine starts.
+- Every screen is built from one system: one type scale, corners, tags, chips, empty states, page
+  headers and dialogs, picks in ink and the main action in red, and a mark for every state.
+- Every icon is a Phosphor icon at one regular weight; Liner's own marks and logos are kept.
+- Text is softer on the eyes in both looks, and the open session in the sidebar is a flat tint, not a
+  raised card.
+- Every session row has two lines, the second naming where it runs (this Mac, the computer that
+  started it, or its branch), with the model's mark at the row's end. A session that needs you, works
+  or ran into a problem is a plain row too, with no card or border.
+- The sidebar's top row holds Search beside Hide, with Back and Forward at its end, and New chat is a
+  row of its own. Code's list no longer shows a Designs folder or a Settled row.
+- Liner Security's sidebar looks like Code's and Design's, one list per session by default.
+- Settings reads more plainly: each agent tool is one line that opens a page of its own, Fusion shows
+  the lead, sidekick and Reviewer side by side, and what most people never change sits in folds. The
+  Liner MCP switch is now "Let other apps in".
+- Home shows nothing behind it until you choose the sea or your dots; a look that chose keeps its choice.
+- The session card's lists open inside the card, and the details card moves the chat aside instead of
+  covering it. The always-on commit card is gone.
+- The right panel keeps one width whatever it shows and glides open; panel tabs always keep their names.
+- The model picker keeps one height whatever the tool.
+- A model you reach through OpenCode Go is briefed as a sidekick the way it is through any other tool.
+
+### Fixed
+
+- At Auto, OpenCode (both ways Liner runs it) and Claude Code now ask before a command reads Liner
+  Code's own keys, a headless home or a process's environment. 0.3.5 let `cat ~/.liner-code/keys.json` run
+  unasked. Checked on the real OpenCode 2.4.3 and Claude Code.
+- When OpenCode asks to run a command that names a .env file or a key, its card says why.
+- A page an agent shows in the chat can't reach the network however its HTML starts, and a link in it
+  opens your browser only when you press it.
+- In a session from another computer, the Terminal, panel and details keys do nothing; they would have
+  opened a terminal on this Mac. A session from a computer that's asleep rests with no moving mark.
+- A paired computer hears at once when you change an endpoint's key or remove the endpoint, a project's
+  ssh address goes to it without a password written in it, and a long clone there no longer holds up
+  its other sessions.
+- Escape with the details card open puts the card away and no longer stops the turn as well.
+- Under Archived in Liner Security's sidebar, a fix or a question offers Bring it back.
+- Add-ons in the sidebar takes you back to the shelf from an add-on's own page.
+- A rename right after leaving one with Escape keeps the new name (computers and Liner MCP apps).
+- A frame the agent draws without a height fits its page, so Liner Design no longer cuts a tall board
+  off at 800 px.
+- Tool versions no longer show stray terminal colour codes.
+- A tool with many models keeps the picked model's Effort line whole.
+
 ## 0.3.5 (beta), 2026-12-02
 
 Update from 0.3.4: on a Mac Liner Code does it by itself (Restart to update), or download the new

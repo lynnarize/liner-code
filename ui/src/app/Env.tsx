@@ -20,7 +20,7 @@ import { duration, plural } from "./model";
 import { agentsWorked } from "./session-pop";
 import { runScript } from "./Surfaces";
 import { prEnd } from "./surface-row";
-import { CardContext, CardSetup } from "./DetailsParts";
+import { CardContext, CardFold, CardSetup } from "./DetailsParts";
 import { BackRow, Lines, MenuFoot, PanelHead, Pop, Row, Sep, useConfirm } from "./ui";
 import * as os from "./os";
 
@@ -90,8 +90,8 @@ export function EnvMenu({ thread, project, files, lines, onChanges, onRename, ac
 }
 
 /**
-  `only`: one of the lists alone, as the session details card opens it from its row (Session.tsx DetailsCard): its way back
-  closes it, as there is no menu behind it. `look`: the card's Look again, at the foot of the Mac's list (where it runs is
+  `only`: one of the lists alone, as the session details card unfolds it under its row (DetailsCard): the row is its head, so
+  it has no way back of its own, and Escape or a pick folds it again. `look`: the card's Look again, at the foot of the Mac's list (where it runs is
   what it reads again, with the pull request).
 */
 function EnvPanel({ thread, project, files, lines, onChanges, close, actions, only, look }: { thread: Thread; project: Project; files: number; lines: { added: number; removed: number }; onChanges: () => void; close: () => void; actions?: (close: () => void) => ReactNode; only?: Exclude<More, null>; look?: { looking: boolean; onLook: () => void } }) {
@@ -197,7 +197,7 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
     <div ref={box} className="lc-envp" onKeyDown={(e) => more && e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), back())}>
       {more === "mac" ? (
         <>
-          <BackRow name="This Mac" rove={false} onBack={back} />
+          {!only && <BackRow name="This Mac" rove={false} onBack={back} />}
           <Row title={`Show in ${os.fileManager}`} icon={<I.folder size={14} />} onPick={() => (close(), bridge.openIn(cwd, "finder"))} />
           <Row title="Copy the path" icon={<I.copy size={14} />} onPick={() => (void navigator.clipboard?.writeText(cwd), toast("Copied the path"), close())} />
           <Row title="Open it in Terminal" icon={<I.terminal size={14} />} onPick={() => (close(), bridge.openIn(cwd, "terminal"))} />
@@ -209,14 +209,14 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
         </>
       ) : more === "editor" ? (
         <>
-          <BackRow name="Editor" rove={false} onBack={back} />
+          {!only && <BackRow name="Editor" rove={false} onBack={back} />}
           {(editors ?? []).map((e) => (
             <Row key={e.id} title={e.name} icon={<I.edit size={14} />} end={e.kind === "terminal" ? "Terminal" : undefined} on={e.id === editor?.id} onPick={() => openIn(e)} />
           ))}
         </>
       ) : more === "script" ? (
         <>
-          <BackRow name="Add project script" rove={false} onBack={back} />
+          {!only && <BackRow name="Add project script" rove={false} onBack={back} />}
           <form
             className="lc-env-form"
             onSubmit={(e) => {
@@ -242,7 +242,7 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
         </>
       ) : more === "branch" ? (
         <>
-          <BackRow name="Branch" rove={false} onBack={back} />
+          {!only && <BackRow name="Branch" rove={false} onBack={back} />}
           <Row title={status && status.behind > 0 ? `Fetch and pull (${status.behind} behind)` : "Fetch from origin"} icon={<I.refresh size={14} />} end={ahead} disabled={syncing || running} onPick={() => void syncBranch(false)} />
           {!thread.worktree &&
             (git?.branches ?? [])
@@ -265,7 +265,7 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
         </>
       ) : more === "commit" ? (
         <>
-          <BackRow name="After committing" rove={false} onBack={back} />
+          {!only && <BackRow name="After committing" rove={false} onBack={back} />}
           {THEN.map((x) => (
             <Row
               key={x.id}
@@ -314,10 +314,10 @@ function EnvPanel({ thread, project, files, lines, onChanges, close, actions, on
   toggle (Session.tsx), whether or not the panel is open, and since the Session surface went from the panel (the owner,
   2026-11-27: "session as 1 in pop up rather than 2") it is the one place for everything about a session. Rows 30 high, as
   lean as a menu's, each doing what its row in the title's menu does, or opening the surface that shows more: where it runs,
-  with the folder a press away and the Mac's own list to the side (Look again at its foot); your editor; the project's
+  with the folder a press away and the Mac's own list unfolding under it (Look again at its foot); your editor; the project's
   scripts (each runs in a shell of its own) and what of the session's listens, with its port; Add a project script. Then the
   branch, Commit, Changes and the pull request; then Context with its Compact and its bar of dots, unfolding in place
-  (DetailsParts.tsx); then Setup, a menu of six to the side; then the agents, while it has any. It says no money: what the
+  (DetailsParts.tsx); then Setup, its six unfolding in place; then the agents, while it has any. It says no money: what the
   session costs is Usage's to say.
 */
 export function DetailsCard({ thread, project, files, lines, onChanges, onPr, onAgents, onTerminal }: { thread: Thread; project: Project; files: number; lines: { added: number; removed: number }; onChanges: () => void; onPr: () => void; onAgents: () => void; onTerminal: () => void }) {
@@ -380,10 +380,23 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
           .catch(fail),
       );
   };
+  /*
+    A row's list unfolds in the card under its row, the card growing to hold it (the owner, 2026-12-06: "instead of showing a
+    new pop up, just enlarge the session card"), one at a time; Context folds on its own, as before. A new session starts folded.
+  */
+  const [unfold, setUnfold] = useState<Exclude<More, null> | null>(null);
+  useEffect(() => setUnfold(null), [thread.id]);
+  const shut = () => setUnfold(null);
+  const flip = (more: Exclude<More, null>) => setUnfold((u) => (u === more ? null : more));
   const panel = (more: Exclude<More, null>, label: string) => (
-    <Pop label={label} menu align="end" width={300} triggerClass="lc-dr-end l-focus" triggerAttrs={{ title: label }} trigger={<I.chevD size={14} />}>
-      {(close) => <EnvPanel thread={thread} project={project} files={files} lines={lines} onChanges={onChanges} close={close} only={more} look={more === "mac" ? { looking, onLook: () => look(true) } : undefined} />}
-    </Pop>
+    <button type="button" className="lc-dr-end lc-dr-fold l-focus" aria-expanded={unfold === more} aria-label={label} title={label} onClick={() => flip(more)}>
+      <I.chevD size={14} />
+    </button>
+  );
+  const list = (more: Exclude<More, null>) => (
+    <CardFold open={unfold === more}>
+      <EnvPanel thread={thread} project={project} files={files} lines={lines} onChanges={onChanges} close={shut} only={more} look={more === "mac" ? { looking, onLook: () => look(true) } : undefined} />
+    </CardFold>
   );
   const pr = thread.pr && prEnd(thread.pr);
   return (
@@ -399,6 +412,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
         </button>
         {panel("mac", "Where it runs")}
       </div>
+      {list("mac")}
       <div className="lc-dr">
         <button type="button" className="lc-dr-main l-focus" onClick={() => openIn(editor)}>
           <I.edit size={14} />
@@ -406,6 +420,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
         </button>
         {editors && editors.length > 1 && panel("editor", "Pick your editor")}
       </div>
+      {editors && editors.length > 1 && list("editor")}
       {(project.scripts ?? []).map((x) => (
         <div key={x.id} className="lc-dr">
           <button type="button" className="lc-dr-main l-focus" title={x.command} onClick={() => (runScript(thread.id, x), onTerminal())}>
@@ -427,10 +442,12 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
         </div>
       ))}
       <div className="lc-dr" data-quiet>
-        <Pop label="Add a project script" menu align="end" width={300} triggerClass="lc-dr-main lc-dr-add l-focus" trigger={<><I.plus size={14} /><span className="lc-dr-t">Add a project script</span></>}>
-          {(close) => <EnvPanel thread={thread} project={project} files={files} lines={lines} onChanges={onChanges} close={close} only="script" />}
-        </Pop>
+        <button type="button" className="lc-dr-main l-focus" aria-expanded={unfold === "script"} onClick={() => flip("script")}>
+          <I.plus size={14} />
+          <span className="lc-dr-t">Add a project script</span>
+        </button>
       </div>
+      {list("script")}
       {project.git && (
         <>
           <span className="lc-dr-sep" role="separator" />
@@ -441,6 +458,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
             </span>
             {panel("branch", "Branch")}
           </div>
+          {list("branch")}
           {/* With nothing to commit, the step after a commit (push, or a pull request) is a row of its own; with files, Commit is the Changes row's own action, so the card says Changes once. */}
           {files === 0 && commitShows(files, then, ahead) && (
             <div className="lc-dr">
@@ -451,6 +469,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
               {panel("commit", "After committing")}
             </div>
           )}
+          {files === 0 && commitShows(files, then, ahead) && list("commit")}
         </>
       )}
       {/*
@@ -477,6 +496,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
           </>
         )}
       </div>
+      {project.git && files > 0 && list("commit")}
       {/* The pull request, as the panel's start page says it (surface-row.ts prEnd): its number in grey, its state in its colour. */}
       {thread.pr && pr && (
         <div className="lc-dr">

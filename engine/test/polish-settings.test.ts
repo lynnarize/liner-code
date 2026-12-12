@@ -18,6 +18,7 @@ import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { TOOLS as UPDATER_TOOLS } from "../src/updates.ts";
 import { cleanLabel, REMOVE_NOTE, removedToast, removeLabel, sessionsGoing } from "../../ui/src/app/settings/asks.ts";
+import { removeNote } from "../../ui/src/app/settings/upkeep.ts";
 import { AGENT_TOOLS, ALL_TOOLS, andList, inToolOrder, orList, toolName, UPDATED_TOOLS } from "../../ui/src/app/settings/tools.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
@@ -89,9 +90,13 @@ test("Removing a project says it deletes the project's sessions, names how many 
   assert.deepEqual(removedToast("Tide", 0), { title: "Removed Tide", description: "Its folder stays." });
   // Archived sessions go too, and a side chat goes with its session rather than being counted twice.
   assert.equal(sessionsGoing([{ projectId: "p" }, { projectId: "p" }, { projectId: "p", sideOf: "t1" }, { projectId: "q" }], "p"), 2);
-  const settings = src("Settings.tsx");
-  const projects = span(settings, "function Projects(");
-  assert.match(projects, /note=\{REMOVE_NOTE\}/, "the Projects note isn't the true one");
+  // A project's Remove is on its own page (settings/Projects.tsx), its line counting what goes.
+  const settings = src("settings/Projects.tsx");
+  const projects = span(settings, "function ProjectPage(");
+  assert.match(projects, /note=\{removeNote\(sessionsGoing\(threads, p\.id\)\)\}/, "the Remove row's line isn't the true one");
+  assert.equal(removeNote(2), "Deletes its 2 sessions here, their history and the worktrees Liner made. The folder stays.");
+  assert.equal(removeNote(1), "Deletes its session here, its history and any worktree Liner made. The folder stays.");
+  assert.match(removeNote(0), /The folder stays\.$/);
   // Since board 5 (the owner's choice 2) Remove asks in the small dialog, whose button names what it deletes.
   assert.match(projects, /confirm=\{removeLabel\(true, sessionsGoing\(threads, asking\.id\)\)\}/, "Remove's ask doesn't name what it deletes");
   assert.match(projects, /\{\.\.\.removeAsk\(asking\.name, sessionsGoing\(threads, asking\.id\)\)\}/);
@@ -192,7 +197,7 @@ test("A row that opens a field under itself keeps its logo beside its title, and
 });
 
 test("A project's Rules editor opens over its button where there's room, and is never taller than a third of a short window", () => {
-  assert.match(span(src("Settings.tsx"), "function RulesEditor("), /<Pop label=\{`Rules for \$\{project\.name\}`\} side="top"/, "the editor still hangs under its button past the sheet");
+  assert.match(span(src("settings/Projects.tsx"), "function RulesEditor("), /<Pop label=\{`Rules for \$\{project\.name\}`\} side="top"/, "the editor still hangs under its button past the sheet");
   assert.ok(has(sheet("surfaces.css"), ".lc-rules-t", "height", "min(260px, 32vh)"));
 });
 

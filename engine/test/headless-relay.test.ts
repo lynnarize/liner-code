@@ -2,7 +2,8 @@
   Liner headless keeps real keys from its agents and out of what it keeps and sends (engine/src/headless/relay.ts,
   redact.ts, daemon.ts): the engine, and so every agent's tool and shell, is given a relay token in place of each key; the
   relay checks it and sends the call on with the real key in the same header, streams the answer, follows no redirect and
-  sends a key over https only (or to this computer); OpenCode Go goes through it too, its auth.json holding the token; and
+  sends a key over https only (or to this computer); OpenCode Go goes through it too, its auth.json holding the token, which
+  stays the one OpenCode already holds when the daemon starts again; and
   a key an agent prints becomes "[key]" in the timeline, the outbox, what the Mac is sent, a handback (0600) and the log.
   Run with `node --test engine/test/headless-relay.test.ts`.
 */
@@ -12,6 +13,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { startDaemon, redactWrites, type Daemon } from "../src/headless/daemon.ts";
@@ -81,9 +83,8 @@ test("The relay sends a call that shows its token on with the real key in the sa
   }
 });
 
-/** A daemon paired with a fake door whose endpoint is the fake API and whose Go key goes to the fake API too. */
-async function daemon(name: string, up: { url: string }) {
-  const root = temp(name);
+/** A daemon paired with a fake door whose endpoint is the fake API and whose Go key goes to the fake API too; on `root`, a home an earlier one left. */
+async function daemon(name: string, up: { url: string }, root = temp(name)) {
   const home = join(root, "home");
   const opencode = join(root, "bin", "opencode");
   mkdirSync(join(root, "bin"), { recursive: true });
@@ -95,6 +96,21 @@ async function daemon(name: string, up: { url: string }) {
   const d: Daemon = await startDaemon({ home, env, goApi: up.url, npm: async () => ({ code: 1, stderr: "" }), waits: { min: 30, max: 200, gather: 10 } });
   await until(() => d.keys.has("endpoint.e1") && d.store.settings.endpoints?.length === 1, 5000, "the config");
   return { root, home, door, d, env };
+}
+
+const goAuth = (home: string) => join(home, "runners", "opencode-home", "data", "opencode", "auth.json");
+const goToken = (home: string) => (JSON.parse(readFileSync(goAuth(home), "utf8")) as Record<string, { key: string }>)["opencode-go"].key;
+
+/**
+  OpenCode 2's own database as its first run leaves it (the table and the row are 2.4.6's): the sign-ins it found in
+  auth.json, copied in. From then on it sends what the database holds and reads auth.json no more.
+*/
+function opencodeDb(home: string, signIns: Record<string, string>) {
+  mkdirSync(join(goAuth(home), ".."), { recursive: true });
+  const db = new DatabaseSync(join(goAuth(home), "..", "opencode.db"));
+  db.exec("CREATE TABLE credential (id text PRIMARY KEY, integration_id text, label text NOT NULL, value text NOT NULL, connector_id text, method_id text, active integer, time_created integer NOT NULL, time_updated integer NOT NULL)");
+  for (const [id, key] of Object.entries(signIns)) db.prepare("INSERT INTO credential VALUES (?, ?, 'API key', ?, NULL, NULL, NULL, 1, 1)").run(`cred_${id}`, id, JSON.stringify({ type: "key", key }));
+  db.close();
 }
 
 test("The engine is given relay tokens, never the endpoints' or Go's real keys, and a call with them reaches the API with the real key", async () => {
@@ -116,6 +132,61 @@ test("The engine is given relay tokens, never the endpoints' or Go's real keys, 
     assert.notEqual(auth["opencode-go"].key, "go-real-plan-key");
     await fetch(`${w.d.relay.url}${GO_PATH}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${auth["opencode-go"].key}` }, body: "{}" }).then((r) => r.text());
     assert.equal(up.got.at(-1)!.headers.authorization, "Bearer go-real-plan-key");
+  } finally {
+    await w.d.quit();
+    await w.door.close();
+    await up.close();
+  }
+});
+
+test("OpenCode Go still answers after Liner headless starts again: the token OpenCode's database holds stays the relay's", async () => {
+  const up = await upstream();
+  const first = await daemon("go-again", up);
+  const held = goToken(first.home);
+  opencodeDb(first.home, { "opencode-go": held });
+  await first.d.quit();
+  await first.door.close();
+  const again = await daemon("go-again", up, first.root);
+  try {
+    const r = await fetch(`${again.d.relay.url}${GO_PATH}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${held}` }, body: "{}" });
+    await r.text();
+    assert.equal(r.status, 200, "the token OpenCode sends is still the relay's");
+    assert.equal(up.got.at(-1)!.headers.authorization, "Bearer go-real-plan-key");
+    assert.equal(goToken(again.home), held, "and auth.json says the same");
+    assert.ok(again.d.relay.tokens.has(held), "so it is still hidden if an agent prints it");
+  } finally {
+    await again.d.quit();
+    await again.door.close();
+    await up.close();
+  }
+});
+
+test("An OpenCode that made its database before Go was turned on is handed the token in its settings, where it looks when it holds no sign-in", async () => {
+  const up = await upstream();
+  const root = temp("go-late");
+  opencodeDb(join(root, "home"), {});
+  const w = await daemon("go-late", up, root);
+  try {
+    const go = (JSON.parse(w.env.OPENCODE_CONFIG_CONTENT!) as { provider: Record<string, { options: { baseURL: string; apiKey: string } }> }).provider["opencode-go"].options;
+    assert.equal(go.baseURL, `${w.d.relay.url}${GO_PATH}`);
+    assert.equal(go.apiKey, goToken(w.home), "the same token as auth.json's");
+    assert.notEqual(go.apiKey, "go-real-plan-key");
+    assert.ok(w.d.relay.tokens.has(go.apiKey));
+  } finally {
+    await w.d.quit();
+    await w.door.close();
+    await up.close();
+  }
+});
+
+test("A sign-in in OpenCode's database that Liner didn't make is never taken for the relay's token", async () => {
+  const up = await upstream();
+  const root = temp("go-foreign");
+  opencodeDb(join(root, "home"), { "opencode-go": "weak" });
+  const w = await daemon("go-foreign", up, root);
+  try {
+    assert.match(goToken(w.home), /^[0-9a-f]{48}$/);
+    assert.equal((await fetch(`${w.d.relay.url}${GO_PATH}/chat/completions`, { method: "POST", headers: { authorization: "Bearer weak" }, body: "{}" })).status, 401);
   } finally {
     await w.d.quit();
     await w.door.close();

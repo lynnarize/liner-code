@@ -36,14 +36,16 @@ import { EffortLine, EffortPart, FusionMark, ModelPicker, ModelSearch, offerRefs
 import { howNote, PICKER, pickCloses, pickerOut, pickSends, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
+import { prEnd } from "./surface-row";
+import { useLook } from "./look";
 import * as os from "./os";
 import { drawingOf, setFace } from "./face";
 import { Rules, type BoxAsk } from "./Ask";
 import { ACCESS_ICONS } from "./access-icons";
 import { usePrecheck, type SendHow } from "./Precheck";
 import { draftRead, draftSaves, wordRead } from "./kept";
-import { coldCompact, commandIconOf, commandsAsk, compactButton, stashKeyOf, steersHere } from "./composer-rules";
-import { UsageRing } from "./UsageRing";
+import { coldCompact, commandIconOf, commandsAsk, contextWarns, stashKeyOf, steersHere } from "./composer-rules";
+import { Speed } from "./Speed";
 import { CardContext, useCompact } from "./DetailsParts";
 import { setContextOpen } from "./pinned";
 
@@ -117,6 +119,11 @@ type Props = {
     offers no Fusion and no pair; ⌘⇧Enter steers its queue only while it holds the focus; ⌘S keeps its drafts apart.
   */
   aside?: boolean;
+  /**
+    A session: what its pull request opens on the line under the box (Session.tsx: the panel's Pull request tab). What it
+    changed and Changes are no longer on the line (board Foot), so the pull request is all it hands over.
+  */
+  facts?: { onPr: () => void };
 };
 export type SlashRow = { name: string; hint?: string; note?: string; tag?: string; onPick: () => void };
 /**
@@ -398,9 +405,11 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts }: Props) {
   // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
   const mirrored = variant === "session" && Boolean(thread?.remote);
+  // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
+  const look = useLook();
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const draftKey = thread?.id ?? draftAt ?? "home";
@@ -926,8 +935,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => window.removeEventListener("keydown", onKey);
   }, [thread?.id]);
 
-  // Compact: the tool sums up what came before, pressed as the details card's Compact is (one press at a time). Every tool takes it but the Demo.
-  const { compacting, compactNow } = useCompact(thread);
+  // Compact, for the box's Compact now once the cache runs out: pressed as the details card's Compact is (one press at a time). Every tool takes it but the Demo.
+  const { compactNow } = useCompact(thread);
   const tool = splitModel(model).provider;
   /** The session's tool by its own name ("Demo", "Codex CLI"), for what it can't do. */
   const toolName = providers.find((p) => p.id === tool)?.label ?? coder.name;
@@ -1112,12 +1121,19 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
 
   /*
     The line under the box (board Main), in a session's own box only: where it runs (this Mac, or its worktree's branch), how
-    many agents it sent still work (a small green dot while they do), and at the right how full the context is, as a ring
-    and "42% of context", with the plan's usage ring beside it. Each goes when there is nothing to say.
+    many agents it sent still work (a small green dot while they do); at the right its pull request, which opens it (the owner
+    approved the drawing, 2026-12-06: "built as drawn, but can be deactivated in option"; Settings, Appearance, Under the
+    message box), then how fast the model writes (Speed.tsx), which opens a small pop-up of its own. Since board Foot
+    (2026-12-11) what the session changed lives in the session's header menu and the Changes panel, and the usage ring at the
+    sidebar's foot. The context is the session card's to say: here it shows only once it is nearly full (composer-rules.ts
+    contextWarns), in amber, and its pop-up holds Compact, so the line has no Compact of its own. Each goes when there is
+    nothing to say; in a narrow box the words give way first and the counts stay (app.css .lc-under-w).
   */
   const ctxPct = usage?.contextTokens && usage.contextWindow ? Math.min(100, Math.round((usage.contextTokens / usage.contextWindow) * 100)) : undefined;
-  const compactBtn = compactButton({ provider: tool, contextTokens: usage?.contextTokens, running: Boolean(busy) || thread?.status === "running", compacting });
+  const warn = contextWarns(ctxPct);
   const working = thread?.agentsAtWork ?? 0;
+  const shown = look.underFacts !== false && !mirrored && facts;
+  const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
   const under = variant === "session" && thread && !canvas && !aside && (
     <div className="lc-under">
       {thread.remote ? (
@@ -1140,27 +1156,28 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </span>
       )}
       <span className="lc-grow" />
-      {/* Pressed, what fills the context opens as a small pop-up over the meter (board 3 topic 6), as every other menu here
-          opens: nothing docks, so the chat never moves. The whole of the session's details stay in the header. */}
-      {ctxPct !== undefined && mirrored && (
-        <span className="lc-under-u" title="How full its context is on that computer">
+      {pr && thread.pr && (
+        <button type="button" className="lc-under-u lc-under-b l-focus" title={`Pull request #${thread.pr.number}: ${pr.word}. Open it`} onClick={facts!.onPr}>
+          <I.pr size={12} />
+          <span className="l-num">#{thread.pr.number}</span>
+          <span className="lc-under-w" data-tone={pr.tone}>
+            {pr.tone === "bad" && thread.pr.checks?.failed ? `${plural(thread.pr.checks.failed, "check")} failed` : pr.word}
+          </span>
+        </button>
+      )}
+      {/* Nearly full, the context comes back in amber; pressed, what fills it opens over the line with Compact in it (ContextPop). */}
+      {warn && mirrored && (
+        <span className="lc-under-u" data-warn title="How full its context is on that computer">
           <i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />
-          {ctxPct}% of context
+          {ctxPct}%<span className="lc-under-w">· compacts soon</span>
         </span>
       )}
-      {ctxPct !== undefined && !mirrored && (
-        <Pop label="Context" side="top" align="end" width={280} triggerClass="lc-under-u lc-under-b" tip={`${compact(usage!.contextTokens!)} of ${compact(usage!.contextWindow!)} tokens in the context. Show what fills it`} trigger={<><i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />{ctxPct}% of context</>}>
+      {warn && !mirrored && (
+        <Pop label="Context" side="top" align="end" width={280} triggerClass="lc-under-u lc-under-b" triggerAttrs={{ "data-warn": "" }} tip={`${compact(usage!.contextTokens!)} of ${compact(usage!.contextWindow!)} tokens in the context. Show what fills it, and Compact`} trigger={<><i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />{ctxPct}%<span className="lc-under-w">· compacts soon</span></>}>
           {() => <ContextPop thread={thread} />}
         </Pop>
       )}
-      {/* Compact in one press, beside the share it frees: the same act as the details card's. Not for a mirror, whose context is that computer's. */}
-      {compactBtn.shown && !mirrored && (
-        <button type="button" className="lc-under-u lc-under-b l-focus" disabled={compactBtn.disabled} title={compactBtn.disabled ? (compacting ? "Compacting the conversation" : "Compact once the turn ends") : "Sum up the conversation so far, so the context has room again. The next message goes on from the summary."} onClick={compactNow}>
-          <I.shrink size={12} />
-          Compact
-        </button>
-      )}
-      {!mirrored && <UsageRing model={model} />}
+      {!mirrored && <Speed thread={thread} model={model} />}
     </div>
   );
 
@@ -1437,6 +1454,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             onKeyDown={(e) => {
               // Enter, Tab, Escape and the arrows belong to the input method while it composes.
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              // An Escape the details card already took (Session.tsx, in the capture phase) put the card away: it stops no turn and answers no ask.
+              if (e.key === "Escape" && e.nativeEvent.defaultPrevented) return;
               if (mention && found.length) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
@@ -1590,9 +1609,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             <span className="lc-grow" />
             {editing ? <span className="lc-tray-note" title="Enter saves it, Esc leaves it as it was">Editing a queued message</span> : comparing && <span className="lc-tray-note">Sending to {compare.length + 1} models</span>}
             {steerNote}
-            {/* How much of the chosen tool's plan limit is used now: gone when the tool reports none. In a session it stands in
-                the line under the box instead, beside the context ring. */}
-            {!under && <UsageRing model={model} />}
             {sendButton}
           </div>
           <input ref={clip} type="file" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />
@@ -2051,6 +2067,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       side="foot"
       effort={effort}
       onPick={pickOne}
+      onClose={close}
       onSource={(ref) => onSettings({ agent: `@${ref}`, model: undefined })}
       // A side chat is one model answering a quick question: no Fusion there; the Demo run is a scripted pair of its own.
       footEnd={solo || way === "demo" ? undefined : fusionSwitch}

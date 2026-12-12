@@ -37,10 +37,11 @@ test("A confirm asks on the first press, ignores the second click of a double-cl
 
 test("Settings' Archive asks Delete in the small dialog, not in a row of its menu, and the confirm row still keeps its ask with the menu", () => {
   // Since board 5 (the owner's choice 2) Archive's Delete opens the dialog every Delete asks in; its only state is which session asks.
-  const archive = span(app("Settings.tsx"), "function Archive()", "/* ----------------------------------- Updates");
+  // Since 2026-12-11 Archive is its own file (settings/Archive.tsx) and Delete… is a button on the preview, not a row of a menu.
+  const archive = app("settings/Archive.tsx");
   assert.ok(/const \[deleting, setDeleting\] = useState<Thread \| null>\(null\);/.test(archive), "Archive doesn't know which session is asking");
-  assert.ok(/<Row title="Delete…" icon=\{<I\.trash size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setDeleting\(t\)\)\} \/>/.test(archive), "Delete doesn't close the menu and open the ask");
-  assert.ok(/\{deleting && <DeleteSession thread=\{deleting\} onClose=\{\(\) => setDeleting\(null\)\} \/>\}/.test(archive));
+  assert.ok(/onClick=\{\(\) => setDeleting\(pick\)\}>/.test(archive), "the preview's Delete… doesn't open the ask");
+  assert.ok(/\{deleting && <DeleteSession thread=\{deleting\} onClose=\{\(\) => setDeleting\(null\)\}/.test(archive));
   const ui = app("ui.tsx");
   const row = span(ui, "export function ConfirmRow(", "export const PanelHead");
   assert.ok(/const \[askedAt, setAskedAt\] = useState<number \| null>\(null\)/.test(row), "the confirm row keeps no ask of its own, which would go with the menu");
@@ -79,7 +80,7 @@ test("Only one box steers on ⌘⇧Enter: the one with the focus, else the sessi
   assert.equal(steersHere("other", false), false, "the session's box steers while the side chat's box has the focus");
   assert.equal(steersHere("none", false), true, "with the focus in no box, the session's own doesn't steer");
   assert.equal(steersHere("none", true), false, "with the focus in no box, the side chat's steers too");
-  const keys = span(app("Composer.tsx"), "// ⌘⇧Enter sends the first queued message now", "// Compact:");
+  const keys = span(app("Composer.tsx"), "// ⌘⇧Enter sends the first queued message now", "// Compact, for the box's");
   assert.ok(/if \(!steersHere\(focus, live\.current\.aside\)\) return;/.test(keys), "the window key listener sends from every box that hears it");
   assert.ok(/root\.current\?\.contains\(at\)/.test(keys) && /closest\("\.lc-composer"\)/.test(keys), "the box doesn't tell its own focus from another box's");
 });
@@ -183,7 +184,7 @@ test("A working tile on The Wall says its step count once, on the live line, not
 /* 12. Archive's empty words */
 
 test("Settings' empty Archive says a session's row archives, before the command menu", () => {
-  const archive = span(app("Settings.tsx"), "function Archive()", "/* ----------------------------------- Updates");
+  const archive = app("settings/Archive.tsx");
   assert.ok(/Archive a session from its row's ··· or the command menu \(\$\{os\.mod\}K\)/.test(archive), "the empty Archive names only the command menu");
 });
 

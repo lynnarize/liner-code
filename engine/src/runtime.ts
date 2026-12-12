@@ -14,12 +14,12 @@
   steer reaches the agent at its next step instead. A change whose check the queue went ahead of
   is read with the next check (Thread.reviewSince).
 */
-import type { Access, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Effort, FileChange, Finding, Item, ModelInfo, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, Risk, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
+import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Effort, FileChange, Finding, Item, ModelInfo, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, Risk, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, isRemote, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, isRemote, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -33,7 +33,7 @@ import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
 import { askEndpoint, PLAIN_SOUL } from "./providers/plain.ts";
-import { LINER_WAIT_SEC, ResumeFailed, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
+import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
 import { attachNote } from "./providers/attachments.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import { fingerprint, type Addons, type Connection } from "./addons.ts";
@@ -51,6 +51,8 @@ import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, kno
 import { isSubagentTool, needsSubagentTool, SUBAGENT_MS, subagentLeadNote, subagentPrompt, subagentResult, subagentRules, subagentTask, subagentTitle, type SubagentOutcome } from "./subagent.ts";
 import { SwarmManager, pickSwarmWorkerModel, swarmCoordinatorDirective, swarmCoordinatorRules } from "./swarm.ts";
 import { PromoRelay } from "./promo.ts";
+import { noteFailure } from "./maintenance.ts";
+import { KIND_WORDS, problemOf } from "./problems.ts";
 
 export const providers: Record<ProviderId, Provider> = { claude, codex, hermes, opencode, cursor, grok, antigravity, demo };
 
@@ -115,6 +117,10 @@ type Answer = { allow: boolean; reason?: string; scope?: "all" | "project"; leve
 /** How long a turn may say nothing before the watchdog says so: longer while one of its commands runs (a build, the tests). */
 export const QUIET_MS = 4 * 60_000;
 export const QUIET_STEP_MS = 12 * 60_000;
+/** What a turn shows besides its words that makes it more than empty (Runtime.runTurn): every one of them is work done or said. */
+const PRODUCED = new Set<Item["kind"]>(["reasoning", "tool", "plan", "checkpoint", "approval", "question", "proposal", "error", "limit", "notice", "pr", "design", "page", "offer", "review"]);
+/** How often the watchdog beats (Runtime.beat). */
+const WATCH_MS = 30_000;
 /** What the agent is told of a message about lines in its change. */
 const aboutLines = (a: NonNullable<QueuedMessage["anchor"]>, text: string) => `About ${a.file}:${a.line}${a.endLine && a.endLine !== a.line ? `-${a.endLine}` : ""} in your last change:\n\n${text}`;
 
@@ -259,6 +265,13 @@ export class Runtime {
   private live = new Map<string, Live>();
   private turns = new Map<string, Turn>();
   private watchdog: NodeJS.Timeout;
+  /** When the watchdog last beat (beat): a gap far longer than its beat is time this computer spent paused. */
+  private beatAt = Date.now();
+  /**
+    Who answers a web search or fetch ask without stopping the turn: Liner headless sets it when the person let its bot answer
+    asks. Returns the line the timeline says it with, or undefined to show the card as ever. Unset on the desktop.
+  */
+  botAnswer?: (threadId: string, what: "web search" | "web fetch", title: string) => string | undefined;
   private approvals = new Map<string, Waiter<Answer>>();
   /** The access level each open card of a tool's was asked at. */
   private cardLevel = new Map<string, Access>();
@@ -502,11 +515,11 @@ export class Runtime {
     for (const t of store.threads) if (t.onceFrom && !t.remote) this.putBackOnce(t.id);
     if (tools) tools.turnOf = (threadId) => this.turns.get(threadId)?.turn ?? this.store.thread(threadId).turns;
     this.watchdog = setInterval(() => {
-      this.watchQuiet();
+      this.beat();
       this.resumeLimited();
       // Timelines nobody has used in a while go from memory (read again from their logs when asked for): never one at work.
       this.store.letGoTimelines((id) => this.isRunning(id) || this.prTests.has(id) || this.briefs.has(id) || Boolean(this.subagents.get(id)?.size) || this.wakes.has(id));
-    }, 30_000);
+    }, WATCH_MS);
     this.watchdog.unref?.();
     // A session deleted (its log gone too) leaves nothing of it here.
     store.on((e) => void (e.type === "thread.removed" && this.forgetThread(e.id)));
@@ -1763,7 +1776,14 @@ export class Runtime {
       this.setSteers(threadId, false);
       this.doneDoing(threadId);
       if (!this.store.threads.some((x) => x.id === threadId)) return null;
-      const t = this.store.patchThread(threadId, { status: "error", eta: undefined });
+      // Said on the thread and its timeline too, not only as a notification: a session in error always says why.
+      const why = `This turn couldn't be saved: ${e instanceof Error ? e.message : String(e)}`;
+      const t = this.store.patchThread(threadId, { status: "error", eta: undefined, problem: problemOf(why, { kind: "unknown" }) });
+      try {
+        this.store.putItem(threadId, { kind: "error", id: uid("it"), turn: t.turns, at: Date.now(), message: why });
+      } catch {
+        // The disk that failed the turn may fail this too: the thread's field still says it.
+      }
       this.store.emit({ type: "notify", threadId, kind: "error", title: "This turn couldn't be saved", body: e instanceof Error ? e.message : String(e) });
       return { turn: t.turns, status: "error", changed: false };
     }
@@ -1826,6 +1846,8 @@ export class Runtime {
     const editsStop = new AbortController();
     const edited = asked && from && !o.wake && !o.prompt && !o.part && agentId === t.agent && store.settings.shareEdits !== false && !COMPACT.test(text) ? this.editsOf(threadId, cwd, turn, from, editsStop.signal).catch(() => null) : null;
     let failed = false;
+    /** What the turn threw, for why it failed (Thread.problem): a tool that exited says how (RunnerExited). */
+    let failure: unknown;
     let ran = false;
     try {
       // The tool would fail to start with its own words, naming neither the folder nor what's wrong with it.
@@ -1973,7 +1995,10 @@ export class Runtime {
     } catch (e) {
       if (!abort.signal.aborted) {
         failed = true;
+        failure = e;
         sink.api.error(e instanceof Error ? e.message : String(e));
+        // A tool that didn't start, broke or stopped answering: Settings › Maintenance says so this week.
+        if (r.provider !== "demo") noteFailure(store.home, { tool: this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider, words: e instanceof Error ? e.message : String(e) });
         // A session that broke is opened fresh next time.
         this.drop(liveKeyOf(threadId, agentId));
       }
@@ -2048,13 +2073,42 @@ export class Runtime {
     t = store.thread(threadId);
     // A finished turn of your own counts toward later ETAs (expectedMs): not a side chat's, a routine's or a fix round's.
     const own = !stopped && !errored && !sink.limited() && agentId === t.agent && !o.part && !t.sideOf && !t.routine;
-    this.logUsage(t, agentId, spent, seconds, own ? Math.max(0, seconds - waited / 1000) : undefined, { turn });
+    // How fast it wrote goes on its record, and the lead's last turn says it on the line under the message box (Thread.speed).
+    const p = sink.pace();
+    const pace = { ...(p.first ? { first: Math.max(0, p.first - live.started) } : {}), ...(p.writing ? { writing: p.writing, wrote: p.wrote } : {}) };
+    this.logUsage(t, agentId, spent, seconds, own ? Math.max(0, seconds - waited / 1000) : undefined, { turn }, pace);
+    const fast = agentId === t.agent ? speedOf({ outputTokens: spent.outputTokens, seconds: Math.max(0, seconds - waited / 1000), ...pace }) : undefined;
+    // A turn with nothing to time (stopped before a word) leaves the last turn's figure, but never a live one standing.
+    const speed: Thread["speed"] = fast ? { tps: Math.round(fast.tps), ...(fast.whole ? { whole: true as const } : {}) } : t.speed?.live ? undefined : t.speed;
     // A side chat starts with a copy of its session's timeline; only its own turns can wait on you.
     const asking = this.asking(threadId, { side: true });
     const limited = sink.limited();
+    const mine = store.timeline(threadId).filter((x) => x.turn === turn);
+    // Why it failed, on the thread and so in every view of it: the error its tool said, or what the turn threw. One that said
+    // nothing gets a line saying what is known, so no session sits in error without a reason. A turn that ended well clears it;
+    // a stopped one leaves it as it was (a stall's stop says its own).
+    let problem: TurnProblem | undefined | null = null;
+    if (errored) {
+      const said = mine.findLast((x): x is Extract<Item, { kind: "error" }> => x.kind === "error" && Boolean(x.message.trim()));
+      const exited = failure instanceof RunnerExited ? failure : undefined;
+      // From the tool's own output, so keys and your home are taken out, as each driver does for what it shows (scrub).
+      problem = problemOf(scrub(said?.message ?? (failure instanceof Error ? failure.message : failure !== undefined ? String(failure) : ""), this.env), { ...(exited ? { exitCode: exited.exitCode, stderr: scrub(exited.stderr, this.env) } : {}), ...(said?.why === "overloaded" ? { kind: "rate-limit" as const } : said?.why === "refusal" ? { kind: "model" as const } : {}) });
+      const code = exited ? (exited.exitCode !== null ? `exit code ${exited.exitCode}` : `signal ${exited.signal ?? "unknown"}`) : "";
+      if (!said) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `This turn failed (${KIND_WORDS[problem.kind]}): ${problem.message}${code ? ` (${code})` : ""}` });
+      else if (exited) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `The agent tool ended (${code}).` });
+    } else if (!stopped) problem = undefined;
+    // An empty turn: it ended well with 0 tokens written and nothing said or done, as a throttled free model's turns do. Counted
+    // in a row on the thread, said on the timeline, so a session that looks healthy doesn't hide it.
+    // Anything the turn showed counts: words, steps, asks, and what it put on the timeline (a notice, a pull request, a design, a
+    // page, an offer, a review). A /compact or another slash command isn't asked for words, so it's never empty.
+    const produced = mine.some((x) => (x.kind === "text" && Boolean(x.text.trim())) || PRODUCED.has(x.kind));
+    const command = /^\/\S/.test(text.trim());
+    const empty = ran && !command && !stopped && !errored && !limited && !asking && !changed && r.provider !== "demo" && agentId === t.agent && !o.wake && spent.outputTokens === 0 && !produced;
+    const emptyTurns = empty ? (t.emptyTurns ?? 0) + 1 : stopped ? t.emptyTurns : undefined;
+    if (empty) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `The last turn came back empty: 0 tokens${emptyTurns! > 1 ? ` (${emptyTurns} in a row)` : ""}. The model may be throttled.` });
     // A turn that was stopped says so on its row ("Stopped", Thread.stopped). One you stopped isn't news, since you know, and
     // leaves the mark as it was, so an earlier turn's news you hadn't read stays news; one you didn't stop is news.
-    t = store.patchThread(threadId, { status: limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", limit: limited ?? undefined, forkSession: undefined, toReview: this.toReview(threadId), ...(stopped && !notYours ? {} : { unread: true }), stopped: stopped || undefined, eta: undefined });
+    t = store.patchThread(threadId, { status: limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", limit: limited ?? undefined, forkSession: undefined, toReview: this.toReview(threadId), ...(stopped && !notYours ? {} : { unread: true }), stopped: stopped || undefined, eta: undefined, speed, ...(problem !== null ? { problem } : {}), emptyTurns, ...(agentId === t.agent ? { lastTurn: { inputTokens: spent.inputTokens, outputTokens: spent.outputTokens } } : {}) });
     this.countAgents(threadId);
     // You're looking at a side chat when you ask in it, so it doesn't notify.
     if (!stopped && !t.sideOf) {
@@ -2469,9 +2523,9 @@ export class Runtime {
     A turn's own use, as its sink added it up. Not the thread's totals before and after: a Reviewer
     deciding a step mid-turn adds to those too, and is logged on its own already (quiet).
   */
-  private logUsage(t: Thread, agentId: string, spent: Usage, seconds: number, worked?: number, of?: { turn: number; late?: boolean }) {
+  private logUsage(t: Thread, agentId: string, spent: Usage, seconds: number, worked?: number, of?: { turn: number; late?: boolean }, pace?: { first?: number; writing?: number; wrote?: number }) {
     const r = this.resolve(t, agentId);
-    this.store.logUsage({ at: Date.now(), threadId: t.id, projectId: t.projectId, agent: agentId, provider: r.provider, model: r.model, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, cacheReadTokens: spent.cacheReadTokens, costUsd: spent.costUsd, seconds, ...(worked !== undefined ? { worked } : {}), ...(of ? { turn: of.turn } : {}), ...(of?.late ? { late: true as const } : {}) });
+    this.store.logUsage({ at: Date.now(), threadId: t.id, projectId: t.projectId, agent: agentId, provider: r.provider, model: r.model, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, cacheReadTokens: spent.cacheReadTokens, costUsd: spent.costUsd, seconds, ...(worked !== undefined ? { worked } : {}), ...(of ? { turn: of.turn } : {}), ...(of?.late ? { late: true as const } : {}), ...pace });
     if (worked !== undefined) this.etaCache.delete(`${r.provider}:${r.model}`);
   }
 
@@ -4088,6 +4142,18 @@ export class Runtime {
     (Hermes Agent's stream watchdog). A hung tool otherwise looks busy forever. Said once on the
     timeline and as a notification; any word from the tool clears it, so it can be said again.
   */
+  /**
+    The watchdog's beat: time this computer spent paused (asleep, or a bot's computer paused whole while its bot is idle) isn't a
+    tool's silence, so a gap between beats far longer than the beat is credited to every turn's quiet count before it's read,
+    as the headless stall guard credits it.
+  */
+  beat(now = Date.now(), every = WATCH_MS) {
+    const paused = now - this.beatAt - every;
+    this.beatAt = now;
+    if (paused > every) for (const live of this.turns.values()) live.heard = (live.heard ?? live.started) + paused;
+    this.watchQuiet(now);
+  }
+
   watchQuiet(now = Date.now()) {
     for (const [threadId, live] of this.turns) {
       const t = this.store.threads.find((x) => x.id === threadId);
@@ -4147,6 +4213,25 @@ export class Runtime {
     /** Read only's refusal has been said on the timeline this turn. */
     let readSaid = false;
     const reasonStart = new Map<string, number>();
+    /**
+      How fast it writes (UsageRecord.writing): when its first word came, and the words that came within WRITING_GAP_MS of the one
+      before with the time between them. A word that starts a run of them (the first, or after a step ran) has no time of its own to
+      be counted over, so it isn't counted.
+    */
+    const pace = { first: 0, last: 0, ms: 0, chars: 0, said: 0 };
+    const wrote = (delta: string) => {
+      const now = Date.now();
+      if (!pace.first) pace.first = now;
+      else if (now - pace.last < WRITING_GAP_MS) {
+        pace.ms += now - pace.last;
+        pace.chars += delta.length;
+      }
+      pace.last = now;
+      // Said on the line about once a second, for the lead's own turn: not a brief's cards, a worker apart, or the Reviewer.
+      if (cards || apart || now - pace.said < 1000 || pace.ms < WRITING_MIN_S * 1000 || agentId !== store.thread(threadId).agent) return;
+      pace.said = now;
+      store.setSpeed(threadId, { tps: Math.round(pace.chars / CHARS_PER_TOKEN / (pace.ms / 1000)), live: true });
+    };
     /** The lead's own calls this turn, in the order they started (not what its agents do), for what it is doing now (doingOf). */
     const steps: DoingCall[] = [];
     const stepAt = new Map<string, number>();
@@ -4252,8 +4337,8 @@ export class Runtime {
     };
     const api: TurnSink = {
       // Once the turn has ended, a late word from the tool (a timer it left running) changes nothing.
-      text: (d, b) => void (!over && (heard(), flow("text", d, b))),
-      reasoning: (d, b) => void (!over && (heard(), flow("reasoning", d, b))),
+      text: (d, b) => void (!over && (heard(), wrote(d), flow("text", d, b))),
+      reasoning: (d, b) => void (!over && (heard(), wrote(d), flow("reasoning", d, b))),
       tool: (u: ToolUpdate) => {
         let rec = tools.get(u.key);
         // Once the turn has ended, a late word from the tool changes nothing, except on the row of an agent it
@@ -4367,6 +4452,16 @@ export class Runtime {
         if (matrix?.action === "deny") {
           store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `Denied “${req.title}” by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
           return Promise.resolve({ allow: false, reason: `Denied by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
+        }
+        // The tool's own web search or fetch, where the person let this computer answer such asks (a headless computer whose bot may answer):
+        // allowed without stopping, said in one line on the timeline. Anything else still comes to the card.
+        // Only the tool's own web search or fetch, as its driver marks it (ApprovalRequest.web): never by a tool's name, which an
+        // MCP server chooses.
+        const web = req.web;
+        const auto = web && req.risk !== "high" && !now.sideOf && !this.unattended.has(threadId) ? this.botAnswer?.(threadId, web, req.title) : undefined;
+        if (auto) {
+          store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: auto });
+          return Promise.resolve({ allow: true });
         }
         // A command that names a .env file, a key or a folder of them, or a tool's read of one: what it prints goes to the model
         // (risk.ts, namesSecret; namesKeys; acp.ts, secretPlace). Neither a rule nor Auto lets one through as a plain read, and
@@ -4492,6 +4587,14 @@ export class Runtime {
         // Nobody answers after the turn, nor an optional question in a routine's step: the agent carries on with its own best guess.
         if (over || (o?.optional && this.unattended.has(threadId))) return Promise.resolve(null);
         settle();
+        // A question that only asks leave to search the web (OpenCode's), answered by this computer as an approval of it would be.
+        const auto = o?.consent && !this.unattended.has(threadId) ? this.botAnswer?.(threadId, o.consent.what, questions[0]?.question ?? o.consent.what) : undefined;
+        if (auto && o?.consent) {
+          // OpenCode asks this right after the search's own ask, already said: one line for the one search.
+          const said = store.timeline(threadId).findLast((x): x is Extract<Item, { kind: "notice" }> => x.turn === turn && x.kind === "notice");
+          if (said?.text !== auto) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: auto });
+          return Promise.resolve(o.consent.answers);
+        }
         const id = uid("it");
         store.putItem(threadId, { kind: "question", id, turn, at: Date.now(), questions, state: "asking", ...(o?.elicited ? { elicited: true } : {}) });
         needsYou(questions[0]?.question ?? "A question");
@@ -4603,6 +4706,8 @@ export class Runtime {
       errored: () => errored,
       /** What the turn used, taken once for its record and mark: what comes after is logged on its own (usage). */
       account: () => ((accounted = true), spent),
+      /** When its first word came (0 for none), the seconds it spent writing and about how many tokens it wrote in them. */
+      pace: () => ({ first: pace.first, writing: pace.ms / 1000, wrote: Math.round(pace.chars / CHARS_PER_TOKEN) }),
       limited: () => limit,
       end: () => {
         settle();

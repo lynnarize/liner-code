@@ -43,9 +43,11 @@ import { agentOf, ago, bucketOf, designWhere, markOf, modelLabel, money, onTheWa
 import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu, Tag } from "./ui";
 import { Empty } from "./system";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
+import { snoozeTimes, snoozeWhere } from "./snooze.ts";
+import { MoveToProject } from "./MoveProject";
 import { EDGE as MENU_EDGE, type Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
-import { asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
+import { asleepNow, asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, RowSteps, takeAnswered } from "./SideCards";
 import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, settledByFolder, settledWords, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
@@ -56,7 +58,8 @@ import * as os from "./os";
 import { APP_LOGO } from "./app-logos";
 import { appAskWords } from "./worklists-logic";
 import { MOTION } from "./motion";
-import { usePrDot, usePrWatch } from "./worklists-store";
+import { useInboxDot, useInboxWatch } from "./worklists-store";
+import { FootUsage } from "./UsageRing";
 import "./sidebar-foot.css";
 import "./side-guide.css";
 import { toast } from "@liner/components/toast/toast";
@@ -92,11 +95,9 @@ type Props = {
   onMakeAddon?: () => void;
   /** Opens a session beside the one on screen. */
   onBeside?: (id: string) => void;
-  /** Pull requests and Issues, the icons at the foot beside Settings, lit while their page is open. */
-  onPullRequests?: () => void;
-  prsOn?: boolean;
-  onIssues?: () => void;
-  issuesOn?: boolean;
+  /** Inbox, the tray at the foot beside the usage ring and Settings, lit while its page is open. */
+  onInbox?: () => void;
+  inboxOn?: boolean;
   /** A session was archived from here: if it's on screen, the window moves off it. */
   onPutAway?: (id: string) => void;
   /** Liner Code, Liner Design or Liner Security: the switch under the name, the same in each. */
@@ -176,25 +177,7 @@ function useIds(key: string) {
   return [ids, set, toggle] as const;
 }
 
-/** When a snooze ends: in an hour, tomorrow at nine, or Monday at nine. */
-function snoozeTimes() {
-  const now = new Date();
-  const hour = new Date(now.getTime() + 3600000);
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + ((8 - now.getDay()) % 7 || 7));
-  monday.setHours(9, 0, 0, 0);
-  const t = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return [
-    { label: "In an hour", at: hour, note: t(hour) },
-    { label: "Tomorrow morning", at: tomorrow, note: t(tomorrow) },
-    { label: "Monday", at: monday, note: t(monday) },
-  ];
-}
-
-export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onPullRequests, prsOn, onIssues, issuesOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn }: Props) {
+export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onInbox, inboxOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn }: Props) {
   const addons = useEngine((s) => s.addons);
   const pages = addons.filter((a) => a.panel?.place === "page" && a.enabled && !a.removed);
   const update = useEngine((s) => s.updates);
@@ -307,9 +290,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     six leave it shut, and if the sixth opened it after all, it shuts again, uncounted.
   */
   const showDemo = useEngine((s) => s.settings.showDemo === true);
-  // A pull request waiting on your review: an amber dot on Pull requests at the foot (worklists-store.ts says when it is read).
-  usePrWatch();
-  const prDot = usePrDot();
+  // Something that needs you and you haven't read (a review asked of you, an issue assigned to you): a blue dot on Inbox at the foot (worklists-store.ts says when it is read).
+  useInboxWatch();
+  const inboxDot = useInboxDot();
   // What apps outside Liner Code wait on you for (Liner MCP's Asks first): the session each is about says so in amber (board Approve).
   // Read again after a reconnect, as their card is (mcp-cards.ts): an ask that died with the engine leaves the row.
   const appAsks = useMcpCards().asks;
@@ -488,17 +471,17 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     // Again when the list comes back from Design's body.
   }, [Boolean(faceBody)]);
 
-  const act = async (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => {
+  const act = async (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => {
     acted();
     const settled = bucketOf(t, now) === "settled";
     // A snooze for a time, or waking it now, ends one that waited on a pull request (else that one still wakes it, and the row reads it).
     const patch =
-      what === "pin" ? { pinned: !t.pinned } : what === "settle" ? { done: !settled, unread: false, pinned: false } : what === "snooze" ? { snoozedUntil: at!.getTime(), wake: null } : what === "unread" ? { unread: unreadRow(t).unread } : { snoozedUntil: null, wake: null };
+      what === "pin" ? { pinned: !t.pinned } : what === "settle" ? { done: !settled, unread: false, pinned: false } : what === "snooze" ? { snoozedUntil: at!, wake: null } : what === "unread" ? { unread: unreadRow(t).unread } : { snoozedUntil: null, wake: null };
     const before = { pinned: t.pinned ?? false, done: t.done ?? false, snoozedUntil: t.snoozedUntil ?? null, unread: t.unread ?? false, wake: t.wake ?? null };
     // Marked unread by hand, the open session stays so until you leave it (row-menu.ts); Undo lets that go too.
     if (what === "unread") markUnread(t.id, unreadRow(t).unread);
     await rpc("thread.update", { id: t.id, ...patch });
-    const where = what === "pin" ? (t.pinned ? "out of Pinned" : "to Pinned") : what === "settle" ? (settled ? "back to its project" : "to Settled") : what === "snooze" ? `to Snoozed, until ${at!.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "back";
+    const where = what === "pin" ? (t.pinned ? "out of Pinned" : "to Pinned") : what === "settle" ? (settled ? "back to its project" : "to Settled") : what === "snooze" ? snoozeWhere(at!) : "back";
     toast(what === "unread" ? `Marked ${t.title} ${t.unread ? "read" : "unread"}` : `Moved ${t.title} ${where}`, { action: { label: "Undo", onClick: () => (what === "unread" && markUnread(t.id, before.unread), void rpc("thread.update", { id: t.id, ...before })) }, duration: 5000 });
   };
 
@@ -896,7 +879,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     settled sessions. No date and no count on the label (the owner, 2026-11-29: "remove date"): the order already says which
     was used last. `all` is every session it lists, forks too; the settled ones are not among them.
   */
-  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; settled?: { folder: string; list: Thread[] } }) => {
+  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; settled?: { folder: string; list: Thread[] }; gone?: ReactNode }) => {
     const open = isOpen(f.id, f.sum);
     const m = f.sum.mark;
     drawn.push(`▸${f.id}:${open ? "open" : ""}`);
@@ -918,6 +901,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         onContextMenu={f.menu}
       >
         {/* Built only while open: a folded folder's sessions cost nothing on each of the engine's events. */}
+        {open && f.gone}
         {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : !f.settled?.list.length && f.empty}
         {open && f.settled && f.settled.list.length > 0 && settledLine(f.id, f.settled.folder, f.settled.list)}
       </FolderLabel>
@@ -968,6 +952,15 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         drop: drop(`group:${g.id}`),
       }),
     );
+  /** A project whose folder is gone, pointed at the folder you pick (project.relocate); its sessions stay. */
+  const findFolder = (id: string) =>
+    void bridge.pickFolder().then((path) => {
+      if (path)
+        void rpc("project.relocate", { id, path }).then(
+          (p) => toast.success(`Found ${p.name}`, { description: os.tilde(p.path) }),
+          (e: Error) => toast.error(e.message),
+        );
+    });
   /** A project's folder, or Designs, or the sessions of no project: + starts a session in it (not in the last two) and ··· opens its menu, the right-click's. */
   const projectFolder = (x: { id: string; name: string; last: number | null; section?: (typeof tree.sections)[number] }) =>
     folderRow({
@@ -982,6 +975,15 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       // Its settled sessions on one quiet last line; Designs keeps none (Code's folders leave designs out).
       settled: x.id === DESIGNS ? undefined : { folder: x.id ? x.name : "", list: settledBy.get(x.id) ?? [] },
       menu: (e) => (e.preventDefault(), setProjMenu({ id: x.id, name: x.name, x: e.clientX, y: e.clientY })),
+      // Its folder gone (moved, renamed, deleted): one quiet line, and the way to point it at where the folder is now.
+      gone: projects.find((p) => p.id === x.id)?.missing ? (
+        <p className="lc-sb-hint">
+          Folder not found ·{" "}
+          <button type="button" className="lc-linkbtn l-focus" onClick={() => findFolder(x.id)}>
+            Find it…
+          </button>
+        </p>
+      ) : undefined,
       actions: (
         <>
           {/* One ··· opening the folder's menu, the right-click's: Settle the project (the + and the label itself start and fold). First, so the + sits by the chevron. */}
@@ -1347,7 +1349,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
             title="Snooze them for an hour"
             onClick={() => {
               const at = snoozeTimes()[0];
-              void bulk("Snoozed", { snoozedUntil: at.at.getTime(), wake: null }, `Back at ${at.note}`);
+              void bulk("Snoozed", { snoozedUntil: at.at, wake: null }, `Back at ${at.note}`);
             }}
           >
             <I.snooze size={16} />
@@ -1444,7 +1446,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         );
       })()}
 
-      {/* Along the foot, under a hairline: the name, which is the Code, Design and Security switch, then Settings (your account is in Settings; Usage and cost is in ⌘K). */}
+      {/* Along the foot, under a hairline: the name, which is the Code, Design and Security switch, then Inbox and the usage ring in Code, then Settings (your account is in Settings). */}
       <div className="lc-sb-foot" onClick={tapMe}>
         {onFace ? (
           <Pop
@@ -1501,18 +1503,14 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
           </span>
         )}
         <span className="lc-grow" />
-        {/* Pull requests and Issues beside Settings, lit while their page is open: Code's pages, so in Code alone (Design's and Security's longer names need the room). */}
-        {onPullRequests && face === "code" && (
-          <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={prsOn ? "page" : undefined} aria-label={prDot ? "Pull requests, one waits for your review" : "Pull requests"} title={prDot ? "Pull requests: one waits for your review" : "Pull requests"} onClick={onPullRequests}>
-            <N.pr size={16} />
-            {prDot && <span className="lc-sb-fdot" aria-hidden />}
+        {/* Inbox and the usage ring beside Settings (board Foot): Code's, so in Code alone (Design's and Security's longer names need the room). */}
+        {onInbox && face === "code" && (
+          <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={inboxOn ? "page" : undefined} aria-label={inboxDot ? "Inbox, something needs you" : "Inbox"} title={inboxDot ? "Inbox: something needs you" : "Inbox"} onClick={onInbox}>
+            <N.inbox size={16} />
+            {inboxDot && <span className="lc-sb-fdot" aria-hidden />}
           </button>
         )}
-        {onIssues && face === "code" && (
-          <button type="button" className="lc-ib lc-sb-fi l-focus" aria-current={issuesOn ? "page" : undefined} aria-label="Issues" title="Issues" onClick={onIssues}>
-            <IssuesNav size={16} />
-          </button>
-        )}
+        {face === "code" && <FootUsage />}
         <button type="button" className="lc-ib l-focus" aria-label="Settings and your account" title="Settings and your account" onClick={onSettings}>
           <N.settings size={16} />
         </button>
@@ -1700,7 +1698,7 @@ function boxIn(el: HTMLElement, root: HTMLElement) {
 
 /*
   A session's ··· and right-click menu (board RowMenu, SPEC rule 9, 2026-11-25), one line a row as every menu's:
-  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in); a rule; Open beside,
+  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›; a rule; Open beside,
   Rename (F2), Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
   row-menu.ts stopShows), and Archive. Snooze until and Group open to their side (ui.tsx SubMenu), the keyboard
   on their first row, and ← or Escape back on the row that opened them.
@@ -1714,7 +1712,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
   groups: { id: string; name: string }[];
   close: () => void;
   beside?: () => void;
-  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => Promise<void>;
+  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => Promise<void>;
   wake: (t: Thread, kind: "checks" | "reply") => Promise<void>;
   moveTo: (t: Thread, groupId: string | null) => Promise<void>;
   newGroup: () => void;
@@ -1737,8 +1735,11 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
               // In the sidebar's menu wrapper, so its times keep the icons' column beside Wake it now (app.css).
               <div className="lc-sb-menu">
                 {snoozeTimes().map((s, i) => (
-                  // The hour's key is the row's own S (rowKeys), said before its clock time; the others say their day and time.
-                  <Row key={s.label} title={s.label} end={i === 0 ? `S  ${s.note}` : `${day(s.at)} ${s.note}`} onPick={() => (close(), void act(t, "snooze", s.at))} />
+                  // The hour's key is the row's own S (rowKeys), said before its clock time; the others say their day and time, and the one with no end says none.
+                  <Fragment key={s.label}>
+                    {s.forever && <Sep />}
+                    <Row title={s.label} note={s.forever ? "Only you wake it, or a turn starting in it" : undefined} end={s.forever ? undefined : i === 0 ? `S  ${s.note}` : `${day(new Date(s.at))} ${s.note}`} onPick={() => (close(), void act(t, "snooze", s.at))} />
+                  </Fragment>
                 ))}
                 {t.pr?.state === "OPEN" && (
                   <>
@@ -1769,6 +1770,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
               </div>
             )}
           </SubMenu>
+          <MoveToProject t={t} close={close} />
           <Sep />
         </>
       )}
@@ -1807,7 +1809,7 @@ function exportSession(threadId: string) {
   reached through `ctl`, which the sidebar keeps current, so the row takes no new callbacks.
 */
 type RowCtl = {
-  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: Date) => Promise<void>;
+  act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => Promise<void>;
   unarchive: (t: Thread) => Promise<void>;
   archive: (t: Thread) => Promise<void>;
   wake: (t: Thread, kind: "checks" | "reply") => Promise<void>;
@@ -1899,7 +1901,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     );
   // A pair's sidekick is in its name already: the agents besides it are counted.
   const agentsNow = Math.max(0, working - (on.pair ? 1 : 0));
-  const busy = !t.archived && (t.status === "running" || run?.status === "running" || (working > 0 && !asksYou(t)));
+  // A mirror whose computer sleeps isn't working, whatever it last said (session-state.ts asleepNow): its row rests as it is grouped, under Done.
+  const busy = !t.archived && !asleepNow(t) && (t.status === "running" || run?.status === "running" || (working > 0 && !asksYou(t)));
   // A row that first comes already open (a session just sent from Home) is there at once, so the plate under it is never empty; one drawn
   // before (a card going from Needs you to Working is drawn anew) doesn't fade in again. Either keeps that for this row's life, so nothing plays when it changes.
   const [fresh] = useState(() => seen.has(t.id) || current);
@@ -2150,13 +2153,6 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     </SideRow>
   );
 });
-
-/** Issues at the foot: a ringed dot drawn on the navigation grid (icons.tsx N), so it weighs what Pull requests beside it does. */
-function IssuesNav({ size = 20 }: { size?: number }) {
-  return (
-    <N.issue size={size} />
-  );
-}
 
 /** The logo of the app that started a session through Liner MCP (app-logos.ts), or a terminal's or a cube's mark for one without (as Settings and the ask card draw it). */
 function AppLogo({ kind, name }: { kind: NonNullable<Thread["startedBy"]>["kind"]; name: string }) {

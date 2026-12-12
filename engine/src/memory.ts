@@ -193,12 +193,13 @@ const termsOf = (q: string) => [...new Set(q.toLowerCase().match(/[\p{L}\p{N}_.-
   holds and how often, newer first on a tie. A snippet is the part around the first match.
   The person's own search (`person`) leaves archived sessions out and keeps one hit a session, the
   best: the app shows only open sessions, once each, so the others took the places and hid sessions that matched.
+  `archived`: the person's search in Settings › Archive, which looks through the archived sessions alone.
 */
-export function searchSessions(store: Store, projectId: string, query: string, o: { skip?: string; limit?: number; person?: boolean } = {}): SessionHit[] {
+export function searchSessions(store: Store, projectId: string, query: string, o: { skip?: string; limit?: number; person?: boolean; archived?: boolean } = {}): SessionHit[] {
   const terms = termsOf(query);
   if (!terms.length) return [];
   const hits: (SessionHit & { score: number })[] = [];
-  for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip && !(o.person && x.archived))) {
+  for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip && (o.archived ? x.archived : !(o.person && x.archived)))) {
     // Its name as the agent knows it, worked out once a thread and only when something in it matched: it reads the thread's first message.
     let title: string | undefined;
     for (const it of store.peek(t.id, ["user", "text"])) {

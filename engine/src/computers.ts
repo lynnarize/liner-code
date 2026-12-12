@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import type { Access, Endpoint, EngineEvent, GrantKind, Item, Thread } from "../../contracts/src/index.ts";
+import type { Access, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread } from "../../contracts/src/index.ts";
 import { endpointKey } from "../../contracts/src/index.ts";
 import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest } from "../../contracts/src/computers.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
@@ -116,6 +116,7 @@ const plainCode = (s: unknown) => String(s ?? "").toUpperCase().replace(/[^A-Z0-
 /** A computer's access, as kept: one saved before there was one, or one that isn't a level, asks first. */
 const accessOf = (a: unknown): Access => (ACCESSES.has(a as string) ? (a as Access) : "ask");
 const STATUSES = new Set(["idle", "running", "waiting", "done", "error", "limited"]);
+const PROBLEM_KINDS: ProblemKind[] = ["auth", "rate-limit", "network", "timeout", "model", "runner", "unknown"];
 const ACCESSES = new Set(["read", "ask", "auto", "edits", "review", "full"]);
 
 /** What a computer says of itself, kept only in the shape the Computers page reads, each piece short. */
@@ -147,8 +148,11 @@ export class Computers {
   private pack: { bytes: Buffer; sha256: string } | undefined;
   /** The keys this Mac sends each computer, as of its last push: taken out of what it sends back (redact). In memory only. */
   private sent = new Map<string, string[]>();
-  /** The Go key's hash as last seen, only while a computer uses Go: a change queues their config. */
-  private goWas = "";
+  /**
+    What each computer's config gives it (its endpoints, their keys, Go) as a hash, as it was last told or queued: a key
+    changed or an endpoint taken out of Settings queues its config, so it stops using what it no longer may. In memory only.
+  */
+  private given = new Map<string, string>();
   /** When the list was last sent to the app because a computer was heard from, so a push every two seconds isn't an event each. */
   private toldSeen = new Map<string, number>();
 
@@ -168,14 +172,18 @@ export class Computers {
         o.log?.(`[computers] the headless package didn't read: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    // The Go key it would send changed (pasted, removed, or OpenCode's own read or not): every computer using Go hears.
-    this.goWas = this.goSig();
+    // What a computer would be given changed (an endpoint's key, an endpoint taken out of Settings, the Go key pasted, removed,
+    // or OpenCode's own read or not): that computer hears, and only it. Never a throw out of here: this runs inside the
+    // store's emit, for whatever saved the key or the setting. One whose inbox is full hears from its next config anyway.
+    for (const c of this.data.computers) this.given.set(c.id, this.givenOf(c));
     o.store.on((e) => {
       if (e.type !== "keys" && e.type !== "settings") return;
-      const now = this.goSig();
-      if (now === this.goWas) return;
-      this.goWas = now;
-      for (const c of this.data.computers) if (c.opencodeGo && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+      for (const c of this.data.computers) {
+        const now = this.givenOf(c);
+        if (now === this.given.get(c.id)) continue;
+        this.given.set(c.id, now);
+        if (c.inbox.length < INBOX_MAX && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+      }
     });
     // Each computer's project and its empty folder are there, whatever happened to them while the engine was off.
     for (const c of this.data.computers) {
@@ -302,17 +310,14 @@ export class Computers {
     if (p.botAnswers !== undefined) c.botAnswers = p.botAnswers === true;
     if (p.keepKeys !== undefined) c.keepKeys = p.keepKeys === true;
     if (p.opencodeGo === true && !c.opencodeGo && this.goKey().source === "none") throw new Error("There's no OpenCode Go key to give it. Paste your Go key in Settings › Agent tools, or let Liner Code read the one OpenCode signed in with.");
-    if (p.opencodeGo !== undefined) {
-      c.opencodeGo = p.opencodeGo === true;
-      // From now on its Go key is watched for changes.
-      this.goWas = this.goSig();
-    }
+    if (p.opencodeGo !== undefined) c.opencodeGo = p.opencodeGo === true;
     if (p.access !== undefined) {
       if (!ACCESSES.has(p.access)) throw new Error("That isn't an access level.");
       c.access = p.access;
     }
     // One config command is enough: the computer fetches the config as it stands when it gets to it.
     if (!c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+    this.given.set(c.id, this.givenOf(c));
     this.save();
     this.emit();
     return shown(c);
@@ -462,11 +467,13 @@ export class Computers {
   goSource(): GoKeySource {
     return { source: this.goKey().source };
   }
-  /** Only looked for while a computer uses Go: reading OpenCode's sign-in on every key or setting change otherwise is waste. */
-  private goSig() {
-    if (!this.data.computers.some((c) => c.opencodeGo)) return this.goWas;
-    const k = this.goKey().key;
-    return k ? sha256(k) : "";
+  /**
+    What a computer's config gives it, as a hash (`given`). The Go key is only looked for while that computer uses Go
+    (configOf): reading OpenCode's sign-in on every key or setting change otherwise is waste.
+  */
+  private givenOf(c: Stored) {
+    const { endpoints, keys, opencodeGo } = this.configOf(c);
+    return sha256(JSON.stringify({ endpoints, keys, opencodeGo }));
   }
 
   /** What the computer may use: its endpoints and only their keys, and the Go key when it may use Go and there is one. */
@@ -607,13 +614,17 @@ export class Computers {
       ...(status === "running" && t.doing && typeof t.doing.text === "string" ? { doing: { text: t.doing.text.slice(0, 200) } } : {}),
       ...(t.limit && typeof t.limit.message === "string" ? { limit: { message: t.limit.message.slice(0, 500), provider: String(t.limit.provider ?? "").slice(0, 60), ...(num(t.limit.until) ? { until: num(t.limit.until) } : {}) } } : {}),
       ...(t.goal && typeof t.goal.text === "string" ? { goal: { text: t.goal.text.slice(0, 2000), status: t.goal.status === "met" || t.goal.status === "stopped" ? t.goal.status : "active", turns: num(t.goal.turns) ?? 0, max: num(t.goal.max) ?? 0 } } : {}),
+      // Why its last turn failed, whether its turns come back empty, and when a limited one tries again: what that computer says of them.
+      ...(t.problem && typeof t.problem.message === "string" ? { problem: { kind: PROBLEM_KINDS.includes(t.problem.kind) ? t.problem.kind : "unknown", message: t.problem.message.slice(0, 1000), ...(num(t.problem.exitCode) !== undefined ? { exitCode: num(t.problem.exitCode) } : {}), ...(str(t.problem.stderr, 2000) ? { stderr: str(t.problem.stderr, 2000) } : {}), at: num(t.problem.at) ?? now } } : {}),
+      ...(num(t.emptyTurns) ? { emptyTurns: Math.max(0, Math.floor(num(t.emptyTurns)!)) } : {}),
+      ...(t.retry && num(t.retry.at) !== undefined ? { retry: { at: num(t.retry.at)!, n: num(t.retry.n) ?? 0, of: num(t.retry.of) ?? 0, ...(t.retry.gaveUp === true ? { gaveUp: true as const } : {}) } } : {}),
     }, this.sent.get(c.id) ?? []);
-    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal }) : "";
-    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal };
+    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal, problem: had.problem, emptyTurns: had.emptyTurns, retry: had.retry }) : "";
+    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal, problem: pick.problem, emptyTurns: pick.emptyTurns, retry: pick.retry };
     if (had && was === JSON.stringify(next)) return had;
     // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
     const news = !had || (had.status === "running" && status !== "running");
-    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, unread: had.unread || news } : { unread: true };
+    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
     const created = had?.createdAt ?? Math.min(num(t.createdAt) ?? now, now);
     const mirrored = { id, projectId: c.projectId, ...pick, ...keep, remote: { computerId: c.id, threadId: t.id }, createdAt: created, updatedAt: now } as Thread;
     for (const k of Object.keys(mirrored) as (keyof Thread)[]) if (mirrored[k] === undefined) delete mirrored[k];
@@ -782,6 +793,7 @@ export class Computers {
     mkdirSync(folder, { recursive: true });
     const c: Stored = { id, name, pairedAt: now, seenAt: now, ...(factsOf(body.facts) ? { facts: factsOf(body.facts) } : {}), endpoints: [], botAnswers: false, keepKeys: true, access: "ask", opencodeGo: false, keyHash: sha256(key), projectId, seq: 0, inbox: [] };
     this.data.computers.push(c);
+    this.given.set(c.id, this.givenOf(c));
     this.save();
     this.o.store.putProject({ id: projectId, name, path: folder, git: false, createdAt: now });
     this.emit();

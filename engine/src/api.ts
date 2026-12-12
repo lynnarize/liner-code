@@ -8,9 +8,9 @@ import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
 import { castOf, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
-import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
+import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
-import { emptyUsage, keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
+import { emptyUsage, keptSince, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, PATCH, prefixOf, undo } from "./checkpoints.ts";
 import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
 import { saveExport, sessionJson, sessionMarkdown } from "./export.ts";
@@ -52,11 +52,13 @@ import type { Offers } from "./offers.ts";
 import type { Sources } from "./sources.ts";
 import type { DshHosts } from "./dsh-hosts.ts";
 import { Updater } from "./updates.ts";
+import { Maintenance, setPower } from "./maintenance.ts";
 import { Doctor } from "./doctor.ts";
 import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTemplateNote } from "./sourcecontrol.ts";
 import { useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
+import { machineLoad } from "./machine.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
 
@@ -591,6 +593,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const root = w.root ?? w.path;
     return realOf(dirname(root)) === realOf(worktreeRoot()) && /^th_/.test(basename(root));
   };
+  // Settings › Maintenance: the clean-up by your rules, What's running and this week's failures (main.ts starts its hour).
+  const maintenance = new Maintenance({ store, working, worktreeRoot, madeHere, elsewhere: (id) => Boolean(x.computers?.ofProject(id)), look: () => ({ titleOf: (id) => store.threads.find((t) => t.id === id)?.title }) });
   /**
     A session's worktree, put back on its branch when it's gone (a clean-up took it, or it was
     deleted by hand) and the session is opened again or sent a message. Only one Liner Code made;
@@ -621,6 +625,15 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   runtime.settingUp = (id) => {
     const w = store.threads.find((x) => x.id === id)?.worktree;
     return setups.has(id) || Boolean(w && restoring.has(w.root ?? w.path));
+  };
+  /**
+    A session that will work in another folder from its next turn (moved to another project, or its project's folder found
+    somewhere else): what its tools run is ended, and the sessions they kept are let go, since a tool keeps its sessions by the
+    folder they ran in. Its next turn starts a fresh one, told the conversation so far (runtime.ts handoff), as after a restart.
+  */
+  const startAfresh = async (threadId: string) => {
+    await runtime.closeThread(threadId);
+    store.patchThread(threadId, { providerSession: undefined, forkSession: undefined, sessions: undefined });
   };
 
   /*
@@ -688,7 +701,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     };
   };
 
-  const snapshot = (): Snapshot => ({ version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false });
+  /**
+    Marks each project whose folder is gone (moved, renamed, deleted) as `missing`, and clears it once the folder is back: one
+    existsSync a project, looked at as the app connects (snapshot) and as a session starts in one. Settings › Projects and the
+    sidebar offer Find it… for a missing one (project.relocate).
+  */
+  const lookFolders = (ps: Project[] = store.projects) => {
+    for (const p of ps) {
+      // The Sample project's stand-in name and anything else not a path on this disk is left as it is.
+      if (!p.path.startsWith(sep) && !/^[a-z]:[\\/]/i.test(p.path)) continue;
+      const gone = !existsSync(p.path);
+      if (gone === Boolean(p.missing)) continue;
+      const { missing: _m, ...rest } = p;
+      store.putProject(gone ? { ...rest, missing: true } : rest);
+    }
+  };
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1021,6 +1049,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const u = userInfo();
       return { name: env.LINER_MACHINE || hostname().replace(/\.local$/, ""), user: env.LINER_USER_NAME || u.username, home: homedir() };
     },
+    // Its free memory, disk and load, for the app's notice when one runs short: cheap, so it can be asked every couple of minutes.
+    "machine.load": () => machineLoad(),
 
     "project.add": async ({ path, agent }) => {
       if (path === "@sample") return addProject(await ensureSampleProject(store.home), "Sample project", "demo");
@@ -1058,14 +1088,58 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       writeFileSync(claude, "@AGENTS.md\n");
       return rulesOf(root);
     },
-    "project.update": ({ id, name, agent, setup, scripts }) =>
+    "project.update": ({ id, name, agent, setup, scripts, cleanup, cleanupRules }) =>
       store.putProject({
         ...store.project(id),
         ...(name ? { name } : {}),
         ...(agent !== undefined ? { agent: agent || undefined } : {}),
         ...(setup !== undefined ? { setup: setup.trim() || undefined } : {}),
         ...(scripts !== undefined ? { scripts: scripts.filter((x) => x.name.trim() && x.command.trim()).map((x) => ({ ...x, name: x.name.trim(), command: x.command.trim() })) } : {}),
+        // Maintenance's choice for this project (Settings › Projects): "inherit" is the same as none, so it isn't kept.
+        ...(cleanup !== undefined ? { cleanup: cleanup === "never" || cleanup === "own" ? cleanup : undefined } : {}),
+        ...(cleanupRules !== undefined ? { cleanupRules } : {}),
       }),
+    // A project whose folder moved (or went): pointed at where it is now, its git facts read again there, its sessions kept.
+    // A session working in the project's own folder starts its tool's session afresh, told the conversation so far: a tool keeps
+    // its sessions by the folder they ran in, and the one it kept is at the old place. One in a worktree works where it did.
+    "project.relocate": async ({ id, path }) => {
+      const p = store.project(id);
+      if (p.kind === "design") throw new Error("A design on its own lives in Liner Designs: it isn't moved from here.");
+      if (x.computers?.ofProject(id)) throw new Error("This project is another computer's sessions: its folder is on that computer.");
+      const abs = resolve(path.trim().replace(/^~(?=\/|$)/, homedir()));
+      if (!path.trim() || !existsSync(abs) || !statSync(abs).isDirectory()) throw new Error("That folder doesn't exist.");
+      const here = onDisk(abs);
+      const other = store.projects.find((x) => x.id !== id && (x.path === abs || onDisk(x.path) === here));
+      if (other) throw new Error(`That folder is already the project “${other.name}”.`);
+      const old = p.path;
+      const to = here !== abs && here.toLowerCase() === abs.toLowerCase() ? here : abs;
+      // Worktrees that sat inside the old folder (.worktrees/, a project inside a bigger repository) moved with it: whatever session
+      // works in one (of this project or, after a move, another) works where it went now.
+      const under = (q?: string) => Boolean(q && (q === old || q.startsWith(old.endsWith(sep) ? old : old + sep)));
+      const moved = (q: string) => (under(q) ? join(to, q.slice(old.length)) : q);
+      const shifted = old === to ? [] : store.threads.filter((t) => t.worktree && (under(t.worktree.path) || under(t.worktree.root)));
+      const sessions = store.threads.filter((t) => t.projectId === id);
+      const busy = [...sessions, ...shifted].find((t) => working(t.id));
+      if (busy) throw new Error(`“${busy.title}” is working there. Stop it, or wait for it to finish, then find the folder again.`);
+      if (onDisk(old) !== here) for (const t of sessions) if (!t.worktree) await startAfresh(t.id);
+      for (const t of shifted) {
+        await startAfresh(t.id);
+        const w = store.thread(t.id).worktree!;
+        store.patchThread(t.id, { worktree: { ...w, path: moved(w.path), ...(w.root ? { root: moved(w.root) } : {}) } });
+      }
+      const isGit = await isRepo(to);
+      if (isGit && old !== to) {
+        // The repository's links both ways: a worktree beside the folder finds it again (run in the main worktree), and one that moved
+        // with it is named where it is now, as git still lists it at the old place.
+        const listed = (await git(to, ["worktree", "list", "--porcelain"])).stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
+        const went = [...new Set([...listed.filter((q) => under(q)).map(moved), ...shifted.map((t) => moved(t.worktree!.root ?? t.worktree!.path))])].filter((q) => q !== to && existsSync(q));
+        const r = await git(to, ["worktree", "repair", ...went]);
+        if (r.code !== 0) console.error(`[project.relocate] git worktree repair in ${to}: ${r.stderr.trim().slice(0, 300)}`);
+      }
+      // Read again from scratch: a folder that is no longer a repository keeps no branch or remote from the old one, and it is found.
+      const { branch: _b, remote: _r, lastCommitAt: _l, missing: _m, ...kept } = p;
+      return store.putProject({ ...kept, path: to, git: isGit, ...(isGit ? await repoInfo(to) : {}) });
+    },
     // Settings › Projects wants only these, for every project at once: read without the four or more git calls the branches take.
     "project.npmScripts": ({ projectId }) => npmScriptsOf(store.project(projectId).path),
     "git.branches": async ({ projectId }) => {
@@ -1099,6 +1173,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       }
       return { current: cur, base, branches, worktrees, npmScripts: npmScriptsOf(cwd) };
     },
+    "maintenance.get": () => maintenance.get(),
+    "maintenance.clean": ({ dry }) => maintenance.clean("now", Boolean(dry)),
+    "maintenance.stop": ({ pid }) => maintenance.stopProcess(pid),
+    "maintenance.power": ({ locked, battery }) => (setPower({ locked, battery }), null),
     "worktrees.clean": async ({ projectId, dry }) => {
       // A worktree whose sessions are all archived or deleted is only taking room, unless something
       // in it would be lost: one with changes, or one Liner Code didn't make, stays. `dry` counts the
@@ -1205,6 +1283,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       tuningOf(tuning);
       const tag = securityTag(tagged);
       const project = store.project(projectId);
+      lookFolders([project]);
       const sealedFrom = tag?.sealed || (forkOf ? store.threads.find((x) => x.id === forkOf)?.security?.sealed : false);
       if (sealedFrom) {
         const off = unsealable(agent ?? (forkOf ? undefined : "?"), sidekick, (a) => store.agents.find((x) => x.id === a)?.model);
@@ -1441,7 +1520,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "memory.file.write": ({ projectId, text }) => writeWorkspaceMemory(store.project(projectId).path, text),
     "memory.distill": ({ threadId }) => distillSessionToMemory(store, threadId),
     // The person's own search: it may match and show what they read of a message (shown); an agent's never does.
-    "sessions.search": ({ projectId, query }) => searchSessions(store, store.project(projectId).id, query, { person: true, limit: 10 }),
+    // Archive's find looks for every archived session that matches, so it can narrow its whole list, not the ten best.
+    "sessions.search": ({ projectId, query, archived }) => searchSessions(store, store.project(projectId).id, query, archived ? { person: true, archived: true, limit: 500 } : { person: true, limit: 10 }),
     "thread.carryOn": async ({ id, model }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.carryOn(id, model), null),
     "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
     "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once }) => {
@@ -1626,6 +1706,34 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "thread.remove": async ({ id }) => {
       const kept = await dropThread(id);
       return kept ? { kept } : null;
+    },
+    // A session moved to another project, its side chats with it: its conversation, undo points, Pinned, Snoozed, Settled and
+    // archive with it, and the sidebar lists it there. One working on its own folder works on the new project's from its next
+    // turn (startAfresh); one in a worktree keeps working there.
+    "thread.move": async ({ id, projectId }) => {
+      const t = store.thread(id);
+      const to = store.project(projectId);
+      if (t.projectId === projectId) return t;
+      if (t.sideOf) throw new Error("A side chat goes where its session goes: move that one.");
+      if (to.kind === "design" || to.demoFor) throw new Error("A session can only move to one of your projects.");
+      if (x.computers?.ofProject(projectId)) throw new Error(`${x.computers.ofProject(projectId)?.name ?? "Another computer"}'s sessions start there: a session of this Mac's can't move into them.`);
+      if (t.security) throw new Error("A Security session stays with the project it looks at.");
+      if (t.swarm) throw new Error("A team's worktrees are this project's: the session stays with it.");
+      // Its design file is in this project's folder, which the next turn wouldn't find in the other.
+      if (t.design && !t.worktree) throw new Error("This session's design is in this project's folder: it stays with it.");
+      const sides = store.threads.filter((s) => s.sideOf === id);
+      for (const s of [t, ...sides]) idleOr(s.id, `“${s.title}” is working. Stop it, or wait for it to finish, then move it.`);
+      const from = store.project(t.projectId);
+      for (const s of [t, ...sides]) if (!s.worktree) await startAfresh(s.id);
+      // A worktree of the old project's repository: it stays where it is, but is the person's from now on, never put back from or
+      // cleaned up by the new project's repository, which doesn't have it.
+      const common = async (dir: string) => (await git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
+      const was = [t, ...sides].some((s) => s.worktree) && from.git && to.git ? await common(from.path) : "";
+      const sameRepo = Boolean(was) && was === (await common(to.path));
+      // Side chats carry their own copy of the worktree: theirs is the person's too, or one of them could put it back from the new repository.
+      const yours = (s: Thread) => (s.worktree && !sameRepo && madeHere(s.worktree) ? { worktree: { ...s.worktree, made: false } } : {});
+      for (const s of sides) store.patchThread(s.id, { projectId, ...yours(s) });
+      return store.patchThread(id, { projectId, ...yours(t) });
     },
 
     "approval.answer": ({ threadId, itemId, allow, reason, always, scope, grant }) => {
@@ -1958,6 +2066,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
 
     "usage.summary": ({ days = 30, projectId }) => summarize(store, days, projectId, (id) => runtime.addons?.get(id)?.name),
+    "usage.speed": ({ threadId }) => speedInsight(store, threadId),
     "keys.set": ({ provider, key }) => {
       if (key) runtime.keys.set(provider, key);
       else runtime.keys.delete(provider);
@@ -2367,6 +2476,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "worklists.issues": (q) => lists.issues(store, q ?? {}),
     "worklists.pr": ({ projectId, number }) => lists.pr(store, projectId, number),
     "worklists.issue": ({ projectId, key }) => lists.issue(store, projectId, key),
+    "worklists.checks": async ({ projectId, number }) => ({ checks: await lists.checks(store, projectId, number) }),
+    "worklists.checkLog": async ({ projectId, number, check }) => ({ log: await lists.checkLog(store, projectId, number, String(check ?? "")) }),
+    "worklists.comments": (t) => lists.comments(store, t),
+    "worklists.comment": async ({ body, ...t }) => (await lists.comment(store, t, body), null),
+    "worklists.review": async ({ projectId, number, event, body }) => (await lists.review(store, projectId, number, event, body), null),
     "sourcecontrol.scan": (p) => scm.scan(p?.force === true),
     "sourcecontrol.setToken": async ({ id, token }) => {
       if (id !== "bitbucket" && id !== "linear") throw new Error("Liner keeps a key for Bitbucket or Linear only.");
@@ -2603,6 +2717,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   return {
     ready,
     updates,
+    maintenance,
     async call(method: string, params: unknown) {
       const h = Object.hasOwn(handlers, method) ? (handlers as Record<string, (p: unknown) => unknown>)[method] : undefined;
       if (!h) throw new Error(`Unknown method ${method}`);
@@ -2741,6 +2856,38 @@ export function foldLate(rows: UsageRecord[]): UsageRecord[] {
     out[i] = { ...m, inputTokens: m.inputTokens + r.inputTokens, outputTokens: m.outputTokens + r.outputTokens, cacheReadTokens: m.cacheReadTokens + r.cacheReadTokens, costUsd: m.costUsd + r.costUsd };
   }
   return out;
+}
+
+/**
+  What the speed's pop-up under the message box says (SpeedInsight), from the usage records. Only a session's own turns count (a record
+  with its turn, not a late count): the Reviewer's, a sidekick's and a subagent's lines have none. The session's last turn is looked for
+  over 30 days; its model's usual, and every model side by side, over the last 7. The usual leaves the last turn out, and is counted the
+  same way the last turn was (while writing, or over whole turns), so a tool that sends its words at the end isn't held against one that streams.
+*/
+export function speedInsight(store: Store, threadId: string, now = Date.now()): SpeedInsight {
+  const rows = foldLate(store.usage(now - 30 * 86_400_000)).filter((r) => r.turn !== undefined && !r.late);
+  const week = rows.filter((r) => r.at >= now - 7 * 86_400_000);
+  const mine = rows.filter((r) => r.threadId === threadId);
+  const rec = mine.at(-1);
+  let last: SpeedInsight["last"];
+  let usual: number | undefined;
+  if (rec) {
+    const fast = speedOf(rec);
+    const took = rec.worked ?? rec.seconds;
+    last = { provider: rec.provider, model: rec.model, ...(fast ? { tps: fast.tps } : {}), ...(fast?.whole ? { whole: true as const } : {}), ...(rec.first !== undefined ? { first: rec.first } : {}), seconds: took, outputTokens: rec.outputTokens, ...(rec.outputTokens > 0 && took >= 1 ? { wholeTps: rec.outputTokens / took } : {}) };
+    const alike = week.filter((r) => r !== rec && r.provider === rec.provider && r.model === rec.model && speedOf(r) && Boolean(speedOf(r)?.whole) === Boolean(fast?.whole));
+    const u = alike.length >= USUAL_MIN_TURNS ? speedOver(alike) : undefined;
+    usual = u?.tps;
+  }
+  const s = speedOver(mine);
+  const groups = new Map<string, typeof week>();
+  for (const r of week) groups.set(`${r.provider}:${r.model}`, [...(groups.get(`${r.provider}:${r.model}`) ?? []), r]);
+  const models = [...groups.values()]
+    .map((rs) => ({ rs, o: speedOver(rs) }))
+    .filter((x) => x.o)
+    .map(({ rs, o }) => ({ provider: rs[0].provider, model: rs[0].model, tps: o!.tps, ...(o!.whole ? { whole: true as const } : {}), turns: o!.turns }))
+    .sort((a, b) => b.tps - a.tps);
+  return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(s ? { session: { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) } } : {}), models };
 }
 
 function summarize(store: Store, days: number, projectId?: string, appName?: (id: string) => string | undefined): UsageSummary {

@@ -49,6 +49,7 @@ import { toComposer as putInComposer } from "./Find";
 import { onOpenSurface, SideKeys } from "./TopBar";
 import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
+import { MoveToProject } from "./MoveProject";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
@@ -523,6 +524,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keysOn.current) return;
+      // A mirror has no details card, panel or terminal here: each would act on this Mac, not the computer it runs on.
+      if (thread.remote) return;
       // The Session key (its id kept, so a binding of yours still works) is the details toggle: the card, wherever the panel stands.
       if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && toggleDetails());
       // The panel's own key (⌥⌘\) is its toggle at the top row's right end, and Hide the panel in its head.
@@ -675,8 +678,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     <SideKeys.Provider value={keys}>
     <div
       className={slot?.className ? `lc-session ${slot.className}` : "lc-session"}
-      data-panel={dock.open || undefined}
-      data-wide={(dock.open && dock.full) || undefined}
+      data-panel={(dock.open && !thread.remote) || undefined}
+      data-wide={(dock.open && dock.full && !thread.remote) || undefined}
       data-left-wide={leaving?.full || undefined}
       data-panes={dock.open && dock.panes.length > 1 ? 2 : undefined}
       data-beside={beside || undefined}
@@ -684,7 +687,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={below || undefined} data-card={cardRoom} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={(below && !thread.remote) || undefined} data-card={cardRoom} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -764,6 +767,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                       {!thread.sideOf && !thread.security && <Row title="Agents" icon={<I.agents size={16} />} onPick={() => (close(), openAgents(thread.id))} />}
                       <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setRenaming(true))} />
                       <Row title={thread.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: thread.id, pinned: !thread.pinned }).catch(fail))} />
+                      <MoveToProject t={thread} close={close} size={16} />
                       {onBeside && <Row title="Open another session beside it" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
                       <Sep />
                     </>
@@ -931,11 +935,13 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
                   // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
                   top={asking ? <AskDock dock={asking} /> : undefined}
+                  // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
+                  facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
                 />
               </div>
             )}
           </div>
-          {below && (
+          {below && !thread.remote && (
             <div ref={entering} className="lc-below" role="region" aria-label="Bottom panel">
               <TerminalGrip thread={threadRef} height={belowH} onHeight={setBelowH} onDrag={setResizing} />
               <Boundary label="Terminal" quiet>
@@ -1155,7 +1161,7 @@ function ReviewerSwitch({ thread }: { thread: Thread }) {
         </>
       }
     >
-      {() => <ReviewerMenu thread={thread} on={on} />}
+      {(close) => <ReviewerMenu thread={thread} on={on} close={close} />}
     </Pop>
   );
 }
@@ -1168,7 +1174,7 @@ function reviewerNow(thread: Thread, picks: ReturnType<typeof myPicks>, agents: 
   return { lead, writers, now: writers.length ? reviewerFor(writers, providers, picks) : null };
 }
 
-function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
+function ReviewerMenu({ thread, on, close }: { thread: Thread; on: boolean; /** The menu's own close: the picker's Add a tool shuts it before Settings opens. */ close: () => void }) {
   const settings = useEngine((s) => s.settings);
   const providers = useEngine((s) => s.providers);
   const agents = useEngine((s) => s.agents);
@@ -1216,7 +1222,7 @@ function ReviewerMenu({ thread, on }: { thread: Thread; on: boolean }) {
           }}
         >
           {/* Automatic is a row over the short list, in the one panel, as the who panel has Fusion there. */}
-          <ModelPicker value={mine} height={360} onPick={(ref) => pick(ref)} first={<Row title="Automatic" rove note={auto ? (lead && makerOf(auto) === makerOf(lead) ? `${label(auto)} now: nothing of another maker is ready` : `${label(auto)} now: another maker than the lead's`) : "Nobody else is ready"} end={auto ? label(auto) : "None ready"} on={!mine} onPick={() => pick(undefined)} />} />
+          <ModelPicker value={mine} height={360} onClose={close} onPick={(ref) => pick(ref)} first={<Row title="Automatic" rove note={auto ? (lead && makerOf(auto) === makerOf(lead) ? `${label(auto)} now: nothing of another maker is ready` : `${label(auto)} now: another maker than the lead's`) : "Nobody else is ready"} end={auto ? label(auto) : "None ready"} on={!mine} onPick={() => pick(undefined)} />} />
         </div>
       )}
       <p className="lc-rvm-note">

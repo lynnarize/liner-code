@@ -8,7 +8,7 @@
   they were.
 */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import type { Access, AddonInfo, AgentProfile, AppUpdate, KeyBinding, Project, ProjectRules, ProjectScript, Thread, Settings as EngineSettings, ToolUpdate, UpdateMode } from "@contracts";
+import type { Access, AddonInfo, AgentProfile, AppUpdate, KeyBinding, Settings as EngineSettings, ToolUpdate, UpdateMode } from "@contracts";
 import { addonKey, carryOnOn, ROUTINES_ON, startOf, updateModes } from "@contracts";
 import { Breadcrumb } from "@liner/components/breadcrumb/breadcrumb";
 import { RadioGroup } from "@liner/components/radio-group/radio-group";
@@ -23,17 +23,14 @@ import { ownChanged, useBackgroundUrl } from "./Backdrop";
 import { bridge, isNative } from "./bridge";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
-import { ACCESS_LEVELS, accessOf, agentOf, ago, dollars, effortIn, effortsFor, levelName, listedProjects, markOf, modelLabel, plural, shortName, since } from "./model";
+import { ACCESS_LEVELS, accessOf, dollars, effortIn, effortsFor, levelName, listedProjects, markOf, modelLabel, plural, shortName, since } from "./model";
 import { appIcon, dayOf } from "./Addon";
-import { rowWords, SideFacts, SideMark, SideRow } from "./SideList";
-import { markLabelOf, markStateOf, prSaid } from "./session-state";
 import { ModesPlace } from "./Modes";
-import { Badge, Disc, Kbd, LookAgain, ModelTag, NamedSwitch, Pop, Row, Sep, SureButton } from "./ui";
+import { Badge, Disc, Kbd, LookAgain, ModelTag, NamedSwitch, Pop, Row, SureButton } from "./ui";
 import { confirmPress } from "./confirm";
-import { ConfirmDialog, Dialog, Empty } from "./system";
-import { DeleteSession } from "./DeleteSession";
+import { Dialog, Empty } from "./system";
 import { CONFIRM_LAPSE } from "./confirm";
-import { bindingsOf, commandOn, COMMANDS, FIXED, glyphs, onBindings, readBindings, specOf } from "./keymap";
+import { bindingsOf, COMMANDS, FIXED, glyphs, onBindings, readBindings, specOf } from "./keymap";
 import { current, fromVSCode, readThemes, saveThemes, type Theme } from "./themes";
 import { appHasNews, sizeOf, updates } from "./Updates";
 import * as os from "./os";
@@ -41,15 +38,17 @@ import { applyLook, CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, 
 import { openBehindHome } from "./Dots";
 import { keptWrite, wordRead, wordWrite } from "./kept.ts";
 import { jsonFault } from "./json-words";
-import { PaneCheck } from "./Pane";
 import { Section as Group, Row as Field, Fold, RowMore, SubRow, Tag } from "./settings/parts";
 import { findPlaces, MOVED, PAGE_IDS, PLACES, placeOf, type PlaceGroup, type SettingsPage } from "./settings/places";
 import { SourceControlPlace } from "./settings/SourceControl";
 import { LinerMcpPlace } from "./settings/LinerMcp";
 import { AgentToolsPlace, PICTURES_PAGE, toolPageLabel } from "./settings/AgentTools";
-import { cleanLabel, REMOVE_NOTE, removeAsk, removedToast, removeLabel, sessionsGoing } from "./settings/asks";
+import { cleanLabel } from "./settings/asks";
 import { ALL_TOOLS, orList, UPDATED_TOOLS } from "./settings/tools";
 import { ComputersPlace } from "./settings/Computers";
+import { MaintenancePlace } from "./settings/Maintenance";
+import { ProjectsPlace } from "./settings/Projects";
+import { ArchivePlace } from "./settings/Archive";
 import "./settings.css";
 
 const isMac = /Mac/.test(navigator.platform);
@@ -83,6 +82,7 @@ const ICONS: Record<SettingsPage, ReactNode> = {
   mcp: <I.plug />,
   computers: <I.server />,
   addons: <I.blocks />,
+  maintenance: <I.tool />,
   archive: <I.box />,
   about: <I.info />,
 };
@@ -96,13 +96,14 @@ const PAGE_LINES: Record<SettingsPage, string> = {
   agents: "Agents of your own, and the modes a session starts in.",
   fusion: "Who leads, who is its sidekick, and who reads each change.",
   permissions: "What an agent may do without asking, and what always asks.",
-  projects: "The folders agents work in, and what each starts with.",
+  projects: "The folders agents work in. Open one to change what it starts with.",
   source: "Where your code lives, its pull requests and issues, and how commits are written.",
   worktrees: "A branch and folder of its own for each session, so sessions never edit the same files.",
   mcp: "Let other apps and agents work with Liner Code: list and read your sessions, start one, message it and wait for its answer, and read pull requests, issues and scans. What a session asks still comes to you.",
   computers: "Other computers that run Liner Code without a window, such as a bot's own, and report their sessions here.",
   addons: "Connections, panels and apps added to Liner Code.",
-  archive: "Sessions you archived: bring one back, or delete it for good.",
+  maintenance: "Keeps your tools up to date and clears what sessions leave behind.",
+  archive: "Sessions you put away. Find one, look inside it, bring it back.",
   about: "Liner Code's version and updates, the agent tools' updates, and where its data lives.",
 };
 
@@ -118,7 +119,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
   const [page, setPage] = useState<SettingsPage>(ask.page);
   // The group to bring up once the page is drawn, when an old place became one group of a page (Notifications in General).
   const [at, setAt] = useState<string | undefined>(ask.at === PICTURES_PAGE ? undefined : ask.at);
-  // A page inside Agent tools: one tool's own (its provider's id), or AI pictures' (asked for as "pictures"). Shut by any change of place.
+  // A page inside a place: in Agent tools one tool's own (its provider's id) or AI pictures' (asked for as "pictures"), in
+  // Projects one project's own (its id). Shut by any change of place.
   const [tool, setTool] = useState<string | null>(ask.at === PICTURES_PAGE ? PICTURES_PAGE : null);
   const toolNow = useRef(tool);
   toolNow.current = tool;
@@ -137,8 +139,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
   useLayoutEffect(() => entering(paper.current), [page]);
   const place = PLACES.find((p) => p.id === page) ?? PLACES[0];
   const archived = useEngine((s) => s.threads.filter((t) => t.archived).length);
-  // The open tool page's name, for the crumbs (Settings / Agent tools / Hermes).
-  const toolLabel = useEngine((s) => (tool ? toolPageLabel(tool, s.providers, s.settings) : ""));
+  // The open page's name inside its place, for the crumbs (Settings / Agent tools / Hermes, Settings / Projects / Liner UI).
+  const toolLabel = useEngine((s) => (!tool ? "" : page === "projects" ? (s.projects.find((p) => p.id === tool)?.name ?? "") : toolPageLabel(tool, s.providers, s.settings)));
 
   useEffect(() => wordWrite(sessionStorage, "lc:settings", page), [page]);
   // The sheet takes the keyboard as it opens (its page's heading, for a screen reader), and gives it back, when it
@@ -180,10 +182,16 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
     // Measured from the page's top (its scroll so far added back), so a second run, as React makes while developing, lands on the same group.
     sc.scrollTop = el ? Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 16) : 0;
   }, [page, at, tool]);
-  // Into a tool's page or back out of it: its heading takes the focus, as a change of place gives it.
+  // Into a tool's or a project's page or back out of it: its heading takes the focus, as a change of place gives it.
   const openTool = (id: string | null) => {
     setTool(id);
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+  };
+  // Maintenance's Change in Projects: a project's own page, or the list when there's no one project to open.
+  const openProject = (id: string | null) => {
+    setAt(undefined);
+    setPage("projects");
+    openTool(id);
   };
   useEffect(() => {
     const off = feedback.subscribe(setSound);
@@ -203,7 +211,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || document.querySelector("dialog[open]")) return;
-      // On a tool's page Escape goes back to Agent tools first; the next one closes Settings.
+      // On a tool's or a project's page Escape goes back to its list first; the next one closes Settings.
       if (toolNow.current) return (e.preventDefault(), openTool(null));
       closing.current();
     };
@@ -306,7 +314,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
       wordWrite(localStorage, "lc:enter", "queue");
     },
     // The parts LOOK_DEFAULT has no word for (your own theme, colours and picture) go too, or they'd stay on.
-    appearance: () => setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "sea", homeIn: undefined, dots: undefined }),
+    appearance: () => setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "none", homeIn: undefined, dots: undefined, underFacts: undefined }),
     fusion: () => save({ review: true, reviewRounds: 2, reviewSmall: false, maxActiveSubagents: 4 }),
     permissions: () => save({ defaultAccess: "auto", guardDestructive: true }),
   };
@@ -381,8 +389,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
           <div ref={scroller} className="lc-st-scroll">
             <div className="lc-st-col" key={page}>
               {/* The page's title in the name's face and one grey line on what it is for; focus lands on the title when Settings opens or changes place. */}
-              {/* A tool's page draws its own head (its mark, name and state), with the same heading. */}
-              {!(page === "tools" && tool) && (
+              {/* A tool's or a project's page draws its own head (its mark or tile, name and state), with the same heading; Archive's holds its find field. */}
+              {!((page === "tools" || page === "projects") && tool) && page !== "archive" && (
                 <header className="lc-st-head">
                   <h1 ref={heading} tabIndex={-1}>
                     {place.label}
@@ -397,13 +405,14 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
               {page === "agents" && <AgentsAndModes onAgent={onAgent} onClose={onClose} />}
               {page === "fusion" && <Agentic onOpen={onOpen} />}
               {page === "permissions" && <Safety />}
-              {page === "projects" && <Projects />}
+              {page === "projects" && <ProjectsPlace open={tool} onOpen={openTool} heading={heading} />}
               {page === "source" && <SourceControlPlace />}
               {page === "worktrees" && <Git />}
               {page === "mcp" && <LinerMcpPlace />}
               {page === "computers" && <ComputersPlace />}
               {page === "addons" && <AddonsPlace />}
-              {page === "archive" && <Archive />}
+              {page === "maintenance" && <MaintenancePlace onProject={openProject} />}
+              {page === "archive" && <ArchivePlace heading={heading} onOpen={onOpen} />}
               {page === "about" && <About />}
               {reset && (
                 <p className="lc-st-restore">
@@ -516,9 +525,6 @@ function General({ go, onSetup, enter, setEnter, sound }: { go: (p: SettingsPage
             <NamedSwitch name={os.windows ? "Show them in the notification area" : "Show them in the menu bar"} checked={s.menuBar !== false} onCheckedChange={(menuBar) => save({ menuBar })} />
           </SubRow>
         </RowMore>
-        <Field title={`Keep the ${os.machine} awake`} note={`No idle sleep while a session${ROUTINES_ON ? " or a routine run" : ""} works. The display still sleeps.`}>
-          <NamedSwitch name={`Keep the ${os.machine} awake`} checked={s.keepAwake !== false} onCheckedChange={(keepAwake) => save({ keepAwake })} />
-        </Field>
         <Field title="Sounds" note="Soft ticks when you pick, toggle and send.">
           <NamedSwitch name="Sounds" checked={sound} onCheckedChange={(on) => feedback.setEnabled(on)} />
         </Field>
@@ -567,9 +573,6 @@ function General({ go, onSetup, enter, setEnter, sound }: { go: (p: SettingsPage
         <Fold title="Usage and spending" value={spending}>
           <Field title="Carry on when the limit resets" note="A session waiting on its tool's limit goes on a minute after it resets. Off unless you turn it on.">
             <NamedSwitch name="Carry on when the limit resets" checked={s.resumeAtReset ?? false} onCheckedChange={(resumeAtReset) => save({ resumeAtReset })} />
-          </Field>
-          <Field title="Carry on after a restart" note="A turn cut off by a quit or a restart goes on when Liner Code opens again; one you stopped stays stopped.">
-            <NamedSwitch name="Carry on after a restart" checked={s.continueAfterRestart ?? true} onCheckedChange={(continueAfterRestart) => save({ continueAfterRestart })} />
           </Field>
           <Field title="Monthly budget" note="Usage shows how much is gone. Nothing stops at it.">
             <span className="lc-st-budget">
@@ -864,6 +867,11 @@ function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) => void
             ]}
             aria-label="Message box glass"
           />
+        </Field>
+      </Group>
+      <Group title="Under the message box">
+        <Field title="Pull request" note="A session's pull request and how it stands, a press away. Off, the line says only where it runs and who works; a context nearly full still shows.">
+          <NamedSwitch name="Pull request under the message box" checked={look.underFacts !== false} onCheckedChange={(on) => set({ underFacts: on })} />
         </Field>
       </Group>
       <Group title="Motion">
@@ -1711,383 +1719,7 @@ export function AddByHand({ onDone, dialog }: { onDone: () => void; dialog?: boo
 
 /* ---------------------------------- Projects ---------------------------------- */
 
-function Projects() {
-  // Designs on their own are Liner Design's: listed there, not here.
-  const projects = listedProjects(useEngine((x) => x.projects));
-  const agents = useEngine((x) => x.agents);
-  const threads = useEngine((x) => x.threads);
-  const showDemo = useEngine((x) => x.settings.showDemo === true);
-  // The fallback goes outside the selector: a fresh [] from inside it is a new snapshot on every read, and React loops until the page breaks.
-  const hooksTrusted = useEngine((x) => x.settings.worktreeHooksTrusted) ?? NONE;
-  // The project whose Remove is asking: it deletes the project's sessions, which can't be undone, so it asks in the small dialog.
-  const [asking, setAsking] = useState<Project | null>(null);
-  const add = () =>
-    void bridge.pickFolder().then((p) => {
-      if (p)
-        void rpc("project.add", { path: p })
-          .then((x) => toast.success(`Added ${x.name}`))
-          .catch(fail);
-    });
-  // The Demo is offered while it's on, or while a project (the sample) starts with it, so that one still names who it has.
-  const demo = showDemo || projects.some((p) => p.agent === "demo");
-  const options = [{ value: "", label: "Whoever Home picks" }, ...agents.filter((a) => a.id !== "demo" || demo).map((a) => ({ value: a.id, label: a.id === "demo" ? "Demo (scripted)" : `${a.name} · ${a.role}` }))];
-  return (
-    <Group
-      title={plural(projects.length, "project")}
-      note={REMOVE_NOTE}
-      end={
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={add}>
-          <I.plus size={14} />
-          Add a project
-        </button>
-      }
-    >
-      {projects.map((p) => {
-        const n = threads.filter((t) => t.projectId === p.id && !t.archived).length;
-        return (
-          <div key={p.id} className="lc-st-proj">
-            <Field
-              lead={
-                <span className="lc-st-mark">
-                  <I.folder size={16} />
-                </span>
-              }
-              title={p.name}
-              note={
-                <>
-                  <span className="lc-st-path lc-mono" title={p.path}>
-                    {tilde(p.path)}
-                  </span>
-                  <span>
-                    {p.git ? (p.branch ? `On ${p.branch}` : "Git") : "Not a Git repository, so no undo"} · {plural(n, "session")}
-                  </span>
-                </>
-              }
-            >
-              <span className="lc-st-sel">
-                <Select options={options} value={p.agent ?? ""} onValueChange={(agent) => void rpc("project.update", { id: p.id, agent }).catch(fail)} placeholder="Starts with" />
-              </span>
-              {isNative() && (
-                <button type="button" className="lc-ib l-focus" aria-label={`Show ${p.name} in ${os.fileManager}`} title={`Show in ${os.fileManager}`} onClick={() => bridge.reveal(p.path)}>
-                  <I.folder size={16} />
-                </button>
-              )}
-              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAsking(p)}>
-                Remove
-              </button>
-            </Field>
-            <ScriptsEditor project={p} />
-            <RulesEditor project={p} />
-            <MemoryEditor project={p} />
-            {p.git && (
-              <>
-                <Field title="Set up each new worktree" note="Runs in a new worktree before its first turn, since it has none of this checkout's packages.">
-                  <input
-                    className="lc-input lc-mono lc-st-setup"
-                    key={p.setup ?? ""}
-                    defaultValue={p.setup ?? ""}
-                    placeholder="npm install"
-                    spellCheck={false}
-                    aria-label={`Setup command for ${p.name}`}
-                    onBlur={(e) => e.target.value.trim() !== (p.setup ?? "") && void rpc("project.update", { id: p.id, setup: e.target.value.trim() }).catch(fail)}
-                    onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                  />
-                </Field>
-                <Field title="Trust .liner/worktree-setup.sh" note="Runs this repo's worktree-setup.sh on new worktrees, with LINER_WORKTREE_PORT_OFFSET set.">
-                  <NamedSwitch
-                    name={`Trust worktree setup hook for ${p.name}`}
-                    checked={hooksTrusted.includes(p.id)}
-                    onCheckedChange={(on) => {
-                      const next = on ? [...new Set([...hooksTrusted, p.id])] : hooksTrusted.filter((id) => id !== p.id);
-                      save({ worktreeHooksTrusted: next });
-                    }}
-                  />
-                </Field>
-              </>
-            )}
-          </div>
-        );
-      })}
-      {projects.length === 0 && <Empty align="left" title="No projects yet" line="Add a folder to start a session in it." action={{ label: "Add a project", onClick: add }} />}
-      {asking && (
-        <ConfirmDialog
-          {...removeAsk(asking.name, sessionsGoing(threads, asking.id))}
-          confirm={removeLabel(true, sessionsGoing(threads, asking.id))}
-          onClose={() => setAsking(null)}
-          onConfirm={() => {
-            const said = removedToast(asking.name, sessionsGoing(threads, asking.id));
-            const id = asking.id;
-            setAsking(null);
-            void rpc("project.remove", { id })
-              .then(() => toast(said.title, { description: said.description }))
-              .catch(fail);
-          }}
-        />
-      )}
-    </Group>
-  );
-}
-
-/**
-  A project's rules for every agent. Claude Code reads CLAUDE.md and the rest read AGENTS.md, so
-  the rules live in AGENTS.md and CLAUDE.md imports it: one text, the same for every tool. Two files
-  that differ open together, so nothing is lost when they become one.
-*/
-/** What agents saved about a project with memory_add: every new session there starts with it. */
-function MemoryEditor({ project }: { project: Project }) {
-  const [facts, setFacts] = useState<string[] | null>(null);
-  const [memFile, setMemFile] = useState<{ exists: boolean; text: string; path: string } | null>(null);
-  const [memDraft, setMemDraft] = useState("");
-  const [memOpen, setMemOpen] = useState(false);
-  const [memSaving, setMemSaving] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [again, setAgain] = useState(0);
-  useEffect(() => {
-    void Promise.all([rpc("memory.list", { projectId: project.id }), rpc("memory.file.read", { projectId: project.id }).catch(() => null)])
-      .then(([f, m]) => {
-        setFacts(f);
-        if (m) {
-          setMemFile(m);
-          setMemDraft(m.text);
-        }
-        setFailed(null);
-      })
-      .catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
-  }, [project.id, again]);
-  // The field stays while the first read is out, and says a failed one: empty words would read as nothing saved.
-  if (failed)
-    return (
-      <Field title="Workspace memory" below>
-        <p className="lc-sinfo-note" role="alert">{failed}</p>
-        <LookAgain onLook={() => (setFailed(null), setFacts(null), setAgain((n) => n + 1))} />
-      </Field>
-    );
-  if (!facts) return <Field title="Workspace memory" note={<span className="l-shimmer">Reading what agents saved</span>} below />;
-  const add = () => {
-    if (!draft.trim()) return;
-    void rpc("memory.add", { projectId: project.id, fact: draft })
-      .then((f) => (setFacts(f), setDraft("")))
-      .catch(fail);
-  };
-  const saveFile = () => {
-    setMemSaving(true);
-    void rpc("memory.file.write", { projectId: project.id, text: memDraft })
-      .then((m) => {
-        setMemFile(m);
-        setMemDraft(m.text);
-        toast("Saved MEMORY.md");
-      })
-      .catch(fail)
-      .finally(() => setMemSaving(false));
-  };
-  return (
-    <Field title="Workspace memory" note={facts.length ? `${plural(facts.length, "fact")} agents saved here. Every new session in this project starts with them.` : "Nothing yet. Agents save facts here as they learn them (a command that works, a decision you made), and every new session starts with them."} below>
-      <div className="lc-mem">
-        {facts.map((f, i) => (
-          <div key={`${i}:${f}`} className="lc-mem-row">
-            <span>{f}</span>
-            <button type="button" className="lc-ib l-focus" aria-label={`Forget: ${f}`} title="Forget it" onClick={() => void rpc("memory.forget", { projectId: project.id, fact: f }).then(setFacts).catch(fail)}>
-              <I.close size={16} />
-            </button>
-          </div>
-        ))}
-        <form
-          className="lc-mem-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input className="lc-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add one yourself, like: tests run with npm test -- --run" aria-label={`Something agents should remember about ${project.name}`} />
-          <button type="submit" className="lc-btn" data-kind="plain" data-size="sm" disabled={!draft.trim()}>
-            Remember
-          </button>
-        </form>
-        <div style={{ marginTop: 10 }}>
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setMemOpen((o) => !o)}>
-            <I.notes size={13} />
-            {memOpen ? "Hide MEMORY.md" : memFile?.exists ? "Edit MEMORY.md" : "Create MEMORY.md"}
-          </button>
-          {memOpen && (
-            <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-              <textarea
-                className="lc-input lc-mono"
-                rows={6}
-                value={memDraft}
-                onChange={(e) => setMemDraft(e.target.value)}
-                placeholder="# Project Memory\n\n- Build commands, conventions, and decisions distilled from sessions"
-                aria-label={`MEMORY.md for ${project.name}`}
-              />
-              <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                {/* Cancel puts back the file as it is and closes, so a half-written draft isn't there the next time it opens. */}
-                <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={memSaving} onClick={() => (setMemDraft(memFile?.text ?? ""), setMemOpen(false))}>
-                  Cancel
-                </button>
-                <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={memSaving} onClick={saveFile}>
-                  {memSaving ? "Saving…" : "Save MEMORY.md"}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </Field>
-  );
-}
-
-function RulesEditor({ project }: { project: Project }) {
-  const [rules, setRules] = useState<ProjectRules | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [again, setAgain] = useState(0);
-  // What you've written so far: a press outside closes the pop, and that mustn't lose it.
-  const draft = useRef<string | null>(null);
-  useEffect(() => {
-    void rpc("project.rules", { id: project.id })
-      .then((r) => (setRules(r), setFailed(null)))
-      .catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
-  }, [project.id, again]);
-  // The field stays while the first read is out, and says a failed one instead of vanishing.
-  if (failed)
-    return (
-      <Field title="Rules for every agent" below>
-        <p className="lc-sinfo-note" role="alert">{failed}</p>
-        <LookAgain onLook={() => (setFailed(null), setRules(null), setAgain((n) => n + 1))} />
-      </Field>
-    );
-  if (!rules) return <Field title="Rules for every agent" note={<span className="l-shimmer">Reading the rules</span>} />;
-  const { claude, agents, linked } = rules;
-  const same = linked || (claude !== undefined && agents !== undefined && claude.trim() === agents.trim());
-  const note = !claude && !agents ? "None yet. Every agent here reads what you write." : same ? "One text for every agent: AGENTS.md, which CLAUDE.md points to." : !agents ? "Only in CLAUDE.md, so Codex, OpenCode and Cursor don't see them." : !claude ? "Only in AGENTS.md, so Claude Code doesn't see them." : "CLAUDE.md and AGENTS.md say different things.";
-  // What the editor starts with: the one text, or both under their names so you can make them one.
-  const start = linked || !claude ? (agents ?? "") : !agents || same ? claude : `${agents.trim()}\n\n<!-- From CLAUDE.md -->\n${claude.trim()}\n`;
-  return (
-    <Field title="Rules for every agent" note={note}>
-      {/* Over its button while there's room there: hung under it, the editor ran past the foot of the Settings sheet. */}
-      <Pop label={`Rules for ${project.name}`} side="top" align="end" width={520} triggerClass="lc-btn" trigger={<>{claude || agents ? "Edit" : "Write them"}</>}>
-        {(close) => <RulesForm project={project} start={draft.current ?? start} merging={!same && Boolean(claude && agents)} onDraft={(t) => (draft.current = t)} onSaved={(r) => ((draft.current = null), setRules(r), close())} />}
-      </Pop>
-    </Field>
-  );
-}
-
-function RulesForm({ project, start, merging, onDraft, onSaved }: { project: Project; start: string; merging: boolean; onDraft: (text: string) => void; onSaved: (r: ProjectRules) => void }) {
-  const [text, setText] = useState(start);
-  const [busy, setBusy] = useState(false);
-  const save = () => {
-    setBusy(true);
-    void rpc("project.rules.save", { id: project.id, text })
-      .then((r) => (toast.success("Rules saved", { description: "AGENTS.md has them; CLAUDE.md points to it." }), onSaved(r)))
-      .catch(fail)
-      .finally(() => setBusy(false));
-  };
-  return (
-    <div className="lc-rules">
-      <textarea className="lc-input lc-mono lc-rules-t" value={text} onChange={(e) => (setText(e.target.value), onDraft(e.target.value))} placeholder={"How to build and test, what to leave alone, the house style…"} spellCheck={false} aria-label={`Rules for ${project.name}`} autoFocus />
-      <p className="lc-quiet lc-rules-n">{merging ? "Both files are here, one under the other: make them one text. " : ""}Saving writes AGENTS.md and makes CLAUDE.md a one-line @AGENTS.md, which Claude Code follows. Commit them with the project.</p>
-      <div className="lc-rules-f">
-        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy || !text.trim()} onClick={save}>
-          {busy ? "Saving" : "Save for every agent"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** A project's scripts: a name, a command, and whether it runs in each new worktree. */
-function ScriptsEditor({ project }: { project: Project }) {
-  const [list, setList] = useState<ProjectScript[]>(project.scripts ?? []);
-  const [npm, setNpm] = useState<string[]>([]);
-  useEffect(() => setList(project.scripts ?? []), [JSON.stringify(project.scripts ?? [])]);
-  // Only package.json is read: the branches would start four or more git processes for every project on the page.
-  useEffect(() => {
-    void rpc("project.npmScripts", { projectId: project.id })
-      .then(setNpm)
-      .catch(() => {});
-  }, [project.id]);
-  const commit = (next: ProjectScript[]) => {
-    setList(next);
-    void rpc("project.update", { id: project.id, scripts: next }).catch(fail);
-  };
-  const edit = (i: number, patch: Partial<ProjectScript>) => setList((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
-  const fresh = npm.filter((n) => !list.some((x) => x.command === `npm run ${n}`)).slice(0, 5);
-  return (
-    <Field title="Scripts" note="Each gets a run button in the session's header and runs in a Terminal tab of its own. Give one keys to run it from the keyboard in a session." below>
-      <span className="lc-scripts">
-        {list.map((x, i) => (
-          <span key={x.id} className="lc-script">
-            <input className="lc-input" value={x.name} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => commit(list)} placeholder="Name" aria-label="Script name" />
-            <input className="lc-input lc-mono" value={x.command} onChange={(e) => edit(i, { command: e.target.value })} onBlur={() => commit(list)} placeholder="npm run dev" aria-label="Command" spellCheck={false} />
-            <ScriptKey value={x.key} name={x.name || "the script"} others={list.filter((_, k) => k !== i).map((y) => y.key).filter(Boolean) as string[]} onChange={(key) => commit(list.map((y, k) => (k === i ? { ...y, key } : y)))} />
-            <label className="lc-script-wt" title="Also runs in each new worktree, before its first turn">
-              <PaneCheck checked={Boolean(x.onWorktree)} label={`Run ${x.name || "the script"} in each new worktree`} onChange={(on) => commit(list.map((y, k) => (k === i ? { ...y, onWorktree: on } : y)))} />
-              New worktrees
-            </label>
-            <button type="button" className="lc-ib l-focus" aria-label={`Remove ${x.name || "the script"}`} onClick={() => commit(list.filter((_, k) => k !== i))}>
-              <I.close size={16} />
-            </button>
-          </span>
-        ))}
-        <span className="lc-script-add">
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setList((l) => [...l, { id: `s${Date.now().toString(36)}`, name: "", command: "" }])}>
-            <I.plus size={14} />
-            Add a script
-          </button>
-          {fresh.map((n) => (
-            <button key={n} type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => commit([...list, { id: `s${Date.now().toString(36)}${n}`, name: n, command: `npm run ${n}` }])}>
-              npm run {n}
-            </button>
-          ))}
-        </span>
-      </span>
-    </Field>
-  );
-}
-
-/** A script's keys: click, then press them (with ⌘, ⌃ or ⌥); the × takes them away. */
-function ScriptKey({ value, name, others, onChange }: { value?: string; name: string; others: string[]; onChange: (key: string | undefined) => void }) {
-  const [recording, setRecording] = useState(false);
-  useEffect(() => {
-    if (!recording) return;
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === "Escape") return setRecording(false);
-      const spec = specOf(e);
-      if (!spec) return;
-      if (!/^(mod|ctrl|alt)\+/.test(spec)) return toast(os.macKeys ? "Use ⌘, ⌃ or ⌥ with it" : "Use Ctrl or Alt with it", { description: "A key on its own would fire while you type." });
-      const taken = commandOn(spec);
-      if (others.includes(spec)) return toast(`${os.keys(spec)} already runs another script here`);
-      if (taken) toast(`${os.keys(spec)} is also ${taken.label.split(":")[0].toLowerCase()}`, { description: "In a session the script wins. Change one of them in Keyboard." });
-      onChange(spec);
-      setRecording(false);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [recording, others.join()]);
-  return (
-    <span className="lc-script-key">
-      <button type="button" className="lc-kb-rec lc-script-rec l-focus" data-on={recording || undefined} aria-label={`Keys for ${name}`} title="Click, then press the keys" onClick={() => setRecording((r) => !r)}>
-        {recording ? (
-          <span className="lc-quiet">Press the keys</span>
-        ) : value ? (
-          <span className="lc-st-keys">
-            {glyphs(value).map((k, i) => (
-              <Kbd key={i}>{k}</Kbd>
-            ))}
-          </span>
-        ) : (
-          <span className="lc-quiet">Keys</span>
-        )}
-      </button>
-      {value && !recording && (
-        <button type="button" className="lc-ib l-focus" aria-label={`Take the keys off ${name}`} title="No keys" onClick={() => onChange(undefined)}>
-          <I.close size={16} />
-        </button>
-      )}
-    </span>
-  );
-}
+// Settings › Projects, the list and each project's own page, is in settings/Projects.tsx.
 
 /* ------------------------------------- Git ------------------------------------- */
 
@@ -2203,61 +1835,6 @@ function Git() {
         {null}
       </Group>
     </>
-  );
-}
-
-/* ----------------------------------- Archive ----------------------------------- */
-
-function Archive() {
-  const threads = useEngine((x) => x.threads);
-  const projects = useEngine((x) => x.projects);
-  const agents = useEngine((x) => x.agents);
-  const providers = useEngine((x) => x.providers);
-  const list = threads.filter((t) => t.archived).sort((a, b) => b.updatedAt - a.updatedAt);
-  // The session whose Delete is asking, in the small dialog (DeleteSession.tsx), as the command menu's does.
-  const [deleting, setDeleting] = useState<Thread | null>(null);
-  if (!list.length) return <Empty icon={<I.box size={16} />} title="Nothing archived" line={`Archive a session from its row's ··· or the command menu (${os.mod}K) to put it away without deleting it.`} />;
-  const back = (t: Thread) =>
-    void rpc("thread.update", { id: t.id, archived: false })
-      .then(() => toast(`Brought ${t.title} back`, { description: "Out of Archive, back in the list." }))
-      .catch(fail);
-  // The sidebar's row (SideList.tsx): the mark, the title and its time, the project and how it ended, its facts; its two actions under one ···.
-  return (
-    <Group title={plural(list.length, "session")}>
-      <div className="lc-sl-list lc-st-arch">
-        {list.map((t) => {
-          const mark = markStateOf(t);
-          const said = rowWords(t, { busy: false });
-          const ref = t.model ?? agentOf(t.agent, agents, providers).model;
-          return (
-            <SideRow
-              key={t.id}
-              quiet
-              mark={<SideMark state={mark} label={markLabelOf(t, mark)} />}
-              title={t.title || "New session"}
-              ago={ago(t.updatedAt)}
-              where={projects.find((p) => p.id === t.projectId)?.name ?? "No project"}
-              sub={said.text === "Finished" ? undefined : said.text}
-              tone={said.tone}
-              facts={<SideFacts branch={t.worktree?.branch} model={ref ? markOf(ref) : undefined} modelName={ref ? modelLabel(ref, providers) : undefined} pr={t.pr && { number: t.pr.number, tone: prSaid(t.pr).num, said: prSaid(t.pr).text }} />}
-              acts={
-                <Pop label={`Bring back or delete ${t.title || "this session"}`} menu align="end" width={220} triggerClass="lc-sb-a" triggerAttrs={{ title: "Bring it back, delete" }} trigger={<I.more size={16} />}>
-                  {(close) => (
-                    <>
-                      <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={16} />} onPick={() => (close(), back(t))} />
-                      <Sep />
-                      {/* Deleting can't be undone, so it asks in the small dialog, the same one the command menu's Delete opens. */}
-                      <Row title="Delete…" icon={<I.trash size={16} />} onPick={() => (close(), setDeleting(t))} />
-                    </>
-                  )}
-                </Pop>
-              }
-            />
-          );
-        })}
-      </div>
-      {deleting && <DeleteSession thread={deleting} onClose={() => setDeleting(null)} />}
-    </Group>
   );
 }
 

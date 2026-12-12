@@ -9,7 +9,7 @@
 */
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom } from "@contracts";
+import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, PROBLEM_WORDS, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom, type TurnProblem } from "@contracts";
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -233,6 +233,12 @@ const ReviewIn = createContext("in Changes");
 
 const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
+  // Why the session's last turn failed (Thread.problem), for this turn's own error only while the session is in error from it.
+  const problem = useEngine((s) => {
+    const t = threadOf(s, threadId);
+    return t?.status === "error" ? t.problem : undefined;
+  });
+  const failed = problem && items.some((x) => x.turn === latestTurn) ? failedAt(items) : undefined;
   // Your turn, and any parts that carried it on (a build, a refine, a fix): one turn, one foot, and
   // a head for each model's part, so who did what reads in order.
   const marks = items.filter((x): x is Mark => x.kind === "turn");
@@ -381,12 +387,24 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
       }
       else if (it.kind === "review" && !cp && it === review) blocks.push({ key: it.id, node: <TurnFoot review={it} providers={providers} onReview={onReview} reviewing={reviewing} /> });
       else if (it.kind === "limit") blocks.push({ key: it.id, node: <LimitCard threadId={threadId} it={it} /> });
-      else if (it.kind === "error" && it.why) blocks.push({ key: it.id, node: <ErrorCard threadId={threadId} it={it} /> });
-      else if (it.kind === "error") blocks.push({ key: it.id, node: <ErrorText message={it.message} /> });
+      else if (it.kind === "error" && it.why) blocks.push({ key: it.id, node: <ErrorCard threadId={threadId} it={it} problem={it === failed ? problem : undefined} /> });
+      else if (it.kind === "error") blocks.push({ key: it.id, node: <ErrorText message={it.message} problem={it === failed ? problem : undefined} /> });
       // A notice that a tool has gone silent carries Stop beside it while its turn runs; the one that
       // still holds (nothing came after it) is said on the status line instead.
       else if (it.kind === "notice" && it === quiet) continue;
       else if (it.kind === "notice" && it.handoff) blocks.push({ key: it.id, node: <Switched h={it.handoff} providers={providers} /> });
+      // A turn that failed with no error of its tool's own says so in a line (runtime.ts, "This turn failed (…)"), which holds
+      // its kind and exit code already: only what the tool wrote last is added, folded.
+      else if (it.kind === "notice" && it === failed && problem?.stderr)
+        blocks.push({
+          key: it.id,
+          node: (
+            <div className="lc-notice-failed">
+              <p className="lc-notice">{it.text}</p>
+              <ProblemTail stderr={problem.stderr} />
+            </div>
+          ),
+        });
       else if (it.kind === "notice")
         blocks.push({
           key: it.id,
@@ -2425,13 +2443,42 @@ function useOneCall(moved: boolean): [boolean, (call: () => Promise<unknown>) =>
 }
 
 /**
+  Where a turn that failed says so: its tool's last error, else the line the engine wrote when the tool gave none ("This turn
+  failed (…)"). The one place the session's problem (Thread.problem) adds its kind, exit code and stderr to, so it isn't said twice.
+*/
+function failedAt(items: Item[]) {
+  return items.findLast((x) => x.kind === "error") ?? items.findLast((x) => x.kind === "notice" && x.text.startsWith("This turn failed ("));
+}
+
+/** A failure's kind in the session's words (contracts PROBLEM_WORDS) and the exit code of a tool that died: "The network failed · exit code 3". */
+function problemNote(p: Pick<TurnProblem, "kind" | "exitCode">): string | undefined {
+  const words = PROBLEM_WORDS[p.kind];
+  const parts = [words && words[0].toUpperCase() + words.slice(1), p.exitCode !== undefined && `exit code ${p.exitCode}`].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
+}
+
+/** The last lines a tool that died wrote to stderr (Thread.problem), folded: most people never need them, and a bug report does. */
+function ProblemTail({ stderr }: { stderr: string }) {
+  return (
+    <details className="lc-error-tail">
+      <summary>
+        <I.chevR size={12} className="lc-error-tail-ch" />
+        What the tool wrote last
+      </summary>
+      <pre>{stderr}</pre>
+    </details>
+  );
+}
+
+/**
   What went wrong, as the tool said it: a command to run, a setting or a path in it as inline code (trail-words.ts
   errorRuns), so it reads as something to type, and Copy for the whole of it. A plain error offers no Try again:
   thread.tryAgain says "Continue where you left off", which doesn't send the message that failed again (an overload's
   card below offers it, as carrying on is what it needs).
 */
-function ErrorText({ message, children, note }: { message: string; /** The card's own buttons (Try again, Carry on), before Copy. */ children?: ReactNode; /** Who refused or is overloaded, grey at the row's end. */ note?: string }) {
+function ErrorText({ message, children, note, problem }: { message: string; /** The card's own buttons (Try again, Carry on), before Copy. */ children?: ReactNode; /** Who refused or is overloaded, grey at the row's end. */ note?: string; /** Why the session is in error, when this is its turn's error: its kind and exit code at the row's end, and stderr folded under it. */ problem?: TurnProblem }) {
   // A card like any other (board 3 topic 1): only its ring and its icon are red, so its words read in the ink.
+  note ??= problem && problemNote(problem);
   return (
     <div className="lc-error" role="alert">
       <p>
@@ -2445,6 +2492,7 @@ function ErrorText({ message, children, note }: { message: string; /** The card'
         </button>
         {note && <span className="lc-error-note">{note}</span>}
       </div>
+      {problem?.stderr && <ProblemTail stderr={problem.stderr} />}
     </div>
   );
 }
@@ -2455,7 +2503,7 @@ function ErrorText({ message, children, note }: { message: string; /** The card'
   has no buttons (the engine refuses thread.carryOn after one too). An overload offers Try again, then Carry on with
   another tool's model, the same pick a usage limit offers (never by itself), while it's how the session stopped.
 */
-function ErrorCard({ threadId, it }: { threadId: string; it: Extract<Item, { kind: "error" }> }) {
+function ErrorCard({ threadId, it, problem }: { threadId: string; it: Extract<Item, { kind: "error" }>; problem?: TurnProblem }) {
   const status = useEngine((s) => threadOf(s, threadId)?.status);
   const turns = useEngine((s) => threadOf(s, threadId)?.turns);
   const providers = useEngine((s) => s.providers);
@@ -2470,7 +2518,7 @@ function ErrorCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
   const [busy, send] = useOneCall(status !== "error");
   // Its buttons are the card's own row, 24 high as every button in a card is (board 3 topic 5), with who said no at its end.
   return (
-    <ErrorText message={it.message} note={again ? `${vendor} is overloaded right now` : `${who} refused this request`}>
+    <ErrorText message={it.message} note={again ? `${vendor} is overloaded right now` : `${who} refused this request`} problem={problem}>
       {current && (
         <button type="button" className="lc-btn" data-kind="plain" data-size="sm" title="Send it to the same model again" disabled={busy} onClick={() => send(() => rpc("thread.tryAgain", { id: threadId }))}>
           <I.refresh size={12} />

@@ -116,7 +116,7 @@ test("Things that said 'working' twice say it once: no flowing dash under a pull
 });
 
 test("Look again's arrow turns only after its own press, not each time the list is read again in the background", () => {
-  for (const file of ["PullRequests.tsx", "Issues.tsx"]) assert.match(read(file), /lookFresh\.current = false;\s*\/\/[^\n]*\n\s*setLooking\(fresh\);/, `${file} spins on every read`);
+  for (const file of ["Inbox.tsx"]) assert.match(read(file), /lookFresh\.current = false;\s*\/\/[^\n]*\n\s*setLooking\(fresh\);/, `${file} spins on every read`);
 });
 
 test("Bars and tags that aren't alerts are grey, not the accent", () => {

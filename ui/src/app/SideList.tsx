@@ -25,8 +25,9 @@ import { I, MARK_WORD, ModelMark, N, StateMark, type MarkKind } from "./icons";
 import { clock, plural } from "./model";
 import { Num, Pop } from "./ui";
 import { here } from "./os";
-import { asleepNow, askWords, markLabelOf, markStateOf, prSaid, reviewHeld, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
+import { asleepNow, askWords, endWords, markLabelOf, markStateOf, prSaid, reviewHeld, worksNow, type MarkState, type PrTone, type SideState } from "./session-state";
 import { rowShape, stopOf } from "./side-folders.ts";
+import { snoozeWords } from "./snooze.ts";
 
 /**
   ↑ and ↓ in every face's list (.lc-sl-list): from a row or a folder's header to the next one as they
@@ -407,7 +408,7 @@ export function SideFacts({ branch, local, model, modelName, pr }: { branch?: st
   A session's second line, the same in every list and on The Wall: what it is doing while it works
   (the engine's Thread.doing, the agents it sent after it), else how it stands or ended, the first
   that applies: the Reviewer's block, what it waits on you for in its own words (askWords: amber
-  until you open it, then plain grey: `seenQ`), a problem, its plan's limit, a snooze, not started, its pull request
+  until you open it, then plain grey: `seenQ`), a problem, its plan's limit or a turn that came back empty (endWords), a snooze, not started, its pull request
   (prSaid), changes left to review (a step darker), else Stopped for a turn that was stopped (in grey, as Crew's agents say
   it) or Finished. The time is the row's own (at
   the title's end, or the second line's end in Code), so it is never said here. `asks`: the words are its question, which matters
@@ -425,11 +426,11 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
   }
   if (reviewHeld(t)) return { text: "Reviewer blocked it" };
   if (t.status === "waiting") return { text: askWords(t), tone: o.seenQ ? undefined : "warn", asks: true };
-  if (t.status === "error") return { text: "Ran into a problem", tone: "danger" };
-  if (t.status === "limited") return { text: `Hit its plan's limit${t.limit?.until ? `, back at ${clock(t.limit.until, o.now)}` : ""}`, tone: "warn" };
+  const ended = endWords(t, (at) => clock(at, o.now));
+  if (ended) return ended;
   if (o.snoozed) {
     if (t.wake) return { text: t.wake.kind === "checks" ? `Until #${t.wake.pr}'s checks finish` : `Until a reply on #${t.wake.pr}` };
-    if (t.snoozedUntil) return { text: `Until ${clock(t.snoozedUntil, o.now)}` };
+    if (t.snoozedUntil) return { text: snoozeWords(t.snoozedUntil, (at) => clock(at, o.now)) };
   }
   if (t.turns === 0) return { text: "Not started" };
   if (t.pr) {

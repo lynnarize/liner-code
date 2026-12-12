@@ -131,7 +131,7 @@
   background: var(--lst-medium);
 }
 
-/* The "Who scans" menu's headings, its tag, and its foot. */
+/* The Who checks card's wait line, and the Professional tag. */
 .lst-mlab {
   height: 28px;
   display: flex;
@@ -149,6 +149,53 @@
   color: var(--l-ink-3);
   font-size: 11px;
   font-weight: 500;
+}
+/* The card's head line: the place's name as the picker's line has it (models.css .lc-pk-cap), the count at its end. */
+.lc-pk-cap .lst-mlab {
+  height: auto;
+  padding: 0;
+  color: inherit;
+}
+.lst-wc-count {
+  margin-left: auto;
+}
+/* The rows pinned under the card (Specialist scan, Double-check): the name, its tag beside it, what it holds at the row's end in grey. */
+.lst-wc {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lst-wc .lst-tag {
+  margin-left: 0;
+}
+.lst-wc-end {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lst-wc .lc-who-row > svg:last-child {
+  flex: none;
+  color: var(--l-ink-4);
+}
+/* What a pick here does, and what a Specialist scan is: 12px grey lines, a hairline over the card's last. */
+.lst-wc-foot,
+.lst-wc-say {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lst-wc-foot {
+  margin: 4px -4px -4px;
+  padding: 7px 12px 9px;
+  box-shadow: inset 0 0.5px 0 var(--lc-line2);
+}
+.lst-wc-say {
+  padding: 6px 8px 4px;
 }
 
 /* ---------- The dock ---------- */

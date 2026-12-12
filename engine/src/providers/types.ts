@@ -69,6 +69,11 @@ export type ApprovalRequest = {
     The runtime puts what can't be undone first and what made the level ask after (runtime.ts, approve).
   */
   why?: ApprovalWhy[];
+  /**
+    The agent tool's own built-in web search or web fetch, as its driver knows it (never a tool from an MCP server, whatever
+    its name): the only asks a headless computer whose bot may answer lets through by itself (Runtime.botAnswer).
+  */
+  web?: "web search" | "web fetch";
 };
 
 /** The agent's words for a step as the card shows them: one line, trimmed, at most 140 characters. None when it said nothing. */
@@ -94,7 +99,12 @@ export type TurnSink = {
   /** Asks you to pick between options; resolves with an answer per question, or null if you skipped. */
   /** `optional`: fine to go unanswered, so nobody being there (a routine) answers it with null rather than waiting. */
   /** `elicited`: an MCP server asks it (an elicitation), not the agent, so an app outside Liner Code can't answer a choice of it. */
-  ask(questions: Question[], signal: AbortSignal, o?: { optional?: boolean; elicited?: boolean }): Promise<Record<string, string> | null>;
+  /**
+    `consent`: the question only asks leave for something its tool does (OpenCode's "Allow OpenCode to search the web?"), and
+    `answers` is the answer that gives it, by question: what Liner answers when the person let it answer such an ask
+    (Runtime.botAnswer). Shown as any question otherwise.
+  */
+  ask(questions: Question[], signal: AbortSignal, o?: { optional?: boolean; elicited?: boolean; consent?: { what: "web search" | "web fetch"; answers: Record<string, string> } }): Promise<Record<string, string> | null>;
   /** Shows a plan to approve; resolves with your decision, and the plan as you edited it when you did. */
   propose(title: string, plan: string, signal: AbortSignal): Promise<{ approve: boolean; note?: string; plan?: string }>;
   /** Token use. `total` means the numbers are the session's running totals, not this turn's. */
@@ -140,6 +150,18 @@ export type WakeTurn = {
   runtime sends the turn again with the conversation so far.
 */
 export class ResumeFailed extends Error {}
+/** The tool's own process ended under a turn: how it ended and the last of what it wrote to stderr, for Thread.problem. */
+export class RunnerExited extends Error {
+  readonly exitCode: number | null;
+  readonly signal: string | null;
+  readonly stderr: string;
+  constructor(message: string, o: { exitCode?: number | null; signal?: string | null; stderr?: string } = {}) {
+    super(message);
+    this.exitCode = o.exitCode ?? null;
+    this.signal = o.signal ?? null;
+    this.stderr = o.stderr ?? "";
+  }
+}
 
 export type OpenOptions = {
   /** The tool as the picker knows it, when it isn't the tool itself ("claude.api-deepseek": an endpoint through Claude Code): its agents' models are named under it. */

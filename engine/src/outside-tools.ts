@@ -366,7 +366,8 @@ export class Outside {
 
 /**
   A project's origin as another computer can clone it: an https address (any user and password in it taken out) or an ssh
-  one. Never a local path or file:// address, which names a place on this Mac. Undefined for none.
+  one (its user kept, as ssh needs it, and any password taken out). Never a local path or file:// address, which names a
+  place on this Mac. Undefined for none.
 */
 export async function originOf(path: string): Promise<string | undefined> {
   const r = await run("git", ["remote", "get-url", "origin"], { cwd: path, timeout: 5000 }).catch(() => null);
@@ -378,6 +379,12 @@ export async function originOf(path: string): Promise<string | undefined> {
     u.password = "";
     return u.toString();
   }
-  if (/^ssh:\/\/[^\s]+$/i.test(url) || /^[\w.-]+@[\w.-]+:[^\s]+$/.test(url)) return url;
+  if (/^ssh:\/\/[^\s]+$/i.test(url)) {
+    const u = URL.parse(url);
+    if (!u) return undefined;
+    u.password = "";
+    return u.toString();
+  }
+  if (/^[\w.-]+@[\w.-]+:[^\s]+$/.test(url)) return url;
   return undefined;
 }

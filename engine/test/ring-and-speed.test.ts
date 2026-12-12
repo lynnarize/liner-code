@@ -150,14 +150,74 @@ test("the plan ring is bare, its fill the only figure, and pressed opens a compa
   const css = read("ui/src/app/usage-ring.css");
   assert.doesNotMatch(ring, /\{ring\.pct\}%/, "no percentage beside the ring");
   // Since board Foot (2026-12-11) it stands at the sidebar's foot, the busiest window of every tool.
-  assert.match(ring, /<Pop label=\{`Usage and cost\. \$\{ring\.tip\}`\} tip=\{ring\.tip\}[^>]*width=\{300\}[^>]*trigger=\{<RingMark pct=\{ring\.pct\} size=\{15\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on the tip");
+  assert.match(ring, /<Pop label=\{`Usage and cost\. \$\{ring\.tip\}`\} tip=\{ring\.tip\}[^>]*width=\{300\}[^>]*trigger=\{<RingMark pct=\{ring\.pct\} size=\{16\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on the tip");
   assert.match(ring, /Usage and cost[\s\S]*?Open the page[\s\S]*?<I\.chevR/, "Usage and cost at its head, with the way to the whole page");
   assert.match(ring, /close\(\), window\.dispatchEvent\(new CustomEvent\("lc:usage"\)\)/);
   assert.doesNotMatch(ring, /MenuFoot|lc-pop-foot/, "no foot");
   // One line a window, never two: names give way with an ellipsis.
   assert.match(css, /\.lc-lim-head,\n\.lc-lim-w \{[^}]*height: 28px;[^}]*white-space: nowrap;/);
   assert.match(css, /\.lc-lim-n \{[^}]*text-overflow: ellipsis;/);
-  assert.match(css, /\.lc-lim-w\[data-high\] \.lc-lim-bar > \* \{\s*background: var\(--l-warn\);/, "amber from 80%");
+  assert.match(css, /\.lc-lim-w\[data-level="warn"\] \.lc-lim-bar > \* \{\s*background: var\(--l-warn\);/, "amber from 80%");
+});
+
+test("the usage ring is drawn as Inbox and Settings are, at Phosphor's line in their ink, with colour only for warn and a limit used up", () => {
+  const ring = read("ui/src/app/UsageRing.tsx");
+  const css = read("ui/src/app/usage-ring.css");
+  const icons = read("ui/src/app/icons.tsx");
+  const mark = ring.slice(ring.indexOf("export function RingMark"), ring.indexOf("/** A window's name"));
+  assert.match(icons, /export const PH_LINE = 1;/, "Phosphor's regular line, 16 of its 256 units, is one unit on the 16 grid");
+  assert.match(mark, /viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth=\{PH_LINE\} strokeLinecap="round"/, "the neighbours' box and line, round ends, in the button's own ink");
+  assert.match(mark, /const r = 6;/, "Phosphor's circle, as wide as the glyphs beside it");
+  assert.match(mark, /className="lc-uring-track"/, "a faint full track under the arc");
+  assert.match(mark, /M 8 \$\{8 - r\} A/, "the arc starts at 12 o'clock");
+  assert.doesNotMatch(mark, /strokeDasharray|strokeDashoffset|strokeWidth="1\.75"/, "no dashes and no heavier line");
+  // The button is .lc-ib whole: no colour, size or wash of its own, so it rests, hovers and opens as its neighbours do.
+  assert.match(ring, /triggerClass="lc-ib lc-sb-fi lc-uring" triggerAttrs=\{\{ "data-level": limitLevel\(ring\.pct\) \}\}/);
+  assert.doesNotMatch(css, /\.lc-uring \{|\.lc-pick\.lc-uring|\.lc-uring\[data-high\]|\.lc-uring:hover|\.lc-uring\[data-open\]/, "the ring's button has a look of its own");
+  assert.match(css, /\.lc-uring-track \{\s*stroke-opacity: [\d.]+;\s*\}/);
+  assert.match(css, /\.lc-uring\[data-level="warn"\] \.lc-uring-arc \{\s*stroke: var\(--l-warn\);/);
+  assert.match(css, /\.lc-uring\[data-level="limit"\] \.lc-uring-arc \{\s*stroke: var\(--l-danger\);/);
+  const logic = read("ui/src/app/worklists-logic.ts");
+  assert.match(logic, /export const limitLevel = \(pct: number\): "warn" \| "limit" \| undefined => \(pct >= 100 \? "limit" : pct >= LIMIT_HIGH \? "warn" : undefined\);/, "warn from 80%, limit at 100%, nothing while fine");
+});
+
+test("the usage pop-up shows each tool as its own group under its logo, its name and its plan as a small round chip", () => {
+  const ring = read("ui/src/app/UsageRing.tsx");
+  const css = read("ui/src/app/usage-ring.css");
+  assert.match(ring, /<section key=\{`\$\{tool\.provider\}:\$\{tool\.models \?\? ""\}`\} className="lc-lim-group" aria-label=/, "a group a tool, named for a screen reader");
+  assert.match(ring, /<ModelMark kind=\{markOf\(`\$\{tool\.provider\}:`\)\} size=\{16\} \/>\s*<span className="lc-lim-tool">\{tool\.label\}<\/span>/, "the tool's real logo at 16 before its name");
+  assert.match(ring, /<span className="lc-chip lc-lim-plan" data-size="sm">\s*\{tool\.plan\}/, "the plan as the small fact chip");
+  assert.match(css, /\.lc-lim-group \+ \.lc-lim-group \{[^}]*border-top: 0\.5px solid var\(--lc-line2\);/, "a hairline between groups");
+  assert.match(css, /\.lc-lim-group \{[^}]*padding: 6px 0;/, "even padding in a group");
+  assert.match(css, /\.lc-lim-tool \{[^}]*font-weight: 500;[^}]*color: var\(--l-ink\);/, "the name in medium ink");
+  assert.match(css, /\.lc-lim-r \{[^}]*color: var\(--l-ink-4\);/, "the reset time in the lightest ink");
+});
+
+test("a limit's bar is a solid thin track with a solid fill, never a row of dots, and only warn and limit colour it and its share", () => {
+  const ring = read("ui/src/app/UsageRing.tsx");
+  const css = read("ui/src/app/usage-ring.css");
+  assert.doesNotMatch(ring, /lc-dotbar/, "the bar of dots is still drawn");
+  assert.match(ring, /<span className="lc-lim-bar" role="meter" aria-valuemin=\{0\} aria-valuemax=\{100\} aria-valuenow=\{used\}/);
+  assert.match(ring, /className="lc-lim-w" data-level=\{limitLevel\(used\)\}/);
+  assert.match(css, /\.lc-lim-bar \{[^}]*height: 4px;[^}]*border-radius: var\(--lc-r-pill\);[^}]*background: var\(--l-wash-3\);/, "a thin solid track, fully round");
+  assert.match(css, /\.lc-lim-bar > \* \{[^}]*border-radius: var\(--lc-r-pill\);[^}]*background: var\(--l-ink\);/, "a solid fill in ink while fine");
+  assert.match(css, /\.lc-lim-w\[data-level="limit"\] \.lc-lim-bar > \* \{\s*background: var\(--l-danger\);/, "red when used up");
+  assert.match(css, /\.lc-lim-w\[data-level="warn"\] \.lc-lim-p \{\s*color: var\(--l-warn-text\);/);
+  assert.match(css, /\.lc-lim-w\[data-level="limit"\] \.lc-lim-p \{\s*color: var\(--l-danger-text\);/);
+  assert.match(css, /\.lc-lim-p \{[^}]*text-align: right;[^}]*font-variant-numeric: tabular-nums;[^}]*color: var\(--l-ink-2\);/, "the share right-aligned in figures of one width, ink while fine");
+  assert.doesNotMatch(css.slice(0, css.indexOf("/* The speed on the line")), /dotted|dashed|radial-gradient|repeating-/, "nothing dotted or dashed in the ring and its pop-up");
+});
+
+test("today's and this month's spend read as a name over its figure in one row closed by a hairline, with no filled tile", () => {
+  const ring = read("ui/src/app/UsageRing.tsx");
+  const css = read("ui/src/app/usage-ring.css");
+  assert.doesNotMatch(ring + css, /lc-lim-tile/, "the filled tiles are still there");
+  assert.match(ring, /<div className="lc-lim-fact">\s*<span className="lc-lim-fn">Today<\/span>\s*<b className="lc-lim-fv">\{spend \? money\(spend\.today\) : "…"\}<\/b>/);
+  assert.match(ring, /<span className="lc-lim-fn">This month<\/span>\s*<span className="lc-lim-fv">\s*<b>\{spend \? money\(spend\.month\) : "…"\}<\/b>\s*\{budget > 0 && <small> of \{money\(budget\)\}<\/small>\}/, "the month of the budget, when one is set");
+  assert.match(css, /\.lc-lim-spend \{[^}]*grid-template-columns: 1fr 1fr;[^}]*border-bottom: 0\.5px solid var\(--lc-line2\);/, "side by side, a hairline under them");
+  assert.doesNotMatch(css.slice(css.indexOf(".lc-lim-spend {"), css.indexOf(".lc-lim-group {")), /background|--l-font-mono/, "no fill and no mono figure");
+  assert.match(css, /\.lc-lim-fn \{\s*font-size: var\(--lc-t-meta\);\s*line-height: var\(--lc-lh-meta\);\s*font-weight: 500;\s*color: var\(--l-ink-3\);/, "the name as a pull request's fact names it");
+  assert.match(css, /\.lc-lim-fv \{[^}]*font-variant-numeric: tabular-nums;/);
 });
 
 test("the speed stands on the line, the ring gone to the sidebar's foot, with no dot of its own, and its pop-up has a verdict in place of a chart of turns", () => {

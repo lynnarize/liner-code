@@ -47,9 +47,10 @@ test("A scan's questions offer Skip the rest beside Skip while two or more are l
 test("Liner Security's Projects and Problems have one find field that is always there, so no toggle can open an empty search again", () => {
   // A toggle once got out of step with its field (a blur emptied it before the toggle's click opened it again): the field is always there now.
   // Problems is the page Findings.tsx draws (the plain-words redesign, board B), so its field says "Find a problem".
-  for (const [file, words] of [["security/Projects.tsx", "Find a project"], ["security/Findings.tsx", "Find a problem"]]) {
+  // Since the lit sheets (2026-12-12) Problems' field is the Inbox's own (worklists.css .lc-wl-field), a label round the input.
+  for (const [file, words, from, to] of [["security/Projects.tsx", "Find a project", "<PaneField", "</PaneField>"], ["security/Findings.tsx", "Find a problem", '<label className="lc-wl-field lf-search">', "</label>"]]) {
     const src = app(file);
-    const field = span(src, "<PaneField", "</PaneField>");
+    const field = span(src, from, to);
     assert.match(field, new RegExp(`placeholder="${words}"`), `${file}'s field does not say ${words}`);
     assert.doesNotMatch(field, /onBlur/, `${file}'s field still closes on blur`);
     assert.doesNotMatch(src, /setQuery\(query === null \? "" : null\)/, `${file} still toggles its search in and out`);

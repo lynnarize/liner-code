@@ -36,6 +36,9 @@ export const WEIGHT: IconWeight = "regular";
 /** The stroke, in grid units, that lands at a real 1.5px from 14px up and 1.25px below, for the marks still drawn as lines; `w` is the mark's own weight at 1.5, kept in proportion. */
 export const wt = (size: number, grid: number, w = 1.5) => +((((size >= 14 ? 1.5 : 1.25) * grid) / size) * (w / 1.5)).toFixed(3);
 
+/** Phosphor's regular line, 16 of its 256 units: one unit on the 16 grid, 1px at 16. A mark that stands among the glyphs as their equal (the usage ring between Inbox and Settings) is drawn with it, so it carries their line and not the heavier one `wt` gives. */
+export const PH_LINE = 1;
+
 /** The stroke as a style: `sw` scaled by the place's --lc-stroke (1 unless a menu, a pop-up or the details card says less). In px, which inside an SVG are its own units. */
 export const lean = (sw: number, style?: CSSProperties): CSSProperties => ({ strokeWidth: `calc(${sw}px * var(--lc-stroke, 1))`, ...style });
 

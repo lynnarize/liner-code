@@ -1,22 +1,26 @@
 /*
-  Liner Security: one problem, open in the panel beside the Problems list (board B). It reads top to bottom as the story
-  goes: its head (how bad, whether the double-check held, the problem before and after, close), its title and where it is,
-  then What can happen (the lead, tinted by how bad it is), Who can do it and What they get side by side, Where in the code
-  (what is wrong, then the lines), and How to fix it (the scan's own words and a small change when it gave one, else what
-  Fix it will do). Then three folded rows: How to see it yourself, the double-check, and History and notes. Its foot: Not a
-  problem (with why), Ask about it, and Fix it, which asks first, in the panel: who will fix it (changeable, through the
-  app's own picker) and what it costs (a separate copy, a test, about how long on whose plan). Start the fix then does what
-  Fix always did: a session in a separate copy of the project (a worktree of its own) with the problem as its brief, opened
-  at once. The Overview's Fix opens a problem here with that ask already showing. While a fix works or waits, Fix it is
-  Open the fix or Review the fix; a problem fixed or marked not a problem has Reopen. Builder U2.
+  Liner Security: one problem, open in the panel beside the Problems list (board B), drawn in the shape the Inbox's detail
+  and the pull request Overview share (lit sheets, 2026-12-12). Its top line: the project in the quiet mono line, its place
+  in the list, the problem before and after, Close. Then the Overview's head (the title large, where it is in mono, which
+  opens the file) and its facts row (Severity in its own colour, Status, Found by, Found, and Sure when the double-check
+  wasn't), so nothing above says them again. Then What can happen, the lead at the chat's reading size; Who can do it and
+  What they get as one card of two ruled rows; Where in the code as a card (the file in its head with Open in your editor,
+  what is wrong, then the lines); How to fix it as a card whose head names who fixes it (the scan's own words and a small
+  change when it gave one, else what Fix it will do); and one card of three rows that open in place: How to see it
+  yourself, the double-check, and History and notes. Its foot: Not a problem (with why), Ask about it, and Fix it, which
+  asks first, in the panel: who will fix it (changeable, through the app's own picker) and what it costs (a separate copy,
+  a test, about how long on whose plan). Start the fix then does what Fix always did: a session in a separate copy of the
+  project (a worktree of its own) with the problem as its brief, opened at once. The Overview's Fix opens a problem here
+  with that ask already showing. While a fix works or waits, Fix it is Open the fix or Review the fix; a problem fixed or
+  marked not a problem has Reopen. Builder U2.
 
   Everything a problem says was written by an agent, a checker or a report file, so it is shown as text only, never as
   HTML. The few shapes it may take are read here: `code` in backticks, a fenced ``` block as a command, lines starting
   "- " as a list. Long unbroken strings wrap, so nothing widens the panel.
 */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CodeExcerpt, DismissReason, FindingFixHow, ProviderInfo, SecurityFinding } from "@contracts";
-import { DISMISS_LABEL, eventText, familyOf, fixingNow, lookText, splitModel, startOf } from "@contracts";
+import type { CodeExcerpt, DismissReason, FindingFixHow, ProviderInfo, SecurityFinding, Severity } from "@contracts";
+import { DISMISS_LABEL, SEVERITY_LABEL, eventText, familyOf, fixingNow, lookText, splitModel, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { useEngine } from "../engine";
@@ -27,11 +31,13 @@ import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
 import { SendBox } from "../Composer";
 import { PaneBody, PaneButton, PaneFoot, PaneHead, PaneTool, PaneWords, PANE_TOOL } from "../Pane";
 import { MenuFoot, PanelHead, Pop, Row, Sep } from "../ui";
+import { OverCard, OverFacts, OverHead, type OverFact } from "../PrOver";
 import { act, MOCK } from "./findings-data";
 import { panelActs, type PanelAct } from "./picks";
-import { SevMark, takeFixAsk, toolName } from "./parts";
+import { takeFixAsk, toolName } from "./parts";
 import { goSecurity } from "./store";
 import { fixedAt, insideProject, tidyEnd, when } from "./when";
+import "../pr-over.css";
 import "./findings.css";
 
 const REASONS = Object.keys(DISMISS_LABEL) as DismissReason[];
@@ -161,9 +167,10 @@ function CodeBox({ file, label, onOpen, note, children }: { file?: string; label
 }
 
 /** A piece of code a problem points at: its lines numbered from where they start, the ones that matter tinted. */
-function Excerpt({ x, onOpen }: { x: CodeExcerpt; onOpen?: () => void }) {
+function Excerpt({ x, own, onOpen }: { x: CodeExcerpt; own?: boolean; onOpen?: () => void }) {
+  // The card's head names the first place's file; a place in another file names its own over its lines.
   return (
-    <CodeBox file={x.file} label={`${x.file}, from line ${x.start}`} onOpen={onOpen}>
+    <CodeBox file={own ? x.file : undefined} label={`${x.file}, from line ${x.start}`} onOpen={onOpen}>
       {x.lines.map((l, i) => {
         const n = x.start + i;
         const hit = x.hit.includes(n);
@@ -227,35 +234,14 @@ const ACT_WORDS: Record<PanelAct, string> = { fix: "Fix it", "open-fix": "Open t
 /** The icon a history row is drawn with, by what happened. */
 const ACT_ICON: Record<string, (p: { size?: number }) => ReactNode> = { found: I.search, "raised-again": I.refresh, looked: I.settle, dismissed: I.close, reopened: I.undo, "fix-started": I.tool, fixed: I.check, note: I.comment };
 
-/** How a problem stands in a few words, on its row and in its head, as Overview says it (no chip): a tone (`ok` green, `warn` amber) and a mark or icon before the words. */
-function Chip({ tone, icon, children }: { tone?: "ok" | "warn"; icon?: ReactNode; children: ReactNode }) {
+/** How bad, as a fact's round chip in that severity's own colour: its dot and its word, on a thin tone of it, never a filled slab. */
+export function SevChip({ severity }: { severity: Severity }) {
   return (
-    <span className="lf-chip" data-tone={tone}>
-      {icon}
-      {children}
+    <span className="lc-chip lf-sevchip" data-sev={severity}>
+      <i aria-hidden />
+      {SEVERITY_LABEL[severity]}
     </span>
   );
-}
-
-/**
-  The one chip a problem's row carries (board B), the state that wants you first: a fix ready (amber, the Needs you box),
-  a fix at work (the Working box held still: the sidebar's row is the one that moves), then the double-check (Double-checked
-  in green, Not sure), else where it came from. A fixed one says when; one marked not a problem says why.
-*/
-export function ProblemChip({ f }: { f: SecurityFinding }) {
-  if (f.state === "fixed") return <Chip>Fixed {when(fixedAt(f))}</Chip>;
-  if (f.state === "dismissed") return <Chip>{f.dismissed ? DISMISS_LABEL[f.dismissed.reason] : "Not a problem"}</Chip>;
-  if (f.fix?.state === "ready") return <Chip tone="warn" icon={<StateMark state="needs" size={12} />}>Fix ready</Chip>;
-  if (f.fix?.state === "working") return <Chip icon={<StateMark state="working" still size={12} />}>Fixing</Chip>;
-  return <LookChip f={f} />;
-}
-
-/** The double-check as a chip; with none, where the problem came from. */
-function LookChip({ f, quietNone }: { f: SecurityFinding; quietNone?: boolean }) {
-  if (f.look.state === "confirmed") return <Chip tone="ok" icon={<I.check size={12} />}>Double-checked</Chip>;
-  if (f.look.state === "unconfirmed") return <Chip>Not sure</Chip>;
-  if (quietNone) return null;
-  return <Chip>{f.source === "checks" ? "From the quick checks" : f.source === "github" ? "From GitHub" : f.source === "sarif" ? "From a report file" : "Not checked yet"}</Chip>;
 }
 
 /**
@@ -422,7 +408,8 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   // The folded rows open: How to see it yourself ("see"), the double-check ("look"), History and notes ("history").
   const [folds, setFolds] = useState<Set<string>>(() => new Set());
   const who = useWho();
-  const tool = useToolWords(useFixer(f.projectId)).tool;
+  const fixer = useToolWords(useFixer(f.projectId));
+  const tool = fixer.tool;
   const root = useRef<HTMLElement>(null);
   // A new problem starts at its top, folded, with no ask open, unless the Overview's Fix opened it to ask (parts.tsx
   // askToFix): then "Fix this problem?" shows at once. The hand-off is taken once; the ref keeps it for this problem, so the
@@ -474,26 +461,33 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
       {(close) => <Row title="Open on GitHub" icon={<I.external size={14} />} onPick={() => (close(), bridge.openExternal(f.url!))} />}
     </Pop>
   );
-  const found = f.source === "agent" ? `found by ${who(firstFound?.by) || "a scan"}, ${when(firstFound?.at ?? f.foundAt)}` : `${f.source === "checks" ? "found by the quick checks" : f.source === "github" ? "imported from GitHub" : "imported from a report file"}, ${when(f.foundAt)}`;
-  // Who can do it and What they get stand side by side while both are short; long words or a list stack them.
-  const short = (s?: string) => !s || (s.length <= 160 && !s.includes("\n"));
-  const facts = [ex?.who && { label: "Who can do it", text: ex.who }, ex?.gets && { label: "What they get", text: ex.gets }].filter((x): x is { label: string; text: string } => Boolean(x));
+  // Who found it, as its fact names it: the tool of the scan, else the quick checks, GitHub or a report file.
+  const foundBy = f.source === "agent" ? upFirst(who(firstFound?.by) || "a scan") : f.source === "checks" ? "Quick checks" : f.source === "github" ? "GitHub" : "A report file";
+  const status = f.state === "fixed" ? "Fixed" : f.state === "dismissed" ? "Not a problem" : f.fix?.state === "ready" && fixing ? "Fix ready" : fixing ? "Fixing" : "Open";
+  // The facts say once what the head's tag and the "found by" line used to: how bad, how it stands, who found it and when,
+  // and Not sure only when the double-check said so (its fold says the rest of the double-check).
+  const facts: (OverFact & { chips?: ReactNode })[] = [
+    { name: "Severity", word: SEVERITY_LABEL[f.severity], chips: <SevChip severity={f.severity} /> },
+    { name: "Status", word: status, mark: status === "Fixing" ? <StateMark state="working" size={12} still /> : status === "Fix ready" ? <StateMark state="needs" size={12} still /> : status === "Fixed" ? <I.check size={12} /> : undefined, tone: status === "Fixed" ? "ok" : status === "Fix ready" ? "warn" : undefined },
+    { name: "Found by", word: foundBy },
+    { name: "Found", word: when(firstFound?.at ?? f.foundAt), mark: <I.clock size={12} /> },
+    ...(f.look.state === "unconfirmed" ? [{ name: "Sure", word: "Not sure" }] : []),
+  ];
+  const where = f.file ? `${f.file}${f.line ? `:${f.line}` : ""}` : "";
+  const openWhere = f.file ? open(f.file) : undefined;
+  // The first place's file heads the card; a second place in another file says its own over its lines.
+  const headFile = places[0]?.file ?? f.file;
   const lookBy = who(f.look.by) || "another model";
 
   return (
     <aside ref={root} className="lf-x" aria-label={`The problem: ${f.title}`}>
+      {/* The top line as the Inbox's detail has it: where it lives in the quiet mono line, then its place, the arrows and Close. */}
       <PaneHead
         name="Problem"
         hideName
         onClose={onClose}
         closeLabel="Close the problem"
-        shows={
-          <>
-            <SevMark severity={f.severity} />
-            <LookChip f={f} quietNone />
-            {(f.state !== "open" || fixing) && <span className="lf-x-hmore">{f.state === "fixed" ? <Chip>Fixed</Chip> : f.state === "dismissed" ? <Chip>Not a problem</Chip> : <ProblemChip f={f} />}</span>}
-          </>
-        }
+        shows={projectName ? <span className="lf-x-where">{projectName}</span> : undefined}
         tools={
           <>
             {place && <span className="lf-x-place"><PaneWords>{place}</PaneWords></span>}
@@ -506,16 +500,23 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
 
       <PaneBody className="lf-x-body">
         <div className="lf-x-col">
-          <div className="lf-x-top">
-            <h2 className="lf-x-h2">{f.title}</h2>
-            {/* Each part carries the dot before it, and the line's own first dot is cut off at its edge, so a wrap never leaves a dot at a line's end or start. */}
-            <div className="lf-x-meta">
-              <div>
-                {projectName && <span>{projectName}</span>}
-                {f.file && <span className="lf-x-mono">{f.file}{f.line ? `:${f.line}` : ""}</span>}
-                <span>{found}</span>
-              </div>
-            </div>
+          {/* The head and facts are the Overview's (PrOver.tsx): the title large, where it is in mono, then each fact under its name. */}
+          <div className="lf-x-head">
+            <OverHead
+              title={f.title}
+              extra={
+                where ? (
+                  openWhere ? (
+                    <button type="button" className="lf-x-file l-focus" title="Open in your editor" onClick={openWhere}>
+                      <code>{where}</code>
+                    </button>
+                  ) : (
+                    <code>{where}</code>
+                  )
+                ) : undefined
+              }
+            />
+            <OverFacts facts={facts} />
           </div>
 
           {/* Closed, it says how first: when it was fixed, or why it isn't a problem and when you said so. */}
@@ -536,48 +537,66 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
             </div>
           )}
 
-          {/* What can happen: the lead sentence, in a block tinted by how bad it is, with that colour's halftone in its corner. */}
+          {/* What can happen: the lead, at the chat's reading size, as the Overview's own words are; how bad is the Severity fact's. */}
           {ex ? (
-            <div className="lf-x-leadbox" data-sev={f.severity}>
+            <section className="lf-x-lead" aria-label="What can happen">
               <div className="lf-x-lab">What can happen</div>
-              <p className="lf-x-lead"><Inline text={tidyEnd(ex.lead || f.title)} /></p>
-            </div>
+              <p className="lc-pov-sum"><Inline text={tidyEnd(ex.lead || f.title)} /></p>
+            </section>
           ) : (
             <p className="lf-x-quiet">Nothing more was said about it than its title{f.rule ? ` and its rule, ${f.rule}` : ""}.</p>
           )}
 
-          {facts.length > 0 && (
-            <div className="lf-x-facts" data-stack={facts.length < 2 || !facts.every((x) => short(x.text)) || undefined}>
-              {facts.map((x) => (
-                <div key={x.label} className="lf-x-fact">
-                  <div className="lf-x-lab">{x.label}</div>
-                  <div className="lf-x-txt"><Words text={x.text} /></div>
+          {/* Who can do it and What they get: one card of two ruled rows, the name at the left in grey, the words beside it. */}
+          {(ex?.who || ex?.gets) && (
+            <OverCard label="Who can do it and what they get" className="lf-x-card lf-x-pair">
+              {ex?.who && (
+                <div className="lf-x-prow">
+                  <span className="lf-x-pname">Who can do it</span>
+                  <div className="lf-x-txt"><Words text={ex.who} /></div>
                 </div>
-              ))}
-            </div>
+              )}
+              {ex?.gets && (
+                <div className="lf-x-prow">
+                  <span className="lf-x-pname">What they get</span>
+                  <div className="lf-x-txt"><Words text={ex.gets} /></div>
+                </div>
+              )}
+            </OverCard>
           )}
 
           {(ex?.wrong || places.length > 0 || f.file) && (
-            <section className="lf-x-sec" aria-label="Where in the code">
-              <div className="lf-x-lab">Where in the code</div>
+            <OverCard
+              label="Where in the code"
+              className="lf-x-card"
+              mark={<I.file size={14} />}
+              title="Where in the code"
+              meta={headFile ? <code className="lf-x-mono">{places[0] ? places[0].file : where}</code> : undefined}
+              end={headFile && open(headFile) ? <PaneTool label="Open in your editor" icon={<I.external size={16} />} onClick={open(headFile)} /> : undefined}
+            >
               {ex?.wrong && <div className="lf-x-txt lf-x-say"><Words text={ex.wrong} /></div>}
               {places.length ? (
-                places.map((x, i) => <Excerpt key={i} x={x} onOpen={open(x.file)} />)
+                places.map((x, i) => <Excerpt key={i} x={x} own={x.file !== headFile} onOpen={open(x.file)} />)
               ) : f.file ? (
-                <CodeBox file={`${f.file}${f.line ? `:${f.line}` : ""}`} label={f.file} onOpen={open(f.file)} note="No lines came with this problem, only the file." />
+                <p className="lf-x-quiet lf-x-nolines">No lines came with this problem, only the file.</p>
               ) : null}
-            </section>
+            </OverCard>
           )}
 
-          {/* How to fix it: the scan's own words and its small change; without them, what Fix it will do. */}
+          {/* How to fix it: the scan's own words and its small change; without them, what Fix it will do. Its head names who fixes it. */}
           {(how || f.state === "open") && (
-            <section className="lf-x-sec" aria-label="How to fix it">
-              <div className="lf-x-lab">How to fix it</div>
+            <OverCard
+              label="How to fix it"
+              className="lf-x-card"
+              mark={<I.tool size={14} />}
+              title="How to fix it"
+              end={f.state === "open" && fixer.ref ? <span className="lf-x-fixer">{fixer.mark}{fixer.tool ? upFirst(fixer.tool) : fixer.name}</span> : undefined}
+            >
               {how ? (
                 <>
                   <div className="lf-x-txt lf-x-say">
                     <Words text={how.how} />
-                    {f.state === "open" && !fixing && tool && <p className="lf-x-quiet">{upFirst(tool)} can make this change for you in a separate copy: press Fix it.</p>}
+                    {f.state === "open" && !fixing && tool && <p className="lf-x-quiet">Fix it makes this change for you in a separate copy.</p>}
                   </div>
                   {how.change && how.change.lines.length > 0 && <Change change={how.change} />}
                 </>
@@ -586,10 +605,11 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
                   <p>{fixing ? `${f.fix?.state === "ready" ? "A fix is ready" : "A fix is being made"} in a separate copy, with this problem as its brief.` : `Fix it starts ${tool || "a tool you have"} on a separate copy of your project, with this problem as its brief.`}</p>
                 </div>
               )}
-            </section>
+            </OverCard>
           )}
 
-          <div className="lf-x-folds">
+          {/* The three folds as one card of ruled rows that open in place, each with its count or date at its end. */}
+          <OverCard label="More about it" className="lf-x-card lf-x-folds">
             {ex?.see?.length ? (
               <Fold title="How to see it yourself" note={ex.see.length === 1 ? "1 step" : `${ex.see.length} steps`} {...fold("see")}>
                 <div className="lf-x-txt">
@@ -604,7 +624,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
               </Fold>
             ) : null}
             {f.look.state !== "none" ? (
-              <Fold title={f.look.state === "confirmed" ? `Double-checked by ${lookBy}` : `Not sure: ${lookBy} couldn't confirm it`} note={f.look.at ? when(f.look.at) : undefined} {...fold("look")}>
+              <Fold title={f.look.state === "confirmed" ? `Double-checked by ${lookBy}` : `Double-check by ${lookBy}`} note={f.look.at ? when(f.look.at) : undefined} {...fold("look")}>
                 <div className="lf-x-txt">
                   {/* Through lookText: records saved by earlier builds carry the old words ("Couldn't confirm: the second look…"). */}
                   {lookText(f.look) && <p>{lookText(f.look)}</p>}
@@ -639,7 +659,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
                 <SendBox value={note} label="Add a note" placeholder="Add a note" disabled={busy} onChange={setNote} onSend={addNote} />
               </div>
             </Fold>
-          </div>
+          </OverCard>
         </div>
       </PaneBody>
 

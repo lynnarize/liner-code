@@ -69,12 +69,15 @@ test("The Overview answers first in one card, To do and a 384 column of Projects
   assert.match(tsx, /<StepMark state="waiting"/);
 });
 
-test("A finding open beside the list is 540 wide at most, its title in Instrument Sans, its lead in a tinted block without dots", () => {
+test("A finding open beside the list is 540 wide at most, its head the Overview's, and its lead plain words at the chat's size with no tinted block", () => {
+  // The lit sheets (2026-12-12): the title is the Overview's (OverHead, 20/28/600), how bad is the Severity fact's chip, and
+  // What can happen is the lead at the reading size, so the filled slab tinted by how bad it is went.
   const css = sheet("security/findings.css");
   assert.match(value(blocks(css, ".lf-x")[0], "width") ?? "", /540px\)$/);
-  assert.equal(value(blocks(css, ".lf-x-h2")[0], "font-family"), "var(--lc-font-name)");
-  assert.match(read("security/FindingPanel.tsx"), /<div className="lf-x-leadbox" data-sev=\{f\.severity\}>\s*<div className="lf-x-lab">What can happen<\/div>/, "the lead's block carries dots again, or lost its label");
-  assert.ok(blocks(css, ".lf-x-leadbox").some((b) => /color-mix\(in oklab, var\(--lf-sv\) 9%/.test(value(b, "background") ?? "")), "the lead's block is not tinted by how bad it is");
+  const panel = read("security/FindingPanel.tsx");
+  assert.match(panel, /<OverHead\s+title=\{f\.title\}/, "the problem's title is not the Overview's head");
+  assert.match(panel, /<div className="lf-x-lab">What can happen<\/div>\s*<p className="lc-pov-sum">/, "the lead lost its label, or is not at the Overview's reading size");
+  assert.equal(blocks(css, ".lf-x-leadbox").length, 0, "the lead is still a block tinted by how bad it is");
 });
 
 test("Design's canvas is the ground with a grid of dots, the picked layer is blue with its name, and the lead draws in the accent, the sidekick in blue", () => {
@@ -209,11 +212,9 @@ test("A scan you stopped rests as a finished one with the word Stopped; only a s
   assert.match(read("security/Projects.tsx"), /s\.state === "stopped" \? "skipped" : s\.state === "failed" \? "failed"/, "a stopped scan in Projects still draws the red cross");
 });
 
-test("With a problem open, its own row keeps its chip: the tick box shows there only while picking or for the keyboard", () => {
-  // Since board B a row's end holds its chip (Double-checked, Fix ready…), not a severity tag, and the box takes that place.
+test("A row's chips never give way to its tick box, which has a place of its own at the row's left, with a problem open or not", () => {
+  // Since the lit sheets (2026-12-12) the box stands inside the row's left edge, under its card head's mark, so no rule hides a row's chips for it.
   const css = sheet("security/findings.css");
-  const kept = blocks(css, ".lf[data-panel]:not([data-picking]) .lf-li:has(> .lf-rw[data-on]):not(:has(:focus-visible)) > .lc-pane-check")[0];
-  assert.equal(value(kept, "opacity"), "0", "pointing at the open problem's row still shows its tick box");
-  assert.match(css, /\.lf\[data-panel\] \.lf-li:hover:not\(:has\(> \.lf-rw\[data-on\]\)\) \.lf-chip[,{\s]/, "pointing at another row doesn't hide its chip for the box");
-  assert.doesNotMatch(css, /\.lf\[data-panel\] \.lf-li:hover \.lf-chip\b/, "a rule hides every row's chip on hover, the open one's too");
+  assert.doesNotMatch(css, /\.lf-chips?[^{]*\{[^}]*visibility: hidden/, "a row's chips still give their place to the box");
+  assert.equal(blocks(css, ".lf[data-panel] .lf-li > .lc-pane-check").length, 0, "the box still moves when a problem opens");
 });

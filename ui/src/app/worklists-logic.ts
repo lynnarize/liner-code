@@ -276,6 +276,8 @@ export function limitsFor(limits: ToolLimits[], ref: string): ToolLimits | undef
 export const usedNow = (w: LimitWindow, now = Date.now()) => (w.resetsAt !== undefined && w.resetsAt <= now ? 0 : Math.max(0, Math.min(100, w.usedPercent)));
 /** From this share of a window the ring and its line turn amber. */
 export const LIMIT_HIGH = 80;
+/** How a share of a limit reads in colour: nothing while fine, warn from LIMIT_HIGH, limit once it is used up. Colour carries this alone. */
+export const limitLevel = (pct: number): "warn" | "limit" | undefined => (pct >= 100 ? "limit" : pct >= LIMIT_HIGH ? "warn" : undefined);
 
 /**
   The message box's usage ring: the chosen tool's busiest plan window right now, its fill and its tooltip ("Claude Code: 38%

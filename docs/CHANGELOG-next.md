@@ -64,3 +64,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The Sidekick row in the model picker opens the whole chooser, every tool and model, in a pop-up of its own.
 - Session details stays open while you work elsewhere and lies over the panel when the chat is narrow, and
   Reviewer settings closes its pop-up as Settings opens.
+- Liner Security's Problems page gives the answer first: the worst open problem, how many held up to a
+  double-check, who found them and when, then a card for each severity. An open problem shows its facts under
+  their names and its parts as cards.
+- The usage ring at the sidebar's foot is drawn like the icons beside it, and its pop-up groups the limits by
+  tool, each with its icon and plan, on solid bars.

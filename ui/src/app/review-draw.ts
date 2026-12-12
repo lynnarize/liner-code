@@ -45,3 +45,10 @@ export function roomOf<R>(segs: Seg<R>[], rest: number) {
   const px = segs.reduce((n, s) => n + (s.kind === "fold" ? FOLD : s.rows.length * LINE), 0);
   return PAD + px + (rest ? FOLD : 0);
 }
+
+/**
+  What a file does when the list's watcher says it came near or went: draws (`near`), gives its lines up (`far`), or stays
+  as it is (`keep`). With Changes behind another tab of the panel (display: none) the watcher says every file went, and
+  none has a size: a file then keeps its lines, or each would keep a room of no height and coming back would lose your place.
+*/
+export const nearStep = (near: boolean, onScreen: boolean): "near" | "far" | "keep" => (near ? "near" : onScreen ? "far" : "keep");

@@ -2022,7 +2022,7 @@ class AcpSession implements ProviderSession {
     closesOnExit(child);
     child.on("close", (code, signal) => {
       // How it ended goes with the turn it ends (Thread.problem): its exit code and the end of its stderr, its words as before.
-      fail(new RunnerExited(this.said() || unstarted || `${bin} exited with ${code}.`, { exitCode: code, signal, stderr: scrub(this.stderr.trim().split("\n").slice(-12).join("\n"), this.o.env) }));
+      fail(new RunnerExited(this.said() || unstarted || (code !== null ? `${bin} exited with ${code}.` : `${bin} was ended by signal ${signal ?? "unknown"}.`), { exitCode: code, signal, stderr: scrub(this.stderr.trim().split("\n").slice(-12).join("\n"), this.o.env) }));
       if (this.child !== child && this.child) return;
       this.child = null;
       this.booting = null;

@@ -373,6 +373,8 @@ const METHOD_WORD: Record<"squash" | "merge" | "rebase", string> = { squash: "Sq
 
 function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) => void }) {
   const [full, setFull] = useState<PrDetail | null>(null);
+  // Its details couldn't be read (gh offline, signed out): Files says so rather than reading for ever.
+  const [fullFailed, setFullFailed] = useState(false);
   const [checks, setChecks] = useState<PrCheck[] | null>(null);
   const [checksFailed, setChecksFailed] = useState<string | null>(null);
   const [tab, setTab] = useState<"summary" | "files">("summary");
@@ -390,8 +392,8 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
   useEffect(() => {
     let live = true;
     void rpc("worklists.pr", { projectId: pr.projectId, number: pr.number }).then(
-      (d) => live && setFull(d),
-      () => {},
+      (d) => live && (setFull(d), setFullFailed(false)),
+      () => live && setFullFailed(true),
     );
     void rpc("worklists.checks", { projectId: pr.projectId, number: pr.number }).then(
       (r) => live && (setChecks(r.checks), setChecksFailed(null)),
@@ -485,7 +487,14 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
           <Segmented size="sm" aria-label="Summary or files" value={tab} onValueChange={setTab} options={[{ value: "summary", label: "Summary" }, { value: "files", label: "Files", count: pr.files }]} />
         </div>
         {tab === "files" ? (
-          !full ? (
+          !full && fullFailed ? (
+            <p className="lc-wl-prose lc-quiet">
+              Couldn't read what it changes.{" "}
+              <button type="button" className="lc-wl-link l-focus" onClick={() => bridge.openExternal(pr.url)}>
+                See its files on {host}
+              </button>
+            </p>
+          ) : !full ? (
             <p className="lc-wl-prose lc-quiet l-shimmer">Reading what it changes</p>
           ) : (
             <div className="lc-wl-files lc-ibx-files">
@@ -816,7 +825,7 @@ function AnswerBox({ draftKey, pr, host, via, demo, agentWord, agentNote, starti
         <span className="lc-grow" />
         {reviewing ? (
           <>
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={Boolean(posting) || !has} title={has ? undefined : "Say what to change first"} onClick={() => post("request-changes")}>
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={Boolean(posting) || !has || mine} title={mine ? "Your own pull request can't have changes asked of it by you" : has ? undefined : "Say what to change first"} onClick={() => post("request-changes")}>
               Request changes
             </button>
             <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={Boolean(posting) || mine} title={mine ? "Your own pull request can't be approved by you" : "Approve it, with your words if you wrote any"} onClick={() => post("approve")}>

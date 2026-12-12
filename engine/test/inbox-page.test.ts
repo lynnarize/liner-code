@@ -156,3 +156,17 @@ test("The Inbox's detail says each thing once: the size and the checks are facts
   assert.match(issue, /agentWord="Start a session on it"/);
   assert.doesNotMatch(inbox, /className="lc-ibx-sec"/, "a section is still a grey name over bare rows rather than a card");
 });
+
+test("On your own pull request neither Approve nor Request changes can be pressed, as GitHub refuses both from its author", () => {
+  const inbox = readFileSync(new URL("../../ui/src/app/Inbox.tsx", import.meta.url), "utf8");
+  const box = inbox.slice(inbox.indexOf("function AnswerBox("));
+  const asks = box.slice(box.indexOf("<button", box.indexOf("{reviewing ? (")), box.indexOf('onClick={() => post("request-changes")}'));
+  assert.match(asks, /disabled=\{Boolean\(posting\) \|\| !has \|\| mine\}/);
+});
+
+test("A pull request whose details couldn't be read says so under Files rather than reading for ever", () => {
+  const inbox = readFileSync(new URL("../../ui/src/app/Inbox.tsx", import.meta.url), "utf8");
+  const pr = inbox.slice(inbox.indexOf("function PrDetailColumn("), inbox.indexOf("function MergeButton("));
+  assert.match(pr, /\(\) => live && setFullFailed\(true\)/, "a failed read of the pull request is still dropped");
+  assert.match(pr, /fullFailed \? \(/);
+});

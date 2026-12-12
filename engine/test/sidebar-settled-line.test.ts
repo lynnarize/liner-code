@@ -64,7 +64,8 @@ test("The guide is a plain 0.5px line in the line colour on the marks' axis, thr
   const app = readFileSync(new URL("../../ui/src/app/app.css", import.meta.url), "utf8");
   assert.match(app, /--lc-sb-rail: var\(--l-line-2\);/);
   assert.match(app, /\.lc-sb-nd::before,\n\.lc-sb-nd::after \{\s*content: "";\s*position: absolute;\s*left: 7\.75px;\s*width: 0\.5px;/);
-  assert.doesNotMatch(guide, /--lc-sb-rail:|\.lc-sb-nd::/, "the guide sheet still overrides app.css's line");
+  // The State mark choice (2026-12-12) moves the line's pieces here, but never its colour or weight.
+  assert.doesNotMatch(guide, /--lc-sb-rail:|\.lc-sb-nd::[^{]*\{[^}]*(background|width):/, "the guide sheet still overrides app.css's line");
   assert.match(guide, /\.lc-sb-settled::before,\n\.lc-sb-settled::after \{[^}]*left: calc\(var\(--lc-sb-axis\) - 0\.25px\);\s*width: 0\.5px;\s*background: var\(--lc-sb-rail\);/);
   assert.match(guide, /\.lc-sb-settled:last-child::after,\n\.lc-sb\[data-line="off"\] \.lc-sb-settled::before,\n\.lc-sb\[data-line="off"\] \.lc-sb-settled::after \{\s*display: none;/);
   // A plain line: no dots, no dashes, no gradient.

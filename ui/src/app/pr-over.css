@@ -95,6 +95,10 @@
 .lc-pov-ic[data-tone="warn"] {
   color: var(--l-warn-text, var(--l-warn));
 }
+.lc-pov-ic[data-tone="merged"],
+.lc-pov-num[data-tone="merged"] {
+  color: var(--lc-merged);
+}
 .lc-pov-ic[data-tone="danger"] {
   color: var(--l-danger-text, var(--l-danger));
 }
@@ -129,7 +133,7 @@
   margin-top: 20px;
   padding-bottom: 8px;
 }
-.lc-pov-rv-h {
+.lc-pov-card-h {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -139,16 +143,16 @@
   box-shadow: inset 0 -0.5px 0 var(--lc-hair);
   font-size: var(--lc-t-ui);
 }
-.lc-pov-rv-h > svg {
+.lc-pov-card-h > svg {
   flex: none;
   color: var(--l-ink-2);
 }
-.lc-pov-rv-h > b {
+.lc-pov-card-h > b {
   flex: none;
   font-weight: 500;
   color: var(--l-ink);
 }
-.lc-pov-rv-who {
+.lc-pov-card-meta {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -313,6 +317,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--l-ink);
+}
+/* A check's name that opens its page (the Inbox's): a plain line, underlined under the pointer. */
+button.lc-pov-check-a {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.lc-pov-check-a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--l-line-2);
+    text-underline-offset: 3px;
+  }
 }
 .lc-pov-check-r {
   flex: 0 1 auto;

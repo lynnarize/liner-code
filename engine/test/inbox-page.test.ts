@@ -139,3 +139,20 @@ test("In Review mode ⌘Enter posts nothing, so a review is always Approve or Re
   assert.match(key, /if \(!reviewing\) post\(""\);/);
   assert.doesNotMatch(key, /approve/, "no keystroke approves");
 });
+
+test("The Inbox's detail says each thing once: the size and the checks are facts, not also at the author line's end or beside Summary and Files, and the number is the head's, not the top line's", () => {
+  const inbox = readFileSync(new URL("../../ui/src/app/Inbox.tsx", import.meta.url), "utf8");
+  const pr = inbox.slice(inbox.indexOf("function PrDetailColumn("), inbox.indexOf("function MergeButton("));
+  assert.doesNotMatch(pr, /counted\.long|lc-wl-checks/, "the checks' count still stands beside Summary and Files");
+  assert.doesNotMatch(pr, /className="lc-ibx-size"/, "the size still stands at the author line's end");
+  assert.doesNotMatch(pr, /label=\{`\$\{repoOf\(pr\.url\) \?\? pr\.project\} #\$\{pr\.number\}`\}/, "the top line still says the number the head says");
+  assert.match(pr, /label=\{repoOf\(pr\.url\) \?\? pr\.project\}/);
+  assert.match(pr, /<Segmented size="sm" aria-label="Summary or files"/, "Summary and Files went");
+  // Every action is still there: Check out, the merge and its other ways, Fix in a session, the answer box's review.
+  for (const words of ["Check out", "<MergeButton", "Other ways to merge", "Fix in a session", 'agentWord="Review with an agent"', "onReview="]) assert.ok(pr.includes(words), `${words} went from the detail`);
+  const issue = inbox.slice(inbox.indexOf("function IssueDetailColumn("), inbox.indexOf("function AnswerBox("));
+  assert.doesNotMatch(issue, /plural\(issue\.comments, "comment"\)/, "an issue's comments are counted twice");
+  assert.match(issue, /onClick=\{\(\) => onPr\(issue\.projectId, n\)\}/, "an issue's linked pull request no longer opens here");
+  assert.match(issue, /agentWord="Start a session on it"/);
+  assert.doesNotMatch(inbox, /className="lc-ibx-sec"/, "a section is still a grey name over bare rows rather than a card");
+});

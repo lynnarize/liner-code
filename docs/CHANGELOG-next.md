@@ -48,7 +48,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   failed turn adds the exit code and, folded, the last lines the agent tool wrote.
 - A calmer, rounder look. Buttons are round pills and the small facts beside them (Read 1, Ran 1) are round chips,
   so what you press and what you read no longer look alike. What you read in the chat is a size larger (15 on 24),
-  and the sheet catches a little light at its top-left corner.
+  with the sheet left flat.
 - One mark for every state. A finished session shows the 3x3 box at rest in place of a green tick, and every
   state keeps all nine pixels, so the mark never loses its shape.
 - Settled sessions stay under their project: a quiet last line ("4 settled") unfolds them in place, and a project
@@ -57,3 +57,15 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   checks, the Reviewer, the branch, the changes), the pull request's summary, the checks, and the Reviewer's
   findings, each of which opens to the lines of code it is about.
 - Stop shows how long the turn has run, and menus name their groups, with the pick marked by a check at the right.
+- The Inbox shows a pull request and an issue the way the panel's Overview does: the title, its line, each fact
+  under its name, and Checks, Liner Security and Comments as cards.
+- The sidebar is drawn closer: projects sit nearer each other, the current row is a soft filled shape, and the
+  state mark sits beside the line down a project. Sessions ··· › State mark puts it back on the line.
+- The Sidekick row in the model picker opens the whole chooser, every tool and model, in a pop-up of its own.
+- Session details stays open while you work elsewhere and lies over the panel when the chat is narrow, and
+  Reviewer settings closes its pop-up as Settings opens.
+- Liner Security's Problems page gives the answer first: the worst open problem, how many held up to a
+  double-check, who found them and when, then a card for each severity. An open problem shows its facts under
+  their names and its parts as cards.
+- The usage ring at the sidebar's foot is drawn like the icons beside it, and its pop-up groups the limits by
+  tool, each with its icon and plan, on solid bars.

@@ -24,9 +24,12 @@ import { isSampleProject, listedProjects, plural, since } from "./model";
 import { ScmIcon } from "./scm-icons";
 import { ConfirmRow, Pop, Row, Sep, ShowSidebar, Tag } from "./ui";
 import { ScanChip, summaryWords } from "./security/ScanChip";
-import { age, canCheckIssue, checkSaid, checksInOrder, checksSaid, fixBrief, groupInbox, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, INBOX_SORTS, isUnread, issueBrief, issueProject, listEmptyWords, missingPick, parseSearch, postsWhere, prBrief, prWhere, repoOf, splitPath, type InboxItem, type InboxSort } from "./worklists-logic";
+import { age, canCheckIssue, checkSaid, checksInOrder, fixBrief, groupInbox, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, INBOX_SORTS, isUnread, issueBrief, issueProject, listEmptyWords, missingPick, parseSearch, postsWhere, prBrief, prWhere, repoOf, splitPath, type InboxItem, type InboxSort } from "./worklists-logic";
 import { keepIssues, keepPrs, knownPrTitle, markInboxSeen, markRead, useReadMarks } from "./worklists-store";
 import { Body, ChoiceChip, copyLink, FindingRow, GroupHead, Label, ListEmpty, ListNote, listKeys, pageKeys, SecurityLine, sessionOnIssue, sessionOnPr, Toolbar, Unavailable, useFindings, useScanStatus, Who, type Choice } from "./worklists-parts";
+import { ChecksCard, OverCard, OverFacts, OverHead, type OverFact } from "./PrOver";
+import { checksOfInbox, inboxIssueFacts, inboxPrFacts, type FactSaid } from "./pr-over.ts";
+import "./pr-over.css";
 import "./inbox.css";
 
 type Kind = "all" | "pr" | "issue";
@@ -289,13 +292,26 @@ function InboxRow({ it, where, on, unread, onOpen }: { it: InboxItem; where?: st
   );
 }
 
-/** A section's small heading in the detail: Description, Checks, Liner Security, Comments (2). */
-const Sec = ({ children, end }: { children: React.ReactNode; end?: React.ReactNode }) => (
-  <div className="lc-ibx-sec">
-    <span>{children}</span>
-    {end}
-  </div>
-);
+/** Each fact's lead mark, from the app's icons. */
+const FACT_MARK: Record<NonNullable<FactSaid["mark"]>, React.ReactNode> = { pr: <I.pr size={12} />, passed: <I.checkPassed size={12} />, failed: <I.checkFailed size={12} />, running: <I.clock size={12} />, review: <I.eye size={12} />, fork: <I.fork size={12} />, clock: <I.clock size={12} />, issue: <I.issue size={12} />, you: null };
+/** A detail's facts as the Overview draws them: a change's counts in their green and red after its words. */
+const factsOf = (said: FactSaid[]): OverFact[] =>
+  said.map((f) => ({
+    name: f.name,
+    tone: f.tone,
+    mark: f.mark ? FACT_MARK[f.mark] : undefined,
+    word:
+      f.add !== undefined ? (
+        <>
+          {f.word}{" "}
+          <span className="lc-wl-diff">
+            <span data-s="add">+{f.add}</span> <span data-s="del">−{f.del}</span>
+          </span>
+        </>
+      ) : (
+        f.word
+      ),
+  }));
 
 /** A pull request's or issue's comments, read as it opens and again after you post one (`again`). */
 function useComments(t: { projectId: string; kind: "pr" | "issue"; key: string }, again: number) {
@@ -315,14 +331,14 @@ function useComments(t: { projectId: string; kind: "pr" | "issue"; key: string }
   return { comments: c, failed };
 }
 
-/** Comments (N) and the latest, or why they couldn't be read. */
+/** Comments (N) as a card: the latest in it, or why they couldn't be read, and All on GitHub in its head. */
 function CommentsPart({ comments, failed, url, host }: { comments: WorkComments | null; failed: boolean; url: string; host: string }) {
-  if (failed) return (<><Sec>Comments</Sec><p className="lc-wl-prose lc-quiet">Couldn't read the comments. <button type="button" className="lc-wl-link l-focus" onClick={() => bridge.openExternal(url)}>Read them on {host}</button></p></>);
-  if (!comments) return (<><Sec>Comments</Sec><p className="lc-wl-prose lc-quiet l-shimmer">Reading the comments</p></>);
+  const mark = <I.comment size={14} />;
+  if (failed) return (<OverCard label="Comments" className="lc-ibx-card" mark={mark} title="Comments"><p className="lc-ibx-card-say">Couldn't read the comments. <button type="button" className="lc-wl-link l-focus" onClick={() => bridge.openExternal(url)}>Read them on {host}</button></p></OverCard>);
+  if (!comments) return (<OverCard label="Comments" className="lc-ibx-card" mark={mark} title="Comments"><p className="lc-ibx-card-say l-shimmer">Reading the comments</p></OverCard>);
   const last = comments.latest[0];
   return (
-    <>
-      <Sec end={comments.count > 1 ? <button type="button" className="lc-wl-link l-focus" onClick={() => bridge.openExternal(url)}>All on {host}</button> : undefined}>Comments ({comments.count}{comments.more ? "+" : ""})</Sec>
+    <OverCard label="Comments" className="lc-ibx-card" mark={mark} title={<>Comments ({comments.count}{comments.more ? "+" : ""})</>} end={comments.count > 1 ? <button type="button" className="lc-wl-link l-focus" onClick={() => bridge.openExternal(url)}>All on {host}</button> : undefined}>
       {last ? (
         <div className="lc-ibx-comment">
           <Who name={last.author} small />
@@ -330,13 +346,13 @@ function CommentsPart({ comments, failed, url, host }: { comments: WorkComments 
           <p className="lc-wl-prose">{last.body.trim() || "No words."}</p>
         </div>
       ) : (
-        <p className="lc-wl-prose lc-quiet">No comments yet.</p>
+        <p className="lc-ibx-card-say">No comments yet.</p>
       )}
-    </>
+    </OverCard>
   );
 }
 
-/** The detail's top line: where it lives ("owner/repo #131 ↗", pressed its page opens), then the row's buttons and ···. */
+/** The detail's top line: where it lives ("owner/repo ↗", pressed its page opens; its number is the head's), then the row's buttons and ···. */
 function DetailTop({ label, url, host, children, menu }: { label: string; url: string; host: string; children?: React.ReactNode; menu: (close: () => void) => React.ReactNode }) {
   return (
     <div className="lc-ibx-dtop">
@@ -385,7 +401,6 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
       live = false;
     };
   }, [pr.projectId, pr.number, pr.updatedAt]);
-  const counted = checksSaid(pr.checks);
   const files = full?.fileList ?? [];
   const host = HOST_NAME[pr.host] ?? "GitHub";
   const start = (brief?: string) => {
@@ -424,7 +439,7 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
     <section className="lc-ibx-det" aria-label={`Pull request #${pr.number}`}>
       <div className="lc-ibx-dscroll">
         <DetailTop
-          label={`${repoOf(pr.url) ?? pr.project} #${pr.number}`}
+          label={repoOf(pr.url) ?? pr.project}
           url={pr.url}
           host={host}
           menu={(close) => (
@@ -463,30 +478,11 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
             </span>
           )}
         </DetailTop>
-        <h2 className="lc-ibx-h">{pr.title}</h2>
-        <div className="lc-ibx-by">
-          {pr.threadId ? <span>From a session</span> : <Who name={pr.author} small />}
-          <span>{pr.state === "merged" ? "merged" : pr.state === "closed" ? "closed" : "updated"} {since(pr.updatedAt)}</span>
-          <span className="lc-mono lc-ibx-branch" title={`${pr.branch} into ${pr.base}`}>
-            {pr.base} ← {pr.branch}
-          </span>
-          <span className="lc-grow" />
-          <span className="lc-ibx-size">
-            {plural(pr.files, "file")}{" "}
-            <span className="lc-wl-diff">
-              <span data-s="add">+{pr.additions}</span> <span data-s="del">−{pr.deletions}</span>
-            </span>
-          </span>
-        </div>
+        {/* The head and facts are the panel's Overview's (PrOver.tsx): the size, checks and branch are said there once. */}
+        <OverHead title={pr.title} number={`#${pr.number}`} tone={pr.state === "open" ? "ok" : pr.state === "merged" ? "merged" : pr.state === "closed" ? "danger" : undefined} way={{ base: pr.base, branch: pr.branch }} by={pr.author} extra={pr.threadId ? <span className="lc-pov-by">from a session</span> : undefined} />
+        <OverFacts facts={factsOf(inboxPrFacts(pr, { when: since(pr.updatedAt), fork: full?.isCrossRepository }))} />
         <div className="lc-ibx-tabs">
           <Segmented size="sm" aria-label="Summary or files" value={tab} onValueChange={setTab} options={[{ value: "summary", label: "Summary" }, { value: "files", label: "Files", count: pr.files }]} />
-          <span className="lc-grow" />
-          {counted && (
-            <span className="lc-wl-checks" data-tone={counted.tone}>
-              {counted.tone === "ok" ? <I.checkPassed size={14} /> : counted.tone === "bad" ? <I.checkFailed size={14} /> : <I.clock size={14} />}
-              {counted.long}
-            </span>
-          )}
         </div>
         {tab === "files" ? (
           !full ? (
@@ -517,45 +513,36 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
           )
         ) : (
           <>
-            <Sec>Description</Sec>
-            <Body text={full?.body ?? pr.body} />
-            <Sec>Checks</Sec>
+            <div className="lc-ibx-read">
+              <Body text={full?.body ?? pr.body} />
+            </div>
             {checksFailed ? (
-              <p className="lc-wl-prose lc-quiet">{checksFailed}</p>
+              <OverCard label="Checks" className="lc-ibx-card" title="Checks"><p className="lc-ibx-card-say">{checksFailed}</p></OverCard>
             ) : !checks ? (
-              <p className="lc-wl-prose lc-quiet l-shimmer">Reading its checks</p>
+              <OverCard label="Checks" className="lc-ibx-card" title="Checks"><p className="lc-ibx-card-say l-shimmer">Reading its checks</p></OverCard>
             ) : ordered.length === 0 ? (
-              <p className="lc-wl-prose lc-quiet">No checks reported.</p>
+              <OverCard label="Checks" className="lc-ibx-card" title="Checks"><p className="lc-ibx-card-say">No checks reported.</p></OverCard>
             ) : (
-              <div className="lc-ibx-checks">
-                {ordered.map((c, i) => (
-                  <div key={`${c.name}-${i}`} className="lc-ibx-ck" data-state={c.state}>
-                    <span className="lc-ibx-ck-m">{c.state === "pass" ? <I.checkPassed size={15} /> : c.state === "fail" ? <I.checkFailed size={15} /> : c.state === "skipped" ? <I.minus size={15} /> : <I.clock size={15} />}</span>
-                    {c.url ? (
-                      <button type="button" className="lc-ibx-ck-n l-focus" title={`Open ${c.name}'s page`} onClick={() => bridge.openExternal(c.url!)}>
-                        {c.workflow && c.workflow !== c.name ? <span className="lc-quiet">{c.workflow} · </span> : null}
-                        {c.name}
-                      </button>
-                    ) : (
-                      <span className="lc-ibx-ck-n">{c.name}</span>
-                    )}
-                    <span className="lc-ibx-ck-t">{checkSaid(c)}</span>
-                    {c.state === "fail" && pr.state !== "merged" && pr.state !== "closed" && (
-                      <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={starting} title="A session on its branch, told what failed and the end of its log" onClick={() => fix(c.name)}>
+              <ChecksCard
+                checks={checksOfInbox(ordered, (c) => checkSaid(c))}
+                title="Checks"
+                onOpen={(k) => k.url && bridge.openExternal(k.url)}
+                end={(k) => (
+                  <span className="lc-ibx-ck-end">
+                    <span className="lc-ibx-ck-t">{k.detail}</span>
+                    {k.state === "failed" && pr.state !== "merged" && pr.state !== "closed" && (
+                      <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={starting} title="A session on its branch, told what failed and the end of its log" onClick={() => fix(ordered[Number(k.id.split(":")[0])].name)}>
                         Fix in a session
                         <Tag tone="new">New</Tag>
                       </button>
                     )}
-                  </div>
-                ))}
-              </div>
+                  </span>
+                )}
+              />
             )}
-            <Sec>Liner Security</Sec>
-            <div className="lc-ibx-secline">
-              <I.shield size={15} />
-              <span className="lc-ibx-secw">{scan ? <SecurityLine s={scan} /> : <span className="lc-quiet">Not checked yet</span>}</span>
-              <ScanChip verb="Check" target={target} />
-            </div>
+            <OverCard label="Liner Security" className="lc-ibx-card" mark={<I.shield size={14} />} title="Liner Security" end={<ScanChip verb="Check" target={target} />}>
+              <p className="lc-ibx-card-say">{scan ? <SecurityLine s={scan} /> : "Not checked yet"}</p>
+            </OverCard>
             <CommentsPart comments={comments} failed={failed} url={pr.url} host={host} />
           </>
         )}
@@ -650,7 +637,7 @@ function IssueDetailColumn({ issue, onPr }: { issue: IssueItem; onPr: (projectId
     <section className="lc-ibx-det" aria-label={`Issue ${issue.key}`}>
       <div className="lc-ibx-dscroll">
         <DetailTop
-          label={linear ? `${issue.project} · ${issue.key}` : `${repoOf(issue.url) ?? issue.project} ${issue.key}`}
+          label={linear ? issue.project : (repoOf(issue.url) ?? issue.project)}
           url={issue.url}
           host={host}
           menu={(close) => (
@@ -660,59 +647,59 @@ function IssueDetailColumn({ issue, onPr }: { issue: IssueItem; onPr: (projectId
             </>
           )}
         />
-        <h2 className="lc-ibx-h">{issue.title}</h2>
-        <div className="lc-ibx-by">
-          <Who name={issue.author} small />
-          <span>
-            {issue.state === "closed" ? "closed" : "updated"} {since(issue.updatedAt)}
-            {issue.comments > 0 && ` · ${plural(issue.comments, "comment")}`}
-          </span>
-          <span className="lc-grow" />
-          {issue.assignedToMe && <span>Assigned to you</span>}
+        {/* The pull request's Overview shape (PrOver.tsx): "#48 by kai" where a pull request has its branches, then the facts. */}
+        <OverHead title={issue.title} number={issue.key} mark={<I.issue size={12} />} tone={issue.state === "closed" ? "merged" : "ok"} by={issue.author} />
+        <OverFacts
+          facts={[
+            ...factsOf(inboxIssueFacts(issue, { when: since(issue.updatedAt) })),
+            ...(issue.labels.length
+              ? [{ name: "Labels", word: "", chips: <span className="lc-wl-lbls lc-ibx-fact-lbls">{issue.labels.map((l) => <Label key={l.name} name={l.name} color={l.color} />)}</span> }]
+              : []),
+            ...((it.linkedPrs ?? []).length
+              ? [
+                  {
+                    name: (it.linkedPrs ?? []).length > 1 ? "Pull requests" : "Pull request",
+                    word: "",
+                    chips: (
+                      <span className="lc-ibx-fact-prs">
+                        {(it.linkedPrs ?? []).map((n) => (
+                          <button key={n} type="button" className="lc-btn lc-ibx-prchip" data-kind="plain" data-size="sm" title={prTitle(n) ? `Open #${n} here: ${prTitle(n)}` : `Open #${n} here`} onClick={() => onPr(issue.projectId, n)}>
+                            <I.pr size={12} />#{n}
+                            {prTitle(n) && <span className="lc-wl-linked-t">{prTitle(n)}</span>}
+                          </button>
+                        ))}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
+        <div className="lc-ibx-read">
+          <Body text={it.body} />
         </div>
-        <Sec>Description</Sec>
-        <Body text={it.body} />
-        {issue.labels.length > 0 && (
-          <div className="lc-wl-lbls">
-            {issue.labels.map((l) => (
-              <Label key={l.name} name={l.name} color={l.color} />
-            ))}
-          </div>
-        )}
-        {(it.linkedPrs ?? []).length > 0 && (
-          <>
-            <Sec>Linked</Sec>
-            <span className="lc-wl-linked">
-              {(it.linkedPrs ?? []).map((n) => (
-                <button key={n} type="button" className="lc-wl-link l-focus" title={`Open #${n} here`} onClick={() => onPr(issue.projectId, n)}>
-                  <I.pr size={14} />#{n}
-                  {prTitle(n) && <span className="lc-wl-linked-t">{prTitle(n)}</span>}
-                </button>
-              ))}
-            </span>
-          </>
-        )}
         {checkable && (
-          <>
-            <Sec>Liner Security</Sec>
-            <div className="lc-ibx-secline">
-              <I.shield size={15} />
-              <span className="lc-ibx-secw">
-                {!scan ? <span className="lc-quiet">Not checked yet</span> : scan.state === "running" ? <span className="lc-quiet">Checking it against the code</span> : checked ? `Checked against the code: ${checked.words}` : <SecurityLine s={scan} />}
-              </span>
-              {scan && scan.state !== "running" ? (
+          <OverCard
+            label="Liner Security"
+            className="lc-ibx-card"
+            mark={<I.shield size={14} />}
+            title="Liner Security"
+            end={
+              scan && scan.state !== "running" ? (
                 <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => void rpc("security.scanTarget", { target }).catch(fail)}>
                   Check again
                 </button>
               ) : (
                 <ScanChip verb="Check" target={target} />
-              )}
-            </div>
+              )
+            }
+          >
+            <p className="lc-ibx-card-say">{!scan ? "Not checked yet" : scan.state === "running" ? "Checking it against the code" : checked ? `Checked against the code: ${checked.words}` : <SecurityLine s={scan} />}</p>
             {scan?.state === "done" && scan.lead && <p className="lc-wl-prose lc-ibx-lead">{scan.lead}</p>}
             {finds.map((f) => (
               <FindingRow key={f.id} f={f} />
             ))}
-          </>
+          </OverCard>
         )}
         <CommentsPart comments={comments} failed={failed} url={issue.url} host={host} />
       </div>

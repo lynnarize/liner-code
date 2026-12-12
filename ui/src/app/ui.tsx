@@ -210,10 +210,14 @@ const InMenu = createContext(false);
   opened them counts them as its own.
 */
 const Subs = createContext<Set<HTMLElement> | null>(null);
-/** A ref the dismiss hook can ask: is this node in one of the side panels? */
+/**
+  A ref the dismiss hook can ask: is this node in one of the side panels? While a pop opened over the panel is up
+  (`data-over`, the sidekick's chooser over the model picker) every press counts as the panel's own: a press outside
+  closes only the pop on top, which goes by its own dismiss.
+*/
 function useSubs() {
   const subs = useRef(new Set<HTMLElement>());
-  const inside = useRef({ contains: (n: Node | null) => [...subs.current].some((s) => s.contains(n)) } as unknown as HTMLElement);
+  const inside = useRef({ contains: (n: Node | null) => [...subs.current].some((s) => s.contains(n) || s.hasAttribute("data-over")) } as unknown as HTMLElement);
   return { subs: subs.current, inside };
 }
 
@@ -238,6 +242,7 @@ export function Pop({
   open: openAsked,
   onOpenChange,
   tip,
+  over = false,
 }: {
   trigger: ReactNode;
   label: string;
@@ -269,6 +274,8 @@ export function Pop({
   onOpenChange?: (open: boolean) => void;
   /** The app's tip on an icon-only trigger (Tips.tsx), its key in grey as "Add (⌘U)" gives it. */
   tip?: string;
+  /** Opened from inside another pop and stacked over it (the sidekick's chooser): a press outside or Escape closes only this one. */
+  over?: boolean;
 }) {
   const [own, setOwn] = useState(false);
   const open = openAsked ?? own;
@@ -280,6 +287,15 @@ export function Pop({
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const { subs, inside } = useSubs();
+  // A pop inside another's panel lives in the layer outside that panel's box, so a press in it would read as a press
+  // outside the one it was opened from and close both: counted as that one's own while it is open.
+  const outer = useContext(Subs);
+  useLayoutEffect(() => {
+    const p = panel.current;
+    if (!open || !p || !outer) return;
+    outer.add(p);
+    return () => void outer.delete(p);
+  }, [open]);
   // Shut, it stays on screen for its exit (usePresence), placed where it was, then goes.
   const life = usePresence(open, MOTION.menuOut);
   const at = usePlace(life.mounted, btn, panel, side === "left" || side === "right" ? "bottom" : side, align, width, keep, side === "left" || side === "right" ? side : false, within, bare, out);
@@ -314,6 +330,7 @@ export function Pop({
             data-ready={at.ready || undefined}
             data-closing={life.closing || undefined}
             data-again={life.again || undefined}
+            data-over={(over && !life.closing) || undefined}
             // Closing, it takes no presses and a screen reader no longer finds it; the trigger has the keyboard already.
             inert={life.closing || undefined}
             aria-hidden={life.closing || undefined}

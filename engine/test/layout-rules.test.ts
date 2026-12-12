@@ -83,8 +83,7 @@ test("Beside the thread the panel is a flush column of the paper: no card, no ri
       assert.ok(!(value(b, "margin") ?? "").includes("--lc-card-top"), `${sel} still sets the card's margin`);
     }
   }
-  // Its first shadow is the hairline; the lit sheets (2026-12-12) add the sheet's lit top edge after it, which the panel's fill would cover.
-  assert.ok(blocks(css, ".lc-session[data-beside] .lc-panel").some((b) => (value(b, "box-shadow") ?? "").replace(/\s+/g, " ").startsWith("inset 0.5px 0 0 var(--lc-line2),")), "the panel has no 0.5px rule, in the edge's strength, down its left edge");
+  assert.ok(blocks(css, ".lc-session[data-beside] .lc-panel").some((b) => value(b, "box-shadow") === "inset 0.5px 0 0 var(--lc-line2)"), "the panel has no 0.5px rule, in the edge's strength, down its left edge");
   assert.ok(blocks(css, ".lc-session .lc-body > .lc-panel").some((b) => value(b, "background") === "var(--lc-paper)" && value(b, "flex-direction") === "column"), "the panel isn't a column on the paper");
   assert.ok(blocks(css, ".lc-session:not([data-wide]) .lc-grip::after").some((b) => value(b, "top") === "0" && value(b, "bottom") === "0"), "the grip's line stops short of the panel's ends, as it did round the card");
   // A surface out of sight lies over the whole panel, now that no strip of tabs stands over them.
@@ -146,7 +145,7 @@ test("Over the whole paper, and in a session too narrow for both, the panel lies
   const narrow = [...css.matchAll(/@container lc-session \(max-width: 786px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
   assert.ok(blocks(narrow, ".lc-session[data-panel]:not([data-wide]) .lc-body > .lc-panel:not([data-leaving])").some(over), "a narrow session's panel doesn't lie under the header");
   assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-body > .lc-thread").some((b) => value(b, "grid-area") === "1 / 1"), "a narrow session's thread loses its cell");
-  assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-thread > :not(.lc-top)").some((b) => value(b, "visibility") === "hidden"), "a narrow session's thread stays in sight under the panel");
+  assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-thread > :not(.lc-top):not(.lc-pin)").some((b) => value(b, "visibility") === "hidden"), "a narrow session's thread stays in sight under the panel");
   // The panel never has a row of its own as the paper's header, so nothing puts one under the Mac's lights.
   assert.ok(!css.includes(".lc-panel-top {\n  --lc-up"), "a rule still puts the panel's own row under the traffic lights");
   assert.ok(!sheet("dock.css").includes(".lc-stabs-lead"), "the sidebar's button still has a place in a panel row");
@@ -231,13 +230,13 @@ test("a finding's panel folds by its page's width, not the window's", () => {
   assert.equal(css.includes("@container lf-page (max-width: 1228px)"), true, "the finding panel does not fold by its page's own width");
 });
 
-test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 2 apart like its rows", () => {
+test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 1 apart like its rows", () => {
   // Since lines with live sessions (2026-11-29) forks are only drawn under a session on a folder's line (.lc-sb-kids holds .lc-sb-ln rows), so the flat rows' fork spacing went.
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-sb-kids > .lc-sl-row:first-child").length, 0, "the flat rows' fork spacing is left over");
   assert.equal(css.includes(".lc-sb-kids + .lc-sl-row"), false, "the flat rows' fork spacing is left over");
-  // Board 2 (2026-12-05): a folder's rows stand 2 apart, and its forks with them.
-  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "2px");
+  // The lit sheets mockup (2026-12-12): a folder's rows stand 1 apart, and its forks with them.
+  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "1px");
 });
 
 test("the Limits card keeps the grid's single gap under it", () => {
@@ -776,27 +775,22 @@ test("The chat's Plan and crew cards have a class of their own, so the message b
   assert.match(tsx("Composer.tsx"), /<div className="lc-card">/, "the message box lost its card");
 });
 
-test("A problem's tick box stands clear of its row's plate: in the column's margin with the panel shut, in its chip's place with a problem open", () => {
+test("A problem's tick box stands inside its row's left edge, in a slot of its own under its card head's mark, never over the row's words", () => {
+  // The lit sheets (2026-12-12): rows sit in a card per severity, so the box no longer hangs in the column's margin; the row
+  // keeps room for it at its left (its words start under the head's word), the same with a problem open or not.
   const css = sheet("security/findings.css");
   const px = (v: string | undefined) => Number.parseFloat(v ?? "NaN");
   const box = px(value(blocks(sheet("pane.css"), ".lc-pane-check")[0], "width"));
-  // How far a row's plate reaches into the column's margin (.lf-rw: margin 0 -12px, board B's .lrow).
-  const bleed = -px(value(blocks(css, ".lf-rw")[0], "margin")?.split(/\s+/)[1]);
+  const row = blocks(css, ".lf-rw")[0];
+  const inset = px(value(row, "margin")?.split(/\s+/)[1]);
+  const words = inset + px(value(row, "padding")?.split(/\s+/)[3]);
   const left = px(value(blocks(css, ".lf-li > .lc-pane-check")[0], "left"));
-  // With no problem open the column keeps 32px at each side (max-width: calc(100% - 64px)): the box is in it, off the plate.
-  assert.ok(left + box <= -bleed - 2, `the box (left ${left}px, ${box}px wide) lies on the row's plate, which starts at ${-bleed}px`);
-  assert.ok(-left <= 32, "the box runs out of the column's margin");
-  // With a problem open the margin is 24px, too little for the box beside the plate: it stands at the row's end instead,
-  // inside the row (rows carry no severity tag since board B: the headings say it), and the row's chip gives way to it.
-  assert.equal(value(blocks(css, ".lf[data-panel] .lf-col")[0], "margin"), "0 24px");
-  const open = blocks(css, ".lf[data-panel] .lf-li > .lc-pane-check")[0] ?? "";
-  assert.equal(value(open, "left"), "auto", "with a problem open the box still hangs in the margin, where the pane's edge cuts it");
-  assert.ok(px(value(open, "right")) >= 0, "with a problem open the box runs past the row's end");
-  const gives = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes("[data-panel]") && m[1].includes(".lf-chip") && value(m[2], "visibility") === "hidden");
-  assert.equal(gives.length, 1, "the chip doesn't give its place to the box");
-  // Over the row, a box that isn't showing must take no press, or a press on the chip ticks the row instead of opening it.
+  assert.ok(left >= inset, `the box (left ${left}px) hangs outside the row, which starts at ${inset}px`);
+  assert.ok(left + box + 2 <= words, `the box (left ${left}px, ${box}px wide) runs into the row's words at ${words}px`);
+  // Over the row, a box that isn't showing must take no press, or a press on it ticks the row instead of opening it.
   assert.equal(value(blocks(css, ".lf-li > .lc-pane-check")[0], "pointer-events"), "none", "the hidden box still takes the row's presses");
   // A row that was clicked keeps the focus, which once kept the box showing on the open problem: only the keyboard's focus shows it.
   assert.equal(blocks(css, ".lf-li:focus-within > .lc-pane-check").length, 0, "any focus in a row still shows its box");
   assert.equal(blocks(css, ".lf-li:has(:focus-visible) > .lc-pane-check").length, 1, "the keyboard's focus doesn't show a row's box");
+  assert.equal(value(blocks(css, ".lf[data-panel] .lf-col")[0], "margin"), "0 24px");
 });

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Finding } from "../../contracts/src/index.ts";
-import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, findingGroups, firstParagraph, peekRange, rangeSaid, reviewCount, reviewerFact, shared, whereSaid } from "../../ui/src/app/pr-over.ts";
+import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfInbox, checksOfPr, findingGroups, inboxIssueFacts, inboxPrFacts, firstParagraph, peekRange, rangeSaid, reviewCount, reviewerFact, shared, whereSaid } from "../../ui/src/app/pr-over.ts";
 
 const app = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const f = (severity: Finding["severity"], note: string, line?: number): Finding => ({ file: "src/tides.js", severity, note, ...(line ? { line } : {}) });
@@ -133,4 +133,57 @@ test("The Overview sits over the card's sections, takes the card's Checks sectio
   assert.match(over, /rpc\("fs\.read", \{ threadId, path: file \}\)/, "a finding's lines are not read from the session's folder");
   assert.match(over, /<span className="lc-chip">/, "a fact is not the spec's chip");
   assert.doesNotMatch(over + app("pr-over.css"), /dotted|dashed/, "the Overview draws a dotted or dashed line");
+});
+
+test("An Inbox pull request's facts come from its row alone: how it stands, its checks with the failing count of all, your review, a fork, its size and when it moved", () => {
+  const base: Parameters<typeof inboxPrFacts>[0] = { state: "open", mine: false, reviewRequested: true, files: 9, additions: 342, deletions: 58, checks: { passed: 5, failed: 1, pending: 0 } };
+  assert.deepEqual(inboxPrFacts(base, { when: "5 hours ago" }), [
+    { name: "Status", mark: "pr", word: "Open", tone: "ok" },
+    { name: "Checks", word: "1 of 6 failing", tone: "danger", mark: "failed" },
+    { name: "Review", word: "Review requested", tone: "warn", mark: "review" },
+    { name: "Changes", word: "9 files", add: 342, del: 58 },
+    { name: "Updated", word: "5 hours ago", mark: "clock" },
+  ]);
+  const said = (o: Partial<typeof base>, fork?: boolean) => inboxPrFacts({ ...base, ...o }, { when: "now", fork });
+  assert.deepEqual(said({ checks: { passed: 5, failed: 0, pending: 0 } })[1], { name: "Checks", word: "5 passed", tone: "ok", mark: "passed" });
+  assert.deepEqual(said({ checks: { passed: 2, failed: 0, pending: 3 } })[1], { name: "Checks", word: "3 running", mark: "running" });
+  assert.ok(!said({ checks: undefined }).some((f) => f.name === "Checks"), "no checks, no Checks fact");
+  assert.deepEqual(said({ mine: true }).find((f) => f.name === "Review"), { name: "Review", word: "Yours", mark: "you" });
+  assert.ok(!said({ reviewRequested: false }).some((f) => f.name === "Review"), "a review not asked of you says nothing, as the row's badge doesn't");
+  assert.ok(!said({ state: "merged" }).some((f) => f.name === "Review"), "a merged one no longer waits on your review");
+  assert.deepEqual(said({ state: "merged" })[0], { name: "Status", mark: "pr", word: "Merged", tone: "merged" });
+  assert.equal(said({ state: "merged" }).at(-1)?.name, "Merged");
+  assert.deepEqual(said({}, true).find((f) => f.name === "Branch"), { name: "Branch", word: "From a fork", mark: "fork" });
+  assert.ok(!said({}).some((f) => f.name === "Branch"), "the branch and base are the head's line, so no fact says them again");
+});
+
+test("An issue's facts say how it stands, that it is yours and when it moved, and its comments are counted once, in the Comments card", () => {
+  assert.deepEqual(inboxIssueFacts({ state: "open", assignedToMe: true }, { when: "yesterday" }), [
+    { name: "Status", word: "Open", tone: "ok", mark: "issue" },
+    { name: "Assigned", word: "To you", tone: "warn", mark: "you" },
+    { name: "Updated", word: "yesterday", mark: "clock" },
+  ]);
+  assert.deepEqual(inboxIssueFacts({ state: "closed", assignedToMe: false }, { when: "2 days ago" }).map((f) => f.name), ["Status", "Closed"]);
+  assert.ok(!inboxIssueFacts({ state: "open", assignedToMe: false }, { when: "x" }).some((f) => /comment/i.test(f.name)));
+});
+
+test("The Inbox's checks keep their own words and pages in the Overview's states: a pending one that started runs, one that hasn't waits", () => {
+  const got = checksOfInbox([{ name: "lint", state: "fail", url: "https://x/1" }, { name: "Linux", workflow: "CI", state: "pending", startedAt: 1 }, { name: "Deploy", state: "pending" }, { name: "Docs", state: "skipped" }], (c) => `said ${c.name}`);
+  assert.deepEqual(got.map((k) => [k.label, k.state, k.detail, k.url]), [["lint", "failed", "said lint", "https://x/1"], ["CI · Linux", "running", "said Linux", undefined], ["Deploy", "queued", "said Deploy", undefined], ["Docs", "skipped", "said Docs", undefined]]);
+});
+
+test("The panel's Overview and the Inbox's detail draw with the same parts: the head, the facts row, the card with a head and the checks card", () => {
+  const over = app("PrOver.tsx");
+  for (const part of ["OverHead", "OverFacts", "OverCard", "ChecksCard"]) assert.match(over, new RegExp(`export function ${part}\\(`), `${part} is not shared`);
+  assert.match(over, /<OverHead title=\{title\} number=\{number \? `#\$\{number\}` : undefined\}/, "the panel's Overview doesn't draw its head with the shared part");
+  assert.match(over, /<OverFacts facts=\{facts\} \/>/);
+  const inbox = app("Inbox.tsx");
+  assert.match(inbox, /import \{ ChecksCard, OverCard, OverFacts, OverHead, type OverFact \} from "\.\/PrOver";/);
+  assert.match(inbox, /<OverFacts facts=\{factsOf\(inboxPrFacts\(pr, /, "the Inbox's pull request doesn't say its facts as the Overview does");
+  assert.match(inbox, /factsOf\(inboxIssueFacts\(issue, /, "an issue doesn't say its facts as the Overview does");
+  assert.match(inbox, /<ChecksCard\s+checks=\{checksOfInbox\(ordered, /);
+  assert.match(inbox, /<OverCard label="Liner Security"[^\n]*end=\{<ScanChip verb="Check" target=\{target\} \/>\}>/, "Liner Security's Check is not in its card's head");
+  assert.match(inbox, /<OverHead title=\{issue\.title\} number=\{issue\.key\} mark=\{<I\.issue size=\{12\} \/>\}/, "an issue's number wears the pull request's mark");
+  // The facts' row wraps at the detail's narrowest width rather than clipping.
+  assert.match(app("pr-over.css"), /\.lc-pov-facts \{[^}]*flex-wrap: wrap;/);
 });

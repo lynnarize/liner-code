@@ -602,33 +602,23 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }
   const cardRoom = cardShown ? (cardMoved.current ? "open" : "on") : cardMoved.current ? "shut" : undefined;
   /*
-    The details card is a pop-up (board 4 topic 2, the owner's choice): it floats under the top row's right end, so Escape
-    and a press in the chat put it away, as they do any pop-up; its toggle does too. A press in the card
-    itself, or on the top row (its toggle, a menu), leaves it. Escape is left to an open menu or dialog first; past those it
-    puts the card away before anything else hears it (the capture phase), the message box stopping a turn included, the same
-    whether the card was open as the session mounted or opened after. An Escape that ends a composition (an input method's)
-    is the input method's.
+    The details card is a pop-up (board 4 topic 2, the owner's choice) that stays: it floats under the top row's right end and
+    stays up while the person works in the chat, the panel or the message box (the person, 2026-12-12: "don't always auto
+    minimize when user click other area"), so a press elsewhere leaves it. Its toggle (the top row's button and ⇧⌘I) puts it
+    away, and so does Escape while focus is in it, after an open menu or dialog inside it has had that Escape. Escape in the
+    message box or anywhere else is theirs (stopping a turn, closing a menu). An Escape that ends a composition (an input
+    method's) is the input method's.
   */
   useEffect(() => {
-    const el = threadRef.current;
-    if (!cardShown || !el) return;
-    const onDown = (e: PointerEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
-      if (t?.closest(".lc-stage, .lc-thread-foot") && !t.closest(".lc-pin")) setSessionOpen(false);
-    };
+    if (!cardShown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || !keysOn.current || anyModal(document.querySelectorAll(MODAL))) return;
-      // A shell has its own use for Escape.
-      if (e.target instanceof Element && e.target.closest(".xterm")) return;
+      if (!(e.target instanceof Element && e.target.closest(".lc-pin"))) return;
       e.preventDefault();
       setSessionOpen(false);
     };
-    el.addEventListener("pointerdown", onDown, true);
     window.addEventListener("keydown", onKey, true);
-    return () => {
-      el.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [cardShown]);
   // Over the whole window the panel's head row goes into the top row (Switcher.tsx PanelTabs `into`): its two places there.
   const [tabsAt, setTabsAt] = useState<HTMLElement | null>(null);
@@ -810,8 +800,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           {/*
             The session details card, a pop-up under the top row's right end while its toggle is on, the panel open or not,
             over the whole window too (board 4 topic 2): it floats with the float shadow, and the chat and the message box step
-            left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle, Escape
-            or a press in the chat shuts it; a row that opens something else leaves it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
+            left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle or an
+            Escape inside it shuts it; a press in the chat, and a row that opens something else, leave it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
             An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.
           */}
           <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"}>
@@ -1233,7 +1223,8 @@ function ReviewerMenu({ thread, on, close }: { thread: Thread; on: boolean; /** 
           : "Changes are yours as they are."}
       </p>
       <div className="lc-rvm-foot">
-        <button type="button" className="lc-rvm-link l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "agentic" }))}>
+        {/* The pop-up shuts as Settings opens, so it isn't left over the page it opened (the person, 2026-12-12). */}
+        <button type="button" className="lc-rvm-link l-focus" onClick={() => (close(), window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "agentic" })))}>
           Reviewer settings
         </button>
       </div>

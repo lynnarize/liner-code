@@ -31,8 +31,8 @@ test("Search is an icon beside Hide in the lights' row, Back and Forward at its 
   assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/, "New isn't a row with its icon and name");
   assert.match(side, /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/, "Code's New row doesn't say New chat");
   assert.doesNotMatch(side, /<span>New (session|chat)<\/span>/, "New chat is still a place row written out of its own");
-  // The places follow New 2 under, as their own rows stand (board 2: places 28, 2 apart); the field's parts are gone from the stylesheet.
-  assert.match(css, /\.lc-sb > \.lc-sb-tools \+ \.lc-sb-places \{\s*margin-top: 2px;/);
+  // The places follow New right under it, as their own rows stand (lit sheets, 2026-12-12: places 30, one under another); the field's parts are gone from the stylesheet.
+  assert.match(css, /\.lc-sb > \.lc-sb-tools \+ \.lc-sb-places \{\s*margin-top: 0;/);
   assert.equal(/\.lc-sb-field\b|\.lc-sb-fs\b|\.lc-sb-fnew\b|\.lc-sb-kcap/.test(css), false, "the old field's parts are still in the stylesheet");
 });
 

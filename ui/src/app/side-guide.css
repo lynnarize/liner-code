@@ -75,8 +75,8 @@
   pointer-events: none;
 }
 .lc-sb-settled::before {
-  top: -2px;
-  height: 8px;
+  top: -1px;
+  height: 7px;
 }
 .lc-sb-settled::after {
   top: 20px;
@@ -86,4 +86,66 @@
 .lc-sb[data-line="off"] .lc-sb-settled::before,
 .lc-sb[data-line="off"] .lc-sb-settled::after {
   display: none;
+}
+
+/* ---------- The state mark beside the line (the default; the Sessions menu's State mark) ---------- */
+/*
+  The lit sheets mockup (2026-12-12): the line drops from under the project's tile and runs unbroken to the middle of the
+  last line, and each row stands 7 right of it, its 3x3 mark 8 into the row and its words 8 after the mark. So a row's box,
+  its hover wash and the open session's plate start right of the line and never cover it. "On the line" (data-mark="line")
+  keeps the app.css shapes, the mark on the axis with the line parted round it.
+  --lc-sb-tree is where a row's box starts in the list; the row's words edge (--lc-sb-words) is then counted from that box.
+*/
+.lc-sb[data-mark="beside"] {
+  --lc-sb-tree: 23px;
+}
+.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln {
+  --lc-sb-words: 27px;
+  --lc-sb-gap: 0px;
+  margin-left: var(--lc-sb-tree);
+}
+/* The line stays on the axis under the tile, so its column moves back by the row's own start. */
+.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln .lc-sb-nd {
+  left: calc(var(--lc-sb-axis) - var(--lc-sb-tree) - 8px + var(--lc-sb-in, 0px));
+}
+/* The mark's 16 slot centred 13.5 into the row (the mockup's 11 wide mark 8 in), clear of the line. */
+.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln .lc-sb-nd-s {
+  left: calc(var(--lc-sb-tree) - var(--lc-sb-axis) + 13.5px);
+}
+/*
+  The mockup's mark: 3px pixels a pixel apart, 11 across (the app's 14 size). The rows pass 12 (StateMark sets these inline),
+  so they are set here with !important: one rule for every face's rows, rather than a size threaded through each of them.
+*/
+.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln .lc-sb-nd-s > .lc-mk {
+  --mk-d: 3px !important;
+  --mk-g: 1px !important;
+  --mk-box: 14px !important;
+}
+/* The line passes the mark, so nothing parts it: each row's piece runs from the 1 between rows to its foot, the last one's to its title's middle. */
+.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln .lc-sb-nd::before {
+  top: -1px;
+  height: calc(var(--lc-sb-pad) + 10px);
+}
+.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln .lc-sb-nd::after {
+  top: calc(var(--lc-sb-pad) + 9px);
+}
+/* The settled line is indented as a row is: its caret in the mark's column, its words on the rows' words edge, the line ending at its middle. */
+.lc-sb[data-mark="beside"] .lc-sb-settled {
+  width: auto;
+  margin-left: var(--lc-sb-tree);
+  padding-left: 27px;
+}
+.lc-sb[data-mark="beside"] .lc-sb-settled-c {
+  left: 5.5px;
+}
+.lc-sb[data-mark="beside"] .lc-sb-settled::before,
+.lc-sb[data-mark="beside"] .lc-sb-settled::after {
+  left: calc(var(--lc-sb-axis) - var(--lc-sb-tree) - 0.25px);
+}
+.lc-sb[data-mark="beside"] .lc-sb-settled::before {
+  top: -1px;
+  height: 14px;
+}
+.lc-sb[data-mark="beside"] .lc-sb-settled::after {
+  top: 13px;
 }

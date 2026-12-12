@@ -59,7 +59,8 @@ test("The sidebar keeps one type scale: places, titles and folder names 13/500, 
     assert.equal(one(sel, "font-size"), "var(--lc-t-ui)", `${sel} is not 13`);
   }
   assert.equal(one(".lc-sb-fd-n", "font-weight"), "500");
-  assert.equal(one(".lc-sb-fd-n", "color"), "var(--l-ink-3)", "a folder's name still looks like the heading");
+  // A project's name in full ink (lit sheets, 2026-12-12), a step above the heading's third ink, so it never looks like the heading.
+  assert.equal(one(".lc-sb-fd-n", "color"), "var(--l-ink)", "a folder's name still looks like the heading");
   assert.equal(value(blocks(".lc-sb-fd-n")[0], "letter-spacing"), undefined);
   assert.equal(one(".lc-sb-ln-s", "font-size"), "var(--lc-t-meta)");
   assert.equal(one(".lc-sl-sub", "font-size"), "var(--lc-t-meta)");
@@ -89,29 +90,31 @@ test("The Wall's count of what needs you is the app's one tag in amber, and the 
   assert.equal(one(".lc-sb-a > svg", "width"), "14px");
   assert.equal(one(".lc-sb-lopt > svg", "width"), "14px");
   assert.equal(one(".lc-sb-lab .lc-ib > svg", "width"), "14px");
-  // The places and the tops of the faces: 28 rows 2 apart, the top row's and the foot's buttons at 28 with 16px icons.
-  assert.equal(one(".lc-sb-places", "gap"), "2px");
-  assert.equal(one(".lc-sb > .lc-sb-tools + .lc-sb-places", "margin-top"), "2px");
+  // The places and the tops of the faces: 30 rows one under another (lit sheets, 2026-12-12), the top row's and the foot's buttons at 28 with 16px icons.
+  assert.equal(one(".lc-sb-places", "gap"), "0");
+  assert.equal(one(".lc-sb > .lc-sb-tools + .lc-sb-places", "margin-top"), "0");
   assert.match(side, /aria-label="Search" title=\{`Search sessions, projects and commands \(\$\{os\.keys\("mod\+k"\)\}\)`\} onClick=\{onSearch\}>\s*<N\.search size=\{16\} \/>/);
 });
 
-test("A session on its folder's line is 44 high with two lines and 28 with one, rows stand 2 apart, and its stop stays level with its title", () => {
+test("A session on its folder's line is 47 high with two lines and 30 with one, rows stand 1 apart, and its stop stays level with its title", () => {
+  // The lit sheets mockup's rows (2026-12-12): 6 above and below, the second line 1 under the title.
   const row = blocks(".lc-sb-ln")[0];
-  assert.equal(value(row, "--lc-sb-pad"), "5px");
-  assert.equal(value(row, "padding-bottom"), "5px");
+  assert.equal(value(row, "--lc-sb-pad"), "6px");
+  assert.equal(value(row, "padding-bottom"), "6px");
+  assert.equal(one(".lc-sb-ln-s", "margin-top"), "1px");
   assert.equal(one(".lc-sb-ln-t", "line-height"), "var(--lc-lh-ui)");
   assert.equal(one(".lc-sb-ln-s", "height"), "var(--lc-lh-meta)");
   assert.equal(one(".lc-sb-ln-s", "line-height"), "var(--lc-lh-meta)");
-  // 5 + 18 + 16 + 5 = 44 and 5 + 18 + 5 = 28, from the tokens.
+  // 6 + 18 + 1 + 16 + 6 = 47 and 6 + 18 + 6 = 30, from the tokens.
   const root = blocks(":root").find((b) => value(b, "--lc-lh-ui")) ?? "";
   const lh = (v: string) => Number.parseFloat(value(root, v) ?? "0");
-  assert.equal(5 + lh("--lc-lh-ui") + lh("--lc-lh-meta") + 5, 44);
-  assert.equal(5 + lh("--lc-lh-ui") + 5, 28);
-  assert.equal(one(".lc-sb-rows", "gap"), "2px");
-  assert.equal(one(".lc-sb-kids", "gap"), "2px");
-  // The stop's 16 box sits on the 18 title's middle, and the line meets it from 2 above the row.
+  assert.equal(6 + lh("--lc-lh-ui") + 1 + lh("--lc-lh-meta") + 6, 47);
+  assert.equal(6 + lh("--lc-lh-ui") + 6, 30);
+  assert.equal(one(".lc-sb-rows", "gap"), "1px");
+  assert.equal(one(".lc-sb-kids", "gap"), "1px");
+  // The stop's 16 box sits on the 18 title's middle, and the line meets it from the 1 between rows.
   assert.equal(one(".lc-sb-nd-s", "top"), "calc(var(--lc-sb-pad) + 1px)");
-  assert.equal(one(".lc-sb-nd::before", "top"), "-2px");
+  assert.equal(one(".lc-sb-nd::before", "top"), "-1px");
   assert.equal(one(".lc-sb-ln-t .lc-sb-rename", "height"), "var(--lc-lh-ui)", "renaming grows the row");
   assert.equal(one(".lc-sb-ln[data-current]", "border-radius"), "var(--lc-r-row)");
 });

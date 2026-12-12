@@ -244,8 +244,9 @@ test("A session's name keeps 120 characters of its first message, and one saved 
 
 /* ---------- SHELL-38, 40; FACES-30, 31 ---------- */
 
-test("The sidebar's two rules are one hairline 8 in, a row's menu hangs right-aligned under its ··· inside the sidebar, the foot rows are 13 with 8 between, and each face's New has its own icon", () => {
-  assert.match(block(".lc-sb-places"), /border-bottom: 0\.5px solid var\(--lc-hair\);/);
+test("The sidebar's one rule is the foot's hairline 8 in, a row's menu hangs right-aligned under its ··· inside the sidebar, the foot rows are 13 with 8 between, and each face's New has its own icon", () => {
+  // The places have no hairline under them since the lit sheets mockup (2026-12-12): the Sessions heading says where the list starts.
+  assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
   const foot = block(".lc-sb-foot::before");
   assert.equal(value(foot, "border-top"), "0.5px solid var(--lc-hair)");
   assert.equal(value(foot, "left"), "8px");

@@ -174,10 +174,6 @@ html[data-action="ink"] {
   /* A card on the sheet: its own fill and a 0.5px edge, no shadow. */
   --lc-card: var(--l-raised);
   --lc-card-ring: 0 0 0 0.5px var(--lc-line2);
-  /* The sheet catches a little light (lit sheets, 2026-12-12): a glow from its top-left corner (--lc-sheen) and a brighter
-     top edge (--lc-rim). In the light look both are pure white over the near-white paper, so it barely shows, as meant. */
-  --lc-sheen: rgba(255, 255, 255, 1);
-  --lc-rim: rgba(255, 255, 255, 1);
   /* What you press is a round pill: its fill, a 0.5px ring and a 1px drop under it (lit sheets). A fact is a chip (system.css). */
   --lc-pill: #ffffff;
   --lc-pill-ring: rgba(24, 24, 27, 0.14);
@@ -253,8 +249,6 @@ html[data-action="ink"] {
   --lc-bubble: var(--lc-well);
   --lc-card: color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper));
   --lc-card-ring: 0 0 0 0.5px var(--lc-line2);
-  --lc-sheen: rgba(255, 255, 255, 0.065);
-  --lc-rim: rgba(255, 255, 255, 0.2);
   --lc-pill: #1a1a1d;
   --lc-pill-ring: rgba(255, 255, 255, 0.13);
   --lc-pill-drop: rgba(0, 0, 0, 0.32);
@@ -502,11 +496,8 @@ html:not([data-motion="quick"]) .lc-app:not([data-sidebar]) .lc-side > .lc-sb {
      scrollable, and opening a diff (scrollIntoView) scrolled the session's head out of sight. */
   overflow: clip;
   border-radius: var(--lc-paper-r);
-  /* Lit from its top-left corner, with a brighter top edge (lit sheets): a still background, drawn once, no layer of its own. */
-  background: radial-gradient(560px 400px at 0 0, var(--lc-sheen), transparent 70%), var(--lc-paper);
-  box-shadow:
-    0 0 0 0.5px var(--lc-line2),
-    inset 0 0.5px 0 var(--lc-rim);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
 }
 /* The picture behind the session (Settings, Appearance): blurred, under a wash of the ground so
    the work reads. It's still, so it costs the graphics card nothing once drawn. The sidebar
@@ -584,7 +575,6 @@ html[data-bg="desktop"] body {
 html[data-bg="desktop"] :is(.lc-app, .lc-boot) {
   background: color-mix(in oklab, var(--lc-ground) calc((1 - min(var(--lc-see), var(--lc-see-most))) * 100%), transparent);
 }
-/* The tint takes the place of the sheet's corner glow too: in the light look the glow is white enough to cover the desktop. The top edge stays. */
 html[data-bg="desktop"] .lc-paper {
   background: color-mix(in oklab, var(--lc-paper) calc((1 - min(var(--lc-see), var(--lc-see-most))) * 60%), transparent);
 }
@@ -1491,17 +1481,16 @@ svg.lc-mark {
   flex-direction: column;
 }
 .lc-sb > .lc-sb-tools + .lc-sb-places {
-  margin-top: 2px;
+  margin-top: 0;
 }
-/* Top workspace destinations (The Wall, Add-ons, and Routines while on): compact 28px rows above a hairline. */
+/* Top workspace destinations (The Wall, Add-ons, and Routines while on): 30px rows, one under another, with no hairline under
+   them (lit sheets, 2026-12-12): the Sessions heading 10 under them says where the list starts. */
 .lc-sb-places {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   margin-top: 8px;
-  padding-bottom: 8px;
-  border-bottom: 0.5px solid var(--lc-hair);
 }
 .lc-sb-place {
   display: flex;
@@ -1509,7 +1498,7 @@ svg.lc-mark {
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 28px;
+  height: 30px;
   box-sizing: border-box;
   padding: 0 8px;
   border: 0;
@@ -1868,7 +1857,7 @@ html[data-native="mac"] .lc-sb-head {
   height: 48px;
   box-sizing: border-box;
 }
-/* Its rule drawn as the places' is (.lc-sb-places): a half-pixel hairline, 8 in from each side. */
+/* Its rule: a half-pixel hairline, 8 in from each side. */
 .lc-sb-foot::before {
   content: "";
   position: absolute;
@@ -2696,13 +2685,15 @@ html[data-native="mac"] .lc-sb-head {
   position: absolute;
   z-index: 4;
   top: var(--lc-head);
-  right: 0;
+  /* At the thread's right end, or, in a thread narrower than the card, from its left end on over the panel beside it: the
+     card keeps its whole width rather than be squeezed into the chat's column (the person, 2026-12-12: "when not enough
+     room just overlap it"). 100cqi is the thread's width (.lc-thread is the container). */
+  right: min(0px, 100cqi - var(--lc-pin-w) - 20px);
   bottom: 0;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: calc(var(--lc-pin-w) + 20px);
-  max-width: 100%;
   padding: 6px 10px calc(var(--lc-dock-h, 132px) + 12px);
   /* Not a scroller itself: one would cut the card's corner and edge at the column's edge. The card inside scrolls (below). */
   overflow: visible;
@@ -2711,6 +2702,11 @@ html[data-native="mac"] .lc-sb-head {
 .lc-pin:empty,
 .lc-pin[hidden] {
   display: none;
+}
+/* While the card is up the thread is drawn over the panel beside it, so the card and its shadow lie over the panel where they
+   reach it rather than under it. Only the card reaches past the thread's cell; the rest of the thread stays in it. */
+.lc-session .lc-body > .lc-thread:is([data-card="on"], [data-card="open"]) {
+  z-index: 3;
 }
 /* With the terminal up, the column ends where the terminal starts (surfaces.css .lc-below's height). */
 .lc-thread[data-below] > .lc-pin {
@@ -3270,17 +3266,10 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   left: 0;
   pointer-events: none;
 }
-/* The top fade is the lit paper where it lies (the sheet's corner glow, placed from under the 44px top row), faded by a mask on
-   this 18px strip alone; a plain paper fade would draw a darker band under the top row. */
 html:not([data-bg]) .lc-thread .lc-stage::before {
   top: 0;
   height: 18px;
-  background: radial-gradient(560px 400px at 0 calc(-1 * var(--lc-head)), var(--lc-sheen), transparent 70%), var(--lc-paper);
-  mask-image: linear-gradient(#000, transparent);
-}
-/* A second session beside the first is past the corner's glow: its fade is the plain paper. */
-html:not([data-bg]) .lc-beside + .lc-beside .lc-thread .lc-stage::before {
-  background: var(--lc-paper);
+  background: linear-gradient(var(--lc-paper), transparent);
 }
 html:not([data-bg]) .lc-thread .lc-stage::after {
   bottom: 0;
@@ -5828,12 +5817,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
     opacity: 0;
   }
 }
-/* Beside the thread the panel is a card; over the whole paper it is flat with its row. One 0.5px hairline parts it from the
-   chat, and it carries on the sheet's lit top edge, which its own fill would otherwise cover. */
+/* Beside the thread the panel is a card; over the whole paper it is flat with its row. */
 .lc-session[data-beside] .lc-panel {
-  box-shadow:
-    inset 0.5px 0 0 var(--lc-line2),
-    inset 0 0.5px 0 var(--lc-rim);
+  box-shadow: inset 0.5px 0 0 var(--lc-line2);
 }
 /* The surfaces start past that hairline: a diff's tinted lines and pinned rows run edge to edge of
    the column, and would paint over it. */
@@ -9079,12 +9065,19 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
     margin-top: var(--lc-head);
     box-shadow: inset 0 0.5px 0 var(--l-line);
   }
+  /* The details card still floats under its toggle, over the panel, as it does over the whole paper (.lc-session[data-wide]):
+     the thread is drawn over the panel and takes no press but its top row's and the card's. */
   .lc-session[data-panel] .lc-body > .lc-thread {
+    z-index: 3;
     grid-area: 1 / 1;
+    pointer-events: none;
   }
-  .lc-session[data-panel] .lc-thread > :not(.lc-top) {
+  .lc-session[data-panel] .lc-thread > :not(.lc-top):not(.lc-pin) {
     visibility: hidden;
     pointer-events: none;
+  }
+  .lc-session[data-panel] .lc-thread > .lc-top {
+    pointer-events: auto;
   }
 }
 /* A panel that was the whole paper closes as it was, under the header. The session has lost [data-wide] by then, so it says what it
@@ -10326,7 +10319,8 @@ span.lc-sb-name {
   flex: none;
   align-items: center;
   gap: 4px;
-  margin-top: 8px;
+  min-height: 28px;
+  margin-top: 10px;
   padding: 0 2px;
 }
 /* "Sessions" and its small chevron: switches session scope (Active, Settled, Snoozed, Archive, Carry on). The sidebar's one
@@ -10416,8 +10410,9 @@ span.lc-sb-name {
   flex: none;
   border-radius: var(--lc-r-card);
 }
+/* The next project follows its last line 6 under (lit sheets, 2026-12-12), so a project reads as its rows, not a block apart. */
 .lc-sb-fd + .lc-sb-fd {
-  margin-top: 12px;
+  margin-top: 6px;
 }
 /* A session dragged over Pinned or a group. */
 .lc-sb-fd[data-drop] {
@@ -10426,13 +10421,13 @@ span.lc-sb-name {
 .lc-sb-fd-h {
   position: relative;
 }
-/* 32 high, its 16px tile centred on the axis, its name at 13/500 in the third ink, open or folded: a row, not a heading (board 2). */
+/* 30 high, its 16px tile centred on the axis, its name at 13/500 in full ink, open or folded: a row, not a heading (lit sheets, 2026-12-12). */
 .lc-sb-fd-b {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 32px;
+  height: 30px;
   box-sizing: border-box;
   padding: 0 8px 0 calc(var(--lc-sb-axis) - 8px);
   border: 0;
@@ -10465,7 +10460,7 @@ span.lc-sb-name {
   overflow: hidden;
   font-size: var(--lc-t-ui);
   font-weight: 500;
-  color: var(--l-ink-3);
+  color: var(--l-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -10482,7 +10477,8 @@ span.lc-sb-name {
   flex: none;
   min-width: 0;
 }
-/* The chevron shows on the label you point at or the keyboard is in, and always on a folded folder: a column of them was noise. Down when open, right when folded. */
+/* The chevron shows only on the label you point at or the keyboard is in, open or folded (lit sheets, 2026-12-12: a folded
+   project is its tile and name alone, as an open one is; a column of chevrons was noise). Down when open, right when folded. */
 .lc-sb-fd-b > svg {
   flex: none;
   opacity: 0;
@@ -10491,8 +10487,7 @@ span.lc-sb-name {
     rotate 140ms ease,
     opacity 140ms ease;
 }
-.lc-sb-fd-h:is(:hover, :has(:focus-visible), :has([data-open])) > .lc-sb-fd-b > svg,
-.lc-sb-fd:not([data-open]) > .lc-sb-fd-h > .lc-sb-fd-b > svg {
+.lc-sb-fd-h:is(:hover, :has(:focus-visible), :has([data-open])) > .lc-sb-fd-b > svg {
   opacity: 1;
 }
 .lc-sb-fd:not([data-open]) > .lc-sb-fd-h > .lc-sb-fd-b > svg {
@@ -10501,7 +10496,7 @@ span.lc-sb-name {
 /* Its ··· and + (a group's remove) before the chevron, for the pointer and the keyboard. Hidden by sight alone, so Tab still reaches them, and lying over the label, so hidden they take no room. */
 .lc-sb-fd-acts {
   position: absolute;
-  top: 4px;
+  top: 3px;
   right: 30px;
   display: flex;
   opacity: 0;
@@ -10527,11 +10522,11 @@ span.lc-sb-name {
   min-width: var(--lc-sb-acts-w, 24px);
   visibility: hidden;
 }
-/* An open folder draws no card and no ring: its sessions follow under its label, 2 apart (board 2). */
+/* An open folder draws no card and no ring: its sessions follow under its label, 1 apart (lit sheets, 2026-12-12). */
 .lc-sb-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 .lc-sb-rows > .lc-sb-hint {
   margin: 2px 6px 4px var(--lc-sb-words);
@@ -10568,13 +10563,14 @@ span.lc-sb-name {
 
 /* ---------- A session on the line: live or quiet, one shape ---------- */
 /* Its top padding sets where its stop sits (level with the title's middle, 9 under it), so the line can meet it at any height.
-   Board 2's one scale: the title 13/18 and the second line 12/16, 5 above and below, so a two-line row is 44 and a one-line row 28. */
+   The lit sheets mockup's scale (2026-12-12): the title 13/18, 1 under it the second line 12/16, 6 above and below, so a
+   two-line row is 47 and a one-line row 30. */
 .lc-sb-ln {
-  --lc-sb-pad: 5px;
+  --lc-sb-pad: 6px;
   --lc-sb-gap: 4.5px;
   position: relative;
   flex: none;
-  padding-bottom: 5px;
+  padding-bottom: 6px;
   border-radius: var(--lc-r-row);
   cursor: pointer;
 }
@@ -10583,10 +10579,10 @@ span.lc-sb-name {
     background: var(--l-wash);
   }
 }
-/* The open session, whichever shape: a flat tint where it stands at the row corner (board 2), never joined to the sheet. */
+/* The open session, whichever shape: a soft filled plate where it stands at the row corner (lit sheets, 2026-12-12), never joined to the sheet. */
 .lc-sb-ln[data-current] {
   border-radius: var(--lc-r-row);
-  background: var(--l-wash-2);
+  background: var(--lc-plate);
   box-shadow: none;
 }
 /* A fork sits 16 further in (--lc-sb-in, set on its branch by Sidebar.tsx). */
@@ -10620,9 +10616,10 @@ span.lc-sb-name {
   align-items: center;
   gap: 8px;
   height: var(--lc-lh-meta);
+  margin-top: 1px;
   font-size: var(--lc-t-meta);
   line-height: var(--lc-lh-meta);
-  color: var(--l-ink-3);
+  color: var(--l-ink-4);
 }
 .lc-sb-ln-w {
   flex: 1;
@@ -10692,9 +10689,14 @@ span.lc-sb-name {
 .lc-sb-ln-fact[data-k="branch"] {
   flex-shrink: 4;
 }
+/* The pull request's chip at the line's end: its 12px mark and number at 11/14 and 500, 3 apart (lit sheets, 2026-12-12). */
 .lc-sb-ln-pr {
   flex: none;
+  gap: 3px;
   margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
   font-variant-numeric: tabular-nums;
 }
 .lc-sb-ln-pr + .lc-sb-ln-who {
@@ -10764,9 +10766,10 @@ span.lc-sb-name {
   width: 0.5px;
   background: var(--lc-sb-rail);
 }
+/* From the 1 between rows down to the stop's halo. */
 .lc-sb-nd::before {
-  top: -2px;
-  height: max(0px, calc(var(--lc-sb-pad) + 11px - var(--lc-sb-gap)));
+  top: -1px;
+  height: max(0px, calc(var(--lc-sb-pad) + 10px - var(--lc-sb-gap)));
 }
 .lc-sb-nd::after {
   top: calc(var(--lc-sb-pad) + 9px + var(--lc-sb-gap));
@@ -10795,19 +10798,19 @@ span.lc-sb-name {
 }
 /* Forks: 16 further in, on a short branch off the parent's stop; the parent's line runs on past them to the next row. */
 .lc-sb-kids {
-  --lc-sb-kid-y: 14px;
+  --lc-sb-kid-y: 15px;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 .lc-sb-kids::before {
   content: "";
   position: absolute;
-  top: -2px;
+  top: -1px;
   left: calc(var(--lc-sb-axis) - 16.25px + var(--lc-sb-in));
   width: 11px;
-  height: calc(var(--lc-sb-kid-y) + 2.5px);
+  height: calc(var(--lc-sb-kid-y) + 1.5px);
   box-sizing: border-box;
   border-bottom: 0.5px solid var(--lc-sb-rail);
   border-left: 0.5px solid var(--lc-sb-rail);

@@ -20,7 +20,7 @@ import { I, ModelMark, StepMark } from "./icons";
 import { agentOf, checkpointsOf, duration, markOf, plural, sumLines } from "./model";
 import { PrCard } from "./PrCard";
 import { PrOverview, type OverFact } from "./PrOver";
-import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, firstParagraph, reviewerFact, type OverCheck } from "./pr-over.ts";
+import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, firstParagraph, reviewerFact, type OverCheck, type Tone } from "./pr-over.ts";
 import "./pr-over.css";
 import { SurfaceNote } from "./Surfaces";
 import { Lines, MenuFoot, PanelHead, Pop, Row, Sep } from "./ui";
@@ -658,7 +658,7 @@ const PrRowTitle = ({ number, title }: { number: number; title: string }) => (
   The Overview's facts, in the board's order, each only when the surface knows it: how it stands, its checks, the
   Reviewer's verdict on this session's changes, how the branch stands against its base, and the lines it changes.
 */
-function overFacts(o: { status: { word: string; tone?: "ok" | "warn" | "danger" }; checks: OverCheck[]; review?: Extract<Item, { kind: "review" }>; branch?: { word: string; tone?: "ok" | "warn" | "danger" }; diff?: { add: number; del: number } }): OverFact[] {
+function overFacts(o: { status: { word: string; tone?: Tone }; checks: OverCheck[]; review?: Extract<Item, { kind: "review" }>; branch?: { word: string; tone?: Tone }; diff?: { add: number; del: number } }): OverFact[] {
   const out: OverFact[] = [{ name: "Status", mark: <I.pr size={12} />, word: o.status.word, tone: o.status.tone }];
   const checks = checksFact(o.checks);
   if (checks) out.push({ name: "Checks", mark: <StepMark state={checks.state === "passed" ? "done" : checks.state === "failed" ? "failed" : checks.state === "skipped" ? "skipped" : "working"} tone={checks.tone === "ok" ? "ok" : undefined} size={12} />, word: checks.word, tone: checks.tone });

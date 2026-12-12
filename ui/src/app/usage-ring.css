@@ -1,36 +1,29 @@
-/* The usage ring at the sidebar's foot (UsageRing.tsx FootUsage): a bare 15px ring in the foot's third ink, amber from 80%; no percentage. */
-.lc-pick.lc-uring {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  color: var(--l-ink-3);
-  cursor: pointer;
+/*
+  The usage ring at the sidebar's foot (UsageRing.tsx FootUsage): Inbox's and Settings' equal, so it takes .lc-ib whole (28
+  square, the third ink at rest, the second wash and the ink under the pointer and while open) and adds nothing to the
+  button. The track is the button's ink, faint; the arc is the ink too, and only it turns amber from 80% and red at a limit.
+*/
+.lc-uring-track {
+  stroke-opacity: 0.32;
 }
-.lc-uring[data-high] {
-  color: var(--l-warn-text);
+.lc-uring[data-level="warn"] .lc-uring-arc {
+  stroke: var(--l-warn);
 }
-.lc-uring[data-open] {
-  background: var(--l-wash-2);
-}
-@media (hover: hover) {
-  .lc-uring:hover {
-    background: var(--l-wash);
-  }
+.lc-uring[data-level="limit"] .lc-uring-arc {
+  stroke: var(--l-danger);
 }
 
-/* Its pop-up (UsagePop): the head, two spend tiles, then each tool's lines, every line 28 high and never two lines; a long name gives way with an ellipsis. */
+/*
+  Its pop-up (UsagePop): the head, the two spend facts closed by a hairline, then a group for each tool, apart from the next
+  by a hairline that runs through the pop-up's own 4px as a menu's rule does. Every line 28 high and never two lines; a
+  long name gives way with an ellipsis.
+*/
 .lc-lim {
   display: grid;
   /* Its lines never wider than the pop-up: a long name gives way, the bar and share stay. */
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink);
 }
 .lc-lim-head,
@@ -48,50 +41,76 @@
 .lc-lim-title {
   font-weight: 600;
 }
+/* Today and This month: a name over its figure, as a pull request's facts read (pr-over.css .lc-pov-name), the figure in the app's own face. */
 .lc-lim-spend {
-  display: flex;
-  gap: 6px;
-  padding: 4px 4px 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0 -4px;
+  padding: 4px 12px 10px;
+  border-bottom: 0.5px solid var(--lc-line2);
 }
-.lc-lim-tile {
+.lc-lim-fact {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
-  padding: 7px 9px;
-  border-radius: var(--lc-r-field);
-  background: var(--l-wash);
   white-space: nowrap;
 }
-.lc-lim-tile small {
-  font-size: 12px;
+.lc-lim-fn {
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  font-weight: 500;
   color: var(--l-ink-3);
 }
-.lc-lim-tile b {
-  font-family: var(--l-font-mono);
-  font-size: 14px;
-  font-weight: 600;
+.lc-lim-fv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--lc-t-read);
+  line-height: var(--lc-lh-ui);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  color: var(--l-ink);
+}
+.lc-lim-fv b {
+  font-weight: 500;
+}
+.lc-lim-fv small {
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-lim-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px 0;
 }
 .lc-lim-group + .lc-lim-group {
-  margin-top: 4px;
+  margin: 0 -4px;
+  padding: 6px 4px;
+  border-top: 0.5px solid var(--lc-line2);
 }
 .lc-lim-toolrow {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 22px;
+  gap: 8px;
+  height: 28px;
   padding: 0 8px;
-  font-size: 12px;
   white-space: nowrap;
 }
-.lc-lim-tool {
-  font-weight: 500;
+.lc-lim-toolrow > svg {
+  flex: none;
   color: var(--l-ink-2);
 }
+.lc-lim-tool {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--l-ink);
+}
 .lc-lim-plan {
-  color: var(--l-ink-3);
+  flex: none;
 }
 .lc-lim-more {
   display: inline-flex;
@@ -104,7 +123,7 @@
   border-radius: var(--lc-r-tag);
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
   cursor: pointer;
 }
@@ -120,30 +139,50 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--l-ink-2);
 }
 .lc-lim-r {
   flex: none;
-  font-size: 12px;
-  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-4);
 }
-.lc-dotbar.lc-lim-bar {
+/* The bar: a solid thin track and a solid fill, both fully round, in ink while fine. */
+.lc-lim-bar {
+  position: relative;
   flex: none;
-  width: 56px;
-  height: 8px;
+  width: 64px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-wash-3);
+}
+.lc-lim-bar > * {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-ink);
 }
 .lc-lim-p {
   flex: none;
-  width: 30px;
+  width: 32px;
   text-align: right;
-  font-size: 12px;
+  font-size: var(--lc-t-meta);
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-2);
 }
-.lc-lim-w[data-high] .lc-lim-bar > * {
+.lc-lim-w[data-level="warn"] .lc-lim-bar > * {
   background: var(--l-warn);
 }
-.lc-lim-w[data-high] .lc-lim-p {
+.lc-lim-w[data-level="limit"] .lc-lim-bar > * {
+  background: var(--l-danger);
+}
+.lc-lim-w[data-level="warn"] .lc-lim-p {
   color: var(--l-warn-text);
+  font-weight: 500;
+}
+.lc-lim-w[data-level="limit"] .lc-lim-p {
+  color: var(--l-danger-text);
   font-weight: 500;
 }
 

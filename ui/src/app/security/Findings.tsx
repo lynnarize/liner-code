@@ -1,13 +1,16 @@
 /*
-  Liner Security: Problems (board B; its page key stays `findings`). The project picker in the top row; Open, Fixed and Not
-  a problem as tabs with their counts, so every problem sits in one tab and the counts add up to the sidebar's and the
-  Overview's (board 6, FACES-13). A fix at work is a state of an open problem, said on its row: the Fixing chip narrows Open
-  to those (the open problems with a fix working or ready), as This scan narrows it to one scan. Then the find field and one Filter button, a menu holding what narrows the list (where from, how bad, the
-  double-check), its order and the two ways to save it; then the list, under a heading per severity (High 1, Medium 3), a
-  row per problem with its sentence, where it is, and one chip for how it stands (Double-checked, Not sure, Fixing, Fix
-  ready); and a footnote on where they came from. A problem opens in the panel beside the list (FindingPanel), and then the
-  list's edge lines up with the title's; with the panel shut it is a column in the middle. ↑ and ↓ move through the list
-  (and the open problem with them), Enter opens one, Esc shuts the panel. Builder U2.
+  Liner Security: Problems (board B; its page key stays `findings`), drawn in the lit sheets' shape the Inbox and the pull
+  request Overview share (2026-12-12). On the sheet, first: the title large with the project picker beside it as a round
+  pick, then the answer as facts (the worst still open, how many a second model held, who found them, when the last came).
+  Then the controls on one line: Open, Fixed and Not a problem as the round switch with their counts, so every problem sits
+  in one tab and the counts add up to the sidebar's and the Overview's (board 6, FACES-13); the Fixing chip, which narrows
+  Open to the problems with a fix working or ready, as This scan narrows it to one scan; the find field; and one Filter
+  button, a menu holding what narrows the list (where from, how bad, the double-check), its order and the two ways to save
+  it. Then a card per severity (Critical 2, High 1), a ruled row per problem: its sentence, where it is in mono, and at its
+  end its chips (how it stands, the double-check, and where it came from only when that isn't where most came from: the
+  footnote says that once). A problem opens in the panel beside the list (FindingPanel), and the list keeps its parts at
+  the narrower width, its facts folded away; with the panel shut the column stands in the middle of the sheet. ↑ and ↓ move
+  through the list (and the open problem with them), Enter opens one, Esc shuts the panel. Builder U2.
 
   Problems come from the engine and are asked again whenever they change (findings-data.ts); the tabs are counted here from
   one list, so a problem marked not a problem moves tab without asking twice.
@@ -15,18 +18,23 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DismissReason, FindingSource, SecondLookState, SecurityFinding, Severity } from "@contracts";
 import { DISMISS_LABEL, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL, SOURCE_LABEL, fixingNow, scanName } from "@contracts";
+import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { plural } from "../model";
 import { I, StateMark } from "../icons";
 import { Chip } from "../system";
-import { PaneCheck, PaneField, PaneNote } from "../Pane";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "../ui";
-import { FindingPanel, ProblemChip } from "./FindingPanel";
+import { PaneCheck, PaneNote } from "../Pane";
+import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, Tag } from "../ui";
+import { OverCard, OverFacts, type OverFact } from "../PrOver";
+import { FindingPanel, SevChip } from "./FindingPanel";
 import { act, inTab, MOCK, tabFilter, tabOf, useFindings, type ProblemsTab } from "./findings-data";
 import { pickedToAct } from "./picks";
-import { PageTop } from "./parts";
+import { PageTop, SevSquare } from "./parts";
 import { goSecurity, setFindingsFilter, setSecurityScope, useFindingsFilter, useScan, useSecurity, useSecurityPage, useSecurityProjects, useSecurityScope } from "./store";
+import { fixedAt, when } from "./when";
+import "../worklists.css";
+import "../pr-over.css";
 import "./findings.css";
 
 /** Builds a SARIF 2.1.0 JSON report (a report file, .sarif) from the problems shown. */
@@ -120,6 +128,53 @@ function cameFrom(list: SecurityFinding[]) {
   return parts.length ? `From ${and(parts)}. A problem found twice shows once.` : "";
 }
 
+/** Where a problem came from, as a row's chip says it in a word or two. */
+const SOURCE_SHORT: Record<FindingSource, string> = { agent: "Scan", checks: "Quick checks", github: "GitHub", sarif: "Report file" };
+/** The same, as the facts row names them together ("Quick checks and scans"). */
+const SOURCE_MANY: Record<FindingSource, string> = { agent: "scans", checks: "quick checks", github: "GitHub", sarif: "report files" };
+
+/** The source most of the shown problems share: the footnote names it once, so only a row from elsewhere says its own. */
+function commonSource(list: SecurityFinding[]): FindingSource | undefined {
+  const n = new Map<FindingSource, number>();
+  for (const f of list) n.set(f.source, (n.get(f.source) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/**
+  A row's chips, in one column at its end: how it stands first (a fix ready, a fix at work with the working mark held
+  still, since the sidebar's row is the one that moves; fixed when, or why it isn't a problem), then the double-check, then
+  where it came from only when that isn't where most came from. Severity is its card's, so it is never a row's chip.
+*/
+function RowChips({ f, common }: { f: SecurityFinding; common?: FindingSource }) {
+  const chips: ReactNode[] = [];
+  if (f.state === "fixed") chips.push(<Tag key="s">Fixed {when(fixedAt(f))}</Tag>);
+  else if (f.state === "dismissed") chips.push(<Tag key="s">{f.dismissed ? DISMISS_LABEL[f.dismissed.reason] : "Not a problem"}</Tag>);
+  else if (f.fix?.state === "ready") chips.push(<Tag key="s" tone="warn"><StateMark state="needs" size={12} still />Fix ready</Tag>);
+  else if (f.fix?.state === "working") chips.push(<Tag key="s"><StateMark state="working" size={12} still />Fixing</Tag>);
+  if (f.look.state === "confirmed") chips.push(<Tag key="l" tone="ok"><I.check size={12} />Double-checked</Tag>);
+  else if (f.look.state === "unconfirmed") chips.push(<Tag key="l">Not sure</Tag>);
+  if (common && f.source !== common) chips.push(<Tag key="f" tone="muted">{SOURCE_SHORT[f.source]}</Tag>);
+  return chips.length ? <span className="lf-chips">{chips}</span> : null;
+}
+
+/**
+  The answer first, over the list: the worst still open, how many a second model held, who found them and when the last
+  came. The counts by state are the switch's and the counts by severity the cards' heads, so the facts say neither again.
+*/
+function pageFacts(open: SecurityFinding[]): (OverFact & { chips?: ReactNode })[] {
+  if (!open.length) return [];
+  const worst = SEVERITIES.find((s) => open.some((f) => f.severity === s))!;
+  const held = open.filter((f) => f.look.state === "confirmed").length;
+  const from = [...new Set(open.map((f) => f.source))];
+  const last = Math.max(...open.map((f) => f.foundAt));
+  return [
+    { name: "Worst open", word: SEVERITY_LABEL[worst], chips: <SevChip severity={worst} /> },
+    { name: "Double-checked", word: `${held} of ${open.length}`, mark: held ? <I.check size={12} /> : undefined, tone: held ? "ok" : undefined },
+    { name: "Found by", word: and(from.map((s) => SOURCE_MANY[s])).replace(/^./, (c) => c.toUpperCase()) },
+    { name: "Last found", word: when(last), mark: <I.clock size={12} /> },
+  ];
+}
+
 /** One part of the Filter menu that takes several (where from, how bad, the double-check): a row with what it holds at its end, its choices to the side, staying open while you pick. */
 function Several<T extends string>({ title, icon, value, options, onChange }: { title: string; icon: ReactNode; value: T[]; options: { value: T; label: string }[]; onChange: (v: T[]) => void }) {
   const picked = options.filter((o) => value.includes(o.value));
@@ -201,6 +256,16 @@ function Import({ source, projectId, projects }: { source: "github" | "sarif"; p
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/** The page's head as the Overview draws one (PrOver.tsx, its title's class): the title large, the project it shows beside it as a round pick. */
+function ProblemsHead({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="lf-head">
+      <h1 className="lc-pov-title">{title}</h1>
+      {children}
     </div>
   );
 }
@@ -360,49 +425,66 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
   // The project's name on a row only where it says something: all projects shown, and more than one.
   const named = !scope.projectId && !scan && projects.length > 1;
 
+  // The answer first (pageFacts) reads the open problems in scope, whatever the switch shows; the source most rows share is
+  // said once, in the footnote, so a row names its own only when it differs.
+  const facts = useMemo(() => pageFacts((list ?? []).filter((f) => f.state === "open")), [list]);
+  const common = useMemo(() => commonSource(shown), [shown]);
+  const pickRow = (id: string, on: boolean) =>
+    setPickedIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
   return (
     <div className="lf" data-panel={open ? "open" : undefined} data-picking={pickedShown > 0 || undefined}>
       <div className="ls-page lf-main">
-        {/* Only one scan's problems: the title names it ("Full scan · Problems"), as its row in the sidebar is lit. */}
-        <PageTop title={scan && scanRec ? `${scanName(scanRec)} · Problems` : "Problems"} sidebar={sidebar} onSidebar={onSidebar}>
-          <Pop
-            label={`Project: ${picked?.name ?? "All projects"}. Pick another`}
-            menu
-            align="end"
-            width={240}
-            triggerClass="lf-proj l-focus"
-            trigger={
-              <>
-                <span className="lc-strip-cap">{picked?.name ?? "All projects"}</span>
-                <I.chevD size={12} />
-              </>
-            }
-          >
-            {(close) => (
-              <>
-                <Row title="All projects" on={!scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: undefined }))} />
-                {projects.map((p) => (
-                  <Row key={p.id} title={p.name} on={p.id === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.id }))} />
-                ))}
-              </>
-            )}
-          </Pop>
-        </PageTop>
+        {/* The top row is the window's: the page's own head is the first thing on the sheet, as the Overview's is. */}
+        <PageTop title={null} sidebar={sidebar} onSidebar={onSidebar} />
 
         <div className="ls-scroll">
           <div className="lf-col">
-            <div className="ls-segs lf-tabs" role="tablist" aria-label="Problems by how they stand">
-              {TABS.map((t) => (
-                // Open stays the tab picked while the Fixing chip narrows it.
-                <button key={t.value} type="button" role="tab" aria-selected={t.value === tab || (t.value === "open" && tab === "fixing")} className="ls-sg lf-tab l-focus" onClick={() => (setTab(t.value), open && !inTab(open, t.value) && show(undefined))}>
-                  {t.label}
-                  <span className="ls-num">{tabCounts[t.value]}</span>
-                </button>
-              ))}
+            {/* Only one scan's problems: the title names it ("Full scan · Problems"), as its row in the sidebar is lit. */}
+            <ProblemsHead title={scan && scanRec ? `${scanName(scanRec)} · Problems` : "Problems"}>
+              <Pop
+                label={`Project: ${picked?.name ?? "All projects"}. Pick another`}
+                menu
+                align="start"
+                width={240}
+                triggerClass="lf-proj l-focus"
+                trigger={
+                  <>
+                    <I.folder size={14} />
+                    <span className="lc-strip-cap">{picked?.name ?? "All projects"}</span>
+                    <I.chevD size={12} />
+                  </>
+                }
+              >
+                {(close) => (
+                  <>
+                    <Row title="All projects" on={!scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: undefined }))} />
+                    {projects.map((p) => (
+                      <Row key={p.id} title={p.name} on={p.id === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.id }))} />
+                    ))}
+                  </>
+                )}
+              </Pop>
+            </ProblemsHead>
+            <div className="lf-facts">
+              <OverFacts facts={facts} />
             </div>
 
-            {/* The find field, and one Filter button holding what narrows the list, its order and the ways to save it. */}
+            {/* The switch, Fixing, the find field and Filter on one line, as the Inbox keeps its controls; narrow, they wrap. */}
             <div className="lf-filt" role="toolbar" aria-label="Find and filter">
+              {/* Open stays the one picked while the Fixing chip narrows it. */}
+              <Segmented
+                size="sm"
+                aria-label="Problems by how they stand"
+                value={tab === "fixing" ? "open" : tab}
+                onValueChange={(next: ProblemsTab) => (setTab(next), open && !inTab(open, next) && show(undefined))}
+                options={TABS.map((t) => ({ value: t.value, label: t.label, count: list ? tabCounts[t.value] : undefined }))}
+              />
               {scan && (
                 <button type="button" className="ls-chip l-focus" data-on="" title={scanRec?.title} aria-label="Only this scan's problems. Show every problem" onClick={() => goSecurity({ kind: "findings", finding })}>
                   This scan
@@ -427,79 +509,84 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                   Fixing
                 </Chip>
               )}
-              <PaneField className="lf-search" icon={<I.search size={14} />}>
-                <input
-                  value={query ?? ""}
-                  placeholder="Find a problem"
-                  aria-label="Find a problem"
-                  onChange={(e) => setQuery(e.target.value || null)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape" && query) (e.preventDefault(), e.stopPropagation(), setQuery(null));
-                    if (e.key === "ArrowDown" && shown[0]) (e.preventDefault(), focusRow(shown[0].id));
-                  }}
-                />
-              </PaneField>
-              <Pop
-                label={filters ? `Filter: ${filters} on` : "Filter"}
-                menu
-                align="end"
-                width={260}
-                triggerClass="ls-chip lf-filter l-focus"
-                triggerAttrs={{ "data-on": filters ? "" : undefined }}
-                trigger={
-                  <>
-                    <I.sliders size={14} />
-                    Filter
-                    {filters > 0 && <span className="ls-num">{filters}</span>}
-                  </>
-                }
-              >
-                {(close) => (
-                  <>
-                    <PanelHead>Show only</PanelHead>
-                    <Several title="Where from" icon={<I.inbox size={14} />} value={sources} options={SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} onChange={setSources} />
-                    <Several title="How bad" icon={<I.alert size={14} />} value={sevs} options={SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s] }))} onChange={setSevs} />
-                    <Several title="Double-check" icon={<I.settle size={14} />} value={looks} options={LOOKS} onChange={setLooks} />
-                    <Sep />
-                    <SubMenu title="Order" icon={<I.sort size={14} />} value={ORDERS.find((x) => x.value === order)!.label} label="Order">
-                      {(done) => ORDERS.map((x) => <Row key={x.value} title={x.label} on={x.value === order} onPick={() => (done(), close(), setSort(x.value))} />)}
-                    </SubMenu>
-                    <SubMenu title="Save this list" icon={<I.download size={14} />} label="Save this list">
-                      {(done) => (
+              {/* The field and Filter keep together, so a narrow list wraps them onto a line of their own rather than Filter alone. */}
+              <span className="lf-find">
+                <label className="lc-wl-field lf-search">
+                  <I.search size={14} />
+                  <input
+                    value={query ?? ""}
+                    placeholder="Find a problem"
+                    aria-label="Find a problem"
+                    spellCheck={false}
+                    onChange={(e) => setQuery(e.target.value || null)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && query) (e.preventDefault(), e.stopPropagation(), setQuery(null));
+                      if (e.key === "ArrowDown" && shown[0]) (e.preventDefault(), focusRow(shown[0].id));
+                    }}
+                  />
+                </label>
+                <Pop
+                  label={filters ? `Filter: ${filters} on` : "Filter"}
+                  menu
+                  align="end"
+                  width={260}
+                  triggerClass="lc-btn lf-filter l-focus"
+                  triggerAttrs={{ "data-kind": "plain", "data-size": "sm", "data-on": filters ? "" : undefined }}
+                  trigger={
+                    <>
+                      <I.sliders size={14} />
+                      Filter
+                      {filters > 0 && <span className="ls-num">{filters}</span>}
+                    </>
+                  }
+                >
+                  {(close) => (
+                    <>
+                      <PanelHead>Show only</PanelHead>
+                      <Several title="Where from" icon={<I.inbox size={14} />} value={sources} options={SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} onChange={setSources} />
+                      <Several title="How bad" icon={<I.alert size={14} />} value={sevs} options={SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s] }))} onChange={setSevs} />
+                      <Several title="Double-check" icon={<I.settle size={14} />} value={looks} options={LOOKS} onChange={setLooks} />
+                      <Sep />
+                      <SubMenu title="Order" icon={<I.sort size={14} />} value={ORDERS.find((x) => x.value === order)!.label} label="Order">
+                        {(done) => ORDERS.map((x) => <Row key={x.value} title={x.label} on={x.value === order} onPick={() => (done(), close(), setSort(x.value))} />)}
+                      </SubMenu>
+                      <SubMenu title="Save this list" icon={<I.download size={14} />} label="Save this list">
+                        {(done) => (
+                          <>
+                            <Row
+                              title="As a report file (.sarif)"
+                              disabled={!shown.length}
+                              onPick={() => {
+                                done();
+                                close();
+                                downloadBlob("liner-security-problems.sarif.json", findingsToSarif(shown), "application/sarif+json;charset=utf-8");
+                                toast.success(`Saved ${plural(shown.length, "problem")} as a report file`);
+                              }}
+                            />
+                            <Row
+                              title="As Markdown"
+                              disabled={!shown.length}
+                              onPick={() => {
+                                done();
+                                close();
+                                downloadBlob("liner-security-problems.md", findingsToMarkdown(shown), "text/markdown;charset=utf-8");
+                                toast.success(`Saved ${plural(shown.length, "problem")} as Markdown`);
+                              }}
+                            />
+                            <MenuFoot>The {plural(shown.length, "problem")} shown go in it</MenuFoot>
+                          </>
+                        )}
+                      </SubMenu>
+                      {filters > 0 && (
                         <>
-                          <Row
-                            title="As a report file (.sarif)"
-                            disabled={!shown.length}
-                            onPick={() => {
-                              done();
-                              close();
-                              downloadBlob("liner-security-problems.sarif.json", findingsToSarif(shown), "application/sarif+json;charset=utf-8");
-                              toast.success(`Saved ${plural(shown.length, "problem")} as a report file`);
-                            }}
-                          />
-                          <Row
-                            title="As Markdown"
-                            disabled={!shown.length}
-                            onPick={() => {
-                              done();
-                              close();
-                              downloadBlob("liner-security-problems.md", findingsToMarkdown(shown), "text/markdown;charset=utf-8");
-                              toast.success(`Saved ${plural(shown.length, "problem")} as Markdown`);
-                            }}
-                          />
-                          <MenuFoot>The {plural(shown.length, "problem")} shown go in it</MenuFoot>
+                          <Sep />
+                          <Row title="Show them all" icon={<I.close size={14} />} onPick={() => (close(), clearFilters())} />
                         </>
                       )}
-                    </SubMenu>
-                    {filters > 0 && (
-                      <>
-                        <Sep />
-                        <Row title="Show them all" icon={<I.close size={14} />} onPick={() => (close(), clearFilters())} />
-                      </>
-                    )}
-                  </>
-                )}
-              </Pop>
+                    </>
+                  )}
+                </Pop>
+              </span>
             </div>
 
             {/* Several picked: one bar for them all, drawn as the sidebar's own (lc-sb-bulk), its one action in ink. */}
@@ -538,44 +625,31 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
 
             {bring && <Import source={bring} projectId={scope.projectId} projects={projects} />}
 
+            {/* Every state of the list is a card on the sheet, the loading and empty ones too, so the page keeps one shape. */}
             {!list ? (
-              error ? (
-                <PaneNote icon={<I.shield size={16} />} title="The problems didn't load">{error}</PaneNote>
-              ) : (
-                // Not yet answered: said so, so the empty tabs never read as nothing found.
-                <div aria-live="polite">
-                  <PaneNote title="Reading the problems" loading />
-                </div>
-              )
+              <OverCard label="Problems" className="lf-card lf-wait">
+                {error ? (
+                  <PaneNote icon={<I.shield size={16} />} title="The problems didn't load">{error}</PaneNote>
+                ) : (
+                  // Not yet answered: said so, so the empty tabs never read as nothing found.
+                  <div aria-live="polite">
+                    <PaneNote title="Reading the problems" loading />
+                  </div>
+                )}
+              </OverCard>
             ) : shown.length ? (
               <div className="lf-list" ref={listRef} onKeyDown={onListKey}>
                 {groups.map((g) => (
-                  <div key={g.sev} className="lf-grp" role="group" aria-label={`${SEVERITY_LABEL[g.sev]}, ${g.items.length}`}>
-                    <div className="lf-sevh" data-sev={g.sev} aria-hidden>
-                      <i />
-                      <b>{SEVERITY_LABEL[g.sev]}</b>
-                      {g.items.length}
-                      <span className="lf-sevh-ln" />
-                    </div>
+                  // A card per severity: its mark, its word and its count in the head, then its rows ruled one from the next.
+                  <OverCard key={g.sev} label={`${SEVERITY_LABEL[g.sev]}, ${g.items.length}`} className="lf-card lf-grp" mark={<SevSquare severity={g.sev} />} title={SEVERITY_LABEL[g.sev]} meta={g.items.length}>
                     <div role="list" aria-label={`${SEVERITY_LABEL[g.sev]} problems`}>
                       {g.items.map((f) => {
                         const where = f.file ? `${baseName(f.file)}${f.line ? `:${f.line}` : ""}` : "";
                         const project = named ? projectOf(f.projectId)?.name : "";
                         return (
                           <div role="listitem" key={f.id} className="lf-li">
-                            {/* Picking is the bare tick box Changes' Viewed is: shown on pointing, on focus, and while any is picked. */}
-                            <PaneCheck
-                              checked={pickedIds.has(f.id)}
-                              label={`Pick ${f.title}`}
-                              onChange={(on) =>
-                                setPickedIds((prev) => {
-                                  const next = new Set(prev);
-                                  if (on) next.add(f.id);
-                                  else next.delete(f.id);
-                                  return next;
-                                })
-                              }
-                            />
+                            {/* Picking is the bare tick box Changes' Viewed is, at the row's left inside the card, under the head's mark: shown on pointing, on the keyboard's focus, and while any is picked. */}
+                            <PaneCheck checked={pickedIds.has(f.id)} label={`Pick ${f.title}`} onChange={(on) => pickRow(f.id, on)} />
                             <button
                               type="button"
                               className="lf-rw l-focus"
@@ -584,15 +658,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                               aria-current={f.id === open?.id || undefined}
                               tabIndex={f.id === (at >= 0 ? open!.id : shown[0].id) ? 0 : -1}
                               onClick={(e) => {
-                                if (e.metaKey || e.ctrlKey) {
-                                  setPickedIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(f.id)) next.delete(f.id);
-                                    else next.add(f.id);
-                                    return next;
-                                  });
-                                  return;
-                                }
+                                if (e.metaKey || e.ctrlKey) return pickRow(f.id, !pickedIds.has(f.id));
                                 show(f.id === open?.id ? undefined : f.id);
                               }}
                             >
@@ -601,53 +667,51 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                                   <span className="l-sr-only">{SEVERITY_LABEL[f.severity]}: </span>
                                   {f.title}
                                 </b>
-                                {(project || where) && (
-                                  <small className="lf-meta">
-                                    {project && <span>{project}</span>}
-                                    {project && where && <i className="lf-dot" aria-hidden />}
-                                    {where && <span className="lf-mono">{where}</span>}
-                                  </small>
-                                )}
+                                {(project || where) && <small className="lf-meta">{[project, where].filter(Boolean).join(" · ")}</small>}
                               </span>
-                              <ProblemChip f={f} />
+                              <RowChips f={f} common={common} />
                             </button>
                           </div>
                         );
                       })}
                     </div>
-                  </div>
+                  </OverCard>
                 ))}
               </div>
-            ) : narrowed && counts[tab] ? (
-              <PaneNote
-                icon={<I.filter size={16} />}
-                title="Nothing here matches"
-                action={
-                  <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={clear}>
-                    Show them all
-                  </button>
-                }
-              >
-                {`${plural(counts[tab], "problem")} ${TAB_WORDS[tab]} ${counts[tab] === 1 ? "is" : "are"} left out by the filter or the search.`}
-              </PaneNote>
-            ) : tab === "open" ? (
-              <PaneNote
-                icon={<I.shield size={16} />}
-                title="Nothing open"
-                action={
-                  <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => goSecurity({ kind: "start", projectId: scope.projectId })}>
-                    Start a scan
-                  </button>
-                }
-              >
-                {scan ? (list.length ? "Everything this scan raised was fixed or marked not a problem." : "This scan raised nothing.") : list.length ? "Everything found here was fixed or marked not a problem." : !projects.length ? "No project to scan yet. Add a folder you work on, then scan it." : "No scan has found anything here yet."}
-              </PaneNote>
-            ) : tab === "fixing" ? (
-              <PaneNote icon={<I.tool size={16} />} title="Nothing being fixed">Fix it on an open problem starts a fix in a separate copy of your project. It shows here while it works and when it's ready to review.</PaneNote>
-            ) : tab === "fixed" ? (
-              <PaneNote icon={<I.check size={16} />} title="Nothing fixed yet">A problem comes here when its fix is merged.</PaneNote>
             ) : (
-              <PaneNote icon={<I.close size={16} />} title="Nothing marked not a problem">What you mark stays here with why, and the next scan doesn't raise it again.</PaneNote>
+              <OverCard label="Problems" className="lf-card lf-wait">
+                {narrowed && counts[tab] ? (
+                  <PaneNote
+                    icon={<I.filter size={16} />}
+                    title="Nothing here matches"
+                    action={
+                      <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={clear}>
+                        Show them all
+                      </button>
+                    }
+                  >
+                    {`${plural(counts[tab], "problem")} ${TAB_WORDS[tab]} ${counts[tab] === 1 ? "is" : "are"} left out by the filter or the search.`}
+                  </PaneNote>
+                ) : tab === "open" ? (
+                  <PaneNote
+                    icon={<I.shield size={16} />}
+                    title="Nothing open"
+                    action={
+                      <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => goSecurity({ kind: "start", projectId: scope.projectId })}>
+                        Start a scan
+                      </button>
+                    }
+                  >
+                    {scan ? (list.length ? "Everything this scan raised was fixed or marked not a problem." : "This scan raised nothing.") : list.length ? "Everything found here was fixed or marked not a problem." : !projects.length ? "No project to scan yet. Add a folder you work on, then scan it." : "No scan has found anything here yet."}
+                  </PaneNote>
+                ) : tab === "fixing" ? (
+                  <PaneNote icon={<I.tool size={16} />} title="Nothing being fixed">Fix it on an open problem starts a fix in a separate copy of your project. It shows here while it works and when it's ready to review.</PaneNote>
+                ) : tab === "fixed" ? (
+                  <PaneNote icon={<I.check size={16} />} title="Nothing fixed yet">A problem comes here when its fix is merged.</PaneNote>
+                ) : (
+                  <PaneNote icon={<I.close size={16} />} title="Nothing marked not a problem">What you mark stays here with why, and the next scan doesn't raise it again.</PaneNote>
+                )}
+              </OverCard>
             )}
 
             {note && <p className="lf-sub">{note}</p>}

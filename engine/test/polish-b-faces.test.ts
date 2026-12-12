@@ -163,7 +163,8 @@ test("Problems has three tabs, Open, Fixed and Not a problem, and a Fixing chip 
   const tabs = span(f, "const TABS:", "];");
   assert.doesNotMatch(tabs, /"fixing"/, "Fixing is still a tab beside Open");
   assert.deepEqual([...tabs.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Open", "Fixed", "Not a problem"]);
-  assert.match(f, /aria-selected=\{t\.value === tab \|\| \(t\.value === "open" && tab === "fixing"\)\}/, "Open isn't the tab picked while Fixing narrows it");
+  // The tabs are the round switch since the lit sheets (2026-12-12): Fixing shows Open picked.
+  assert.match(f, /value=\{tab === "fixing" \? "open" : tab\}/, "Open isn't the tab picked while Fixing narrows it");
   const chip = span(f, "<Chip\n", "</Chip>");
   assert.match(chip, /on=\{tab === "fixing"\}/);
   assert.match(chip, /count=\{tabCounts\.fixing\}/);

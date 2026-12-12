@@ -256,11 +256,12 @@ test("Fusion is a switch at the card's very bottom beside Older versions, and wh
   assert.match(pair, /<span className="lc-pk-k">Lead<\/span>/);
   assert.doesNotMatch(pair.slice(0, pair.indexOf("<EffortLine")), /<button/, "the lead is a button: the list above picks it");
   assert.match(pair, /<EffortLine list=\{efforts\.list\} [^\n]*label="Effort" say="The lead's effort" keyed/, "the lead's effort isn't the foot's Effort line");
-  assert.match(pair, /aria-label=\{`Sidekick: \$\{label\(side\)\}\. Change it`\}[^\n]*onClick=\{\(\) => \(open === "side" \? shut\(\) : pickSidekick\(\)\)\}/, "the sidekick's row doesn't open its list");
+  // Since 2026-12-12 the Sidekick line opens a pop-up of its own, the whole picker (sidekick-pop.test.ts).
+  assert.match(pair, /\{sideChooser\(side\)\}/, "the sidekick's row doesn't open its chooser");
   // How it works is labelled as Lead and Sidekick are since the 2026-12-04 polish (CHAT-37).
   assert.match(pair, /<span className="lc-pk-k lc-pk-how">How it works<\/span>/);
-  // The sidekick's list and the lines open in the list's place, the Find row turning to a back arrow and Find a sidekick.
-  assert.match(panel, /title: "Find a sidekick",\s*find: \{ value: pairQ, onChange: setPairQ, field: pairFind \},\s*onBack: shut,/, "the sidekick's list has no Find of its own or no way back");
+  // How the pair works opens in the list's place, the Find row turning to a back arrow and its title.
+  assert.match(panel, /title: "How Fusion works here",\s*onBack: shut,/, "how the pair works has no way back");
   assert.match(panel, /inList=\{solo \? undefined : pairList\}/);
   const models = code("Models.tsx");
   const picker = body(models, "export function ModelPicker(");
@@ -367,7 +368,8 @@ test("The Effort line's label and level column are whole pixels wide and the col
 
 test("Fusion turned off or on closes a list it had open in the list's place and clears its Find, and its Lead's star stars every source's id", () => {
   const panel = body(code("Composer.tsx"), "function WhoPanel(");
-  assert.match(panel, /const closeLists = \(\) => \(setOpen\(""\), setPairQ\(""\)\);/);
+  // The sidekick's list and its Find left the list's place on 2026-12-12 for a pop-up of their own (sidekick-pop.test.ts).
+  assert.match(panel, /const closeLists = \(\) => setOpen\(""\);/);
   assert.match(panel, /const fusionOn = \(\) => \{\s*if \(solo \|\| own \|\| !freshSide\) return;\s*closeLists\(\);/, "turning Fusion on brings back the list left open");
   assert.match(panel, /const fusionOff = \(\) => \{\s*closeLists\(\);/, "turning Fusion off leaves the list open");
   assert.match(panel, /<StarButton refs=\{offerRefs\(lead\.slice\(1\), providers\)\} \/>/, "the lead's star stars one source's id of its model");
@@ -382,8 +384,9 @@ test("While a list is open in place, a press on a rail tool or a place closes it
   assert.match(picker, /onPlace=\{\(id\) => \(callerList \? \(leaveCallerList\(callerList\), enter\(id\)\)/, "a place pressed leaves the caller's list open");
   const who = body(code("Composer.tsx"), "function WhoPanel(");
   const lists = who.slice(who.indexOf("let pairList"), who.indexOf("const freshSide"));
-  assert.equal((lists.match(/onBack: /g) ?? []).length, 3);
-  assert.equal((lists.match(/onClose: \(\) => closeLists\(\)/g) ?? []).length, 3, "a list of Fusion's has no way to be left whole");
+  // Two since 2026-12-12: how the pair works and one line's choices; the sidekick is picked in a pop-up of its own.
+  assert.equal((lists.match(/onBack: /g) ?? []).length, 2);
+  assert.equal((lists.match(/onClose: \(\) => closeLists\(\)/g) ?? []).length, 2, "a list of Fusion's has no way to be left whole");
   assert.match(picker, /<ModelSearch [^\n]*refuse=\{refuse\}/, "Find's results pick the sidekick");
   const search = body(code("Models.tsx"), "export function ModelSearch(");
   assert.match(search, /pressPicks\(Boolean\(refused\), e\.detail === 0\)/);

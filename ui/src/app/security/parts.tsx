@@ -224,7 +224,8 @@ export function PageTop({ title, sidebar, onSidebar, children }: { title: ReactN
           <I.sidebar size={16} />
         </button>
       )}
-      <h1 className="lc-title">{title}</h1>
+      {/* A page whose head is on the sheet (Problems) leaves the row its window's, with no title of its own. */}
+      {title !== null && <h1 className="lc-title">{title}</h1>}
       <span className="lc-grow" />
       {children}
     </header>

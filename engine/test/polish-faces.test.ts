@@ -209,7 +209,8 @@ test("Floating parts over the canvas are lifted with the app's float shadow, and
 test("The Problems tabs count what Filter and the find field leave, so a tab's number is the rows it shows", () => {
   const page = src("app/security/Findings.tsx");
   assert.match(page, /const tabCounts = useMemo\(\(\) => \{[\s\S]*?if \(!kept\(f\)\) continue;/, "the tabs count before the filter");
-  assert.match(page, /<span className="ls-num">\{tabCounts\[t\.value\]\}<\/span>/);
+  // The tabs are the round switch the Inbox's head has (lit sheets, 2026-12-12): each carries its count from tabCounts.
+  assert.match(page, /options=\{TABS\.map\(\(t\) => \(\{ value: t\.value, label: t\.label, count: list \? tabCounts\[t\.value\] : undefined \}\)\)\}/);
   assert.match(page, /\.filter\(\(f\) => inTab\(f, tab\) && kept\(f\)\)/, "the list and its tabs narrow by different rules");
 });
 
@@ -249,18 +250,18 @@ test("Security's top-row picks are 28 high at 13px, as Code's are", () => {
     assert.equal(value(b, "height"), "28px", `${sel} is not 28 high`);
     assert.equal(value(b, "font-size"), "13px", `${sel} is not 13px`);
   }
-  assert.equal(value(one(sheet("app/security/findings.css"), ".lf-proj"), "border-radius"), "var(--lc-r-row)");
+  // Problems' project pick stands beside its title on the sheet since the lit sheets (2026-12-12): a round pick, the pill's shape.
+  assert.equal(value(one(sheet("app/security/findings.css"), ".lf-proj"), "border-radius"), "var(--lc-r-pill)");
 });
 
 test("Every row action in Security has the one wash look, never filled on one row and plain on the next", () => {
   for (const file of ["Overview.tsx", "Projects.tsx", "ScanSession.tsx"]) assert.doesNotMatch(src(`app/security/${file}`), /data-kind=\{[^}]*"ghost"/, `${file} picks a row action's look by the row`);
 });
 
-test("A problem's status is words with their mark, as Overview says it, and the severity tag is the app's one tag at 18, 11/500 on the tag corner", () => {
-  const chip = one(sheet("app/security/findings.css"), ".lf-chip");
-  assert.equal(value(chip, "background"), undefined, "a problem's status is still a chip");
-  assert.equal(value(chip, "padding"), undefined);
-  assert.equal(value(one(sheet("app/security/findings.css"), '.lf-chip[data-tone="warn"]'), "color"), "var(--l-warn-text)");
+test("A problem's status is the app's one tag on its row, as the Inbox's rows carry theirs, and the severity tag is the app's one tag at 18, 11/500 on the tag corner", () => {
+  // Since the lit sheets (2026-12-12) a row's states are the Inbox's tags (ui.tsx Tag), a fix ready in the warn tone, with no word look of their own.
+  assert.equal(blocks(sheet("app/security/findings.css"), ".lf-chip").length, 0, "a problem's status still has a look of its own");
+  assert.match(src("app/security/Findings.tsx"), /<Tag key="s" tone="warn"><StateMark state="needs" size=\{12\} still \/>Fix ready<\/Tag>/);
   const sev = one(sheet("app/security/security.css"), ".ls-sev");
   assert.equal(value(sev, "height"), "18px");
   assert.equal(value(sev, "font-size"), "var(--lc-t-tag)");

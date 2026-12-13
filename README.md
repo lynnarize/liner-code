@@ -313,10 +313,16 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   the keychain). Nothing of the session's code or words goes with it. It goes whether or not apps
   are let in, to https only, never to this computer or a private network, with no redirects, tried
   three times at most.
-- **AI pictures go to the endpoint you add.** When an agent or you ask for an AI picture in Liner
-  Design, or you press Draw it for the dots behind Home, the words go to the AI pictures endpoint
-  set up in Settings › Agent tools, with its key, billed to that account. Nothing goes there until you
-  add one. A picture of your own for the dots stays on this Mac.
+- **AI pictures go to the endpoint you add, or to ChatGPT through your Codex.** When an agent or you
+  ask for an AI picture in Liner Design (or to change one), or you press Draw it for the dots behind
+  Home, the words go to the AI pictures endpoint set up in Settings › Agent tools, with its key,
+  billed to that account; to change a picture, the picture goes too. If Codex is installed and signed
+  in, Liner Design can also ask ChatGPT for pictures through it: the words, the lean's colours and,
+  to change one, that one picture go to OpenAI through Codex, counted against your ChatGPT plan, from
+  a temporary folder that holds nothing of your project, with your own Codex settings, plugins and
+  MCP servers left out. Codex keeps each picture under ~/.codex/generated_images until Liner Code
+  takes it into the design, then that folder is removed. Nothing goes anywhere until you or an agent
+  asks for a picture. A picture of your own for the dots stays on this Mac.
 - **Links into the app.** Liner Code opens `liner-code://` links: one that names a session opens
   it, and one that names a folder asks you before adding it as a project.
 - **Changes are checked by another maker.** By default the Reviewer reads each change, and it's a

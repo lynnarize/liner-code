@@ -31,7 +31,7 @@ const face = ui("design/DesignFace.tsx");
 const faceCss = ui("design/design-face.css");
 
 test("A design's tab closes from the title's menu: each open design has its × and a middle-click, and the one that shows its Close with ⌘W", () => {
-  const title = span(tabs, "export function TabTitle()", "/** Where ⌃Tab is someone else's");
+  const title = span(tabs, "export function TabTitle(", "/** Where ⌃Tab is someone else's");
   const live = code(title);
   // The × sits beside the row (a row is a button) and closes that tab through close(), not face.ts's bare closeTab.
   assert.match(live, /<div key=\{k\} className="ld-tt-r" onMouseDown=\{\(e\) => e\.button === 1 && e\.preventDefault\(\)\} onAuxClick=\{\(e\) => e\.button === 1 && \(e\.preventDefault\(\), close\(k\)\)\}>/, "a design row can't be closed by a middle-click");
@@ -92,15 +92,17 @@ test("Editing the open design reads no list: its own row takes the change once e
   assert.match(touch, /if \(!hit\) return relist\(\);/);
 });
 
-test("Rows are watched for being in view from the moment each is on the page, so regrouping never leaves their thumbnails flat", () => {
-  const live = code(drawer);
-  assert.match(drawer, /<LineRow\s+key=\{k\}\s+className="lc-sb-row"\s+ref=\{watch\}/, "a design's row isn't watched by its ref");
-  const watch = span(drawer, "const watch = useCallback((el: HTMLDivElement | null) => {", "}, []);");
-  assert.match(watch, /rows\.current\.add\(el\);\s*io\.current\?\.observe\(el\);/);
+test("The Library's cards and rows are watched for being in view from the moment each is on the page, so a filter never leaves their covers flat", () => {
+  // The sidebar's Recent is cut to the rows that fit (Drawer.tsx `fit`), so every row there is in view; the Library's page scrolls, and watches.
+  const lib = ui("design/Library.tsx");
+  const live = code(lib);
+  assert.match(lib, /<div className="ld-lib-card" ref=\{watch\} data-dr=\{k\}/, "a card isn't watched by its ref");
+  const watch = span(lib, "const watch = useCallback((el: HTMLDivElement | null) => {", "}, []);");
+  assert.match(watch, /els\.current\.add\(el\);\s*io\.current\?\.observe\(el\);/);
   assert.match(watch, /io\.current\?\.unobserve\(el\);/);
-  // One observer while the sidebar shows; it isn't remade by the rows' order, and it never looks rows up by their order.
-  assert.match(live, /for \(const el of rows\.current\) ob\.observe\(el\);\s*return \(\) => \(\(io\.current = null\), ob\.disconnect\(\)\);\s*\}, \[shown\]\);/);
-  assert.doesNotMatch(live, /querySelectorAll<HTMLElement>\("\[data-dr\]"\)|drawnKeys/, "rows are still found by the order they were drawn in");
+  // One observer for the page; it isn't remade by the cards' order, and it never looks cards up by their order.
+  assert.match(live, /for \(const el of els\.current\) ob\.observe\(el\);\s*return \(\) => \(\(io\.current = null\), ob\.disconnect\(\)\);\s*\}, \[\]\);/);
+  assert.doesNotMatch(live, /querySelectorAll<HTMLElement>\("\[data-dr\]"\)|drawnKeys/, "cards are still found by the order they were drawn in");
 });
 
 test("A thumbnail stands still: no animation, no transition, and no video that plays by itself", () => {
@@ -113,8 +115,8 @@ test("⌃Tab walks the open designs in the order the sidebar lists them", () => 
   assert.match(tabs, /export const setListOrder = \(keys: string\[\]\) => void \(listOrder = keys\);/);
   const keys = span(tabs, "export function useTabKeys()", "\n}\n");
   assert.match(keys, /const listed = listOrder \? listOrder\.filter\(\(k\) => open\.includes\(k\)\) : \[\];\s*const ring = \[HOME_TAB, \.\.\.listed, \.\.\.open\.filter\(\(k\) => !listed\.includes\(k\)\)\];/);
-  // The sidebar says its order, folded folders too, as it draws.
-  assert.match(drawer, /const listOrder = \(group === "status" \? flat : folders\.flatMap\(\(fd\) => fd\.items\)\)\.map\(\(e\) => e\.k\)\.join\("\\n"\);\s*useEffect\(\(\) => setListOrder\(listOrder \? listOrder\.split\("\\n"\) : \[\]\), \[listOrder\]\);/);
+  // The sidebar says its order, every design in Recent's sort (those past the rows that fit too), as it draws.
+  assert.match(drawer, /const listOrder = active\.map\(\(e\) => e\.k\)\.join\("\\n"\);\s*useEffect\(\(\) => setListOrder\(listOrder \? listOrder\.split\("\\n"\) : \[\]\), \[listOrder\]\);/);
 });
 
 test("A design opened from the sidebar has its project known first, so a project made a moment ago doesn't close its tab", () => {
@@ -122,10 +124,11 @@ test("A design opened from the sidebar has its project known first, so a project
   assert.ok(open.indexOf("knowProject(project);") >= 0 && open.indexOf("knowProject(project);") < open.indexOf("openTab(next)"), "openDesign doesn't know the project before it opens the tab");
 });
 
-test("The inspector button says when it is off, apart from on with nothing picked", () => {
+test("The panel button says when it is off, apart from on with nothing picked", () => {
+  // Since the redraw (2026-12-13) the inspector is the right panel's Design tab, and the button is the panel's.
   const btn = span(face, 'className="lc-sw-b ld-insp-b l-focus"', "</button>");
   assert.match(btn, /data-off=\{inspOff \|\| undefined\}/);
-  assert.match(btn, /aria-label=\{inspShown \? "Hide inspector" : inspOff \? "Inspector off: show it, and on a pick" : "Show inspector"\}/);
+  assert.match(btn, /aria-label=\{inspShown \? "Hide the panel" : inspOff \? "Panel off: show it, and on a pick" : "Show the panel"\}/);
   assert.match(face, /inspShown=\{inspShown\} inspOff=\{!inspOpen\}/, "the button isn't told the saved on or off");
   assert.ok(blocks(faceCss, ".ld-insp-b[data-off]::after").length === 1, "off looks like on");
 });
@@ -135,7 +138,7 @@ test("What the board A change left untrue is gone: the old lists' rules, the ins
   const insp = ui("design/Inspector.tsx");
   assert.doesNotMatch(insp, /`end`|\{ end \}|tools=\{end\}/);
   assert.doesNotMatch(ui("design/ChecksTab.tsx"), /title="Checks are off"/);
-  assert.match(ui("design/build-foot.ts"), /What the foot of the top row's Build popover offers/);
+  assert.match(ui("design/build-foot.ts"), /What the foot of the panel's Build tab offers/);
   assert.doesNotMatch(ui("design/Compare.tsx"), /the Build tab's button/);
   // Liner Design's drawer sits under the places as Code's list does, its own header 8 under them: no 8 added on top.
   const app = ui("app.css");
@@ -145,21 +148,16 @@ test("What the board A change left untrue is gone: the old lists' rules, the ins
 
 test("Liner Design's top row fits a 1000 and a 900 wide window with the sidebar open: the title keeps its first letters and words give way, never the buttons", () => {
   // The title shortens but never to nothing.
-  assert.ok(blocks(faceCss, ".ld-bar .lc-pop:has(> .ld-tt)").some((b) => /min-width: 72px;/.test(b)), "the title can shrink to nothing");
+  assert.ok(blocks(faceCss, ".ld-bar-l .lc-pop:has(> .ld-tt)").some((b) => /min-width: 72px;/.test(b)), "the title can shrink to nothing");
   // The row gives way in steps as it measures itself (DesignFace.tsx useFold, the polish build 2026-12-04: the two fixed
-  // widths let it spill past the window at 1100): first the crumb, then the checks chip's words, Compare's word, Build's
-  // note and the kept copy's name, last the kept copies and the zoom's chevron.
+  // widths let it spill past the window at 1100). Since the redraw (2026-12-13) it holds less: first the crumb, then Build's
+  // note and From Code's word. The checks, the kept copies and the zoom are no longer in the row, and since layout C the
+  // tools are a rail on the canvas, so nothing of them folds.
   const css = code(faceCss);
-  assert.match(css, /\.ld-bar:is\(\[data-fold="1"\], \[data-fold="2"\], \[data-fold="3"\]\) > \.ld-crumb \{\s*display: none;/, "the crumb doesn't give way first");
-  assert.match(css, /\.ld-bar:is\(\[data-fold="2"\], \[data-fold="3"\]\) :is\(\.ld-ck-chip-w, \.ld-top-cmp > \.ld-top-w, \.ld-top-n, \.ld-ver-t \.ld-ell, \.ld-from > span\) \{\s*display: none;/, "the words beside the icons don't give way");
-  assert.match(css, /\.ld-bar\[data-fold="3"\] :is\(\.ld-ver, \.ld-zoom > svg:last-child\) \{\s*display: none;/, "the kept copies and the zoom's chevron don't give way last");
+  assert.match(css, /\.ld-bar:is\(\[data-fold="1"\], \[data-fold="2"\]\) \.ld-crumb \{\s*display: none;/, "the crumb doesn't give way first");
+  assert.match(css, /\.ld-bar\[data-fold="2"\] :is\(\.ld-top-n, \.ld-from > span\) \{\s*display: none;/, "the words beside the icons don't give way");
+  assert.doesNotMatch(css, /data-fold="3"/, "a fold step is left for the tools, which are on the canvas now");
   // The words that give way are their own parts, and their buttons' labels say them whole.
-  const chip = span(ui("design/ChecksTab.tsx"), "export function ChecksChip()", "\n}\n");
-  assert.match(chip, /<span>\s*\{all\.length\}\s*<span className="ld-ck-chip-w"> to fix<\/span>\s*<\/span>/, "the chip's count and words are one");
-  assert.match(chip, /<span className="ld-ck-chip-w">\{word\}<\/span>/);
-  assert.match(chip, /label=\{`Checks: \$\{word\}`\}/);
   const top = span(ui("design/BuildTab.tsx"), "export function TopBuild()", "\n}\n");
-  assert.match(top, /aria-label=\{comparing \? "Stop comparing" : "Compare"\}/);
-  assert.match(top, /<span className="ld-top-w">\{comparing \? "Stop comparing" : "Compare"\}<\/span>/);
   assert.match(top, /\{note && <span className="ld-top-n">\{note\}<\/span>\}/);
 });

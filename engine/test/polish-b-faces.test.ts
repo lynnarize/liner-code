@@ -88,35 +88,38 @@ test("Only a Code session's own designs are listed from Code: not an archived se
 
 /* ---------- Topic 1: Design Home and its sidebar read like Code's (FACES-44, 43, 07) ---------- */
 
-test("Design Home has Code Home's head: the headline over the box, and where the design lives as the 28 chip, not a title", () => {
+test("The Library has Code Home's head: the headline over the box, where the design lives as a chip in the box's tray, and an empty canvas among the ways to start", () => {
   const home = read("design/DesignHome.tsx");
-  assert.match(home, /<div className="lc-home-head ld-home-head">\s*<h1 className="lc-home-h">What should we draw\?<\/h1>/, "Design Home has no headline of Code's shape");
+  assert.match(home, /<div className="ld-lib-ask">\s*<h1 className="ld-lib-h1">What should we draw\?<\/h1>/, "the Library has no headline over its box");
   const chip = span(home, "function PlaceChip(", "\n}\n");
-  assert.match(chip, /triggerClass="lc-chip ld-place"/, "the place is still drawn as a heading");
+  assert.match(chip, /triggerClass="lc-seg-b ld-place"/, "the place is not a chip in the tray");
   assert.doesNotMatch(chip, /triggerClass="lc-home-name"/);
   assert.match(chip, /<I\.folder size=\{14\} \/>/, "on its own the chip has no folder icon");
+  assert.match(home, /\{ key: "place", [^\n]*chip: <PlaceChip place=\{project \? place : OWN\} onPlace=\{setPlace\} \/> \}/, "the place chip isn't always in the tray");
   // An empty design starts quietly under the box, now that New design opens this page and makes nothing.
-  assert.match(home, /<div className="ld-home-foot">\s*<button[^>]*data-kind="ghost" data-size="sm" onClick=\{\(\) => void empty\(\)\}>\s*Start an empty design/);
+  assert.match(home, /<button type="button" className="ld-lib-start l-focus" onClick=\{empty\}>\s*<I\.plus size=\{14\} \/>\s*Empty canvas/);
 });
 
-test("A design's row starts its name 40 in, as Code's do: a 16 by 11 picture in the 16 slot, the pen when nothing is drawn yet", () => {
+test("A design's row is two lines beside a 60 by 40 picture of its first frame (board Library), the pen when nothing is drawn yet", () => {
   const drawer = read("design/Drawer.tsx");
   const css = read("design/drawer.css");
-  assert.match(drawer, /const TW = 16;/, "the thumbnail is not 16 wide");
-  assert.doesNotMatch(code(css), /--lc-sb-words/, "the drawer still pushes a design's words further in than Code's");
-  assert.doesNotMatch(code(css), /\.lc-sb-nd-s\s*\{/, "the stop's slot is widened past Code's 16");
+  assert.match(drawer, /const TW = 60;/, "the picture is not 60 wide");
+  assert.doesNotMatch(code(css), /--lc-sb-words/, "the drawer still pushes a design's words in by Code's line");
+  assert.doesNotMatch(code(css), /\.lc-sb-nd-s\s*\{/, "the drawer still styles Code's stop slot");
   const th = rule(css, ".ld-dr-th");
-  assert.match(th, /width: 16px;/);
-  assert.match(th, /height: 11px;/);
+  assert.match(th, /width: 60px;/);
+  assert.match(th, /height: 40px;/);
+  assert.match(rule(css, ".ld-dr-row"), /height: 54px;/, "a design's row is not 54 high");
   assert.match(drawer, /\{empty && <I\.design size=\{14\} \/>\}/, "a design with nothing drawn is still a dark box");
   assert.match(drawer, /empty=\{!f\.unreadable && \(!f\.thumb \|\| page === null\)\}/);
 });
 
-test("The Design sidebar lists a Code session's design under its project, says from Code, and opening it brings it in", () => {
+test("The Design sidebar and the Library list a Code session's design with its project, say From Code, and opening it brings it in", () => {
   const drawer = read("design/Drawer.tsx");
-  assert.match(drawer, /for \(const c of x\.code \?\? \[\]\) out\.push\(/, "design.all's Code designs are not listed");
-  assert.match(drawer, /if \(e\.code\) return codeRow\(e, e\.code, shape\);/);
-  assert.match(drawer, /<span className="ld-dr-from">from Code<\/span>/);
+  assert.match(drawer, /for \(const c of x\.code \?\? \[\]\) entries\.push\(/, "design.all's Code designs are not listed");
+  assert.match(drawer, /if \(e\.code\) return <CodeRow e=\{e\} c=\{e\.code\} live=\{live\} watch=\{watch\} \/>;/);
+  assert.match(drawer, /<span className="ld-dr-facts">From Code · \{e\.project\.name\}<\/span>/);
+  assert.match(read("design/Library.tsx"), /\{code \? `From Code · \$\{project\.name\}` :/, "a card of a Code session's design doesn't say so");
   assert.match(span(drawer, "function openCode(", "\n}\n"), /m\.openInLinerDesign\(t, \{ design: c\.design, title: c\.title, size: c\.size \}\)/, "opening it doesn't bring it in as Open in Liner Design does");
 });
 
@@ -153,7 +156,8 @@ test("The inspector reads at 13: its fields and choices at 13 with the field's c
   assert.match(fld, /font-size: 13px;/);
   assert.match(fld, /border-radius: var\(--lc-r-field\);/, "a field keeps the row's corner");
   assert.match(rule(css, ".ld-stops > button"), /font-size: 13px;/);
-  assert.match(rule(css, ".ld-insp .lc-pane-lab"), /font-weight: 500;/);
+  // The inspector is the right panel's Design tab since the redraw (2026-12-13).
+  assert.match(rule(css, ".ld-panel .lc-pane-lab"), /font-weight: 500;/);
 });
 
 /* ---------- Topic 3: every problem sits in one tab (FACES-13) ---------- */
@@ -182,7 +186,7 @@ test("Row 1 starts something in every face and The Wall is row 2 in all three; S
   assert.match(side, /security: <N\.shieldPlus size=\{14\} \/>/, "Start a scan still wears Overview's shield");
   assert.match(read("icons.tsx"), /shieldPlus: n\(ShieldPlusIcon\)/);
   // ⌘N in Liner Design opens Design Home, as New design does: nothing is made until you send.
-  assert.match(read("App.tsx"), /getFace\(\) === "design" \? \(setSettings\(false\), showTab\(HOME_TAB\)\)/);
+  assert.match(read("App.tsx"), /getFace\(\) === "design" \? \(setSettings\(false\), openLibrary\("top"\)\)/);
   // While the Wall shows in Liner Security, its list lights nothing.
   assert.match(read("App.tsx"), /<SecuritySide away=\{view\.kind !== "home" && view\.kind !== "session"\} \/>/);
   assert.match(read("security/Side.tsx"), /const on = \(kind: SecurityPage\["kind"\]\) => \(!away && page\.kind === kind \? "page" : undefined\);/);

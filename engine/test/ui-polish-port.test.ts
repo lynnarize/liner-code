@@ -90,7 +90,7 @@ test("Tracks and wells sunk into the page take the recess, so the raised choice 
   assert.equal(value(light, "--lc-recess"), "var(--l-wash)", "the light look's recess is white on white");
   assert.equal(value(blocks(css, '[data-theme="dark"]').find((b) => value(b, "--lc-well")) ?? "", "--lc-recess"), "var(--l-wash)");
   const insp = sheet("design/inspector.css");
-  for (const sel of [".ld-stops", ".ld-insp .ld-seg", ".ld-g9"]) assert.equal(blocks(insp, sel).map((b) => value(b, "background")).filter(Boolean).join(), "var(--lc-recess)", `${sel} is white on the light inspector`);
+  for (const sel of [".ld-stops", ".ld-panel .ld-seg", ".ld-g9"]) assert.equal(blocks(insp, sel).map((b) => value(b, "background")).filter(Boolean).join(), "var(--lc-recess)", `${sel} is white on the light inspector`);
   assert.equal(value(one(sheet("security/findings.css"), ".lf-x-agent"), "background"), "var(--lc-recess)");
 });
 

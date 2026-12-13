@@ -284,6 +284,8 @@ type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies:
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
+  // Liner Design's ChatGPT pictures go through Codex as the runtime found it: installed, signed in, and in its own environment.
+  pictures.useCodex(store, { info: () => runtime.providerInfo.find((p) => p.id === "codex"), env: () => runtime.envFor("codex") });
   let detected: ProviderInfo[] = [];
   // Model ids you added go after the tool's own. With no effort levels: the tool doesn't list them, so it hasn't said which
   // they take, and another model's would be a guess (levels differ by model). Unless the tool showed its levels are the same
@@ -1997,7 +1999,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "background.image": ({ id, dark }) => backgrounds.image(id, dark),
     "background.save": async ({ data, name }) => (await backgrounds.save(data, name), null),
     "background.remove": () => (backgrounds.remove(), null),
-    "wallpaper.info": () => ({ picture: backgrounds.has("dots"), models: pictures.models({ store }).map((m) => ({ id: m.id, name: m.name })) }),
+    "wallpaper.info": () => ({ picture: backgrounds.has("dots"), models: pictures.models({ store }).filter((m) => m.kind === "openai-images").map((m) => ({ id: m.id, name: m.name })) }),
     "wallpaper.image": () => backgrounds.image("dots"),
     "wallpaper.save": async ({ data, name }) => (await backgrounds.save(data, name, "dots"), null),
     "wallpaper.remove": () => (backgrounds.remove("dots"), null),

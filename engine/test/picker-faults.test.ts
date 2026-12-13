@@ -45,7 +45,8 @@ test("A row's note that tells it from another of the same name stays in sight at
   assert.equal(code("Projects.tsx").match(/which=\{/g)?.length, 3, "same-named projects can't be told apart by path or remote");
   assert.match(code("security/StartScan.tsx"), /<Row key=\{p\.id\} title=\{p\.name\} which=\{p\.path\} whichPath/, "a scan's projects can't be told apart by path");
   assert.equal(code("AgentDialog.tsx").match(/which=\{(shortPath\()?x\.path/g)?.length, 2, "skills of one name can't be told apart by path");
-  assert.match(code("design/Versions.tsx"), /which=\{`\$\{v\.frames\}/, "a design's copies can't be told apart by their frames");
+  // The copies are rows of the panel's Versions tab since the redraw (2026-12-13): their frames and time are the row's value.
+  assert.match(code("design/Versions.tsx"), /value=\{`\$\{v\.frames\}/, "a design's copies can't be told apart by their frames");
   assert.match(code("design/Pictures.tsx"), /which=\{p\} whichPath/, "pictures of one name can't be told apart by folder");
 });
 

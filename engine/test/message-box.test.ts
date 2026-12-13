@@ -66,13 +66,19 @@ test("Nothing holds the box: the tab rests on its top edge 12 in from its sides,
   assert.doesNotMatch(composer, /git\.message/, "the box asks a model for the commit message");
 });
 
-test("The box's controls are 28 high, the chips end in a small chevron, and there is no microphone", () => {
+test("The box's controls are 28 high, no chip of the box ends in a chevron, and there is no microphone", () => {
   const css = sheet("app.css");
   assert.equal(value(one(css, ".lc-card-row"), "min-height"), "28px");
   assert.equal(value(blocks(css, ".lc-seg-b")[0], "height"), "28px", "the who and access chips aren't 28 high");
   assert.equal(value(blocks(css, ".lc-plus-b").at(-1) ?? "", "height"), "28px", "the + isn't 28 square");
   const composer = code("Composer.tsx");
-  assert.ok((composer.match(/<I\.chevD size=\{12\} className="lc-chip-cv" \/>/g) ?? []).length >= 3, "the who and access chips have no chevron");
+  // The chips say what they hold and stop there (2026-12-14): the who chip, the access chip, and Liner Design's own (where a
+  // design lives, its lean, its skills, a picture's maker and size).
+  assert.doesNotMatch(composer, /lc-chip-cv/, "a chip of the box draws a chevron again");
+  assert.doesNotMatch(css, /\.lc-chip-cv/, "the chevron's rule is still in the sheet");
+  for (const file of ["design/DesignHome.tsx", "design/Skills.tsx", "design/Pictures.tsx"]) {
+    for (const line of code(file).split("\n")) if (line.includes('triggerClass="lc-seg-b')) assert.doesNotMatch(line, /I\.chevD/, `a chip of the box in ${file} draws a chevron`);
+  }
   assert.doesNotMatch(composer, /\bmic\b|[Dd]ictat/, "a microphone was added though the app has no dictation");
   // Queue and Steer, the + and Send all stay; the usage ring went to the sidebar's foot (board Foot, 2026-12-11).
   for (const part of ['aria-label="Mid-turn delivery"', 'triggerClass="lc-plus-b"', "const sendButton = <SendButton"]) assert.ok(composer.includes(part), `the box lost ${part}`);
@@ -164,12 +170,17 @@ test("Search and commands is the menu's fill at the card corner with no blur, a 
 });
 
 test("In Liner Design's dock a docked ask hides nothing: its chat and its rows stay, and the dock's head is a part of its card, not a tab", () => {
-  // Review R1 M2: hiding every child but the ask hid the design chat (design/Dock.tsx puts ChatOpen or ChatMin in the head).
+  // Review R1 M2: hiding every child but the ask hid the design chat (design/Dock.tsx puts its quiet row, ChatMin, in the head).
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-tray-head[data-ask] > :not(.lc-dask)").length, 0, "a docked ask hides everything else in the head, the design chat too");
   assert.doesNotMatch(css, /\.lc-tray-head\[data-ask\][^{]*:not\(\.lc-dask\)/, "a docked ask hides everything else in the head");
   for (const sel of [".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow", ".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-pcheck-box"]) assert.equal(blocks(css, sel).length, 1, `only the tab's own rows step aside, and never in Liner Design's dock: ${sel}`);
-  assert.match(code("design/Dock.tsx"), /top=\{<>\{chat\}\{asking && <AskDock dock=\{asking\} \/>\}/, "the design chat isn't in the dock's head beside the ask");
+  // Since the redraw (2026-12-13) the head's rows are one value, the box's quiet row first, given to the plain box and to a
+  // picked picture's box alike, so an ask docks beside the row in both.
+  const dock = code("design/Dock.tsx");
+  assert.match(dock, /const top = <>\{chat\}\{asking && <AskDock dock=\{asking\} \/>\}/, "the design chat isn't in the dock's head beside the ask");
+  assert.match(dock, /\btop=\{top\}\s/, "the plain box doesn't get the head's rows");
+  assert.match(dock, /<PictureBox [^>]*top=\{top\}/, "a picked picture's box drops the ask and the quiet row");
   const design = sheet("design/design-face.css");
   const head = one(design, ".ld-dock .lc-tray-head");
   assert.equal(value(head, "margin"), "0", "the dock's rows are inset as a tab inside its card");
@@ -220,3 +231,13 @@ test("The picker's tool row is gone into the Find row, whose end carries the too
   assert.doesNotMatch(p, /rpc\(/, "the picker reads something new for the plan");
 });
 
+
+test("A pop-up never scrolls sideways: its one column is no wider than it, and the project picker's find line and foot reach its edges and no further", () => {
+  const css = sheet("app.css");
+  // An auto column grew to a row's unwrapped words (a picture maker's "via Codex · your ChatGPT plan"), and the panel scrolled.
+  assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "grid-template-columns"), "minmax(0, 1fr)");
+  // The panel's padding is 4px: at -6px the find line stuck out 2px a side.
+  assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "padding"), "4px");
+  assert.equal(value(one(css, ".lc-qp > .lc-pk-top"), "margin"), "-4px -4px 4px");
+  assert.equal(value(one(css, ".lc-qp-foot"), "margin"), "4px -4px 0", "the project picker's foot sticks out past the panel");
+});

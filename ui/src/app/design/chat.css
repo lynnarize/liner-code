@@ -1,10 +1,10 @@
 /*
-  The Design face's chat (Chat.tsx): one row at the top of the composer's tray (the live line while a turn works), the
-  conversation open in that tray, or a column beside the canvas. Flat, in the tray's own grey; nothing here is a card of
-  its own.
+  The Design face's chat (Chat.tsx): the box's one quiet row at the top of its tray on the canvas (the live line while a
+  turn works, the last turn at rest, "Open the chat ›" at its end), and the panel's Chat tab, the conversation over the
+  same box. Flat, in the tray's own grey or the panel's paper; nothing here is a card of its own.
 */
 
-/* The canvas and, when pinned, the chat's column before it. Always there, so pinning doesn't draw the canvas anew. */
+/* The canvas, in the row the face lays out (DesignFace.tsx). */
 .ldc-split {
   display: flex;
   flex: 1;
@@ -30,61 +30,31 @@
 .ldc-slot.ldc-grow {
   flex: 1;
 }
-.ldc-open .ldc-slot .ldc-body {
-  flex: 0 1 auto;
-}
-.ldc-col .ldc-slot .ldc-body {
-  flex: 1;
-  padding: 4px 16px 14px;
-}
 
-/* The queue in the canvas's tray keeps to a few rows and scrolls inside, so a long queue never pushes the chat off the canvas. */
+/* The queue in the canvas's tray keeps to a few rows and scrolls inside, so a long queue never pushes the box off the canvas. */
 .ld-dock .lc-tray > .lc-queued {
   max-height: var(--ldc-queue-max, 168px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/*
-  The floating dock is sized to stay on the canvas by what it holds (Chat.tsx useDockFit), not by a cap of its own: a cap
-  would let the composer run out of its foot. It grows up from its place at the bottom.
-*/
-.ldc-open .ldc-slot {
-  max-height: var(--ldc-body-max, 46vh);
-}
 
-/* ---------- the row and the header ---------- */
+/* ---------- the quiet row (boards Main and Picked): 36 high, over the box, a hairline under it ---------- */
 .ldc-min {
   display: flex;
   align-items: center;
-  gap: 2px;
-  min-width: 0;
-  height: 36px;
-  padding: 0 4px 0 2px;
-  font-size: 13px;
-  color: var(--l-ink-3);
-  animation: l-swap-in 240ms var(--l-ease-out) backwards;
-}
-.ldc-min-t {
-  display: flex;
-  flex: 1;
-  align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-  transition: background-color 140ms ease;
+  height: 36px;
+  box-sizing: border-box;
+  margin: 0 4px;
+  padding: 0 2px 0 8px;
+  border-bottom: 0.5px solid var(--lc-hair);
+  font-size: 13px;
+  color: var(--l-ink-2);
+  animation: l-swap-in 240ms var(--l-ease-out) backwards;
 }
-@media (hover: hover) {
-  .ldc-min-t:hover {
-    background: var(--l-wash-2);
-  }
+.ldc-min > .lc-mk {
+  flex: none;
 }
 .ldc-min-w {
   min-width: 0;
@@ -96,6 +66,10 @@
 .ldc-min[data-unread] .ldc-min-w {
   color: var(--l-ink);
 }
+.ldc-min-time {
+  flex: none;
+  color: var(--l-ink-4);
+}
 /* The sidekick's part, after the live line's clock: it gives way first. */
 .ldc-side {
   min-width: 0;
@@ -103,79 +77,51 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* The live line (Timeline.tsx LiveLine) in the chat's places: at the top of the tray while the chat is small, at the
-   conversation's foot when it is open or pinned. In the flow, on the tray's grey or the column's paper. */
-.lc-ll.ldc-live {
-  flex: none;
-  padding: 4px 4px 6px 10px;
-}
-/* While a design is being drawn and the chat is small, the live line is a pill at the head of the box (board Design's
-   .livel): the round chip shape, a step up from the box's grey, as wide as its words. No overflow clip, so the working
-   mark in it is never cut by a rounded edge. */
-.ld-dock[data-chat="min"] .lc-ll.ldc-live,
-.ld-dock:not([data-chat]) .lc-ll.ldc-live {
-  justify-self: start;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  box-sizing: border-box;
-  margin: 6px 8px 2px;
-  padding: 0 4px 0 12px;
-  border-radius: 999px;
-  background: var(--l-wash);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  font-size: var(--lc-t-meta);
-}
-.ldc-open .lc-ll.ldc-live {
-  padding: 2px 10px 8px;
-}
-.ldc-col .lc-ll.ldc-live {
-  padding: 2px 16px 8px;
-}
-/* The small row's own ›: it opens the chat. */
-.ldc-min-go {
-  flex: none;
-  margin-left: auto;
-  color: var(--l-ink-4);
-}
-.ldc-h {
-  display: flex;
+/* "Open the chat ›": quiet words at the row's end, the one way in to the conversation from the canvas. */
+.ldc-go {
+  display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  min-width: 0;
-  height: 40px;
-  font-size: 13px;
-  color: var(--l-ink-2);
+  gap: 3px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
-.ldc-h > b {
+.ldc-go > svg {
+  color: var(--l-ink-4);
+}
+@media (hover: hover) {
+  .ldc-go:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
+}
+/* The live line (Timeline.tsx LiveLine) in the chat's places: the quiet row on the canvas, the conversation's foot in the tab. */
+.lc-ll.ldc-live {
   flex: none;
-  margin-right: 6px;
-  font-weight: 500;
-  color: var(--l-ink);
+  padding: 2px 16px 8px;
 }
-/* The open chat's Make small sits a little apart, where a pane's Close does. */
-.ldc-h > .ldc-mini {
-  margin-left: 10px;
+/* On the canvas the live line is the quiet row itself: 36 high, the hairline under it; its steps open over it. */
+.ld-dock[data-chat] .lc-ll.ldc-live {
+  min-height: 36px;
+  align-content: center;
+  margin: 0 4px;
+  padding: 0 2px 0 8px;
+  border-bottom: 0.5px solid var(--lc-hair);
 }
 .ldc-empty {
   margin: 0;
   padding: 12px 0;
   font-size: 13px;
   color: var(--l-ink-3);
-}
-
-/* ---------- open: in the tray, above the box, as wide as it ---------- */
-.ldc-open {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  animation: l-swap-in 220ms var(--l-ease-out) backwards;
-}
-.ldc-open > .ldc-h {
-  padding: 0 4px 0 10px;
-}
-.ldc-open .ldc-body {
-  padding: 2px 10px 12px;
 }
 .ldc-body {
   min-width: 0;
@@ -186,19 +132,19 @@
   scrollbar-width: thin;
 }
 
-/* ---------- pinned: a column between the sidebar and the canvas ---------- */
-.ldc-col {
-  position: relative;
-  z-index: 1;
+/* ---------- the panel's Chat tab (board Working): the conversation filling it, the box at its foot ---------- */
+.ldc-tab {
   display: flex;
-  flex: none;
+  flex: 1;
   flex-direction: column;
-  width: 312px;
+  min-width: 0;
   min-height: 0;
-  background: var(--lc-paper);
-  box-shadow: 0.5px 0 0 var(--lc-hair);
 }
-.ldc-col > .ldc-empty {
+.ldc-tab .ldc-slot .ldc-body {
+  flex: 1;
+  padding: 6px 16px 14px;
+}
+.ldc-tab > .ldc-empty {
   flex: 1;
   padding: 12px 16px;
 }
@@ -207,18 +153,43 @@
   min-width: 0;
   padding: 0 8px 8px;
 }
-/* The composer in the column: in place, not floating over the canvas. */
-.ld-dock[data-place="column"] {
+/* The box in the panel: in place, not floating over the canvas; flat on the panel's paper, as board Working draws it. */
+.ld-dock[data-place="panel"] {
   position: static;
   display: block;
   pointer-events: auto;
 }
-.ld-dock[data-place="column"] .lc-tray {
-  box-shadow: 0 0 0 0.5px var(--lc-hair);
+.ld-dock[data-place="panel"] .lc-tray {
+  padding: 0;
+  border-radius: calc(var(--lc-r-sheet) + 2px);
+  background: none;
+  box-shadow: none;
+}
+.ld-dock[data-place="panel"] .lc-card {
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+
+/* ---------- the lean as a chip in the tray (Skills.tsx LeanChip) ---------- */
+.ld-lean-b {
+  max-width: 200px;
+  font-weight: 400;
+  color: var(--l-ink-2);
+}
+.ld-lean-b[data-none] {
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .ld-lean-b:hover {
+    background: var(--l-wash-2);
+  }
+}
+/* In a narrow box (the panel's, a small window) the lean gives way first, down to its mark, before the model's name does. */
+.lc-card-row[data-give~="short"] .ld-lean-b > .ld-ell {
+  display: none;
 }
 
 /*
-  The timeline, made for a wide column, in 312px or the dock's width: nothing may push it sideways. Long commands and
+  The timeline, made for a wide column, in the panel's 340px: nothing may push it sideways. Long commands and
   paths cut with an ellipsis, code and tables scroll inside themselves, cards keep to the width.
 */
 .ldc-body .lc-tl {
@@ -272,7 +243,7 @@
 }
 /*
   Your message keeps the Timeline's rhythm here: no room held under it for Edit from here and Copy, which wait unseen
-  until a hover in Liner Code (a 312px column has no room to show them beside the bubble). They are a press away there.
+  until a hover in Liner Code (a 340px panel has no room to show them beside the bubble). They are a press away there.
 */
 .ldc-body .lc-you {
   margin-bottom: 0;
@@ -293,11 +264,10 @@
   min-width: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ldc-min,
-  .ldc-open {
+  .ldc-min {
     animation: none;
   }
 }
-html[data-motion="quick"] :is(.ldc-min, .ldc-open) {
+html[data-motion="quick"] .ldc-min {
   animation: none;
 }

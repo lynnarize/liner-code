@@ -1,24 +1,25 @@
 /*
-  The Design face's chat: the session's real conversation (Timeline.tsx, the one Liner Code shows), at one of three sizes
-  kept for the window (store.ts useChat). Minimised it is one row at the top of the composer's own tray: while a turn
-  works, the app's live line (Timeline.tsx LiveLine, the one Liner Code shows over its message box), else the first line
-  of its last reply. Open, the conversation sits in the same tray above the composer box, and scrolls inside it, with the
-  live line at its foot. Pinned, it is a column between the sidebar and the canvas with the composer at its foot, and the
-  dock leaves the canvas. The composer is always Dock.tsx's.
+  The Design face's chat: the session's real conversation (Timeline.tsx, the one Liner Code shows), as a tab of the right
+  panel (board Working), and the message box's one quiet row on the canvas (boards Main and Picked). The chat is closed or
+  open, nothing between: closed, the box sits at the canvas's foot with its row on top (while a turn works, the app's live
+  line, Timeline.tsx LiveLine; at rest, the last turn in a few words and its time, chat-words.ts) and "Open the chat ›";
+  open, the panel shows its Chat tab, the conversation fills it and the same box sits at its foot, and the canvas has none.
+  The composer is always Dock.tsx's, moved between the two places (DockHosts).
 
   A step's words are the trail's own (trailSteps, from contracts/doing.ts), so a frame is called by its name on the live
   line, in the chat and on the sidebar's row; its canvas steps have the canvas kind's mark. The sidekick's part (which
-  frame it draws) is said after the live line's clock.
+  frame it draws) is said after the live line's clock, as the canvas's tags say it.
 */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { readableFrame, type DesignFile, type Item, type Thread } from "@contracts";
 import { useItems, useItemsWhere } from "../engine";
 import { isDockable, isDockPlan } from "../Ask";
 import { I, StateMark } from "../icons";
-import { PANE_TOOL, PaneHead } from "../Pane";
-import { CardLines } from "../CardLines";
+import { duration } from "../model";
 import { FrameNames, LiveLine, Timeline, type FrameNamer, type Mark } from "../Timeline";
-import { design, getDesign, setChat, useChat, useDesign, type ChatSize } from "./store";
+import { design, getDesign, useDesign, type ChatSize } from "./store";
+import { openPanelTab, showPanelTab, usePanelTab } from "./panel/tabs";
+import { turnSaid } from "./chat-words";
 import "./chat.css";
 
 /** A frame's name from its id (or its name), as the design file has it now. */
@@ -120,37 +121,23 @@ function useNow(items: Item[]) {
 /** The sidekick's part, after the live line's clock. */
 const SideWords = ({ words }: { words?: string }) => (words ? <span className="ldc-side">· {words}</span> : null);
 
-/**
-  The buttons every size shares: pin (pressed while the chat is pinned, even when a narrow window shows it open for now) and
-  the way back to Liner Code.
-*/
-function Pin() {
-  const pinned = useChat() === "pinned";
+/** The chat is a tab of the right panel: every way to open it lands there (the box's row, an ask that waits in the conversation). */
+export const openChat = () => openPanelTab("chat");
+
+/** "Open the chat ›" at the quiet row's end, on the live line and the row at rest alike. */
+function OpenTheChat({ onOpen }: { onOpen: () => void }) {
   return (
-    // A press with the pointer leaves the focus where it was (in the composer, say), so the move gives it back there.
-    <button type="button" className={`${PANE_TOOL} l-focus`} onMouseDown={(e) => e.preventDefault()} aria-pressed={pinned} aria-label={pinned ? "Unpin the chat" : "Pin the chat beside the canvas"} title={pinned ? "Unpin the chat" : "Pin the chat beside the canvas"} onClick={(e) => {
-        // Pressed from the keyboard, the focus goes on to the pin button in the chat's new place (the column's isn't in a host, so nothing else gives it back).
-        const keys = document.activeElement === e.currentTarget;
-        setChat(pinned ? "open" : "pinned");
-        if (keys) requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-label='Unpin the chat'], [aria-label='Pin the chat beside the canvas']")?.focus({ preventScroll: true }));
-      }}>
-      <I.pin size={16} />
-    </button>
-  );
-}
-/** The way back to Liner Code: one icon button, the same in the open chat and the column. */
-function OpenInCode() {
-  return (
-    <button type="button" className={`${PANE_TOOL} l-focus`} aria-label="Open in Liner Code" title="Open in Liner Code" onClick={() => design.setFace("code")}>
-      <I.external size={16} />
+    <button type="button" className="ldc-go l-focus" title="Open the chat in the panel" onClick={onOpen}>
+      Open the chat
+      <I.chevR size={12} />
     </button>
   );
 }
 
 /**
-  Minimised: one row at the top of the composer's tray. Working: the app's live line, with the way to open the chat and the
-  pin at its right. Done: the first line of its last reply, with the fresh mark until the chat has shown it; the row
-  itself opens the chat. No row before there is any.
+  The box's one quiet row on the canvas (boards Main and Picked). While a turn works, the app's live line; at rest, the last
+  turn in a few words and its time ("Drew ten frames · 2m 14s", chat-words.ts), its mark fresh until the chat has shown its
+  reply; "Open the chat ›" at the end of both opens the panel's Chat tab. No row before the session has said anything.
 */
 export function ChatMin({ thread }: { thread: Thread }) {
   const items = useItems(thread.id);
@@ -162,45 +149,30 @@ export function ChatMin({ thread }: { thread: Thread }) {
   useEffect(() => {
     if (items.length && !(thread.id in seenReplies)) markSeen(thread.id, now.running ? "" : (reply?.id ?? ""));
   }, [thread.id, items.length > 0]);
-  if (!items.length) return null;
-  const unread = !now.running && Boolean(reply) && seenReplies[thread.id] !== reply!.id;
-  const line = firstLine(reply?.text);
-  if (!now.running && !line) return null;
+  const said = useMemo(() => turnSaid(items, (id) => names(id)), [items, names]);
+  if (!items.length || said.turn < 0) return null;
   const open = () => {
-    // From the keyboard on the row, the focus goes on to the open chat (the row goes away): ChatOpen picks it up.
-    fromRow = Boolean(document.activeElement?.closest(".ldc-min, .ldc-live, .ldc-cards"));
-    setChat("open");
+    // From the keyboard on the row, the focus goes on to the message box in the panel (the row goes away with the move).
+    fromRow = Boolean(document.activeElement?.closest(".ldc-min, .ldc-live"));
+    openChat();
   };
-  // The Plan and the team at work, folded to a line each over the live line (board Tray); a press opens the chat, where the cards are.
-  const cards = <CardLines thread={thread} items={items} onOpen={open} className="ldc-cards" />;
   if (now.running)
     return (
       <FrameNames.Provider value={names}>
-        {cards}
-        <LiveLine
-          threadId={thread.id}
-          className="ldc-live"
-          extra={<SideWords words={now.sideWords} />}
-          end={
-            // The live line is one line: the step, its time and a › that opens the chat. Pin is in the open chat's head.
-            <button type="button" className={`${PANE_TOOL} l-focus`} aria-label="Open the chat" title="Open the chat" onClick={open}>
-              <I.chevR size={16} />
-            </button>
-          }
-        />
+        <LiveLine threadId={thread.id} className="ldc-live" extra={<SideWords words={now.sideWords} />} end={<OpenTheChat onOpen={open} />} />
       </FrameNames.Provider>
     );
+  const unread = Boolean(reply) && seenReplies[thread.id] !== reply!.id;
+  const fallback = said.status === "stopped" ? "Stopped" : said.status === "error" ? "Didn't finish" : (firstLine(reply?.text) ?? "Done");
+  const words = said.words ?? fallback;
+  const state = unread ? "fresh" : said.status === "stopped" ? "stopped" : said.status === "error" ? "problem" : "done";
   return (
-    <>
-    {cards}
     <div className="ldc-min" data-unread={unread || undefined}>
-      <button type="button" className="ldc-min-t l-focus" onClick={open} title="Open the chat">
-        {unread && <StateMark state="fresh" label="A reply you haven't read" />}
-        <span className="ldc-min-w">{line}</span>
-        <I.chevR size={14} className="ldc-min-go" />
-      </button>
+      <StateMark state={state} label={unread ? "A reply you haven't read" : undefined} />
+      <span className="ldc-min-w" title={firstLine(reply?.text)}>{words}</span>
+      {said.seconds !== undefined && <span className="ldc-min-time l-num">{duration(said.seconds)}</span>}
+      <OpenTheChat onOpen={open} />
     </div>
-    </>
   );
 }
 
@@ -273,13 +245,13 @@ export function ChatBody({ thread, visible = true }: { thread: Thread; visible?:
 }
 
 /*
-  One composer and one conversation per design tab, whatever the size: Dock.tsx renders them once, into two hosts that
-  never move in React's tree, and each place the chat can be (the floating dock, the open chat, the column) holds a Slot the
-  host is put into. Pinning or unpinning moves the hosts' nodes, so the draft, an open fold, the scroll and an ask's own
-  state stay as they were, and the canvas is never drawn anew. `size` is the size shown, which a narrow window can make
-  open while the size kept is pinned (useShownSize).
+  One composer and one conversation per design tab: Dock.tsx renders them once, into two hosts that never move in React's
+  tree, and each place they can be holds a Slot the host is put into: the composer at the canvas's foot (DockFloat) while
+  the chat is closed, and both at the panel's Chat tab (ChatPanel) while it shows. The move is a move of the hosts' nodes,
+  so the draft, an open fold, the scroll and an ask's own state stay as they were, and there is never a second composer.
+  `size` says where they are: "min" on the canvas, "open" in the panel.
 */
-export type Hosts = { composer: HTMLDivElement; body: HTMLDivElement; size: ChatSize; /** Make the chat small: kept as min, or, shown open for something waiting on you, only for now. */ minimise: () => void };
+export type Hosts = { composer: HTMLDivElement; body: HTMLDivElement; size: ChatSize; /** Close the chat: the panel turns back to its Design tab, and the box goes back to the canvas. */ minimise: () => void };
 export const DockHosts = createContext<Hosts | null>(null);
 export function useHosts(): Omit<Hosts, "size" | "minimise"> {
   const hosts = useMemo(() => {
@@ -294,7 +266,7 @@ export function useHosts(): Omit<Hosts, "size" | "minimise"> {
 /*
   A node taken out of the page loses the focus and a field's caret. What a host held is noted before it moves (by the slot
   it leaves, or by the one it goes to when that comes first) and given back after: the focus to the same element, or to the
-  pin button when that element went with the old place; each field its caret, focused or not.
+  message field when that element went with the old place (the row's Open the chat); each field its caret, focused or not.
 */
 type Held = { focus: HTMLElement | null; fields: [HTMLTextAreaElement | HTMLInputElement, number, number, string][] };
 const held = new WeakMap<HTMLElement, Held>();
@@ -317,7 +289,7 @@ function giveBack(host: HTMLElement) {
   };
   h.fields.forEach(put);
   if (!h.focus) return;
-  const to = h.focus.isConnected ? h.focus : document.querySelector<HTMLElement>("[aria-label='Unpin the chat'], [aria-label='Pin the chat beside the canvas']");
+  const to = h.focus.isConnected ? h.focus : host.querySelector<HTMLElement>("textarea[aria-label='Message']");
   to?.focus({ preventScroll: true });
   // Focusing a field can put its caret at the end: the noted one stands.
   const f = h.fields.find(([x]) => x === to);
@@ -341,102 +313,66 @@ function Slot({ host, className, style }: { host: HTMLElement; className?: strin
   return <div ref={ref} className={className} style={style} />;
 }
 
-/** Something waiting on you that the composer doesn't hold (a question, an add-on's card, the PR card's tests): it is in the conversation. A plan waiting on you docks at the composer, so it doesn't open the small chat. */
-const isUndocked = (it: Item) => (it.kind === "question" && it.state === "asking") || (it.kind === "proposal" && it.state === "asking" && !isDockPlan(it)) || (it.kind === "approval" && it.state === "asking" && !isDockable(it));
+/** Something waiting on you that the composer doesn't hold (a question, an add-on's card, the PR card's tests): it is in the conversation. A plan waiting on you docks at the composer, so it doesn't open the chat. */
+export const isUndocked = (it: Item) => (it.kind === "question" && it.state === "asking") || (it.kind === "proposal" && it.state === "asking" && !isDockPlan(it)) || (it.kind === "approval" && it.state === "asking" && !isDockable(it));
 
-/*
-  The size shown. Something waiting on you that isn't docked at the composer shows a small chat open, the size kept
-  staying min: answered, it folds back by itself, unless you changed the size meanwhile; made small while it waits, it
-  stays small for that one. Pinned, the column takes 312px of the canvas's row: when the canvas would be left narrower than about
-  420px the chat shows open, floating, and the size kept stays pinned; it goes back to the column once there are 460px. The
-  row's width doesn't depend on the column (it is inside it), so the two lines can't chase each other.
+/**
+  Where the chat is: in the panel ("open") while the panel is on screen on its Chat tab, else closed ("min"), the box on the
+  canvas. Something waiting on you that isn't docked at the box opens the Chat tab once, when it comes (each ask once, so
+  closing the chat while it waits keeps it closed); answered, nothing turns back by itself. `row` is kept for the face that
+  passes it; the old column's width rule went with the column.
 */
-const COLUMN = 312;
-/** The small row's way to open the chat again: the done row's own button, or the open button on the live line (ChatMin). */
-export const OPEN_AGAIN = ".ldc-min > .ldc-min-t, .ldc-live [aria-label='Open the chat']";
-export function useShownSize(row: RefObject<HTMLElement | null>, threadId?: string): { size: ChatSize; minimise: () => void } {
-  const kept = useChat();
-  const [narrow, setNarrow] = useState(false);
+export function useShownSize(_row: RefObject<HTMLElement | null>, threadId?: string): { size: ChatSize; minimise: () => void } {
+  const { tab, open } = usePanelTab();
   const waiting = useItemsWhere(threadId, isUndocked).map((x) => x.id);
-  const [letGo, setLetGo] = useState<string[]>([]);
-  const forced = kept === "min" && waiting.some((id) => !letGo.includes(id));
+  const opened = useRef(new Set<string>());
   const key = waiting.join();
-  // One press always makes it small: what waits now is let go and the size kept is min. The focus goes to the row's way to open
-  // it again: the row itself when the turn is done (named by its line), the live line's open button while it works.
-  const minimise = useCallback(() => {
-    if (key) setLetGo((l) => [...l, ...key.split(",")]);
-    setChat("min");
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(OPEN_AGAIN)?.focus({ preventScroll: true }));
+  useEffect(() => {
+    const fresh = waiting.filter((id) => !opened.current.has(id));
+    fresh.forEach((id) => opened.current.add(id));
+    if (fresh.length) openChat();
   }, [key]);
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!el || kept !== "pinned") return void setNarrow(false);
-    const look = () => {
-      const left = el.clientWidth - COLUMN;
-      setNarrow((was) => (was ? left < 460 : left < 420));
-    };
-    const ro = new ResizeObserver(look);
-    ro.observe(el);
-    look();
-    return () => ro.disconnect();
-  }, [kept, row]);
-  return { size: forced || (kept === "pinned" && narrow) ? "open" : kept, minimise };
+  // Closing it leaves the focus in the box, now back on the canvas (the Slot gives it back to the field).
+  const minimise = useCallback(() => showPanelTab("design"), []);
+  return { size: open && tab === "chat" ? "open" : "min", minimise };
 }
 
-/** Set by the small row as it opens the chat with the focus on it. */
+/** Set by the quiet row as it opens the chat with the focus on it: the message box in the panel takes it. */
 let fromRow = false;
 
-/** Open: in the composer's tray above its box, as wide as it, at most about half the canvas tall (the live line at the conversation's foot says how the turn goes). */
-export function ChatOpen() {
+/**
+  The panel's Chat tab (board Working): the conversation filling it and the one message box at its foot, an agent's ask
+  docked above the box as in Code (it is the composer's). Drawn into while the tab shows (the hosts' size says so); a tab
+  out of sight holds nothing, so the box stays on the canvas then.
+*/
+export function ChatPanel() {
   const hosts = useContext(DockHosts);
-  // Focus comes here when the chat opens from the small row by the keyboard (its button goes with the row).
-  const mini = useRef<HTMLButtonElement>(null);
+  const bound = useDesign((s) => Boolean(s.threadId));
+  const here = hosts?.size === "open";
   useEffect(() => {
-    if (fromRow && (document.activeElement === document.body || !document.activeElement)) mini.current?.focus({ preventScroll: true });
+    if (!here || !fromRow) return;
     fromRow = false;
-  }, []);
+    requestAnimationFrame(() => hosts?.composer.querySelector<HTMLElement>("textarea[aria-label='Message']")?.focus({ preventScroll: true }));
+  }, [here]);
+  if (!hosts || !here) return null;
   return (
-    <div className="ldc-open" role="region" aria-label="Chat">
-      {/* The pinned column's head in small: Pin and Open in Liner Code, then Make small where a pane's Close is. */}
-      <div className="ldc-h">
-        <b>Chat</b>
-        <span className="lc-grow" />
-        <Pin />
-        <OpenInCode />
-        <button ref={mini} type="button" className={`${PANE_TOOL} ldc-mini l-focus`} aria-label="Make the chat small" title="Make the chat small" onClick={() => (hosts ? hosts.minimise() : setChat("min"))}>
-          <I.chevD size={16} />
-        </button>
+    <div className="ldc-tab" role="region" aria-label="Chat">
+      {bound ? <Slot host={hosts.body} className="ldc-slot ldc-grow" /> : <p className="ldc-empty ldc-grow">Nothing said yet. Say what to draw below.</p>}
+      <div className="ldc-foot">
+        <div className="ld-dock" data-place="panel">
+          <Slot host={hosts.composer} className="ldc-slot" />
+        </div>
       </div>
-      {hosts && <Slot host={hosts.body} className="ldc-slot" />}
     </div>
   );
 }
 
-/** Pinned: a column beside the canvas, the conversation filling it and the composer at its foot. */
-export function ChatColumn({ thread }: { thread?: Thread }) {
-  const hosts = useContext(DockHosts);
-  return (
-    <aside className="ldc-col" aria-label="Chat">
-      {/* The panel's own head (Pane.tsx), as Code's Side chat has: its name, then its tools. */}
-      <PaneHead name="Chat" tools={<><Pin /><OpenInCode /></>} />
-      {thread && hosts ? <Slot host={hosts.body} className="ldc-slot ldc-grow" /> : <p className="ldc-empty ldc-grow">Nothing said yet. Say what to draw below.</p>}
-      <div className="ldc-foot">
-        <div className="ld-dock" data-place="column">
-          {hosts && <Slot host={hosts.composer} className="ldc-slot" />}
-        </div>
-      </div>
-    </aside>
-  );
-}
-
 /*
-  The dock on the canvas, for min and open: the composer's place at the foot of the canvas. It never reaches past the
-  canvas's top: what it holds gives way in order. The conversation first, down to 80px (and never over 46% of the canvas);
-  then the queue, down to a row (it scrolls); the tray's rows and the composer's box keep their height. The dock's inner
-  box is measured, not the dock (which a cap would hide the overflow of), and what is sized is left out of what it is
-  sized against, so nothing chases itself. The sizes go on the dock as --ldc-body-max and --ldc-queue-max (chat.css).
+  The dock on the canvas: the composer's place at the foot of the canvas. It never reaches past the canvas's top: the queue
+  gives way, down to a row (it scrolls); the tray's rows and the composer's box keep their height. The dock's inner box is
+  measured, not the dock (which a cap would hide the overflow of), and the queue is left out of what it is sized against,
+  so nothing chases itself. The size goes on the dock as --ldc-queue-max (chat.css).
 */
-const BODY_MIN = 80;
 const QUEUE_MAX = 168;
 const QUEUE_MIN = 64;
 function useDockFit(dock: RefObject<HTMLDivElement | null>) {
@@ -448,28 +384,19 @@ function useDockFit(dock: RefObject<HTMLDivElement | null>) {
     let last = "";
     const fit = () => {
       const limit = cv.clientHeight - 16;
-      const slot = el.querySelector<HTMLElement>(".ldc-open .ldc-slot");
-      const body = slot?.querySelector<HTMLElement>(".ldc-body");
-      // The live line sits in the slot under the conversation, inside the slot's cap.
-      const liveH = slot?.querySelector<HTMLElement>(".ldc-live")?.getBoundingClientRect().height ?? 0;
       const queue = el.querySelector<HTMLElement>(".lc-tray > .lc-queued");
-      const slotH = slot?.getBoundingClientRect().height ?? 0;
       const queueH = queue?.getBoundingClientRect().height ?? 0;
-      const other = inner.getBoundingClientRect().height - slotH - queueH;
-      const queueWant = queue ? Math.min(queue.scrollHeight, QUEUE_MAX) : 0;
-      const bodyMax = Math.round(Math.max(BODY_MIN, Math.min(cv.clientHeight * 0.46, limit - other - queueWant)));
-      const bodyUsed = slot ? Math.min(body ? body.scrollHeight + liveH : slotH, bodyMax) : 0;
-      const queueMax = Math.round(Math.max(QUEUE_MIN, Math.min(QUEUE_MAX, limit - other - bodyUsed)));
-      const next = `${bodyMax}|${queueMax}`;
+      const other = inner.getBoundingClientRect().height - queueH;
+      const queueMax = Math.round(Math.max(QUEUE_MIN, Math.min(QUEUE_MAX, limit - other)));
+      const next = `${queueMax}`;
       if (next === last) return;
       last = next;
-      el.style.setProperty("--ldc-body-max", `${bodyMax}px`);
       el.style.setProperty("--ldc-queue-max", `${queueMax}px`);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(cv);
     ro.observe(inner);
-    // A queue or a conversation that grows inside its cap changes no box the observer sees: watch what is put in.
+    // A queue that grows inside its cap changes no box the observer sees: watch what is put in.
     let soon = 0;
     const mo = new MutationObserver(() => void (soon ||= requestAnimationFrame(() => ((soon = 0), fit()))));
     mo.observe(inner, { childList: true, subtree: true });
@@ -478,16 +405,19 @@ function useDockFit(dock: RefObject<HTMLDivElement | null>) {
   }, [dock]);
 }
 
-/** The dock on the canvas, for min and open: the composer's place at the foot of the canvas. */
+/** The dock on the canvas, while the chat is closed: the box at the canvas's foot. With the Chat tab open it is at the panel's foot instead. */
 export function DockFloat() {
   const hosts = useContext(DockHosts);
+  if (!hosts || hosts.size === "open") return null;
+  return <DockOnCanvas host={hosts.composer} />;
+}
+function DockOnCanvas({ host }: { host: HTMLDivElement }) {
   const ref = useRef<HTMLDivElement>(null);
   useDockFit(ref);
-  if (!hosts) return null;
   return (
-    <div ref={ref} className="ld-dock" data-chat={hosts.size}>
+    <div ref={ref} className="ld-dock" data-chat="min">
       <div className="ld-dock-in">
-        <Slot host={hosts.composer} className="ldc-slot" />
+        <Slot host={host} className="ldc-slot" />
       </div>
     </div>
   );

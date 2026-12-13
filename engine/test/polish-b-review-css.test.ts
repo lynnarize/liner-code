@@ -116,8 +116,8 @@ test("No rule fights another: the dead sheet head and foot are gone and each Set
   assert.equal(one(settings, ".lc-st-place", "font-weight"), "400");
   assert.equal(one(settings, ".lc-st-head h1", "font-size"), "var(--lc-t-title)");
   assert.equal(one(settings, ".lc-st-paper .lc-st-group > header h2", "font-size"), "13px");
-  assert.equal(blocks(sheet("design/design-face.css"), ".ld-home-head > .ld-fit").length, 1, "the fit row has two rules");
-  assert.equal(one(sheet("design/drawer.css"), ".ld-dr-from", "top"), "calc(var(--lc-sb-pad) + 1px)");
+  // A design's row (since 2026-12-13 two lines, From Code said on its second) is set by one rule.
+  assert.equal(blocks(sheet("design/drawer.css"), ".ld-dr-row").length, 1, "a design's row has two rules");
 });
 
 test("Every app stylesheet keeps to the seven sizes, but for a drawn picture or wordmark that says why on its line", () => {

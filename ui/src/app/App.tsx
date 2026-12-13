@@ -58,6 +58,7 @@ import { startDesigns } from "./Design";
 import { HiddenBrowsers } from "./Browser";
 import { is, matches, MENU_COMMANDS, menuKeys, pressed, setBindings, shortcutOf } from "./keymap";
 import { currentTab, faceKept, getFace, HOME_TAB, openTab as openDesignTab, setFace, showTab, tabKey, toggleFace, useFace, useTabs } from "./face";
+import { openLibrary } from "./design/library-nav";
 import { designOnScreen, keptOnFaceChange, shownSessions } from "./face-pages";
 import { besideSideOf, besideView } from "./beside";
 import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
@@ -123,7 +124,6 @@ const AREAS: { root: string; first: string[] }[] = [
   { root: ".lc-panel", first: [".lc-surface:not([hidden]) textarea", ".lc-surface:not([hidden]) :is(input, select, button, [tabindex='0'])", "[role='tab'][aria-selected='true']"] },
   { root: ".ld-cv", first: ["[tabindex='0']", "button"] },
   { root: ".ld-dock", first: ["textarea", "button"] },
-  { root: ".ld-insp", first: ["input", "select", "button"] },
   { root: ".ls-scroll", first: ["button", "input", "a"] },
   { root: ".lf-x", first: ["button", "input", "textarea"] },
 ];
@@ -765,7 +765,7 @@ export function App() {
     if (!getState().settings.onboarded) return;
     if (hasOpenModal() && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
     // ⌘N: the face's row 1 (board 6, FACES-20): Design Home while Liner Design shows, where you say what to draw; Start a scan in Liner Security; in Liner Code, a new session as ever.
-    if (name === "new") getFace() === "design" ? (setSettings(false), showTab(HOME_TAB)) : getFace() === "security" ? void import("./security/store").then((m) => m.goSecurity({ kind: "start" })) : newSession();
+    if (name === "new") getFace() === "design" ? (setSettings(false), openLibrary("top")) : getFace() === "security" ? void import("./security/store").then((m) => m.goSecurity({ kind: "start" })) : newSession();
     else if (name === "commands") {
       if (!menu) setBesideOf(null);
       setMenu(!menu);

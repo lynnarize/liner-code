@@ -95,33 +95,10 @@ const setNow = (patch: Partial<DesignState>) => {
 subscribeFace(() => setNow({ face: getFace() }));
 
 /*
-  The chat's size in the Design face (Chat.tsx): one row at the composer (min), open above it (open), or a column beside
-  the canvas (pinned). Kept for the window, apart from the design's own state, so a size change draws only the chat.
+  Where the Design face's chat is (Chat.tsx useShownSize): in the panel on its Chat tab ("open"), else closed ("min"), its
+  box on the canvas. Since the redraw (2026-12-13) it is read from the panel, not kept here.
 */
-export type ChatSize = "min" | "open" | "pinned";
-const CHAT_KEY = "liner.design-chat";
-let chatSize: ChatSize = (() => {
-  try {
-    const v = localStorage.getItem(CHAT_KEY);
-    return v === "open" || v === "pinned" ? v : "min";
-  } catch {
-    return "min";
-  }
-})();
-const chatFns = new Set<() => void>();
-export const getChat = () => chatSize;
-export function setChat(next: ChatSize) {
-  if (next === chatSize) return;
-  chatSize = next;
-  try {
-    localStorage.setItem(CHAT_KEY, next);
-  } catch {
-    // a window without storage keeps the size until it closes
-  }
-  for (const l of chatFns) l();
-}
-const subscribeChat = (fn: () => void) => (chatFns.add(fn), () => void chatFns.delete(fn));
-export const useChat = () => useSyncExternalStore(subscribeChat, getChat);
+export type ChatSize = "min" | "open";
 
 export const getDesign = () => state;
 export const subscribeDesign = (fn: () => void) => {

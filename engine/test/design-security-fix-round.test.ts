@@ -25,28 +25,34 @@ const span = (src: string, from: string, to?: string) => {
 const sheet = (file: string) => app(file).replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("A frame not built yet can still be built while another frame is ahead of the code or live changes wait", () => {
-  // One frame Design-ahead and one Not built: Update code has the ink and Build sits beside it, quiet.
-  assert.deepEqual(footButtons({ waiting: 0, ahead: 1, screens: 2, notBuilt: 1 }), { ink: "update", quietBuild: true });
-  assert.deepEqual(footButtons({ waiting: 3, ahead: 1, screens: 2, notBuilt: 1 }), { ink: "send", quietBuild: true });
-  // Nothing left to build: no quiet Build beside Send or Update.
-  assert.deepEqual(footButtons({ waiting: 0, ahead: 2, screens: 2, notBuilt: 0 }), { ink: "update", quietBuild: false });
-  assert.deepEqual(footButtons({ waiting: 1, ahead: 0, screens: 2, notBuilt: 0 }), { ink: "send", quietBuild: false });
-  // Build alone is the ink; every screen built and in step is words with no button.
-  assert.deepEqual(footButtons({ waiting: 0, ahead: 0, screens: 2, notBuilt: 1 }), { ink: "build", quietBuild: false });
-  assert.deepEqual(footButtons({ waiting: 0, ahead: 0, screens: 0, notBuilt: 0 }), { ink: "build", quietBuild: false });
-  assert.deepEqual(footButtons({ waiting: 0, ahead: 0, screens: 2, notBuilt: 0 }), { quietBuild: false });
+  // Since the redraw (2026-12-13, board Build) one ink action builds every ticked frame: the ones ahead of their files and the
+  // new ones go in one ask, so a frame not built yet beside one ahead is built by the same press.
+  assert.deepEqual(footButtons({ waiting: 0, ticked: 2, open: 2, screens: 2 }), { ink: "build", quietBuild: false });
+  // Live changes waiting: Send to code has the ink and Build sits beside it, quiet, while anything could be built.
+  assert.deepEqual(footButtons({ waiting: 3, ticked: 2, open: 2, screens: 2 }), { ink: "send", quietBuild: true });
+  assert.deepEqual(footButtons({ waiting: 3, ticked: 0, open: 1, screens: 2 }), { ink: "send", quietBuild: true });
+  // Nothing left to build: no quiet Build beside Send.
+  assert.deepEqual(footButtons({ waiting: 1, ticked: 0, open: 0, screens: 2 }), { ink: "send", quietBuild: false });
+  // Frames to build but none ticked: Build stays (the foot disables it); no screens yet: Build, with nothing to act on.
+  assert.deepEqual(footButtons({ waiting: 0, ticked: 0, open: 1, screens: 2 }), { ink: "build", quietBuild: false });
+  assert.deepEqual(footButtons({ waiting: 0, ticked: 0, open: 0, screens: 0 }), { ink: "build", quietBuild: false });
+  // Every screen built and in step is words with no button.
+  assert.deepEqual(footButtons({ waiting: 0, ticked: 0, open: 0, screens: 2 }), { quietBuild: false });
 
-  const foot = span(app("design/BuildTab.tsx"), "function BuildFoot(", "export function TopBuild(");
-  assert.match(foot, /footButtons\(\{ waiting, ahead: ahead\.length, screens: screens\.length, notBuilt: none\.length \}\)/, "the foot does not ask build-foot.ts what it offers");
+  const tsx = app("design/BuildTab.tsx");
+  const foot = span(tsx, "export function BuildFoot(", "export function TopBuild(");
+  assert.match(foot, /footButtons\(\{ waiting, ticked: ticked\.length, open: ahead\.length \+ none\.length, screens: screens\.length \}\)/, "the foot does not ask build-foot.ts what it offers");
+  // Build N frames sends the ticked frames ahead (only what changed) and the ticked new ones (whole) in one ask.
+  assert.match(foot, /buildAllAsk\(tickedAhead\.map\(\(f\) => \(\{ f, b: builds\[f\.id\] \}\)\), tickedNew\)/, "Build N frames does not send the ticked frames");
+  const all = span(tsx, "export function buildAllAsk(", "\n}\n");
+  assert.match(all, /updateAsk\(ahead\)/, "Build N frames does not carry only what changed for the frames ahead");
+  assert.match(all, /buildAsk\(none\)/, "Build N frames does not build the frames not built yet");
   const quiet = span(foot, "const quietBuild", "if (offer.ink === \"send\")");
-  assert.match(quiet, /<PaneButton title=/, "the foot's Build beside Send or Update is gone");
-  assert.ok(!/<PaneButton ink/.test(quiet), "the foot's Build beside Send or Update is ink: two ink buttons in one foot");
-  assert.match(quiet, /buildAsk\(none\)/, "the quiet Build does not build the frames not built yet");
-  // The quiet Build comes before the ink button in both branches, so the ink one stays last.
-  for (const word of ["Send to code", "Update code"]) {
-    const branch = span(foot, `if (offer.ink === "${word === "Send to code" ? "send" : "update"}")`, word);
-    assert.match(branch, /\{quietBuild\}\s*<PaneButton ink/, `${word} has no quiet Build before it`);
-  }
+  assert.match(quiet, /<PaneButton disabled=/, "the foot's Build beside Send is gone");
+  assert.ok(!/<PaneButton ink/.test(quiet), "the foot's Build beside Send is ink: two ink buttons in one foot");
+  // The quiet Build comes before the ink button, so the ink one stays last.
+  const branch = span(foot, 'if (offer.ink === "send")', "Send to code");
+  assert.match(branch, /\{quietBuild\}\s*<PaneButton ink/, "Send to code has no quiet Build before it");
 });
 
 test("The Design dock's tray shows one ink button at most, and none that repeats the inspector foot's ink action", () => {
@@ -70,17 +76,18 @@ test("The Design dock's tray shows one ink button at most, and none that repeats
 
   // Every tray row with a button asks tray-ink.ts, and none is ink by a literal any more.
   const rows: [string, string, string, string][] = [
-    ["design/BuildTab.tsx", "export function WaitRow(", "useTrayInk(", "\"update\""],
     ["design/Ways.tsx", "export function WaysRow(", "useTrayInk(picked ? \"keep\"", "Keep"],
     ["design/Skills.tsx", "function FitRow(", "useTrayInk(fit && place === \"dock\" ? \"load\"", "Load it"],
   ];
+  // Build has no tray row since the box keeps one quiet row: what waits for the code is the top row's pill and the Build tab's foot.
+  assert.doesNotMatch(app("design/BuildTab.tsx"), /useTrayInk\(|export function WaitRow\(/, "Build still draws a row in the box's tray");
   for (const [file, from, hook] of rows) {
     const row = span(app(file), from, "\n}\n");
     assert.ok(row.includes(hook), `${from} in ${file} does not claim its ink from tray-ink.ts`);
     assert.ok(!row.includes('data-kind="ink"'), `${from} in ${file} still draws its button in ink whatever else shows`);
   }
   // The foot claims what it shows in ink: Send or Update from BuildFoot. The checks have no tray row, so their foot's Fix all claims nothing.
-  assert.match(span(app("design/BuildTab.tsx"), "function BuildFoot(", "export function TopBuild("), /useInkClaim\("foot", [^;]*offer\.ink === "send" \|\| offer\.ink === "update" \? offer\.ink/, "BuildFoot does not claim its Send or Update");
+  assert.match(span(app("design/BuildTab.tsx"), "export function BuildFoot(", "export function TopBuild("), /useInkClaim\("foot", [^;]*offer\.ink === "send" \? "send" : offer\.ink === "build" && tickedAhead\.length \? "update"/, "BuildFoot does not claim its Send, or the Update its Build carries");
   assert.doesNotMatch(span(app("design/ChecksTab.tsx"), "function ChecksFoot(", "\n}\n"), /useInkClaim/, "the Checks foot still claims an ink no tray row shares");
 });
 

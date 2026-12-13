@@ -1,68 +1,11 @@
 /*
-  Liner Design's face, in Liner 2.0: the design's own column on the sheet (pages, layers, the lean),
-  the canvas's top row, rail, frames and what's drawn over them, the say bar, the dock and Design Home.
+  Liner Design's face, in Liner 2.0: the sheet's top row and its tool track, the canvas (flat) with its
+  corner chips, the frames and what's drawn over them, the say bar, the dock, the right panel's column
+  (its insides are panel/panel.css) and Design Home. The rows Layers and the Lean tab draw (.ld-tr, .ld-ly).
   The app's tokens only; the one colour of its own is each agent's on the canvas (lead and
   sidekick), so you can tell who is drawing where. No blur or rounded clip goes round a frame:
   frames are iframes that redraw, and either would make every frame of them cost the window.
 */
-/* ---------- the design's own column, on the sheet (Layers.tsx DesignSide) ---------- */
-/* About 236 wide before the canvas, a hairline at its right edge, as board A has it: Pages and Layers scroll, the lean stays at the foot. */
-.ld-dcol {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 236px;
-  min-height: 0;
-  box-sizing: border-box;
-  box-shadow: 0.5px 0 0 var(--lc-hair);
-}
-.ld-side {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  min-height: 0;
-}
-.ld-side-list {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  padding: 0 8px 8px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-}
-/* Its rows and labels keep their height however long the layers run: the list scrolls, nothing in it is squeezed. */
-.ld-side-list > * {
-  flex: none;
-}
-/* The lean at the column's foot, over a hairline: what the design is drawn by stays in sight. */
-.ld-side-lean {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 8px 8px;
-  border-top: 0.5px solid var(--lc-hair);
-}
-/* Its labels are the list's (SideLabel): Pages sits 4 under the top row, Lean 4 under the foot's hairline. */
-.ld-side-list > .lc-sl-label:first-child,
-.ld-side-lean > .lc-sl-label:first-child {
-  margin-top: 4px;
-}
-.ld-lab-opt {
-  margin-left: 7px;
-  color: var(--l-ink-4);
-}
-/* A label's + (Pages): a row action's 28 square, its cross on the rows' end. */
-.ld-lab-b {
-  width: 28px;
-  height: 28px;
-  margin-right: -6px;
-  color: var(--l-ink-3);
-}
 .ld-ell {
   min-width: 0;
   overflow: hidden;
@@ -104,18 +47,18 @@
   display: none;
 }
 .ld-tr-add,
-.ld-side .lc-pop > .ld-tr-add {
+.ld-pn-rows .lc-pop > .ld-tr-add {
   color: var(--l-ink-2);
 }
 /* Only the Pop that wraps a whole "add" row is as wide as the list: a heading's ··· keeps its own width, at the heading's end. */
-.ld-side .lc-pop:has(> .ld-tr-add) {
+.ld-pn-rows .lc-pop:has(> .ld-tr-add) {
   width: 100%;
 }
-.ld-side .lc-pop > .ld-tr-add {
+.ld-pn-rows .lc-pop > .ld-tr-add {
   cursor: pointer;
 }
-/* A row of the design's column (a page, the lean, a skill), the one row style it shares with the layers (.ld-ly): 28 high,
-   8 in, 8 between its parts, the row corner, 13 at 400. Only depth moves a row's words further in. */
+/* A row of the Lean tab (the lean, a skill), the one row style it shares with the layers (.ld-ly): 28 high, 8 in, 8
+   between its parts, the row corner, 13 at 400. Only depth moves a row's words further in. */
 .ld-tr {
   display: flex;
   flex: none;
@@ -271,7 +214,8 @@ button.ld-tr:hover {
   color: var(--l-ink-3);
 }
 /* ---------- the face ---------- */
-/* The top row across, and under it the sheet: the design's column, the canvas, and the inspector while something is picked. */
+/* Two columns the sheet's full height (layout C): the canvas's, its top row over the canvas, and the panel's, while something
+   is picked or a tab is asked for, its tab row level with that top row. */
 .ld-face {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -283,7 +227,14 @@ html[data-motion="quick"] .ld-face {
   animation: none;
 }
 .ld-main {
+  position: relative;
   display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.ld-col {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -295,49 +246,85 @@ html[data-motion="quick"] .ld-face {
   min-width: 0;
   min-height: 0;
 }
+/* The canvas column's row (DesignFace.tsx TopRow): the crumb and title at its left, taking what is free; Build and Play at
+   its right end, before the panel. Nothing in its middle. */
 .ld-bar {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   min-height: var(--lc-head);
+  box-sizing: border-box;
   padding: 6px 10px 6px 20px;
+}
+.ld-bar-l,
+.ld-bar-r {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ld-bar-l {
+  flex: 1;
+}
+.ld-bar-r {
+  flex: none;
+  justify-content: flex-end;
 }
 .ld-bar .lc-pop {
   flex: none;
 }
 /* Where you are, before the design's name, in the Code face's crumb (app.css .lc-crumb): it gives way first when the row is narrow. */
-.ld-bar > .ld-crumb {
+.ld-bar-l > .ld-crumb {
   margin-right: 2px;
 }
 /*
-  The row gives way by what it holds (DesignFace.tsx useFold sets data-fold, a step at a time, until its content fits):
-  first the crumb, then the words beside icons that their labels say whole (the checks keep their icon and count, Compare
-  its eye, Build its word without its count, the kept copy its icon, From Code its arrow), then the kept copies altogether
-  and the zoom's chevron (its number still opens its menu). Nothing is pushed past the row's end: the inspector button and
-  ··· stay in reach, and the title keeps its first letters.
+  The row gives way by what it holds (DesignFace.tsx useFold sets data-fold, a step at a time, until each end fits): first
+  the crumb, then the words beside icons that their labels say whole (Build its word without its count, From Code its
+  arrow). Nothing is pushed past the row's end: Play and the panel button stay in reach, and the title keeps its first
+  letters. The tools are on the canvas now (its rail), so nothing of them folds.
 */
-.ld-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"]) > .ld-crumb {
+.ld-bar:is([data-fold="1"], [data-fold="2"]) .ld-crumb {
   display: none;
 }
-.ld-bar:is([data-fold="2"], [data-fold="3"]) :is(.ld-ck-chip-w, .ld-top-cmp > .ld-top-w, .ld-top-n, .ld-ver-t .ld-ell, .ld-from > span) {
+.ld-bar[data-fold="2"] :is(.ld-top-n, .ld-from > span) {
   display: none;
 }
-.ld-bar[data-fold="3"] :is(.ld-ver, .ld-zoom > svg:last-child) {
+/* Compare is a row of the title's menu now (and a built frame's own chip), not a button of the row. */
+.ld-bar .ld-top-cmp {
   display: none;
 }
-/* Compare, outlined, and Build, the one white button (its popover's trigger), at the row's end; Build's count is quieter than its word. */
-.ld-bar > .ld-top-cmp,
+/* Build, quiet (board Main): a 26px pill on the wash with a hairline, 12 on the type scale (the board's 12.5 isn't), its word in ink and how many are ahead in grey, never
+   the loud button it was. Its pop-over is still BuildTab.tsx's. */
 .ld-bar .ld-top-build {
   flex: none;
   gap: 6px;
+  height: 26px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-hair);
+  font-size: var(--lc-t-meta);
+  font-weight: 500;
+  color: var(--l-ink);
 }
-.ld-top-cmp[aria-pressed="true"] {
+/* The pill's wrapper (DesignFace.tsx BuildPill) is no box of its own. */
+.ld-top-buildw {
+  display: contents;
+}
+.ld-bar .ld-top-build[data-open] {
   background: var(--l-wash-2);
+}
+@media (hover: hover) {
+  .ld-bar .ld-top-build:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
 }
 .ld-top-n {
   font-weight: 400;
-  opacity: 0.6;
+  color: var(--l-ink-3);
 }
 /* The name of what shows, and the menu of the open designs under it (Tabs.tsx TabTitle): the Code face's title pick
    (app.css .lc-tt and its .lc-title) as it is, kept to a width. */
@@ -345,7 +332,7 @@ html[data-motion="quick"] .ld-face {
   max-width: 420px;
 }
 /* After Show the sidebar the title keeps 2px clear of that button: only its first place in the row needs the full pull. */
-.ld-bar > .lc-sw-b + .lc-pop > .ld-tt {
+.ld-bar-l > .lc-sw-b + .lc-pop > .ld-tt {
   margin-left: -4px;
 }
 /* Where an adopted design came from, as a head's quiet words with a ›: a press goes back to that session. */
@@ -375,7 +362,7 @@ html[data-motion="quick"] .ld-face {
   }
 }
 /* The title gives way before anything else in the row, but never to nothing: it keeps its first letters, the rest an ellipsis. */
-.ld-bar .lc-pop:has(> .ld-tt) {
+.ld-bar-l .lc-pop:has(> .ld-tt) {
   display: flex;
   flex: 0 1 auto;
   min-width: 72px;
@@ -438,31 +425,95 @@ html[data-motion="quick"] .ld-face {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The top row's picks (the zoom, the kept copies in build.css .ld-ver-t, the checks in checks.css .ld-ck-chip): 28 high as
-   every control of the row, words and an icon with no fill, the wash under them while pointed at or open. */
-.ld-zoom {
+/*
+  The canvas's corner chips (board Main): the pages at the lower left (Layers.tsx PageChip), the zoom at the lower right
+  (DesignFace.tsx ZoomChip). Each a 28 strip on the paper with a 0.5px edge, 12 from the canvas's corner, its parts 24 square
+  with the row corner. In a narrow canvas they go to its top corners, so the dock at its foot never runs under them.
+*/
+.ld-cv {
+  container: ld-cv / inline-size;
+}
+.ld-corner {
+  position: absolute;
+  z-index: 7;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 2px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  font-size: 12px;
+  color: var(--l-ink-2);
+}
+[data-theme="light"] .ld-corner {
+  background: var(--lc-well);
+}
+.ld-corner-l {
+  left: 12px;
+}
+.ld-corner-r {
+  right: 12px;
+}
+.ld-corner .lc-pop {
+  display: flex;
+}
+.ld-corner-i,
+.ld-corner-b {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--lc-r-row);
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  min-width: 24px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  color: inherit;
   white-space: nowrap;
-  color: var(--l-ink-2);
+  cursor: pointer;
   transition: background 140ms ease;
 }
-.ld-zoom[data-open],
-.ld-ver-t[data-open] {
+.ld-corner-i > svg,
+.ld-corner-b > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+/* The page's name with its icon and chevron; the zoom's number, wide enough for 100%. */
+.ld-page-b {
+  max-width: 180px;
+  padding: 0 6px;
+}
+.ld-zoom {
+  min-width: 42px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ld-corner-b[data-open] {
   background: var(--l-wash-2);
 }
-/* Pointing at an open one leaves its wash as it is: the quieter hover wash never covers the picked one. */
 @media (hover: hover) {
-  .ld-zoom:hover:not([data-open]),
-  .ld-ver-t:hover:not([data-open]) {
+  .ld-corner-i:hover,
+  .ld-corner-b:hover:not([data-open]) {
     background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+/* The page renamed in the chip's menu: the sidebar's rename field, a row's width. */
+.ld-page-name {
+  width: calc(100% - 8px);
+  margin: 2px 4px;
+}
+@container ld-cv (max-width: 760px) {
+  .ld-corner {
+    top: 12px;
+    bottom: auto;
   }
 }
 .ld-num {
@@ -477,12 +528,17 @@ html[data-motion="quick"] .ld-face {
   /* The canvas is the sheet, as a session is in Code: on the window's ground it ran into the sidebar and the two read as one. */
   background: var(--lc-paper);
 }
+/* In the light look the canvas sits a step under the paper (board Light), so white frames read on it. */
+[data-theme="light"] .ld-cv {
+  background: var(--lc-plate);
+}
+/* The panel's column: 340 wide (520 made wide), a hairline down its left edge, as Code's panel beside the chat. */
 .ld-insp-col {
   position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 292px;
+  width: 340px;
   min-width: 0;
   min-height: 0;
   box-shadow: -0.5px 0 0 var(--lc-hair);
@@ -491,10 +547,13 @@ html[data-motion="quick"] .ld-face {
   flex: 1;
   min-height: 0;
 }
+.ld-insp-col:has(> .ld-panel[data-wide]) {
+  width: 520px;
+}
 .ld-face {
   container: ld-face / inline-size;
 }
-/* The inspector turned off (its button pressed while it showed): quieter, struck through, so it reads apart from on with
+/* The panel turned off (its button pressed while it showed): quieter, struck through, so it reads apart from on with
    nothing picked, where it comes in on the next pick. */
 .ld-insp-b[data-off] {
   position: relative;
@@ -509,46 +568,30 @@ html[data-motion="quick"] .ld-face {
   background: currentColor;
   rotate: -45deg;
 }
-/* The design column's button is for a narrow face alone: wide, the column is always there. */
-.ld-bar > .ld-col-b {
-  display: none;
-}
 @container ld-face (max-width: 960px) {
-  .ld-insp-col {
+  /* Narrow, the panel lies over the canvas's column, at its right, from the top of the sheet. */
+  .ld-insp-col,
+  .ld-insp-col:has(> .ld-panel[data-wide]) {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     z-index: 20;
-    width: min(292px, 88%);
+    width: min(340px, 88%);
     background: var(--lc-paper);
     box-shadow: var(--lc-float-shadow);
   }
-  /* Narrow, the column folds away behind the top row's button and, asked for, lies over the canvas as the inspector does. */
-  .ld-bar > .ld-col-b {
-    display: inline-grid;
-  }
-  .ld-dcol {
-    display: none;
-  }
-  .ld-face[data-col] .ld-dcol {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 20;
-    display: flex;
-    width: min(236px, 88%);
-    background: var(--lc-paper);
-    box-shadow: var(--lc-float-shadow);
-  }
-  /* What lies over the canvas (the inspector at its right, the column at its left) leaves the dock the free part of it,
-     and the dock centres there: Send, + and the agent picker are never under an overlay. */
+  /* What lies over the canvas leaves the dock and the corner chips the free part of it, and the dock centres there: Send,
+     + and the agent picker are never under an overlay. */
   .ld-face[data-insp] .ld-dock:not([data-place]) {
-    right: min(292px, 88%);
+    right: min(340px, 88%);
   }
-  .ld-face[data-col] .ld-dock:not([data-place]) {
-    left: min(236px, 88%);
+  .ld-face[data-insp] .ld-corner-r {
+    right: calc(min(340px, 88%) + 12px);
+  }
+  /* The canvas row's own end (Build, Play) stays out from under it too. */
+  .ld-face[data-insp] .ld-bar {
+    padding-right: calc(min(340px, 88%) + 10px);
   }
 }
 .ld-empty {
@@ -589,14 +632,11 @@ html[data-motion="quick"] .ld-face {
 }
 
 /* ---------- the canvas ---------- */
-/* The ground with a grid of small dots that rides with the pan (Canvas.tsx sets where), so the frames move over it. */
+/* The ground is flat (board Main): no dots, no grid; the frames lie on the canvas's own fill (.ld-cv). */
 .ld-cv-hit {
   position: absolute;
   outline: none;
   inset: 0;
-  background-image: radial-gradient(circle, var(--lc-line2) 1px, transparent 1.4px);
-  background-size: 16px 16px;
-  background-position: var(--ld-gx, 0) var(--ld-gy, 0);
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -677,6 +717,43 @@ html[data-motion="quick"] .ld-face {
 }
 .ld-label[data-on] b {
   color: var(--lc-blue);
+}
+/* A picked frame's widths at its name row's right end (Canvas.tsx WidthChips): small pills, the width it has on the ink. They
+   say its width, so its size words step aside for them; with too little room they wrap away as the other chips do. */
+.ld-label:has(> .ld-wchips) > .ld-num {
+  display: none;
+}
+.ld-wchips {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.ld-wchip {
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.ld-wchip[aria-pressed="true"] {
+  background: var(--l-ink);
+  color: var(--lc-paper);
+  font-weight: 500;
+  cursor: default;
+}
+@media (hover: hover) {
+  .ld-wchip:hover:not([aria-pressed="true"]) {
+    background: var(--l-wash-3);
+    color: var(--l-ink);
+  }
 }
 /*
   A frame's label says its name and its checks' sign at any zoom; its size only while the frame is picked or pointed at
@@ -803,39 +880,50 @@ html[data-motion="quick"] .ld-face {
 }
 
 /* ---------- the tools ---------- */
-/* A segmented control in the top row (board Design): a washed track 2px in, 24px buttons with an 8px corner, the tool
-   in use on the raised tile with a 0.5px edge, as the app's segmented controls are. */
+/*
+  A short upright rail on the canvas's left edge (layout C): 12 in, 36 wide, centred between the top row and the corner chips
+  at the foot (28 high, 12 up), so it never covers the page chip. One plate on the paper with a 0.5px edge, as the corner
+  chips are, so frames passing under it don't show through; 32 by 30 buttons, the tool in use on the wash. Canvas.tsx fit
+  keeps a fitted design clear of it (RAIL_W).
+*/
 .ld-rail {
+  position: absolute;
+  z-index: 7;
+  top: calc((100% - 52px) / 2);
+  left: 12px;
   display: flex;
-  flex: none;
+  flex-direction: column;
   align-items: center;
   gap: 1px;
-  height: 28px;
+  width: 36px;
   box-sizing: border-box;
-  margin-right: 6px;
   padding: 2px;
   border-radius: var(--lc-r-field);
-  background: var(--l-wash);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  transform: translateY(-50%);
+}
+[data-theme="light"] .ld-rail {
+  background: var(--lc-well);
 }
 /* A tool that opens a menu (Frame, Picture) sits in its Pop as a flex box, not on a line of text: level with the rest. */
 .ld-rail .lc-pop {
   display: flex;
 }
 .ld-rail .lc-tb {
-  width: 28px;
-  height: 24px;
+  width: 32px;
+  height: 30px;
   border-radius: var(--lc-r-row);
   color: var(--l-ink-3);
 }
 .ld-rail .lc-tb[aria-pressed="true"] {
-  background: var(--l-raised, var(--lc-float));
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  background: var(--l-wash-2);
   color: var(--l-ink);
 }
 .ld-rail hr {
-  width: 0.5px;
-  height: 14px;
-  margin: 0 3px;
+  width: 14px;
+  height: 0.5px;
+  margin: 3px 0;
   border: 0;
   background: var(--lc-line2);
 }
@@ -915,8 +1003,19 @@ html[data-motion="quick"] .ld-face {
 .ld-dock > * {
   pointer-events: auto;
 }
+/* 720 at most at rest, 560 beside the panel (board Main and Picked), and always clear of the corner chips at its sides. */
 .ld-dock-in {
-  width: min(560px, calc(100% - 96px));
+  width: min(720px, calc(100% - 296px));
+}
+.ld-face[data-insp] .ld-dock-in {
+  width: min(560px, calc(100% - 296px));
+}
+/* In a narrow canvas the corner chips are at its top, so the dock may take the width. */
+@container ld-cv (max-width: 760px) {
+  .ld-dock-in,
+  .ld-face[data-insp] .ld-dock-in {
+    width: calc(100% - 32px);
+  }
 }
 /* Solid, not glass: a blur over the frames would redraw with each of theirs. One card (board Design) floating over the
    canvas's ground, so it carries what floats: the 0.5px edge and the float shadow. The message box in it has no edge of its own (app.css). */
@@ -1069,52 +1168,6 @@ html[data-motion="quick"] .ld-face {
 .ld-hint b {
   font-weight: 500;
   color: var(--l-ink-2);
-}
-
-/* ---------- 0.2.7, third pass: Design Home laid out as Code's Home ---------- */
-/*
-  Where the design lives sits on top of the box as Home's project name, the box in the middle of the
-  paper and Pick up under it (app.css: "0.2.7: Home"). The skills row that
-  fits what you typed rests on the box, joined to it, under the name.
-*/
-.ld-home-head {
-  display: flex;
-  align-self: end;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-/* Home's row sits at the foot of its grid cell; in this column it spans the width. */
-.ld-home-head > .lc-home-top {
-  align-self: stretch;
-}
-/*
-  Code Home's head (board 6, FACES-44): the headline, then where the design lives as the 28 chip. The head is Code's
-  (.lc-home-head, its 26 under the headline and 6 over the box); the 8 between its parts here is only for the skills row.
-*/
-.ld-home-head.lc-home-head {
-  gap: 0;
-}
-/* The fit row spans the column and sits on the box's top edge, the box's top corners squared to meet it (below). */
-.ld-home-head > .ld-fit {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 8px;
-  margin-bottom: -12px;
-}
-/* Start an empty design, quiet under the box, its words on the box's edge. */
-.ld-home-foot {
-  display: flex;
-  align-self: start;
-  padding-top: 12px;
-}
-.ld-home-foot > .lc-btn {
-  margin-left: -4px;
-  color: var(--l-ink-3);
-}
-.lc-home-in:has(.ld-home-head > .ld-fit) .lc-home-compose .lc-tray {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
 }
 
 /* ---------- The Design face's top row clears the traffic lights ---------- */

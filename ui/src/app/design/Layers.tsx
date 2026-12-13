@@ -1,7 +1,8 @@
 /*
-  The design's own column, on the sheet before the canvas (DesignFace.tsx; it was the sidebar's body
-  until the sidebar became the list of your designs): the design file's pages, Layers, and at its
-  foot the lean (the project's DESIGN.md, a press away from its page) with the skills it loads.
+  The design's pages and layers. Since the redraw (2026-12-13) the design has no column of its own:
+  Layers is the top pane of the panel's Design tab (Inspector.tsx), and the pages are the canvas's
+  lower-left chip, "Page 1 ⌄" (PageChip: pick, add, rename, delete). The lean and its skills moved to
+  the panel's Lean tab (panel/Lean.tsx), which reads sideSlots here, as Skills.tsx fills them.
   Layers is the page's frames as top rows, the picked frame's outline under it from the bridge. A frame's row reads as a row in the list does: its
   mark (the frame, or the working mark while an agent draws it), its name, its facts at the end (its
   checks, its build state, or that nothing is drawn or its file is gone), and while you point at it
@@ -12,19 +13,16 @@ import { useEffect, useMemo, useState, type ComponentType, type KeyboardEvent, t
 import { toast } from "@liner/components/toast/toast";
 import type { DesignFile, DesignFrame, TreeNode } from "@contracts";
 import { I, StateMark } from "../icons";
-import { SideLabel } from "../SideList";
 import { ConfirmRow, Pop, Row, Sep } from "../ui";
 import { parentIn } from "./Canvas";
 import { LayerMark } from "./BuildTab";
 import { LayerChecks } from "./ChecksTab";
-import { useLean } from "./lean";
 import { D } from "./Rail";
 import { design, exportFrameHtml, getDesign, isBlank, isGone, useDesign, type DesignState } from "./store";
 
 /**
-  What other builders put in the column: E's skills rows under the lean (in place of the plain
-  list here), and what pressing the lean row does (E's lean page). Each is set once, from the
-  module that has it.
+  What Skills.tsx puts in the panel's Lean tab: its skills rows (in place of the plain list there), and what pressing the
+  lean row does (the Lean page). Each is set once, from the module that has it.
 */
 export const sideSlots: { skills?: ComponentType<{ cwd: string }>; openLean?: () => void } = {};
 
@@ -39,46 +37,6 @@ export async function reorder(dir: -1 | 1) {
   const sib = here.parent.children;
   if (dir < 0 && here.i > 0) await design.apply(at.frame, [{ id: at.node!, move: { before: sib[here.i - 1].id } }]);
   if (dir > 0 && here.i < sib.length - 1) await design.apply(at.frame, [here.i + 2 < sib.length ? { id: at.node!, move: { before: sib[here.i + 2].id } } : { id: at.node!, move: { into: here.parent.id } }]);
-}
-
-/**
-  The lean's swatches and what it holds, in words. The lean is optional, in three states: none at
-  all ("No lean": the agent uses its own taste), skills but no DESIGN.md, and a DESIGN.md.
-*/
-function LeanRow({ cwd }: { cwd: string }) {
-  // The one lean the inspector and the Lean page read too (lean.ts), so an edit there shows here.
-  const lean = useLean();
-  const skills = useDesign((s) => s.file?.lean.skills.length ?? 0);
-  const t = lean?.tokens;
-  const name = lean?.off === "builtin" ? "Liner 2.0" : lean ? (lean.path?.split("/").pop() ?? "DESIGN.md") : skills ? "No DESIGN.md" : "No lean";
-  const note = t && lean ? [t.colours.length && `${t.colours.length} colours`, t.type.length && `${t.type.length} ${t.type.length === 1 ? "voice" : "voices"}`, t.steps.length && `${t.steps[0]} pt steps`].filter(Boolean).join(" · ") : skills ? `${skills} ${skills === 1 ? "skill" : "skills"} loaded` : "Optional. The agent uses its own taste";
-  // The value at the row's end, as board Design's "DESIGN.md · Foreshore": the lean's title when it has one, else a short word.
-  const value = (lean?.text.match(/^#\s+(.+)$/m)?.[1].trim() || undefined) ?? (lean ? `${t?.colours.length ?? 0} colours` : skills ? "skills only" : "");
-  return (
-    <button type="button" className="ld-tr ld-lean l-focus" title={`${name}: ${note}. Open the lean`} aria-label={`The lean: ${name}, ${note}. Open it`} onClick={() => (sideSlots.openLean ? sideSlots.openLean() : window.dispatchEvent(new CustomEvent("ld:open-lean", { detail: { cwd } })))}>
-      <I.file size={14} />
-      <span className="ld-ell">{name}</span>
-      <span className="ld-m ld-ell">{value}</span>
-    </button>
-  );
-}
-
-/** The skills the design file loads, plainly, until E's rows take their place. */
-const NONE: string[] = [];
-function SkillRows() {
-  const skills = useDesign((s) => s.file?.lean.skills ?? NONE);
-  return (
-    <>
-      {skills.map((n) => (
-        <div key={n} className="ld-tr" title={`The ${n} skill is loaded for this design`}>
-          <span className="ld-sl" aria-hidden>
-            /
-          </span>
-          {n}
-        </div>
-      ))}
-    </>
-  );
 }
 
 /*
@@ -167,7 +125,7 @@ function Nodes({ frame, node, depth, open, onToggle, picked }: { frame: string; 
   );
 }
 
-function LayerList() {
+export function LayerList() {
   const file = useDesign(layersOf);
   const page = useDesign((s) => s.page ?? s.file?.pages[0]?.id);
   const sel = useDesign((s) => s.sel);
@@ -205,7 +163,7 @@ function LayerList() {
   });
   // The frame row Tab reaches: the picked one's (also when a layer in it is picked, whose row may be folded away), else the first.
   const tabTo = frames.find((f) => sel.some((x) => x.frame === f.id))?.id;
-  if (!frames.length) return <div className="ld-none">No frames on this page yet. Press F for one, or ask in the dock.</div>;
+  if (!frames.length) return <div className="ld-none">No frames on this page yet. Press F for one, or ask in the message box.</div>;
   return (
     <div className="ld-layers" role="tree" aria-label="Layers" onKeyDown={treeKeys} onMouseDown={pressOnly}>
       {frames.map((f, i) => {
@@ -344,112 +302,74 @@ function FrameMore({ f, onRename }: { f: DesignFrame; onRename: () => void }) {
   );
 }
 
-/** Opens the Lean page with DESIGN.md's empty box ready to write in: nothing is written until you write. */
-function addDesignMd() {
-  sideSlots.openLean?.();
-  // The box is there once the page has drawn.
-  window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".ld-lp-md textarea")?.focus(), 80);
-}
-
 /**
-  The design's column, for the design open in its tab (its folder, `cwd`): Pages and Layers scroll, and the lean stays at
-  the foot, as board A has it, so what the design is drawn by is in sight however many layers there are.
+  The pages, as the canvas's lower-left chip: the page that shows and a chevron; its menu picks another, adds one, and
+  renames or deletes the one that shows (deleting asks once more, as it can't be undone). While a kept copy is shown only
+  picking works, as the rest of the canvas only looks then.
 */
-export function DesignSide({ cwd }: { cwd: string }) {
+export function PageChip() {
   const file = useDesign(layersOf);
   const page = useDesign((s) => s.page ?? s.file?.pages[0]?.id);
   const old = useDesign((s) => s.scrub !== undefined);
-  const lean = useLean();
-  const Skills = sideSlots.skills;
-  const [renamingPage, setRenamingPage] = useState<string | null>(null);
-  const count = (id: string) => file?.frames.filter((f) => f.page === id).length ?? 0;
+  const [naming, setNaming] = useState(false);
+  if (!file) return null;
+  const here = file.pages.find((p) => p.id === page) ?? file.pages[0];
+  const count = (id: string) => file.frames.filter((f) => f.page === id).length;
   return (
-    <div className="ld-side">
-      <div className="ld-side-list">
-        {file && (
-          <>
-            <SideLabel
-              name="Pages"
-              count={file.pages.length}
-              end={
-                <button type="button" className="lc-ib l-focus ld-lab-b" aria-label="Add a page" title="Add a page" onClick={() => design.addPage(`Page ${file.pages.length + 1}`)}>
-                  <I.plus size={16} />
-                </button>
-              }
-            />
-            {file.pages.map((p) => (
-              // A row that holds its own ··· and rename field, so not a button itself; it takes the focus and Enter or Space as
-              // the page's button did before, and F2 renames it as a design's row does.
-              <div
-                key={p.id}
-                className="ld-tr l-focus"
-                role="button"
-                tabIndex={0}
-                aria-current={p.id === page ? "page" : undefined}
-                data-on={p.id === page || undefined}
-                onClick={() => design.setPage(p.id)}
-                onDoubleClick={() => !old && setRenamingPage(p.id)}
+    <Pop
+      label={`${here?.name ?? "Page"}: the pages`}
+      menu
+      side="top"
+      align="start"
+      width={240}
+      triggerClass="ld-corner-b ld-page-b l-focus"
+      triggerAttrs={{ title: "Pages" }}
+      trigger={
+        <>
+          <I.file size={14} />
+          <span className="ld-ell">{here?.name ?? "Page"}</span>
+          <I.chevD size={12} />
+        </>
+      }
+      onOpenChange={(o) => !o && setNaming(false)}
+    >
+      {(close) => (
+        <>
+          {file.pages.map((p) => (
+            <Row key={p.id} title={p.name} icon={<I.file size={16} />} end={count(p.id) || undefined} on={p.id === here?.id} keepIcon onPick={() => (close(), design.setPage(p.id))} />
+          ))}
+          <Sep />
+          <Row title="Add a page" icon={<I.plus size={16} />} disabled={old} onPick={() => (close(), design.addPage(`Page ${file.pages.length + 1}`))} />
+          {here &&
+            (naming ? (
+              <input
+                className="lc-sb-rename ld-page-name"
+                aria-label={`Rename ${here.name}`}
+                defaultValue={here.name}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
                 onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === "Enter" || e.key === " ") (e.preventDefault(), design.setPage(p.id));
-                  else if (e.key === "F2" && !old) (e.preventDefault(), setRenamingPage(p.id));
+                  e.stopPropagation();
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") (e.currentTarget.value = here.name), e.currentTarget.blur();
                 }}
-              >
-                <I.file size={14} />
-                {renamingPage === p.id ? (
-                  <input
-                    className="ld-name-in"
-                    autoFocus
-                    defaultValue={p.name}
-                    aria-label="Rename page"
-                    onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
-                      if (e.key === "Escape") setRenamingPage(null);
-                    }}
-                    onBlur={(e) => {
-                      const v = e.currentTarget.value.trim();
-                      if (v && v !== p.name) design.renamePage(p.id, v);
-                      setRenamingPage(null);
-                    }}
-                  />
-                ) : (
-                  <span className="ld-ell">{p.name}</span>
-                )}
-                {count(p.id) > 0 && <span className="ld-m">{count(p.id)}</span>}
-                {!old && renamingPage !== p.id && (
-                  <span className="ld-ly-acts" onClick={(e) => e.stopPropagation()}>
-                    <Pop label={`${p.name}: page actions`} menu align="end" width={200} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: "Rename or delete page" }} trigger={<I.more size={16} />}>
-                      {(close) => (
-                        <>
-                          <Row title="Rename page" icon={<I.edit size={16} />} onPick={() => (close(), setRenamingPage(p.id))} />
-                          {/* It can't be undone, so it asks once more, in the danger colour. */}
-                          {file.pages.length > 1 && (
-                            <ConfirmRow title="Delete page" sure="Delete it" note={count(p.id) > 0 ? "Its frames move to another page" : undefined} sureNote={count(p.id) > 0 ? "Its frames move to another page. This can't be undone" : "This can't be undone"} icon={<I.trash size={16} />} forGood onConfirm={() => (close(), design.removePage(p.id))} />
-                          )}
-                        </>
-                      )}
-                    </Pop>
-                  </span>
-                )}
-              </div>
+                onBlur={(e) => {
+                  const v = e.currentTarget.value.trim();
+                  if (v && v !== here.name) design.renamePage(here.id, v);
+                  setNaming(false);
+                  close();
+                }}
+              />
+            ) : (
+              <Row title={`Rename ${here.name}`} icon={<I.edit size={16} />} disabled={old} onPick={() => setNaming(true)} />
             ))}
-            <SideLabel name="Layers" />
-            <LayerList />
-          </>
-        )}
-      </div>
-      <div className="ld-side-lean">
-        <SideLabel name={<>Lean<span className="ld-lab-opt">optional</span></>} />
-        <LeanRow cwd={cwd} />
-        {Skills ? <Skills cwd={cwd} /> : <SkillRows />}
-        {!lean && file && (
-          <button type="button" className="ld-tr ld-tr-add l-focus" onClick={addDesignMd}>
-            <I.plus size={14} />
-            <span className="ld-ell">Add DESIGN.md</span>
-          </button>
-        )}
-      </div>
-    </div>
+          {/* It can't be undone, so it asks once more, in the danger colour. */}
+          {here && file.pages.length > 1 && !old && (
+            <ConfirmRow title={`Delete ${here.name}`} sure="Delete it" note={count(here.id) > 0 ? "Its frames move to another page" : undefined} sureNote={count(here.id) > 0 ? "Its frames move to another page. This can't be undone" : "This can't be undone"} icon={<I.trash size={16} />} forGood onConfirm={() => (close(), design.removePage(here.id))} />
+          )}
+        </>
+      )}
+    </Pop>
   );
 }

@@ -1,88 +1,9 @@
 /*
-  Liner Design's inspector, in Liner 2.0: one flat column on the paper, sections told apart by
+  Liner Design's inspector (the panel's Design tab's Style pane, and the tabs beside it), in Liner 2.0: one flat column on the paper, sections told apart by
   space and a quiet label, choices on a well with the picked one on a raised plate (as the app's
   Segmented draws it, which the inspector also uses), fields on a well with a quiet prefix, and
   the one tinted thing, the "Off the lean" note. Sizes are the approved mockup's.
 */
-
-.ld-insp {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 292px;
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
-  color: var(--l-ink);
-  font-size: 13px;
-  container-type: inline-size;
-}
-/* The head is the panel's (Pane.tsx): its name is for a screen reader, and the tabs stand in its place. */
-.ld-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.ld-insp .lc-pane-name:has(> .ld-sr) {
-  margin: 0;
-}
-.ld-itabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  margin-left: -8px;
-}
-/* The tabs are the one tab part Security's pages use too (security.css .ls-sg): 28 high at 13/500, the one that shows on a washed plate. */
-.ld-itab {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.ld-itab[aria-selected="true"] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .ld-itab:hover:not([aria-selected="true"]) {
-    background: var(--l-wash);
-    color: var(--l-ink);
-  }
-}
-.ld-itab-n {
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
-.ld-itab[aria-selected="true"] > .ld-itab-n {
-  color: var(--l-ink-2);
-}
-.ld-insp-pane {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* The selected layer: a body's row (PaneRow), its glyph, its name, its kind at the right end. */
-.ld-ish {
-  flex: none;
-  padding-top: 6px;
-}
 
 /* The body scrolls; 4px kept inside its edge so no focus ring is cut. */
 .ld-body {
@@ -104,7 +25,7 @@
   align-items: center;
 }
 /* A section's name is 13 medium, the weight of every other panel's names in the inspector (board 6, FACES-34). */
-.ld-insp .lc-pane-lab {
+.ld-panel .lc-pane-lab {
   font-weight: 500;
 }
 .ld-sec > .lc-pane-lab > span:last-child:not(:first-child) {
@@ -245,7 +166,7 @@
   }
 }
 /* The app's Segmented at the inspector's size, on the same well. */
-.ld-insp .ld-seg {
+.ld-panel .ld-seg {
   --sg-h: 24px;
   --sg-px: 6px;
   --sg-fs: 13px;
@@ -255,11 +176,11 @@
   min-width: 0;
   background: var(--lc-recess);
 }
-.ld-insp .ld-seg .l-seg__track {
+.ld-panel .ld-seg .l-seg__track {
   gap: 2px;
 }
 @media (hover: none) and (pointer: coarse) {
-  .ld-insp .ld-seg {
+  .ld-panel .ld-seg {
     --sg-h: 32px;
   }
 }
@@ -491,7 +412,7 @@ span.ld-swt {
   font-size: 12px;
 }
 /* The inspector's empty states are the panel's one (PaneNote); its icon is as quiet as the panel's. */
-.ld-insp .lc-panel-empty > svg {
+.ld-panel .lc-panel-empty > svg {
   color: var(--l-ink-4);
 }
 
@@ -576,4 +497,75 @@ span.ld-swt {
   min-width: 0;
   font-size: 12px;
   color: var(--l-ink-3);
+}
+
+/* ---------- From the lean, and In the code (inspect/Lean.tsx) ---------- */
+/* The lean's type style as one field: an "Aa" tile, its name, its size and line in mono at the end (board Picked). */
+.ld-tok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-bottom: 8px;
+  padding: 0 8px 0 6px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  white-space: nowrap;
+}
+.ld-tok-aa {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--lc-r-tick);
+  background: var(--l-wash-2);
+  font-size: var(--lc-t-tag);
+  font-weight: 600;
+}
+.ld-tok-v {
+  margin-left: auto;
+  font-family: var(--l-font-mono);
+  font-size: var(--lc-t-tag);
+  color: var(--l-ink-3);
+}
+.ld-sec > .ld-note {
+  padding: 0;
+  color: var(--l-ink-3);
+  font-size: 12px;
+}
+/* The built file and line in mono, on the wash, and its state at the end, green while in step. */
+.ld-incode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  color: var(--l-ink-3);
+}
+.ld-incode > svg {
+  flex: none;
+}
+.ld-incode-f {
+  flex: 1;
+  font-family: var(--l-font-mono);
+  font-size: 12px;
+  color: var(--l-ink-2);
+}
+.ld-incode-s {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.ld-incode-s[data-state="step"] {
+  color: var(--l-ok-text, var(--l-ok));
+}
+.ld-incode-s[data-state="design-ahead"],
+.ld-incode-s[data-state="code-ahead"] {
+  color: var(--l-ink-2);
 }

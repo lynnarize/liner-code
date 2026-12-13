@@ -110,6 +110,22 @@ test("design.new in a project, design.all and design.rename", async () => {
   await assert.rejects(api.call("design.rename", { projectId: site.id, file: "landing", title: "  " }), /needs a name/);
 });
 
+test("design.all gives the Library each design's pictures from its assets/ alone: how many, and the first four by name", async () => {
+  const { api } = setup();
+  const two = await api.call("design.new", { title: "Tides", size: "desktop+phone" });
+  const assets = join(two.project.path, ".liner/designs", two.file.id, "assets");
+  mkdirSync(assets, { recursive: true });
+  for (const n of ["harbour-1.png", "harbour-2.webp", "notes.txt", "pier.jpg", "mist.avif", "low.gif"]) writeFileSync(join(assets, n), "x");
+  const listed = (await api.call("design.all", {})).flatMap((x) => x.files).find((f) => f.id === two.file.id);
+  assert.equal(listed?.pictures, 5, "pictures only, not every file there");
+  assert.deepEqual(listed?.shots, ["assets/harbour-1.png", "assets/harbour-2.webp", "assets/low.gif", "assets/mist.avif"], "the first four, by name");
+  // A design with no pictures says none.
+  const bare = await api.call("design.new", { title: "Bare" });
+  const b = (await api.call("design.all", {})).flatMap((x) => x.files).find((f) => f.id === bare.file.id);
+  assert.equal(b?.pictures, undefined);
+  assert.equal(b?.shots, undefined);
+});
+
 test("sessions of a design on its own carry Thread.design; Add a project refuses its folder; settings.openIn", async () => {
   const { api } = setup();
   const own = await api.call("design.new", { title: "Harbour" });

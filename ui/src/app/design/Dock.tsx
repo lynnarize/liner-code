@@ -1,15 +1,18 @@
 /*
-  The dock: the session's composer, floating at the foot of the canvas, or at the foot of the chat's column when the chat is
-  pinned (Chat.tsx). It is Composer.tsx itself (not a copy), with the canvas's own parts: the chat at the top of its tray
-  (one row, or the conversation open above the box), an agent's ask docked as Liner Code docks it (Ask.tsx), the selection
-  as chips in the input row, the design skills and who makes AI pictures in its + menu (each a chip after the + while it
-  isn't the default), and a design turn's mark on what it sends, so the engine tells the agent where the design
-  file is and what is picked. What you send with a selection keeps the selection's names as chips (thread.send's `shown`).
+  The dock: the session's message box, docked at the foot of the canvas (720 wide at most, 560 beside the panel), or at the
+  foot of the panel's Chat tab while that shows (Chat.tsx). It is Composer.tsx itself (not a copy), with the canvas's own
+  parts: one quiet row at the top of its tray on the canvas (the live line while a turn works, else the last turn in a few
+  words, and "Open the chat ›"), an agent's ask docked as Liner Code docks it (Ask.tsx), the selection as chips in the
+  input row, and in the tray after the model and the mode the lean as a chip ("Foreshore lean", opening the panel's Lean
+  tab), then the design skills and who makes AI pictures (each a chip while it isn't the default, and a row of the + menu),
+  and a design turn's mark on what it sends, so the engine tells the agent where the design file is and what is picked.
+  What you send with a selection keeps the selection's names as chips (thread.send's `shown`). With one picture layer
+  picked, the box is that picture's own (Pictures.tsx PictureAsk).
 
   The other side of it, "Watch on the canvas" in Liner Code's own composer, is Composer.tsx's,
   with face.ts, so the Code face loads nothing of Liner Design's.
 */
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { Component, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { DesignSelection, Project, ShownChip, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -22,11 +25,14 @@ import { type DesignTab } from "../face";
 import { AskDock, useDockAsk } from "../Ask";
 import { makeSession, runFor } from "./session";
 import { design, frameOf, getDesign, selectionOf, useDesign, type DesignState } from "./store";
-import { ChatBody, ChatMin, ChatOpen, DockHosts } from "./Chat";
+import { ChatBody, ChatMin, DockHosts } from "./Chat";
 import "./design-face.css";
-import { DockRows, onDockText, SkillRows, SkillsChip, SkillsValue, useSlashRows } from "./Skills";
-import { WaitRow } from "./BuildTab";
-import { PicturesChip, PicturesPanel, PicturesRow, usePicturesNow } from "./Pictures";
+import { DockRows, LeanChip, onDockText, SkillRows, SkillsChip, SkillsValue, useSlashRows } from "./Skills";
+import { useLean } from "./lean";
+import { leanName } from "./chat-words";
+import { openPanelTab } from "./panel/tabs";
+import { Row } from "../ui";
+import { PictureAsk, PicturesChip, PicturesPanel, PicturesRow, usePictureLayer, usePicturesNow } from "./Pictures";
 import { WaysRow } from "./Ways";
 import { D } from "./Rail";
 
@@ -87,8 +93,8 @@ function shownFor(text: string): { text: string; chips: ShownChip[] } | undefine
   The dock, for a design on the canvas. A design with no session yet has the same dock: who works
   is picked here, and the first ask makes the session (session.ts), begun from this design.
   DesignFace renders it once per tab: the composer and the conversation go into the hosts it hands down (Chat.tsx
-  DockHosts), which the floating dock, the open chat and the column hold, so this one keeps the ask, the slash rows and
-  the draft whatever the size.
+  DockHosts), which the dock on the canvas and the panel's Chat tab hold, so this one keeps the ask, the slash rows and
+  the draft wherever it is.
 */
 const NO_THREAD = { id: "" } as Thread;
 export function Dock({ thread, project, tab }: { thread?: Thread; project: Project; tab: DesignTab }) {
@@ -96,7 +102,7 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
   const providers = useEngine((s) => s.providers);
   const hosts = useContext(DockHosts)!;
   const size = hosts.size;
-  // The session whose conversation this tab has shown: before that, a small chat draws none.
+  // The session whose conversation this tab has shown: before that, a closed chat draws none.
   const [shownOnce, setShownOnce] = useState<string>();
   useEffect(() => {
     if (thread && size !== "min") setShownOnce(thread.id);
@@ -112,7 +118,7 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
   }, [thread?.id]);
   const coder = agentOf(thread?.agent ?? first.agent, agents, providers);
   const lead = thread ? (pairOf(thread, agents, providers)?.lead ?? coder.name) : coder.name;
-  // An agent's ask waits at the composer, as in Liner Code: in every size of the chat, since the composer is always here.
+  // An agent's ask waits at the composer, as in Liner Code: on the canvas and in the Chat tab alike, since the composer is always here.
   const asking = useDockAsk(thread ?? NO_THREAD, lead);
   const settings: RunSettings = thread ? { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}) } : first;
   const busy = thread?.status === "running";
@@ -122,7 +128,10 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
     The box's own "Skills $" is the tool's skills; these are the design file's, so each keeps its row.
   */
   const pictures = usePicturesNow();
+  const lean = useLean();
   const choices: PlusChoice[] = [
+    // The lean first, straight after the model and the mode (board Main): always a chip, quiet when there is none.
+    { key: "lean", label: "Lean", icon: <I.file size={14} />, value: leanName(lean), body: (done) => <Row title="Open the lean" note="DESIGN.md and the skills it loads, in the panel" icon={<I.forward size={16} />} onPick={() => (done(), openPanelTab("lean"))} />, chip: <LeanChip /> },
     { key: "skills", label: "Design skills", icon: <I.sparkle size={14} />, value: <SkillsValue cwd={cwd} />, body: (done) => <SkillRows cwd={cwd} done={done} />, chip: <SkillsChip cwd={cwd} /> },
     { key: "pictures", label: "AI pictures", icon: <D.picture size={14} />, value: pictures.name, say: pictures.name, body: () => <PicturesPanel threadId={thread?.id} lead={coder.name} />, chip: pictures.own ? <PicturesChip threadId={thread?.id} lead={coder.name} /> : undefined },
   ];
@@ -151,8 +160,12 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
       throw e;
     }
   };
-  // The chat at the top of the tray: one row, or open above the box. Pinned, it is the column instead.
-  const chat = thread && size !== "pinned" ? size === "open" ? <ChatOpen /> : <ChatMin thread={thread} /> : null;
+  // The quiet row at the top of the tray, on the canvas only: in the Chat tab the conversation above the box says it all.
+  const chat = thread && size === "min" ? <ChatMin thread={thread} /> : null;
+  // The rows on top: the one quiet row, then only what needs an answer or shows live work (an ask, a skill that fits what you
+  // typed, pictures being made, ways being drawn). What is ahead of the code is the top row's Build pill and the Build
+  // tab's, never a row on the box (board Main allows it one quiet row).
+  const top = <>{chat}{asking && <AskDock dock={asking} />}<DockRows cwd={cwd} /><PicturesRow /><WaysRow /></>;
   const composer = (
     <Composer
       variant="session"
@@ -168,18 +181,42 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
       canvas
       chips={<Chips />}
       ask={asking ?? undefined}
-      top={<>{chat}{asking && <AskDock dock={asking} />}<DockRows cwd={cwd} />{thread && <WaitRow thread={thread} />}<PicturesRow /><WaysRow /></>}
+      top={top}
       choices={choices}
       onText={onDockText}
       slashRows={slashRows}
     />
   );
-  // The conversation is drawn once the chat has shown it in this tab, and stays one through a pin, an unpin and a spell at
-  // min (out of the page then, so nothing draws or reads it), so a note typed into a plan or an open fold survives.
+  // The conversation is drawn once the chat has shown it in this tab, and stays one while the chat is closed (out of the
+  // page then, so nothing draws or reads it), so a note typed into a plan or an open fold survives.
+  // One picture layer picked (or a box whose picture is its background): the box is that picture's own (Pictures.tsx), with
+  // the same rows on top, so an agent's ask still docks there; else the plain box.
+  const picture = Boolean(usePictureLayer());
   return (
     <>
-      {createPortal(composer, hosts.composer)}
+      {createPortal(picture ? <PictureBox thread={thread} project={project} tab={tab} top={top} fallback={composer} /> : composer, hosts.composer)}
       {thread && (size !== "min" || shownOnce === thread.id) && createPortal(<ChatBody key={thread.id} thread={thread} visible={size !== "min"} />, hosts.body)}
     </>
   );
+}
+
+/*
+  A picked picture's own box (Pictures.tsx), in a boundary: if it throws, the plain box stands in (`fallback`), so a picked
+  picture never leaves the canvas without a message box.
+*/
+function PictureBox({ fallback, ...p }: { thread?: Thread; project: Project; tab: DesignTab; top?: ReactNode; fallback: ReactNode }) {
+  return (
+    <PictureFail fallback={fallback}>
+      <PictureAsk {...p} />
+    </PictureFail>
+  );
+}
+class PictureFail extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
 }

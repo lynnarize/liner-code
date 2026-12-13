@@ -150,7 +150,7 @@ test("The key-hints test lets Liner Design's Play banner keep its one Esc key ca
 test("Liner Design's sidebar says it has no designs in the one empty state, as Code's lists do", () => {
   const drawer = code("design/Drawer.tsx");
   assert.match(drawer, /import \{ Empty \} from "\.\.\/system";/);
-  assert.match(drawer, /<Empty className="lc-sb-none" align="left" icon=\{<I\.design size=\{16\} \/>\} title="No designs yet" line="Say what to draw on Design Home: New design above opens it\." \/>/);
+  assert.match(drawer, /<Empty className="lc-sb-none" align="left" icon=\{<I\.design size=\{16\} \/>\} title="No designs yet" line="Say what to draw in the Library: New design above opens it\." \/>/);
   assert.doesNotMatch(drawer, /<div className="lc-sb-none">/, "the old empty state, whose look is gone, is still drawn");
 });
 

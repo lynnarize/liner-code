@@ -80,36 +80,57 @@ test("A finding open beside the list is 540 wide at most, its head the Overview'
   assert.equal(blocks(css, ".lf-x-leadbox").length, 0, "the lead is still a block tinted by how bad it is");
 });
 
-test("Design's canvas is the ground with a grid of dots, the picked layer is blue with its name, and the lead draws in the accent, the sidekick in blue", () => {
+test("Design's canvas is flat, the picked layer is blue with its name, and the lead draws in the accent, the sidekick in blue", () => {
   const face = sheet("face.css");
   assert.equal(value(blocks(face, ":root")[0], "--ld-cv"), "var(--lc-ground)");
   assert.equal(value(blocks(face, ":root")[0], "--ld-lead"), "var(--lc-act)");
   assert.equal(value(blocks(face, ":root")[0], "--ld-side"), "var(--lc-blue)");
   const css = sheet("design/design-face.css");
-  assert.match(value(blocks(css, ".ld-cv-hit")[0], "background-image") ?? "", /radial-gradient\(circle, var\(--lc-line2\)/, "the canvas has no grid of dots");
-  assert.match(read("design/Canvas.tsx"), /"--ld-gx" as string\]: `\$\{pan\.x\}px`/, "the dots do not ride with the pan");
+  // The grid of dots went in the redraw (2026-12-13, board Main; no dots anywhere): the frames lie on the canvas's own fill.
+  assert.equal(value(blocks(css, ".ld-cv-hit")[0], "background-image"), undefined, "the canvas still draws a grid of dots");
+  assert.doesNotMatch(read("design/Canvas.tsx"), /--ld-gx/, "the canvas still moves a ground with the pan");
+  assert.equal(value(blocks(css, '[data-theme="light"] .ld-cv')[0], "background"), "var(--lc-plate)", "in the light look the canvas isn't a step under the paper");
   assert.match(value(blocks(css, ".ld-sel")[0], "box-shadow") ?? "", /var\(--lc-blue\)/, "the picked layer is not outlined in blue");
   assert.equal(value(blocks(css, ".ld-sel[data-n]::before")[0], "content"), "attr(data-n)", "the picked layer has no name tag");
   assert.match(value(blocks(css, ".ld-frame")[0], "box-shadow") ?? "", /^0 0 0 0\.5px var\(--lc-line2\)/, "a frame's edge is not 0.5px");
 });
 
-test("Design's tools are a segmented control in the top row, and the inspector's tabs are chips", () => {
+test("Design's tools are an upright rail on the canvas's left edge, the panel runs the sheet's full height, and its tabs are Code's", () => {
+  // Layout C (2026-12-13): the user judged the tools centred in a top row across the sheet unbalanced.
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
-  assert.ok(row.includes("<RailPart />"), "the tools are not in the top row");
+  assert.ok(!row.includes("<RailPart />"), "the tools are still in the top row");
   const main = face.slice(face.indexOf('<div className="ld-cv">'), face.indexOf("<EmptyHint />"));
-  assert.ok(!main.includes("<RailPart />"), "the tools still float on the canvas too");
+  assert.ok(main.includes("<RailPart />"), "the tools don't float on the canvas");
   const css = sheet("design/design-face.css");
-  assert.equal(value(blocks(css, ".ld-rail")[0], "background"), "var(--l-wash)", "the tools are not on a washed track");
-  assert.ok(!value(blocks(css, ".ld-rail")[0], "position"), "the tools are still laid over the canvas");
+  const rail = blocks(css, ".ld-rail")[0];
+  assert.equal(value(rail, "position"), "absolute", "the tools are not laid over the canvas");
+  assert.equal(value(rail, "left"), "12px");
+  assert.equal(value(rail, "flex-direction"), "column", "the rail is not upright");
+  // A fitted design starts past the rail, so neither the say bar nor a frame's name sits under it.
+  assert.match(read("design/Canvas.tsx"), /x: 70 \+ RAIL_W \+/, "a fit lays the design under the rail");
+  // The panel is beside the canvas's column, not under its top row: the row is the column's own.
+  assert.ok(face.indexOf("<TopRow ") > face.indexOf('<div className="ld-col">') && face.indexOf('<div className="ld-insp-col">') > face.indexOf("<TopRow "), "the top row still runs over the panel");
+  assert.equal(value(blocks(css, ".ld-bar")[0], "grid-template-columns"), undefined, "the row still centres something between its ends");
+  // The panel's tab row is Code's (dock.css .lc-ptabs), not a strip of the inspector's own, and ends in the panel's button.
+  const panel = read("design/panel/Panel.tsx");
+  assert.match(panel, /<div className="lc-ptabs ld-ptabs" data-drag>/, "the panel's tabs are not Code's tab row");
+  assert.match(panel, /<PanelButton inspShown inspOff=\{false\} onToggle=\{\(\) => window\.dispatchEvent\(new Event\("ld:panel-toggle"\)\)\} \/>/, "the panel's tab row has no button to hide it");
+  assert.match(face, /window\.addEventListener\("ld:panel-toggle", toggle\)/, "the face doesn't hear the panel's own button");
   const insp = sheet("design/inspector.css");
-  assert.equal(value(blocks(insp, '.ld-itab[aria-selected="true"]')[0], "background"), "var(--l-wash-2)", "the inspector's tab that shows is not a chip");
+  assert.equal(blocks(insp, ".ld-itab").length, 0, "the inspector's old tab strip is still styled");
   assert.equal(value(blocks(insp, ".ld-swt")[0], "border-radius"), "50%", "the lean's colours are not round swatches");
 });
 
-test("The inspector's Asked for box keeps its Send inside the panel, and a switch that is on is the accent in Design too", () => {
-  // The box once took 100% on top of the section's 16px insets, which pushed Send past the panel's right edge.
-  assert.equal(value(blocks(sheet("design/ways.css"), ".ld-pic-ask")[0], "width"), "auto", "the Asked for box is wider than its column");
+test("A picture's words are asked for in the message box, with the box's own Send, and a switch that is on is the accent in Design too", () => {
+  // The inspector's Asked for box once took 100% on top of the section's 16px insets, which pushed Send past the panel's right
+  // edge. The words now live in the message box's picture mode (Pictures.tsx PictureAsk): its field and Send are the box's own.
+  const pics = read("design/Pictures.tsx");
+  assert.doesNotMatch(pics, /className="ld-pic-ask"/, "the Style tab still has its own Asked for box beside the message box's");
+  const ask = pics.slice(pics.indexOf("export function PictureAsk("), pics.indexOf("/** The maker menu"));
+  assert.match(ask, /<div className="lc-field-box">\s*<textarea\s+className="lc-field ld-pic-field"/, "the picture's words are not the message box's field");
+  assert.match(ask, /<div className="lc-card-row">[\s\S]*<SendButton /, "the picture's Send is not in the box's own row");
+  assert.equal(value(blocks(sheet("design/pictures.css"), ".ld-pic-field")[0], "width"), undefined, "the picture's field sets a width of its own over the box's");
   // No sheet of the face draws an on switch in ink: it is the shared switch's accent (app.css, --lc-act).
   for (const file of faceSheets()) {
     for (const m of sheet(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -118,31 +139,40 @@ test("The inspector's Asked for box keeps its Send inside the panel, and a switc
   }
 });
 
-test("Design's top row says where you are as Code's does, then Compare as a ghost and Build as the one white button, which opens its popover", () => {
+test("Design's top row says where you are as Code's does, and Build is a quiet pill at its right end, which opens the panel's Build tab", () => {
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
   assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileOf\(project\.name\)\}<\/span>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project tile, name and slash before the design's name");
-  assert.ok(row.indexOf("lc-crumb ld-crumb") < row.indexOf("<TabTitle />"), "the crumb is not before the design's name");
-  assert.ok(row.includes("<TopBuild />"), "Compare and Build are not in the row");
+  assert.ok(row.indexOf("lc-crumb ld-crumb") < row.indexOf("<TabTitle more={more.rows} />"), "the crumb is not before the design's name");
+  assert.ok(row.includes("<TopBuild />"), "Build is not in the row");
   const build = read("design/BuildTab.tsx");
-  const top = build.slice(build.indexOf("export function TopBuild("), build.indexOf("export function WaitRow("));
-  // Compare is a ghost, so Build is the row's one filled button (the polish build, 2026-12-04, FACES-23).
-  assert.match(top, /className="lc-btn ld-top-cmp l-focus"\s+data-kind="ghost"/, "Compare is not a ghost");
-  assert.match(top, /triggerClass="lc-btn ld-top-build"\s+triggerAttrs=\{\{ "data-kind": "ink"/, "Build is not the white ink button");
-  // Build opens its popover, whose foot has the one action that sends: nothing goes to the agent from two places.
-  assert.match(top, /<BuildTab \/>\s*<\/div>\s*<BuildFoot \/>/, "Build's popover does not hold the frames and the foot");
+  const top = build.slice(build.indexOf("export function TopBuild("));
+  // Since the redraw (2026-12-13, boards Main and Build) Build is a quiet pill on the wash, not the loud ink button, which
+  // opens the panel's Build tab; Compare is a row of the title's menu and a live frame's chip: the top row hides its button.
+  assert.match(top, /className="lc-btn ld-top-build l-focus"/, "Build is not the top row's pill");
+  assert.match(top, /showInspectorTab\("build"\)/, "Build doesn't open the panel's Build tab");
+  const css = sheet("design/design-face.css");
+  const pill = blocks(css, ".ld-bar .ld-top-build")[0];
+  assert.equal(value(pill, "border-radius"), "999px", "Build is not a pill");
+  assert.equal(value(pill, "background"), "var(--l-wash)", "Build is not quiet");
+  assert.equal(value(blocks(css, ".ld-bar .ld-top-cmp")[0], "display"), "none", "Compare is still a button in the row");
+  assert.match(face.slice(face.indexOf("function useMore("), face.indexOf("function TopRow(")), /title=\{comparing \? "Stop comparing" : "Compare with the running app"\}/, "the title's menu has no Compare");
+  // Build opens its tab, whose foot has the one action that sends: nothing goes to the agent from two places.
   assert.doesNotMatch(top, /askAgent\(/, "the top row's Build sends to the agent itself, beside the foot's");
   // No hairline under the row.
   const bar = blocks(sheet("design/design-face.css"), ".ld-bar")[0];
   assert.ok(!value(bar, "border-bottom") && !value(bar, "box-shadow"), "Design's top row has a rule under it");
 });
 
-test("While a design is drawn the small chat's live line is a pill, with no clip round its working mark", () => {
+test("While a design is drawn the box's live line is its quiet row, with no clip round its working mark", () => {
+  // Since the redraw (2026-12-13, board Main) the live line on the canvas is the box's one quiet row, 36 high with the
+  // hairline under it, as the row at rest is; no longer a pill.
   const css = sheet("design/chat.css");
-  const pill = blocks(css, '.ld-dock[data-chat="min"] .lc-ll.ldc-live')[0];
-  assert.equal(value(pill, "border-radius"), "999px", "the live line is not the round chip shape");
-  assert.equal(value(pill, "width"), "fit-content");
-  assert.ok(!value(pill, "overflow"), "the pill clips the working mark with its rounded edge");
+  const row = blocks(css, ".ld-dock[data-chat] .lc-ll.ldc-live")[0];
+  assert.equal(value(row, "min-height"), "36px", "the live line is not the quiet row's height");
+  assert.equal(value(row, "border-bottom"), "0.5px solid var(--lc-hair)");
+  assert.equal(value(blocks(css, ".ldc-min")[0], "height"), "36px", "the row at rest and the live line are not one height");
+  assert.ok(!value(row, "overflow"), "the row clips the working mark");
 });
 
 test("Design's sidebar rows are the Code sidebar's place rows, the lean is a row with its title, and a loaded skill has a switch", () => {
@@ -154,7 +184,7 @@ test("Design's sidebar rows are the Code sidebar's place rows, the lean is a row
   assert.equal(value(row, "padding"), "0 8px");
   assert.equal(value(blocks(css, ".ld-ly")[0], "padding"), "0 8px");
   assert.equal(value(blocks(css, ".ld-ly")[0], "border-radius"), "var(--lc-r-row)");
-  assert.match(read("design/Layers.tsx"), /className="ld-tr ld-lean l-focus"/, "the lean is still a card of its own");
+  assert.match(read("design/panel/Lean.tsx"), /className="ld-tr ld-lean l-focus"/, "the lean is still a card of its own");
   const skills = read("design/Skills.tsx");
   assert.match(skills, /<NamedSwitch name=\{`\/\$\{n\}, loaded for this design`\}/, "a loaded skill has no switch");
   assert.match(skills, /more \$\{rest === 1 \? "skill" : "skills"\}/, "the rest of the skills are not counted as 'N more skills'");

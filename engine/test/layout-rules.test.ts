@@ -22,13 +22,15 @@ test("A finding's foot is the panel's own, so its buttons never spill out of a n
   assert.equal(value(blocks(pane, ".lc-pane-btn")[0], "flex"), "none", "the foot's buttons shrink under their words");
 });
 
-test("Liner Design's top row hides the kept copies when narrow, by the fold its script measures, and is no container nothing queries", () => {
+test("Liner Design's top row folds by what its script measures, never the tools, and is no container nothing queries", () => {
   const css = sheet("design/design-face.css");
   // No @container ld-bar is left since the fold took over (the review round of 2026-12-04), so the row names no container either.
   assert.ok(blocks(css, ".ld-bar").every((b) => value(b, "container") === undefined), "the row is still a container no query reads");
   assert.doesNotMatch(css, /@container ld-bar\b/);
-  // Its last step gives up the kept copies (DesignFace.tsx useFold measures which step it needs; the polish build, 2026-12-04).
-  assert.match(css, /\.ld-bar\[data-fold="3"\] :is\(\.ld-ver, [^)]*\) \{\s*display: none;/, "no narrow step hides the kept copies");
+  // Its last step gives up the words beside icons (DesignFace.tsx useFold measures which step it needs; the polish build,
+  // 2026-12-04). The kept copies left the row in the redraw (2026-12-13), and the tools in layout C: the rail stays whole.
+  assert.match(css, /\.ld-bar\[data-fold="2"\] :is\(\.ld-top-n, \.ld-from > span\) \{\s*display: none;/, "no narrow step hides the words");
+  assert.doesNotMatch(css, /\.ld-bar\[data-fold[^{]*\.ld-rail/, "a narrow step still hides a tool");
 });
 
 test("The Add-ons page's top row is in the flow, not laid over its scroller", () => {
@@ -249,9 +251,11 @@ test("notices hang under the top row as it is now, not the old 52px one", () => 
   assert.equal(value(blocks(css, '.lc-broke[data-place="float"]')[0], "top"), "calc(6px + var(--lc-head) + 6px)", "the floating notice hangs at the old header's height");
 });
 
-test("Liner Design's own column rows stand 2px apart, as the shared ones do, and Design Home's old list leaves no rules behind", () => {
+test("Liner Design's layer rows stand 2px apart, as the shared ones do, and Design Home's old list leaves no rules behind", () => {
   const css = sheet("design/design-face.css");
-  for (const sel of [".ld-side", ".ld-layers"]) assert.equal(value(blocks(css, sel)[0], "gap"), "2px", sel + " keeps 1px between rows");
+  // The design's own column went in the redraw (2026-12-13); its layers are the panel's Design tab.
+  assert.equal(blocks(css, ".ld-side").length, 0, "the old column's list is still styled");
+  for (const sel of [".ld-layers"]) assert.equal(value(blocks(css, sel)[0], "gap"), "2px", sel + " keeps 1px between rows");
   // The designs are listed by the sidebar's drawer now (design/drawer.css); the old lists' rules went with them.
   for (const sel of [".ld-files", ".ld-open", ".ld-open-list", ".ld-open-tabs", ".ld-open-none"]) assert.equal(blocks(css, sel).length, 0, sel + " is still styled, with nothing drawn by it");
 });
@@ -264,8 +268,9 @@ test("a problem's last line ends clear of its foot, with no fade over it", () =>
   assert.equal(value(blocks(css, ".lf-x-col")[0], "padding")?.split(/\s+/)[2], "20px", "the problem's last part ends flush on the foot's rule");
 });
 
-test("Liner Design's open chat keeps 4px at its header's right", () => {
-  assert.equal(value(blocks(sheet("design/chat.css"), ".ldc-open > .ldc-h")[0], "padding"), "0 4px 0 10px", "the open chat's header has no right padding");
+test("Liner Design's chat tab keeps its box 8px in from the panel's edges, as the conversation over it is", () => {
+  // The open chat with its header went in the redraw (2026-12-13): the chat is the panel's Chat tab, the box at its foot.
+  assert.equal(value(blocks(sheet("design/chat.css"), ".ldc-foot")[0], "padding"), "0 8px 8px", "the box in the Chat tab is not 8px in");
 });
 
 test("the add-ons-off banner keeps the grid's gap, not a margin on top of it", () => {
@@ -362,16 +367,19 @@ test("an add-on's story takes the page's place with the way back to Add-ons, and
 });
 
 test("Design's title wrapper is a flex parent, so the title button shortens instead of running under the chip", () => {
-  const wrap = blocks(sheet("design/design-face.css"), ".ld-bar .lc-pop:has(> .ld-tt)");
+  const wrap = blocks(sheet("design/design-face.css"), ".ld-bar-l .lc-pop:has(> .ld-tt)");
   assert.ok(wrap.some((b) => value(b, "display") === "flex"), "the title's wrapper is not a flex parent, so the button in it keeps its width and is drawn under the chip");
 });
 
-test("Liner Design's top row keeps the title, the kept copies, the zoom and Play, and puts the rest under one ···", () => {
-  // Who is drawing, the server chip and the On-its-own chip once crowded the row (and each needed a narrow step to hide): they live on the frames, in the sidebar and under the ··· now.
+test("Liner Design's top row keeps the title, Build, Play and the panel button while the panel is hidden, and puts the rest under the title's menu", () => {
+  // Who is drawing, the server chip and the On-its-own chip once crowded the row (and each needed a narrow step to hide): they live on the frames and in the sidebar.
+  // Since the redraw (2026-12-13) the kept copies are the panel's Versions tab, the zoom the canvas's chip, and the ··· rows the title's menu.
+  // Layout C took the tools to a rail on the canvas, and the panel button to the panel's own tab row while it shows.
   const face = readFileSync(new URL("../../ui/src/app/design/DesignFace.tsx", import.meta.url), "utf8");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
-  for (const gone of ["ld-who", "OwnChip", "LiveChip"]) assert.ok(!row.includes(gone), `the top row still draws ${gone}`);
-  for (const kept of ["<TabTitle />", "<Versions />", "Zoom,", "aria-label=\"Play", "<TopMore "]) assert.ok(row.includes(kept), `the top row lost ${kept}`);
+  for (const gone of ["ld-who", "OwnChip", "LiveChip", "<Versions", "<TopMore", "ld-more"]) assert.ok(!row.includes(gone), `the top row still draws ${gone}`);
+  for (const gone of ["<RailPart />"]) assert.ok(!row.includes(gone), `the top row still draws ${gone}`);
+  for (const kept of ["<TabTitle more={more.rows} />", "<BuildPill />", "aria-label=\"Play", "{!inspShown && <PanelButton "]) assert.ok(row.includes(kept), `the top row lost ${kept}`);
   const css = sheet("design/design-face.css");
   assert.equal(blocks(css, ".ld-who").length + blocks(css, ".ld-own-t").length, 0, "a rule is left for a part the top row no longer has");
   // The kept copies are one menu: no back and forward buttons beside it.
@@ -381,7 +389,7 @@ test("Liner Design's top row keeps the title, the kept copies, the zoom and Play
 
 test("with the sidebar hidden, Design's title keeps clear of Show the sidebar", () => {
   // Show the sidebar is the session header's 32px button (lc-sw-b) in Design's row, as in Code's.
-  const after = blocks(sheet("design/design-face.css"), ".ld-bar > .lc-sw-b + .lc-pop > .ld-tt");
+  const after = blocks(sheet("design/design-face.css"), ".ld-bar-l > .lc-sw-b + .lc-pop > .ld-tt");
   assert.ok(after.some((b) => value(b, "margin-left") === "-4px"), "the title keeps its full -10px pull after the sidebar button, so its hover plate covers the button's last 4px");
 });
 
@@ -448,7 +456,7 @@ test("Liner Design's and Liner Security's buttons, chips and tabs take the app's
   // A choice inside the inspector's well is 24, so the well with its 2 round it is the field's 28 (board 6, FACES-34).
   const sized: [string, string, string, string][] = [
     ["design/inspector.css", ".ld-ib", "height", "28px"], ["design/inspector.css", ".ld-stops > button", "height", "24px"], ["design/inspector.css", ".ld-swt", "height", "28px"],
-    ["design/design-face.css", ".ld-chip", "height", "28px"], ["design/design-face.css", ".ld-lab-b", "height", "28px"], ["design/build.css", ".ld-live-lk", "height", "28px"],
+    ["design/design-face.css", ".ld-chip", "height", "28px"], ["design/build.css", ".ld-live-lk", "height", "28px"],
 ["pane.css", ".lc-pane-pick", "height", "28px"], ["design.css", ".lc-dz-zoom > button", "height", "28px"],
     ["security/security.css", ".ls-sg", "height", "28px"], ["security/overview.css", ".lo-chev", "height", "28px"],
   ];
@@ -756,7 +764,7 @@ test("Home's project chooser is a small card: the picker's plain find line, six 
   // The card: never taller than its room, only the list scrolling, six rows in sight.
   const css = sheet("app.css");
   const card = blocks(css, ".lc-qp")[0];
-  assert.equal(value(card, "max-height"), "calc(var(--lc-pop-room, calc(100vh - 24px)) - 12px)", "the card runs past the room its Pop was given");
+  assert.equal(value(card, "max-height"), "calc(var(--lc-pop-room, calc(100vh - 24px)) - 8px)", "the card runs past the room its Pop was given (the room less the panel's 4px above and below)");
   const list = blocks(css, ".lc-qp-list")[0];
   assert.equal(value(list, "max-height"), "calc(30px * 6 + 2px * 5)", "more than six rows show before the list scrolls");
   assert.equal(value(list, "overflow"), "hidden auto");

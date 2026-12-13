@@ -1,0 +1,355 @@
+/*
+  Liner Design's Library (DesignHome.tsx, Library.tsx), boards Library and LibraryAll of 2026-12-13: one scroller, the box a
+  little above the middle of the first screen and the ways to start under it, then Your designs, whose heading row holds at
+  the top, the designs as cards four across in a 912 column. The app's tokens only; no dots, no glow.
+*/
+.ld-lib {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
+}
+/* The top row says where you are, in the crumb's ink, and nothing else. */
+.ld-lib-crumb {
+  padding: 0 4px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: 28px;
+  color: var(--l-ink);
+}
+.ld-lib-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  /* A filter or the cards-or-rows switch changes what is under the heading: the page keeps its place rather than chase a card that went. */
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+.ld-lib-page::-webkit-scrollbar {
+  display: none;
+}
+/* The box's top edge about 290 down a 900 window (the top row's 52, then this padding and the heading's 52); less in a short one. */
+.ld-lib-ask {
+  width: min(680px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: max(28px, calc(31vh - 93px)) 0 104px;
+}
+.ld-lib-h1 {
+  margin: 0 0 18px;
+  font: 600 28px/34px var(--lc-font-name);
+  letter-spacing: -0.02em;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--l-ink);
+}
+/* The box is the one Code's Home has, at this column's width. */
+.ld-lib-ask .lc-composer,
+.ld-lib-ask .lc-tray {
+  width: 100%;
+  max-width: none;
+}
+/* The skills that fit what you typed (Skills.tsx FitRow) rest on the box's top edge, the box's top corners squared to meet them. */
+.ld-lib-ask > .ld-fit {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: -12px;
+}
+.ld-lib-ask:has(> .ld-fit) .lc-tray {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+/* The ways to start, centred under the box. */
+.ld-lib-starts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  /* A little wider than the box, so the five fit on one line under it as the board has them. */
+  margin: 14px -48px 0;
+}
+.ld-lib-start {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+  font: inherit;
+  font-size: 12px;
+  color: var(--l-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.ld-lib-start > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .ld-lib-start:hover {
+    background: var(--l-wash-3);
+    color: var(--l-ink);
+  }
+}
+.ld-lib-start[aria-expanded="true"] {
+  background: var(--l-wash-3);
+  color: var(--l-ink);
+}
+/* No designs yet: one quiet line under the chips. */
+.ld-lib-first {
+  margin: 28px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  text-align: center;
+  color: var(--l-ink-4);
+}
+
+/* ---------- Your designs ---------- */
+/* At least a screen tall, so scrolled to it, its heading is at the top and twelve designs fill the screen. */
+.ld-lib-all {
+  width: min(912px, calc(100% - 48px));
+  min-height: 100%;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding-bottom: 28px;
+}
+.ld-lib-h {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 52px;
+  background: var(--lc-paper);
+}
+.ld-lib-h h2 {
+  margin: 0 10px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--l-ink);
+  white-space: nowrap;
+}
+.ld-lib-chips {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.ld-lib-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+  font: inherit;
+  font-size: 12px;
+  color: var(--l-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ld-lib-chip > span {
+  color: var(--l-ink-3);
+}
+.ld-lib-chip[data-on] {
+  background: var(--l-ink);
+  color: var(--lc-paper);
+  font-weight: 500;
+}
+.ld-lib-chip[data-on] > span {
+  color: inherit;
+}
+@media (hover: hover) {
+  .ld-lib-chip:not([data-on]):hover {
+    background: var(--l-wash-3);
+    color: var(--l-ink);
+  }
+}
+.ld-lib-h .lc-ib {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.ld-lib-h .lc-ib[aria-pressed="true"] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+.ld-lib-q {
+  width: 180px;
+  height: 26px;
+  margin-right: 4px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  outline: 0;
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink);
+}
+.ld-lib-none {
+  margin: 24px 0 0;
+  font-size: 13px;
+  color: var(--l-ink-4);
+}
+/* Four across in the 912 column (16 apart, 30 down); fewer when the sheet is narrow. */
+.ld-lib-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 30px 16px;
+  padding-top: 4px;
+}
+.ld-lib-rows {
+  display: flex;
+  flex-direction: column;
+}
+.ld-lib-card {
+  position: relative;
+  min-width: 0;
+}
+.ld-lib-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  /* The cover's corner (the board's 10), so its focus ring follows the cover. */
+  border-radius: 10px;
+  cursor: pointer;
+}
+/* The cover: 16:10, corner 10, a 0.5 ring, the design's frames on the well colour. It stands still, so its round clip costs one pass. */
+.ld-lib-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  /* The board's 10, a picture's corner between a row's 8 and a card's 12. */
+  border-radius: 10px;
+  background: var(--lc-well);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  transition: box-shadow 140ms ease;
+}
+@media (hover: hover) {
+  .ld-lib-card:hover .ld-lib-cover {
+    box-shadow: 0 0 0 0.5px var(--lc-line2), 0 0 0 3px var(--l-wash-2);
+  }
+}
+.ld-lib-frames {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.ld-lib-frames[data-empty] {
+  display: grid;
+  place-items: center;
+  color: var(--l-ink-4);
+}
+/* A frame on the cover, square cut, with the ring a frame has on the canvas. */
+.ld-lib-frame {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.22), 0 6px 16px -6px rgb(0 0 0 / 0.32);
+}
+/* A design of pictures only: up to four of its pictures, 2 apart. */
+.ld-lib-shots {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 2px;
+}
+.ld-lib-shots[data-n="1"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+.ld-lib-shots[data-n="2"] {
+  grid-template-rows: 1fr;
+}
+.ld-lib-shots > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+/* A design at work: a small tag on its cover. */
+.ld-lib-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px 0 7px;
+  border-radius: var(--lc-r-tag);
+  /* The floating plate and its ink, not the scrim: the light look's scrim is a faint tint, too thin for words over a pale cover. */
+  background: var(--lc-float);
+  box-shadow: 0 0 0 0.5px var(--l-line-strong);
+  font-size: var(--lc-t-tag);
+  color: var(--l-ink-2);
+}
+.ld-lib-nm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.ld-lib-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ld-lib-t .lc-sb-rename {
+  width: 100%;
+  height: var(--lc-lh-ui);
+}
+.ld-lib-ft {
+  margin-top: -6px;
+  padding: 0 2px;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A card's ···, on its cover's corner while you point at the card. */
+.ld-lib-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow);
+  visibility: hidden;
+}
+.ld-lib-card:is(:hover, :has(:focus-visible)) > .ld-lib-more,
+.ld-lib-more[data-open] {
+  visibility: visible;
+}
+.ld-lib-end {
+  margin: 34px 0 0;
+  font-size: var(--lc-t-meta);
+  text-align: center;
+  color: var(--l-ink-4);
+}

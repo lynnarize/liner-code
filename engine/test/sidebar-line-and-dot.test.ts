@@ -131,19 +131,21 @@ test("With Carry on switched off in Settings the sidebar names it nowhere: the S
 });
 
 test("Design and Security put their own new thing in the New row under the lights as Code does, New design and Start a scan, and keep no separate row for it", () => {
-  // The New row is Code's New chat, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says.
-  assert.match(side, /const fresh: FieldNew \| null = faceBody \? \(face === "design" && faceNew \? \{ \.\.\.faceNew, on: faceHomeOn \} : faceNew\) : \{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \};/);
+  // The New row is Code's New chat, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says. In
+  // Liner Design (2026-12-13) New design and the Library row open one page, and the Library row is the one lit on it.
+  assert.match(side, /const fresh: FieldNew \| null = faceBody \? \(face === "design" && faceNew \? \{ \.\.\.faceNew, on: false \} : faceNew\) : \{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \};/);
+  assert.match(side, /aria-current=\{faceHomeOn \? "page" : undefined\} aria-label=\{`Library\$\{/, "the Library row isn't lit on its page");
   assert.match(side, /\{fresh && \(\s*<div className="lc-sb-tools">\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the New row");
   const security = read("security/Side.tsx");
   assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: !away && page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
   assert.doesNotMatch(security, /<span>Start a scan<\/span>/, "Security still has a Start a scan row of its own");
   // Liner Design's sidebar body is its list of designs since 2026-12-02 (Drawer.tsx), which says New design for the field.
   const design = read("design/Drawer.tsx");
-  // Since board 6 (FACES-20) New design opens Design Home, where you say what to draw, as New chat opens Code's Home.
-  assert.match(design, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => showTab\(HOME_TAB\) \}\);/, "Design doesn't put New design in the field");
+  // Since board 6 (FACES-20) New design opens the page where you say what to draw, as New chat opens Code's Home: the Library, at its top.
+  assert.match(design, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => openLibrary\("top"\) \}\);/, "Design doesn't put New design in the field");
   assert.doesNotMatch(design, /<span>New design<\/span>/, "Design still has a New design row of its own");
-  // ⌘N is each face's row 1 (App.tsx's "new" goes by the face): Design Home, Start a scan, or a new session.
-  assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*showTab\(HOME_TAB\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
+  // ⌘N is each face's row 1 (App.tsx's "new" goes by the face): the Library at its top with the box focused, Start a scan, or a new session.
+  assert.match(read("App.tsx"), /if \(name === "new"\) getFace\(\) === "design" \? [^\n]*openLibrary\("top"\)[^\n]*getFace\(\) === "security" \? [^\n]*goSecurity\(\{ kind: "start" \}\)[^\n]*: newSession\(\);/);
 });
 
 test("A session's row shows no count of lines left not committed: its second line says how many files, and Changes says the lines", () => {

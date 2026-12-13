@@ -34,15 +34,16 @@ test("The Code, Design and Security menu fits the sidebar: an option may not gro
   assert.match(block(read("app.css"), ".lc-face-opt"), /min-width: 0;/);
 });
 
-test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's scans and fixes and Design's designs on the line Code's folders use", () => {
+test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's scans and fixes on the line Code's folders use, Design's designs as two-line rows with a picture", () => {
   // Since 2026-12-04 a scan, a fix and a question are Code's row on the line too (SideCards.tsx LineRow), never the older shared row.
   const security = read("security/Side.tsx");
   for (const key of ["key: `scan:${s.id}`", "key: `fix:${t.id}`", "key: `ask:${t.id}`"]) assert.ok(security.includes(key), `${key} has no row`);
   assert.match(security, /<LineRow\s+key=\{o\.key\}\s+className="lc-sb-row"/, "a scan or a fix in the sidebar isn't Code's row on the line");
   assert.doesNotMatch(security, /<SideRow\b|<SideFolder\b|<SideHead\b|<SideLabel\b/, "Security still draws the older shared rows");
-  // Since 2026-12-02 a design is a stop on its folder's line, the part Code's sessions are drawn with (SideCards.tsx LineRow).
+  // Since the redraw of 2026-12-13 a design is one two-line row with its picture, in Recent and in the Library's list alike (Drawer.tsx DesignRow).
   const drawer = read("design/Drawer.tsx");
-  assert.match(drawer, /<LineRow\s+key=\{k\}\s+className="lc-sb-row"/, "a design in the sidebar isn't Code's row on the line");
+  assert.match(drawer, /<DesignRow key=\{e\.k\} e=\{e\} current=\{e\.k === at\}/, "a design in the sidebar isn't the one two-line row");
+  assert.match(drawer, /<div className="ld-dr-row" ref=\{watch\} data-dr=\{k\} data-row=\{s\?\.id \?\? k\} data-design-tab=\{k\}/, "a design's row has lost what ⌘1 to ⌘9 and the in-view watch find it by");
   assert.doesNotMatch(drawer, /<SideRow\b[\s\S]*?\bwrap\b/, "a design's row still wraps");
 });
 

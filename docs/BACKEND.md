@@ -7,8 +7,8 @@ app starts and stops. It talks to the agent CLIs on the Mac, and they talk to th
 providers with your own sign-ins. Nothing about your code or sessions leaves the machine except
 what the agents themselves send to their model providers. The one exception is an anonymous usage
 count the app sends once a day (see README, "Your accounts and your data"); Settings can turn it off.
-If you set up an AI pictures model, the words of a picture you ask for go to that endpoint of yours
-(see AI pictures below).
+If you set up an AI pictures model, the words of a picture you ask for go to that endpoint of yours; with Codex
+installed and signed in, they can go to ChatGPT through Codex instead (see AI pictures below).
 Liner Security's free checks send the names and versions of a project's dependencies (its lockfile) to the
 package registry, through `npm audit` or pnpm, yarn or bun audit (see README, "Your accounts and your data").
 If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Ping an app,
@@ -222,6 +222,20 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   Home (`wallpaper.draw`, your press of Draw it: the words you typed and nothing else). Both go through one request in `engine/src/pictures.ts`: https only (http only on this Mac), no
   redirects, the answer capped at 40 MB, a linked picture fetched without the key and never from a private network, only
   picture bytes kept, the key only in the header and taken out of every error. Each picture is charged to that account.
+  Change it (`pictures.change`: cut out, sharpen, recolour to the lean, a matching set) posts the picture to the endpoint's
+  `/images/edits` as a form, for OpenAI's gpt-image models only; what an endpoint can't do is listed in `pictures.models`' `can`.
+- **AI pictures through Codex** (optional, no setting). When the runtime's look found the Codex CLI installed and signed in,
+  `pictures.models` lists "ChatGPT, via Codex" (id `codex`) after your endpoints. Each ask, or change, runs one
+  `codex exec --json --ephemeral` (the command line is `codexPictureArgs` in `engine/src/pictures-codex.ts`) in a fresh
+  temporary folder, its only writable root (on a Mac under a permission profile that reads only the system's folders and Codex's own program), with the person's own Codex config and rules left out (`--ignore-user-config --ignore-rules`), no MCP servers, no shell, no web search and no agents, the words fenced as a description, told to make up to four
+  takes with Codex's own image tool; those land under `~/.codex/generated_images/<thread id>/`, which the engine reads after the run and removes; a picture to change is copied in and attached with `-i`. Only the
+  words, the lean's colours and that one picture go, through Codex to OpenAI, counted against your ChatGPT plan. The
+  pictures are checked by their bytes, moved into the design's `assets/`, and the folder removed; Stop ends Codex's
+  process group (seven minutes at most). Every picture made or added is recorded in `~/.liner-code/design-pictures-made.json`
+  (who made it, the words, when, the ask its takes share, its SHA-256), which `pictures.list` reads against the files.
+  Checked on the real Codex 0.177.1 with one picture on a Mac: the profile is taken, the image tool works without the shell,
+  your config is left out and the sign-in still works, pictures land in that thread folder. Not yet checked: several pictures
+  in one run, `-i` for Change it, other platforms.
 - **Pictures of your own.** The one behind a session (`background.*`) and the one drawn as dots behind Home
   (`wallpaper.*`) are kept apart under `~/.liner-code/backgrounds` (`own.jpg`, `dots.jpg`), made JPEGs with `sips`;
   neither is sent anywhere. The dots are drawn in the app from that picture, words or a built-in scene.

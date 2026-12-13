@@ -1071,7 +1071,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       <span className="lc-chip-name" title={whoNow.full}>
         Fusion
       </span>
-      <I.chevD size={12} className="lc-chip-cv" />
     </>
   ) : (
     <>
@@ -1080,7 +1079,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         {whoNow.name}
       </span>
       {effortLabel && <span className="lc-who-eff">{effortLabel}</span>}
-      <I.chevD size={12} className="lc-chip-cv" />
     </>
   );
   // Permissions as a short list (Claude Code's own): Auto, Manual and Reviewer decides, each a
@@ -1107,7 +1105,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         <>
           <LevelIcon size={14} />
           <span className="lc-ctl-label">{lev.short}</span>
-          <I.chevD size={12} className="lc-chip-cv" />
         </>
       }
     >

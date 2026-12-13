@@ -18,6 +18,11 @@
 
   The checks' numbered marks are drawn over the frames only while asked for (checks.ts usePins),
   never by default: they would cover what you are looking at.
+
+  The ground is flat (board Main, 2026-12-13: no dots). A picked frame's name row carries the widths
+  it can be set to at its right end (390, 768, 1280, the one it is ticked as on): a press sets the
+  frame's width and keeps its height, one step to undo. The board's frame state menu ("Default ⌄") isn't there: the
+  design file has no states of a frame to pick between yet.
 */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as PE } from "react";
 import type { DesignFrame, Rect, TreeNode } from "@contracts";
@@ -79,6 +84,9 @@ export function boundsOf(list: DesignFrame[]): Box | undefined {
 }
 
 /** Zooms so the page's frames fit the canvas (⌘1), or to 100% round the middle (⌘0). */
+/** The tools' rail on the canvas's left edge (design-face.css .ld-rail: 12 in, 36 wide), which a fit keeps clear of. */
+export const RAIL_W = 36;
+
 export function fit(el: HTMLElement | null, to?: "all" | "actual") {
   const s = getDesign();
   if (!el || !s.file) return;
@@ -86,10 +94,11 @@ export function fit(el: HTMLElement | null, to?: "all" | "actual") {
   const r = el.getBoundingClientRect();
   const b = boundsOf(s.sel.length ? list.filter((f) => s.sel.some((x) => x.frame === f.id)) : list) ?? boundsOf(list);
   if (!b) return design.view(1, { x: 60, y: 60 });
-  // The dock covers the canvas's foot, the rail its left edge.
-  const room = { w: r.width - 120, h: r.height - 220 };
+  // The dock covers the canvas's foot, the tools' rail its left edge: a fitted design starts past the rail, so neither the
+  // say bar nor a frame's name sits under it.
+  const room = { w: r.width - 120 - RAIL_W, h: r.height - 220 };
   const zoom = to === "actual" ? 1 : Math.min(2, Math.max(0.02, Math.min(room.w / b.w, room.h / b.h)));
-  design.view(zoom, { x: 70 + (room.w - b.w * zoom) / 2 - b.x * zoom, y: 50 + (room.h - b.h * zoom) / 2 - b.y * zoom });
+  design.view(zoom, { x: 70 + RAIL_W + (room.w - b.w * zoom) / 2 - b.x * zoom, y: 50 + (room.h - b.h * zoom) / 2 - b.y * zoom });
 }
 
 export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
@@ -617,7 +626,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
       ref={root}
       tabIndex={-1}
       className="ld-cv-hit"
-      style={{ cursor, ["--ld-gx" as string]: `${pan.x}px`, ["--ld-gy" as string]: `${pan.y}px` }}
+      style={{ cursor }}
       onPointerDown={(e) => void onDown(e)}
       onPointerMove={onMove}
       onPointerUp={(e) => void onUp(e)}
@@ -668,7 +677,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
           const sized = picked || hover?.frame === f.id;
           return (
             <div key={f.id}>
-              <div className="ld-label" data-ld-ui hidden={room <= 0 || undefined} style={{ left: b.left, top: b.top - 22, maxWidth: room }} data-on={picked || undefined} onPointerDown={naming === f.id ? (e) => e.stopPropagation() : startLabel(f)} onDoubleClick={() => setNaming(f.id)}>
+              <div className="ld-label" data-ld-ui hidden={room <= 0 || undefined} style={{ left: b.left, top: b.top - 22, maxWidth: room, width: picked && sel.length === 1 ? room : undefined }} data-on={picked || undefined} onPointerDown={naming === f.id ? (e) => e.stopPropagation() : startLabel(f)} onDoubleClick={() => setNaming(f.id)}>
                 {naming === f.id ? (
                   <input
                     className="ld-name"
@@ -717,6 +726,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
                     </span>
                   </>
                 )}
+                {picked && sel.length === 1 && !isGone(f) && f.kind === "drawn" && <WidthChips f={f} />}
               </div>
               {/* The ring says which frame; the working mark in its tag says it works (design-face.css). */}
               {p && <div className="ld-pres" data-lead={p.lead || undefined} style={b} />}
@@ -781,6 +791,21 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
       </div>
       {sayAt && !editing && !drag.current && <SayBar x={sayAt.x} y={sayAt.y} above={sayAt.above} />}
     </div>
+  );
+}
+
+/** The widths a picked frame can be set to, at its name row's right end (board Picked): a phone, a small tablet, a desktop. */
+const WIDTHS = [390, 768, 1280];
+function WidthChips({ f }: { f: DesignFrame }) {
+  return (
+    // Its presses are its own: the name row under it drags the frame.
+    <span className="ld-wchips" role="group" aria-label="The frame's width" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {WIDTHS.map((w) => (
+        <button key={w} type="button" className="ld-wchip l-focus" aria-pressed={f.w === w} title={`Make it ${w} wide`} onClick={() => f.w !== w && design.place([{ id: f.id, w }], { before: [f] })}>
+          {w}
+        </button>
+      ))}
+    </span>
   );
 }
 

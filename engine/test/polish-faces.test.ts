@@ -13,6 +13,11 @@ import { noScripts } from "../../ui/src/app/design/thumb-doc.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
 const sheet = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
+const span = (text: string, from: string, to: string) => {
+  const a = text.indexOf(from);
+  assert.ok(a >= 0, `marker not found: ${from}`);
+  return text.slice(a, text.indexOf(to, a + from.length));
+};
 // Every block whose selector list holds exactly this selector, in file order: its declarations as text.
 const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(",").map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
 const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim();
@@ -34,19 +39,21 @@ test("Liner Design's top row gives way in steps by measuring itself, not at two 
   assert.match(face, /<header ref=\{bar\} className="ld-bar" data-drag>/, "the top row isn't the one measured");
   const css = sheet("app/design/design-face.css");
   assert.doesNotMatch(css, /@container ld-bar \(max-width/, "the top row still folds at fixed widths, which let it spill past the window at 1100");
-  assert.match(css, /\.ld-bar:is\(\[data-fold="1"\], \[data-fold="2"\], \[data-fold="3"\]\) > \.ld-crumb \{\s*display: none;/, "the crumb is not the first to go");
-  assert.match(css, /\.ld-bar\[data-fold="3"\] :is\(\.ld-ver, \.ld-zoom > svg:last-child\) \{\s*display: none;/, "the kept copies and the zoom's chevron don't go last");
+  assert.match(css, /\.ld-bar:is\(\[data-fold="1"\], \[data-fold="2"\]\) \.ld-crumb \{\s*display: none;/, "the crumb is not the first to go");
+  // Since the redraw (2026-12-13) the kept copies and the zoom aren't in the row, and in layout C the tools are the canvas's
+  // rail: the words beside icons go last.
+  assert.match(css, /\.ld-bar\[data-fold="2"\] :is\(\.ld-top-n, \.ld-from > span\) \{\s*display: none;/, "the words don't go last");
 });
 
-test("In a narrow Design window the dock sits in the free part beside an overlaid inspector or layers column", () => {
+test("In a narrow Design window the dock sits in the free part beside the overlaid panel", () => {
   const css = src("app/design/design-face.css");
-  assert.match(css, /\.ld-face\[data-insp\] \.ld-dock:not\(\[data-place\]\) \{\s*right: min\(292px, 88%\);/, "the dock stays under the overlaid inspector, where Send can't be pressed");
-  assert.match(css, /\.ld-face\[data-col\] \.ld-dock:not\(\[data-place\]\) \{\s*left: min\(236px, 88%\);/, "the dock stays under the overlaid layers column, where + can't be pressed");
+  // The panel is 340 since the redraw (2026-12-13), and the design's own column is gone.
+  assert.match(css, /\.ld-face\[data-insp\] \.ld-dock:not\(\[data-place\]\) \{\s*right: min\(340px, 88%\);/, "the dock stays under the overlaid panel, where Send can't be pressed");
+  assert.doesNotMatch(css, /\.ld-face\[data-col\]/, "a rule is left for the layers column that is gone");
 });
 
-test("The Page row and the layer rows keep their height and share one row: 28 high at the regular weight, 8 apart", () => {
+test("The Lean tab's rows and the layer rows keep their height and share one row: 28 high at the regular weight, 8 apart", () => {
   const css = sheet("app/design/design-face.css");
-  assert.equal(value(one(css, ".ld-side-list > *"), "flex"), "none", "the side list squeezes its rows instead of scrolling");
   const page = one(css, ".ld-tr");
   assert.equal(value(page, "flex"), "none");
   assert.equal(value(page, "font-weight"), "400", "the Page row is bolder than the layer rows");
@@ -95,9 +102,11 @@ test("The open designs menu ticks the open one once, at its end, and each design
   assert.match(tabs, /triggerClass="lc-tt ld-tt" trigger=\{<><span className="lc-title">\{name\}<\/span><I\.caret size=\{16\} \/><\/>\}/, "the design's title is not the Code face's title pick");
 });
 
-test("A layer's checks read as the canvas label does, a warning mark and amber, and Load a skill says how many more", () => {
+test("A layer's checks read as the canvas label does, a warning mark in the quiet ink, and Load a skill says how many more", () => {
   assert.match(src("app/design/ChecksTab.tsx"), /<span className="ld-ck-ly" data-bad role="img" aria-label=\{`\$\{n\} to fix`\} title=\{`\$\{n\} to fix`\}>\s*<I\.alert size=\{12\} \/>/);
-  assert.match(sheet("app/design/checks.css"), /\.ld-ck-ly\[data-bad\] \{\s*color: var\(--l-warn-text, var\(--l-warn\)\);/);
+  // No amber on the canvas or in Layers since the redraw (2026-12-13): the counts show only while the Checks tab is in front, quietly.
+  assert.match(sheet("app/design/checks.css"), /\.ld-ck-ly\[data-bad\] \{\s*color: var\(--l-ink-2\);/);
+  assert.match(sheet("app/design/checks.css"), /\.ld-ck-lab\[data-bad\] \{\s*color: var\(--l-ink-2\);/);
   assert.match(src("app/design/Skills.tsx"), /\{rest > 0 && <span className="ld-m">\{rest\} more<\/span>\}/, "Load a skill's count is a bare number");
 });
 
@@ -105,24 +114,33 @@ test("Versions count turns from 1, call the first copy Before the first turn, an
   const v = src("app/design/Versions.tsx");
   assert.match(v, /export const turnName = \(turn: number\) => \(turn > 0 \? `Turn \$\{turn\}` : "Before the first turn"\);/);
   assert.doesNotMatch(sheet("app/design/Versions.tsx"), /`Turn \$\{v\.turn\}`|Turn 0/, "a copy can still be called Turn 0");
-  assert.match(v, /<Row title="Older copy"/);
-  assert.match(v, /<Row title="Newer copy"/);
+  // The panel's Versions tab steps with them since the redraw (2026-12-13), as the menu did.
+  assert.match(v, /<PaneRowIn icon=\{<I\.chevL size=\{14\} \/>\}>Older copy<\/PaneRowIn>/);
+  assert.match(v, /<PaneRowIn icon=\{<I\.chevR size=\{14\} \/>\}>Newer copy<\/PaneRowIn>/);
   assert.match(src("app/design/DesignFace.tsx"), /"Bring back the copy from before the first turn"/);
 });
 
 test("Build state shows only once a frame is built: no Not built head note and no Compare before then", () => {
-  const b = src("app/design/BuildTab.tsx");
-  assert.match(b, /\{built\.length > 0 && <span className="ld-bt-s">Not built<\/span>\}/, "Not built shows before anything is built");
-  assert.match(b, /\{\(comparing \|\| target\) && \(\s*<button\s+type="button"\s+className="lc-btn ld-top-cmp l-focus"\s+data-kind="ghost"/, "Compare shows with nothing built to compare");
+  // The canvas's marks wait for a built frame (polish-b-faces.test.ts); Compare is offered only where there is a built frame
+  // to lay the app over: a live frame's chip once one is built, and the Build tab's for a frame with its file.
+  const live = span(src("app/design/Live.tsx"), "export function LiveMark(", "\n}\n");
+  assert.match(live, /builds\[f\.id\]\.state !== "none"/, "the live frame's Compare looks at frames not built");
+  assert.match(live, /\{target && \(/, "the live frame's Compare shows with nothing built to compare");
+  const what = span(src("app/design/BuildTab.tsx"), "function WhatChanges(", "\n}\n");
+  assert.match(what, /\{b\?\.file && g !== "new" && g !== "sheet" && \(/, "the Build tab offers Compare for a frame not built");
+  assert.doesNotMatch(src("app/design/BuildTab.tsx"), /className="lc-btn ld-top-cmp/, "the top row has its own Compare button again");
 });
 
-test("Liner Design's top row: every control 28 high, the checks as an icon and amber words, Build the one ink button", () => {
+test("Liner Design's tools, top row and corner chips: the rail 36 wide with 30 high tools, Build a 26 pill, the corner chips 28 with 24 parts", () => {
+  // The redraw (2026-12-13, board Main): the checks are the panel's tab, the zoom the canvas's lower-right chip; layout C made
+  // the tools an upright rail on the canvas.
   const face = sheet("app/design/design-face.css");
-  assert.equal(value(one(face, ".ld-zoom"), "height"), "28px");
-  assert.equal(value(one(sheet("app/design/build.css"), ".ld-ver-t"), "height"), "28px");
-  assert.match(src("app/design/ChecksTab.tsx"), /triggerClass="ld-zoom ld-ck-chip"/, "the checks are a chip of their own, not a plain control of the row");
-  assert.equal(value(one(sheet("app/design/checks.css"), ".ld-zoom.ld-ck-chip[data-warn]"), "color"), "var(--l-warn-text)");
-  assert.match(src("app/design/BuildTab.tsx"), /triggerAttrs=\{\{ "data-kind": "ink", title:/);
+  assert.equal(value(blocks(face, ".ld-rail")[0], "width"), "36px");
+  assert.equal(value(one(face, ".ld-rail .lc-tb"), "height"), "30px");
+  assert.equal(value(one(face, ".ld-bar .ld-top-build"), "height"), "26px");
+  assert.equal(value(blocks(face, ".ld-corner")[0], "height"), "28px");
+  assert.equal(value(one(face, ".ld-corner-i"), "height"), "24px");
+  assert.doesNotMatch(src("app/design/ChecksTab.tsx"), /ld-ck-chip/, "the checks still have a chip in the top row");
 });
 
 test("The intro's picture shows the foot's real switch, Code, Design and Security, and its open point is never a sunken well", () => {
@@ -177,9 +195,11 @@ test("The Design sidebar has one New design control: no + in the list's head and
   assert.doesNotMatch(none, /<button/, "the empty list still has a New design button of its own");
 });
 
-test("The Design and Security list menus use Code's words, Active, Archived and Filter, with an icon on every row", () => {
+test("The Design and Security list menus use Code's words, Recent or Active, Archived and Filter, with an icon on every row", () => {
   const drawer = src("app/design/Drawer.tsx");
-  assert.match(drawer, /<Row title="Active designs" icon=\{<I\.list size=\{16\} \/>\} keepIcon on onPick=\{close\} \/>/);
+  // Since 2026-12-13 Design's list is Recent, and every design is a row away, in the Library.
+  assert.match(drawer, /<Row title="Recent designs" icon=\{<I\.clock size=\{16\} \/>\} keepIcon on onPick=\{close\} \/>/);
+  assert.match(drawer, /<Row title="Every design" note="In the Library" icon=\{<N\.library size=\{16\} \/>\} keepIcon/);
   assert.match(drawer, /<Row title="Filter designs" icon=\{<N\.search size=\{16\} \/>\} keepIcon/);
   const side = src("app/security/Side.tsx");
   assert.match(side, /<Row title="Active scans and fixes" icon=\{<I\.list size=\{16\} \/>\} keepIcon on onPick=\{close\} \/>/, "Security's first row is a bare Active with no icon");
@@ -187,13 +207,15 @@ test("The Design and Security list menus use Code's words, Active, Archived and 
   assert.match(side, /<Row title="Filter scans and fixes" icon=\{<N\.search size=\{16\} \/>\} keepIcon/);
 });
 
-test("Tabs in the Design inspector and on Security's pages are one part, 28 high at 13px", () => {
-  const insp = one(sheet("app/design/inspector.css"), ".ld-itab");
+test("Tabs in Code's panel and on Security's pages are one part, 28 high at 13px, and the Design panel uses Code's", () => {
+  // The Design inspector's own tab strip went in the redraw (2026-12-13): its panel draws Code's tab row (dock.css .lc-ptab).
+  const code = one(sheet("app/dock.css"), ".lc-ptab-b");
   const sec = one(sheet("app/security/security.css"), ".ls-sg");
   for (const [p, want] of [["height", "28px"], ["font-size", "13px"], ["font-weight", "500"], ["padding", "0 10px"], ["gap", "6px"]] as const) {
-    assert.equal(value(insp, p), want, `the inspector's tab ${p} is not ${want}`);
+    assert.equal(value(code, p), want, `Code's panel tab ${p} is not ${want}`);
     assert.equal(value(sec, p), want, `Security's tab ${p} is not ${want}`);
   }
+  assert.match(src("app/design/panel/Panel.tsx"), /className="lc-ptab-b l-focus"/, "the Design panel doesn't draw Code's tabs");
 });
 
 test("Floating parts over the canvas are lifted with the app's float shadow, and frames carry only their ring", () => {

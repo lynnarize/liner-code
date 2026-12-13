@@ -1067,6 +1067,9 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 }
 .l-pop.lc-pop-panel {
   display: grid;
+  /* One column no wider than the panel: a row whose words don't wrap (a maker's "via Codex · your ChatGPT plan") is cut to
+     the panel's width by its own ellipsis, where an auto column grew to the words and the panel scrolled sideways. */
+  grid-template-columns: minmax(0, 1fr);
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
   box-sizing: border-box;
@@ -4625,11 +4628,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-who-eff {
   font-weight: 400;
 }
-/* A chip that opens a menu says so with a small chevron, quieter than its words (board Main's .pill .cv). */
-.lc-seg-b > svg.lc-chip-cv {
-  margin-left: -2px;
-  color: var(--l-ink-4);
-}
+/* A chip in the box ends with its words and no chevron (2026-12-14): its press opens its menu, as every chip there does. */
 .lc-fz {
   flex: none;
   display: block;
@@ -9109,21 +9108,22 @@ html[data-native="mac"] .lc-sb-head {
   Home's project picker, a small card (Projects.tsx ProjectQuickPick): the model picker's find line across its top (no box,
   a hairline under it, reaching the card's edges), the projects as the app's 30px rows with their paths at their ends, six
   in sight before the list scrolls inside the card, and the foot (Add a project, Manage projects) pinned under a hairline.
-  The card is never taller than the room its Pop was given (--lc-pop-room, less the panel's 6px padding top and bottom):
-  only the list gives way.
+  The card is never taller than the room its Pop was given (--lc-pop-room, less the panel's 4px padding top and bottom):
+  only the list gives way. The find line reaches the card's edges by that same 4px and no more: at 6px it stuck out 2px a
+  side and the panel scrolled sideways.
 */
 .lc-qp {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  max-height: calc(var(--lc-pop-room, calc(100vh - 24px)) - 12px);
+  max-height: calc(var(--lc-pop-room, calc(100vh - 24px)) - 8px);
 }
 .lc-qp > * {
   flex: none;
 }
 .lc-qp > .lc-pk-top {
-  margin: -6px -6px 4px;
+  margin: -4px -4px 4px;
 }
 .lc-qp-list {
   display: grid;
@@ -9138,8 +9138,8 @@ html[data-native="mac"] .lc-sb-head {
 .lc-qp-foot {
   display: grid;
   gap: 2px;
-  margin: 4px -6px 0;
-  padding: 6px 6px 0;
+  margin: 4px -4px 0;
+  padding: 6px 4px 0;
   border-top: 0.5px solid var(--l-line);
 }
 .lc-qp-none {

@@ -12,7 +12,7 @@
   - item: one thing on a thread's timeline: your message, the agent's text, a tool call, a plan,
     an approval it is waiting on, the checkpoint that closed a turn.
 */
-import type { CanvasVersion, CodeDesignInfo, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureEndpoint, PictureModel } from "./design.ts";
+import type { CanvasVersion, CodeDesignInfo, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureChange, PictureEndpoint, PictureInfo, PictureLayer, PictureLook, PictureModel, PicturesMade } from "./design.ts";
 import type { HandOver, PairTuning, SidekickClass } from "./tuning.ts";
 import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanChoices, ScanOptions, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, SecuritySide, SecurityTag, SpecialistSource, ThreatModel, SecurityItem } from "./security.ts";
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
@@ -2295,10 +2295,18 @@ export type Rpc = {
   /** Ties a frame to a project file (a path from the folder) as built now. */
   "build.link": [{ cwd: string; file: string; frame: string; path: string }, FrameBuild[]];
   "build.unlink": [{ cwd: string; file: string; frame: string }, FrameBuild[]];
-  /** The picture models Settings has. */
+  /** Who makes AI pictures: the endpoints Settings has, then ChatGPT via Codex when Codex is there and signed in. */
   "pictures.models": [Record<string, never>, PictureModel[]];
-  /** Asks the picture model for `count` pictures (1 when left out) into the design's assets/: their paths from the design's folder. */
-  "pictures.make": [{ threadId: string; /** The asker's own name for this call, which the engine's pictures.progress events carry back (else the engine makes one). */ call?: string; cwd: string; file: string; prompt: string; size: { w: number; h: number }; count?: number; model?: string; /** false: the lean's colours are left out of the ask. */ lean?: boolean }, { paths: string[]; cost?: number; ms: number }];
+  /** Asks the picture model for `count` takes (1 when left out, at most 4) into the design's assets/: their paths from the design's folder. With `into`, the first take goes into that element as one undoable step (canvas.frame.apply's answer in `placed`). */
+  "pictures.make": [{ threadId: string; /** The asker's own name for this call, which the engine's pictures.progress events carry back (else the engine makes one). */ call?: string; cwd: string; file: string; prompt: string; size: { w: number; h: number }; count?: number; model?: string; /** false: the lean's colours are left out of the ask. */ lean?: boolean; look?: PictureLook; into?: PictureLayer }, PicturesMade];
+  /** Every picture in the design's assets/, newest first, and the folder they are in (for Show in Finder). */
+  "pictures.list": [{ cwd: string; file: string }, { dir: string; pictures: PictureInfo[] }];
+  /** Puts a picture of the design's assets/ (a take, say) into an element of a frame: one undoable step, answered as canvas.frame.apply is. */
+  "pictures.place": [{ cwd: string; file: string; frame: string; id: string; path: string; base?: string; threadId?: string }, { at: number; rev: string; from: string; undo: FrameOp[]; ids: string[] }];
+  /** A new picture made from one in assets/: cut out, extended, sharpened, recoloured to the lean, or a matching set of `count` (3 when left out). One plain sentence when the maker can't (pictures.models' `can`). */
+  "pictures.change": [{ threadId: string; call?: string; cwd: string; file: string; path: string; how: PictureChange; words?: string; count?: number; model?: string; into?: PictureLayer }, PicturesMade];
+  /** Stops the pictures.make or pictures.change whose `call` this is (name the call to stop it): Codex ends, an endpoint's request is let go, nothing half-made is kept, and that call rejects with "Stopped: no picture was made." One not running: nothing happens. */
+  "pictures.stop": [{ call: string }, null];
   /** A picture file of the person's own into the design's assets/: its path from the design's folder, as pictures.make's. */
   "pictures.add": [PictureAdd, { path: string }];
   "device.list": [Record<string, never>, { devices: Device[]; ready: boolean; detail?: string }];

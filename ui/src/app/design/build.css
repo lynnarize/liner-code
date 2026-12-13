@@ -1,7 +1,7 @@
 /*
   Build, live frames, compare and the turns (BuildTab.tsx, Live.tsx, Compare.tsx, Versions.tsx).
   The app's own colours: ok for in step and for what's live, the accent for a frame ahead of its
-  code, warn for code ahead of its frame, quiet ink for what isn't built. Flat, on hairlines.
+  code, quiet ink for code ahead of its frame and for what isn't built (no amber). Flat, on hairlines.
 */
 
 /* A frame's state beside its name, on the canvas and in Layers. */
@@ -20,7 +20,7 @@
   color: var(--l-accent-text, var(--l-accent));
 }
 .ld-bmark[data-state="code-ahead"] > svg {
-  color: var(--l-warn-text, var(--l-warn));
+  color: var(--l-ink-3);
 }
 .ld-bmark-i {
   margin-left: auto;
@@ -33,167 +33,220 @@
   color: var(--l-ink-2);
 }
 
-/* The top row's Build popover (TopBuild): what the inspector's Build tab held, its frames scrolling over a foot that stays,
-   so the one ink action is in reach however many frames there are. The popover's own 4px inset is taken back, so the
-   sections and the foot run to its edges as they did in the column. */
-.ld-bpop {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: min(560px, calc(var(--lc-pop-room, 70vh) - 8px));
-  margin: -4px;
-}
-.ld-bpop-b {
-  flex: 1;
-  min-height: 0;
-  padding-top: 4px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-}
-/* The body's empty state (no file, no frames) stands in a popover, not a column: it needs no column's height round it. */
-.ld-bpop-b > .lc-panel-empty {
-  padding: 20px 24px;
-}
-/* The popover's body: the panel's section, each frame a card set 16 in, an inset rule between one and the next. */
+/* The panel's Build tab (BuildTab.tsx BuildTab, board Build): the frames in groups, each a 44px row of its tick or quiet mark, its
+   name over its file in mono, and its state at the right end; then What changes for the picked one. */
 .ld-build {
   padding-bottom: 12px;
 }
-.ld-bt {
+.ld-bl-g {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 0 16px;
-  padding: 10px 0 14px;
+  padding: 0 8px;
 }
-.ld-bt + .ld-bt {
-  border-top: 0.5px solid var(--l-line);
+.ld-bl-g + .ld-bl-g {
+  margin-top: 4px;
 }
-.ld-bt-h {
+/* A group's head: its name and how many, in the quiet ink, a step under a section's label. */
+.ld-bl-gh {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 13px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-4);
 }
-.ld-bt-i {
-  display: grid;
+.ld-bl-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 0 0 8px;
+  border-radius: var(--lc-r-row);
+}
+.ld-bl-row[data-on] {
+  background: var(--l-wash);
+}
+@media (hover: hover) {
+  .ld-bl-row:not([data-on]):hover {
+    background: color-mix(in oklab, var(--l-wash) 60%, transparent);
+  }
+}
+.ld-bl-row > .lc-pane-check,
+.ld-bl-mk {
   flex: none;
+  margin-top: 8px;
+}
+.ld-bl-mk {
+  display: grid;
   place-items: center;
   width: 16px;
-  color: var(--l-ink-3);
+  height: 16px;
+  color: var(--l-ink-4);
 }
-.ld-bt-i[data-state="step"] {
-  color: var(--l-ok-text, var(--l-ok));
-}
-.ld-bt-i[data-state="design-ahead"] {
-  color: var(--l-accent-text, var(--l-accent));
-}
-.ld-bt-i[data-state="code-ahead"] {
-  color: var(--l-warn-text, var(--l-warn));
-}
-.ld-bt-n {
+.ld-bl-pick {
+  display: flex;
   flex: 1;
+  align-items: flex-start;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  padding: 0;
+  padding: 6px 8px 6px 0;
   border: 0;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-weight: 500;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink);
-}
-button.ld-bt-n {
+  color: inherit;
   cursor: pointer;
 }
-.ld-bt-s {
-  flex: none;
-  font-size: 13px;
-  color: var(--l-ink-3);
+.ld-bl-t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
-.ld-bt-f {
-  padding-left: 24px;
+.ld-bl-n {
   overflow: hidden;
-  font-family: var(--l-font-mono);
-  font-size: 12px;
-  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--l-ink);
 }
-.ld-bt-l {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 2px 0 0;
-  padding: 0 0 0 24px;
-  list-style: none;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--l-ink-2);
+.ld-bl-f {
+  overflow: hidden;
+  font-family: var(--l-font-mono);
+  font-size: var(--lc-t-tag);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-ink-4);
 }
-.ld-bt-l li {
-  position: relative;
-  padding-left: 10px;
+.ld-bl-s {
+  flex: none;
+  margin-top: 1px;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-4);
 }
-.ld-bt-l li::before {
-  content: "";
-  position: absolute;
-  top: 0.62em;
-  left: 0;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--l-ink-4);
+/* Code is ahead reads as a pointer to its row's What changes, in the accent's text (the board's link), never amber. */
+.ld-bl-row[data-g="code"] .ld-bl-s {
+  color: var(--l-accent-text, var(--l-accent));
 }
-.ld-bt-l li[data-warn] {
-  color: var(--l-warn-text, var(--l-warn));
-}
-.ld-bt-p {
+.ld-bl-p {
   margin: 0;
-  padding-left: 24px;
-  font-size: 13px;
+  padding: 0 16px;
+  font-size: var(--lc-t-ui);
   line-height: 1.45;
   color: var(--l-ink-3);
 }
-.ld-bt-live {
-  padding: 12px 16px 0;
+.ld-bl-live {
+  padding-top: 10px;
 }
-.ld-build .ld-note.ld-bt-p {
-  padding: 0 16px 8px;
+.ld-build .ld-note.ld-bl-p {
+  padding-bottom: 8px;
 }
-.ld-bt-a {
+/* What changes: the file's name and its numbers as the section's note, an Open in Code at its end. */
+.ld-bl-cn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+}
+.ld-bl-cn .ld-ell {
+  min-width: 0;
+}
+.ld-bl-open {
+  width: 24px;
+  height: 24px;
+  margin-right: -6px;
+  color: var(--l-ink-3);
+}
+/* The lines in a well (board Build .code): the Changes surface's own rows (surfaces.css .lc-rv-l, its tints and its + and −),
+   without the line numbers, at 11.5 on 18. */
+.lc-rv-code.ld-bl-diff {
+  margin: 0 8px 8px;
+  padding: 8px 0;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  font-family: var(--l-font-mono);
+  font-size: var(--lc-t-tag);
+  line-height: 18px;
+}
+.ld-bl-diff .lc-rv-l {
+  grid-template-columns: 22px minmax(0, 1fr);
+  min-width: 0;
+}
+.ld-bl-diff .lc-rv-l[data-kind="del"] {
+  color: var(--l-ink-3);
+}
+.ld-bl-diff .ld-bl-c {
+  color: var(--l-ink-5);
+}
+.ld-bl-diff .lc-rv-t {
+  padding-right: 12px;
+  white-space: pre-wrap;
+}
+.ld-bl-what .ld-bl-p + .ld-bl-a,
+.ld-bl-what .ld-bl-p + .ld-bl-rows {
+  margin-top: 8px;
+}
+.ld-bl-a {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
-  margin-top: 2px;
-  padding-left: 14px;
+  gap: 4px;
+  padding: 0 12px;
 }
-/* A frame's setting rows (Screen ›) sit where the card's words do. */
-.ld-bt-rows {
+/* A frame's setting row (What it is ›) sits where the section's words do. */
+.ld-bl-rows {
   display: flex;
   flex-direction: column;
-  margin: 0 -8px 0 16px;
+  padding: 0 8px;
 }
-.ld-bt-rows > .lc-pop {
+.ld-bl-rows > .lc-pop {
   display: flex;
 }
-.ld-bt-rows .lc-pane-row {
+.ld-bl-rows .lc-pane-row {
   width: 100%;
   margin: 0;
+  padding: 0 8px;
+  border-radius: var(--lc-r-row);
 }
 
-/* The dock's head row. */
-.ld-wait {
-  gap: 8px;
+/* A live frame's Compare, on its name row (Live.tsx LiveMark): a small pill on the second wash, as the width chips are. */
+.ld-cmp-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--l-ink-2);
+  cursor: pointer;
 }
-.ld-wait b {
-  font-weight: 600;
-  color: var(--l-ink);
+.ld-cmp-chip > svg {
+  color: var(--l-ink-3);
 }
-.ld-wait .ld-q {
-  max-width: none;
+.ld-cmp-chip[aria-pressed="true"] {
+  background: var(--l-ink);
+  color: var(--lc-paper);
+}
+.ld-cmp-chip[aria-pressed="true"] > svg {
+  color: var(--lc-paper);
+}
+@media (hover: hover) {
+  .ld-cmp-chip:hover:not([aria-pressed="true"]) {
+    background: var(--l-wash-3);
+    color: var(--l-ink);
+  }
 }
 
 /* A live frame's layer, at the top of Style. */
@@ -336,26 +389,6 @@ button.ld-bt-n {
   box-shadow: 0 0 0 1.5px var(--l-accent);
 }
 
-/* The kept copies, in the canvas's top row: one menu. */
-.ld-ver-t {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--lc-r-row);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--l-ink-2);
-}
-.ld-ver-t > svg {
-  color: var(--l-ink-3);
-}
-.ld-ver {
-  display: inline-flex;
-  align-items: center;
-}
 .ld-scrub {
   position: absolute;
   top: 12px;
@@ -443,18 +476,36 @@ button.ld-bt-n {
   white-space: nowrap;
   color: #fff;
 }
+/* It stands on the compared frame's name row, as wide as its words need (at least the frame's width), and covers that row
+   with the canvas's own ground rather than lie over its words. */
 .ld-cmp-head {
   position: absolute;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  height: 20px;
+  width: max-content;
+  height: 22px;
+  padding-right: 2px;
+  background: var(--lc-paper);
   font-size: 12px;
+  white-space: nowrap;
   pointer-events: auto;
 }
+[data-theme="light"] .ld-cmp-head {
+  background: var(--lc-plate);
+}
 .ld-cmp-head .ld-q {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
   font-size: 12px;
+  text-overflow: ellipsis;
+}
+.ld-cmp-head :is(.ld-live-lk, .lc-ib, .ld-cmp-addr) {
+  flex: none;
 }
 .ld-cmp-head .ld-live-lk {
   height: 20px;
@@ -481,12 +532,29 @@ button.ld-bt-n {
 }
 
 /* On a frame's name row the name comes first; a mark gives way when the frame is drawn small. */
-.ld-label:has(.ld-bmark, .ld-lmark) > b {
+.ld-label:has(.ld-bmark, .ld-lrow) > b {
   flex-shrink: 0;
   max-width: 100%;
 }
-.ld-label > .ld-bmark,
-.ld-label > .ld-lmark {
+.ld-label > .ld-bmark {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A live frame's address and Compare (Live.tsx LiveMark): no width of its own to wrap by, so it stays on the row and takes what
+   the name leaves; the address shrinks to an ellipsis, the chip keeps its words. */
+.ld-label > .ld-lrow {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ld-lmark > svg {
+  flex: none;
+}
+.ld-lrow > .ld-lmark {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -495,9 +563,20 @@ button.ld-bt-n {
 .ld-bmark > svg {
   flex: none;
 }
+/* The build state sits at the name row's right end, over the frame's own right edge (board Build): the row is as wide as the
+   room Canvas.tsx gives it (its max-width) while it says a state. A picked frame's width chips take that end instead. */
+.ld-label:has(> .ld-bmark) {
+  width: 100%;
+}
+.ld-label > .ld-bmark {
+  margin-left: auto;
+}
+.ld-label:has(> .ld-wchips) > .ld-bmark {
+  margin-left: 0;
+}
 
 /* A kept turn shown: the parts that change the file are out of reach (inert) and say so. */
-[data-ld-scrub] :is(.ld-insp-col, .ld-dock, .ld-rail) {
+[data-ld-scrub] :is(.ld-dock, .ld-rail) {
   opacity: 0.45;
 }
 [data-ld-scrub] :is(.ld-say, .ld-way-keep) {
@@ -518,9 +597,4 @@ button.ld-bt-n {
 }
 [data-ld-play] :is(.ld-say, .ld-way-keep, .ld-sel) {
   display: none;
-}
-
-/* A "before" copy's name is long: the trigger keeps to a width. */
-.ld-ver-t .ld-ell {
-  max-width: 200px;
 }

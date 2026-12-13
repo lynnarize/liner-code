@@ -1,8 +1,9 @@
 /*
-  Liner Design's sidebar after board A of 2026-12-02 ("the design lives on the sheet"): the sidebar body is only your designs,
-  drawn the way Code lists its sessions, under Code's own places; the design's lean, pages and layers and the open tabs are
-  not in it; thumbnails of a design's first frame cost what the Browser panel taught. The parts are component markup, so
-  the wiring is read from the files as written (precedent: sidebar-lines-live.test.ts).
+  Liner Design's sidebar after the redraw of 2026-12-13 (the owner's "build it as shown"; before it, board A of 2026-12-02):
+  the sidebar body is your recent designs as two-line rows with a picture, under Code's own places with the Library first
+  among them; every design is in the Library, the face's first page. The design's lean, pages and layers and the open tabs
+  are not in it; pictures of a design's frames cost what the Browser panel taught. The parts are component markup, so the
+  wiring is read from the files as written (precedent: sidebar-lines-live.test.ts).
   Run with `node --test engine/test/design-drawer.test.ts`.
 */
 import assert from "node:assert/strict";
@@ -24,131 +25,164 @@ const app = read("App.tsx");
 const side = read("Sidebar.tsx");
 const drawer = read("design/Drawer.tsx");
 const css = read("design/drawer.css");
+const lib = read("design/Library.tsx");
+const home = read("design/DesignHome.tsx");
 
-test("The Design sidebar shows Code's places, the same group Code draws, under New design, which opens Design Home", () => {
+test("The Design sidebar shows Code's places with the Library first, its count at its end and lit on its page, under New design, which opens the Library at its top", () => {
   // One group, defined once and drawn in both faces: Code's list and Liner Design's body each put it under the field.
   assert.equal((side.match(/<div className="lc-sb-places">/g) ?? []).length, 1, "the places are drawn twice");
   assert.match(side, /const places = \(onWall \|\| onAddons \|\| ROUTINES_ON\) && \(/);
   const branch = span(side, "{faceBody ? (", ") : (");
   assert.match(code(branch), /\{places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
-  // Board 6 (FACES-20): no Home row of its own; New design opens Design Home and is lit while it shows, as New chat is on Code's Home.
+  // No Home row: the Library is the face's first page, first among the places, before The Wall.
   const places = span(side, "const places = ", "const out = (");
-  assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row besides New design");
-  assert.match(side, /face === "design" && faceNew \? \{ \.\.\.faceNew, on: faceHomeOn \} : faceNew/);
-  assert.match(drawer, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => showTab\(HOME_TAB\) \}\)/);
+  assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row");
+  assert.ok(places.indexOf('face === "design" && (') < places.indexOf("{onWall && ("), "the Library isn't before The Wall");
+  assert.match(places, /aria-current=\{faceHomeOn \? "page" : undefined\}[^\n]*onClick=\{\(\) => openLibrary\("list"\)\}/, "the Library row isn't lit on its page, or doesn't open it at its list");
+  assert.match(places, /<span>Library<\/span>\s*\{designCount !== null && designCount > 0 && <span className="lc-sb-pcount">\{designCount\}<\/span>\}/, "the Library row has no count");
+  assert.match(side, /import \{ openLibrary, useDesignCount \} from "\.\/design\/library-nav";/);
+  // New design opens the Library at its top, the box focused; the Library row is the one lit there.
+  assert.match(side, /face === "design" && faceNew \? \{ \.\.\.faceNew, on: false \} : faceNew/);
+  assert.match(drawer, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => openLibrary\("top"\) \}\)/);
   assert.match(app, /faceHomeOn=\{face === "design" && \(view\.kind === "home" \|\| view\.kind === "session"\) && !settings && designTabs\.at === HOME_TAB\}/);
+  // The count comes from the one design.all the list reads.
+  assert.match(drawer, /setDesignCount\(l\.reduce\(\(n, x\) => n \+ x\.files\.length, 0\)\);/);
   // Add-ons in Liner Design opens the page: its body has no place for the list of your apps.
   assert.match(side, /const ownApps = !faceBody && Boolean\(onApp\) && pages\.length > 0;/);
 });
 
-test("The Design sidebar holds only your designs: no open-design tabs and no lean, pages or layers", () => {
+test("The Design sidebar holds only recent designs: no open-design tabs, no folders and no lean, pages or layers", () => {
   const live = code(app);
   assert.doesNotMatch(live, /OpenDesigns|DesignSide|DesignFiles/, "the open tabs, the design's layers or Design Home's list are still in the sidebar");
   assert.match(app, /const DesignDrawer = lazyAgain\(\(\) => import\("\.\/design\/Drawer"\)\.then\(\(m\) => m\.DesignDrawer\)\);/);
   assert.match(span(app, "faceBody={", "faceHomeOn="), /<DesignDrawer shown=\{sidebar && !settings\} \/>/, "the drawer isn't the Design face's body, or isn't told when the sidebar hides");
   assert.doesNotMatch(read("design/Tabs.tsx"), /export function OpenDesigns/, "the open designs are still listed as a group");
-  assert.doesNotMatch(read("design/DesignHome.tsx"), /export function DesignFiles/, "Design Home still has its own list of designs");
-  assert.doesNotMatch(code(drawer), /DesignSide|Layers/, "the drawer draws the design's own column");
+  assert.doesNotMatch(code(drawer), /DesignSide|Layers|FolderLabel|<LineRow|CardLive/, "the drawer draws the design's own column, or folders on a line");
 });
 
-test("The tabs stay without a list: the top row's title menu and ⌃Tab, in the order the sidebar groups them", () => {
-  const tabs = read("design/Tabs.tsx");
-  assert.match(tabs, /export function TabTitle\(\)/);
-  assert.match(tabs, /export function useTabKeys\(\)/);
+test("The tabs stay without a list: the top row's title menu and ⌃Tab, in the order Recent sorts them", () => {
   assert.match(read("design/Shell.tsx"), /useTabKeys/, "⌃Tab isn't heard");
-  assert.match(tabs, /laidOut\(list, readKept\(VIEW_KEY, "folder", isView\), threads, projects\)\.order/);
-  assert.match(drawer, /useKept<View>\(VIEW_KEY, "folder", isView\)/, "the sidebar's Group by isn't the one ⌃Tab follows");
+  assert.match(drawer, /const active = entries\.filter\(\(e\) => !e\.settled \|\| e\.k === at\)\.sort\(bySort\(sort\)\);/);
+  assert.match(drawer, /const listOrder = active\.map\(\(e\) => e\.k\)\.join\("\\n"\);/, "the order ⌃Tab follows isn't the sidebar's");
 });
 
-test("A design is drawn with Code's parts: folders on a line, a live design a card answered in place, the open one the current row", () => {
-  assert.match(drawer, /import \{ CardLive, FolderLabel, LineRow \} from "\.\.\/SideCards";/);
-  assert.match(drawer, /import \{ foldedMark, liveNow, QUIET_MARKS, stopOf \} from "\.\.\/side-folders\.ts";/);
-  const row = span(drawer, "const row = (e: Entry", "/** One folder on a line");
-  // Live by Code's own rule, a card where it stands with its answer gate (card-live.ts through CardLive), else a quiet line.
+test("A design is one row on two lines: its picture, its name with the moving mark while it works, its facts or what it asks, the model's mark at the end", () => {
+  const row = span(drawer, "export function DesignRow(", "/** A design a Code session drew, not brought in yet");
+  assert.match(row, /<Thumb cwd=\{project\.path\} f=\{f\} live=\{live\} \/>/);
+  assert.match(row, /<span className="ld-dr-l1">/);
+  assert.match(row, /<span className="ld-dr-l2" data-tone=\{said\?\.tone\}>/);
+  // The moving mark while its session works, held still on the open design (its live line moves); a quiet one for news.
+  assert.match(row, /const sign = busyNow \? <SideMark state="working" size=\{12\} still=\{current\}/);
+  // Line two: what its session asks, else its facts ("10 frames · 2 ahead", "5 pictures").
+  assert.match(row, /const asks = Boolean\(s && e\.live && asksYou\(s\) && needsYou\(s, now\)\);/);
+  assert.match(row, /\{said\?\.text \?\? \(fix > 0 \?[^\n]*: factsOf\(e, build\)\)\}/);
+  assert.match(row, /<WhoMark s=\{s\} \/>/, "the model's mark isn't at the row's end");
+  // The open design is the current row, the flat plate Code's open row has.
+  assert.match(row, /data-current=\{current \|\| undefined\}/);
+  assert.match(css, /\.ld-dr-row\[data-current\] \{\s*background: var\(--lc-plate\);/);
+  // Live by Code's own rule.
   assert.match(drawer, /live: Boolean\(s && liveNow\(s, now\)\)/);
-  assert.match(row, /shape=\{card \? "card" : "quiet"\}/);
-  assert.match(row, /third=\{card && s \? <CardLive t=\{s\} working=\{busyNow\} title=\{f\.title\} \/> : undefined\}/);
-  assert.match(row, /const current = k === at;/);
-  assert.match(row, /current=\{current\}/);
-  // Folders: On its own first, a folded one says what waits inside with one mark, as Code's do.
-  assert.match(drawer, /out\.sort\(\(a, b\) => Number\(b\.id === OWN\) - Number\(a\.id === OWN\)\);/);
-  const folder = span(drawer, "const folder = (fd:", "// By status:");
-  assert.match(folder, /const waits = foldedMark\(/);
-  assert.match(folder, /what="designs"/);
-  assert.match(folder, /\{open \? fd\.items\.map\(\(e\) => row\(e, "line"\)\) : null\}/, "a folded folder's rows are still built");
-  // ⌘1 to ⌘9 open a design's row as a press does, a tab or not.
+  // ⌘1 to ⌘9 click the row itself (App.tsx): it opens as its name does.
   assert.match(app, /if \(row\.dataset\.designTab\) \(row\.querySelector<HTMLElement>\("\.lc-sb-ln-p"\) \?\? row\)\.click\(\);/);
+  assert.match(row, /onClick=\{\(ev\) => ev\.target === ev\.currentTarget && !renaming && openDesign\(project, f\)\}/);
 });
 
-test("The list header is the shape of Code's Sessions: Designs with its menu, and ··· with Group by, sort, Thumbnails and a new design in a folder", () => {
+test("A design's facts: its frames or, for pictures only, its pictures, then how many screens are ahead of their code or that it is built", () => {
+  const facts = span(drawer, "export function factsOf(", "\n}\n");
+  assert.match(facts, /const what = f\.frames \? plural\(f\.frames, "frame"\) : f\.pictures \? plural\(f\.pictures, "picture"\) : "Empty";/);
+  assert.match(facts, /return b\?\.ahead \? `\$\{what\} · \$\{b\.ahead\} ahead` : b\?\.built \? `\$\{what\} · built` : what;/);
+  // Build facts only for a design in a project, only while it is in view.
+  assert.match(drawer, /const build = useBuild\(project\.path, f, inView && e\.folder !== OWN && !e\.code\);/);
+  assert.match(drawer, /x\.state === "design-ahead"/);
+});
+
+test("Recent shows as many designs as fit, eight at most, the open one always among them, then All N designs, which opens the Library at its list", () => {
+  assert.match(drawer, /const MOST = 8;/);
+  assert.match(drawer, /setFit\(Math\.max\(FEWEST, Math\.min\(MOST, Math\.floor\(\(el\.clientHeight - 30\) \/ ROW_H\)\)\)\)/);
+  assert.match(drawer, /if \(openOne && !rows\.includes\(openOne\)\) rows = \[\.\.\.rows\.slice\(0, fit - 1\), openOne\];/);
+  assert.match(drawer, /<button type="button" className="ld-dr-all l-focus" onClick=\{\(\) => openLibrary\("list"\)\}>/);
+  // A settled design leaves Recent, unless it is open; the Library has a Settled filter while there are some.
+  assert.match(lib, /settled: \(e\) => e\.settled,/);
+  assert.match(lib, /\.\.\.\(settled \? \[\{ id: "settled" as const, label: "Settled", n: settled \}\] : \[\]\)/);
+});
+
+test("The list header is the shape of Code's Sessions: Recent with its menu, and ··· with the sort and a new design in a folder", () => {
   const head = span(drawer, '<div className="lc-sb-lrow">', "{filtering && (");
   assert.match(head, /triggerClass="lc-sb-vw"/);
-  assert.match(head, /<span>Designs<\/span>/);
-  for (const r of ["Active designs", "Settled", "Filter designs", "Folder", "Status", "Last changed", "Name", "Thumbnails", "On its own"]) assert.ok(head.includes(`title="${r}"`), `the header menus have no ${r}`);
-  // One New design control in the list (the polish build, 2026-12-04): the head keeps only ···, which holds "in a folder".
+  assert.match(head, /<span>Recent<\/span>/);
+  for (const r of ["Recent designs", "Every design", "Filter designs", "Last changed", "Name", "On its own"]) assert.ok(head.includes(`title="${r}"`), `the header menus have no ${r}`);
   assert.equal((head.match(/triggerClass="lc-ib lc-sb-lopt"/g) ?? []).length, 1, "the header has more than ··· at its end");
   assert.match(head, /<SubMenu title="New design in a folder"/, "··· has no way to start a design in a folder");
   assert.match(head, /newDesign\(\{ projectId: p\.id \}\)/, "··· can't make a design in a project");
 });
 
-test("Thumbnails are cheap: no origin and no scripts, CSS zoom and never a transform, only rows in view, twelve at most, none while hidden", () => {
-  const thumb = span(drawer, "function Thumb(", "/** Built and in step");
-  assert.match(thumb, /sandbox=""/, "a thumbnail's frame may run scripts or has an origin");
-  assert.match(thumb, /zoom: TW \/ page\.w/, "a thumbnail isn't scaled by zoom");
-  assert.doesNotMatch(code(thumb), /transform|scale\(/, "a thumbnail is scaled by a transform");
+test("Pictures are cheap: no origin and no scripts, CSS zoom and never a transform, only what is in view, a cap, none while hidden", () => {
+  const framed = span(drawer, "export function Framed(", "\n}\n");
+  assert.match(framed, /sandbox=""/, "a picture's frame may run scripts or has an origin");
+  assert.match(framed, /const zoom = width \/ page\.w;/, "a picture isn't scaled by zoom");
+  assert.doesNotMatch(code(framed), /transform|scale\(/, "a picture is scaled by a transform");
   assert.doesNotMatch(code(css), /transform/, "the drawer's sheet transforms something");
-  assert.match(thumb, /\{live && page && \(\s*<iframe/, "a row out of view still holds an iframe");
+  assert.doesNotMatch(code(read("design/library.css")), /transform/, "the Library's sheet transforms something");
+  assert.match(drawer, /\{live && page && <Framed page=\{page\} width=\{TW\} \/>\}/, "a row out of view still holds an iframe");
   assert.match(drawer, /const MAX_THUMBS = 12;/);
-  assert.match(drawer, /const liveThumbs = new Set\(shown \? lastOrder\.current\.filter\(\(k\) => inView\.has\(k\)\)\.slice\(0, MAX_THUMBS\) : \[\]\);/);
-  assert.match(drawer, /new IntersectionObserver\(/);
-  assert.match(drawer, /if \(!root \|\| !shown\) return;/, "rows are watched while the sidebar is hidden");
+  assert.match(drawer, /export const MAX_COVERS = 12;/);
+  assert.match(drawer, /const liveThumbs = new Set\(shown \? rows\.slice\(0, MAX_THUMBS\)\.map\(\(e\) => e\.k\) : \[\]\);/, "rows hold pages while the sidebar is hidden");
+  assert.match(lib, /const live = new Set\(items\.filter\(\(e\) => inView\.has\(e\.k\)\)\.slice\(0, MAX_COVERS\)\.map\(\(e\) => e\.k\)\);/, "covers out of view hold pages");
+  assert.match(lib, /new IntersectionObserver\(/);
   // Read only as they come into view, a few at a time, and kept by when the design last changed.
   assert.match(drawer, /const AT_ONCE = 3;/);
-  assert.match(thumb, /const key = live && f\.thumb && !f\.unreadable \? `\$\{cwd\}\\n\$\{f\.id\}\\n\$\{f\.thumb\}\\n\$\{f\.updated\}` : null;/);
-  assert.match(drawer, /rpc\("canvas\.open", \{ cwd, file, peek: true \}\)/, "a thumbnail's read isn't a look only");
+  assert.match(drawer, /const key = live && f\.thumb && !f\.unreadable \? `\$\{cwd\}\\n\$\{f\.id\}\\n\$\{f\.thumb\}\\n\$\{f\.updated\}` : null;/);
+  assert.match(drawer, /rpc\("canvas\.open", \{ cwd, file, peek: true \}\)/, "a picture's read isn't a look only");
   assert.match(drawer, /rpc\("canvas\.frame\.read", \{ cwd, file, frame: f\.id, peek: true \}\)/);
-  // Clipped square: a rounded clip round a page costs a pass a frame.
-  const box = span(css, ".ld-dr-th {", "}");
-  assert.match(box, /overflow: hidden;/);
-  assert.doesNotMatch(box, /border-radius/, "the thumbnail's clip is round");
-  // Off, a design is the plain line Code draws.
-  assert.match(drawer, /const thumb = thumbs && !card;/);
-  assert.match(drawer, /const stop = thumb \? "mark" : stopOf\(\{ card, mark \}\);/);
+  // A cover reads at most three frames, as the board lays them out.
+  assert.match(drawer, /if \(tall\.length\) return tall\.slice\(0, 3\);/);
 });
 
-test("A row says no time and no count, and its one quiet sign is said once: the warn dot only while the checks are on", () => {
-  const live = code(drawer);
-  assert.doesNotMatch(live, /\bago\(|plural\(f\.frames|"frame"\)/, "a row says a time or a count of frames");
-  assert.doesNotMatch(code(read("design/Tabs.tsx")), /No frames yet|plural\(n, "frame"\)/, "a design's words still count its frames");
+test("The open design's row says what its checks found in quiet words, only while they are on, never as an amber dot, and a row says no time", () => {
+  assert.doesNotMatch(code(drawer), /\bago\(/, "a row says a time");
   assert.match(drawer, /import \{ useChecks, useChecksOn, toFix \} from "\.\/checks";/);
-  assert.match(drawer, /fix=\{current && checksOn && checksFile === f\.id \? toFixNow : 0\}/, "the warn dot shows with the checks off, or on a design they didn't run for");
-  const sign = span(drawer, "function EndSign(", "\n}\n");
-  assert.ok(sign.indexOf("if (mark)") < sign.indexOf("if (fix > 0)") && sign.indexOf("if (fix > 0)") < sign.indexOf("if (built)"), "more than one sign, or in another order");
-  // Built is read for a design in a project only, while its row is in view.
-  assert.match(sign, /useBuilt\(cwd, f, inProject && inView && !mark && !fix\)/);
+  assert.match(drawer, /fix=\{e\.k === at && checksOn && checksFile === e\.f\.id \? toFixNow : 0\}/, "the row says checks with the checks off, or on a design they didn't run for");
+  assert.match(drawer, /fix > 0 \? `\$\{factsOf\(e, build\)\} · \$\{fix\} to fix` : factsOf\(e, build\)/, "the facts line doesn't say what is to fix");
+  assert.doesNotMatch(code(drawer) + code(css), /ld-dr-warn/, "the amber warn dot is still drawn");
+  // The Library is its own icon in the sidebar, not The Wall's grid or a stand-in.
+  assert.match(read("icons.tsx"), /library: n\(CardsThreeIcon\),/);
+  assert.match(side, /<N\.library size=\{14\} \/>/);
 });
 
-test("Every action Design Home's list of designs had stays on a design's ··· and right-click, and Settled is one quiet row at the foot", () => {
+test("Every action a design had stays on its ··· and right-click, in the sidebar and on the Library's cards alike", () => {
   const menu = span(drawer, "<ContextMenu at={m ?", "</ContextMenu>");
   for (const r of ['title="Open"', 'title="Rename"', "title={`Show in ${os.fileManager}`}", 'title="Build in a project"', 'title="Stop it"', 'title="Remove"', 'title="Delete"', 'title="Settle"', 'title="Bring it back"']) assert.ok(menu.includes(r), `the menu has no ${r}`);
   assert.match(menu, /<ProjectChooser/, "Build in a project can't choose where");
   assert.match(menu, /rpc\("design\.unremove"/, "Delete has no Undo");
-  assert.match(drawer, /onContextMenu=\{\(ev\) => \(ev\.preventDefault\(\), menuAt\(project, f, ev\.clientX, ev\.clientY\)\)\}/);
-  assert.match(drawer, /onDoubleClick: \(\) => setRenaming\(k\)/);
-  const feet = span(drawer, '<div className="lc-sb-feet">', "</div>");
-  assert.match(feet, /className="lc-sb-frow lc-sb-fset l-focus"/);
-  assert.match(feet, /<I\.settle size=\{14\} \/>\s*<span>Settled<\/span>/);
-  // A settled design leaves the list for Settled, unless it is open.
-  assert.match(drawer, /const active = entries\.filter\(\(e\) => match\(e\) && \(!e\.settled \|\| e\.k === at\)\);/);
+  assert.match(drawer, /onContextMenu=\{\(ev\) => \(ev\.preventDefault\(\), menu\.menuAt\(project, f, ev\.clientX, ev\.clientY\)\)\}/);
+  assert.match(drawer, /onDoubleClick=\{\(\) => menu\.setRenaming\(k\)\}/);
+  // The Library's cards open the same menu, from their ··· and a right-click.
+  assert.match(lib, /const menu = useDesignMenu\(sessions\);/);
+  assert.match(lib, /menu\.menuAt\(project, f, ev\.clientX, ev\.clientY\)/);
+  assert.match(lib, /menu\.fromButton\(project, f, ev, "\.ld-lib-card"\)/);
 });
 
-test("With Thumbnails off, a design drawn in a Code session stands on the state mark at rest, never on an empty stop where the ring was", () => {
-  const codeRow = span(drawer, "const codeRow = ", "\n  };\n");
-  // stopOf gives every quiet row the "mark" stop (2026-12-12), so the row must hand LineRow a mark to stand there.
-  assert.match(codeRow, /stop=\{thumb \? "mark" : stopOf\(\{ card: false, mark: "done" \}\)\}/);
-  assert.match(codeRow, /mark=\{thumb \? <CodeThumb c=\{c\} live=\{liveThumbs\.has\(e\.k\)\} \/> : <SideMark state="done" size=\{12\} still \/>\}/, "Thumbnails off, the row's stop has no mark in it");
-  // No other row on the line hands a "mark" stop with nothing in it: each draws its mark whenever its stop is "mark".
-  assert.match(drawer, /const stopMark = thumb \? <Thumb[^\n]*: stop === "mark" \? <SideMark /);
-  assert.match(read("Sidebar.tsx"), /const stopMark = appAsk \? leadMark : stop === "mark" \? <SideMark /);
-  assert.match(read("security/Side.tsx"), /mark=\{stop === "mark" \? <SideMark /);
+test("The Library replaces Design Home: the box a little above the middle, the ways to start under it, then Your designs as cards with a sticky heading", () => {
+  assert.match(read("design/Shell.tsx"), /if \(!tab \|\| !project\) return <DesignHome /, "the face's first page isn't the Library");
+  assert.match(home, /<span className="ld-lib-crumb">Library<\/span>/);
+  assert.match(home, /<YourDesigns root=\{page\} head=\{head\} \/>/);
+  for (const w of ["From a screenshot", "From the running app", "From a brand or a site", "Pictures only", "Empty canvas"]) assert.ok(home.includes(w), `no ${w} under the box`);
+  const libCss = read("design/library.css");
+  assert.match(libCss, /\.ld-lib-ask \{\s*width: min\(680px, calc\(100% - 48px\)\);/);
+  assert.match(libCss, /\.ld-lib-h \{\s*position: sticky;\s*top: 0;/);
+  assert.match(libCss, /grid-template-columns: repeat\(auto-fill, minmax\(196px, 1fr\)\);\s*gap: 30px 16px;/);
+  for (const c of ['"all"', '"project"', '"own"', '"pictures"']) assert.ok(lib.includes(`id: ${c}`), `no filter ${c}`);
+  // Library and All N designs open it at Your designs; New design at its top with the box focused.
+  assert.match(home, /el\.scrollTop = head\.current\.offsetTop;/);
+  assert.match(home, /el\.querySelector<HTMLTextAreaElement>\("\.ld-lib-ask textarea"\)\?\.focus\(\{ preventScroll: true \}\);/);
+});
+
+test("The open design's row and card take its new pictures once editing rests, since only the engine counts what its assets/ holds", () => {
+  // A picture run saves pictures and says canvas.changed with no frame changed; touchOpen patched frames only, so "5 pictures" and the Pictures filter stayed old.
+  const touch = span(drawer, "function touchOpen(", "\n}\n");
+  assert.match(touch, /listed = next;\s*listFns\.forEach\(\(f\) => f\(\)\);\s*relist\(\);\s*\}, IDLE\);/, "the open design's pictures and shots are never read again after it rests");
+  assert.match(drawer, /if \(e\.gone === undefined && e\.cwd === s\.cwd && e\.file === s\.file\?\.id\) touchOpen\(e\.cwd, e\.file, e\.at\);/);
+  // The Drawing tag on a cover is drawn in the app's tokens, never a literal colour.
+  const tag = read("design/library.css").slice(read("design/library.css").indexOf(".ld-lib-tag {"));
+  assert.doesNotMatch(tag.slice(0, tag.indexOf("}")), /rgb\(|#[0-9a-f]{3}/i, "the Drawing tag keeps a literal colour");
 });

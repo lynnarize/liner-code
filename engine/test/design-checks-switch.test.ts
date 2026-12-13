@@ -1,8 +1,8 @@
 /*
   The checks in Liner Design are a help, not a gate (2026-12-02, board A): one switch for the app turns them off whatever
-  they found, and off they don't run and nothing about them shows; while on they are said once, as a chip in the top row
-  whose menu shows the numbered marks, opens the Checks tab, fixes all or turns them off; the marks show on the canvas
-  only while asked for; and the dock has no checks row. checks.ts runs only in the app (hidden frames, the bridge), so
+  they found, and off they don't run and nothing about them shows; while on they are said once (since the redraw of
+  2026-12-13 as the Checks tab of the right panel with its count, and a quiet count on the panel's + while that tab isn't
+  open; the top row's chip is gone); the marks show on the canvas only while asked for; and the dock has no checks row. checks.ts runs only in the app (hidden frames, the bridge), so
   the wiring is read from the source as written (precedent: design-security-fix-round.test.ts).
   Run with `node --test engine/test/design-checks-switch.test.ts`.
 */
@@ -34,10 +34,10 @@ test("The checks switch is kept for the app under liner.ld.checks and is on unti
 test("Turning the checks off never waits for anything to be fixed first", () => {
   const set = span(app("design/checks.ts"), "export function setChecksOn(", "\n}\n");
   assert.doesNotMatch(set, /toFix|findings|byFrame\[/, "turning the checks off looks at what they found");
-  const chip = span(app("design/ChecksTab.tsx"), "export function ChecksChip(", "\n}\n");
-  const row = chip.split("\n").find((l) => l.includes('title="Turn checks off"'));
-  assert.ok(row, "the chip's menu has no Turn checks off");
-  assert.match(row!, /onPick=\{\(\) => \(close\(\), setChecksOn\(false\)\)\}/, "Turn checks off does not turn them off");
+  const tab = span(app("design/ChecksTab.tsx"), "export function ChecksTab(", "\n}\n");
+  const row = tab.split("\n").find((l) => l.includes("Turn checks off"));
+  assert.ok(row, "the Checks tab has no Turn checks off");
+  assert.match(row!, /onClick=\{\(\) => setChecksOn\(false\)\}/, "Turn checks off does not turn them off");
   assert.doesNotMatch(row!, /disabled|all\.length/, "Turn checks off depends on what is left to fix");
 });
 
@@ -56,11 +56,14 @@ test("With the checks off they don't run, and no count, frame label, Layers coun
   assert.match(checks, /export const countFor = \(frame: string\) => \(on \?/, "a frame has a count with the checks off");
   const tab = app("design/ChecksTab.tsx");
   assert.match(tab, /export const checksCount = \(\) => \(checksOn\(\) \? toFix\(\)\.length : 0\);/, "the Checks tab has a count with the checks off");
-  // Off, a frame's name, Layers, the chip and a take say nothing about checks.
+  // Off, a frame's name, Layers, the panel's + and a take say nothing about checks.
   const label = span(tab, "export function CheckLabel(", "\n}\n");
-  assert.ok(label.indexOf("if (!on) return null;") >= 0 && label.indexOf("if (!on) return null;") < label.indexOf("notAScreen("), "a frame's name still says how its checks stand, or why it isn't checked, with them off");
-  assert.match(span(tab, "export function LayerChecks(", "\n}\n"), /if \(!on \|\| !r/, "Layers shows a count with the checks off");
-  assert.match(span(tab, "export function ChecksChip(", "\n}\n"), /if \(!on \|\| !file\) return null;/, "the chip shows with the checks off");
+  // Since the redraw (2026-12-13) a frame's name says it only while the Checks tab is in front: usePins, false with the checks off.
+  assert.ok(label.indexOf("if (!up) return null;") >= 0 && label.indexOf("if (!up) return null;") < label.indexOf("notAScreen("), "a frame's name still says how its checks stand, or why it isn't checked, with them off or at rest");
+  assert.match(label, /const up = usePins\(\);/);
+  assert.match(span(tab, "export function LayerChecks(", "\n}\n"), /if \(!up \|\| !r/, "Layers shows a count with the checks off or at rest");
+  const panel = app("design/panel/Panel.tsx");
+  assert.match(panel, /const checks = useDesign\(\(\) => checksCount\(\)\);/, "the panel's + doesn't count through checksCount, which is 0 with the checks off");
   assert.match(app("design/Ways.tsx"), /\{checking && <span>\{n \? `\$\{plural\(n, "check"\)\} to fix` : "Checks passed"\}<\/span>\}/, "a take says Checks passed with the checks off");
 });
 
@@ -74,24 +77,24 @@ test("The numbered marks show on the canvas only while asked for, never by defau
   assert.match(canvas, /const pins = usePins\(\);/, "the canvas does not ask whether to show the marks");
   assert.match(canvas, /\{pins && <CheckMarks frames=\{onPage\} boxOf=\{boxOf\} \/>\}/, "the canvas draws the marks whether or not they were asked for");
   assert.equal(canvas.match(/<CheckMarks /g)?.length, 1, "the marks are drawn somewhere else on the canvas too");
-  // The Checks tab up shows them; the chip's Show on the canvas turns them on and off.
-  assert.match(span(app("design/ChecksTab.tsx"), "export function ChecksTab(", "\n}\n"), /^\s*useChecksTabUp\(\);/m, "the Checks tab up does not show its marks");
-  assert.match(span(app("design/ChecksTab.tsx"), "export function ChecksChip(", "\n}\n"), /<Row title="Show on the canvas"[^\n]*on=\{pins\}[^\n]*setPins\(!pins\)/, "the chip has no Show on the canvas");
+  // The Checks tab showing shows them: only while it is the tab in front, not while it waits mounted behind another.
+  const tab = app("design/ChecksTab.tsx");
+  assert.match(span(tab, "function MarksUp(", "\n}\n"), /^\s*useChecksTabUp\(\);/m, "the Checks tab up does not show its marks");
+  assert.match(span(tab, "export function ChecksTab(", "\n}\n"), /const up = useTabShown\(\);[\s\S]*\{up && <MarksUp \/>\}/, "the Checks tab shows its marks while it is out of sight");
 });
 
-test("The checks are said once, as the top row's chip, and the dock has no checks row", () => {
+test("The checks are said once, as the panel's Checks tab with its count and the count on + menu's Checks row, and the dock has no checks row", () => {
   const tab = app("design/ChecksTab.tsx");
   assert.doesNotMatch(tab, /function ChecksRow\(/, "the dock's checks row is still there");
   assert.doesNotMatch(app("design/Dock.tsx"), /ChecksRow/, "the dock still shows a checks row");
-  const chip = span(tab, "export function ChecksChip() {", "\n}\n");
-  // Its words: what is to fix in amber, else quiet.
-  assert.match(chip, /all\.length \? `\$\{all\.length\} to fix` : running \|\| \(frames\.length && !results\.length\) \? "Checking" : checked \? "Passed" : "Checks"/, "the chip does not say N to fix, Checking or Passed");
-  assert.match(chip, /"data-warn": all\.length \? true : undefined/, "the chip is not amber when something is to fix");
-  // Its menu: Show on the canvas, Open Checks, Fix all while there is something, Turn checks off.
-  const rows = [...chip.matchAll(/<Row title=\{?["`]([^"`]+)["`]/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ["Show on the canvas", "Open Checks", "Fix all ${all.length}", "Turn checks off"], "the chip's menu is not the board's four rows in order");
-  assert.match(chip, /\{all\.length > 0 && <Row title=\{`Fix all/, "Fix all shows with nothing to fix");
-  assert.match(tab, /const openChecksTab = \(\) => window\.dispatchEvent\(new CustomEvent\("ld:insp-tab", \{ detail: "checks" \}\)\);/, "Open Checks does not ask the inspector for its Checks tab");
+  assert.doesNotMatch(tab, /function ChecksChip\(/, "the top row's chip is still there");
+  const panel = app("design/panel/Panel.tsx");
+  // The tab's count is on the tab, and on the + menu's Checks row: never beside +, where it read as that many more tabs.
+  assert.match(panel, /trigger=\{<I\.plus size=\{16\} \/>\}/, "+ carries a count beside it");
+  assert.match(panel, /end=\{t\.id === "checks" && checks \? checks : undefined\}/, "the + menu's Checks row has no count");
+  assert.match(app("design/panel/tabs.ts"), /id: "checks"[^\n]*count: \(\) => checksCount\(\)/, "the Checks tab has no count");
+  // Fix all is the tab's foot, its one ink action, while something waits to be fixed.
+  assert.match(span(tab, "function ChecksFoot(", "\n}\n"), /if \(!all\.length\) return null;[\s\S]*<PaneButton ink[^\n]*fixAll\(\)/, "Fix all isn't the tab's foot");
   // With no tray row the checks claim no ink there: "fix" is no tray kind any more.
   const kinds: InkKind[] = ["send", "update", "load", "keep"];
   assert.ok(kinds.every((k) => trayInk(k, [k], [])));

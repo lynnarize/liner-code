@@ -126,7 +126,7 @@ test("pictures: asked each time, or never, as the design file says; a no makes n
     assert.equal(r.paths.length, 1, "as many as came back");
     assert.equal(api.seen.at(-1)!.body.size, "1536x1024");
     assert.equal(api.seen.at(-1)!.body.n, 3);
-    assert.deepEqual(rpc(() => never.ctx)["pictures.models"]({}), [{ id: "img", name: "ChatGPT Images", kind: "openai-images", model: "gpt-image-2" }], "no url, no key");
+    assert.deepEqual(rpc(() => never.ctx)["pictures.models"]({}), [{ id: "img", name: "ChatGPT Images", kind: "openai-images", model: "gpt-image-2", label: "ChatGPT Images", via: "your endpoint", paid: "your key", can: ["cutout", "sharpen", "recolour", "set"] }], "no url, no key; with no Codex found, no Codex maker");
   } finally {
     api.close();
   }

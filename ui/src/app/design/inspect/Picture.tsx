@@ -1,7 +1,8 @@
 /*
   A picture layer's first section: how the picture fits its box (object-fit), where it comes from
-  and what it says to someone who can't see it. "Made by / Asked for" (a picture the model drew)
-  is a later builder's, in the slot at the top of Style (tabs.ts, STYLE_TOP).
+  and what it says to someone who can't see it. Who made it is one row at the top of Style
+  (Pictures.tsx, in slots.ts's STYLE_TOP) that opens the panel's Pictures tab; asking for a picture
+  is the message box's, which turns into the picture's own while its box is picked.
 */
 import { Row, Section, Stops, Text } from "./controls";
 import type { Target } from "./target";

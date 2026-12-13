@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { crewMessages } from "../../ui/src/app/crew-messages.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const sheet = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -208,13 +209,36 @@ test("The start page says the working tree's lines, as Changes does", () => {
   assert.match(session, /added: openFiles > 0 \? lines\.added : wtLines\.added, removed: openFiles > 0 \? lines\.removed : wtLines\.removed/, "the start page is handed no lines for the working tree");
 });
 
-test("The Agents surface counts the agents sent, as the chat, the start page and the details card do, not their lead too", () => {
+test("The crew chip counts only agents sent and the Agents panel puts the message and views in the pane bar", () => {
   const crew = src("Crew.tsx");
   assert.match(crew, /export const sentOf = \(crew: Crew\) => crew\.agents\.length \+ crew\.earlier\.length;/, "there is no one count of the agents sent");
+  assert.match(span(crew, "export function CrewChip(", "function CrewPop"), /plural\(sentOf\(crew\), "agent"\)/);
   const surface = span(crew, "export function AgentsSurface(", "function CrewView(");
-  assert.match(surface, /plural\(sentOf\(crew\), "agent"\)/, "the head counts the lead with its agents");
-  assert.doesNotMatch(surface, /countOf\(crew\)/, "the head still counts everyone on it");
-  assert.match(crew, /\{working \? "Who's on it" : "Who worked on it"\}/, "the head says Who's on it once they have all finished");
+  assert.doesNotMatch(surface, /countOf\(crew\)|Who worked on it|Who's on it/);
+  assert.match(surface, /<Pop menu triggerClass=\{PANE_PICK\} label="Choose message"/);
+  assert.match(surface, /<PaneTool label="Model list".*pressed=\{!timeline\}/);
+  assert.match(surface, /<PaneTool label="Timeline".*pressed=\{timeline\}/);
+  assert.match(surface, /aria-expanded=\{open\}/);
+  assert.doesNotMatch(crew, />\s*Use by model/);
+});
+
+test("The Agents picker groups resumed work, follows the latest message and keeps earlier messages separate", () => {
+  const first = { kind: "turn", id: "a", turn: 2, at: 1000, model: "demo:demo", agent: "demo", status: "done" } as const;
+  const agent = { kind: "tool", id: "b", turn: 2, at: 1500, tool: "Agent", title: "Explore", toolKind: "task", status: "running" } as const;
+  const fix = { ...first, id: "c", at: 2000, part: "fix", status: "error" } as const;
+  const latest = { ...first, id: "d", at: 4000, turn: 5 };
+  const items = [first, agent, fix, latest];
+  const history = crewMessages(items, 2);
+  assert.deepEqual(history.messages, [latest, fix]);
+  assert.equal(history.historical, true);
+  assert.deepEqual(history.items, [first, agent, fix]);
+  for (const selected of [null, 5, 9]) {
+    const current = crewMessages(items, selected);
+    assert.equal(current.historical, false);
+    assert.equal(current.latest, 5);
+    assert.equal(current.items, items, "an older background agent is missing from the current message");
+  }
+  assert.deepEqual(crewMessages([], 5).messages, []);
 });
 
 test("A side menu that opens to the left points its row's chevron left", () => {

@@ -16,7 +16,7 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 import {
   AppWindowIcon, ArchiveIcon, ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUUpLeftIcon, ArrowsDownUpIcon, ArrowsInIcon, ArrowsOutIcon, ArticleIcon,
-  BellIcon, BrowserIcon, CalendarBlankIcon, CameraIcon, CaretDoubleRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CaretUpIcon, CardsThreeIcon, ChartBarIcon, ChatCircleDotsIcon, ChatCircleTextIcon, ChatIcon,
+  BellIcon, BrowserIcon, CalendarBlankIcon, CameraIcon, CaretDoubleRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CaretUpIcon, CardsThreeIcon, ChartBarHorizontalIcon, ChartBarIcon, ChatCircleDotsIcon, ChatCircleTextIcon, ChatIcon,
   CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
   DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
@@ -133,6 +133,7 @@ export const I = {
   /** A folded row's small triangle: it points down open, and the row turns it to point at the words shut. */
   twist: ph(CaretDownIcon, { weight: "fill" }),
   usage: ph(ChartBarIcon),
+  timeline: ph(ChartBarHorizontalIcon),
   settings: ph(GearIcon),
   globe: ph(GlobeIcon),
   undo: ph(ArrowUUpLeftIcon),

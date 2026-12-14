@@ -464,6 +464,8 @@ export type Thread = {
   effort?: Effort;
   /** The thinking level the tool really runs the model at, when it isn't `effort` (a tool with no such level). */
   effortNow?: string;
+  /** A message the tool suggests you send next, shown in the empty message box till a turn starts (TurnSink.suggest). */
+  suggestion?: string;
   forkOf?: string;
   archived?: boolean;
   /** When it was archived (store.ts patchThread sets it, whatever archives it), so Archive's times don't move as it's read; unset once brought back, and in sessions archived before it was kept. */
@@ -1054,6 +1056,8 @@ export type Item =
       title: string;
       input?: string;
       output?: string;
+      /** `output` is only its end, as a session opening sends a long one (thread.load); thread.output has the whole. */
+      outputCut?: true;
       /** stopped: you stopped the turn (or it was ended for you) before the call finished. */
       status: "running" | "done" | "failed" | "stopped";
       seconds?: number;
@@ -1901,6 +1905,8 @@ export type Rpc = {
     a higher number came after it.
   */
   "thread.load": [{ id: string }, { items: Item[]; seq: number }];
+  /** One call's whole output, for a row that was sent only its end (outputCut). */
+  "thread.output": [{ threadId: string; itemId: string }, { output?: string }];
   /** Agents outside Liner Code: whether they may in, and the commands that add its MCP server to Claude Code and Codex. */
   "outside.info": [Record<string, never>, { on: boolean; claude: string; codex: string }];
   /**
@@ -1961,7 +1967,7 @@ export type Rpc = {
   "thread.unwarmNew": [{ id: string }, null];
   "thread.queue": [{ id: string; queue: QueuedMessage[] }, Thread];
   /** Rewinds to just before a message you sent: the turns from there come off, and with `files`, so do their changes. */
-  "thread.rewind": [{ threadId: string; itemId: string; files: boolean; force?: boolean }, { turn: number; files: number }];
+  "thread.rewind": [{ threadId: string; itemId: string; files: boolean; force?: boolean }, { turn: number; files: number; /** Claude's memory notes from the removed turns, put back or deleted. */ memory?: number }];
   /** `kept`: why the session's worktree stayed (another session works there, or it holds changes), to say so. */
   "thread.remove": [{ id: string }, { kept?: string } | null];
   /** The session's side chat, started now if it has none; `fresh` starts it again from where the session is. */

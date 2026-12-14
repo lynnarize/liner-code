@@ -15,7 +15,7 @@ import type { SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agen
 import type { Item, PlanEntry, ProviderInfo, Thread, Usage } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { providers, Runtime } from "../src/runtime.ts";
-import { applyTaskTool, claude, resultError, sdk, signedOut, withFiles, type TaskList } from "../src/providers/claude.ts";
+import { applyTaskTool, claude, resultError, sdk, signedOut, waits, withFiles, type TaskList } from "../src/providers/claude.ts";
 import { pdfPages } from "../src/providers/attachments.ts";
 import { ResumeFailed, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink, type WakeTurn } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
@@ -459,30 +459,30 @@ test("claude: Stop reaches background work, and Claude Code waking to report it 
   }
 });
 
-test("claude: a steer moves running subagents to the background, then goes in now", async () => {
+test("claude: a steer while a subagent runs goes as next and moves the subagent to the background, so its work goes on and Claude reads the steer", async () => {
   const { made, restore } = standIn();
+  const was = { ...waits };
+  Object.assign(waits, { steer: 40, steerEvery: 10, steerFor: 200 });
   try {
     const s = claude.open(opts());
     const { sink } = recorder();
     const turn = s.turn("review the repo", sink, new AbortController().signal);
     await until(() => made[0]?.sent.length === 1, "your message went");
+    made[0].emit({ type: "assistant", parent_tool_use_id: null, uuid: "a", session_id: "s", message: { id: "m1", model: "claude-opus-5-5", content: [{ type: "tool_use", id: "agent-call", name: "Agent", input: { subagent_type: "Explore", description: "Explore", prompt: "Look around." } }] } });
     made[0].emit({ type: "system", subtype: "task_started", task_id: "a1", tool_use_id: "agent-call", description: "Explore", task_type: "local_agent", uuid: "x", session_id: "s" });
     await tick(10);
     assert.equal(await s.steer!("only the src folder"), true);
-    assert.deepEqual(made[0].calls.backgrounded, ["agent-call"]);
     await until(() => made[0].sent.length === 2, "the steer went");
     const steer = made[0].sent[1];
-    assert.equal(steer.priority, "now");
-    // The steer cut the step short: the turn waits for the steer's own result.
-    made[0].emit(result({ user_message_uuids: [made[0].sent[0].uuid], terminal_reason: "aborted_streaming" }));
-    let over = false;
-    void turn.then(() => (over = true));
-    await tick(20);
-    assert.equal(over, false);
-    made[0].emit(result({ user_message_uuids: [steer.uuid] }));
+    assert.equal(steer.priority, "next", "now would stop the subagent");
+    await until(() => made[0].calls.backgrounded.length === 1, "the subagent moved to the background");
+    assert.deepEqual(made[0].calls.backgrounded, ["agent-call"]);
+    // Claude reads the steer in the same turn: its result answers both.
+    made[0].emit(result({ user_message_uuids: [made[0].sent[0].uuid, steer.uuid] }));
     await turn;
     s.close();
   } finally {
+    Object.assign(waits, was);
     restore();
   }
 });

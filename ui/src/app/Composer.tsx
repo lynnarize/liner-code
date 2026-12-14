@@ -33,7 +33,7 @@ import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, e
 import { onComposerInsert, toComposer } from "./Find";
 import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
 import { EffortLine, EffortPart, FusionMark, ModelPicker, offerRefs, StarButton, tabOfRef, type EffortHook, type InList } from "./Models";
-import { howNote, PICKER, pickCloses, pickerOut, pickSends, type PickHow } from "./picker";
+import { howNote, PICKER, pickCloses, pickerOut, pickSends, stepEffort, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
 import { prEnd } from "./surface-row";
@@ -44,7 +44,7 @@ import { Rules, type BoxAsk } from "./Ask";
 import { ACCESS_ICONS } from "./access-icons";
 import { usePrecheck, type SendHow } from "./Precheck";
 import { draftRead, draftSaves, wordRead } from "./kept";
-import { coldCompact, commandIconOf, commandsAsk, contextWarns, stashKeyOf, steersHere } from "./composer-rules";
+import { coldCompact, commandIconOf, commandsAsk, contextWarns, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { CardContext, useCompact } from "./DetailsParts";
 import { setContextOpen } from "./pinned";
@@ -426,6 +426,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const [found, setFound] = useState<Choice[]>([]);
   const [tools, setTools] = useState<{ commands: CommandInfo[]; skills: SkillInfo[] } | null>(null);
   const [hl, setHl] = useState(0);
+  // Whether ↑, ↓ or the pointer moved in the list open now: until then Enter in the `$` list sends (composer-rules.ts enterRow).
+  const [moved, setMoved] = useState(false);
+  useEffect(() => setMoved(false), [mention?.start, mention?.kind]);
   const list = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -691,7 +694,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       const list = !tools ? extra :
         mention.kind === "/"
           ? [...extra, ...tools.commands.filter((c) => `${c.name} ${c.description}`.toLowerCase().includes(q)).sort((a, b) => rank(a.name) - rank(b.name)).map((c): Choice => ({ key: c.name, insert: `/${c.name}`, label: `/${c.name}`, hint: c.hint, note: c.description, kind: "/" }))]
-          : tools.skills.filter((x) => `${x.name} ${x.description}`.toLowerCase().includes(q)).sort((a, b) => rank(a.name) - rank(b.name)).map((x): Choice => ({ key: x.name, insert: `$${x.name}`, label: `$${x.name}`, note: x.description, kind: "$", path: x.path }));
+          : skillsFor(tools.skills, mention.query).map((x): Choice => ({ key: x.name, insert: `$${x.name}`, label: `$${x.name}`, note: x.description, kind: "$", path: x.path }));
       // Every command, the list scrolling past its height; skills stay at the first twelve.
       setFound(list.slice(0, mention.kind === "/" ? 80 : 12));
       setHl(0);
@@ -701,6 +704,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     };
   }, [mention, project.id, thread?.id, tools, slashRows]);
 
+  // The row lit is the one Enter would pick: in a `$` list you haven't moved in, none but a skill named in full.
+  const lit = mention && found.length ? enterRow({ kind: mention.kind, moved, query: mention.query, rows: found, hl }) : -1;
   // The row under ↑ and ↓ stays in view in a list that scrolls (a short window).
   useEffect(() => {
     const box = list.current;
@@ -708,7 +713,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     if (!box || !row) return;
     if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
     else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
-  }, [hl, found]);
+  }, [lit, found]);
 
   const onType = (v: string, caret: number) => {
     if (thread && !text.trim() && v.trim()) warmFor(thread);
@@ -723,12 +728,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     setText(v);
     // Changed by hand, it's yours: ↑ on the first line no longer swaps it for an older message.
     recall.current = -1;
-    const before = v.slice(0, caret);
-    // A command only at the very start; a file, skill, or #PR anywhere after a space.
-    const slash = /^\/([\w:.-]*)$/.exec(before);
-    const at = /(^|\s)([@$#])([\w./:-]*)$/.exec(before);
-    setMention(slash ? { start: 0, query: slash[1], kind: "/" } : at ? { start: caret - at[3].length - 1, query: at[3], kind: at[2] as "@" | "$" | "#" } : null);
+    // A command only at the very start; a file, skill, or #PR anywhere after a space; never a price or $PATH (composer-rules.ts mentionAt).
+    setMention(mentionAt(v.slice(0, caret)));
   };
+  // The message the tool suggests you send next, in the empty box's grey words: Tab or → takes it (composer-rules.ts suggestionShown).
+  const suggested = suggestionShown({ suggestion: variant === "session" ? thread?.suggestion : undefined, text, running: Boolean(busy), ask: Boolean(ask), editing: Boolean(editing), aside });
   const skillsUsed = useRef(new Map<string, string | undefined>());
   const pickFile = (c: Choice) => {
     if (!mention) return;
@@ -1456,7 +1460,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             onScroll={(e) => mirrorRef.current && (mirrorRef.current.scrollTop = e.currentTarget.scrollTop)}
             rows={variant === "home" ? 3 : 1}
             value={text}
-            placeholder={ask ? (ask.kind === "plan" ? ask.hint : ask.mode === "back" ? `Tell ${ask.who} what to do instead` : `Or tell ${ask.who} what to do instead`) : !editing && enterMode === "steer" ? "Write to steer: read at the turn's next step" : placeholder}
+            placeholder={ask ? (ask.kind === "plan" ? ask.hint : ask.mode === "back" ? `Tell ${ask.who} what to do instead` : `Or tell ${ask.who} what to do instead`) : !editing && enterMode === "steer" ? "Write to steer: read at the turn's next step" : (suggested ?? placeholder)}
             aria-label="Message"
             onChange={(e) => {
               // The first key into an empty box while an ask is up starts sending it back: what you write is what to do instead.
@@ -1468,7 +1472,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             onSelect={(e) => mention && e.currentTarget.selectionEnd !== mention.start + 1 + mention.query.length && setMention(null)}
             onBlur={() => (setStashOpen(false), setMention(null))}
             onPaste={(e) => {
-              if (e.clipboardData.files.length) {
+              // Text copied from Word or Keynote comes with a picture of itself: the text goes in, the picture doesn't (composer-rules.ts pasteAttaches).
+              if (pasteAttaches({ files: [...e.clipboardData.files], plain: e.clipboardData.getData("text/plain"), html: e.clipboardData.getData("text/html") })) {
                 e.preventDefault();
                 addFiles(e.clipboardData.files);
                 return;
@@ -1499,16 +1504,27 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               // An Escape the details card already took (Session.tsx, in the capture phase) put the card away: it stops no turn and answers no ask.
               if (e.key === "Escape" && e.nativeEvent.defaultPrevented) return;
               if (mention && found.length) {
+                const rule = { kind: mention.kind, moved, query: mention.query, rows: found, hl };
+                const at = enterRow(rule);
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
-                  setHl((h) => (h + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length);
+                  setHl(stepRow(at, e.key === "ArrowDown", found.length));
+                  setMoved(true);
                   return;
                 }
-                if (e.key === "Enter" || e.key === "Tab") {
+                if (e.key === "Enter" && at >= 0) {
                   e.preventDefault();
-                  pickFile(found[hl]);
+                  pickFile(found[at]);
                   return;
                 }
+                // Tab always completes (composer-rules.ts tabRow): left to itself it moved the focus out of the box.
+                if (e.key === "Tab" && tabRow(rule) >= 0) {
+                  e.preventDefault();
+                  pickFile(found[tabRow(rule)]);
+                  return;
+                }
+                // A `$word` you never moved into the list for is a word of the message: Enter sends it, with the list let go.
+                if (e.key === "Enter") setMention(null);
                 if (e.key === "Escape") {
                   e.preventDefault();
                   setMention(null);
@@ -1545,6 +1561,21 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               }
               // An ask at the composer takes Enter and Esc as askKey says (ask-text.ts); else they do what they do below.
               if (ask?.onKey(e)) return;
+              // Taken as if you'd typed it, so the tool warms up as it does for your own first key.
+              if (suggested && takesSuggestion(e, suggested)) {
+                e.preventDefault();
+                onType(suggested, suggested.length);
+                return;
+              }
+              // ⌃⇧, and ⌃⇧. step the session's effort as the picker's track would, never round past an end (picker.ts stepEffort).
+              // A mirrored session runs at what its own computer set, so it has no effort to change here.
+              const stepUp = is(e.nativeEvent, "effort.up");
+              if (stepUp || is(e.nativeEvent, "effort.down")) {
+                e.preventDefault();
+                const id = mirrored ? undefined : stepEffort(levels.list, settings.effort, levels.fallback, stepUp);
+                if (id !== undefined) onSettings({ effort: id });
+                return;
+              }
               if (is(e.nativeEvent, "stash")) {
                 e.preventDefault();
                 stash();
@@ -1606,14 +1637,14 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               {found.map((f, i) =>
                 f.kind === "/" ? (
                   // A command's row: its icon, its name without the slash, what it does in grey; Liner Code's own read as the tools' do, no tag. A row that does something else when picked keeps its tag (a design skill's Load for this design).
-                  <button key={f.key} type="button" role="option" aria-selected={i === hl} className="lc-mention-row l-focus" data-kind="/" title={f.hint ? `${f.label} ${f.hint}` : f.label} onMouseEnter={() => setHl(i)} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
+                  <button key={f.key} type="button" role="option" aria-selected={i === lit} className="lc-mention-row l-focus" data-kind="/" title={f.hint ? `${f.label} ${f.hint}` : f.label} onMouseEnter={() => (setHl(i), setMoved(true))} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
                     <CommandIcon name={f.label.slice(1)} />
                     <span className="lc-mention-n">{f.label.slice(1)}</span>
                     {f.note && <span className="lc-mention-d">{f.note}</span>}
                     {f.tag && <span className="lc-mp-def">{f.tag}</span>}
                   </button>
                 ) : (
-                  <button key={f.key} type="button" role="option" aria-selected={i === hl} className="lc-mention-row l-focus" data-kind={f.kind} onMouseEnter={() => setHl(i)} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
+                  <button key={f.key} type="button" role="option" aria-selected={i === lit} className="lc-mention-row l-focus" data-kind={f.kind} onMouseEnter={() => (setHl(i), setMoved(true))} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
                     {f.kind === "@" ? <I.file size={14} /> : f.kind === "$" ? <I.notes size={14} /> : f.kind === "#" ? <I.branch size={14} /> : null}
                     <span className="lc-mono lc-mention-n">
                       {f.label}

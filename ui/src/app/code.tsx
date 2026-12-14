@@ -5,10 +5,12 @@
 import { tokenize, type Lang, type Token } from "@liner/components/code-block/tokenize";
 import { diffRows, type Row } from "@liner/pro/code-diff/diff";
 import "@liner/components/code-block/code-block.css";
+import { splitLines } from "./file-lines";
 
 const EXT: Record<string, Lang> = { tsx: "tsx", jsx: "tsx", ts: "ts", mts: "ts", cts: "ts", js: "js", mjs: "js", cjs: "js", css: "css", scss: "css", json: "json", sh: "bash", bash: "bash", zsh: "bash", html: "html", svg: "html", xml: "html", vue: "html", svelte: "html" };
 export const langOf = (path: string): Lang | undefined => EXT[path.split(".").pop()?.toLowerCase() ?? ""];
-export const linesOf = (text?: string) => (text === undefined || text === "" ? [] : text.replace(/\n$/, "").split("\n"));
+// A line ends at \n or \r\n: a file saved on Windows showed a stray \r at the end of every line (file-lines.ts).
+export const linesOf = splitLines;
 export const tokensOf = (lines: string[], lang?: Lang): Token[][] => (lang && lines.length < 20000 ? tokenize(lines.join("\n"), lang) : lines.map((l) => (l ? [{ text: l, kind: "" }] : [])));
 
 export const Toks = ({ line }: { line?: Token[] }) => (

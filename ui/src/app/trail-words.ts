@@ -93,3 +93,10 @@ export function tagsThatFit(widths: number[], room: number, gap: number, more: n
   }
   return widths.length;
 }
+
+/** What going back to an earlier message put back, for its toast: the files (when you asked), and Claude's memory notes from the turns that came off. */
+export function wentBack(r: { files: number; memory?: number }, files: boolean) {
+  const n = (k: number, one: string) => `${k} ${k === 1 ? one : `${one}s`}`;
+  const said = files && r.files ? `${n(r.files, "file")} back as they were` : "The files stay as they are";
+  return r.memory ? `${said}. Claude's memory: ${n(r.memory, "note")} from those turns taken back` : said;
+}

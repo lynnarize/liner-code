@@ -37,7 +37,7 @@ export async function mockOpenCode(password = "pw-secret") {
     /** Lists the command list gives first, in turn, before `commands`. */
     firstLists: [] as { name: string }[][],
   };
-  const hooks: { prompt?: Hook; command?: Hook; interrupt?: Hook } = {};
+  const hooks: { prompt?: Hook; steer?: Hook; command?: Hook; interrupt?: Hook } = {};
   const emit = (type: string, data: Json) => {
     const line = `data: ${JSON.stringify({ id: `evt_${n++}`, type, data })}\n\n`;
     for (const res of sse) res.write(line);
@@ -103,7 +103,7 @@ export async function mockOpenCode(password = "pw-secret") {
     }
     if (req.method === "GET" && rest === "/message") return json(res, 200, { data: state.messages[sid] ?? [], cursor: { previous: null, next: null } });
     if (req.method === "POST" && rest === "/prompt") {
-      if (body?.delivery === "steer") return json(res, 200, { data: { id: `msg_${n++}` } });
+      if (body?.delivery === "steer") return hooks.steer?.(sid, body, res) ? undefined : json(res, 200, { data: { id: `msg_${n++}` } });
       if (hooks.prompt?.(sid, body ?? {}, res)) return;
       const id = `msg_${n++}`;
       json(res, 200, { data: { id } });

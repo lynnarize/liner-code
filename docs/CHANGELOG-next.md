@@ -5,6 +5,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Added
 
+- A suggested next message shows in the empty message box after a turn, from Claude Code and from
+  ACP agents that offer one; Tab or → takes it, and typing replaces it. Claude Code makes it from
+  the turn's cached prompt, and its own setting can turn it off.
+- ⌃⇧, and ⌃⇧. step the thinking level down and up from the message box.
+- Antigravity 1.5.22 and later gets your connections by address at Full access.
 - Liner Design can make pictures. Pick a picture box and the message box becomes the picture's own:
   say what it shows, choose Photo, Illustration, Icon, Texture or Cut-out, and four takes land above
   the box; press one to put it in the frame, and ⌘Z takes it back. A Pictures tab keeps every picture
@@ -43,6 +48,35 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   ones at work.
 
 ### Fixed
+
+- Steering Claude while a build or test runs moves the command to the background so it finishes,
+  and Claude reads your message at once; a steer behind anything else still cuts in.
+- Below Full access, a project's own Claude Code hooks, `.mcp.json` servers and plugins don't run
+  until you trust the folder, once, from the ask; CLAUDE.md and the project's rules still load.
+- Edit from here also takes back the memory notes Claude wrote in the turns it removes.
+- Programs a Codex or Claude Code session sent to the background end when the session closes, and
+  an idle close or a higher thinking level waits while they run.
+- A long session opens faster: long read and edit outputs come trimmed and load whole when you
+  open their row.
+- Codex thinks at the level you picked after it reopens, not at the one in its config.toml; a
+  higher level reopens it, and waits while one of its agents is still working.
+- A plain rate limit on Codex is said as an error and no longer marks your plan as used up for an
+  hour. A Codex hook's warning or stop reason shows, a half-written answer Codex retried is taken
+  back, and a step you declined reads as stopped, not failed.
+- ACP agents: a question with several choices sends each one, Antigravity's "Other" answers fold
+  into their question in order, an error says its reason instead of "Internal error", a turn cut
+  at its step limit says so, a command Antigravity ran that failed shows as failed, and connections
+  an agent can't reach are named. An agent that crashes loading its last session starts fresh.
+- Text Liner Code hands to Antigravity can no longer run its slash commands.
+- OpenCode: a message sent during a turn that Stop took back goes with your next one, the context
+  meter uses the model's input limit, and one very large event no longer stalls the engine.
+- Imported Claude Code sessions keep messages sent from your editor or while Claude was working.
+- Replies from agents without message ids no longer split in the middle of a code block.
+- Typing `$PATH` or `$5` no longer opens the skill list, and Enter sends unless you moved into it.
+- PageUp and PageDown in the message box scroll the chat, and Home and End do from the box's ends.
+- Text copied from Word, Excel or Keynote pastes as text; ⇧⌘V pastes any copy as plain text.
+- Big files open in Files at once and scroll smoothly, and ⌘F finds in them. A streaming reply
+  redraws only itself, not the whole turn.
 
 - Codex answers again: every turn ended with "failed to load workspace requirements" after five
   Reconnecting lines, since Codex now wants a default named beside the sandbox profiles that keep your

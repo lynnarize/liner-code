@@ -26,6 +26,19 @@ export function scrub(text: string, env: NodeJS.ProcessEnv = process.env) {
     .replace(/\b(?:sk-[A-Za-z0-9][A-Za-z0-9_-]{7,}|ghp_[A-Za-z0-9]+|xox[a-zA-Z]-[A-Za-z0-9-]+)\b/g, "[redacted]");
 }
 
+/** Folders at the top of a disk: a word naming one is a path, never an agent's command. */
+const ROOT_FOLDERS = new Set(["tmp", "etc", "usr", "var", "opt", "bin", "sbin", "lib", "dev", "home", "root", "srv", "mnt", "proc", "sys", "private", "Users", "Applications", "Library", "System", "Volumes"]);
+/** A shell command whose next word is a path ("ls /tmp", "cd /build"), so that word is one too. */
+const PATH_BEFORE = /(?:^|[\s`$(])(?:sudo\s+)?(?:ls|cd|pushd|cat|less|head|tail|rm|rmdir|mkdir|cp|mv|ln|touch|chmod|chown|stat|du|df|find|tree|file|open|grep|rg)(?:\s+-[\w-]+)*\s+$/;
+/**
+  Text Liner Code writes for Antigravity, made safe to send: agy runs a command it knows found anywhere in a prompt, not only at
+  its start, so a "/review" quoted in an earlier answer would run. A word joiner after the slash keeps it a word to the model.
+  Only a word that starts with one slash: a path (/src/app.ts, two slashes) is left as it is, and so is a one-part path that is
+  plainly one (/tmp, or what a shell command names: "ls /build"), which a command copied from the note must still reach.
+*/
+export const inertSlashes = (text: string) =>
+  text.replace(/(?<=^|\s)\/([^\s/]+)(?=\s|$)/g, (word, name: string, at: number) => (ROOT_FOLDERS.has(name.replace(/[.,;:!?)`'"]+$/, "")) || PATH_BEFORE.test(text.slice(Math.max(0, at - 60), at)) ? word : `/\u2060${name}`));
+
 export type ToolUpdate = {
   /** The provider's id for the call, so later updates find it. */
   key: string;
@@ -87,6 +100,11 @@ export function saysOf(text: unknown) {
 export type TurnSink = {
   /** Streamed answer text. A new `block` starts a new paragraph item. */
   text(delta: string, block?: string): void;
+  /**
+    Takes back the text streamed under `block` (a draft cut off by a retry, which the full answer replaces): its item leaves the
+    timeline and the saved thread. Nothing, for a block it never streamed.
+  */
+  withdraw?(key: string): void;
   reasoning(delta: string, block?: string): void;
   tool(update: ToolUpdate): void;
   plan(entries: PlanEntry[]): void;
@@ -126,6 +144,11 @@ export type TurnSink = {
   window?(w: LimitWindow): void;
   /** The tool is at work where nothing shows (a subagent's step, a retry): the watchdog starts counting again. */
   heard?(): void;
+  /**
+    A message the tool suggests you send next (Thread.suggestion), shown in the empty message box once the turn ends. The
+    latest wins; an empty text takes it back.
+  */
+  suggest?(text: string): void;
 };
 
 /**
@@ -233,6 +256,11 @@ export type OpenOptions = {
   onHermesCounted?: (c: { input: number; output: number; reads: number }) => void;
   /** The session's context as the tool says it with no turn open (an ACP agent's usage_update after its prompt answered): the thread's meter only, no turn's state. */
   onUsage?: (u: Pick<Usage, "contextTokens" | "contextWindow">) => void;
+  /**
+    A suggested next message said with no turn open (it arrives after the turn's answer): as TurnSink.suggest. Dropped while a
+    later turn runs, since it answered the turn before.
+  */
+  onSuggest?: (text: string) => void;
 };
 
 /** What the runtime says of a turn's text beyond the text itself (ProviderSession.turn). */

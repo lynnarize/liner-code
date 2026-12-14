@@ -32,7 +32,9 @@ import { SentWith } from "./SentWith";
 import { bridge, isNative } from "./bridge";
 import * as os from "./os";
 import { thoughtLine } from "./live-thought";
-import { didTags, errorRuns, inputShown, stepsEdited, tagsThatFit } from "./trail-words";
+import { liveText, liveThoughts, turnShape } from "./turn-shape";
+import { didTags, errorRuns, inputShown, stepsEdited, tagsThatFit, wentBack } from "./trail-words";
+import { printedOf, wholeOutput } from "./tool-output";
 import { levelName } from "./picker";
 import { answerOf as answerIn, OTHER, seedOf, selectedOf as selectedIn } from "./question-seed";
 import "./timeline.css";
@@ -144,10 +146,11 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   const items = given ?? own;
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
-  // Each turn keeps its item list while nothing in it changes, so only the turn that streams redraws.
+  // Each turn keeps its item list while nothing in it changes but the words that stream (turn-shape.ts), so a frame of a
+  // reply redraws no turn: the block that streams reads its own words.
   const kept = useRef(new Map<number, Item[]>());
   const turns = useMemo(() => {
-    const list = turnsOf(items, kept.current);
+    const list = turnsOf(items).map((t) => ({ ...t, items: turnShape(t.items, kept.current.get(t.turn)) }));
     kept.current = new Map(list.map((t) => [t.turn, t.items]));
     return list;
   }, [items]);
@@ -157,6 +160,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   const grow = useSteady(onGrow);
   return (
     <ReviewIn.Provider value={reviewIn}>
+    <ThreadIn.Provider value={threadId}>
     <div className="lc-tl">
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
@@ -169,6 +173,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
         <ChatCards threadId={threadId} teamCard={teamCard} />
       </Boundary>
     </div>
+    </ThreadIn.Provider>
     </ReviewIn.Provider>
   );
 }
@@ -230,6 +235,23 @@ function PlanCard({ threadId, it, end }: { threadId: string; it: Extract<Item, {
 
 /** Where the timeline's onReview opens a file, for its rows' labels (Props, reviewIn). */
 const ReviewIn = createContext("in Changes");
+/** The timeline's thread, for a block that reads its own words while they stream (useWords). */
+const ThreadIn = createContext<string | undefined>(undefined);
+
+/**
+  A reply's or a thought's words. While they stream the turn keeps an older object of the item (turn-shape.ts), so the
+  block reads them from the timeline itself, and a frame of words redraws that block alone.
+*/
+function useWords(it: Extract<Item, { kind: "text" | "reasoning" }>) {
+  const threadId = useContext(ThreadIn);
+  return useEngine((s) => (it.streaming && threadId ? liveText(s.items[threadId], it) : it.text));
+}
+
+/** A reply, its block on its own: an earlier answer sits still while a later one streams. */
+const Answer = memo(function Answer({ it, planning, animate, onGrow }: { it: Extract<Item, { kind: "text" }>; planning: boolean; animate: boolean; onGrow?: () => void }) {
+  const text = useWords(it);
+  return <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} animate={animate} onGrow={onGrow} />;
+});
 
 const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
@@ -362,7 +384,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
         const planning = Boolean((at ?? marker)?.planning);
         const draft = planning && unplanned(i) ? draftOf(it.text) : null;
         // A lead's tag still arriving ("<pl") isn't shown: the words before it stay as they were when the plan starts.
-        if (!draft) blocks.push({ key: it.id, node: <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(it.text).replace(/<\/?[a-z]*$/i, "") : untag(it.text)} streaming={it.streaming} animate={fresh(it.id)} onGrow={onGrow} /> });
+        if (!draft) blocks.push({ key: it.id, node: <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
         else {
           // What the lead says around its plan reads in order around this line, and the card and
           // those words take the same keys when the turn ends (the engine's ids), so they settle
@@ -860,9 +882,14 @@ function TurnStop({ threadId }: { threadId: string }) {
   ends, on the folded line's own frame (.lc-trail), so the answer under it never moves; the agents it sent hang under it.
   Its steps open under it, as the folded line's do. Scrolled out of view, the same line pins over the message box.
 */
-function TurnLive({ threadId, items, docked, draw, sent }: { threadId: string; items: Item[]; docked?: boolean; draw?: Props["draw"]; sent?: Tool[] }) {
+function TurnLive({ threadId, items: shape, docked, draw, sent }: { threadId: string; items: Item[]; docked?: boolean; draw?: Props["draw"]; sent?: Tool[] }) {
   const row = useRef<HTMLDivElement>(null);
   useTurnRowWatch(threadId, row);
+  // The turn's shape keeps an older object of a thought that streams (turn-shape.ts): the live line says its newest words.
+  const list = useEngine((s) => s.items[threadId]);
+  const was = useRef<{ shape: Item[]; items: Item[] }>(undefined);
+  const items = useMemo(() => liveThoughts(list, shape, was.current?.shape === shape ? was.current.items : undefined), [list, shape]);
+  was.current = { shape, items };
   return (
     <div ref={row} className="lc-trail" data-live>
       <LiveLine threadId={threadId} items={items} docked={Boolean(docked)} draw={draw} pin={false} inTurn end={<TurnStop threadId={threadId} />} />
@@ -993,8 +1020,10 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
 const shown =(it: Extract<Item, { kind: "reasoning" }>) => Boolean(it.text.trim()) && (it.streaming || (it.seconds ?? 0) >= 3);
 
 /** Thinking: a quiet fold that says how long it took, the words and then the chevron. On an open trail it's one of its rows. */
-function Thought({ it }: { it: Extract<Item, { kind: "reasoning" }> }) {
+function Thought({ it: shaped }: { it: Extract<Item, { kind: "reasoning" }> }) {
   const [open, setOpen] = useState(false);
+  const text = useWords(shaped);
+  const it = text === shaped.text ? shaped : { ...shaped, text };
   if (!shown(it)) return null;
   return (
     <div className="lc-thought" data-open={open || undefined} data-live={it.streaming || undefined}>
@@ -1532,12 +1561,29 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
           {s.tools.map((t) => (
             <Fragment key={t.id}>
               {inputShown(t, s.target) && <pre className="lc-pre">{t.input}</pre>}
-              {t.output && <pre className="lc-pre" data-out>{tailOf(t.output)}</pre>}
+              {t.output && <Printed t={t} />}
             </Fragment>
           ))}
         </div>
       )}
     </li>
+  );
+}
+
+/** What an opened step's call printed, its end: a long one the session was sent cut (outputCut) is asked for whole as it opens. */
+function Printed({ t }: { t: Tool }) {
+  const threadId = useContext(ThreadIn);
+  const [whole, setWhole] = useState<string>();
+  useEffect(() => {
+    if (!t.outputCut || !threadId) return;
+    let on = true;
+    void wholeOutput(threadId, t.id, (p) => rpc("thread.output", p)).then((o) => on && o !== undefined && setWhole(o));
+    return () => void (on = false);
+  }, [threadId, t.id, t.outputCut]);
+  return (
+    <pre className="lc-pre" data-out>
+      {tailOf(printedOf(t, whole))}
+    </pre>
   );
 }
 
@@ -2598,8 +2644,10 @@ function LimitCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
 const SHOWN_ICON: Record<ShownChip["kind"], (p: { size?: number }) => ReactNode> = { check: I.shield, frame: I.page, layer: I.box, compare: I.contrast, build: I.code };
 
 function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<Item, { kind: "user" }>; fresh: boolean; onReview?: (checkpointId: string, path?: string) => void }) {
-  const thread = useEngine((s) => threadOf(s, threadId));
-  const running = thread?.status === "running";
+  // Only what it uses of the session, as values: the session changes many times a turn (its doing line, its clock), and
+  // selecting the whole of it redrew every message you sent each time.
+  const running = useEngine((s) => threadOf(s, threadId)?.status === "running");
+  const projectId = useEngine((s) => threadOf(s, threadId)?.projectId);
   // Only the checkpoints: the whole timeline would redraw every message you sent with each streamed word.
   const cps = useItemsWhere(threadId, isCheckpoint) as Checkpoint[];
   const [edit, setEdit] = useState<string | null>(null);
@@ -2633,7 +2681,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       const r = await rpc("thread.rewind", { threadId, itemId: it.id, files: revertFiles, force });
       wound = true;
       await rpc("thread.send", { id: threadId, text: text + rest });
-      toast(`Went back to turn ${r.turn}`, { description: revertFiles && r.files ? `${plural(r.files, "file")} back as they were` : "The files stay as they are" });
+      toast(`Went back to turn ${r.turn}`, { description: wentBack(r, revertFiles) });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       // Gone back but not sent: this message came off with the turns, so your words go to the composer.
@@ -2650,7 +2698,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
     try {
       const r = await rpc("thread.rewind", { threadId, itemId: it.id, files: revertFiles, force });
       setRewinding(false);
-      toast(`Undid back to turn ${r.turn}`, { description: revertFiles && r.files ? `${plural(r.files, "file")} back as they were` : "The files stay as they are" });
+      toast(`Undid back to turn ${r.turn}`, { description: wentBack(r, revertFiles) });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (revertFiles && !force && /^Changed after that turn:/.test(message))
@@ -2661,10 +2709,10 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
     }
   };
   const forkHere = async () => {
-    if (!thread) return;
+    if (!projectId) return;
     setBusy(true);
     try {
-      const forked = await rpc("thread.create", { projectId: thread.projectId, forkOf: thread.id, forkTurn: it.turn });
+      const forked = await rpc("thread.create", { projectId, forkOf: threadId, forkTurn: it.turn });
       toast.success(`Forked from turn ${it.turn}`);
       window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: forked.id } }));
     } catch (e) {

@@ -35,6 +35,8 @@ import { effortOf, skillsIn, ULTRACODE, ULTRATHINK } from "./models.ts";
 import { compareVersions, versionOf as nameVersion } from "../../../contracts/src/lineup.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
+import { heldIn, heldWords, holdSettings, trust, type ProjectHolds } from "./claude-trust.ts";
+import { listed, Seen, type Started } from "./strays.ts";
 
 /** The SDK's query() and transcript reader, held here so tests can stand in a Claude Code of their own. */
 export const sdk = { query, getSessionMessages };
@@ -42,9 +44,14 @@ export const sdk = { query, getSessionMessages };
 /**
   How long, in milliseconds: a resumed Claude Code has to say it's up, the connections have to be
   handed over before a turn goes without them, a stopped turn has to say it ended, and Claude Code
-  has to list your ask rules while a step waits on them.
+  has to list your ask rules while a step waits on them. A steer waits `steer` after a command or
+  agent began before moving it to the background (Claude Code takes about three seconds to register
+  it as a task it can move), and asks again every `steerEvery` for `steerFor` while it can't yet.
 */
-export const waits = { open: 90_000, link: 30_000, stop: 4_000, rules: 3_000, settle: 10_000 };
+export const waits = { open: 90_000, link: 30_000, stop: 4_000, rules: 3_000, settle: 10_000, steer: 3_000, steerEvery: 1_000, steerFor: 15_000 };
+
+/** The calls Claude Code can move to the background (its Ctrl+B): a command and a subagent. */
+const MOVABLE = new Set(["Bash", "PowerShell", "Agent", "Task"]);
 
 /**
   Only until Claude Code answers: the engine asks it for its real list as it starts. No effort levels: those are Claude Code's
@@ -863,7 +870,7 @@ async function treeOf(pid: number | undefined, mark: Mark): Promise<Proc[]> {
 }
 
 /** A Claude Code process the SDK started: its marker, its pid as it spawned, and the end of what it said on stderr. */
-type Own = { mark: Mark; pid?: number; said?: string };
+type Own = { mark: Mark; pid?: number; said?: string; gone?: boolean };
 
 /**
   Claude Code started for the SDK (its spawnClaudeCodeProcess) as the SDK's own spawn starts it, and holding its marker file
@@ -884,7 +891,11 @@ function spawnMarked(s: SpawnOptions, own: Own): SpawnedProcess {
   // Read, or a Claude Code that says a lot there would stall on a full pipe; its end is said with a failure, as the SDK's own spawn does.
   child.stderr?.setEncoding("utf8");
   child.stderr?.on("data", (d: string) => void (own.said = ((own.said ?? "") + d).slice(-4000)));
-  child.once("exit", () => void letGo(own.mark.file));
+  child.once("exit", () => {
+    // Its pid may be given out again: what is below it from now on isn't what it started.
+    own.gone = true;
+    void letGo(own.mark.file);
+  });
   return child as unknown as SpawnedProcess;
 }
 
@@ -900,6 +911,15 @@ async function letGo(file: string | undefined) {
 
 /** How long a close waits for Claude Code's process to be gone: the SDK's grace before its kill, and a little more. */
 const CLOSE_WAIT_MS = 5000;
+/** How long a close looks at Claude Code's tree before it goes: a slow look never holds the close. */
+const CLOSE_LOOK_MS = 1500;
+
+/**
+  How Claude Code's processes are looked at, here so a test can stand in for a program whose environment can't be read:
+  `marked`, by its marker (exec.ts markedPids); `list`, the listing with starts (strays.ts); `every`, how often its tree is
+  looked at while a command or a task of its runs.
+*/
+export const claudeLooks = { marked: markedPids, list: listed, every: 2000 };
 
 type TaskEnd = Extract<SDKMessage, { type: "system"; subtype: "task_notification" }>;
 type Run = { title: string; path?: string; agent: NonNullable<ToolUpdate["agent"]>; calls: string[]; status: "running" | "done" | "failed"; sink: TurnSink; text?: string; end?: TaskEnd };
@@ -947,6 +967,11 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
     }
   }
 }
+
+/** The answer that trusts a project's own Claude settings (askTrust). */
+export const TRUST_PROJECT = "Trust this project's Claude settings";
+/** Folders whose own Claude settings you said Not now to, while this engine runs: later sessions there say so, not ask again. */
+const declined = new Set<string>();
 
 class ClaudeSession implements ProviderSession {
   private q: Query | null = null;
@@ -1012,10 +1037,23 @@ class ClaudeSession implements ProviderSession {
   */
   private tasks = new Map<string, { description: string; toolUseId?: string; type?: string; background?: boolean }>();
   private ended = new Map<string, { description: string; toolUseId?: string; type?: string; background?: boolean }>();
+  /** The main thread's calls of this turn still waiting for their result, by call: their tool and when they began. `moved`: a steer moved it to the background. */
+  private open = new Map<string, { name: string; at: number; moved?: boolean }>();
+  /** Calls a steer is moving to the background now, so a second steer doesn't ask twice. */
+  private moving = new Set<string>();
+  /** Calls a steer moved to the background after Stop was pressed, whose task Claude Code hasn't said it started yet: stopped once it does. */
+  private stopOnStart = new Set<string>();
   /** Queries left behind (one whose resume failed): what they still say goes nowhere. */
   private retired = new WeakSet<Query>();
   /** Each process's pid, as the SDK says it spawned it, and its own marker (RUN_ENV in its environment), which all it starts inherits: what a cut ends. */
   private marks = new WeakMap<Query, Own>();
+  /** Every Claude Code process this session started since its last close, a reopen's and a retired one's too: what a close ends what they left of. */
+  private owns: Own[] = [];
+  /** What was seen below those processes while a command or a task ran (strays.ts), and its look every few seconds. */
+  private strays = new Seen();
+  private watch: NodeJS.Timeout | undefined;
+  /** Whether a command or a task ran at the last look: the look after one ends is the last. */
+  private ran = false;
   /** A process Stop gave up on, being ended (cut): the next process waits for it to be gone. */
   private cutting: Promise<void> | null = null;
   /** Tasks Stop ended: their notifications are expected, and wake nothing. */
@@ -1073,6 +1111,12 @@ class ClaudeSession implements ProviderSession {
   private owedNote: string | null = null;
   /** It was asked for something that lives in its process with no task to show for it (OUTLIVES): from then on it's never closed for idleness. */
   private lasting = false;
+  /** What of the project's own Claude settings its process was started without (claude-trust.ts), null when nothing. */
+  private holding: ProjectHolds | null = null;
+  /** The turn whose result ended it, while its sink is let go of: what comes after its result (a suggestion) is said with no turn open. */
+  private answered: TurnSink | null = null;
+  /** Whether this session asked to trust the project's own Claude settings: once a session. */
+  private trustAsked = false;
 
   constructor(o: OpenOptions) {
     this.o = o;
@@ -1097,6 +1141,10 @@ class ClaudeSession implements ProviderSession {
     const denied = [...new Set([...(o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : [])])];
     const sealed: Partial<Options> = o.sealed && !o.plain ? { settingSources: [], skills: [], plugins: [], strictMcpConfig: true, agents: undefined, disallowedTools: [...new Set([...denied, "Skill"])] } : {};
     const plain: Partial<Options> = o.plain ? { tools: [], settingSources: [], settings: { permissions: { deny: PLAIN_DENIED } }, mcpServers: undefined, agents: undefined, permissionMode: "default", disallowedTools: ["mcp__*"], systemPrompt: o.soul, thinking: { type: "disabled" } } : {};
+    // Below Full, the project's own hooks and .mcp.json servers wait for you to trust the folder (claude-trust.ts). Sealed and
+    // plain sessions read no settings files at all.
+    const holds = o.sealed || o.plain ? null : heldIn(o.cwd, this.access === "full");
+    this.holding = holds;
     const value = randomUUID();
     // Its file too, named for the same value (exec.ts sweepMarks), which a dead engine's next one finds it by.
     const own: Own = { mark: { name: RUN_ENV, value, file: process.platform === "win32" ? undefined : markFile("run", value) } };
@@ -1106,7 +1154,7 @@ class ClaudeSession implements ProviderSession {
       model: o.model || undefined,
       effort: sdkEffort(o.effort),
       // Ultracode: standing multi-agent workflows on top of extra high effort. Liner Code's own ask rules (LINER_ASKS).
-      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), permissions: { ask: LINER_ASKS } },
+      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), permissions: { ask: LINER_ASKS }, ...(holds ? holdSettings(holds) : {}) },
       thinking: { type: "adaptive", display: "summarized" },
       permissionMode: o.side ? "default" : modeOf(this.access, this.noAuto),
       // A sidekick sends no agents of its own: the lead waits on it, and nobody would see theirs. Workflow runs a script of agents
@@ -1120,6 +1168,9 @@ class ClaudeSession implements ProviderSession {
       persistSession: o.ephemeral ? false : undefined,
       settingSources: ["user", "project", "local"],
       systemPrompt: { type: "preset", preset: "claude_code", append: o.soul || undefined },
+      // A message you might send next, after each turn, for the empty message box: Claude Code's own switches still turn it off
+      // (CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION, promptSuggestionEnabled in its settings). Not where no message box waits for it.
+      promptSuggestions: o.plain || o.side || o.sidekick || o.swarm || o.scan || o.ephemeral || o.sealed ? undefined : true,
       // A marker of this process's own, which all it starts inherits: one that never answers Stop is ended with all of it (cut).
       env: { ...o.env, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value },
       permissionPrompts: "host",
@@ -1213,6 +1264,11 @@ class ClaudeSession implements ProviderSession {
     this.asked = options.permissionMode;
     this.q = sdk.query({ prompt: this.inbox, options });
     this.marks.set(this.q, own);
+    this.owns.push(own);
+    if (!this.watch && process.platform !== "win32") {
+      this.watch = setInterval(() => void this.look(), claudeLooks.every);
+      this.watch.unref();
+    }
     void this.pump(this.q);
     // The connections go over stdin rather than on the command line with `liner`, where any program
     // on this Mac could read their keys: the SDK writes `mcpServers` as --mcp-config,
@@ -1423,6 +1479,8 @@ class ClaudeSession implements ProviderSession {
     this.inbox.end();
     this.inbox = new Inbox();
     this.tasks.clear();
+    this.open.clear();
+    this.stopOnStart.clear();
     this.endRuns("failed");
     this.hushed.clear();
     this.hushedNotes = 0;
@@ -1432,8 +1490,13 @@ class ClaudeSession implements ProviderSession {
   /** Work Claude Code runs as a task, kept whether or not a turn runs, so Stop and a steer can reach it. */
   private track(m: SDKMessage) {
     if (m.type !== "system") return;
-    if (m.subtype === "task_started") this.tasks.set(m.task_id, { description: m.description, toolUseId: m.tool_use_id, type: m.task_type, background: m.is_backgrounded });
-    else if (m.subtype === "task_updated" && m.patch.is_backgrounded !== undefined) {
+    if (m.subtype === "task_started") {
+      this.tasks.set(m.task_id, { description: m.description, toolUseId: m.tool_use_id, type: m.task_type, background: m.is_backgrounded });
+      if (m.tool_use_id && this.stopOnStart.delete(m.tool_use_id)) {
+        this.hushed.add(m.task_id);
+        void this.q?.stopTask(m.task_id).catch(() => {});
+      }
+    } else if (m.subtype === "task_updated" && m.patch.is_backgrounded !== undefined) {
       const t = this.tasks.get(m.task_id);
       if (t) t.background = m.patch.is_backgrounded;
     } else if (m.subtype === "task_notification") {
@@ -1523,6 +1586,12 @@ class ClaudeSession implements ProviderSession {
       sink?.usage({ contextTokens: 0 });
       return;
     }
+    // A suggested next message comes after the turn's result, so the turn has ended by then: it goes to the thread as one said with
+    // no turn open. One that comes while a turn runs answered the turn before it (or one still taking a steer in), and is dropped.
+    if (m.type === "prompt_suggestion") {
+      if ((!sink || sink === this.answered) && m.suggestion.trim()) this.o.onSuggest?.(m.suggestion.trim());
+      return;
+    }
     if (!sink) return this.whileIdle(m);
     if (m.type === "system" && m.subtype === "init") {
       sink.session(m.session_id);
@@ -1584,6 +1653,8 @@ class ClaudeSession implements ProviderSession {
           this.unhold(sink, b.type === "tool_use");
           this.thought = null;
         }
+        // Claude Code can start a call while its message still streams: it counts as running from here.
+        if (b.type === "tool_use" && !this.open.has(b.id)) this.open.set(b.id, { name: b.name, at: Date.now() });
         if (b.type === "text") this.blocks.set(ev.index, { kind: "text", key });
         else if (b.type === "thinking") this.blocks.set(ev.index, { kind: "thinking", key });
         // A plan is written into the call's input, which can take a while: the timeline says it's being written meanwhile.
@@ -1647,6 +1718,9 @@ class ClaudeSession implements ProviderSession {
         if (b.type !== "tool_use") continue;
         const input = (b.input ?? {}) as Record<string, unknown>;
         this.tools.set(b.id, { name: b.name, input });
+        if (!this.open.has(b.id)) this.open.set(b.id, { name: b.name, at: Date.now() });
+        // A command that sends something off and returns at once would be gone from the tree by the next look.
+        if (b.name === "Bash" || b.name === "PowerShell") void this.look();
         if (OUTLIVES.test(b.name)) this.lasting = true;
         if (b.name === "TodoWrite" && Array.isArray(input.todos)) {
           sink.plan(
@@ -1667,6 +1741,7 @@ class ClaudeSession implements ProviderSession {
       const results = content.filter((b) => typeof b === "object" && b.type === "tool_result");
       for (const b of results) {
         if (typeof b !== "object" || b.type !== "tool_result") continue;
+        this.open.delete(b.tool_use_id);
         const call = this.tools.get(b.tool_use_id);
         if (!call) continue;
         // Its output is all here now: the file it was read from as it ran is done with.
@@ -1780,6 +1855,7 @@ class ClaudeSession implements ProviderSession {
       // turn waits for that, so it reads as yours rather than one Claude Code began by itself.
       const cut = m.terminal_reason === "aborted_streaming" || m.terminal_reason === "aborted_tools";
       if (this.sent.size && ((m.queued_turn_count ?? 0) > 0 || cut || [...this.queued].some((id) => this.sent.has(id))) && !this.signal?.aborted) return;
+      this.answered = sink;
       this.finish?.();
     }
   }
@@ -1937,6 +2013,50 @@ class ClaudeSession implements ProviderSession {
     this.opened = opened;
   }
 
+  /**
+    Below Full, a project whose own Claude settings run things by themselves (its hooks, its .mcp.json servers) that you haven't
+    trusted in Liner Code: asked once a session, before the process the turn needs starts, whether to trust them (a side chat,
+    a sidekick, a team member or a scan only says they're held back). Trusted, the
+    folder is kept as one you trust and they run as at Full; a process already started without them (warm) is started again,
+    which loses nothing as no message reached it yet. Not now (or nobody there to answer, a routine): they stay held back and
+    the timeline says what, and later sessions in the folder say so without asking again until Liner Code starts again.
+  */
+  private askTrust(sink: TurnSink, signal: AbortSignal): Promise<void> | undefined {
+    if (this.trustAsked || this.o.sealed || this.o.plain) return;
+    this.trustAsked = true;
+    const holds = heldIn(this.o.cwd, this.access === "full");
+    // Nothing to ask: the turn goes on in the same tick, as it always did.
+    if (!holds) return;
+    return this.askTrustNow(holds, sink, signal);
+  }
+
+  private async askTrustNow(holds: ProjectHolds, sink: TurnSink, signal: AbortSignal) {
+    const { what, own } = heldWords(holds);
+    const folder = resolve(this.o.cwd);
+    // A side chat, a sidekick, a team member or a scan isn't where you decide about the project: they only say so.
+    const aside = this.o.side || this.o.sidekick || this.o.swarm || this.o.scan;
+    if (!aside && !declined.has(folder)) {
+      const question = `This project's Claude settings run things on their own: ${what}. Below Full access Liner Code holds them back until you trust this project.${own}`;
+      const answers = await sink.ask([{ question, header: "Claude settings", options: [{ label: TRUST_PROJECT, description: "They run in every Claude Code session in this folder from now on." }, { label: "Not now", description: "Claude Code works here without them." }] }], signal, { optional: true }).catch(() => null);
+      if (signal.aborted) {
+        this.trustAsked = false;
+        return;
+      }
+      if (answers?.[question] === TRUST_PROJECT) {
+        trust(this.o.cwd);
+        const q = this.q;
+        if (q && this.holding) {
+          this.retired.add(q);
+          this.lost();
+          void Promise.resolve(q.return?.(undefined)).catch(() => {});
+        }
+        return;
+      }
+      declined.add(folder);
+    }
+    sink.notice(`Held back below Full access: this project's own Claude settings, ${what}.${own} At Full access they run.`, "claude-trust");
+  }
+
   async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
     const opened = this.opened;
     this.opened = null;
@@ -1958,6 +2078,10 @@ class ClaudeSession implements ProviderSession {
     if (this.closed) throw new Error("This Claude Code session was closed.");
     // A process Stop gave up on (cut) is gone before the next one starts, whether it resumes or not.
     if (this.cutting) await this.cutting;
+    if (this.closed) throw new Error("This Claude Code session was closed.");
+    const asking = this.askTrust(sink, signal);
+    if (asking) await asking;
+    if (signal.aborted) return;
     if (this.closed) throw new Error("This Claude Code session was closed.");
     if (!this.q && this.o.resume) await this.resume(signal);
     if (!this.q) this.start();
@@ -2035,6 +2159,9 @@ class ClaudeSession implements ProviderSession {
     // Only this turn's messages are waited on; a steer an earlier turn never answered isn't.
     this.sent = new Set();
     this.queued = new Set();
+    this.answered = null;
+    // An earlier turn's calls ended with it.
+    this.open.clear();
     // Your turn takes in what Claude Code had to say about work you stopped.
     if (!woke) this.hushedNotes = 0;
     // A turn Claude Code began has nothing to send a new process.
@@ -2335,31 +2462,91 @@ class ClaudeSession implements ProviderSession {
 
   /**
     A steer goes in now, not after the step that's running.
-    Priority "now" cuts the model's current step short: a command still running in the foreground
-    (a build, the tests) is stopped and Claude reads your message at once, where "next" waited for it,
-    which could be many minutes. Running subagents are moved to the background first, waiting up to
-    five seconds, so their work goes on and reports back instead of being lost. A turn that ended
-    meanwhile takes no steer: the message goes as the next one instead.
-    While Claude Code compacts the conversation mid-turn the steer goes as "next": "now" would cut the compaction short, losing
+    While a command or subagent runs in the foreground (a build, the tests), and nothing else does, it goes as "next", which
+    Claude Code reads once the step's calls have returned, rather than "now", which would stop them. So that this doesn't wait
+    for a long command, each of those calls is moved to the background (moveForSteer): its call returns at once, the work goes
+    on and reports back when it ends, and Claude reads the steer meanwhile. Only the calls running as the steer goes are moved:
+    one Claude starts after reading it (the tests it was asked to run) runs as it asked.
+    Otherwise priority "now" cuts the model's current step short and Claude reads your message at once: its words, and a call
+    that can't be moved (an MCP tool, a web fetch, a sidekick that may take half an hour), which "next" would wait behind. Running
+    subagents are moved to the background first, waiting up to five seconds, so their work goes on and reports back instead of
+    being lost. A turn that ended meanwhile takes no steer: the message goes as the next one instead.
+    While Claude Code compacts the conversation mid-turn the steer goes as "next" as well: "now" would cut the compaction short, losing
     it and ending the turn with the context still full, where "next" waits for the compaction to end and joins the same turn.
+    One sent as "next" that the turn ends before reading runs as a turn of its own after it, which the turn waits for (queued).
   */
   steer(text: string, files: string[] = []): boolean | Promise<boolean> {
     const q = this.q;
     const sink = this.sink;
     if (!q || !sink) return false;
-    const agents = [...this.tasks.values()].filter((t) => !t.background && t.toolUseId && t.type !== "local_bash").map((t) => t.toolUseId!);
-    const send = () => {
+    const calls = [...this.open.keys()];
+    const movable = calls.length > 0 && calls.every((id) => MOVABLE.has(this.open.get(id)!.name));
+    const send = (priority: "now" | "next") => {
       if (this.q !== q || this.sink !== sink) return false;
       for (const f of files) this.attached.add(dirname(f));
-      const id = this.inbox.push(this.message(text, files), this.compacting ? "next" : "now");
+      const id = this.inbox.push(this.message(text, files), priority);
       this.sent.add(id);
-      if (this.compacting) this.queued.add(id);
+      if (priority === "next") this.queued.add(id);
       return true;
     };
-    if (!agents.length) return send();
+    if (this.compacting) return send("next");
+    if (movable) {
+      const sent = send("next");
+      for (const id of calls) this.moveForSteer(id);
+      return sent;
+    }
+    const agents = [...this.tasks.values()].filter((t) => !t.background && t.toolUseId && t.type !== "local_bash").map((t) => t.toolUseId!);
+    if (!agents.length) return send("now");
     const moved = Promise.allSettled(agents.map((id) => q.backgroundTasks(id)));
     let timer: NodeJS.Timeout | undefined;
-    return Promise.race([moved, new Promise((r) => (timer = setTimeout(r, 5000)))]).then(() => (clearTimeout(timer), send()));
+    return Promise.race([moved, new Promise((r) => (timer = setTimeout(r, 5000)))]).then(() => (clearTimeout(timer), send("now")));
+  }
+
+  /** Whether a call of the main thread still runs in the foreground: not begun in the background, nor moved there since. */
+  private foreground(id: string) {
+    const call = this.open.get(id);
+    if (!call || call.moved || this.tools.get(id)?.input.run_in_background === true) return false;
+    return ![...this.tasks.values()].some((t) => t.toolUseId === id && t.background);
+  }
+
+  /**
+    Moves a command or subagent of the main thread that a steer waits on to the background, once it has run `waits.steer`
+    (Claude Code can't move one it hasn't registered as a task yet, about three seconds after its call). Claude Code answers
+    false while it hasn't: it's asked again every `waits.steerEvery`, for `waits.steerFor`. It stops asking once the call
+    returned, the turn ended or was stopped: Stop stops the work, it never moves it, and one a move reached just as Stop was
+    pressed is stopped as soon as it's moved. Background tasks switched off for the session (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS)
+    make it throw: the steer then waits for the call to return.
+  */
+  private moveForSteer(id: string) {
+    const q = this.q;
+    const sink = this.sink;
+    const signal = this.signal;
+    const call = this.open.get(id);
+    if (!q || !sink || !call || this.moving.has(id) || !this.foreground(id)) return;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+    const wanted = () => this.q === q && this.sink === sink && !signal?.aborted && this.foreground(id);
+    this.moving.add(id);
+    void (async () => {
+      await pause(call.at + waits.steer - Date.now());
+      for (const end = Date.now() + waits.steerFor; wanted(); await pause(waits.steerEvery)) {
+        const moved = await q.backgroundTasks(id).catch(() => undefined);
+        if (moved === undefined) return;
+        if (moved) {
+          call.moved = true;
+          if (signal?.aborted && this.q === q) this.stopMoved(id);
+          return;
+        }
+        if (Date.now() >= end) return;
+      }
+    })().finally(() => this.moving.delete(id));
+  }
+
+  /** A call moved to the background after Stop was pressed: its task is stopped, now or once Claude Code says it started. */
+  private stopMoved(id: string) {
+    const task = [...this.tasks].find(([, t]) => t.toolUseId === id)?.[0];
+    if (!task) return void this.stopOnStart.add(id);
+    this.hushed.add(task);
+    void this.q?.stopTask(task).catch(() => {});
   }
 
   owes() {
@@ -2453,6 +2640,15 @@ class ClaudeSession implements ProviderSession {
       this.access = o.access;
       return true;
     }
+    // The project's own hooks and .mcp.json servers (claude-trust.ts) load as the process starts. One that runs them goes below
+    // Full only by starting again without them, even if that ends what it runs in the background. One that holds them back
+    // starts again with them at Full between turns, unless that would end what runs in the background: then they wait for its
+    // next start, as a higher level never stops a turn.
+    if (o.access !== this.access && !this.o.sealed && !this.o.plain) {
+      const want = heldIn(this.o.cwd, o.access === "full");
+      if (want && !this.holding) return false;
+      if (!want && this.holding && !this.sink && !(await this.lingers())) return false;
+    }
     try {
       if (o.effort !== this.o.effort) {
         // Both keys, or a new level on its own turns ultracode off.
@@ -2460,7 +2656,8 @@ class ClaudeSession implements ProviderSession {
         const set = level ? await q.applyFlagSettings({ effortLevel: level, ultracode: o.effort === "ultracode" ? true : null }).then(() => true, () => false) : false;
         // It can't be changed in place (and a level can't be cleared in place): reopen with resume for that, unless
         // that would end what runs in the background, a dev server say.
-        if (!set && !this.tasks.size) return false;
+        const stays = !set && (await this.lingers());
+        if (!set && !stays) return false;
         if (!set) {
           // Left as it was, so the next turn tries again, and you aren't shown a level it isn't on.
           o = { ...o, effort: this.o.effort };
@@ -2500,12 +2697,95 @@ class ClaudeSession implements ProviderSession {
     mode at the start (autoRefused) comes the same way from a reopen's init, its notice said once a thread, so neither keeps
     the process.
   */
-  settled() {
+  settled(): boolean | Promise<boolean> {
+    if (!this.quiet()) return false;
+    // Nor while something it sent off from its tree (`nohup … &`, setsid) still runs, which its close would end: kept, as its
+    // tasks are. Only a process it really started can have left anything.
+    if (!this.owns.some((o) => o.pid !== undefined)) return true;
+    return this.detached().then((left) => !left.length && this.quiet(), () => false);
+  }
+
+  /** settled() as far as can be told without looking at processes. */
+  private quiet() {
     if (this.closed || !this.o.resume || this.o.fork || this.sink || this.waking || this.opened || this.linking || this.lasting || this.draining || this.cutting) return false;
     if (this.gone || this.access !== this.o.access) return false;
     // An agent whose row would say it stopped as the process goes (endRuns) is one still at work.
     if (this.tasks.size || [...this.runs.values()].some((r) => r.status === "running" || (r.agent.state ?? "running") === "running")) return false;
     return this.idle.every((m) => m.type === "system" && m.subtype === "init");
+  }
+
+  /** Its processes still running as the engine's own children (a pid of one that exited may have been given out again). */
+  private roots(all: Started[], owns = this.owns) {
+    return owns.flatMap((o) => (o.pid && !o.gone && all.some((p) => p.pid === o.pid && p.ppid === process.pid) ? [o.pid] : []));
+  }
+
+  /**
+    Remembers what is below its processes now, each with its start (strays.ts): while a command or a task of its runs, and once
+    more as the last ends.
+  */
+  private async look() {
+    const busy = this.open.size > 0 || this.tasks.size > 0;
+    const was = this.ran;
+    this.ran = busy;
+    if ((!busy && !was) || !this.owns.some((o) => o.pid && !o.gone)) return;
+    const all = await claudeLooks.list().catch(() => [] as Started[]);
+    for (const pid of this.roots(all)) this.strays.see(all, pid);
+  }
+
+  /**
+    What its processes started that has left their tree and still runs: carrying the marker of one of them, or seen below one
+    while a command ran and still the same process. Its close ends those, so an idle close and a reopen wait. A listing that
+    doesn't answer leaves Claude Code's own children among them: kept rather than ended, never the reverse.
+  */
+  async detached(): Promise<number[]> {
+    const owns = this.owns.filter((o) => o.pid !== undefined);
+    if (!owns.length || process.platform === "win32") return [];
+    const [all, ...carried] = await Promise.all([claudeLooks.list().catch(() => [] as Started[]), ...owns.map((o) => claudeLooks.marked(o.mark).catch(() => new Set<number>()))]);
+    // Claude Code itself carries its marker too, and so does what still runs below it, a background task's command among them.
+    const tree = new Set(owns.map((o) => o.pid!));
+    for (const pid of this.roots(all)) for (const p of below(all, pid)) tree.add(p.pid);
+    const left = new Set<number>();
+    for (const pids of carried) for (const pid of pids) if (!tree.has(pid)) left.add(pid);
+    for (const p of this.strays.left(all)) if (!tree.has(p.pid)) left.add(p.pid);
+    return [...left];
+  }
+
+  /** Whether its close would end something still running: a task of its, or what left its tree (detached). */
+  private async lingers() {
+    return this.tasks.size > 0 || (await this.detached().catch(() => [])).length > 0;
+  }
+
+  /**
+    After Claude Code's process has gone: whatever still carries the marker of any process this session started since the last
+    close, and whatever was seen below one and still runs as the same process (a command sent off with nohup or setsid, which
+    the SDK's close leaves running), children first, and checked gone (exec.ts endAll). `now`: its tree as the close began.
+  */
+  private sweep(owns: Own[], seen: Seen, now: Promise<Started[]>, gone: Promise<void>): Promise<void> {
+    const carrying = async (mark: Mark) => {
+      const pids = await claudeLooks.marked(mark);
+      return pids.size ? (await claudeLooks.list()).filter((p) => pids.has(p.pid)) : [];
+    };
+    // Each listed again just before it's ended: the same start, or it's another process.
+    const strays = async () => seen.left(await claudeLooks.list());
+    return now
+      .then((all) => {
+        for (const pid of this.roots(all, owns)) seen.see(all, pid);
+      })
+      // Not before Claude Code has gone: its SessionEnd hooks carry its marker too.
+      .then(() => gone)
+      .then(() =>
+        Promise.all([
+          ...owns.map((own) =>
+            carrying(own.mark)
+              .then((left) => endAll(left, () => carrying(own.mark)))
+              .then(() => undefined, () => undefined)
+              // The marker goes with the process that held it, once nothing holds it.
+              .finally(() => void letGo(own.mark.file)),
+          ),
+          ...(seen.size ? [strays().then((left) => endAll(left, strays)).then(() => undefined, () => undefined)] : []),
+        ]),
+      )
+      .then(() => undefined);
   }
 
   /**
@@ -2525,6 +2805,14 @@ class ClaudeSession implements ProviderSession {
     this.unwarm.abort();
     this.inbox.end();
     const q = this.q;
+    const owns = this.owns.splice(0).filter((o) => o.pid !== undefined);
+    clearInterval(this.watch);
+    this.watch = undefined;
+    this.ran = false;
+    const seen = this.strays.take();
+    // Its tree, read before the process is told to go: once it has gone, what it started is pid 1's.
+    let timer: NodeJS.Timeout | undefined;
+    const now = owns.length && process.platform !== "win32" ? Promise.race([claudeLooks.list().catch(() => [] as Started[]), new Promise<Started[]>((r) => (timer = setTimeout(() => r([]), CLOSE_LOOK_MS)))]).finally(() => clearTimeout(timer)) : null;
     const ended = q?.return?.(undefined);
     this.q = null;
     // A turn Claude Code began by itself and nobody ran goes with the process.
@@ -2538,9 +2826,11 @@ class ClaudeSession implements ProviderSession {
     for (const id of [...this.tails.keys()]) this.untail(id);
     // A process Stop gave up on is waited for too, till it's gone (cut, bounded by endAll).
     const cutting = this.cutting ?? Promise.resolve();
-    if (!ended) return cutting;
     let cap: NodeJS.Timeout | undefined;
-    return Promise.all([cutting, Promise.race([Promise.resolve(ended).then(() => {}, () => {}), new Promise<void>((r) => (cap = setTimeout(r, CLOSE_WAIT_MS)))])]).then(() => {}).finally(() => clearTimeout(cap));
+    const gone = !ended ? cutting : Promise.all([cutting, Promise.race([Promise.resolve(ended).then(() => {}, () => {}), new Promise<void>((r) => (cap = setTimeout(r, CLOSE_WAIT_MS)))])]).then(() => {}).finally(() => clearTimeout(cap));
+    // What it sent off from its tree goes too, the quit's close among them (main.ts drops the marker folder after it): left
+    // running, nothing would end it, and the next engine's sweep couldn't find it.
+    return now ? this.sweep(owns, seen, now, gone) : gone;
   }
 }
 
@@ -2562,7 +2852,9 @@ export const claude: Provider = {
   async commands(env, cwd) {
     const skills = skillsIn([join(env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills"), join(cwd, ".claude", "skills")]);
     const names = new Set(skills.map((x) => x.name));
-    const list = await probe(env, cwd, (q) => q.supportedCommands(), ["user", "project", "local"], "Claude Code didn't list its commands in time.");
+    // Listing commands is no session, and nobody chose a level for it: a project you haven't trusted runs none of its own hooks or servers for it.
+    const holds = heldIn(cwd, false);
+    const list = await probe(env, cwd, (q) => q.supportedCommands(), ["user", "project", "local"], "Claude Code didn't list its commands in time.", holds ? holdSettings(holds) : undefined);
     if (!list) return { commands: [], skills };
     const commands = list.filter((c) => !names.has(c.name)).map((c) => ({ name: c.name, description: c.description, hint: c.argumentHint || undefined, source: "tool" as const }));
     // Plugin skills show as commands named "plugin:skill"; they're skills too.

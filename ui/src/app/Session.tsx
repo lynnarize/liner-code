@@ -53,6 +53,7 @@ import { MoveToProject } from "./MoveProject";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
+import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
 import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
@@ -654,6 +655,31 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [prompts, jump]);
+
+  // PageUp and PageDown in the message box scroll the chat above it, and Home and End from the box's start or end go to
+  // the chat's top or end (composer-rules.ts chatScrollKey). Heard on the window, after the box's own keys had their say.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!keysOn.current) return;
+      const box = e.target;
+      const el = scroller.current;
+      if (!(box instanceof HTMLTextAreaElement) || !el || !foot.current?.contains(box)) return;
+      const go = chatScrollKey({ key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, composing: e.isComposing || e.keyCode === 229, defaultPrevented: e.defaultPrevented }, { selectionStart: box.selectionStart, selectionEnd: box.selectionEnd, length: box.value.length, scrollTop: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight });
+      if (!go) return;
+      e.preventDefault();
+      if (go === "end") return jump();
+      // A page is what shows above the box, which floats over the chat's foot, less a little to read on from.
+      const page = Math.max(40, (el.clientHeight - (foot.current?.offsetHeight ?? 0)) * 0.9);
+      if (go === "page-down") return el.scrollBy({ top: page, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      // Going up lets go of the end, as a scroll up by hand does, or the next line of a reply pulls the chat back down. It
+      // goes in one step: an eased one's first frames are still near the end, which the follow takes as back at the end.
+      letGo(el);
+      if (go === "top") el.scrollTop = 0;
+      else el.scrollTop -= page;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [jump]);
 
   const [belowH, setBelowH] = useBelowHeight();
   // When the session is too narrow for thread + panel side by side (<= 786px), opening the bottom terminal yields the side panel instead of letting .lc-thread + .lc-below collapse to 0px.

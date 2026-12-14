@@ -133,9 +133,24 @@ function cachedHead<T>(d: Dated, read: () => T): T {
 }
 
 function claudeText(m: Json | undefined) {
-  const c = m?.content;
+  return claudeContent(m?.content);
+}
+function claudeContent(c: unknown) {
   if (typeof c === "string") return c;
   return Array.isArray(c) ? (c as Json[]).flatMap((b) => (b.type === "text" && typeof b.text === "string" ? [b.text] : [])).join("\n") : "";
+}
+/**
+  Context Claude Code (or the editor or desktop app around it) puts on top of your words: the file open in the editor, what was
+  selected, a reminder, the desktop app's project. It comes off so the words you wrote are what's kept and named after; a tool's
+  own wrapper (<command-name>, <local-command-stdout>) isn't one of these, so yours() still leaves that message out.
+*/
+const CLAUDE_PREAMBLE = /^(?:\s*(?:<(system-reminder|ide_opened_file|ide_selection)>[\s\S]*?<\/\1>|<project id="[^"\s]+" type="project">[\s\S]*?<\/project>))+\s*/;
+/** What you wrote in a Claude Code record: your message, or one you sent while it worked (saved as a queued command); "" when it is neither. */
+function claudeYours(o: Json) {
+  const a = o.attachment as Json | undefined;
+  const raw = o.type === "user" ? claudeText(o.message as Json) : o.type === "attachment" && a?.type === "queued_command" && a.commandMode === "prompt" ? claudeContent(a.prompt) : "";
+  const text = raw.replace(CLAUDE_PREAMBLE, "");
+  return yours(text) ? text : "";
 }
 /**
   Codex's rollouts, as paths under its sessions folder, from a walk that stays inside it: a link
@@ -221,7 +236,7 @@ function claudeSessions(here: string, env: NodeJS.ProcessEnv, have: Set<string>,
       let first = "";
       for (const o of head(f).map(parse)) {
         if (o?.type === "custom-title" && typeof o.customTitle === "string") title = o.customTitle;
-        if (!first && o?.type === "user" && !o.isSidechain && !o.isMeta && !o.isCompactSummary && yours(claudeText(o.message as Json))) first = claudeText(o.message as Json);
+        if (!first && o && !o.isSidechain && !o.isMeta && !o.isCompactSummary) first = claudeYours(o);
       }
       return { title, first };
     });
@@ -472,9 +487,9 @@ function makeParser(tool: ImportableSession["tool"], cwd: string) {
       if (o.type === "custom-title" && typeof o.customTitle === "string") title = o.customTitle;
       if (o.isSidechain || o.isMeta || o.isCompactSummary || o.isVisibleInTranscriptOnly) return;
       const m = o.message as Json | undefined;
-      if (o.type === "user") {
-        const text = claudeText(m);
-        if (yours(text)) you(text, at(o));
+      if (o.type === "user" || o.type === "attachment") {
+        const text = claudeYours(o);
+        if (text) you(text, at(o));
       } else if (o.type === "assistant" && Array.isArray(m?.content)) {
         if (typeof m.model === "string" && !m.model.startsWith("<")) model = m.model;
         for (const b of m.content as Json[]) {

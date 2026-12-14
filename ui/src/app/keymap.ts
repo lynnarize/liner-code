@@ -45,13 +45,16 @@ export const COMMANDS: Command[] = [
   // The window's areas: the sidebar, the thread, the composer, the panel.
   { id: "focus.next", label: "Move to the next area: sidebar, thread, composer, panel", group: "Anywhere", keys: ["f6"] },
   { id: "focus.prev", label: "Move to the area before", group: "Anywhere", keys: ["shift+f6"] },
-  { id: "find", label: "Find in the session, or in Changes", group: "In a session", keys: ["mod+f"], when: "session || review" },
+  { id: "find", label: "Find in the session, in Changes, or in a file", group: "In a session", keys: ["mod+f"], when: "session || review" },
   // ⌥⌘\: the sidebar's ⌘\ with ⌥, for the panel on the other side (board 4 topic 3); nothing else used it.
   { id: "panel", label: "Show or hide the panel", group: "In a session", keys: ["mod+alt+\\"], when: "session" },
   // Linked pull requests went into Pull request's picker (2026-11-25): its key keeps its id, so a binding of yours still works, and opens that.
   // Session and Agents open popups now (SPEC rules 1 and 5), not surfaces: their keys say so. Agents opens the panel's surface when its chip isn't in the header.
   ...SURFACE_KEYS.map(([id, label, k]) => ({ id: `surface.${id}`, label: SURFACE_SAID[id] ?? `Show or hide ${label}`, group: "In a session", keys: [`mod+shift+${k}`], when: "session" })),
   { id: "stash", label: "Put the draft aside, or bring it back", group: "Writing a message", keys: ["mod+s"], when: "composer" },
+  // ⌃ on a Mac too: ⌘⇧, and ⌘⇧. are taken in many apps, and nothing here held these. The picker needn't be open.
+  { id: "effort.down", label: "Less effort: the model's level below", group: "Writing a message", keys: ["ctrl+shift+,"], when: "composer" },
+  { id: "effort.up", label: "More effort: the model's level above", group: "Writing a message", keys: ["ctrl+shift+."], when: "composer" },
 ];
 
 const mac = typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -135,9 +138,23 @@ export function specOf(e: KeyboardEvent): string | null {
 /** The backslash by its place, as letters are: with ⌥ held a Mac types « for it, which no spec names (the panel's ⌥⌘\). */
 const PLACES: Record<string, string> = { Backslash: "\\" };
 
+/**
+  The comma or full stop a press with ⇧ is, for a chord on one of them: with ⇧ held they type < and > (on a French keyboard the
+  comma's key types a full stop, which would be the other chord), so they are read by their place; on Dvorak, where they sit on
+  letter keys, by the < or > they type.
+*/
+export function shiftedMark(e: Pick<KeyboardEvent, "shiftKey" | "code" | "key">): string | undefined {
+  if (!e.shiftKey) return undefined;
+  if (e.code === "Comma") return ",";
+  if (e.code === "Period") return ".";
+  return e.key === "<" ? "," : e.key === ">" ? "." : undefined;
+}
+
 function same(e: KeyboardEvent, c: Chord) {
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod !== c.mod || e.altKey !== c.alt || e.shiftKey !== c.shift || (mac && e.ctrlKey !== c.ctrl)) return false;
+  const mark = c.key === "," || c.key === "." ? shiftedMark(e) : undefined;
+  if (mark) return mark === c.key;
   // Letters by their place on the keyboard, so ⌥ and other layouts still match.
   const k = e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.code.startsWith("Digit") ? e.code.slice(5) : (PLACES[e.code] ?? e.key.toLowerCase());
   return k === c.key || e.key.toLowerCase() === c.key;

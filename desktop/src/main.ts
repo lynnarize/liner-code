@@ -16,6 +16,7 @@ import { sealedFrame } from "../../contracts/src/panel.ts";
 import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
 import { afterCrash, closeOf, hideEvery, MenuFaces, senderOf } from "./window-state";
+import { editMenu } from "./edit-menu";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
 import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
 import { Keys } from "./keys";
@@ -898,7 +899,7 @@ function buildMenu() {
       ? [{ label: "Liner Code", submenu: [{ role: "about", label: "About Liner Code" }, { label: "Check for Updates…", click: () => send("updates") }, { type: "separator" }, settings, { type: "separator" }, { role: "hide", label: "Hide Liner Code" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit Liner Code" }] } satisfies MenuItemConstructorOptions]
       : []),
     { label: "File", submenu: [item(menuFace === "design" ? "New Design" : menuFace === "security" ? "New Scan" : "New Session", "new", "mod+n"), { label: "New Window", accelerator: "CommandOrControl+Shift+N", click: () => openNewWindow() }, item("Add a Project…", "open-project", "mod+o"), { type: "separator" }, ...(menuDesign ? [item("Close Design", "close-design", "mod+w")] : []), ...(isMac ? [] : [settings, { type: "separator" } as const]), { role: isMac ? "close" : "quit", label: isMac ? "Close Window" : isWin ? "Exit" : "Quit", ...(isMac && menuDesign ? { accelerator: "CommandOrControl+Shift+W" } : {}) }] },
-    { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
+    editMenu(isMac),
     {
       label: "View",
       submenu: [

@@ -27,7 +27,8 @@ import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
 import type { Routines } from "./routines.ts";
 import { MIRROR, providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
-import { fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
+import { accountEnv, fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
+import { turnWindows, undoMemory } from "./memory-rewind.ts";
 import { picture } from "./prflow.ts";
 import { uid, type Store } from "./store.ts";
 import { draftCheck, tasksOf } from "./precheck.ts";
@@ -263,13 +264,40 @@ const isInfo = (d: unknown): d is ProviderInfo => {
 */
 const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits"]);
 
+/** An output longer than this is sent cut when a session opens (loadedCopy). */
+export const LOAD_OUTPUT_MAX = 4096;
+/** How much of a cut output's end is sent: its last lines, whole, and never less than the whole last line's start. */
+const LOAD_OUTPUT_TAIL = 1000;
+/**
+  Kinds of call whose shut row reads nothing of what they printed, or only its last line (the trail's steps, Timeline.tsx
+  trailSteps): a read, an edit, a fetch, another tool's call. A command (its test count, its exit and the line that says
+  why), a search (its count of matches), an agent's brief (Crew's report) and Liner Code's own tools (the Browser's page,
+  a server's address, the PR card's test run) read the whole, and are sent whole.
+*/
+const TAIL_ONLY = new Set(["read", "edit", "write", "fetch", "think", "web", "other"]);
+const LINERS = /^(?:mcp__liner__|liner[._])/;
+/** A long output's end as the shut row reads it: the last line kept from its start (cut after LOAD_OUTPUT_TAIL), whole lines before it. */
+export function outputTail(out: string, keep = LOAD_OUTPUT_TAIL) {
+  const end = out.replace(/\s+$/, "");
+  const last = end.slice(end.lastIndexOf("\n") + 1);
+  if (last.length >= keep) return last.slice(0, keep);
+  const from = Math.max(0, end.length - keep);
+  return end.slice(from && end.indexOf("\n", from - 1) + 1);
+}
+/** An item as a session opening gets it: a finished call's long output cut to its end (outputCut), where its row reads no more of it shut. */
+export function loadedCopy(it: Item): Item {
+  if (it.kind !== "tool" || it.status === "running" || it.agent || !it.output || it.output.length <= LOAD_OUTPUT_MAX || !TAIL_ONLY.has(it.toolKind) || LINERS.test(it.tool)) return it;
+  const tail = outputTail(it.output);
+  return tail.trim() ? { ...it, output: tail, outputCut: true } : it;
+}
+
 /** What you do to another computer's mirror that goes to that computer's inbox (computers.ts command). */
 const MIRROR_SENDS = new Set(["thread.send", "thread.stop", "approval.answer", "question.answer", "proposal.answer"]);
 /**
   What only reads a mirror from the store (its timeline, its usage, what it waits on): passed to the handler as for any session.
   Nothing here touches a file, git, a process or a tool on this Mac.
 */
-const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.shares", "thread.info", "question.partial", "approval.rules"]);
+const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.output", "thread.shares", "thread.info", "question.partial", "approval.rules"]);
 /**
   What the app asks as a session opens or as you type, answered for a mirror as for a session with nothing there, without
   looking: its folder, ports, servers, terminals, team and designs are that computer's, and no tool is opened or asked.
@@ -1438,7 +1466,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return store.patchThread(id, moved ? { ...next, usage: { ...t.usage, contextWindow: undefined } } : next);
     },
     "thread.items": ({ id }) => store.timeline(store.thread(id).id),
-    "thread.load": ({ id }) => ({ items: store.timeline(store.thread(id).id), seq: store.seq }),
+    // Opening a session sends each long output only as far as its row shows it shut; the row asks for the rest as it opens
+    // (thread.output). What's saved stays whole, and so does every event of a turn under way.
+    "thread.load": ({ id }) => ({ items: store.timeline(store.thread(id).id).map(loadedCopy), seq: store.seq }),
+    "thread.output": ({ threadId, itemId }) => {
+      const it = store.item(store.thread(threadId).id, itemId);
+      return { output: it.kind === "tool" ? it.output : undefined };
+    },
     "thread.export": async ({ id, format }) => {
       const cwd = cwdOf(id);
       const diff = async (from: string, to: string) => (await git(cwd, ["diff", "--relative", ...PATCH, "-M", from, to])).stdout;
@@ -1643,6 +1677,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           await undo(cwdOf(threadId), `${threadId}/undo-${Date.now().toString(36)}`, turns, force);
           undone = new Set(later.flatMap((x) => x.files.map((f) => f.path))).size;
         }
+        // Claude's memory notes those turns wrote go back too: they live outside the project, where the undo above never
+        // reaches, and the next session would read them again (memory-rewind.ts). A fork's copied turns are its parent's.
+        const t = store.thread(threadId);
+        const since = turnWindows(store.timeline(threadId), from, t.forkOf ? t.createdAt : 0);
+        // Files you keep stay, in the project under either spelling of its path (Claude names it as the disk has it).
+        const cwd = cwdOf(threadId);
+        const here = [cwd, onDisk(cwd)];
+        const memory = undoMemory(claudeSessions(t), cwd, since, files ? undefined : (p) => here.some((d) => p === d || p.startsWith(d + sep)));
         // A side chat that holds turns coming off answers from a conversation that no longer is: the next one starts fresh.
         for (const s of store.threads.filter((x) => x.sideOf === threadId && (x.sideFrom ?? from) >= from)) dropSide(s.id);
         runtime.closeThread(threadId);
@@ -1652,9 +1694,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // Taken back to before a turn, the conversation starts again: how full the old one was no longer holds.
         // What waits in the queue stays, held for your next message: going back is no reason to lose it.
         // Its row says how the turn it is back to ended (Thread.stopped), not how the last of those taken off did.
+        // What the tool suggested you send next answered a turn that came off, so it goes too.
         const mark = left.findLast((x) => x.kind === "turn");
-        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
-        return { turn: from, files: undone };
+        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, suggestion: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
+        return { turn: from, files: undone, ...(memory ? { memory } : {}) };
       });
     },
     "thread.stop": ({ id, app }) => {
@@ -2591,6 +2634,16 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   /** A diff card's files, and how many there are past the ones it holds. */
   async function diffOf(cwd: string, from: string, to: string, files: FileChange[]) {
     return { files: await diffFiles(cwd, from, to, files), total: files.length };
+  }
+  /** The Claude sessions a thread holds (its lead's and a sidekick's), each with its account's environment. */
+  function claudeSessions(t: Thread) {
+    return [t.providerSession, ...Object.values(t.sessions ?? {})].flatMap((ref) => {
+      const at = ref?.indexOf(":") ?? -1;
+      const provider = at > 0 ? ref!.slice(0, at) : "";
+      if (!provider || familyOf(provider as ProviderId) !== "claude") return [];
+      const account = (store.settings.accounts ?? []).find((a) => `${a.provider}.${a.id}` === provider);
+      return [{ env: { ...runtime.envFor("claude"), ...(account ? accountEnv(account) : {}) }, id: ref!.slice(at + 1) }];
+    });
   }
   function cwdOf(threadId: string) {
     const t = store.thread(threadId);

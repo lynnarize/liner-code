@@ -301,16 +301,21 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-::highlight(lc-find) {
+/* A bare ::highlight rule has every element work out a highlight style each time it restyles, as the replies under the
+   pointer do through a scroll. So these hold only under the marker Find.tsx puts on the text it searches while it paints. */
+[data-lc-find]::highlight(lc-find),
+[data-lc-find] ::highlight(lc-find) {
   background-color: color-mix(in oklab, var(--l-warn) 35%, transparent);
   color: inherit;
 }
-::highlight(lc-find-on) {
+[data-lc-find]::highlight(lc-find-on),
+[data-lc-find] ::highlight(lc-find-on) {
   background-color: var(--l-warn);
   color: var(--l-ink);
 }
 /* Dark's amber is bright, so the current match takes dark ink there. */
-[data-theme="dark"] ::highlight(lc-find-on) {
+[data-theme="dark"] [data-lc-find]::highlight(lc-find-on),
+[data-theme="dark"] [data-lc-find] ::highlight(lc-find-on) {
   color: var(--l-on-ink);
 }
 .lc-rv-main {

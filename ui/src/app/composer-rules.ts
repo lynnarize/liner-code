@@ -1,6 +1,7 @@
 /*
   Rules of the message box (Composer.tsx) that decide between two boxes on one screen: a session's own and its side
-  chat's (SideChat.tsx). No React here, so plain Node can test them (engine/test/reviewed-faults.test.ts).
+  chat's (SideChat.tsx), and what its lists, keys and pastes do. No React here, so plain Node can test them
+  (engine/test/reviewed-faults.test.ts, engine/test/composer-keys.test.ts).
 */
 
 /** Where the focus is as a box sees it: in its own box, in another message box, or in neither. */
@@ -74,3 +75,128 @@ export const COLD_TOKENS = 200_000;
 */
 export const coldCompact = (o: { provider: string; cacheUntil?: number; seen?: number; now: number; contextTokens?: number }) =>
   compactsOn(o.provider) && o.cacheUntil !== undefined && o.seen !== o.cacheUntil && o.now > o.cacheUntil && (o.contextTokens ?? 0) > COLD_TOKENS;
+
+/** The list a word in the box opens: `/` commands, `@` files, `$` skills, `#` pull requests. */
+export type MentionKind = "@" | "/" | "$" | "#";
+
+const AMOUNT = String.raw`[0-9][0-9,._]*(?:[kKmMbBtT]|[eE][0-9]+)?`;
+const AMOUNT_QUERY = new RegExp(String.raw`^\.?${AMOUNT}(?:[-–]\p{Sc}?(?:${AMOUNT})?)?[+%]?(?:\/[A-Za-z]*)?[.,;:!?)]*$`, "u");
+/**
+  `$5`, `$12.50`, `$10k`, `$5-10` and `$20/month` are money, not skills. Half-typed ones (`$5-`, `$20/`) count too, so the
+  list doesn't flash open on the way to a price.
+*/
+export const isAmountQuery = (query: string) => AMOUNT_QUERY.test(query);
+/** `$PATH`, `$HOME`, `$GITHUB_TOKEN`: a shell's variable in capitals, never a skill, whose names are lower case. */
+export const isEnvName = (query: string) => /^[A-Z][A-Z0-9_]*$/.test(query);
+
+/**
+  The list the text before the caret opens, if any: a command only at the very start; a file, skill or #PR anywhere after
+  a space. `start` is where its `/`, `@`, `$` or `#` stands. A price or a shell variable after `$` opens nothing, or Enter
+  would put a skill in the message instead of sending it.
+*/
+export function mentionAt(before: string): { start: number; query: string; kind: MentionKind } | null {
+  const slash = /^\/([\w:.-]*)$/.exec(before);
+  if (slash) return { start: 0, query: slash[1], kind: "/" };
+  const at = /(^|\s)([@$#])([\w./:-]*)$/.exec(before);
+  if (!at) return null;
+  const kind = at[2] as MentionKind;
+  if (kind === "$" && (isAmountQuery(at[3]) || isEnvName(at[3]))) return null;
+  return { start: before.length - at[3].length - 1, query: at[3], kind };
+}
+
+/**
+  The skills `$query` offers: those whose name starts with it, or whose own name after a plugin's `plugin:` does. Matching
+  anywhere in the name or description offered a skill for nearly any word, which Enter then took. The exact name comes first.
+*/
+export function skillsFor<T extends { name: string }>(skills: readonly T[], query: string): T[] {
+  const q = query.toLowerCase();
+  const fits = (name: string) => {
+    const n = name.toLowerCase();
+    return n.startsWith(q) || n.slice(n.lastIndexOf(":") + 1).startsWith(q);
+  };
+  const exact = (x: T) => (x.name.toLowerCase() === q ? 0 : 1);
+  return skills.filter((x) => fits(x.name)).sort((a, b) => exact(a) - exact(b));
+}
+
+/**
+  The row Enter picks in an open list, or -1 when Enter sends instead. In the `$` list a row is picked only once you moved
+  in it with ↑, ↓ or the pointer, or when what you typed is a skill's whole name: a word that merely starts like one is sent
+  as you wrote it. The other lists pick their lit row, as they always did: there a pick is what
+  the `/`, `@` or `#` was typed for.
+*/
+export function enterRow(o: { kind: MentionKind; moved: boolean; query: string; rows: readonly { key: string }[]; hl: number }): number {
+  if (!o.rows.length) return -1;
+  if (o.kind !== "$" || o.moved) return Math.min(o.hl, o.rows.length - 1);
+  const q = o.query.toLowerCase();
+  return q ? o.rows.findIndex((r) => r.key.toLowerCase() === q) : -1;
+}
+
+/** The row Tab picks: Enter's, else the first. Tab sends nothing, so it always completes, as it did before Enter waited. */
+export function tabRow(o: Parameters<typeof enterRow>[0]): number {
+  const at = enterRow(o);
+  return at >= 0 ? at : o.rows.length ? 0 : -1;
+}
+
+/** The row ↑ or ↓ lights next, from the one Enter would pick (enterRow), or from the list's end when there is none. */
+export const stepRow = (from: number, down: boolean, count: number) => (from < 0 ? (down ? 0 : count - 1) : (from + (down ? 1 : count - 1)) % count);
+
+/** Whether a page of HTML on the clipboard is a picture and nothing else: what a browser's Copy Image puts there. */
+export function htmlIsOnlyImage(html: string) {
+  if (!/<img\b/i.test(html)) return false;
+  const text = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|&#160;/gi, " ");
+  return text.trim() === "";
+}
+
+/**
+  Whether a paste into the box attaches the clipboard's files instead of pasting its text. Word, Excel, PowerPoint,
+  Keynote, Pages and Numbers put a picture of what you copied beside its text: that text is what you meant, so text wins.
+  The files win when there is no text (a screenshot), when the text is only the files' names (a copy in the Finder), or
+  when the HTML beside them is a lone picture (a browser's Copy Image, which adds the picture's address as text).
+  Paste and Match Style (⇧⌘V) never gets here with files: Chromium hands that paste its plain text alone.
+*/
+export function pasteAttaches(o: { files: readonly { name: string }[]; plain: string; html: string }) {
+  if (!o.files.length) return false;
+  // The Finder can part several names with a bare \r, an old Mac line end.
+  const lines = o.plain.split(/\r\n|\r|\n/).filter((l) => l.trim() !== "");
+  if (!lines.length) return true;
+  const names = new Set(o.files.map((f) => f.name));
+  if (lines.every((l) => names.has(l.trim()))) return true;
+  return htmlIsOnlyImage(o.html);
+}
+
+/** What a key pressed in the message box does to the chat above it. */
+export type ChatScroll = "page-up" | "page-down" | "top" | "end";
+/**
+  PageUp and PageDown scroll the chat from the box, unless the box itself still has a page to go that way. Home and End
+  go to the chat's top or end only from the box's own start or end with nothing selected, so in a draft they still move
+  the caret first. With a modifier they stay the box's (⇧ selects, ⌘ and ⌃ move by the whole text), and so do keys while
+  an input method composes.
+*/
+export function chatScrollKey(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; composing: boolean; defaultPrevented: boolean }, box: { selectionStart: number; selectionEnd: number; length: number; scrollTop: number; scrollHeight: number; clientHeight: number }): ChatScroll | null {
+  if (e.composing || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  const collapsed = box.selectionStart === box.selectionEnd;
+  if (e.key === "Home") return collapsed && box.selectionStart === 0 ? "top" : null;
+  if (e.key === "End") return collapsed && box.selectionEnd === box.length ? "end" : null;
+  const room = box.scrollHeight - box.clientHeight;
+  if (e.key === "PageUp") return box.scrollTop > 1 ? null : "page-up";
+  if (e.key === "PageDown") return box.scrollTop < room - 1 ? null : "page-down";
+  return null;
+}
+
+/**
+  The message the session's tool suggests you send next (Thread.suggestion), as the empty box shows it in place of its usual
+  grey words: only in a session's own box, empty, with no turn running, no ask up and no queued message being edited. Typing
+  anything hides it, as any placeholder goes.
+*/
+export function suggestionShown(o: { suggestion?: string; text: string; running: boolean; ask: boolean; editing: boolean; aside: boolean }): string | undefined {
+  const s = o.suggestion?.trim();
+  return s && !o.text && !o.running && !o.ask && !o.editing && !o.aside ? s : undefined;
+}
+
+/** Whether a key in the empty box takes the suggestion it shows in as your words: Tab, or → at the end of the box, with no modifier. */
+export const takesSuggestion = (e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, shown: string | undefined) =>
+  Boolean(shown) && (e.key === "Tab" || e.key === "ArrowRight") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;

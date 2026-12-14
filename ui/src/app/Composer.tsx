@@ -48,6 +48,8 @@ import { coldCompact, commandIconOf, commandsAsk, contextWarns, stashKeyOf, stee
 import { Speed } from "./Speed";
 import { CardContext, useCompact } from "./DetailsParts";
 import { setContextOpen } from "./pinned";
+import { prefersReducedMotion } from "@liner/lib/spring";
+import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, shiftOf } from "./arrive";
 
 /**
   Who works on a session and how. `agent` is the lead (a model, "@<provider>:<model>", or one of
@@ -912,6 +914,48 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const keys = useContext(SideKeys);
   const root = useRef<HTMLDivElement>(null);
   const live = useRef({ queue, sendNow, keys, aside });
+  /*
+    A session started from Home just now: its box starts where Home's stood and travels to its place here, the line under
+    it going with it (arrive.ts). The size is laid out first (as tall as Home's box, in at the sides by what this one is
+    wider), then the whole composer is shifted back to Home's place; both run on one curve, so the box's edges go straight.
+    Before the first frame, so the box is never seen at rest here and then gone back.
+  */
+  const arriveId = variant === "session" && !aside ? thread?.id : undefined;
+  useLayoutEffect(() => {
+    const el = root.current;
+    const tray = el?.querySelector<HTMLElement>(":scope > .lc-tray");
+    const from = arriveId ? arriving(arriveId, Date.now()) : null;
+    if (!el || !tray || !arriveId || !from) return;
+    if (prefersReducedMotion()) return arrived(arriveId);
+    const session = el.closest<HTMLElement>(".lc-session");
+    // First, so the paper's own fade and slide are over before anything is measured. Ended here and not switched off by a
+    // rule on data-arrive: taking that mark off again would start the paper's entry a second time, after the box had landed.
+    for (const a of session?.getAnimations() ?? []) a.finish();
+    session?.setAttribute("data-arrive", "");
+    el.setAttribute("data-travel", "");
+    tray.setAttribute("data-travel", "");
+    const timing = { duration: arriveMs(document.documentElement.dataset.motion), easing: ARRIVE_EASE };
+    const first = firstOf(from, tray.getBoundingClientRect());
+    const size = tray.animate([{ offset: 0, minHeight: `${first.height}px`, marginLeft: `${first.inset}px`, marginRight: `${first.inset}px` }], timing);
+    const shift = shiftOf(from, tray.getBoundingClientRect());
+    const move = el.animate([{ offset: 0, transform: `translate(${shift.x}px, ${shift.y}px)` }], timing);
+    let over = false;
+    const end = () => {
+      if (over) return;
+      over = true;
+      session?.removeAttribute("data-arrive");
+      el.removeAttribute("data-travel");
+      tray.removeAttribute("data-travel");
+    };
+    // Your words come in after the box has landed at Quick, so the mark on the session stays until both are done.
+    const done = window.setTimeout(() => (arrived(arriveId), end()), Math.max(timing.duration, 500) + 100);
+    return () => {
+      clearTimeout(done);
+      size.cancel();
+      move.cancel();
+      end();
+    };
+  }, [arriveId]);
   live.current = { queue, sendNow, keys, aside };
   useEffect(() => {
     if (!thread) return;

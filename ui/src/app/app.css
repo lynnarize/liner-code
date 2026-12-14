@@ -90,6 +90,10 @@
   --lc-ease-even: cubic-bezier(0.4, 0, 0.2, 1);
   --lc-ease-settle: cubic-bezier(0.2, 0, 0, 1);
   --lc-menu-in: 200ms;
+  /* A session arriving from Home (arrive.ts): the headline's exit, then the wait before your words and their fade. */
+  --lc-arrive-head: 160ms;
+  --lc-arrive-wait: 140ms;
+  --lc-arrive-you: 260ms;
   --lc-menu-out: 140ms;
   --lc-tip-in: 150ms;
   --lc-tip-out: 150ms;
@@ -8858,7 +8862,8 @@ body,
   min-width: 0;
 }
 .lc-home-h {
-  margin: 0 0 26px;
+  /* 22 over the box, with nothing between them: the chips are under the box (2026-12-14). */
+  margin: 0 0 22px;
   font: 600 28px/1.15 var(--lc-font-name);
   letter-spacing: -0.018em;
   word-spacing: 0.04em;
@@ -8868,15 +8873,59 @@ body,
 .lc-home-h > span {
   color: var(--l-ink-3);
 }
-/* The row is pulled out by its chips' own padding, so the first chip's tile starts on the headline's edge and the last
-   chip's words end on the box's. */
-.lc-home-head > .lc-home-top {
-  align-self: stretch;
+/* The row under the box: 6 under it, and in by 8, so with its chips' own padding the first chip's tile starts on the edge
+   of the words in the box, where a session's line under its box (.lc-under) starts too. */
+.lc-home-compose > .lc-home-top {
   gap: 2px;
-  margin: 0 -8px 6px;
-  padding: 0;
+  margin: 6px 0 0;
+  padding: 0 8px;
   font-size: 13px;
   color: var(--l-ink-2);
+}
+/*
+  The ask is sent and its session will open here (Home.tsx, sending): the headline goes up and out, and so do the chips a
+  session has no place for, the project and the branch. The place stays: the session's line says it again. arrive.ts
+  holds the times; motion-arrive.test.ts keeps the two together.
+*/
+.lc-home-h,
+.lc-home-compose > .lc-home-top > :not(:nth-child(2)) {
+  transition:
+    opacity var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1),
+    transform var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1);
+}
+.lc-home-in[data-sending] .lc-home-h {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+.lc-home-in[data-sending] .lc-home-compose > .lc-home-top > :not(:nth-child(2)) {
+  opacity: 0;
+}
+/*
+  The session that opens from Home (Composer.tsx puts data-arrive on it for the box's way, and ends the paper's own fade
+  there, since the box is already on it and travelling): the top row and the thread fade in behind the box, and your words
+  come in a moment after, rising 8. [data-travel] is on the box while it travels. look.ts leaves both to play at Quick.
+*/
+.lc-session[data-arrive] :is(.lc-top, .lc-stage) {
+  animation: lc-chunk-in 200ms ease 120ms backwards;
+}
+.lc-session[data-arrive] .lc-you > p {
+  animation: lc-arrive-you var(--lc-arrive-you) var(--l-ease-out) var(--lc-arrive-wait) backwards;
+}
+@keyframes lc-arrive-you {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
+  animation-duration: calc(var(--lc-arrive-you) / 2);
+  animation-delay: calc(var(--lc-arrive-wait) / 2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-home-h,
+  .lc-home-compose > .lc-home-top > :not(:nth-child(2)) {
+    transition: none;
+  }
 }
 /*
   The chips over the box are the one chip (system.css .lc-chip, board 2 topic 5): 28 high, 13/400 in the second ink, no fill

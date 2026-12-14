@@ -101,12 +101,13 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
   assert.match(keep, /window\.addEventListener\("resize", measure\);/);
 });
 
-test("Home asks for a folder only when there is none, and its chips start on the headline's edge", () => {
+test("Home asks for a folder only when there is none, and its chips start on the edge of the words in the box", () => {
   const head = span(src("Home.tsx"), '<h1 className="lc-home-h">', "</h1>");
   assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
   const css = sheet("app.css");
-  assert.ok(has(css, ".lc-home-head > .lc-home-top", "margin", "0 -8px 6px"), "the chip row isn't pulled out by its chips' padding");
-  assert.ok(has(css, ".lc-home-head > .lc-home-top", "padding", "0"));
+  // Under the box since 2026-12-14 (motion-arrive.test.ts): in by 8, so with the chip's own 8 the first tile is 16 from the box's edge.
+  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "margin", "6px 0 0"), "the chip row isn't 6 under the box");
+  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "padding", "0 8px"));
 });
 
 test("The project picker's hint is the folder above the project's, or nothing when it says the name again", () => {

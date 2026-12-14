@@ -50,16 +50,6 @@
   width: 100%;
   max-width: none;
 }
-/* The skills that fit what you typed (Skills.tsx FitRow) rest on the box's top edge, the box's top corners squared to meet them. */
-.ld-lib-ask > .ld-fit {
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: -12px;
-}
-.ld-lib-ask:has(> .ld-fit) .lc-tray {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
 /* The ways to start, centred under the box. */
 .ld-lib-starts {
   display: flex;

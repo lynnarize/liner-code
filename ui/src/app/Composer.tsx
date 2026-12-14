@@ -2,9 +2,9 @@
   The composer. One card, the same on Home, in a session, in Liner Design and in Liner Security: you
   write in it, and under what you write one row: the + on the left, then any start choice that
   differs from its default; on the right who works, the permissions and Send. One purpose, one
-  control: a default stays out of sight. Nothing holds the card: over it, only while there is a row
-  (files to commit, the prompt check, a drawing on the canvas), a tab rests on its top edge, and an
-  ask docked here stands over it on its own. What's queued sits above it.
+  control: a default stays out of sight. Over what you write, inside the same card and only while
+  there is something to say, its rows: an ask docked here first, then the prompt check, a drawing on
+  the canvas or a face's own rows, then what's queued, each parted by a rule (app.css .lc-tray).
 
   - The + menu: attach files, the `/`, `$` and `@` lists, then the face's own start choices
     (Home's mode, Liner Design's skills and size), each with its value at the row's end.
@@ -89,9 +89,10 @@ type Props = {
   */
   onDraft?: (begun: boolean) => void;
   /**
-    A session: the tray's head, rows over the card (what's waiting to commit, who the work waits
-    on). A row that renders nothing leaves the head empty, and with nothing in it the tray isn't
-    drawn (app.css reads that with :has, so a row coming or going needs no word from here).
+    The card's rows over the field (an ask waiting on you, a scan's row, Liner Design's chat and
+    rows, a skill that fits on its Home). A row that renders nothing leaves the head empty, and an
+    empty head isn't drawn (app.css reads that with :empty, so a row coming or going needs no word
+    from here).
   */
   top?: ReactNode;
   /**
@@ -1248,14 +1249,14 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     </Pop>
   );
 
-  // What waits for the next turn. Liner Design's composer (canvas) keeps it inside its tray, over the box, with the tray's grey behind it.
+  // What waits for the next turn: a head row each, inside the box's card over the field, on every face.
   const queued = queue.length > 0 && (
-    <div className="lc-queued">
-      <div className="lc-queued-h">Queued for the next turn · {queue.length}</div>
+    <div className="lc-queued" role="list" aria-label={`Queued for the next turn: ${queue.length}`}>
       {queue.map((q, i) => (
         <div
           key={q.id}
           className="lc-queued-row"
+          role="listitem"
           data-editing={editing?.id === q.id || undefined}
           data-over={overQueueIdx === i && dragQueueIdx !== null && dragQueueIdx !== i ? "" : undefined}
           draggable={queue.length > 1}
@@ -1288,9 +1289,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             setOverQueueIdx(null);
           }}
         >
+          {/* The head row's icon: the handle to drag it by while there are several, else the clock of what waits. */}
           <span className="lc-queued-handle" aria-hidden title={queue.length > 1 ? "Drag to reorder" : undefined}>
-            <I.drag size={14} />
+            {queue.length > 1 ? <I.drag size={14} /> : <I.clock size={14} />}
           </span>
+          <span className="lc-queued-k" title="Queued for the next turn">Queued</span>
           {/* A line Liner wrote for you: the whole of what the agent will be told is its tooltip (a fold has no room in the row). */}
           <span className="lc-queued-t" title={q.shown ? q.text : undefined}>{q.shown?.text || designPart(q.text).said}</span>
           {/* Sent to steer, but the tool couldn't take it mid-turn: the row says why it waits. Editing it is said once, by the box. */}
@@ -1356,8 +1359,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         addFiles(e.dataTransfer.files);
       }}
     >
-      {!canvas && queued}
-
       {cold && (
         <div className="lc-cold" role="status">
           <I.clock size={14} />
@@ -1373,9 +1374,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       )}
 
       <div className="lc-tray" data-variant={variant}>
-        {/* The tab over the box (board Details): its rows only while there is something to say; while an ask is docked here
-            it is the ask's place alone, and the rows step aside (app.css, .lc-tray-head[data-ask]). */}
-        {(variant === "session" || check.row) && (
+        {/* The card's rows over the field (board One card), only while there is something to say; while an ask is docked here
+            it is the first of them, and the box's own rows step aside (app.css, .lc-tray-head[data-ask]). */}
+        {(variant === "session" || check.row || top) && (
           <div className="lc-tray-head" data-ask={ask ? "" : undefined}>
             {top}
             {/* An agent drawing on a design file of this session's folder: the canvas is a press away. */}
@@ -1383,7 +1384,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             {check.row}
           </div>
         )}
-        {canvas && queued}
+        {queued}
         <div className="lc-card">
           {files.length > 0 && (
             <div className="lc-files">

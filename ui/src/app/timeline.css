@@ -301,8 +301,10 @@
 }
 
 /* ---------- 0.2.7: the turn ---------- */
-/* What the turn changed: one bordered card (board Main), its faint fill and 0.5px edge, a 36px head with the count, the
-   lines and Review, then a 30px row a file under a hairline. */
+/* What the turn changed: one of the chat's cards (board One card, 2026-12-14): the card fill and its 0.5px edge at the box's
+   20 corner, a head row 38 high with the count, the lines and Review, a rule 8 in from the sides, then a row a file, 32
+   high, with a rule between two from the words on. Nothing in it clips: a row's plate stands 6 in from the card's sides
+   and 6 over its foot, clear of the corner. */
 .lc-foot-row:has(> .lc-ledger) {
   flex-wrap: wrap;
 }
@@ -311,20 +313,31 @@
   flex: 1 1 100%;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
-  border-radius: var(--lc-r-card);
+  padding-bottom: 6px;
+  border-radius: var(--lc-r-box);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
 }
 .lc-ledger-h {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 8px 0 12px;
+  height: 38px;
+  margin-bottom: 4px;
+  padding: 0 6px 0 14px;
   font-size: 13px;
   font-weight: 500;
   color: var(--l-ink);
+}
+/* The rule under the head, 8 in from the card's sides so it never runs under the rounded corner. */
+.lc-ledger-h::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  height: 0.5px;
+  background: var(--lc-hair);
+  pointer-events: none;
 }
 .lc-ledger-h > svg {
   flex: none;
@@ -344,13 +357,13 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  width: 100%;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   box-sizing: border-box;
-  padding: 0 12px;
+  margin: 0 6px;
+  padding: 0 8px;
   border: 0;
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
@@ -360,6 +373,11 @@
 /* A row is a button only where its file can be opened (Timeline.tsx, onReview); a plain one has no hand and no plate. */
 button.lc-ledger-r {
   cursor: pointer;
+}
+/* The rule between two rows starts at the words (the plate's 8 in), a painted 0.5px line: a 0.5px border draws a whole
+   pixel on a newer Chromium. A row's plate, when it has one, takes its place. */
+.lc-ledger-r + .lc-ledger-r {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
 /* The file's letter: M amber, A green, D red, R grey, on a tint of its colour. */
 .lc-ledger-badge {
@@ -397,7 +415,8 @@ button.lc-ledger-r {
 }
 .lc-ledger-more {
   flex: none;
-  padding: 6px 12px 8px;
+  margin: 0 14px;
+  padding: 6px 0 2px;
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
   font-size: 12px;
   color: var(--l-ink-3);

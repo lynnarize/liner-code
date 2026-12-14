@@ -373,8 +373,9 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
         {/* The box a little above the middle of the first screen, its heading over it and the ways to start under it. */}
         <div className="ld-lib-ask">
           <h1 className="ld-lib-h1">What should we draw?</h1>
-          {Above && skillsCwd && <Above cwd={skillsCwd} />}
           <Composer
+            // A skill that fits what you typed: a head row inside the box's card, over the field.
+            top={Above && skillsCwd ? <Above cwd={skillsCwd} /> : undefined}
             variant="home"
             draftKey="design-home"
             project={project ?? NOWHERE}

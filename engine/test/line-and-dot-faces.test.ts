@@ -165,13 +165,14 @@ test("Design's top row says where you are as Code's does, and Build is a quiet p
 });
 
 test("While a design is drawn the box's live line is its quiet row, with no clip round its working mark", () => {
-  // Since the redraw (2026-12-13, board Main) the live line on the canvas is the box's one quiet row, 36 high with the
-  // hairline under it, as the row at rest is; no longer a pill.
+  // Since the redraw (2026-12-13, board Main) the live line on the canvas is the box's one quiet row, as the row at rest is;
+  // no longer a pill. Since "One card" (2026-12-14) both are head rows of the box's card, 38 high, and the rule under them is
+  // the card's (app.css), not a border of their own.
   const css = sheet("design/chat.css");
   const row = blocks(css, ".ld-dock[data-chat] .lc-ll.ldc-live")[0];
-  assert.equal(value(row, "min-height"), "36px", "the live line is not the quiet row's height");
-  assert.equal(value(row, "border-bottom"), "0.5px solid var(--lc-hair)");
-  assert.equal(value(blocks(css, ".ldc-min")[0], "height"), "36px", "the row at rest and the live line are not one height");
+  assert.equal(value(row, "min-height"), "38px", "the live line is not the quiet row's height");
+  assert.equal(value(row, "border-bottom"), undefined, "the live line draws its own rule under the card's");
+  assert.equal(value(blocks(css, ".ldc-min")[0], "height"), "38px", "the row at rest and the live line are not one height");
   assert.ok(!value(row, "overflow"), "the row clips the working mark");
 });
 
@@ -208,7 +209,8 @@ test("The faces' other pages keep the look: Design's Lean page and a scan's ques
   // With no mark at the ask's head (the owner's ruling), the question and its answers start at the card's own inset: 16 since
   // the 2026-12-04 polish (CHAT-31), the message box's text edge.
   assert.equal(value(blocks(scan, ".lsc-ask > .lc-dask-h")[0], "padding"), "2px 16px 6px", "the scan's question runs to the card's edge");
-  assert.equal(value(blocks(scan, ".lsc-ask-opts")[0], "margin"), "0 10px 6px 8px", "the answers' keys don't line up with the question");
+  // The answers' rows reach 8 further out on both sides, 8 in from the box's card (One card, 2026-12-14).
+  assert.equal(value(blocks(scan, ".lsc-ask-opts")[0], "margin"), "0 8px 6px", "the answers' keys don't line up with the question");
   assert.equal(value(blocks(scan, ".lsc-found")[0], "border-left"), "0.5px solid var(--lc-line2)");
   const ov = sheet("security/overview.css");
   assert.equal(value(blocks(ov, ".lo-ptile")[0], "background"), "var(--lc-card)", "a project's open tiles are not cards");

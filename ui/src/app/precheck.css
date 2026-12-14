@@ -1,6 +1,6 @@
 /*
-  The prompt check's row in the composer tray's head (Precheck.tsx): a tray row like what's to commit (.lc-trow), its action
-  as the row's small button, and for a split the tasks it would start, one quiet line each under it.
+  The prompt check's row inside the message box's card, over the field (Precheck.tsx): a head row (.lc-trow), its action as
+  the row's small button, and for a split the tasks it would start, one quiet line each under it.
 */
 .lc-pcheck-box {
   display: grid;
@@ -20,8 +20,9 @@
   display: grid;
   gap: 2px;
   margin: -4px 0 6px;
-  /* Under the caption's words; the numbers sit inside, since each line cuts itself short with an ellipsis. */
-  padding: 0 12px 0 32px;
+  /* Under the caption's words (the row's 14, its 14 icon, 8 between); the numbers sit inside, since each line cuts itself
+     short with an ellipsis. */
+  padding: 0 14px 0 36px;
   list-style: decimal inside;
   font-size: 12px;
   line-height: 20px;

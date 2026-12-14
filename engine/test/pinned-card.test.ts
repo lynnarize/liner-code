@@ -42,7 +42,7 @@ test("While the details card shows, the chat and the message box step left of it
   assert.match(rule(css, ".lc-pin"), /z-index: 4;/, "the column isn't under the message box's 5");
 });
 
-test("The details card floats as every pop-up does: the float fill, the one float shadow, the card corner, and scrolling never cuts its corner", () => {
+test("The details card floats as every pop-up does: the float fill, the one float shadow, a small pop-up's corner, and scrolling never cuts its corner", () => {
   // Board 4 topic 2 (option A): it lost its shadow when it sat flat beside the chat; over the chat it really floats, so it
   // takes the system's own rule for floating things. The scroller is still the card itself, whose shadow (ring included) is
   // drawn outside it, and the column round it doesn't clip.
@@ -50,23 +50,25 @@ test("The details card floats as every pop-up does: the float fill, the one floa
   const card = rule(css, ".lc-dcard");
   assert.match(card, /background: var\(--lc-float\);/, "the card is not in the float fill");
   assert.match(card, /box-shadow: var\(--lc-float-shadow\);/, "the card has no float shadow");
-  assert.match(card, /border-radius: var\(--lc-r-card\);/);
+  // One card (2026-12-14): a small pop-up's 16.
+  assert.match(card, /border-radius: var\(--lc-r-menu\);/);
   assert.match(card, /overflow: hidden auto;/, "the card doesn't scroll itself");
   assert.match(rule(css, ".lc-pin"), /overflow: visible;/, "the column clips the card's corner and shadow");
 });
 
-test("The details card is as lean as a menu: 30px rows at 13 regular on the row corner, a card with a 12px corner 4 in, and no money anywhere in it", () => {
+test("The details card is as lean as a menu: 30px rows at 13 regular on the menu row's corner, a card with a 16px corner 4 in, and no money anywhere in it", () => {
   // The owner, 2026-11-27: make it leaner. It was 34px rows at 13.5/500 on a 16px corner, 6 in.
   const css = read("app.css");
   const box = rule(css, ".lc-dcard");
-  assert.match(box, /border-radius: var\(--lc-r-card\);/);
+  assert.match(box, /border-radius: var\(--lc-r-menu\);/);
   assert.match(box, /padding: 4px;/);
   assert.match(box, /--lc-stroke: var\(--lc-menu-stroke\);/, "the card's icons are not drawn lighter, as a menu's");
   assert.match(rule(css, ".lc-dr"), /height: 30px;/);
   const main = rule(css, ".lc-dr-main");
   assert.match(main, /height: 30px;/);
-  // A menu's rows are 8, 4 in from its 12 (board 1), and so are the card's.
+  // A row is 8 where it stands alone; in the card, 4 in from its 16, it takes a menu row's 12 as a menu's rows do (One card).
   assert.match(main, /border-radius: var\(--lc-r-row\);/);
+  assert.match(rule(css, ".lc-dcard :is(.lc-dr-main, .lc-da-main, .lc-dc-ctx)"), /border-radius: var\(--lc-r-menu-row\);/, "a lit row pokes out of the card's corner");
   assert.match(main, /font-size: 13px;\s*font-weight: 400;/, "a row's words are heavier than a menu row's");
   assert.match(rule(css, ".lc-dr-main > svg"), /width: 14px;\s*height: 14px;\s*color: var\(--lc-icon\);/, "a row's icon isn't 14 in the muted grey");
   assert.match(rule(css, ".lc-dr-sep"), /height: 0\.5px;\s*margin: 4px -4px;/, "a rule doesn't run edge to edge of the card's 4px");

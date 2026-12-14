@@ -50,8 +50,7 @@ test("No commit card stands over the message box: the row, its component and the
   const css = sheet("app.css");
   for (const gone of ["button.lc-trow-open", ".lc-trow-dim", ".lc-trow .lc-lines"]) assert.equal(blocks(css, gone).length, 0, `${gone} is left behind`);
   assert.doesNotMatch(src("commit-held.ts"), /export function heldMessage/, "the tab's reader of the held message is left behind");
-  // The tab keeps its shape for the rows it still carries, and hides while it has none.
-  assert.equal(value(one(css, ".lc-tray-head"), "border-radius"), "var(--lc-r-card) var(--lc-r-card) 0 0");
+  // The rows over the field (inside the box's card since One card, 2026-12-14) hide while there are none.
   assert.equal(value(one(css, ".lc-tray-head:empty"), "display"), "none");
   assert.match(src("Composer.tsx"), /<div className="lc-tray-head" data-ask=\{ask \? "" : undefined\}>\s*\{top\}/);
   // Commit is still a press away: the title menu and the details card open Changes with its commit form.

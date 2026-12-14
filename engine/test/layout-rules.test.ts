@@ -48,10 +48,10 @@ test("The Add-ons page's column is a magazine's measure, three cards wide, and i
   assert.equal(blocks(css, ".lc-ao-head h1").length, 0, "Add-ons still draws its own 24px title in the page");
 });
 
-test("Every menu has the one lean menu shape's corner (12 since board 1) and 4px inset, outweighing Liner's own sheet", () => {
+test("Every menu has the one lean menu shape's corner (16 since One card, 12 from board 1) and 4px inset, outweighing Liner's own sheet", () => {
   const css = sheet("app.css");
   const panels = blocks(css, ".l-pop.lc-pop-panel");
-  assert.ok(css.includes("--lc-r-menu: 12px"), "the menu's corner has no token of its own");
+  assert.ok(css.includes("--lc-r-menu: 16px"), "the menu's corner has no token of its own");
   assert.ok(panels.some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px" && value(b, "gap") === "0"), "no .l-pop.lc-pop-panel block draws the menu corner with 4px round its touching rows");
   // blocks() only matches whole selectors, so scan every selector that mentions the panel for the old corners too.
   const stale = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes("lc-pop-panel") && ["13px", "14px"].includes(value(m[2], "border-radius") ?? ""));
@@ -277,9 +277,11 @@ test("the add-ons-off banner keeps the grid's gap, not a margin on top of it", (
   assert.equal(value(blocks(sheet("settings.css"), ".lc-st-banner")[0], "margin"), "0", "the banner adds 18px to the grid's 28px gap");
 });
 
-test("the composer's stacked rows stand on the card's 4px edge", () => {
+test("the composer's queued messages are head rows inside its card, and the cache line over it stands on the card's 4px edge", () => {
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, ".lc-queued")[0], "padding"), "6px 4px 6px", "the queued messages sit 2px in, not the card's 4");
+  // Since "One card" (2026-12-14) what is queued is rows of the box's card, words 14 in, with no padding round the list.
+  assert.equal(value(blocks(css, ".lc-queued")[0], "padding"), undefined, "the queued messages are held in from the card's edge again");
+  assert.equal(value(blocks(css, ".lc-queued-row")[0], "padding"), "0 6px 0 14px", "a queued message's words don't start at a head row's 14");
   assert.equal(value(blocks(css, ".lc-cold")[0], "margin"), "0 4px 6px", "the cache line sits 2px in, not the card's 4");
 });
 

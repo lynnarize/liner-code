@@ -27,11 +27,12 @@ const fn = (code: string, head: string) => {
   return code.slice(at, code.indexOf("\n}\n", at));
 };
 
-test("Every box in a turn is a card, an inset or your bubble: the error is a card red only in its ring and icon, code and tables are insets, a queued message and a design are cards", () => {
+test("Every box in a turn is a card, an inset or your bubble: the error is a card red only in its ring and icon, code and tables are insets, a queued message is a row of the box's card and a design is a card", () => {
   const app = sheet("app.css");
   // The error card: the card's fill and corner, its words in the ink, a red 0.5px ring, and the icon in the danger ink.
   assert.equal(one(app, ".lc-error", "background"), "var(--lc-card)", "the error is still a red tint");
-  assert.equal(one(app, ".lc-error", "border-radius"), "var(--lc-r-card)");
+  // The chat's cards' 20 corner since "One card" (2026-12-14).
+  assert.equal(one(app, ".lc-error", "border-radius"), "var(--lc-r-box)");
   assert.equal(one(app, ".lc-error", "color"), "var(--l-ink)", "the error's words are still red");
   assert.match(one(app, ".lc-error", "box-shadow") ?? "", /^0 0 0 0\.5px color-mix\(in oklab, var\(--l-danger\)/, "the error card has no red ring");
   assert.equal(one(app, ".lc-error-ic", "color"), "var(--l-danger-text)");
@@ -50,11 +51,11 @@ test("Every box in a turn is a card, an inset or your bubble: the error is a car
   assert.equal(one(app, ".lc-md pre", "border-radius"), "var(--lc-r-row)");
   assert.equal(one(app, ".lc-md .l-md-code-bar", "height"), "28px");
   assert.equal(one(app, ".lc-md .l-md-code-bar", "border-bottom"), undefined, "the code's head is still ruled off");
-  // A queued message is a card.
-  assert.equal(one(app, ".lc-queued-row", "background"), "var(--lc-card)");
-  assert.equal(one(app, ".lc-queued-row", "box-shadow"), "var(--lc-card-ring)");
-  assert.equal(one(app, ".lc-queued-row", "border-radius"), "var(--lc-r-card)");
-  assert.equal(one(app, ".lc-queued-row", "min-height"), "40px");
+  // A queued message is a head row inside the box's card since One card (2026-12-14): no fill, edge or corner of its own.
+  assert.equal(one(app, ".lc-queued-row", "background"), undefined, "a queued message is a card of its own again");
+  assert.equal(one(app, ".lc-queued-row", "box-shadow"), undefined);
+  assert.equal(one(app, ".lc-queued-row", "border-radius"), undefined);
+  assert.equal(one(app, ".lc-queued-row", "min-height"), "38px");
   // A design shown in the chat is a card round its picture and its caption row.
   const t = sheet("timeline.css");
   assert.equal(one(t, ".lc-tl .lc-dz-card", "background"), "var(--lc-card)");
@@ -116,7 +117,7 @@ test("The live line over the message box is that row pinned: it shows only while
   assert.equal(one(css, ".lc-trail", "border-bottom"), undefined);
 });
 
-test("A plan waiting for your yes docks on the message box like a command's ask: the box is its only field, and its answers are Approve and start in red, Edit steps and Not this", () => {
+test("A plan waiting for your yes docks on the message box like a command's ask: the box is its only field, and its answers are Not this, Edit steps and Approve and start in red, last", () => {
   const ask = src("Ask.tsx");
   assert.match(ask, /export const isDockPlan = \(it: Item\): it is Plan => it\.kind === "proposal" && it\.state === "asking" && !it\.auto;/);
   assert.match(fn(ask, "export function AskDock("), /if \(dock\.kind === "plan"\) return <Proposal threadId=\{dock\.threadId\} it=\{dock\.it\} who=\{dock\.who\} dock=\{dock\} \/>;/, "the dock doesn't draw a plan");
@@ -132,8 +133,9 @@ test("A plan waiting for your yes docks on the message box like a command's ask:
   const docked = plan.slice(plan.indexOf("if (dock)"), plan.indexOf("return (\n    <section className=\"lc-plan lc-frame\""));
   assert.match(docked, /className="lc-dask lc-dplan"/);
   assert.doesNotMatch(docked, /<input className="lc-input" aria-label=\{`Tell/, "the docked plan has a field of its own");
-  const order = ["Approve and start", "{editWord}", "Not this"].map((w) => docked.indexOf(w));
-  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), "the answers aren't Approve and start, Edit steps, Not this");
+  // The foot row of the box's card (One card, 2026-12-14): the main answer last, at its right end.
+  const order = ["Not this", "{editWord}", "Approve and start"].map((w) => docked.indexOf(w, docked.indexOf('<div className="lc-dask-acts">')));
+  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), "the answers aren't Not this, Edit steps, Approve and start");
   assert.match(docked, /data-kind="accent" disabled=\{edit !== null && edit\.length === 0\} onClick=\{approve\}>\s*Approve and start/, "Approve and start isn't the one red button");
   // Edit steps reads Done editing until a step differs, then Undo edits.
   assert.match(plan, /const editWord = edit \? \(changed \? "Undo edits" : "Done editing"\) : "Edit steps";/);
@@ -221,9 +223,10 @@ test("The context meter opens a pop-up over the box, so the chat never moves, in
   assert.match(fn(composer, "function ContextPop("), /<CardContext thread=\{thread\} info=\{info\} \/>/);
 });
 
-test("The message box and the asks docked on it take the card corner, not the sheet's", () => {
-  assert.equal(one(sheet("app.css"), ".lc-card", "border-radius"), "var(--lc-r-card)");
-  assert.equal(one(sheet("surfaces.css"), ".lc-dask", "border-radius"), "var(--lc-r-card)");
+test("The message box, with an ask docked in it, is one card of the box's corner, and the ask has no corner of its own", () => {
+  assert.equal(one(sheet("app.css"), ".lc-tray", "border-radius"), "var(--lc-r-box)");
+  assert.equal(one(sheet("app.css"), ".lc-card", "border-radius"), undefined, "the field inside the card is a card of its own again");
+  assert.equal(one(sheet("surfaces.css"), ".lc-dask", "border-radius"), undefined, "the docked ask is a card of its own again");
 });
 
 test("Every hairline in the chat's own sheets is an inset 0.5px shadow, never a 0.5px border that a newer Chromium draws a pixel wide", () => {

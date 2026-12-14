@@ -78,7 +78,7 @@ test("The details card floats with the float shadow, and the chat and the messag
   const card = rule(css, ".lc-dcard");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(card, "background"), "var(--lc-float)");
-  assert.equal(value(card, "border-radius"), "var(--lc-r-card)");
+  assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   // The old gutter is not back; since 2026-12-05 the chat steps left of it by data-card (polish-b-session-card.test.ts).
   assert.doesNotMatch(css, /data-pinned|--lc-pin-gutter|--lc-pin-shift/);
   assert.doesNotMatch(app("Session.tsx"), /data-pinned=/);

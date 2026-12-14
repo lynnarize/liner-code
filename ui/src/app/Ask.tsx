@@ -461,6 +461,19 @@ function CommandAsk({ dock }: { dock: DockAsk }) {
   const sub = headline ? (shell ? `${who} asks to run a command` : `${who} asks`) : undefined;
   // The level's own reason wears that level's icon, as the access menu draws it (Manual's lock, the Reviewer's shield).
   const LevelIcon = ACCESS_ICONS[dock.access] ?? I.shield;
+  // Why it came to you and where it runs (a high risk in red, a folder that isn't the session's): said while you choose and
+  // while you write what to do instead, since both decide what you answer.
+  const facts = (why || where) && (
+    <div className="lc-dask-facts">
+      {why && (
+        <span className="lc-dask-fact" data-kind={high ? "bad" : "why"}>
+          {why.kind === "level" ? <LevelIcon size={14} /> : WHY_ICON[why.kind]}
+          <span>{whyLine(why, level)}</span>
+        </span>
+      )}
+      {where && <RunsIn path={where.value} home={dock.home} />}
+    </div>
+  );
   return (
     <section className="lc-dask" data-high={high || undefined} aria-label={`${who} asks: ${askWords(it)}`} tabIndex={-1} onKeyDown={(e) => {
       // A button takes its own Enter; a menu open on the ask has closed itself on Escape.
@@ -494,17 +507,6 @@ function CommandAsk({ dock }: { dock: DockAsk }) {
           ))}
         </dl>
       )}
-      {(why || where) && (
-        <div className="lc-dask-facts">
-          {why && (
-            <span className="lc-dask-fact" data-kind={high ? "bad" : "why"}>
-              {why.kind === "level" ? <LevelIcon size={14} /> : WHY_ICON[why.kind]}
-              <span>{whyLine(why, level)}</span>
-            </span>
-          )}
-          {where && <RunsIn path={where.value} home={dock.home} />}
-        </div>
-      )}
       {dock.next.length > 0 && (
         <ul className="lc-dask-next">
           {dock.next.map((n, i) => (
@@ -515,22 +517,31 @@ function CommandAsk({ dock }: { dock: DockAsk }) {
           ))}
         </ul>
       )}
+      {/* While you say what to do instead the foot row's note is what sending it back does, so the facts stand on their
+          own line above it, where a narrow box wraps them without crowding the buttons. */}
+      {mode === "back" && facts}
       </div>
-      {/* The answers, the app's 28 buttons: the first the one red button (the main action, board 3 topic 5), the rest plain.
-          Saying something else is the box under it, whose words already say so, so the ask has no button of its own for it. */}
+      {/* The foot row (board One card): a grey note at its left (why it came to you and where it runs, or what sending it
+          back does), the answers at its right end, the app's 28 buttons, the one red button (the main action) last. Saying
+          something else is the box under it, whose words already say so, so the ask has no button of its own for it. */}
       {mode === "back" ? (
         <div className="lc-dask-acts">
-          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={dock.sendBack}>
-            Send it back
-          </button>
+          <span className="lc-dask-hint">Say what to do instead below, or send it back as it is</span>
+          <span className="lc-grow" />
           <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => dock.setMode("choose")}>
             Back
           </button>
-          <span className="lc-grow" />
-          <span className="lc-dask-hint">Say what to do instead below, or send it back as it is</span>
+          <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={dock.sendBack}>
+            Send it back
+          </button>
         </div>
       ) : (
         <div className="lc-dask-acts">
+          {facts}
+          <span className="lc-grow" />
+          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
+            Not this
+          </button>
           {high ? (
             // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
             // "Can't be undone" line say what it is, and it offers no "don't ask again".
@@ -539,19 +550,20 @@ function CommandAsk({ dock }: { dock: DockAsk }) {
             </button>
           ) : hasWays(it) ? (
             <>
-              <span className="lc-dask-split">
-                <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
-                  {yes}
-                </button>
-                <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
-                  {(close) => <Ways dock={dock} yes={yes} close={close} />}
-                </Pop>
-              </span>
               {one && (
                 <button type="button" className="lc-btn lc-dask-also l-focus" data-kind="plain" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(() => dock.run(one.kind))}>
                   <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span>
                 </button>
               )}
+              {/* At the row's right end, so its menu opens from its right edge over the card. */}
+              <span className="lc-dask-split">
+                <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
+                  {yes}
+                </button>
+                <Pop label="More ways to answer" side="top" align="end" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
+                  {(close) => <Ways dock={dock} yes={yes} close={close} />}
+                </Pop>
+              </span>
             </>
           ) : (
             // Nothing to say yes to for longer: the arrow would only open Run it again, so Run it stands alone.
@@ -559,9 +571,6 @@ function CommandAsk({ dock }: { dock: DockAsk }) {
               {yes}
             </button>
           )}
-          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
-            Not this
-          </button>
         </div>
       )}
     </section>

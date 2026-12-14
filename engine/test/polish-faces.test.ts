@@ -316,5 +316,6 @@ test("The narrow Found panel is lifted with the float shadow, and a scan's answe
   assert.equal(value(one(scan, ".lsc-scan[data-narrow] .lsc-found"), "box-shadow"), "var(--lc-float-shadow)");
   const opt = one(scan, ".lsc-ask-opt");
   assert.equal(value(opt, "font-size"), "13px");
-  assert.equal(value(opt, "border-radius"), "var(--lc-r-row)");
+  // Inside the box's card since One card (2026-12-14), 8 from its edge: the card's 20 less 8, so the corners nest.
+  assert.equal(value(opt, "border-radius"), "calc(var(--lc-r-box) - 8px)");
 });

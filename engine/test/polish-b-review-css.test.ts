@@ -28,7 +28,8 @@ const sheets = (dir = appDir): string[] => readdirSync(dir).flatMap((name) => {
 
 test("A stopped plan's line under its rows is a grey 12px line with the step's name a step brighter, not a bare paragraph", () => {
   const crew = sheet("crew.css");
-  assert.equal(one(crew, ".lc-ccard-foot", "margin"), "0", "the plan card's foot still has a paragraph's margins");
+  // 14 in at its sides since "One card" (2026-12-14), so its rule starts at the words as a row's does; none over or under it.
+  assert.equal(one(crew, ".lc-ccard-foot", "margin"), "0 14px", "the plan card's foot still has a paragraph's margins");
   assert.equal(one(crew, ".lc-ccard-foot", "font-size"), "var(--lc-t-meta)");
   assert.equal(one(crew, ".lc-ccard-foot", "line-height"), "var(--lc-lh-meta)");
   assert.equal(one(crew, ".lc-ccard-foot", "color"), "var(--l-ink-3)");
@@ -130,7 +131,8 @@ test("Every app stylesheet keeps to the seven sizes, but for a drawn picture or 
   }
   assert.deepEqual(off, [], "sizes off the scale");
   const app = sheet("app.css");
-  assert.equal(one(app, ".lc-plan-top b", "font-size"), "var(--lc-t-read)", "the plan's title is still 15");
+  // A waiting card's title is 14/500 since "One card" (2026-12-14), as the docked ask's head reads.
+  assert.equal(one(app, ".lc-plan-top b", "font-size"), "14px", "the plan's title is not the cards' 14");
   assert.equal(one(app, ".lc-plan-top b", "line-height"), "20px");
   assert.equal(one(app, ".lc-cmd-foot", "font-size"), "var(--lc-t-meta)");
   // Security's severity is the one tag: 18 high, 11 at 500, the tag corner; no list sets it back to 22.

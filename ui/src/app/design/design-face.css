@@ -1017,25 +1017,12 @@ html[data-motion="quick"] .ld-face {
     width: calc(100% - 32px);
   }
 }
-/* Solid, not glass: a blur over the frames would redraw with each of theirs. One card (board Design) floating over the
-   canvas's ground, so it carries what floats: the 0.5px edge and the float shadow. The message box in it has no edge of its own (app.css). */
+/* Solid, not glass: a blur over the frames would redraw with each of theirs. The message box's one card (app.css .lc-tray,
+   its rows inside it over the field) floating over the canvas's ground, so it carries what floats: the well's fill and the
+   float shadow, with a waiting ask's edge over it. */
 .ld-dock .lc-tray {
-  padding: 4px;
-  border-radius: calc(var(--lc-r-sheet) + 4px);
   background: var(--lc-well);
-  box-shadow: var(--lc-float-shadow);
-}
-/* Here the card holds its rows (the chat, the plan, what is to fix) at its own width over the box: the message box's tab
-   (app.css .lc-tray-head) is a part of this card, not a tab of its own, so it takes no inset, fill, ring or corner. */
-.ld-dock .lc-tray-head {
-  position: static;
-  isolation: auto;
-  margin: 0;
-  overflow: visible;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  clip-path: none;
+  box-shadow: var(--lc-tray-ring, 0 0 #0000), var(--lc-float-shadow);
 }
 .ld-q {
   flex: none;

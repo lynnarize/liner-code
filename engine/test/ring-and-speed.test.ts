@@ -154,8 +154,9 @@ test("the plan ring is bare, its fill the only figure, and pressed opens a compa
   assert.match(ring, /Usage and cost[\s\S]*?Open the page[\s\S]*?<I\.chevR/, "Usage and cost at its head, with the way to the whole page");
   assert.match(ring, /close\(\), window\.dispatchEvent\(new CustomEvent\("lc:usage"\)\)/);
   assert.doesNotMatch(ring, /MenuFoot|lc-pop-foot/, "no foot");
-  // One line a window, never two: names give way with an ellipsis.
-  assert.match(css, /\.lc-lim-head,\n\.lc-lim-w \{[^}]*height: 28px;[^}]*white-space: nowrap;/);
+  // One line a window, never two: names give way with an ellipsis. Rows 32 high under a head row 38 (One card, 2026-12-14).
+  assert.match(css, /\.lc-lim-head,\n\.lc-lim-w \{[^}]*height: 32px;[^}]*white-space: nowrap;/);
+  assert.match(css, /\.lc-lim-head \{[^}]*height: 38px;/, "the head row isn't 38 high");
   assert.match(css, /\.lc-lim-n \{[^}]*text-overflow: ellipsis;/);
   assert.match(css, /\.lc-lim-w\[data-level="warn"\] \.lc-lim-bar > \* \{\s*background: var\(--l-warn\);/, "amber from 80%");
 });
@@ -187,8 +188,9 @@ test("the usage pop-up shows each tool as its own group under its logo, its name
   assert.match(ring, /<section key=\{`\$\{tool\.provider\}:\$\{tool\.models \?\? ""\}`\} className="lc-lim-group" aria-label=/, "a group a tool, named for a screen reader");
   assert.match(ring, /<ModelMark kind=\{markOf\(`\$\{tool\.provider\}:`\)\} size=\{16\} \/>\s*<span className="lc-lim-tool">\{tool\.label\}<\/span>/, "the tool's real logo at 16 before its name");
   assert.match(ring, /<span className="lc-chip lc-lim-plan" data-size="sm">\s*\{tool\.plan\}/, "the plan as the small fact chip");
-  assert.match(css, /\.lc-lim-group \+ \.lc-lim-group \{[^}]*border-top: 0\.5px solid var\(--lc-line2\);/, "a hairline between groups");
-  assert.match(css, /\.lc-lim-group \{[^}]*padding: 6px 0;/, "even padding in a group");
+  // The rule between groups is the pop-up's rule, painted 8 in from its sides (4 past its own 4), never under its corner.
+  assert.match(css, /\.lc-lim-group \+ \.lc-lim-group,[^{]*\{\s*background: linear-gradient\(var\(--lc-hair\) 0 0\) center top \/ calc\(100% - 8px\) 0\.5px no-repeat;/, "a rule between groups");
+  assert.match(css, /\.lc-lim-group \{[^}]*padding: 2px 0;/, "even padding in a group");
   assert.match(css, /\.lc-lim-tool \{[^}]*font-weight: 500;[^}]*color: var\(--l-ink\);/, "the name in medium ink");
   assert.match(css, /\.lc-lim-r \{[^}]*color: var\(--l-ink-4\);/, "the reset time in the lightest ink");
 });
@@ -208,16 +210,20 @@ test("a limit's bar is a solid thin track with a solid fill, never a row of dots
   assert.doesNotMatch(css.slice(0, css.indexOf("/* The speed on the line")), /dotted|dashed|radial-gradient|repeating-/, "nothing dotted or dashed in the ring and its pop-up");
 });
 
-test("today's and this month's spend read as a name over its figure in one row closed by a hairline, with no filled tile", () => {
+test("today's and this month's spend read as fact rows, a grey name in a fixed column and its figure in ink, under the head's rule, with no filled tile", () => {
   const ring = read("ui/src/app/UsageRing.tsx");
   const css = read("ui/src/app/usage-ring.css");
   assert.doesNotMatch(ring + css, /lc-lim-tile/, "the filled tiles are still there");
   assert.match(ring, /<div className="lc-lim-fact">\s*<span className="lc-lim-fn">Today<\/span>\s*<b className="lc-lim-fv">\{spend \? money\(spend\.today\) : "…"\}<\/b>/);
   assert.match(ring, /<span className="lc-lim-fn">This month<\/span>\s*<span className="lc-lim-fv">\s*<b>\{spend \? money\(spend\.month\) : "…"\}<\/b>\s*\{budget > 0 && <small> of \{money\(budget\)\}<\/small>\}/, "the month of the budget, when one is set");
-  assert.match(css, /\.lc-lim-spend \{[^}]*grid-template-columns: 1fr 1fr;[^}]*border-bottom: 0\.5px solid var\(--lc-line2\);/, "side by side, a hairline under them");
-  assert.doesNotMatch(css.slice(css.indexOf(".lc-lim-spend {"), css.indexOf(".lc-lim-group {")), /background|--l-font-mono/, "no fill and no mono figure");
-  assert.match(css, /\.lc-lim-fn \{\s*font-size: var\(--lc-t-meta\);\s*line-height: var\(--lc-lh-meta\);\s*font-weight: 500;\s*color: var\(--l-ink-3\);/, "the name as a pull request's fact names it");
-  assert.match(css, /\.lc-lim-fv \{[^}]*font-variant-numeric: tabular-nums;/);
+  assert.match(css, /\.lc-lim-spend \{[^}]*grid-template-columns: minmax\(0, 1fr\);/, "one fact a row");
+  assert.match(css, /\.lc-lim-spend,\n[^{]*\{\s*background: linear-gradient\(var\(--lc-hair\) 0 0\) center top \/ calc\(100% - 8px\) 0\.5px no-repeat;/, "no rule under the head, 8 in from the sides");
+  assert.match(css, /\.lc-lim-fact \{[^}]*grid-template-columns: 84px minmax\(0, 1fr\);[^}]*height: 32px;/, "the name isn't in a fixed column, or the row isn't 32 high");
+  assert.match(css, /\.lc-lim-fact \+ \.lc-lim-fact,[^{]*\{\s*background: linear-gradient\(var\(--lc-hair\) 0 0\) 10px top \/ calc\(100% - 20px\) 0\.5px no-repeat;/, "no rule between the facts from the words on");
+  // Only painted hairlines between them: no fill, and no mono figure.
+  assert.doesNotMatch(css.slice(css.indexOf(".lc-lim-spend {"), css.indexOf(".lc-lim-group {")), /background: (?!linear-gradient\(var\(--lc-hair\) 0 0\))|--l-font-mono/, "no fill and no mono figure");
+  assert.match(css, /\.lc-lim-fn \{[^}]*color: var\(--l-ink-3\);/, "the name isn't grey");
+  assert.match(css, /\.lc-lim-fv \{[^}]*font-variant-numeric: tabular-nums;[^}]*color: var\(--l-ink\);/, "the figure isn't in ink");
 });
 
 test("the speed stands on the line, the ring gone to the sidebar's foot, with no dot of its own, and its pop-up has a verdict in place of a chart of turns", () => {

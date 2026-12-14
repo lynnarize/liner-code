@@ -443,9 +443,13 @@ test("In the picker the marks are in their makers' colours, a row's corner follo
   assert.match(brands, /claude: "#D97757"/);
   assert.match(brands, /gemini: \[/, "Gemini isn't its gradient");
   assert.doesNotMatch(brands, /\n  (openai|grok|cursor|opencode|ollama): "#/, "a maker drawn in black is given a colour");
-  // A row 4 in from the card's 8 edge takes the lean menu row's corner (the row token since the 2026-12-04 polish), the foot's rows and icon buttons too.
-  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "var(--lc-r-row)", "a row's corner isn't the lean menu row's");
-  assert.equal(value(blocks(css, ".lc-pk .lc-who-row")[0], "border-radius"), "var(--lc-pk-r)");
+  // A small control keeps the row token; a row and its plate 4 in from the card's 16 take the menu row's 12 (One card,
+  // 2026-12-14), and a list row's 8 where the picker is drawn flat in a dialog.
+  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "var(--lc-r-row)", "a small control's corner isn't the row's");
+  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-row"), "var(--lc-r-row)", "a row drawn flat isn't a list row's 8");
+  assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "--lc-pk-row"), "var(--lc-r-menu-row)", "a row in the card isn't 12 inside the 16");
+  assert.equal(value(blocks(css, ".lc-pk .lc-who-row")[0], "border-radius"), "var(--lc-pk-row)");
+  assert.equal(value(blocks(css, ".lc-pk-plate")[0], "border-radius"), "var(--lc-pk-row)");
   assert.equal(value(blocks(css, ".lc-pk-ib")[0], "border-radius"), "var(--lc-pk-r)");
   assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "border-radius"), "var(--lc-r-menu)", "the card isn't in the menu shape");
   // One plate slides under the rows; the rows in the list don't light themselves.

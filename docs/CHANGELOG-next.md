@@ -24,3 +24,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   the box on the canvas keeps one quiet line that says what the agent is doing.
 - The sidebar's design rows are two lines beside a bigger picture, under New design, Library, The Wall
   and Add-ons.
+- The message box is one rounded card everywhere: what is queued, a prompt check and an agent's
+  question sit inside it over where you type, and the whole card turns amber while it waits for you.
+- Menus, pickers, pop-ups and toasts share one rounder shape whose lit rows sit evenly inside its
+  corners, and ⌘K, dialogs and Settings take the message box's corner; the limits and speed pop-ups
+  read as a titled head over ruled rows, and a toast is one row with its cross at the end.
+- The cards in a chat (the Plan, Teamwork and Swarm, the changed files, a question, a plan to approve,
+  an error, a pull request) take the message box's round corner, a titled head over ruled rows, and
+  their buttons at the bottom right; a question or plan is amber only while it waits for you.

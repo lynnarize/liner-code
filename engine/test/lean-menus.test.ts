@@ -30,8 +30,9 @@ test("Every menu and pop-up floats on one lean surface: the menu corner, 4 in, t
   assert.equal(value(panel, "box-shadow"), "var(--lc-float-shadow)");
   assert.equal(value(panel, "backdrop-filter"), "none");
   assert.equal(value(panel, "font-weight"), "400", "a menu's words are not regular unless a part says so");
-  // Board 1: a menu is 12 with its 8 rows 4 in; a field is 8, the button's corner. Each has a token of its own.
-  assert.ok(css.includes("--lc-r-menu: 12px;") && css.includes("--lc-r-field: 8px;"));
+  // One card (2026-12-14): a menu is 16 with its rows 4 in, so 12 (12 with 8 rows from board 1); a field is 8, the button's
+  // corner. Each has a token of its own.
+  assert.ok(css.includes("--lc-r-menu: 16px;") && css.includes("--lc-r-menu-row: 12px;") && css.includes("--lc-r-field: 8px;"));
   // The shadow is three short layers under a 0.5px edge, in both looks; the big 22px drop is gone.
   const light = /--lc-float-shadow: ([^;]+);/.exec(css)?.[1] ?? "";
   assert.equal(light, "0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05)");

@@ -2355,28 +2355,31 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
             </span>
           </div>
         </div>
+        {/* The foot row of the box's card (board One card): the answers at its right end, Approve and start, the main one, last. */}
         <div className="lc-dask-acts">
-          <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={edit !== null && edit.length === 0} onClick={approve}>
-            Approve and start
+          <span className="lc-grow" />
+          <button type="button" className="lc-btn l-focus" data-kind="plain" title={`Say no to this plan; words in the box go to ${who} with it`} onClick={decline}>
+            Not this
           </button>
           {(edit || steps.length > 0) && (
             <button type="button" className="lc-btn l-focus" data-kind="plain" aria-pressed={edit !== null} onClick={() => setEdit(edit ? null : parsed)}>
               {editWord}
             </button>
           )}
-          <button type="button" className="lc-btn l-focus" data-kind="plain" title={`Say no to this plan; words in the box go to ${who} with it`} onClick={decline}>
-            Not this
+          <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={edit !== null && edit.length === 0} onClick={approve}>
+            Approve and start
           </button>
         </div>
       </section>
     );
   return (
-    <section className="lc-plan lc-frame" aria-label={`${who}'s plan`}>
+    <section className="lc-plan lc-frame" aria-label={`${who}'s plan`} data-expired={it.state === "expired" || undefined}>
       <div className="lc-fcard">
+        {/* The head (board One card): the title over whose plan it is, as an ask's head reads. */}
         <div className="lc-plan-top">
           <span>
-            <small>{who}'s plan</small>
             <b>{it.title}</b>
+            <small>{who}'s plan</small>
           </span>
           {size}
         </div>

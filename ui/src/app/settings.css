@@ -30,7 +30,7 @@
   min-height: 0;
   margin: 0 auto;
   overflow: hidden;
-  border-radius: var(--lc-r-sheet);
+  border-radius: var(--lc-r-box);
   background: var(--lc-paper);
   /* It floats as a menu or a dialog does, with the one float shadow (board 1): no heavier one of its own. */
   box-shadow: var(--lc-float-shadow);
@@ -581,7 +581,8 @@ b > .lc-st-code {
   width: min(1040px, 100%);
   height: min(720px, 100%);
   max-width: none;
-  border-radius: var(--lc-r-sheet);
+  /* The box's corner (One card, 2026-12-14), as a dialog's and ⌘K's, so no dialog over it is rounder than the sheet. */
+  border-radius: var(--lc-r-box);
   box-shadow: var(--lc-float-shadow);
 }
 .lc-st-side {

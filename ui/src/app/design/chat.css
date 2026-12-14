@@ -31,24 +31,22 @@
   flex: 1;
 }
 
-/* The queue in the canvas's tray keeps to a few rows and scrolls inside, so a long queue never pushes the box off the canvas. */
+/* The queue in the canvas's card keeps to a few rows and scrolls inside, so a long queue never pushes the box off the canvas. */
 .ld-dock .lc-tray > .lc-queued {
   max-height: var(--ldc-queue-max, 168px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* ---------- the quiet row (boards Main and Picked): 36 high, over the box, a hairline under it ---------- */
+/* ---------- the quiet row (boards Main and Picked): a head row of the box's card, over the field (the rule is the card's) ---------- */
 .ldc-min {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 36px;
+  height: 38px;
   box-sizing: border-box;
-  margin: 0 4px;
-  padding: 0 2px 0 8px;
-  border-bottom: 0.5px solid var(--lc-hair);
+  padding: 0 6px 0 14px;
   font-size: 13px;
   color: var(--l-ink-2);
   animation: l-swap-in 240ms var(--l-ease-out) backwards;
@@ -109,13 +107,11 @@
   flex: none;
   padding: 2px 16px 8px;
 }
-/* On the canvas the live line is the quiet row itself: 36 high, the hairline under it; its steps open over it. */
+/* On the canvas the live line is the quiet row itself: a head row 38 high (the card's rule under it); its steps open over it. */
 .ld-dock[data-chat] .lc-ll.ldc-live {
-  min-height: 36px;
+  min-height: 38px;
   align-content: center;
-  margin: 0 4px;
-  padding: 0 2px 0 8px;
-  border-bottom: 0.5px solid var(--lc-hair);
+  padding: 0 6px 0 14px;
 }
 .ldc-empty {
   margin: 0;
@@ -153,20 +149,15 @@
   min-width: 0;
   padding: 0 8px 8px;
 }
-/* The box in the panel: in place, not floating over the canvas; flat on the panel's paper, as board Working draws it. */
+/* The box in the panel: in place, not floating over the canvas; the card on the sheet, as a session's box is. */
 .ld-dock[data-place="panel"] {
   position: static;
   display: block;
   pointer-events: auto;
 }
 .ld-dock[data-place="panel"] .lc-tray {
-  padding: 0;
-  border-radius: calc(var(--lc-r-sheet) + 2px);
-  background: none;
-  box-shadow: none;
-}
-.ld-dock[data-place="panel"] .lc-card {
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  background: var(--lc-card);
+  box-shadow: var(--lc-tray-ring, var(--lc-card-ring));
 }
 
 /* ---------- the lean as a chip in the tray (Skills.tsx LeanChip) ---------- */

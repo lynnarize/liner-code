@@ -24,10 +24,13 @@ const one = (css: string, selector: string, property: string) => {
 };
 const t = (more: Partial<Thread> = {}): Thread => ({ id: "t", projectId: "p", title: "Work", agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...more });
 
-test("The corner tokens follow board 1: a menu 12 with its rows at 8, a field 8 like the button beside it, a tag 6 and a tick 4", () => {
+test("The corner tokens follow board 1 and One card: a box 20, a menu 16 with its rows at 12, a field 8 like the button beside it, a tag 6 and a tick 4", () => {
   const css = sheet("app.css");
   const root = blocks(css, ":root").find((b) => value(b, "--lc-r-row")) ?? "";
-  assert.equal(value(root, "--lc-r-menu"), "12px");
+  // One card (2026-12-14): what is as wide as the message box is 20, a menu 16 with its rows 4 in at 12.
+  assert.equal(value(root, "--lc-r-box"), "20px");
+  assert.equal(value(root, "--lc-r-menu"), "16px");
+  assert.equal(value(root, "--lc-r-menu-row"), "12px");
   assert.equal(value(root, "--lc-r-row"), "8px");
   assert.equal(value(root, "--lc-r-field"), "8px");
   assert.equal(value(root, "--lc-r-card"), "12px");
@@ -38,10 +41,10 @@ test("The corner tokens follow board 1: a menu 12 with its rows at 8, a field 8 
   assert.ok(blocks(css, ".l-pop.lc-pop-panel").some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px"));
 });
 
-test("A row or a tooltip never takes the menu's 12: ⌘K's rows and highlight, the start page's rows and both tooltips sit at the row corner", () => {
+test("A row or a tooltip never takes the menu's 16: ⌘K's rows and highlight sit at a menu row's 12, 4 in from its edge, and the start page's rows and both tooltips at the row corner", () => {
   const models = sheet("models.css");
-  assert.equal(one(models, ".l-root .l-cmd__item", "border-radius"), "var(--lc-r-row)");
-  assert.equal(one(models, ".l-root .l-cmd__hl", "border-radius"), "var(--lc-r-row)");
+  assert.equal(one(models, ".l-root .l-cmd__item", "border-radius"), "var(--lc-r-menu-row)");
+  assert.equal(one(models, ".l-root .l-cmd__hl", "border-radius"), "var(--lc-r-menu-row)");
   assert.equal(one(sheet("dock.css"), ".lc-start-r", "border-radius"), "var(--lc-r-row)");
   assert.equal(one(sheet("app.css"), ".lc-tip", "border-radius"), "var(--lc-r-row)");
   assert.equal(one(sheet("security/overview.css"), ".lo-tip", "border-radius"), "var(--lc-r-row)");
@@ -188,27 +191,30 @@ test("The page header is the 44 top row with its title at 13/500 in ink and its 
   assert.match(src("app/system.tsx"), /<header className=\{className \? `lc-top lc-phead \$\{className\}` : "lc-top lc-phead"\} data-drag>/);
 });
 
-test("The dialog is at the card corner with a 16/600 title, a 13 line, a 28 close, a hairline foot and 32 buttons at the right, Cancel before the primary", () => {
+test("The dialog is at the box's corner with a 16/600 title, a 13 line, a 28 close, a foot under a rule 8 in and 32 buttons at the right, Cancel before the primary", () => {
   const css = sheet("system.css");
-  assert.equal(one(css, ".lc-dlg-frame", "border-radius"), "var(--lc-r-card)");
+  // One card (2026-12-14): a dialog takes the box's 20, its words 20 in, its buttons 12 from the right and the bottom.
+  assert.equal(one(css, ".lc-dlg-frame", "border-radius"), "var(--lc-r-box)");
   assert.equal(one(css, ".lc-dlg-t", "font-size"), "var(--lc-t-title)");
   assert.equal(one(css, ".lc-dlg-t", "font-weight"), "600");
   assert.equal(one(css, ".lc-dlg-d", "font-size"), "var(--lc-t-ui)");
   assert.equal(one(css, ".lc-dlg-d", "color"), "var(--l-ink-2)");
-  assert.equal(one(css, ".lc-dlg-head", "padding"), "20px 16px 16px 24px");
-  assert.equal(one(css, ".lc-dlg-body", "padding"), "0 24px 20px");
-  assert.equal(one(css, ".lc-dlg-foot", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
+  assert.equal(one(css, ".lc-dlg-head", "padding"), "20px 12px 16px 20px");
+  assert.equal(one(css, ".lc-dlg-body", "padding"), "0 20px 20px");
+  assert.equal(one(css, ".lc-dlg-foot", "padding"), "12px 12px 12px 20px");
+  assert.equal(one(css, ".lc-dlg-foot", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
   assert.equal(one(css, ".lc-dlg-sum", "font-size"), "var(--lc-t-meta)");
   const sys = src("app/system.tsx");
   const foot = sys.slice(sys.indexOf('<div className="lc-dlg-foot">'), sys.indexOf("</dialog>"));
   assert.ok(foot.indexOf('data-kind="ghost" data-size="lg"') < foot.indexOf('data-kind={primary.danger ? "danger" : "accent"} data-size="lg"'), "Cancel does not come before the primary, both 32");
   assert.match(sys, /<button type="button" className="lc-ib l-focus lc-dlg-x" aria-label="Close" onClick=\{leave\}>\s*<I\.close size=\{16\} \/>/);
-  // The app's sheets are dialogs too: the card corner and the 16 title; only Settings keeps the sheet's 16 corner.
+  // The app's sheets are dialogs too: the box's corner and the 16 title, as the Settings sheet, so none is rounder than it.
   const app = sheet("app.css");
-  assert.equal(one(app, ".lc-sheet-frame", "border-radius"), "var(--lc-r-card)");
+  assert.equal(one(app, ".lc-sheet-frame", "border-radius"), "var(--lc-r-box)");
   // The sheets' own head and foot went when every sheet moved onto the one Dialog (its head is the 16 title).
   assert.equal(blocks(app, ".lc-sheet-head b").length + blocks(app, ".lc-sheet-foot").length, 0);
-  assert.ok(blocks(sheet("settings.css"), ".lc-st-sheet").some((b) => value(b, "border-radius") === "var(--lc-r-sheet)"));
+  assert.ok(blocks(sheet("settings.css"), ".lc-st-sheet").some((b) => value(b, "border-radius") === "var(--lc-r-box)"));
+  assert.ok(!blocks(sheet("settings.css"), ".lc-st-sheet").some((b) => value(b, "border-radius") === "var(--lc-r-sheet)"), "the Settings sheet is rounder or less round than a dialog over it");
 });
 
 test("A delete that can't be undone asks in a small dialog with the safe way focused; what you can get back asks with two presses that lapse after 4 seconds", () => {

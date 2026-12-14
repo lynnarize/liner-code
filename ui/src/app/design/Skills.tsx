@@ -167,7 +167,8 @@ function FitRow({ cwd, place }: { cwd: string; place: "home" | "dock" }) {
   const ink = useTrayInk(fit && place === "dock" ? "load" : undefined);
   if (!fit) return null;
   return (
-    <div className={place === "home" ? "ld-fit" : "lc-trow ld-fit-row"} role="status">
+    // On Home and in the dock alike a head row inside the box's card, over the field (board One card).
+    <div className={place === "home" ? "lc-trow ld-fit" : "lc-trow ld-fit-row"} role="status">
       <I.sparkle size={place === "home" ? 14 : 16} />
       <span className="lc-trow-t">
         <span className="ld-lp-mono">/{fit.skill.name}</span> fits {fit.why}. You have it, and it isn't loaded.

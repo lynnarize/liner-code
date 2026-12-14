@@ -14,9 +14,11 @@
 }
 
 /*
-  Its pop-up (UsagePop): the head, the two spend facts closed by a hairline, then a group for each tool, apart from the next
-  by a hairline that runs through the pop-up's own 4px as a menu's rule does. Every line 28 high and never two lines; a
-  long name gives way with an ellipsis.
+  Its pop-up (UsagePop), a small pop-up with a title (One card, 2026-12-14): a head row 38 high, its name at 500 and Open the
+  page at its right end; the rule 8 in from the pop-up's sides under it; the two spend facts as ruled fact rows, a grey
+  name in a fixed column and the figure in ink; then a group for each tool, parted from what is over it by the same rule,
+  its windows ruled rows too, the rule starting at the words. Every other row 32 high and never two lines; a long name gives way
+  with an ellipsis. The pop-up's own 4px is round all of it, so words start 14 in by 10 of their own.
 */
 .lc-lim {
   display: grid;
@@ -31,49 +33,62 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
-  padding: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   white-space: nowrap;
 }
+/* The head row: 38 high, its action 6 from the pop-up's edge (2 past its own 4). */
 .lc-lim-head {
   gap: 6px;
+  height: 38px;
+  margin-top: -4px;
+  padding-right: 2px;
 }
 .lc-lim-title {
-  font-weight: 600;
+  font-weight: 500;
 }
-/* Today and This month: a name over its figure, as a pull request's facts read (pr-over.css .lc-pov-name), the figure in the app's own face. */
+/* The rule 8 in from the pop-up's sides (4 past its own 4), painted: a 0.5px border came out a whole pixel. On what follows
+   the head, and on each tool's group after the first part. */
+.lc-lim-spend,
+.lc-lim-group + .lc-lim-group,
+.lc-lim-spend + .lc-lim-group {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
+}
+/* Today and This month as fact rows: a grey name in a fixed column, the figure in ink, a rule between them from the words on. */
 .lc-lim-spend {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 0 -4px;
-  padding: 4px 12px 10px;
-  border-bottom: 0.5px solid var(--lc-line2);
+  grid-template-columns: minmax(0, 1fr);
+  padding: 2px 0;
 }
 .lc-lim-fact {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
   min-width: 0;
+  height: 32px;
+  padding: 0 10px;
   white-space: nowrap;
 }
+.lc-lim-fact + .lc-lim-fact,
+.lc-lim-toolrow + .lc-lim-w,
+.lc-lim-w + .lc-lim-w {
+  background: linear-gradient(var(--lc-hair) 0 0) 10px top / calc(100% - 20px) 0.5px no-repeat;
+}
 .lc-lim-fn {
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--l-ink-3);
 }
 .lc-lim-fv {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: var(--lc-t-read);
-  line-height: var(--lc-lh-ui);
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--l-ink);
 }
 .lc-lim-fv b {
-  font-weight: 500;
+  font-weight: 400;
 }
 .lc-lim-fv small {
   font-size: var(--lc-t-meta);
@@ -83,19 +98,14 @@
 .lc-lim-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: 6px 0;
-}
-.lc-lim-group + .lc-lim-group {
-  margin: 0 -4px;
-  padding: 6px 4px;
-  border-top: 0.5px solid var(--lc-line2);
+  padding: 2px 0;
 }
 .lc-lim-toolrow {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
-  padding: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   white-space: nowrap;
 }
 .lc-lim-toolrow > svg {
@@ -116,11 +126,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 22px;
-  margin-right: -4px;
-  padding: 0 4px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--lc-r-tag);
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: var(--lc-t-meta);
@@ -211,7 +220,9 @@
   }
 }
 
-/* Its pop-up (SpeedPop): the figure big, a plain verdict, the last turn's lines, then your models side by side. */
+/* Its pop-up (SpeedPop): the figure big, a plain verdict, the last turn's lines, then your models side by side. A small
+   pop-up (One card): its words 14 in (10 past its own 4), its parts parted by the rule 8 in from its sides, the turn's
+   lines ruled rows 32 high, the rule starting at the words. */
 .lc-spd {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -219,11 +230,20 @@
   font-size: 13px;
   color: var(--l-ink);
 }
+.lc-pop-panel .lc-spd > .lc-sep {
+  height: 0;
+  margin: 4px 0;
+  padding-top: 0.5px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
+}
+.lc-spd-row + .lc-spd-row {
+  background: linear-gradient(var(--lc-hair) 0 0) 10px top / calc(100% - 20px) 0.5px no-repeat;
+}
 .lc-spd-top {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 8px 8px 2px;
+  padding: 10px 10px 2px;
   white-space: nowrap;
 }
 .lc-spd-big {
@@ -244,7 +264,7 @@
 }
 .lc-spd-note {
   margin: 0;
-  padding: 0 8px 4px;
+  padding: 0 10px 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12px;
@@ -258,8 +278,11 @@
   align-items: center;
   gap: 8px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 10px;
   white-space: nowrap;
+}
+.lc-spd-row {
+  height: 32px;
 }
 .lc-spd-v {
   height: 30px;
@@ -282,7 +305,7 @@
   font-variant-numeric: tabular-nums;
 }
 .lc-spd-h {
-  padding: 4px 8px 2px;
+  padding: 4px 10px 2px;
   font-size: 12px;
   color: var(--l-ink-3);
   white-space: nowrap;

@@ -184,9 +184,9 @@ test("The Wall's rules are each written once with the values that drew, and the 
   const thin = rules(sheet("surfaces.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").map((r) => r.list.join(", "));
   assert.deepEqual(thin, [".lc-term-box .xterm-viewport"]);
   assert.equal(rules(sheet("timeline.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").length, 0);
-  // The tab over the message box is the card's solid fill, so a paper layer under it showed nothing.
-  assert.equal(blocks(sheet("app.css"), ".lc-tray-head::before").length, 0, "the dead paper layer under the tab is still there");
-  assert.equal(one(sheet("app.css"), ".lc-tray-head", "background"), "var(--lc-card)");
+  // The rows over the message box sit on its card's solid fill (One card, 2026-12-14), so a paper layer under them shows nothing.
+  assert.equal(blocks(sheet("app.css"), ".lc-tray-head::before").length, 0, "the dead paper layer under the old tab is still there");
+  assert.equal(one(sheet("app.css"), ".lc-tray", "background"), "var(--lc-card)");
   // No @container ld-bar is left, so the top row is no container.
   assert.doesNotMatch(sheet("design/design-face.css"), /container: ld-bar/);
   assert.doesNotMatch(sheet("design/design-face.css"), /@container ld-bar/);

@@ -89,3 +89,42 @@ export function swarmRows(members: SwarmMember[], swarmMode: boolean, paused: bo
   const coordinator = members.find((m) => m.name === "coordinator" && m.state !== "killed");
   return coordinator ? [row(coordinator, team)] : team;
 }
+
+/** Every row of the tree, parents before their children. */
+const flat = (rows: readonly AgentRow[]): AgentRow[] => rows.flatMap((r) => [r, ...flat(r.kids)]);
+
+/** The agents a session's models sent, without the models: a model's part has no item of its own, so its agents stand in for it. */
+export const sentBy = (rows: readonly AgentRow[]): AgentRow[] => rows.flatMap((r) => (r.item ? [r] : r.kids));
+
+/**
+  The card's one fact about its agents, at its row's end: who waits on you first (in amber), else how many work and how
+  many finished, else how many finished. `total` is every agent the session sent, which the rows in view may not all show
+  (a finished one of an earlier message has no row): what isn't at work or waiting counts as finished.
+*/
+export function agentsFact(rows: readonly AgentRow[], total: number): { words: string; waits: boolean } {
+  const all = flat(rows);
+  const waits = all.filter((r) => r.state === "waits").length;
+  const working = all.filter((r) => r.state === "working").length;
+  const finished = Math.max(0, Math.max(total, all.length) - waits - working);
+  if (waits) return { words: waits === 1 ? "1 waits for you" : `${waits} wait for you`, waits: true };
+  if (working) return { words: finished ? `${working} working · ${finished} finished` : `${working} working`, waits: false };
+  return { words: finished ? `${finished} finished` : "", waits: false };
+}
+
+/**
+  The agents a session sent that are at work now, flat, the one that waits on you first: the only ones a session without
+  a mode of its own lists. The model that sent them has no row (the message box names it), and one that finished is in
+  the count, not the list.
+*/
+export function atWorkRows(rows: readonly AgentRow[]): AgentRow[] {
+  const live = flat(rows).filter((r) => r.item && (r.state === "working" || r.state === "waits"));
+  return [...live.filter((r) => r.state === "waits"), ...live.filter((r) => r.state !== "waits")].map((r) => ({ ...r, kids: [] }));
+}
+
+/** A team's finished members with no one under them, two or more on a level, as one line after the ones still on it. */
+export function foldFinished(rows: readonly AgentRow[], under = "team"): AgentRow[] {
+  const done = rows.filter((r) => r.state === "done" && !r.kids.length);
+  const rest = rows.filter((r) => !done.includes(r)).map((r) => ({ ...r, kids: foldFinished(r.kids, r.key) }));
+  if (done.length < 2) return [...rest, ...done];
+  return [...rest, { key: `${under}:finished`, name: `${done.length} finished`, state: "done", kids: [] }];
+}

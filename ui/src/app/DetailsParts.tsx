@@ -3,10 +3,10 @@
   1 in pop up rather than 2"). They held the Session surface's two lower sections, which went from the panel with it, so the
   card is the one place for everything about a session.
 
-  Context: the ring, "N% used" and, at the right, Compact (its own button, so a press there never folds the row) and the
-  chevron; under it the bar of dots, one colour per source, with the mark where the tool compacts by itself. Pressed, the row
+  Context: the ring, its name and, at the right, "N% used", Compact (its own button, so a press there never folds the row;
+  none while the context is empty) and the chevron, ˅ as on every row of the card that unfolds in place; under it the bar of dots, one colour per source, with the mark where the tool compacts by itself. Pressed, the row
   unfolds in place: "X of Y", a row per source with its round dot and its count, what is free, and the grey note.
-  Setup: one row, the tool preset in grey, unfolding in place into the six settings the surface had, each opening what it
+  Setup: one row, the tool preset in grey at its right, unfolding in place into the six settings the surface had, each opening what it
   opened there. Neither says what anything costs: Usage and cost is where that is.
 */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -100,16 +100,17 @@ export function CardContext({ thread, info }: { thread: Thread; info: SessionInf
         <button type="button" className="lc-dr-main l-focus" aria-expanded={open} title={ctx ? `${compact(ctx.used)} of ${compact(ctx.max)}` : undefined} onClick={fold}>
           <i className="lc-dr-ring" style={{ "--v": `${share ?? 0}%` } as CSSProperties} aria-hidden />
           <span className="lc-dr-t">Context</span>
-          <em>{!ctx ? "Empty" : open ? `${compact(ctx.used)} of ${compact(ctx.max)}` : `${share}% used`}</em>
+          <em>{!ctx ? "Not used yet" : open ? `${compact(ctx.used)} of ${compact(ctx.max)}` : `${share}% used`}</em>
         </button>
-        {/* On every tool but the Demo, as under the message box: the engine compacts in Liner Code where the tool can't. Its own button, beside the row's. */}
-        {info && compactsOn(info.provider) && (
-          <button type="button" className="lc-dc-compact l-focus" title={compactNote} disabled={running || !ctx || compacting} onClick={compactNow}>
+        {/* On every tool but the Demo, as under the message box: the engine compacts in Liner Code where the tool can't. Its own button, beside the row's,
+            and only once the context holds something: over an empty one it was a press that did nothing. */}
+        {info && ctx && compactsOn(info.provider) && (
+          <button type="button" className="lc-dc-compact l-focus" title={compactNote} disabled={running || compacting} onClick={compactNow}>
             Compact
           </button>
         )}
         <button type="button" className="lc-dr-end lc-dc-chev" tabIndex={-1} aria-hidden onClick={fold}>
-          <I.chevR size={14} />
+          <I.chevD size={14} />
         </button>
       </div>
       {ctx && (
@@ -168,9 +169,9 @@ export function CardSetup({ thread }: { thread: Thread }) {
         <button type="button" className="lc-dr-main l-focus" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <I.sliders size={14} />
           <span className="lc-dr-t">Setup</span>
-          <em>{thread.toolPreset === "lean" ? "Lean" : "Standard"} preset</em>
+          <em>{thread.toolPreset === "lean" ? "Lean" : "Standard"}</em>
           <span className="lc-dr-v lc-dc-chev">
-            <I.chevR size={14} />
+            <I.chevD size={14} />
           </span>
         </button>
       </div>

@@ -24,3 +24,6 @@ export function agentsWorked(items: Item[], now = Date.now()) {
   yet, or one it went past), so the press never sets a limit the session is already over.
 */
 export const addFive = (limit: number | undefined, spent: number) => Number((Math.max(limit ?? 0, spent) + 5).toFixed(2));
+
+/** A folder's own name, the last part of its path on any system: what the card says of where a session works. */
+export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;

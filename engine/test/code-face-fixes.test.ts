@@ -165,11 +165,12 @@ test("What this session no longer asks about forgets a grant only by the word at
   assert.equal((row.match(/<button/g) ?? []).length, 1, "more than the word is a button");
 });
 
-test("The title menu has no Multi-agent row, only an Agents row that opens what the Agents key opens; /teamwork and /swarm start a team", () => {
+test("The title menu has no Multi-agent row and no Agents row: the details card's row and the Agents key open the agents; /teamwork and /swarm start a team", () => {
   // Since 8ba917c a team starts only from the message box: no menu row turns one on.
   const session = src("Session.tsx");
   assert.doesNotMatch(session, /title="Start Teamwork"|title="Start Swarm"|"Swarm panel"|"Teamwork panel"|<MultiAgentRow/);
-  assert.match(session, /<Row title="Agents" icon=\{<I\.agents size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), openAgents\(thread\.id\)\)\} \/>/);
+  assert.doesNotMatch(session, /<Row title="Agents"/, "the title menu repeats the card's Agents row");
+  assert.match(session, /onAgents=\{\(\) => openAgents\(thread\.id\)\}/, "the card's Agents row doesn't open what the Agents key opens");
   assert.match(session, /\/\^\\\/\(teamwork\|swarm\)/, "/teamwork and /swarm no longer start a team");
   assert.doesNotMatch(src("DetailsParts.tsx"), /MultiAgentRow/, "the details card's Setup has a Multi-agent row again");
 });

@@ -89,7 +89,7 @@ test("The session's top row has no branch chip: the branch and its lines are in 
   assert.doesNotMatch(read("Env.tsx"), /export function BranchChip\(/);
   assert.doesNotMatch(read("app.css"), /\.lc-bchip/);
   // The branch is still a press away: the details card's branch row opens its list.
-  assert.match(read("Env.tsx"), /panel\("branch", "Branch"\)/);
+  assert.match(read("Env.tsx"), /aria-expanded=\{unfold === "branch"\} onClick=\{\(\) => flip\("branch"\)\}>/);
 });
 
 test("The Agents surface says no money: no Cost or From cache rows, no cost share, and its note speaks of tokens alone", () => {

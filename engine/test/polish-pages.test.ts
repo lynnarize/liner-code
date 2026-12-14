@@ -101,12 +101,13 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
   assert.match(keep, /window\.addEventListener\("resize", measure\);/);
 });
 
-test("Home asks for a folder only when there is none, and its chips start on the headline's edge", () => {
+test("Home asks for a folder only when there is none, and its chips start on the edge of the words in the box", () => {
   const head = span(src("Home.tsx"), '<h1 className="lc-home-h">', "</h1>");
   assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
   const css = sheet("app.css");
-  assert.ok(has(css, ".lc-home-head > .lc-home-top", "margin", "0 -8px 6px"), "the chip row isn't pulled out by its chips' padding");
-  assert.ok(has(css, ".lc-home-head > .lc-home-top", "padding", "0"));
+  // Under the box since 2026-12-14 (motion-arrive.test.ts): in by 8, so with the chip's own 8 the first tile is 16 from the box's edge.
+  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "margin", "6px 0 0"), "the chip row isn't 6 under the box");
+  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "padding", "0 8px"));
 });
 
 test("The project picker's hint is the folder above the project's, or nothing when it says the name again", () => {
@@ -177,18 +178,15 @@ test("Add-ons' two actions sit centred on one line, and Add one is the app's 28p
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
 });
 
-test("The session's title menu: no Push with nothing to push, one row for the editor, no dead Changes row, this checkout, rows touching", () => {
+test("The session's title menu holds only the session's own rows, touching; Push shows only with something to push, in the details card", () => {
   const env = src("Env.tsx");
-  const main = span(env, "{actions?.(close)}", "</>\n      )}");
-  assert.match(main, /end=\{thread\.worktree \? "its own worktree" : "this checkout"\}/, "the menu says the checkout where Home says this checkout");
-  assert.doesNotMatch(main, /No changes yet/, "the greyed No changes yet row is still there");
-  assert.doesNotMatch(main, /title="Editor"/, "the editor still has a row of its own beside Open in");
-  assert.match(main, /<div className="lc-envp-split">\s*<Row title=\{editor \? `Open in \$\{editor\.name\}` : "Open in your editor"\}[^\n]*onPick=\{\(\) => openIn\(editor\)\} \/>\s*\{editors && editors\.length > 1 && \(\s*<button type="button" className="lc-envp-more l-focus" role="menuitem" aria-haspopup="menu" data-opens="editor"/);
-  // One test for the menu and the details card since the review round (2026-12-04): commitShows.
+  const main = span(env, "export function EnvMenu(", "\n}\n");
+  assert.match(main, /\{\(close\) => <div className="lc-envp">\{actions\(close\)\}<\/div>\}/, "the menu draws more than the rows it is handed");
+  assert.doesNotMatch(main, /EnvPanel|This Mac|Open in|commit/i, "where it works is in the title menu again");
+  // One test for what follows a commit: commitShows.
   assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  assert.match(env, /const commitShown = commitShows\(files, then, status\?\.ahead \?\? 0\);/);
-  assert.match(main, /\{project\.git && commitShown && <Row title=\{commitTitle\}/, "Push shows with nothing to push");
-  assert.doesNotMatch(main, /Nothing to commit/);
+  assert.match(env, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "Push shows with nothing to push");
+  assert.doesNotMatch(env, /Nothing to commit/);
   assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
 });
 

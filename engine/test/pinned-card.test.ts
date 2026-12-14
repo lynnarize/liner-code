@@ -75,7 +75,7 @@ test("The details card is as lean as a menu: 30px rows at 13 regular on the menu
   const env = read("Env.tsx");
   const card = env.slice(env.indexOf("export function DetailsCard("));
   assert.doesNotMatch(card, /money\(|costUsd|\$\{?\s*[\d.]|"\$/, "the details card says what the session costs");
-  for (const words of ["Open in", "Add a project script", "Commit", "Changes", "Context", "Fusion"]) assert.ok(card.includes(words), `the card has no ${words} row`);
+  for (const words of ["Open in", "Add a script", "Commit", "Changes", "Context", "Fusion"]) assert.ok(card.includes(words), `the card has no ${words} row`);
 });
 
 test("Teamwork and a Swarm are not pinned over the chat: their chip opens the team in the Agents panel, the right tab that lists it", () => {
@@ -135,7 +135,7 @@ test("The card's agents show only for a session with agents: Fusion, a tool's su
 test("The card's agent tree is the app's own: crewOf through crewRows for a message's crew, teamTree for a Swarm or a Teamwork, and it asks for nothing", () => {
   const env = read("Env.tsx");
   const section = env.slice(env.indexOf("function CardAgents("));
-  assert.match(section, /swarmRows\(swarm\.members, swarm\.mode === "swarm", Boolean\(swarm\.paused\)\) : crew \? crewRows\(crew, providers, asking\)/, "the card builds its tree some other way");
+  assert.match(section, /swarmRows\(swarm\.members, swarm\.mode === "swarm", Boolean\(swarm\.paused\)\) : \[\];\s*const sent = !swarmOn && crew \? crewRows\(crew, providers, asking\) : \[\];/, "the card builds its tree some other way");
   assert.match(section, /const crew = useCrew\(thread\);/, "the crew isn't the Agents surface's");
   assert.doesNotMatch(section, /rpc\(|setInterval|setTimeout/, "the section asks or polls on its own");
   assert.doesNotMatch(read("agent-rows.ts"), /\.parent\b|rpc\(/, "agent-rows works out who is whose child itself");

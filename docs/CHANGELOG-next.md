@@ -18,6 +18,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Changed
 
+- Home: the project, the place and the branch stand under the message box, on the edge of the words
+  in it, and the headline sits right over the box. Pressing Enter carries the box down into the new
+  session, with your words coming in after it; Motion set to Quick halves the way, and the system's
+  Reduce motion skips it.
 - Liner Design is redrawn on Liner Code's own sheet: the tools in a short rail at the canvas's side, no left
   column, a flat ground, and one right panel whose tabs are Design (layers over style), Chat and
   Pictures, with Build, Checks, HTML, Lean and Versions under +. The chat is a tab of that panel, and
@@ -32,3 +36,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The cards in a chat (the Plan, Teamwork and Swarm, the changed files, a question, a plan to approve,
   an error, a pull request) take the message box's round corner, a titled head over ruled rows, and
   their buttons at the bottom right; a question or plan is amber only while it waits for you.
+- A session's title menu holds only what acts on the session (Rename, Pin, Move to project, Open
+  beside); where it works, its branch and its changes are in the session card alone, where every row
+  now reads its name, then one fact at the right, and Open in shows the editor's own mark. The card
+  calls a session's agents Agents, says how many work, finished or wait for you, and lists only the
+  ones at work.

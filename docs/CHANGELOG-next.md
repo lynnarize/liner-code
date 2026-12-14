@@ -32,3 +32,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The cards in a chat (the Plan, Teamwork and Swarm, the changed files, a question, a plan to approve,
   an error, a pull request) take the message box's round corner, a titled head over ruled rows, and
   their buttons at the bottom right; a question or plan is amber only while it waits for you.
+- A session's title menu holds only what acts on the session (Rename, Pin, Move to project, Open
+  beside); where it works, its branch and its changes are in the session card alone, where every row
+  now reads its name, then one fact at the right, and Open in shows the editor's own mark. The card
+  calls a session's agents Agents, says how many work, finished or wait for you, and lists only the
+  ones at work.

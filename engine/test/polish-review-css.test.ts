@@ -204,7 +204,7 @@ test("Off-scale corners, rings, sizes and greys come back to the scale", () => {
   assert.equal(one(app, ".lc-ib:disabled", "opacity"), "0.45");
   assert.equal(one(app, ".lc-btn:disabled", "opacity"), "0.45");
   assert.equal(one(sheet("pane.css"), ".lc-pane-tool:disabled", "opacity"), "0.45");
-  assert.equal(one(app, ".lc-envp-more", "color"), "var(--lc-icon-faint)", "the editors' › is not a menu icon's grey");
+  assert.equal(one(app, ".lc-dr-fold", "color"), "var(--lc-icon-faint)", "the editors' ˅ is not a menu icon's grey");
   assert.equal(one(app, ".lc-sbox", "border-radius"), "var(--lc-r-field)");
   assert.equal(one(sheet("surfaces.css"), ".lc-files-tree .l-tree__row", "gap"), one(sheet("pane.css"), ".lc-pane-row", "gap"), "a Files row's parts sit closer than a panel row's");
   assert.equal(one(sheet("crew.css"), ".lc-cr-h", "font-size"), "13px");

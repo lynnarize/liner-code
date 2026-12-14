@@ -732,7 +732,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 <h1 className="lc-title">{thread.title}</h1>
               </>
             ) : project ? (
-              // The title is the menu's button: where it works, its branch, rename, pin. The project's
+              // The title is the menu's button: rename, pin, move, open beside. The project's
               // tile and name come before it, in grey, as where you are.
               <>
                 <span className="lc-crumb" aria-hidden>
@@ -743,23 +743,15 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 <h1 className="l-sr-only">{slot?.title ?? thread.title}</h1>
                 <EnvMenu
                   thread={slot?.title ? { ...thread, title: slot.title } : thread}
-                  project={project}
-                  files={openFiles}
-                  lines={lines}
                   onRename={() => setRenaming(true)}
-                  onChanges={() => setDock((d) => openTab(d, "changes"))}
                   actions={(close) => (
                     <>
-                      {/* The details card, as the first toggle at the row's right end shows it, wherever the panel stands. */}
-                      <Row title="Session details" icon={<I.details size={16} />} onPick={() => (close(), showDetails())} />
-                      {/* Agents opens what the Agents key opens (the popup, or the panel's surface). Teamwork and Swarm have no
-                          row in a menu: they start only from the message box, with /teamwork and /swarm. */}
-                      {!thread.sideOf && !thread.security && <Row title="Agents" icon={<I.agents size={16} />} onPick={() => (close(), openAgents(thread.id))} />}
+                      {/* Only what acts on the session itself. Where it works, its branch and its changes are the details card's alone
+                          (the first toggle at the row's right end), and its agents are that card's row and the panel's +. */}
                       <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setRenaming(true))} />
                       <Row title={thread.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: thread.id, pinned: !thread.pinned }).catch(fail))} />
                       <MoveToProject t={thread} close={close} size={16} />
-                      {onBeside && <Row title="Open another session beside it" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
-                      <Sep />
+                      {onBeside && <Row title="Open beside" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
                     </>
                   )}
                 />

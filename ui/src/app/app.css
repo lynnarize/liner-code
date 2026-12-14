@@ -1408,43 +1408,11 @@ svg.lc-mark {
   color: inherit;
 }
 
-/* A session's place, from its bar: menu rows (ui.tsx Row), a list opening in the menu's place. */
+/* The session's title menu, and a list unfolded in its details card: menu rows (ui.tsx Row). */
 /* Rows on a 28 pitch, touching, as every menu's are. */
 .lc-envp {
   display: grid;
   gap: 0;
-}
-/* The editor's row and its ›: the row opens the folder, the › (a menu item of its own) opens the list of editors. */
-.lc-envp-split {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.lc-envp-split > .lc-row {
-  flex: 1;
-  min-width: 0;
-}
-.lc-envp-more {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  color: var(--lc-icon-faint);
-  cursor: pointer;
-}
-.lc-envp-more:focus-visible {
-  background: var(--lc-menu-hl);
-}
-@media (hover: hover) {
-  .lc-envp-more:hover {
-    background: var(--lc-menu-hl);
-    color: var(--l-ink);
-  }
 }
 /* A field in the menu (a script's name and command, a new branch): on the rows' left edge. */
 .lc-env-form {
@@ -2843,21 +2811,55 @@ button.lc-dr-main {
   cursor: default;
   opacity: 0.55;
 }
-/* The name gives way first ("This Mac", a script, a branch), the where after it stays whole ("in the checkout"). */
+/* A row's name ("This Mac", a script) gives way when it stands alone; beside its fact it stays whole and the fact gives way. */
 .lc-dr-t {
   flex: 0 1 auto;
   min-width: 24px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.lc-dr-t:has(+ em) {
+  flex-shrink: 0;
+}
 .lc-dr-t.lc-mono {
   font-size: 12px;
 }
+/* A row's one fact, in grey at its right end, before its button and its chevron: every row of the card reads name, then fact. */
 .lc-dr em {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
   font-style: normal;
   font-weight: 400;
   color: var(--l-ink-3);
+  text-overflow: ellipsis;
+}
+.lc-dr em.lc-mono {
+  font-size: 12px;
+}
+/* Who waits on you, the one fact that isn't grey. */
+.lc-dr em[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+/* What follows the fact (a state and its ›, the lines changed) sits right after it. */
+.lc-dr em + .lc-dr-v {
+  margin-left: 0;
+}
+/* A row with no chevron keeps the chevron's room, so its fact ends where the others' do. */
+.lc-dr-still {
+  width: 14px;
+}
+/* The chevron inside a row whose whole press unfolds its list: it turns up while the list is open. */
+.lc-dr-turn > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-dr-main[aria-expanded="true"] > .lc-dr-turn > svg {
+  rotate: 180deg;
+}
+/* An editor's own mark (editor-icons.tsx) in the icons' box. */
+.lc-edmark {
+  flex: none;
 }
 .lc-dr-v {
   display: inline-flex;
@@ -2905,6 +2907,11 @@ button.lc-dr-main {
 .lc-dr-end:last-child {
   margin-right: 4px;
 }
+/* A › after a row's button (Changes): narrowed so it ends where a chevron inside a row does. */
+.lc-dr-go {
+  width: 22px;
+  color: var(--lc-icon-faint);
+}
 .lc-dr[data-quiet] .lc-dr-main {
   color: var(--l-ink-2);
 }
@@ -2924,28 +2931,11 @@ button.lc-dr-main {
   background: var(--lc-line2);
 }
 /*
-  The card's agents (Env.tsx CardAgents): a grey label row ("Subagents 3 ›"), then compact rows, 28 high at 12.5, each a
+  The card's agents (Env.tsx CardAgents): a row like the card's others ("Agents … 2 working ›"), then compact rows, 28 high, each a
   12px state mark, the name in ink, its role in grey and, at work, what it is doing (the first to give way, then the role,
   the name last); children 16 in per level on a 0.5px guide line under their parent's mark; at the right end a parent's
   count and its fold. Nothing here moves but a working mark.
 */
-.lc-dr[data-head] {
-  height: 28px;
-}
-.lc-da-head {
-  height: 28px;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--l-ink-4);
-}
-.lc-da-head > svg {
-  color: var(--lc-icon);
-}
-.lc-da-n {
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
 .lc-da {
   --lc-da-d: 0;
   display: flex;
@@ -3049,7 +3039,7 @@ button.lc-dr-main {
 /*
   The card's Context (DetailsParts.tsx CardContext, the owner's drawing of 2026-11-27): one row whose fill covers its own
   button, Compact and the chevron alike, so it reads as one row with two presses in it; the row's fill stays while it is
-  unfolded. Compact is a small soft button, 22 high at 12/500. The chevron turns down as the row unfolds. Unfolded, the row
+  unfolded. Compact is a small soft button, 22 high at 12/500. The chevron turns up as the row unfolds. Unfolded, the row
   keeps no fill of its own (the owner, 2026-12-06: no box round Context once it is open), only the pointer's.
 */
 .lc-dc-ctx {
@@ -3096,7 +3086,7 @@ button.lc-dr-main {
   transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-dc-ctxw[data-open] .lc-dc-chev > svg {
-  rotate: 90deg;
+  rotate: 180deg;
 }
 /* The bar of dots under the row, inset to its words (the row's 8 in, the ring's 14 and the gap's 8); a source you point at
    lights and the rest dim; the mark is where the tool compacts by itself. */
@@ -3164,9 +3154,9 @@ button.lc-dr-main {
   line-height: 17px;
   color: var(--l-ink-3);
 }
-/* Setup: the whole row is its fold's button; its › turns down as it unfolds, as Context's does. */
+/* Setup: the whole row is its fold's button; its ˅ turns up as it unfolds, as Context's does. */
 .lc-dc-setupw[data-open] .lc-dc-chev > svg {
-  rotate: 90deg;
+  rotate: 180deg;
 }
 /* A list unfolded in the card (Env.tsx DetailsCard): the menu's rows under the row that opened it, with a little air under them. */
 .lc-dfold > .lc-fold > div > * {

@@ -188,7 +188,8 @@ test("The details card says Changes once, with Commit as its action, and its row
   assert.doesNotMatch(card, /\{files > 0 \? "Commit" :/, "a Commit row still stands over the Changes row");
   const changes = span(card, '<span className="lc-dr-t">Changes</span>', "</div>");
   assert.match(changes, /<I\.chevR size=\{14\} \/>/, "Changes opens a surface but ends in no ›");
-  assert.match(changes, /className="lc-dc-compact l-focus"[^>]*onClick=\{commit\}>\s*Commit\s*<\/button>\s*\{panel\("commit", "After committing"\)\}/, "Commit is not the Changes row's own action");
+  assert.match(changes, /className="lc-dc-compact l-focus"[^>]*onClick=\{commit\}>\s*Commit\s*<\/button>/, "Commit is not the Changes row's own action");
+  assert.doesNotMatch(card, /After committing/, "the card asks what follows a commit a second time: the commit form asks it");
   const pr = span(card, '<span className="lc-dr-t">Pull request</span>', "</button>");
   assert.match(pr, /\{pr\.word\}\s*<I\.chevR size=\{14\} \/>/, "the pull request opens a surface but ends in no ›");
 });

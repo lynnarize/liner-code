@@ -162,11 +162,12 @@
   place-items: center;
   color: var(--l-ink-4);
 }
+/* Its 24 square is centred on the model's 14 mark (12 from the right, 9 from the foot), on the facts' line: in the row's
+   middle it stood half under the state mark that ends the name's line. */
 .ld-dr-more {
   position: absolute;
-  top: 50%;
-  right: 6px;
-  translate: 0 -50%;
+  right: 7px;
+  bottom: 4px;
   visibility: hidden;
 }
 .ld-dr-row:is(:hover, :has(:focus-visible)) > .ld-dr-more,

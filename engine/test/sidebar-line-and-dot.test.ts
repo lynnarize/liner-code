@@ -214,3 +214,23 @@ test("The empty list is the one empty state at the left: its own small icon, wha
   assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New chat"/);
   assert.doesNotMatch(side, /none\(<I\.[a-z]+ size=\{20\}/, "an empty list's icon is still the big one");
 });
+
+test("The face's word at the foot keeps its tails: cut to an ellipsis on a line taller than its letters, so the g of Design and the y of Security are not clipped", () => {
+  const footCss = readFileSync(new URL("../../ui/src/app/sidebar-foot.css", import.meta.url), "utf8");
+  const face = block(footCss, ".lc-sb-foot .lc-sb-name-face");
+  assert.match(face, /overflow: hidden;/);
+  const lh = /line-height: ([\d.]+);/.exec(face);
+  assert.ok(lh && Number(lh[1]) >= 1.3, "the face's line is as short as its letters, and the clip cuts the tails off");
+});
+
+test("A design row's three dots stand in the model mark's place on the facts' line, clear of the state mark that ends the name's line", () => {
+  const drawer = readFileSync(new URL("../../ui/src/app/design/drawer.css", import.meta.url), "utf8");
+  const more = block(drawer, ".ld-dr-more");
+  const end = block(drawer, ".ld-dr-end");
+  assert.match(end, /right: 12px;/);
+  assert.match(end, /bottom: 9px;/);
+  // The mark is 14 square and the button 24: 5 further out on each side puts one's middle on the other's.
+  assert.match(more, /right: 7px;/);
+  assert.match(more, /bottom: 4px;/);
+  assert.equal(/top: 50%/.test(more), false, "the three dots are in the row's middle again, under the name's state mark");
+});

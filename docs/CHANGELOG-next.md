@@ -18,7 +18,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Changed
 
-- Liner Design is redrawn on Liner Code's own sheet: one top row with the tools in its middle, no left
+- Liner Design is redrawn on Liner Code's own sheet: the tools in a short rail at the canvas's side, no left
   column, a flat ground, and one right panel whose tabs are Design (layers over style), Chat and
   Pictures, with Build, Checks, HTML, Lean and Versions under +. The chat is a tab of that panel, and
   the box on the canvas keeps one quiet line that says what the agent is doing.

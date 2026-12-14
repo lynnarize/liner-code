@@ -539,7 +539,9 @@ export class CodexServerSession implements ProviderSession {
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), ...config } : config });
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
+    // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
+    // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
     const refused = (e: Error) => Boolean(profile) && /permission|profile/i.test(e.message);
     let keys = Boolean(profile);

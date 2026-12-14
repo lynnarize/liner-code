@@ -41,3 +41,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   now reads its name, then one fact at the right, and Open in shows the editor's own mark. The card
   calls a session's agents Agents, says how many work, finished or wait for you, and lists only the
   ones at work.
+
+### Fixed
+
+- Codex answers again: every turn ended with "failed to load workspace requirements" after five
+  Reconnecting lines, since Codex now wants a default named beside the sandbox profiles that keep your
+  keys closed. Sessions that failed this way carry on where they were.
+- A model its tool names by a bare id reads in its maker's spelling everywhere: glm-5.4 is GLM 5.4,
+  gpt-6.1-codex is GPT-6.1 Codex.

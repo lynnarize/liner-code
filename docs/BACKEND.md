@@ -281,7 +281,8 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
   write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says. Liner's own key places count among them: a
   headless home whole, the desktop's key files in `~/.liner-code`, and `/proc/<pid>/{environ,cmdline,mem,maps}`.
 - Codex runs a command it judges read-only inside its own sandbox without asking. On a Mac, below Full access, the engine
-  hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`) and picks one on every turn
+  hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`, with `default_permissions`
+  naming the one it opens under, which Codex needs to run a turn) and picks one on every turn
   (`permissions`): they read and write as Codex's read-only and workspace-write sandboxes did, with the places that hold keys
   and sign-ins closed to reading, so such a read fails in Codex's sandbox, or comes to you when Codex asks to step out of
   it. Codex on Windows or Linux, or one that doesn't take profiles, keeps the old sandbox.

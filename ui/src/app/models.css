@@ -401,13 +401,15 @@
   the foot about the model picked, and the foot row (Older versions, Fusion's switch). Inside a menu or a dialog (no
   `data-side`) the same parts are drawn flat, the list as wide as the place, with no foot. Its rows, labels, search line,
   chips and corners are the app's lean menu's (app.css .lc-row, .lc-pop-head, .l-pop.lc-pop-panel): 28px rows 8 in, 8
-  between their parts, the row corner, the app's text size at 400, so the picker reads as every other menu. Its icons are
+  between their parts, the menu row's corner (12, 4 in from the card's 16), the app's text size at 400, so the picker reads as every other menu. Its icons are
   14 throughout, the rail's marks and Find's too. The card keeps one height whatever the tool; its list scrolls inside it.
 */
 /* The card's one height: 400, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
 .lc-pk {
-  /* A row's corner, everywhere in the picker: the lean menu row's (app.css .lc-row), 4 in from the card's 8. */
+  /* A small control's corner in the picker (a chip, a segment, a 24 button): the row corner. */
   --lc-pk-r: var(--lc-r-row);
+  /* A row's corner and its hover plate's: drawn flat in a dialog, a list row's 8; floating, 4 in from the card's 16, 12. */
+  --lc-pk-row: var(--lc-r-row);
   --lc-pk-tall: min(var(--lc-pk-h, 400px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
   display: grid;
   grid-template-columns: 37px minmax(0, 1fr);
@@ -417,8 +419,13 @@
   font-weight: 400;
   text-align: left;
 }
+/* Drawn flat in a menu, its rows are a menu's: 12, 4 in from the menu's 16. */
+.lc-pop-panel .lc-pk {
+  --lc-pk-row: var(--lc-r-menu-row);
+}
 /* The one card: the rail and the list side by side with no gap, one fill, one shadow; the cards draw lighter icons, as a menu does. */
 .lc-pk[data-side] {
+  --lc-pk-row: var(--lc-r-menu-row);
   --lc-stroke: var(--lc-menu-stroke);
   width: 340px;
   overflow: hidden;
@@ -725,7 +732,7 @@
   background: var(--lc-line2);
 }
 /*
-  Every row in the picker is the lean menu's row (app.css .lc-row): 28 high, 8 in, 8 between its parts, a 6 corner, the
+  Every row in the picker is the lean menu's row (app.css .lc-row): 28 high, 8 in, 8 between its parts, the menu row's corner, the
   app's text size at 400, the rows touching. The pinned rows, the foot's, your agents, the lists opened in place and what
   a search finds take it as the models do.
 */
@@ -734,7 +741,7 @@
   gap: 8px;
   min-height: 28px;
   padding: 0 8px;
-  border-radius: var(--lc-pk-r);
+  border-radius: var(--lc-pk-row);
   font-size: var(--lc-text);
   font-weight: 400;
 }
@@ -742,10 +749,10 @@
   gap: 8px;
   min-height: 28px;
   padding: 0 8px;
-  border-radius: var(--lc-pk-r);
+  border-radius: var(--lc-pk-row);
 }
 .lc-pk .lc-mp-row {
-  border-radius: var(--lc-pk-r);
+  border-radius: var(--lc-pk-row);
 }
 /* Found, but refused by the place (the sidekick's while Fusion is on): grey, its word where its tool would be. */
 .lc-mp-row[data-off] .lc-mp-pick {
@@ -766,7 +773,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: var(--lc-pk-r);
+  border-radius: var(--lc-pk-row);
   background: var(--lc-menu-hl);
   opacity: 0;
   pointer-events: none;
@@ -1339,10 +1346,11 @@
 /*
   ---------- Search and commands, ⌘K (Liner's CommandMenu, App.tsx; board Menus) ----------
   Liner's own sheet is vendored and stays as it is: these say the board's look over it, a step more specific (`.l-root`,
-  the body's class) since Liner's sheet loads after this one. The card's 12 corner in the menu's fill,
-  edge and soft shadow, no blur behind it or on its way in; a 44px field with the search icon; grey group labels; rows 38
-  high at a menu's 8 corner, in ink at 13 regular, their mark or icon bare in the muted grey and drawn lighter, grey second
-  words and a key at the end; a grey foot line of keys over a rule.
+  the body's class) since Liner's sheet loads after this one. The box's 20 corner (One card, 2026-12-14) in the menu's fill,
+  edge and soft shadow, no blur behind it or on its way in; the search line is its head row, 44 high with the search icon,
+  the rule 8 in under it; grey group labels; rows 38 high, 4 in, at the menu row's 12 corner, in ink at 13 regular, their
+  mark or icon bare in the muted grey and drawn lighter, grey second words and a key at the end; a grey foot line of keys
+  over the same rule.
 */
 .l-root .l-cmd::backdrop {
   -webkit-backdrop-filter: none;
@@ -1351,7 +1359,7 @@
 .l-root .l-cmd__panel {
   --lc-stroke: var(--lc-menu-stroke);
   width: min(600px, 100%);
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-box);
   background: var(--lc-float);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -1376,8 +1384,11 @@
 .l-root .l-cmd__field {
   gap: 10px;
   height: 44px;
-  padding: 0 12px;
-  box-shadow: inset 0 -0.5px 0 var(--lc-line2);
+  padding: 0 12px 0 14px;
+  /* The rule under the head row, 8 in from the card's sides, painted: a 0.5px border or inset line came out a whole pixel.
+     The lower half of a 1px band, since a 0.5px band set at the foot was rounded off the box and not drawn at all. */
+  box-shadow: none;
+  background: linear-gradient(transparent 50%, var(--lc-hair) 50%) center bottom / calc(100% - 16px) 1px no-repeat;
 }
 .l-root .l-cmd__search {
   width: 16px;
@@ -1417,7 +1428,7 @@
 .l-root .l-cmd__hl {
   left: 4px;
   right: 4px;
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-menu-row);
   background: var(--lc-menu-hl);
 }
 .l-root .l-cmd__group + .l-cmd__group {
@@ -1436,7 +1447,7 @@
   gap: 10px;
   min-height: 38px;
   padding: 0 10px;
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-menu-row);
   color: var(--l-ink);
   font-size: 13px;
   font-weight: 400;
@@ -1472,7 +1483,8 @@
 .l-root .l-cmd__foot {
   height: 36px;
   padding: 0 14px;
-  box-shadow: inset 0 0.5px 0 var(--lc-line2);
+  box-shadow: none;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
   font-size: 12px;
   color: var(--l-ink-3);
 }

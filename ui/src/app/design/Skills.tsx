@@ -7,7 +7,8 @@
   skill you have but didn't load when what you typed fits it. On Home there is no design file yet,
   so what you pick is held here and written to the file Home makes before its first turn.
 
-  Also here: whether the Lean page is up (it takes the canvas's place), Home's "start with a brand",
+  Also here: the lean as a chip in the dock's tray ("Foreshore lean", opening the panel's Lean tab; its name is
+  chat-words.ts leanName), whether the Lean page is up (it takes the canvas's place), Home's "start with a brand",
   and "Add to the lean" in the inspector's off-lean note. Everything plugs into B's and C's slots
   (sideSlots, homeSlots, offLeanMore) when this module loads; DesignFace, DesignHome and Dock import it.
 */
@@ -23,10 +24,12 @@ import { MenuFoot, NamedSwitch, Pop, Row, Sep } from "../ui";
 import { offLeanMore, type OffAbout } from "./inspect/controls";
 import { homeSlots } from "./DesignHome";
 import { sideSlots } from "./Layers";
-import { leanNow, reloadLean, setLean } from "./lean";
+import { leanNow, reloadLean, setLean, useLean } from "./lean";
 import { addToLean, nameFor, useOffLean, usesOf, type OffKind } from "./leanwalk";
 import { design, getDesign, subscribeDesign, useDesign } from "./store";
 import { useTrayInk } from "./tray-ink";
+import { openPanelTab } from "./panel/tabs";
+import { leanName } from "./chat-words";
 import "./lean-page.css";
 
 // ---------- A small store of this module's own
@@ -164,7 +167,8 @@ function FitRow({ cwd, place }: { cwd: string; place: "home" | "dock" }) {
   const ink = useTrayInk(fit && place === "dock" ? "load" : undefined);
   if (!fit) return null;
   return (
-    <div className={place === "home" ? "ld-fit" : "lc-trow ld-fit-row"} role="status">
+    // On Home and in the dock alike a head row inside the box's card, over the field (board One card).
+    <div className={place === "home" ? "lc-trow ld-fit" : "lc-trow ld-fit-row"} role="status">
       <I.sparkle size={place === "home" ? 14 : 16} />
       <span className="lc-trow-t">
         <span className="ld-lp-mono">/{fit.skill.name}</span> fits {fit.why}. You have it, and it isn't loaded.
@@ -255,9 +259,24 @@ export function SkillsChip({ cwd, home }: { cwd: string; home?: boolean }) {
   const loaded = useLoaded(cwd, home);
   if (!loaded.length) return null;
   return (
-    <Pop label={`Design skills: ${loaded.join(", ")}. Change them`} side={home ? "bottom" : "top"} width={340} triggerClass="lc-seg-b ld-skills-b" trigger={<><span className="ld-sl" aria-hidden>/</span>{loaded.length === 1 ? loaded[0] : plural(loaded.length, "skill")}<I.chevD size={12} /></>}>
+    <Pop label={`Design skills: ${loaded.join(", ")}. Change them`} side={home ? "bottom" : "top"} width={340} triggerClass="lc-seg-b ld-skills-b" trigger={<><span className="ld-sl" aria-hidden>/</span>{loaded.length === 1 ? loaded[0] : plural(loaded.length, "skill")}</>}>
       {(close) => <SkillRows cwd={cwd} home={home} done={close} />}
     </Pop>
+  );
+}
+
+/**
+  The lean as a chip in the box's tray, after the model and the mode (board Main): "Foreshore lean", quietly "No lean" when
+  there is none. A press opens the panel's Lean tab (its rows, its skills, the way to the Lean page).
+*/
+export function LeanChip() {
+  const lean = useLean();
+  const name = leanName(lean);
+  return (
+    <button type="button" className="lc-seg-b ld-lean-b l-focus" data-none={lean ? undefined : true} title={lean ? `${name}: open the lean` : "No lean: the agent uses its own taste. Open the lean"} onClick={() => openPanelTab("lean")}>
+      <I.file size={14} />
+      <span className="ld-ell">{name}</span>
+    </button>
   );
 }
 

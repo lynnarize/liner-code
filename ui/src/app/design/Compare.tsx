@@ -2,7 +2,7 @@
   Compare: the running app laid over a built frame, at the frame's size, with a slider between
   them (the frame to its left, the page to its right). The page comes from the session folder's dev
   server through the Browser panel's proxy, at the path its file suggests (src/pages/today.tsx is
-  /today), which can be changed in the head. Fix the differences asks the agent to take a picture
+  /today) or a live frame's own path when its Compare chip opened it, which can be changed in the head. Fix the differences asks the agent to take a picture
   of each (design_shot for the frame, its browser's screenshot for the page) and make the app match.
   Working out the differences is the agent's job; this version draws no boxes of its own.
 */
@@ -20,7 +20,7 @@ type On = { frame: string; port: number; path: string; src: string; split: numbe
 let on: On | undefined;
 const fns = new Set<() => void>();
 const tell = () => fns.forEach((f) => f());
-/** Which frame is being compared now, for the top row's Compare (BuildTab.tsx TopBuild) and a built frame's own Compare in the Build popover. */
+/** Which frame is being compared now, for the title menu's Compare, a live frame's Compare chip (Live.tsx LiveMark) and a built frame's own Compare in the Build tab. */
 export const compareOn = { sub: (f: () => void) => (fns.add(f), () => void fns.delete(f)), frame: () => on?.frame };
 const useOn = () => useSyncExternalStore(compareOn.sub, () => on);
 
@@ -102,7 +102,7 @@ export function CompareOver({ frame, box, zoom }: { frame: DesignFrame; box: { l
   const url = `localhost:${now.port}${now.path === "/" ? "" : now.path}`;
   return (
     <>
-      <div className="ld-cmp-head" data-ld-ui style={{ left: box.left, top: box.top - 24, width: Math.max(220, box.width) }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="ld-cmp-head" data-ld-ui style={{ left: box.left, top: box.top - 24, minWidth: box.width }} onPointerDown={(e) => e.stopPropagation()}>
         <span className="ld-q">Against the running app</span>
         <input
           className="ld-cmp-addr"

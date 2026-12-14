@@ -18,21 +18,25 @@ const span = (src: string, from: string, to: string) => {
 };
 
 test("The inspector is drawn in the panel's frame: its head, its sections, its foot and its empty state", () => {
+  // Since the redraw (2026-12-13) the inspector is the right panel's Design tab: the panel draws each tab in the panel's
+  // frame, and the tab's two panes (Layers, Style) carry the panel's tool buttons in their heads.
   const insp = app("design/Inspector.tsx");
-  assert.match(insp, /<PaneHead /, "the inspector draws its own top row instead of the panel's head");
+  assert.match(app("design/panel/Panel.tsx"), /<PaneFrame name=\{t\.label\} full=\{false\}>/, "the panel's tabs are not drawn in the panel's frame");
+  assert.match(insp, /<PaneTool /, "the Design tab's panes don't take the panel's tool buttons");
   assert.doesNotMatch(insp, /lc-stabs|ld-insp-foot/, "the old tab strip or the hand-made foot is still drawn");
   assert.match(app("design/inspect/controls.tsx"), /<PaneSection/, "the inspector's sections don't take the panel's label and inset rule");
   assert.match(app("design/inspect/Empty.tsx"), /<PaneNote /, "the inspector's empty state is not the panel's one");
   assert.doesNotMatch(app("design/ChecksTab.tsx"), /Segmented/, "Checks still splits To fix and Passed with a segmented control");
 });
 
-test("Checks' Fix all has the inspector's foot while there is something to fix, and Build's foot is its popover's, never the inspector's", () => {
+test("Checks' Fix all has the panel's foot while there is something to fix, and Build's foot shows only on the Build tab, never beside Fix all", () => {
   const checks = app("design/ChecksTab.tsx");
   assert.match(checks, /render: \(tab: string\) => \(tab === "checks" \? <ChecksFoot \/> : null\)/, "Fix all does not take the foot on Checks");
   assert.match(span(checks, "function ChecksFoot(", "\n}\n"), /if \(!all\.length\) return null;/, "an empty Fix all foot is drawn with nothing to fix");
   const tsx = app("design/BuildTab.tsx");
-  // Build is said once, in the top row: its foot is no inspector slot, so Build's ink never sits beside Fix all.
-  assert.doesNotMatch(tsx, /\bFOOT\b/, "Build's foot is still put in the inspector");
+  // Build's foot is the panel's foot slot for the Build tab alone (panel/Build.tsx), so Build's ink never sits beside Fix all.
+  assert.doesNotMatch(tsx, /\bFOOT\b/, "BuildTab.tsx puts its foot in the panel itself, beside the tab's own slot");
+  assert.match(app("design/panel/Build.tsx"), /tab === "build" \? createElement\(BuildFoot\) : null/, "Build's foot shows beside another tab");
   const build = span(tsx, "function BuildFoot(", "\n}\n");
   assert.match(build, /function BuildFoot\(\) \{/, "Build's foot still takes the inspector's tab");
   assert.match(build, /if \(!file\) return null;/);
@@ -43,10 +47,11 @@ test("Checks' Fix all has the inspector's foot while there is something to fix, 
 
 test("A design's row menu has Stop it while its session works, Rename with F2, and its deletes in red", () => {
   // The menu moved with the list of every design into the sidebar's body (Drawer.tsx, 2026-12-02), every action kept.
-  const files = span(app("design/Drawer.tsx"), "export function DesignDrawer(", "\n}\n");
+  // Since 2026-12-13 one menu serves the sidebar's rows and the Library's cards (useDesignMenu), and one row both lists (DesignRow).
+  const files = span(app("design/Drawer.tsx"), "export function useDesignMenu(", "/* ---------- The sidebar ---------- */");
   assert.match(files, /t\?\.status === "running" \? <Row title="Stop it"[^\n]*red[^\n]*thread\.stop/, "Stop it is missing, or shows when nothing runs, or is not red");
   assert.match(files, /<Row title="Rename"[^\n]*end="F2"/, "Rename does not show its key");
-  assert.match(files, /e\.key === "F2" \? \(e\.preventDefault\(\), setRenaming\(k\)\)/, "F2 on a design's row does not rename it");
+  assert.match(files, /ev\.key === "F2" \? \(ev\.preventDefault\(\), menu\.setRenaming\(k\)\)/, "F2 on a design's row does not rename it");
   assert.match(span(files, 'title="Delete"', "onPick"), /\bred\b/, "Delete is not in the danger colour");
 });
 

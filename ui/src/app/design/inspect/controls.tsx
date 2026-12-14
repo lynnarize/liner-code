@@ -62,7 +62,9 @@ type SectionProps = {
 
 export function Section({ id, title, action = "open", onAction, actionLabel, children, more, plain }: SectionProps) {
   const [open, toggle] = useOpen(id);
-  const isOpen = action === "open" && (open || Boolean(plain));
+  // The Style pane's sliders open every section's controls at once (Inspector.tsx).
+  const [all] = useOpen("all");
+  const isOpen = action === "open" && (open || all || Boolean(plain));
   const label = actionLabel ?? (action === "open" ? (isOpen ? `Fewer ${title.toLowerCase()} controls` : `Every ${title.toLowerCase()} control`) : action === "add" ? `Add ${title.toLowerCase()}` : `Take the ${title.toLowerCase()} off`);
   return (
     <PaneSection

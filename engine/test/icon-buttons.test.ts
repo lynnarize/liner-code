@@ -32,9 +32,13 @@ const KEPT: [file: string, mark: string][] = [
   ["Composer.tsx", "aria-label={clear.label}"],
   ["Composer.tsx", "aria-label={`Remove ${f.name}`}"],
   ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],
+  // The same chip in the message box's picture mode (Pictures.tsx PictureAsk): its cross as small as the dock's.
+  ["design/Pictures.tsx", "aria-label={`Leave ${name} out`}"],
   ["AgentDialog.tsx", "lc-ad-x"],
   ["design/Compare.tsx", 'aria-label="Stop comparing"'],
   ["Switcher.tsx", "lc-ptab-x"],
+  // The Design panel's tab row is Code's (dock.css .lc-ptab-x): its × as small as Code's.
+  ["design/panel/Panel.tsx", "lc-ptab-x"],
   ["Terminal.tsx", "lc-terms-x"],
   ["Pane.tsx", "lc-pane-fold"],
   ["Crew.tsx", "lc-ccard-fold"],

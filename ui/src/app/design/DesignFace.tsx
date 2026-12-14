@@ -1,21 +1,31 @@
 /*
   Liner Design's face of a design, in its tab: its design file on a canvas, and its session (the
-  one begun from it, which it may not have yet: the first ask makes it). The top row holds the
-  design's name with a menu of the open ones (Tabs.tsx), its kept copies as one menu, the zoom, the
-  checks chip (ChecksTab.tsx, while the checks are on), Compare and Build (said here alone, its
-  popover holding the frames and what waits to go to code), Play, and one ··· with the rest: the
-  live frames' server, Show in Finder, Turn checks on while they are off, and Build in a project for
-  a design on its own (who is drawing is on the frames and in the sidebar, not here).
-  Under it everything about this design is on the sheet, as a session's is in Code: its own column
-  at the left (Layers.tsx DesignSide: pages, layers, and the lean at its foot), the canvas and the
-  dock, and the inspector at the right only while something is picked or a tab is asked for. In a
-  narrow face the column folds away behind a top-row button, and the inspector lies over the canvas.
+  one begun from it, which it may not have yet: the first ask makes it). Layout C of the redraw
+  (2026-12-13): two columns, the canvas's and the panel's, each the sheet's full height.
+
+  The canvas's column has a 44px top row of its own: the crumb (the project's tile and name, a slash)
+  and the design's name with its menu (Tabs.tsx: the open designs, then the rest under a separator:
+  the live frames' server, Show in Finder, Compare, Copy and Export HTML, Build in a project for a
+  design on its own, Turn checks on while they are off) at its left, and at its right end the quiet
+  Build pill (BuildTab.tsx TopBuild, restyled here) and Play, with the panel button after them only
+  while the panel is hidden (shown, the button is at the end of the panel's own tab row). Nothing sits
+  in its middle. The kept copies, the checks and the zoom are not in the row: they are the panel's +
+  tabs (Versions, Checks) and the canvas's corner chips.
+
+  Under it the canvas, flat: the tools as a short upright rail on its left edge (Rail.tsx), two chips
+  in its lower corners (the pages, Layers.tsx PageChip; the zoom: out, the number with its menu, in,
+  fit) and the dock centred at its foot. The panel (panel/Panel.tsx: Design, Chat, Pictures, and what
+  + opens) runs from the top of the sheet, its tab row level with the canvas's top row. It comes in
+  on a pick, or when a tab is asked for (openPanelTab), and stays while nothing is picked when it
+  shows a tab other than Design; its button and ⌥⌘I hide it, which keeps it away until it is shown
+  again. In a narrow face it lies over the canvas's column, and the corner chips go to the canvas's
+  top corners, clear of the dock.
 
   The keys here are the canvas's: V and H, F for a frame, R and T to add, Esc to go up, Delete,
-  ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−. They're heard first (before the app's ⌘1 to
-  ⌘9) and only while nothing that takes typing has the keyboard.
+  ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−, ⌥⌘I for the panel. They're heard first (before the
+  app's ⌘1 to ⌘9) and only while nothing that takes typing has the keyboard.
 */
-import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import type { Project, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
@@ -31,16 +41,18 @@ import { buildIn, close as closeTabHere, ownPlace, TabTitle } from "./Tabs";
 import { editText, frames, hearFrameKeys } from "./bridge";
 import { Canvas, fit, parentIn } from "./Canvas";
 import { Dock } from "./Dock";
-import { ChatColumn, DockFloat, DockHosts, useHosts, useShownSize } from "./Chat";
-import { Inspector, keepTab } from "./Inspector";
+import { DockFloat, DockHosts, useHosts, useShownSize } from "./Chat";
+import { DesignPanel } from "./panel/Panel";
+import { setPanelShown, usePanel, usePanelTab } from "./panel/tabs";
 import { TopBuild } from "./BuildTab";
-import { ChecksChip } from "./ChecksTab";
+import { compareOn, openCompare } from "./Compare";
+import { useBuilds } from "./BuildTab";
 import { setChecksOn, useChecksOn } from "./checks";
-import { DesignSide, reorder } from "./Layers";
+import { PageChip, reorder } from "./Layers";
 import { insert, Rail } from "./Rail";
 import { adoptedOriginOf, design, exportFrameHtml, getDesign, isBlank, takeVanished, useDesign } from "./store";
 import { useLiveServer } from "./Live";
-import { Versions } from "./Versions";
+import { VersionsKeeper } from "./Versions";
 import "./design-face.css";
 // E: the Lean page over the canvas, and whether it is up.
 import { LeanLayer } from "./LeanPage";
@@ -52,9 +64,8 @@ import { projectTint } from "../project-tint";
 // The face's big parts each read the store for themselves: the face drawn again (a tab shown, its loading) doesn't draw them again with it.
 const RailPart = memo(Rail);
 const DockPart = memo(Dock);
-const InspectorPart = memo(Inspector);
+const PanelPart = memo(DesignPanel);
 const LeanPart = memo(LeanLayer);
-const SidePart = memo(DesignSide);
 
 /**
   A part of the Design face that broke (the canvas, the inspector, the dock) says so in its own
@@ -134,7 +145,7 @@ function Unreadable({ thread, cwd, broken }: { thread?: Thread; cwd?: string; br
 
 const typing = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest("input, textarea, select, [contenteditable], .xterm"));
 /** Focus in the chat or the dock (a fold, a trail row, an ask, a question's option): the canvas's plain keys aren't for it. */
-const inChat = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest(".ld-dock, .ldc-col, .ldc-host"));
+const inChat = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest(".ld-dock, .ldc-host"));
 
 async function duplicate() {
   const s = getDesign();
@@ -200,13 +211,18 @@ function zoomBy(el: HTMLElement | null, k: number) {
 }
 
 /**
-  The top row's ···, as a surface's top row keeps its everyday tools out and the rest under one: the
-  live frames' server (useLiveServer), Show in Finder, and for a design on its own Build in a project,
-  which opens the project chooser to the menu's side (as a sidebar row's Snooze until does).
+  What the top row's ··· held, now under the design's name in its menu (Tabs.tsx TabTitle `more`), after a separator: the
+  live frames' server (useLiveServer), Open the conversation in Liner Code once the design has a session (as the old
+  chat head's button did: the Code face, on this design's session), Show in Finder, Compare with the running app once a frame is built, Copy and Export
+  the frame's HTML, Turn checks on while they are off, and for a design on its own Build in a project, which opens the
+  project chooser to the menu's side (as a sidebar row's Snooze until does). `floats` are the live server's own windows,
+  drawn outside the menu.
 */
-function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
+function useMore(tab: DesignTab, project: Project, session: boolean) {
   const live = useLiveServer();
   const checksOn = useChecksOn();
+  const builds = useBuilds();
+  const comparing = useSyncExternalStore(compareOn.sub, compareOn.frame);
   const [busy, setBusy] = useState(false);
   const own = project.kind === "design";
   // On its own, the design's folder is its project's; in a project, its folder under .liner/designs.
@@ -222,63 +238,61 @@ function TopMore({ tab, project }: { tab: DesignTab; project: Project }) {
       setBusy(false);
     }
   };
-  return (
-    <>
-      <Pop label="More for this design" menu align="end" width={280} triggerClass="lc-sw-b l-focus" triggerAttrs={{ title: "More" }} trigger={<N.more size={16} />}>
-        {(close) => (
+  const rows = (close: () => void) => {
+    const s = getDesign();
+    const targetFrame = s.sel[0]?.frame ?? s.file?.frames.find((f) => f.page === (s.page ?? s.file?.pages[0]?.id) && f.kind === "drawn")?.id;
+    // Compare lays the running app over the picked built frame, or the first built one, as the top row's Compare did.
+    const built = (s.file?.frames ?? []).filter((f) => builds[f.id] && builds[f.id].state !== "none");
+    const cmp = built.find((f) => s.sel.some((x) => x.frame === f.id)) ?? built[0];
+    return (
+      <>
+        {live.rows && (
           <>
-            {live.rows && (
-              <>
-                {live.rows(close)}
-                <Sep />
-              </>
-            )}
-            <Row title={`Show in ${os.fileManager}`} note={own ? ownPlace(project) : undefined} icon={<I.folder size={16} />} onPick={() => (close(), bridge.reveal(folder))} />
-            {/* Off, the checks say nothing anywhere, the chip included: this row is the way back to them. */}
-            {!checksOn && <Row title="Turn checks on" note="Checked on this Mac, with no agent" icon={<I.alert size={16} />} onPick={() => (close(), setChecksOn(true))} />}
-            {(() => {
-              const s = getDesign();
-              const targetFrame = s.sel[0]?.frame ?? s.file?.frames.find((f) => f.page === (s.page ?? s.file?.pages[0]?.id) && f.kind === "drawn")?.id;
-              if (!targetFrame) return null;
-              return (
-                <>
-                  <Row title="Copy frame HTML" icon={<I.code size={16} />} onPick={() => (close(), void exportFrameHtml(targetFrame, "copy"))} />
-                  <Row title="Export frame HTML…" icon={<I.download size={16} />} onPick={() => (close(), void exportFrameHtml(targetFrame, "download"))} />
-                </>
-              );
-            })()}
-            {own && (
-              <SubMenu title="Build in a project" icon={<I.link size={16} />} label="Build in a project: it moves into the project, conversation and all" width={420}>
-                {() =>
-                  busy ? (
-                    <p className="ld-note ld-own-note">Moving the design in</p>
-                  ) : (
-                    <ProjectChooser
-                      onPick={(p) => void go({ projectId: p.id }, close)}
-                      extra={<Row title="Another folder" note="One that isn't a project yet" icon={<I.plus size={16} />} onPick={() => void bridge.pickFolder().then((path) => (path ? go({ path }, close) : undefined))} />}
-                    />
-                  )
-                }
-              </SubMenu>
-            )}
+            {live.rows(close)}
+            <Sep />
           </>
         )}
-      </Pop>
-      {live.floats}
-    </>
-  );
+        {session && <Row title="Open the conversation in Liner Code" icon={<I.external size={16} />} onPick={() => (close(), design.setFace("code"))} />}
+        <Row title={`Show in ${os.fileManager}`} note={own ? ownPlace(project) : undefined} icon={<I.folder size={16} />} onPick={() => (close(), bridge.reveal(folder))} />
+        {(comparing || cmp) && <Row title={comparing ? "Stop comparing" : "Compare with the running app"} note={comparing ? undefined : cmp!.name} icon={<I.eye size={16} />} onPick={() => (close(), void openCompare(comparing ? undefined : cmp?.id))} />}
+        {targetFrame && (
+          <>
+            <Row title="Copy frame HTML" icon={<I.code size={16} />} onPick={() => (close(), void exportFrameHtml(targetFrame, "copy"))} />
+            <Row title="Export frame HTML…" icon={<I.download size={16} />} onPick={() => (close(), void exportFrameHtml(targetFrame, "download"))} />
+          </>
+        )}
+        {/* Off, the checks say nothing anywhere: this row (and the panel's +) is the way back to them. */}
+        {!checksOn && <Row title="Turn checks on" note="Checked on this Mac, with no agent" icon={<I.alert size={16} />} onPick={() => (close(), setChecksOn(true))} />}
+        {own && (
+          <SubMenu title="Build in a project" icon={<I.link size={16} />} label="Build in a project: it moves into the project, conversation and all" width={420}>
+            {() =>
+              busy ? (
+                <p className="ld-note ld-own-note">Moving the design in</p>
+              ) : (
+                <ProjectChooser
+                  onPick={(p) => void go({ projectId: p.id }, close)}
+                  extra={<Row title="Another folder" note="One that isn't a project yet" icon={<I.plus size={16} />} onPick={() => void bridge.pickFolder().then((path) => (path ? go({ path }, close) : undefined))} />}
+                />
+              )
+            }
+          </SubMenu>
+        )}
+      </>
+    );
+  };
+  return { rows, floats: live.floats };
 }
 
-/** How many steps the top row can give way by (design-face.css, .ld-bar[data-fold]): the crumb, the words beside icons, then the kept copies and the zoom's chevron. */
-const FOLDS = 3;
+/** How many steps the top row can give way by (design-face.css, .ld-bar[data-fold]): the crumb, then the words beside icons. */
+const FOLDS = 2;
 /** The title keeps at least this much of itself (or all of it, if shorter) before the row gives way another step. */
 const TITLE_KEEPS = 160;
 
 /**
   The top row gives way by what it holds, not by a guessed width: it folds one step at a time (design-face.css,
-  .ld-bar[data-fold]) until its content fits and the title still shows enough of itself, and unfolds when there is room
-  again. Measured whenever the row's width or its content changes (a frame built brings Compare, a rename the title), and
-  only then: from the fold it has, a step further or a step back, never from the top each time.
+  .ld-bar[data-fold]) until both its ends fit and the title still shows enough of itself, and
+  unfolds when there is room again. Measured whenever the row's width or its content changes (a frame built changes the
+  Build pill, a rename the title), and only then: from the fold it has, a step further or a step back, never from the top.
 */
 function useFold(bar: React.RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -287,13 +301,14 @@ function useFold(bar: React.RefObject<HTMLElement | null>) {
     let frame = 0;
     let was = "";
     const title = () => el.querySelector<HTMLElement>(".lc-tt .lc-title");
+    const sides = () => [...el.querySelectorAll<HTMLElement>(":scope > .ld-bar-l, :scope > .ld-bar-r")];
     const fits = () => {
       const t = title();
       const cut = t ? t.scrollWidth > t.clientWidth + 0.5 && t.clientWidth < TITLE_KEEPS : false;
-      return el.scrollWidth <= el.clientWidth + 0.5 && !cut;
+      return sides().every((c) => c.scrollWidth <= c.clientWidth + 0.5) && el.scrollWidth <= el.clientWidth + 0.5 && !cut;
     };
     // What the fold depends on: the row's width, and how wide each thing in it would be, the title's whole name too.
-    const widths = () => [el.clientWidth, title()?.scrollWidth ?? 0, ...[...el.children].map((c) => c.scrollWidth)].join(",");
+    const widths = () => [el.clientWidth, title()?.scrollWidth ?? 0, ...sides().flatMap((c) => [...c.children].map((x) => x.scrollWidth))].join(",");
     const fit = () => {
       cancelAnimationFrame(frame);
       if (widths() === was) return;
@@ -313,10 +328,8 @@ function useFold(bar: React.RefObject<HTMLElement | null>) {
     const later = () => (cancelAnimationFrame(frame), (frame = requestAnimationFrame(fit)));
     const ro = new ResizeObserver(later);
     ro.observe(el);
-    // Its content changing (Compare coming, a count, the title) is heard as a change of what is in it, never of the fold it
-    // sets. The zoom's number changes at every step of a pinch, and never folds the row: it isn't listened to.
-    const zoom = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest(".ld-zoom");
-    const mo = new MutationObserver((list) => list.some((m) => !zoom(m.target)) && later());
+    // Its content changing (the Build pill's count, the title) is heard as a change of what is in it, never of the fold it sets.
+    const mo = new MutationObserver(later);
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     return () => (cancelAnimationFrame(frame), ro.disconnect(), mo.disconnect());
   }, []);
@@ -347,87 +360,93 @@ function PlayBar() {
   );
 }
 
-function TopRow({ sidebar, onSidebar, cv, tab, project, inspShown, inspOff, onToggleInsp, colOpen, onToggleCol }: { sidebar: boolean; onSidebar: () => void; cv: React.RefObject<HTMLDivElement | null>; tab: DesignTab; project: Project; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void; colOpen: boolean; onToggleCol: () => void }) {
-  const zoom = useDesign((s) => s.zoom);
+function TopRow({ sidebar, onSidebar, tab, project, session, inspShown, inspOff, onToggleInsp }: { sidebar: boolean; onSidebar: () => void; tab: DesignTab; project: Project; session: boolean; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void }) {
   const play = useDesign((s) => s.tool === "play");
   const cwd = useDesign((s) => s.cwd);
   const fileId = useDesign((s) => s.file?.id);
   const adopted = adoptedOriginOf(cwd, fileId);
+  const more = useMore(tab, project, session);
   const bar = useRef<HTMLElement>(null);
   useFold(bar);
   return (
+    // The canvas column's row: the crumb and title at its left, Build and Play at its right end, nothing between.
     <header ref={bar} className="ld-bar" data-drag>
-      {!sidebar && (
-        <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={`Show the sidebar (${os.mod}\\)`} onClick={onSidebar}>
-          <N.sidebar size={16} />
+      <div className="ld-bar-l" data-drag>
+        {!sidebar && (
+          <button type="button" className="lc-sw-b l-focus" aria-label="Show the sidebar" title={`Show the sidebar (${os.mod}\\)`} onClick={onSidebar}>
+            <N.sidebar size={16} />
+          </button>
+        )}
+        {/* Where you are, as the Code face's top row says it: the project's tile and its name in grey, then a slash. A design
+            on its own has no project round it (its folder is its own), so it has no crumb: the name alone says where you are. */}
+        {project.kind !== "design" && (
+          <span className="lc-crumb ld-crumb" aria-hidden>
+            <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileOf(project.name)}</span>
+            <span className="lc-crumb-pj">{project.name}</span>
+            <span className="lc-crumb-sl">/</span>
+          </span>
+        )}
+        <TabTitle more={more.rows} />
+        {/* Where it came from, as a head's quiet words: a press goes back to that session. */}
+        {adopted && (
+          <button
+            type="button"
+            className="ld-from l-focus"
+            title={`Adopted from Code session “${adopted.title}”: go back to it`}
+            onClick={() => {
+              setFace("code");
+              window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: adopted.threadId } }));
+            }}
+          >
+            <span>From Code</span>
+            <I.chevR size={12} />
+          </button>
+        )}
+      </div>
+      <div className="ld-bar-r" data-drag>
+        <BuildPill />
+        {/* The session header's buttons (the Code face's switcher): 28 square, 16px icons. */}
+        <button type="button" className="lc-sw-b l-focus" aria-label="Play: try the screens as they would run" title={play ? "Stop playing (Esc)" : "Play: try the screens as they would run"} aria-pressed={play} onClick={() => design.setTool(play ? "select" : "play")}>
+          <I.play size={16} />
         </button>
-      )}
-      {/* Where you are, as the Code face's top row says it: the project's tile and its name in grey, then a slash. A design
-          on its own has no project round it (its folder is its own), so it has no crumb: the name alone says where you are. */}
-      {project.kind !== "design" && (
-        <span className="lc-crumb ld-crumb" aria-hidden>
-          <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileOf(project.name)}</span>
-          <span className="lc-crumb-pj">{project.name}</span>
-          <span className="lc-crumb-sl">/</span>
-        </span>
-      )}
-      <TabTitle />
-      {/* Where it came from, as a head's quiet words: a press goes back to that session. */}
-      {adopted && (
-        <button
-          type="button"
-          className="ld-from l-focus"
-          title={`Adopted from Code session “${adopted.title}”: go back to it`}
-          onClick={() => {
-            setFace("code");
-            window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: adopted.threadId } }));
-          }}
-        >
-          <span>From Code</span>
-          <I.chevR size={12} />
-        </button>
-      )}
-      <span className="lc-grow" data-drag />
-      {/* The tools as one segmented control in the row (board Design), where they once floated on the canvas's left. */}
-      <RailPart />
-      <Versions />
-      <Pop label={`Zoom, ${Math.round(zoom * 100)}%`} width={220} align="end" triggerClass="ld-zoom" trigger={<><span className="ld-num">{Math.round(zoom * 100)}%</span><I.chevD size={12} /></>} menu>
+        {/* While the panel is hidden its button is here, at the canvas column's end, to bring it back; shown, it is at the end of the panel's tab row. */}
+        {!inspShown && <PanelButton inspShown={inspShown} inspOff={inspOff} onToggle={onToggleInsp} />}
+      </div>
+      {more.floats}
+    </header>
+  );
+}
+
+/**
+  The zoom, as the canvas's lower-right chip (board Main): zoom out, the number (its menu: in, out, fit, actual size), zoom
+  in, and fit everything. ⌘− ⌘+ ⌘1 ⌘0 do the same.
+*/
+function ZoomChip({ cv }: { cv: React.RefObject<HTMLDivElement | null> }) {
+  const zoom = useDesign((s) => s.zoom);
+  const n = Math.round(zoom * 100);
+  return (
+    <div className="ld-corner ld-corner-r" data-ld-ui role="group" aria-label="Zoom">
+      <button type="button" className="ld-corner-i l-focus" aria-label="Zoom out" title={`Zoom out (${os.keys("mod+-")})`} onClick={() => zoomBy(cv.current, 0.8)}>
+        <I.minus size={16} />
+      </button>
+      <Pop label={`Zoom, ${n}%`} width={220} side="top" align="end" triggerClass="ld-corner-b ld-zoom l-focus" trigger={<span className="ld-num">{n}%</span>} menu>
         {(close) => (
           <>
-            <Row title="Zoom in" icon={<I.plus size={16} />} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
-            <Row title="Zoom out" icon={<I.minus size={16} />} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
+            <Row title="Zoom in" icon={<I.plus size={16} />} end={os.keys("mod+=")} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
+            <Row title="Zoom out" icon={<I.minus size={16} />} end={os.keys("mod+-")} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
             <Sep />
-            <Row title="Zoom to fit" icon={<I.fit size={16} />} onPick={() => (close(), fit(cv.current))} />
-            <Row title="Actual size" icon={<I.actual size={16} />} onPick={() => (close(), fit(cv.current, "actual"))} />
+            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={os.keys("mod+1")} onPick={() => (close(), fit(cv.current))} />
+            <Row title="Actual size" icon={<I.actual size={16} />} end={os.keys("mod+0")} onPick={() => (close(), fit(cv.current, "actual"))} />
           </>
         )}
       </Pop>
-      {/* The checks said once, as a chip before Compare (nothing while they are off). */}
-      <ChecksChip />
-      <TopBuild />
-      {/* The session header's buttons (the Code face's switcher): 28 square, 16px icons. */}
-      <button type="button" className="lc-sw-b l-focus" aria-label="Play: try the screens as they would run" title={play ? "Stop playing (Esc)" : "Play: try the screens as they would run"} aria-pressed={play} onClick={() => design.setTool(play ? "select" : "play")}>
-        <I.play size={16} />
+      <button type="button" className="ld-corner-i l-focus" aria-label="Zoom in" title={`Zoom in (${os.keys("mod+=")})`} onClick={() => zoomBy(cv.current, 1.25)}>
+        <I.plus size={16} />
       </button>
-      {/* The design's column, only in a narrow face (design-face.css), where it folds away as the inspector lies over the canvas. */}
-      <button type="button" className="lc-sw-b ld-col-b l-focus" aria-label={colOpen ? "Hide pages and layers" : "Show pages and layers"} title={colOpen ? "Hide pages and layers" : "Show pages and layers"} aria-pressed={colOpen} onClick={onToggleCol}>
-        <I.layers size={16} />
+      <button type="button" className="ld-corner-i l-focus" aria-label="Fit everything" title={`Fit everything (${os.keys("mod+1")})`} onClick={() => fit(cv.current)}>
+        <I.fit size={16} />
       </button>
-      {/* Pressed while the inspector is on screen. On, it comes in whenever something is picked; turned off (hidden by this
-          button), it never comes in by itself, and the button says so (data-off), so off reads apart from "nothing picked". */}
-      <button
-        type="button"
-        className="lc-sw-b ld-insp-b l-focus"
-        data-off={inspOff || undefined}
-        aria-label={inspShown ? "Hide inspector" : inspOff ? "Inspector off: show it, and on a pick" : "Show inspector"}
-        title={inspShown ? `Hide inspector: it stays away until you show it (${os.keys("mod+alt+i")})` : inspOff ? `Inspector off: show it, and on a pick (${os.keys("mod+alt+i")})` : `Show inspector: it comes in on a pick (${os.keys("mod+alt+i")})`}
-        aria-pressed={inspShown}
-        onClick={onToggleInsp}
-      >
-        <I.panel size={16} />
-      </button>
-      <TopMore tab={tab} project={project} />
-    </header>
+    </div>
   );
 }
 
@@ -435,6 +454,49 @@ function TopRow({ sidebar, onSidebar, cv, tab, project, inspShown, inspOff, onTo
 function tileOf(name: string) {
   const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_\-./]+/).filter(Boolean);
   return (words.length > 1 ? [...words[0]][0] + [...words[1]][0] : [...(words[0] ?? "?")].slice(0, 2).join("")).toUpperCase();
+}
+
+/**
+  The panel's button: pressed while the panel is on screen. On, it comes in whenever something is picked; turned off
+  (hidden by this button), it never comes in by itself, and the button says so (data-off), so off reads apart from
+  "nothing picked". The panel's tab row draws it too (panel/Panel.tsx), through `ld:panel-toggle`, which the face hears.
+*/
+export function PanelButton({ inspShown, inspOff, onToggle }: { inspShown: boolean; inspOff: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="lc-sw-b ld-insp-b l-focus"
+      data-off={inspOff || undefined}
+      aria-label={inspShown ? "Hide the panel" : inspOff ? "Panel off: show it, and on a pick" : "Show the panel"}
+      title={inspShown ? `Hide the panel: it stays away until you show it (${os.keys("mod+alt+i")})` : inspOff ? `Panel off: show it, and on a pick (${os.keys("mod+alt+i")})` : `Show the panel: it comes in on a pick (${os.keys("mod+alt+i")})`}
+      aria-pressed={inspShown}
+      onClick={onToggle}
+    >
+      <I.panel size={16} />
+    </button>
+  );
+}
+
+/**
+  The Build pill (BuildTab.tsx TopBuild, which opens the panel's Build tab), pressed while the panel is on screen on that tab.
+  TopBuild takes no such prop, so its button is told here: [data-open] for the look (design-face.css), aria-pressed for
+  the ear. Read from panel/tabs.ts in this file, never from BuildTab's, so no import loop comes back through the panel.
+*/
+function BuildPill() {
+  const { tab, open } = usePanelTab();
+  const on = open && tab === "build";
+  const wrap = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const b = wrap.current?.querySelector<HTMLElement>(".ld-top-build");
+    if (!b) return;
+    b.toggleAttribute("data-open", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  return (
+    <span ref={wrap} className="ld-top-buildw">
+      <TopBuild />
+    </span>
+  );
 }
 
 /** Under an empty canvas: what to do first. */
@@ -480,40 +542,40 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
       // storage off
     }
   };
-  // The inspector is on screen only while something is picked, or while a tab was asked for (the checks chip's Open
-  // Checks, the inspector button pressed with nothing picked); with nothing picked the canvas has the room. Turned off by
-  // its button, it never comes in by itself.
+  // The panel is on screen while something is picked, or while a tab was asked for (openPanelTab, the panel button pressed
+  // with nothing picked), or while it shows a tab other than Design (the chat stays while nothing is picked); with none of
+  // those the canvas has the room. Turned off by its button, it never comes in by itself.
   const picked = useDesign((s) => s.sel.length > 0);
+  const tabAt = usePanel().at;
   const [asked, setAsked] = useState(false);
-  // An ask lasts until the pick changes: picking something keeps the column for that, and letting it go sends it away.
+  // An ask lasts until the pick changes: picking something keeps the panel for that, and letting it go sends it away.
   useEffect(() => setAsked(false), [picked]);
-  const inspShown = inspOpen && (picked || asked);
+  const inspShown = inspOpen && (picked || asked || tabAt !== "design");
+  useEffect(() => setPanelShown(inspShown), [inspShown]);
+  useEffect(() => () => setPanelShown(false), []);
   const toggleInsp = () => {
     if (inspShown) return keepInsp(false);
     keepInsp(true);
     setAsked(true);
   };
-  // The canvas's keys are heard by a listener set once: ⌘⌥I reaches the toggle as it is now, not as it was then.
+  // The canvas's keys are heard by a listener set once: ⌥⌘I reaches the toggle as it is now, not as it was then.
   const toggleNow = useRef(toggleInsp);
   toggleNow.current = toggleInsp;
-  // A tab asked for while the column is away (or the inspector is off): kept, so the column comes in on it, and brought in.
-  // Asked for in so many words, it comes in even with the inspector turned off, as the top row's Build once did.
+  // A tab asked for while the panel is away (or turned off): panel/tabs.ts turns to it, and the panel comes in on it.
+  // Asked for in so many words, it comes in even with the panel turned off.
   useEffect(() => {
     const hear = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      if (typeof id !== "string") return;
-      keepTab(id);
+      if (typeof (e as CustomEvent<unknown>).detail !== "string") return;
       keepInsp(true);
       setAsked(true);
     };
     window.addEventListener("ld:insp-tab", hear);
-    return () => window.removeEventListener("ld:insp-tab", hear);
+    // The panel's own button (the end of its tab row) hides it as the top row's did.
+    const toggle = () => toggleNow.current();
+    window.addEventListener("ld:panel-toggle", toggle);
+    return () => (window.removeEventListener("ld:insp-tab", hear), window.removeEventListener("ld:panel-toggle", toggle));
   }, []);
-  // The design's column in a narrow face, where it folds away: shown only while asked for, never kept.
-  const [colOpen, setColOpen] = useState(false);
-  // While a kept copy is shown nothing may change the file: the inspector, coming in on a pick then, is out of reach too (Versions.tsx).
-  const old = useDesign((s) => s.scrub !== undefined);
-  // The chat: its size as shown (a narrow window shows a pinned chat open), and the hosts its one composer and conversation go in.
+  // The chat: open (the panel's Chat tab) or closed, and the hosts its one composer and conversation go in.
   const row = useRef<HTMLDivElement>(null);
   const { size, minimise } = useShownSize(row, thread?.id);
   const made = useHosts();
@@ -594,25 +656,15 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
   }, []);
 
   return (
-    <div className="ld-face" data-insp={inspShown || undefined} data-col={colOpen || undefined}>
+    <div className="ld-face" data-insp={inspShown || undefined}>
       <section className="ld-main" aria-label="Canvas">
-        <TopRow sidebar={sidebar} onSidebar={onSidebar} cv={cv} tab={tab} project={project} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} colOpen={colOpen} onToggleCol={() => setColOpen((was) => !was)} />
         <DockHosts.Provider value={hosts}>
-          {/* The sheet under the top row: the design's own column, the chat and canvas, the inspector. */}
+          {/* Two columns the sheet's full height (layout C): the canvas's, with its own top row, and the panel's. */}
+          <div className="ld-col">
+          <TopRow sidebar={sidebar} onSidebar={onSidebar} tab={tab} project={project} session={Boolean(thread)} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} />
           <div className="ld-sheet">
-            {/* Its pages, layers and lean, on the paper before the canvas (they were in the sidebar, which lists your designs now). */}
-            <aside className="ld-dcol" aria-label="This design">
-              <FaceBoundary what="pages and layers">
-                <SidePart key={key} cwd={cwd} />
-              </FaceBoundary>
-            </aside>
-            {/* The chat pinned is a column before the canvas (Chat.tsx); the split is always there, so pinning never draws the canvas anew. */}
+            {/* The chat is the panel's Chat tab (panel/Chat.tsx); the split stays, so the canvas is never drawn anew around it. */}
             <div ref={row} className="ldc-split">
-              {size === "pinned" && (
-                <FaceBoundary what="chat">
-                  <ChatColumn thread={thread} />
-                </FaceBoundary>
-              )}
               <div className="ld-cv">
                 {fileId && mine ? (
                   <FaceBoundary what="canvas">
@@ -629,26 +681,43 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
                     )}
                   </div>
                 )}
+                {/* The tools, a short upright rail floating on the canvas's left edge (layout C). */}
+                {fileId && mine && (
+                  <FaceBoundary what="tools">
+                    <RailPart />
+                  </FaceBoundary>
+                )}
                 <EmptyHint />
                 <PlayBar />
-                {size !== "pinned" && <DockFloat />}
+                {/* The canvas's corner chips: the pages at the lower left, the zoom at the lower right (board Main). */}
+                {fileId && mine && (
+                  <FaceBoundary what="pages">
+                    <div className="ld-corner ld-corner-l" data-ld-ui>
+                      <PageChip />
+                    </div>
+                  </FaceBoundary>
+                )}
+                {fileId && mine && <ZoomChip cv={cv} />}
+                <DockFloat />
               </div>
             </div>
-            {/* Hidden by the top row's inspector button alone, so its head has no Hide of its own. */}
-            {inspShown && (
-              <div className="ld-insp-col" inert={old || undefined}>
-                <FaceBoundary what="inspector">
-                  <InspectorPart />
-                </FaceBoundary>
-              </div>
-            )}
           </div>
+          </div>
+          {/* Its own tab row ends in the panel's button (Hide); hidden, the canvas's top row has it. */}
+          {inspShown && (
+            <div className="ld-insp-col">
+              <FaceBoundary what="panel">
+                <PanelPart />
+              </FaceBoundary>
+            </div>
+          )}
           {/* One composer and one conversation, whatever the size: they go into the hosts the places above hold. */}
           <FaceBoundary what="dock">
             <DockPart thread={thread} project={project} tab={tab} />
           </FaceBoundary>
         </DockHosts.Provider>
       </section>
+      <VersionsKeeper />
       <LeanPart thread={thread} project={project} sidebar={sidebar} onSidebar={onSidebar} />
     </div>
   );

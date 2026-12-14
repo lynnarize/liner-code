@@ -6,8 +6,8 @@
   the window's drag area, and Back and Forward at its end (every face has this row). Under it, in every face, the face's new
   thing as a row (Code's New chat, Design's New design, Security's Start a scan). Under that, in Code and in Liner Design,
   the places above a hairline: The Wall (with an amber pill while a session needs
-  you) and Add-ons, in Liner Design after its own Home. Liner Design's list is your designs (design/Drawer.tsx, since
-  2026-12-02), drawn with Code's own parts; Liner Security's body is all there is under its field. The name is at the foot,
+  you) and Add-ons, in Liner Design after its Library (with the count of designs). Liner Design's list is its recent designs
+  (design/Drawer.tsx, two-line rows with a picture since 2026-12-13), drawn with Code's own parts; Liner Security's body is all there is under its field. The name is at the foot,
   "Liner Code", "Liner Design" or "Liner Security", and it is the switch between the three, with Settings at the foot's end.
   The list, in Code: one menu button, "Folders" (or "Sessions" while grouped by status), which opens what the list shows
   (Snoozed, Archived, Carry on, Group by, the sort with Needs you first, the Project mark, the line down each folder, a new group, a new project).
@@ -54,6 +54,7 @@ import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
 import { FACE_NAME, type Face } from "./face";
+import { openLibrary, useDesignCount } from "./design/library-nav";
 import * as os from "./os";
 import { APP_LOGO } from "./app-logos";
 import { appAskWords } from "./worklists-logic";
@@ -105,7 +106,7 @@ type Props = {
   onFace?: (face: Face) => void;
   /** In Design and Security, what the sidebar holds in place of the sessions (design/Drawer.tsx, security/Side.tsx). */
   faceBody?: ReactNode;
-  /** Whether Liner Design's Home (Design Home) is the page on screen: its New design, which opens it, is lit then. */
+  /** Whether Liner Design's Library (its first page, design/DesignHome.tsx) is on screen: its Library row is lit then. */
   faceHomeOn?: boolean;
   /** The project you were last in: Recent offers to carry on its work that isn't committed. */
   recentProject?: string;
@@ -1044,8 +1045,9 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   // The New row under the lights: Code's New chat, or what Design's or Security's body says is its own new thing (SideList.tsx useFieldNew).
   const faceNew = useFieldNewNow();
   // Every New in Code says New chat (2026-12-03, at the person's ask); a session is still a session everywhere else.
-  // Liner Design's New design opens Design Home (board 6, FACES-20), so it is lit while Design Home shows, as New chat is on Code's Home.
-  const fresh: FieldNew | null = faceBody ? (face === "design" && faceNew ? { ...faceNew, on: faceHomeOn } : faceNew) : { label: "New chat", on: homeOn, onClick: () => onNew() };
+  // Liner Design's New design and Library open the same page, the Library (2026-12-13): the Library row is the one lit while it shows.
+  const fresh: FieldNew | null = faceBody ? (face === "design" && faceNew ? { ...faceNew, on: false } : faceNew) : { label: "New chat", on: homeOn, onClick: () => onNew() };
+  const designCount = useDesignCount();
   const carryOpen = useRef<(() => void) | null>(null);
   // A put-away place, or your add-ons, shown in the folders' place with its back row over it.
   const away: PutAway | "addons" | null = view === "folder" ? null : view;
@@ -1062,6 +1064,14 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   */
   const places = (onWall || onAddons || ROUTINES_ON) && (
     <div className="lc-sb-places">
+      {/* Liner Design's Library, the face's first page with every design on it, first among the places (2026-12-13). */}
+      {face === "design" && (
+        <button type="button" className="lc-sb-place l-focus" aria-current={faceHomeOn ? "page" : undefined} aria-label={`Library${designCount !== null ? `, ${designCount === 1 ? "1 design" : `${designCount} designs`}` : ""}`} title="Library: every design" onClick={() => openLibrary("list")}>
+          <N.library size={14} />
+          <span>Library</span>
+          {designCount !== null && designCount > 0 && <span className="lc-sb-pcount">{designCount}</span>}
+        </button>
+      )}
       {onWall && (
         <button
           type="button"

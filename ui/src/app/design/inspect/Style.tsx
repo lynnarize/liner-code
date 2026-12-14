@@ -1,8 +1,9 @@
 /*
-  The Style tab: the selected layer's sections, in the mockup's order. A picture layer leads with
-  how it fits; a text has no layout of its own. Sections other parts add for a node's kind come
-  first (slots.ts). With a frame selected and nothing in it, the frame's own size; with nothing,
-  what a frame is and how to select.
+  The Style pane of the panel's Design tab: the selected layer's sections, in the mockup's order.
+  "From the lean" leads (inspect/Lean.tsx), then sections other parts add for a node's kind
+  (slots.ts); a picture layer goes on with how it fits; a text has no layout of its own. "In the
+  code" is last. With a frame selected and nothing in it, the frame's own size; with nothing, what a
+  frame is and how to select.
 */
 import { useMemo } from "react";
 import { FRAME_SIZES } from "@contracts";
@@ -13,6 +14,7 @@ import { Blur, Shadow, Stroke } from "./Effects";
 import { Empty } from "./Empty";
 import { Fill } from "./Fill";
 import { Layout } from "./Layout";
+import { FromLean, InCode } from "./Lean";
 import { Picture } from "./Picture";
 import { Size } from "./Size";
 import { D } from "../Rail";
@@ -31,6 +33,7 @@ export function StyleTab() {
   const text = kind === "text" || Boolean(t.node.text?.trim()) || /> *[^<\s][^<]*</.test(t.node.html);
   return (
     <div className="ld-body">
+      <FromLean t={t} />
       {top.map((s) => (
         <div key={s.id}>{s.render(t)}</div>
       ))}
@@ -52,6 +55,7 @@ export function StyleTab() {
       <Stroke t={t} />
       <Shadow t={t} />
       <Blur t={t} />
+      <InCode frame={t.frame} />
     </div>
   );
 }
@@ -168,6 +172,7 @@ function FrameStyle() {
           <Num prefix="H" name="Frame height" value={frame.h} min={40} onChange={(h) => place({ h })} />
         </Row>
       </Section>
+      <InCode frame={frame.id} />
       <p className="ld-note">A frame is one HTML file of the design. Click something inside it to style it; double-click goes deeper.</p>
     </div>
   );

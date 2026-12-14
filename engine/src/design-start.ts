@@ -171,6 +171,25 @@ function codeDesigns(h: StartHost, filesAt: (cwd: string) => DesignFileInfo[]): 
   return out;
 }
 
+/** A picture file, by its name: what a cover of pictures and the count take (pictures.ts writes these kinds). */
+const PICTURE = /\.(?:png|jpe?g|webp|gif|avif)$/i;
+
+/**
+  How many pictures a design's assets/ holds, and the first four, for the Library's facts, its Pictures filter and a cover of
+  pictures (its frames' covers come from canvas.open, read for cards in view). Only assets/ is listed, never a frame's page
+  or design.json; a folder that can't be read, or is reached through a link, says no pictures.
+*/
+export function picturesOf(cwd: string, slug: string): Pick<DesignFileInfo, "pictures" | "shots"> {
+  let names: string[] = [];
+  try {
+    const dir = linkFree(designDir(cwd, slug), "assets");
+    if (lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) names = readdirSync(dir).filter((n) => PICTURE.test(n) && lstatSync(join(dir, n)).isFile()).sort();
+  } catch {
+    // assets/ through a link, or gone mid-read: no pictures said.
+  }
+  return names.length ? { pictures: names.length, shots: names.slice(0, 4).map((n) => `assets/${n}`) } : {};
+}
+
 /** design.all: designs on their own first (always), then each project that has design files or designs its Code sessions showed; newest first inside each. */
 export function allDesigns(h: StartHost): { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] }[] {
   const ctx = h.ctx();
@@ -182,11 +201,13 @@ export function allDesigns(h: StartHost): { project: Project; files: DesignFileI
     return files;
   };
   const code = codeDesigns(h, filesAt);
+  // The Library's pictures, counted only for the projects listed here (codeDesigns reads names alone).
+  const withFacts = (cwd: string) => filesAt(cwd).map((f) => (f.unreadable ? f : { ...f, ...picturesOf(cwd, f.id) }));
   const out: { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[]; at: number }[] = [];
   for (const project of h.store.projects) {
     let files: DesignFileInfo[] = [];
     try {
-      if (existsSync(project.path)) files = filesAt(project.path);
+      if (existsSync(project.path)) files = withFacts(project.path);
     } catch {
       // .liner or .liner/designs is a link: no design files there to list.
     }

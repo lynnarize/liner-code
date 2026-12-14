@@ -1,7 +1,7 @@
 /*
-  A scan's questions, docked at its composer as the ask docked there is drawn (Ask.tsx): the needs-you mark and who
-  asks on top with "2 of 3", the question as its headline, the answers (their letters unshown, A, B, C still pick them), the first the scan's own guess,
-  marked "My guess" with its reason at the row's end, and Skip (or Esc) at its foot, with Skip the rest while two or more are left. A, B or C (or a
+  A scan's questions, docked in its composer's card as the ask docked there is drawn (Ask.tsx): who asks on top with
+  "2 of 3", the question as its headline, the answers (their letters unshown, A, B, C still pick them), the first the scan's own guess,
+  marked "My guess" with its reason at the row's end, and Skip (or Esc) at its foot's right end, with Skip the rest while two or more are left. A, B or C (or a
   click) takes an answer and goes on; the composer under the card takes your own words, and Enter in it alone takes the
   guess (ScanSession does those two). Nothing goes on by itself: the scan waits until every question is answered or skipped.
 
@@ -104,8 +104,10 @@ export function ScanQuestions({ it, state, onState, onDone, note }: { it: Questi
       )}
       {note && <p className="lsc-ask-free">{note}</p>}
       {/* Skip, where the docked ask has Not this: the scan goes by its guess and says so. While two or more are left, Skip the
-          rest beside it lets them all go at once, keeping the answers already given. */}
+          rest beside it lets them all go at once, keeping the answers already given. Both at the foot row's right end, as the
+          box's card has its buttons (board One card). */}
       <div className="lc-dask-acts">
+        <span className="lc-grow" />
         <button type="button" className="lc-dask-ghost l-focus" title="Skip this question: the scan goes by its guess and says so" onClick={skip}>
           Skip
         </button>

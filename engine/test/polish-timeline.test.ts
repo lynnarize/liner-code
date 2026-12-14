@@ -244,9 +244,10 @@ test("A plan's step fields are the field next to them, and an agent named as its
   for (const p of ["background", "border-radius", "box-shadow", "font-size", "height"]) assert.equal(one(css, ".lc-pstep-edit", p), undefined, `the step field sets its own ${p} over the field's`);
 });
 
-test("The Plan card's head and rows are 32 and a row's mark and words 8 apart (CHAT-49)", () => {
+test("The Plan card's head is 38, its rows 32, and a row's mark and words 8 apart (CHAT-49, One card)", () => {
   const crew = sheet("crew.css");
-  assert.equal(one(crew, ".lc-ccard-h", "height"), "32px");
+  // The head row is the message box's 38 since "One card" (2026-12-14); the rows keep their 32.
+  assert.equal(one(crew, ".lc-ccard-h", "height"), "38px");
   assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
   assert.equal(one(crew, ".lc-ccard-r", "gap"), "8px");
   assert.equal(one(crew, ".lc-ccard-more", "gap"), "8px");
@@ -271,9 +272,9 @@ test("The changed-files card says its total over several files only, so two \"+3
   assert.match(foot, /\{cp\.files\.length > 1 && <Lines \{\.\.\.sumLines\(cp\.files\)\} \/>\}/);
 });
 
-test("The error card is at the card corner, 12 by 16 in, in the answers' 14/22 (CHAT-53)", () => {
+test("The error card is at the chat's cards' 20 corner, 12 by 16 in, in the answers' 14/22 (CHAT-53, One card)", () => {
   const css = sheet("app.css");
-  assert.equal(one(css, ".lc-error", "border-radius"), "var(--lc-r-card)");
+  assert.equal(one(css, ".lc-error", "border-radius"), "var(--lc-r-box)");
   assert.equal(one(css, ".lc-error", "padding"), "12px 16px");
   assert.equal(one(css, ".lc-error", "font-size"), "14px");
   assert.equal(one(css, ".lc-error", "line-height"), "22px");

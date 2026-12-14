@@ -29,40 +29,36 @@ const span = (s: string, from: string, to: string) => {
   return s.slice(i, s.indexOf(to, i + from.length));
 };
 
-test("The tab over the message box is the card's own solid fill, so the chat scrolled behind it never shows through its words", () => {
+test("The box's card, its rows with it, is the card's own solid fill, so the chat scrolled behind it never shows through its words", () => {
   const css = sheet("app.css");
-  const tab = one(css, ".lc-tray-head");
-  assert.equal(value(tab, "background"), "var(--lc-card)");
+  // Since "One card" (2026-12-14) the rows are a part of the card (.lc-tray), which carries the fill for them.
+  assert.equal(value(one(css, ".lc-tray"), "background"), "var(--lc-card)");
   // The card's fill is solid in both looks, so the paper layer once laid under it showed nothing and is gone (the review round of 2026-12-04).
   const cards = blocks(css, ":root").concat(blocks(css, '[data-theme="dark"]')).map((b) => value(b, "--lc-card")).filter(Boolean);
-  assert.deepEqual(cards, ["var(--l-raised)", "color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper))"], "the tab's fill can be seen through");
-  assert.equal(blocks(css, ".lc-tray-head::before").length, 0, "a paper layer is still laid under the solid tab");
-  assert.doesNotMatch(tab, /backdrop-filter|blur\(/, "the tab blurs what is behind it");
+  assert.deepEqual(cards, ["var(--l-raised)", "color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper))"], "the card's fill can be seen through");
+  assert.equal(blocks(css, ".lc-tray-head::before").length, 0, "a paper layer is still laid under the rows");
+  assert.doesNotMatch(one(css, ".lc-tray-head"), /backdrop-filter|blur\(|background/, "the rows paint or blur over the card's own fill");
 });
 
-test("The tab's ring stops short of the box, so the seam where they meet is drawn once, by the box", () => {
+test("Nothing clips the box's card or its rows, so its half-pixel edge and an ask's menus are never cut", () => {
   const css = sheet("app.css");
-  // Its ring is the card's outer one since the 2026-12-04 polish (CHAT-33): the clip lets it out at the top and sides and stops at its foot.
-  assert.equal(value(one(css, ".lc-tray-head"), "clip-path"), "inset(-1px -1px 0)", "the tab's ring and the box's edge both draw the seam");
-  // A docked ask is a card of its own: nothing cuts its shadow or its menus, and no paper sits behind it.
-  const asked = one(css, ".lc-tray-head[data-ask]");
-  assert.equal(value(asked, "clip-path"), "none");
-  assert.equal(value(asked, "isolation"), "auto", "a docked ask's menus are held under the box");
-  assert.equal(value(asked, "position"), "static");
-  // Liner Design's dock paints the head as a part of its card: none of the tab's paper, clip or layer there.
-  const design = sheet("design/design-face.css");
-  const dock = one(design, ".ld-dock .lc-tray-head");
-  assert.equal(value(dock, "clip-path"), "none");
-  assert.equal(value(dock, "isolation"), "auto");
-  assert.equal(blocks(design, ".ld-dock .lc-tray-head::before").length, 0, "the dock still hides a paper layer the tab no longer has");
+  // The old tab clipped its foot with clip-path and hid its overflow; the one card's edge lies outside it and must stay whole.
+  for (const sel of [".lc-tray", ".lc-tray-head"]) {
+    const b = one(css, sel);
+    for (const p of ["clip-path", "overflow", "contain"]) assert.equal(value(b, p), undefined, `${sel} sets ${p}, which would cut the card's edge`);
+  }
+  // A docked ask has no clip of its own either (it once hid its corner's halftone).
+  for (const b of blocks(sheet("surfaces.css"), ".lc-dask")) assert.equal(value(b, "overflow"), undefined, "the docked ask clips what it holds");
+  // Liner Design's dock undoes nothing of a tab any more.
+  assert.equal(blocks(sheet("design/design-face.css"), ".ld-dock .lc-tray-head").length, 0);
 });
 
-test("A scan's question docked at the box steps out of the tab as an ask does, though no ask is passed with it", () => {
-  // security/ScanSession.tsx passes no ask while a question waits, and the question is the same card (Questions.tsx).
+test("A scan's question docked at the box waits in the card's amber edge as an ask does, though no ask is passed with it", () => {
+  // security/ScanSession.tsx passes no ask while a question waits, and the question is the same part of the card (Questions.tsx).
   assert.match(code("security/ScanSession.tsx"), /ask=\{q \? undefined : \(asking \?\? undefined\)\}/);
   assert.match(code("security/Questions.tsx"), /className="lc-dask lsc-ask"/);
-  const css = sheet("app.css");
-  assert.equal(one(css, ".lc-tray-head:has(> .lc-dask)"), one(css, ".lc-tray-head[data-ask]"), "a docked question stays in the tab, 12 in and clipped");
+  // The card reads the ask by what its head holds, not by the word Composer passes, so a question waits the same way.
+  assert.equal(blocks(sheet("app.css"), ".lc-tray:has(> .lc-tray-head > .lc-dask)").length, 1, "a docked question doesn't make the card wait");
 });
 
 test("Queue and Steer sit in a recessed track and the one in force is flat on the second wash, inside the row's 28", () => {
@@ -90,7 +86,7 @@ test("Tracks and wells sunk into the page take the recess, so the raised choice 
   assert.equal(value(light, "--lc-recess"), "var(--l-wash)", "the light look's recess is white on white");
   assert.equal(value(blocks(css, '[data-theme="dark"]').find((b) => value(b, "--lc-well")) ?? "", "--lc-recess"), "var(--l-wash)");
   const insp = sheet("design/inspector.css");
-  for (const sel of [".ld-stops", ".ld-insp .ld-seg", ".ld-g9"]) assert.equal(blocks(insp, sel).map((b) => value(b, "background")).filter(Boolean).join(), "var(--lc-recess)", `${sel} is white on the light inspector`);
+  for (const sel of [".ld-stops", ".ld-panel .ld-seg", ".ld-g9"]) assert.equal(blocks(insp, sel).map((b) => value(b, "background")).filter(Boolean).join(), "var(--lc-recess)", `${sel} is white on the light inspector`);
   assert.equal(value(one(sheet("security/findings.css"), ".lf-x-agent"), "background"), "var(--lc-recess)");
 });
 

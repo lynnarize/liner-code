@@ -7,10 +7,12 @@
   lists them (setListOrder, told by the sidebar as it draws), else, before it has drawn, by its
   Group by (VIEW_KEY, kept here and set there).
 
-  Also here, Build in a project (design.attach) for a design on its own, which the top row's ···
-  and a design's menu in the sidebar offer: the tab carries on in the project.
+  Since the redraw (2026-12-13) the title's menu also holds what the top row's ··· held, under a
+  separator (DesignFace.tsx useMore hands it in as `more`). Also here, Build in a project
+  (design.attach) for a design on its own, which that menu and a design's menu in the sidebar offer:
+  the tab carries on in the project.
 */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { HashIcon } from "@phosphor-icons/react";
 import type { Project, Thread } from "@contracts";
 import { DESIGNS_FOLDER } from "@contracts";
@@ -120,9 +122,11 @@ function laidOut(list: DesignTab[], view: View, threads: Thread[], projects: Pro
   The top row's name of what shows (Home, or the design), and a menu of the open designs under it:
   the way between them while the sidebar is hidden, and where a tab closes (its ×, a middle-click, or
   Close at the menu's foot for the one that shows, ⌘W's). ⌃Tab and ⇧⌃Tab go through them too (useTabKeys).
-  Closing never deletes or stops anything, but a design untouched since New design made it goes (close).
+  Closing never deletes or stops anything, but a design untouched since New design made it goes (close). `more`: the rows
+  for the design that shows, after a separator at the menu's foot (the live server, Show in Finder, Compare, its HTML,
+  Turn checks on, Build in a project).
 */
-export function TabTitle() {
+export function TabTitle({ more }: { more?: (close: () => void) => ReactNode }) {
   const { list, at } = useTabs();
   const here = list.find((t) => tabKey(t) === at);
   const name = here ? nameOf(here) : "Home";
@@ -149,6 +153,12 @@ export function TabTitle() {
           <Sep />
           <Row title="New design" icon={<I.plus size={16} />} onPick={() => (done(), void newDesign().catch(fail))} />
           {here && <Row title={`Close ${nameOf(here)}`} note="The design stays in the sidebar" icon={<I.close size={16} />} end={os.keys("mod+w")} onPick={() => (done(), close(at))} />}
+          {here && more && (
+            <>
+              <Sep />
+              {more(done)}
+            </>
+          )}
         </>
       )}
     </Pop>

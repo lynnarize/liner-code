@@ -57,9 +57,10 @@ test("Liner Security's Projects and Problems have one find field that is always 
   }
 });
 
-test("The design's ··· keeps its menu whole: Build in a project opens the chooser to its side, so nothing is left behind or loses the focus", () => {
+test("The design's menu keeps itself whole: Build in a project opens the chooser to its side, so nothing is left behind or loses the focus", () => {
+  // The top row's ··· rows are the title's menu since the redraw (2026-12-13), handed to it by useMore.
   const face = app("design/DesignFace.tsx");
-  const more = span(face, "function TopMore(", "function TopRow(");
+  const more = span(face, "function useMore(", "function TopRow(");
   // The chooser was once swapped in for the menu, which needed a way back and a reset when the menu closed: it opens beside the menu now, as a sidebar row's Snooze until does.
   assert.match(more, /<SubMenu title="Build in a project"[\s\S]*?<ProjectChooser/, "Build in a project no longer opens the chooser to the menu's side");
   assert.doesNotMatch(more, /ld-own-back|setChoosing/, "the ··· still swaps the chooser in for the menu, with its own back row");
@@ -74,9 +75,12 @@ test("A paid picture is made by Cmd-Enter, not a plain Enter, and its words stay
   assert.match(box, /enter === "line" && e\.key === "Enter"\) \{\s*if \(!\(os\.macKeys \? e\.metaKey : e\.ctrlKey\)\) return;/, "under enter=\"line\" a plain Enter still sends");
   assert.match(box, /title=\{enter === "line" \? `Send \(\$\{os\.mod\}Enter\)` : "Send"\}/, "Send's title does not name the key that sends");
   assert.match(box, /const ready = Boolean\(value\.trim\(\)\) && !disabled && !sendOff;/, "Send cannot wait while the field stays writable");
-  const pic = span(app("design/Pictures.tsx"), '<SendBox field={field} className="ld-pic-ask"', "/>");
-  assert.match(pic, /enter="line"/, "the picture prompt sends on a plain Enter, which costs money");
-  assert.match(pic, /sendOff=\{!model \|\| busy\}/, "Send is not held while there is no model or a picture is being made");
+  // The picture's words are the message box's own while a picture box is picked (Pictures.tsx PictureAsk), not a SendBox.
+  const ask = span(app("design/Pictures.tsx"), "export function PictureAsk(", "/** The maker menu");
+  const pic = span(ask, '<textarea\n              className="lc-field ld-pic-field"', "/>");
+  assert.match(pic, /if \(e\.key === "Enter" && \(os\.macKeys \? e\.metaKey : e\.ctrlKey\)\) \{\s*e\.preventDefault\(\);\s*if \(ready\) send\(\);/, "the picture prompt sends on a plain Enter, which costs money");
+  assert.match(ask, /const ready = Boolean\(model && words\.trim\(\) && !busy && !mock\);/, "Send is not held while there is no model or a picture is being made");
+  assert.match(ask, /<SendButton ready=\{ready\} disabled=\{!ready\}/, "Send is not held while there is no model or a picture is being made");
   assert.doesNotMatch(pic, /\bdisabled=/, "the picture's words cannot be written while there is no model or one is being made");
 });
 
@@ -94,7 +98,7 @@ test("A running scan says its count, step and time once: under the live line the
 });
 
 test("A frame's Rename, Duplicate and Delete wait while an old turn is shown, and Deleted is said only when it went", () => {
-  const more = span(app("design/Layers.tsx"), "function FrameMore(", "/** Opens the Lean page");
+  const more = span(app("design/Layers.tsx"), "function FrameMore(", "export function PageChip(");
   assert.match(more, /const old = useDesign\(\(s\) => s\.scrub !== undefined\)/, "the frame's menu does not know an old turn is shown");
   for (const row of ["Rename", "Duplicate"]) assert.match(more, new RegExp(`<Row title="${row}"[^\\n]*disabled=\\{old\\}`), `${row} is offered while an old turn is shown`);
   assert.match(span(more, 'title="Delete"', "onPick"), /disabled=\{old\}/, "Delete is offered while an old turn is shown");

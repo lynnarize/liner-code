@@ -61,12 +61,12 @@ export type DesignFile = {
   frames: DesignFrame[];
   /** The lean it follows: a file (path from the folder) or a built-in one by name ("liner-2"), and the design skills loaded, by name. */
   lean: { path?: string; builtin?: string; skills: string[] };
-  /** When the lead must ask before it makes a picture; and which picture model the file uses: an endpoint's id from settings.pictures, null for no one (pictures refused, nobody asked), unset for Settings' first. */
+  /** When the lead must ask before it makes a picture; and which picture model the file uses: an endpoint's id from settings.pictures or CODEX_PICTURES, null for no one (pictures refused, nobody asked), unset for Settings' first (else Codex when it is there). */
   pictures?: { ask: "first" | "always" | "never"; model?: string | null };
 };
 
 /** A design file as Home and the sidebar list it. `id` is its folder's slug; `thumb`, the frame its picture is of. */
-export type DesignFileInfo = { id: string; title: string; frames: number; updated: number; thumb?: string; /** design.json is there but can't be read: why, in one plain sentence (also what canvas.open refuses with, after DESIGN_UNREADABLE). Nothing writes over it. */ unreadable?: string };
+export type DesignFileInfo = { id: string; title: string; frames: number; updated: number; thumb?: string; /** design.json is there but can't be read: why, in one plain sentence (also what canvas.open refuses with, after DESIGN_UNREADABLE). Nothing writes over it. */ unreadable?: string; /** design.all only: how many pictures its assets/ holds, and the first four by their path from the design's folder ("assets/harbour-1.png"), for a cover of pictures. */ pictures?: number; shots?: string[] };
 /**
   A design a Code session showed (design_show) that its project's folder holds no design file of the same name for yet: the
   Design sidebar lists it under its project, marked "from Code", and opening it brings it in as Open in Liner Design does.
@@ -125,8 +125,54 @@ export type DesignSkill = { name: string; description: string; path: string; loa
 */
 export type FrameBuild = { frame: string; state: "none" | "step" | "design-ahead" | "code-ahead"; file?: string; changed?: string; /** design-ahead, and the file moved on too: both sides changed since the build. */ both?: boolean; /** false: the frame isn't a screen (DesignFrame.screen), so it's never built: listed under "Not for code", state "none". */ screen?: false; /** Its file is gone for now (DesignFrame.missing): state "step" when it was built, else "none", never ahead and with no `changed`; keep it out of Build's asks. */ missing?: true };
 
-/** A picture model from Settings › Agent tools: an OpenAI-Images-compatible endpoint and its model. */
-export type PictureModel = { id: string; name: string; kind: "openai-images"; model?: string };
+/**
+  Who makes AI pictures: an OpenAI-Images-compatible endpoint from Settings › Agent tools ("openai-images"), or ChatGPT
+  through the Codex CLI the person is signed in to ("codex", id CODEX_PICTURES, listed after the endpoints). `label` is the
+  box's short name ("ChatGPT pictures"), `via` where it runs ("via Codex", "your endpoint"), `paid` how it is paid ("your
+  ChatGPT plan", "your key"), and `can` the ways it changes a picture (pictures.change): the rest are greyed.
+*/
+export type PictureModel = { id: string; name: string; kind: "openai-images" | "codex"; model?: string; label?: string; via?: string; paid?: string; can?: PictureChange[] };
+/** The fixed id of the Codex maker, which a design file's pictures.model and pictures.make's model may name. */
+export const CODEX_PICTURES = "codex";
+
+/** The ways to change a picture (pictures.change): cut out the background, extend it, sharpen it, recolour it to the lean, a matching set of more. */
+export type PictureChange = "cutout" | "extend" | "sharpen" | "recolour" | "set";
+/** The kind of picture the box asks for (its chips): said to the maker with the words; "cutout" also asks for a clear background. */
+export type PictureLook = "photo" | "illustration" | "icon" | "texture" | "cutout";
+
+/** Where a picture sits: a frame's id and the data-l of the element it fills. */
+export type PictureLayer = { frame: string; id: string };
+
+/**
+  A picture in a design's assets/, as pictures.list gives it (the Pictures tab). `path` is from the design's folder
+  ("assets/pier-1.png"); w × h when its header says so. `maker` is who made it, as the engine recorded it at the time (an
+  agent can't write that record): a maker's kind, id and name, "you" for a file the person added, "file" for one Liner has no
+  record of (put there by hand or by an agent). Pictures with the same `ask` are takes of one ask (`take` of `of`); a
+  changed picture names its `from` and `how`. `layers`: where it sits now.
+*/
+export type PictureInfo = {
+  path: string;
+  bytes: number;
+  w?: number;
+  h?: number;
+  maker: { kind: "openai-images" | "codex" | "you" | "file"; id?: string; name: string };
+  words?: string;
+  look?: PictureLook;
+  /** false: made without the lean's colours. */
+  lean?: false;
+  at: number;
+  ms?: number;
+  cost?: number;
+  ask?: string;
+  take?: number;
+  of?: number;
+  from?: string;
+  how?: PictureChange;
+  layers: PictureLayer[];
+};
+
+/** What pictures.make and pictures.change answer: the new pictures' paths, the ask they are takes of, and, with `into`, what canvas.frame.apply answers for the first one put in. */
+export type PicturesMade = { paths: string[]; cost?: number; ms: number; ask: string; model: string; placed?: { at: number; rev: string; from: string; undo: FrameOp[]; ids: string[] } };
 
 /** What the person has selected on the canvas now, for design_selection: frames, nodes (outer HTML), and inspector changes not written yet. */
 export type DesignSelection = { file: string; frames: string[]; nodes: { frame: string; id: string; html: string }[]; pending?: { frame: string; ops: FrameOp[] }[] };

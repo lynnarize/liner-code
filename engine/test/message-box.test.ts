@@ -20,14 +20,18 @@ const one = (css: string, selector: string) => {
   return b[0];
 };
 
-test("The box is the card corner on the card fill with a 0.5px edge and no lift, and stands on the paper untinted on Home", () => {
+test("The box is one card of the box's corner on the card fill with a 0.5px edge and no lift, and stands on the paper untinted on Home", () => {
   const css = sheet("app.css");
-  const card = one(css, ".lc-card");
-  // The card's 12 since board 1 (the message box and the asks docked on it), not the sheet's 16.
-  assert.equal(value(card, "border-radius"), "var(--lc-r-card)", "the box isn't the card's 12 corner");
+  // One card since "One card" (2026-12-14): the tray is the card, its corner 20 (--lc-r-box), and the field inside it has no
+  // fill, edge or corner of its own.
+  const tray = one(css, ".lc-tray");
+  assert.equal(value(tray, "border-radius"), "var(--lc-r-box)", "the box isn't the box's 20 corner");
+  assert.match(css, /--lc-r-box: 20px;/);
   // Flat on the sheet since the 2026-12-04 polish (CHAT-29): the card's own fill and ring, and no lift of its own.
-  assert.equal(value(card, "background"), "var(--lc-card)");
-  assert.equal(value(card, "box-shadow"), "var(--lc-card-ring)", "the box has no edge, or a lift again");
+  assert.equal(value(tray, "background"), "var(--lc-card)");
+  assert.equal(value(tray, "box-shadow"), "var(--lc-tray-ring, var(--lc-card-ring))", "the box has no edge, or a lift again");
+  const card = one(css, ".lc-card");
+  for (const p of ["border-radius", "background", "box-shadow"]) assert.equal(value(card, p), undefined, `the field draws a ${p} of its own inside the card`);
   assert.doesNotMatch(sheet("app.css"), /--lc-raise/, "the box's old lift is still in the sheet");
   assert.equal(blocks(css, '.lc-tray[data-variant="home"]').length, 0, "Home's box sits in a tinted tray again");
   // The placeholder at 14 in grey.
@@ -37,42 +41,49 @@ test("The box is the card corner on the card fill with a 0.5px edge and no lift,
   assert.equal(value(one(css, ".lc-compose"), "max-width"), "calc(var(--lc-measure) + 32px + 28px)", "the box isn't 32 wider than the chat column");
 });
 
-test("Nothing holds the box: the tab rests on its top edge 12 in from its sides, 32 high with the card's round top corners, and steps aside for a docked ask", () => {
-  // Board Details: .dock-in holds the tab, the box and the line under it, with nothing wrapping them (round 3, the owner).
+test("The box's rows sit inside its card over the field: 38 high, 14 in, parted by a rule 8 in from the sides, and a docked ask is the card's first part", () => {
+  // Board One card (2026-12-14): no tab on the top edge any more; the rows are a part of the one card, with no inset, fill,
+  // ring or corner of their own, and no holder round the card.
   const css = sheet("app.css");
   const tray = one(css, ".lc-tray");
-  assert.equal(value(tray, "padding"), undefined, "a holder wraps the box again");
-  assert.equal(value(tray, "background"), undefined, "a holder is tinted round the box again");
-  assert.doesNotMatch(css, /\.lc-tray:has\(> \.lc-tray-head > \*\)/, "the tray is still drawn as a holder while it carries a row");
+  assert.equal(value(tray, "padding"), undefined, "the card holds its parts in from its edge again");
   assert.doesNotMatch(css, /calc\(var\(--lc-r-sheet\) \+ 4px\)/, "the holder's corner round the box is back");
-  const tab = one(css, ".lc-tray-head");
-  assert.equal(value(tab, "margin"), "0 12px", "the tab isn't 12 in from the box's sides");
-  // The card's fill and ring with its 12 top corners since the 2026-12-04 polish (CHAT-33): the half-tint read faint in dark.
-  assert.equal(value(tab, "border-radius"), "var(--lc-r-card) var(--lc-r-card) 0 0", "the tab isn't round at its top corners only");
-  assert.equal(value(tab, "box-shadow"), "var(--lc-card-ring)");
-  assert.equal(value(tab, "background"), "var(--lc-card)");
-  assert.equal(value(one(css, ".lc-tray-head > * + *"), "border-top"), "0.5px solid var(--lc-hair)", "several rows aren't parted by a rule");
+  const head = one(css, ".lc-tray-head");
+  for (const p of ["margin", "border-radius", "box-shadow", "background", "clip-path", "overflow"]) assert.equal(value(head, p), undefined, `the rows draw a ${p} of their own, as the old tab did`);
+  // The rule: between two rows and between the rows and the field, 8 short of each side so it never runs under the corner.
+  const rule = one(css, ".lc-tray-head > * + *");
+  // Painted, not a border: a newer Chromium draws a 0.5px border a whole pixel wide (measured at 2x, 2026-12-14).
+  assert.equal(value(rule, "border-top"), undefined, "the rule is a 0.5px border again, a pixel wide");
+  assert.equal(value(rule, "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat", "the rule isn't 0.5px, or doesn't stop 8 in from the card's sides");
+  assert.ok(css.includes(".lc-tray > :is(.lc-tray-head:not(:empty), .lc-queued) ~ :is(.lc-queued, .lc-card) {"), "the rows aren't parted from the field by the rule");
   const row = one(css, ".lc-trow");
-  assert.equal(value(row, "height"), "32px");
-  assert.equal(value(row, "padding"), "0 6px 0 12px");
+  assert.equal(value(row, "min-height"), "38px");
+  assert.equal(value(row, "padding"), "0 6px 0 14px");
   assert.equal(value(row, "font-size"), "13px");
-  // A docked ask has the place alone: the rows step aside and the ask stands over the box at its width.
+  // A docked ask is the first part of the card: the box's own rows step aside and the whole card waits in the ask's amber.
   const composer = code("Composer.tsx");
-  assert.match(composer, /<div className="lc-tray-head" data-ask=\{ask \? "" : undefined\}>/, "the tab doesn't know an ask is docked");
-  assert.equal(value(one(css, ".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow"), "display"), "none", "the tab's rows stay while an ask is docked");
-  assert.equal(value(one(css, ".lc-tray-head[data-ask]"), "margin"), "0 0 8px");
+  assert.match(composer, /<div className="lc-tray-head" data-ask=\{ask \? "" : undefined\}>/, "the rows don't know an ask is docked");
+  assert.equal(value(one(css, ".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow"), "display"), "none", "the box's rows stay while an ask is docked");
+  assert.equal(blocks(css, ".lc-tray-head[data-ask]").length, 0, "the ask stands over the box on its own again");
+  assert.match(value(one(css, ".lc-tray:has(> .lc-tray-head > .lc-dask)"), "--lc-tray-ring") ?? "", /var\(--l-warn\) 45%/, "the card doesn't wait in amber while an ask is docked");
   // Nothing here asks a model for a commit message. What is to commit has no row over the box any more (the owner,
   // 2026-12-05, engine/test/polish-b-session-card.test.ts).
   assert.doesNotMatch(composer, /git\.message/, "the box asks a model for the commit message");
 });
 
-test("The box's controls are 28 high, the chips end in a small chevron, and there is no microphone", () => {
+test("The box's controls are 28 high, no chip of the box ends in a chevron, and there is no microphone", () => {
   const css = sheet("app.css");
   assert.equal(value(one(css, ".lc-card-row"), "min-height"), "28px");
   assert.equal(value(blocks(css, ".lc-seg-b")[0], "height"), "28px", "the who and access chips aren't 28 high");
   assert.equal(value(blocks(css, ".lc-plus-b").at(-1) ?? "", "height"), "28px", "the + isn't 28 square");
   const composer = code("Composer.tsx");
-  assert.ok((composer.match(/<I\.chevD size=\{12\} className="lc-chip-cv" \/>/g) ?? []).length >= 3, "the who and access chips have no chevron");
+  // The chips say what they hold and stop there (2026-12-14): the who chip, the access chip, and Liner Design's own (where a
+  // design lives, its lean, its skills, a picture's maker and size).
+  assert.doesNotMatch(composer, /lc-chip-cv/, "a chip of the box draws a chevron again");
+  assert.doesNotMatch(css, /\.lc-chip-cv/, "the chevron's rule is still in the sheet");
+  for (const file of ["design/DesignHome.tsx", "design/Skills.tsx", "design/Pictures.tsx"]) {
+    for (const line of code(file).split("\n")) if (line.includes('triggerClass="lc-seg-b')) assert.doesNotMatch(line, /I\.chevD/, `a chip of the box in ${file} draws a chevron`);
+  }
   assert.doesNotMatch(composer, /\bmic\b|[Dd]ictat/, "a microphone was added though the app has no dictation");
   // Queue and Steer, the + and Send all stay; the usage ring went to the sidebar's foot (board Foot, 2026-12-11).
   for (const part of ['aria-label="Mid-turn delivery"', 'triggerClass="lc-plus-b"', "const sendButton = <SendButton"]) assert.ok(composer.includes(part), `the box lost ${part}`);
@@ -146,38 +157,47 @@ test("The access menu shows each level as its bare icon, its name and one grey l
   assert.equal(blocks(css, ".lc-perm-i").map((b) => value(b, "color")).find(Boolean), "var(--lc-icon)");
 });
 
-test("Search and commands is the menu's fill at the card corner with no blur, a 44px field, rows 38 high at a menu's corner, and a grey foot line", () => {
+test("Search and commands is the menu's fill at the box's corner with no blur, a 44px field over a rule 8 in, rows 38 high at a menu row's corner, and a grey foot line", () => {
   const css = sheet("models.css");
   const panel = one(css, ".l-root .l-cmd__panel");
-  assert.equal(value(panel, "border-radius"), "var(--lc-r-card)");
+  // One card (2026-12-14): ⌘K is as wide as the message box, so it takes the box's 20.
+  assert.equal(value(panel, "border-radius"), "var(--lc-r-box)");
   assert.equal(value(panel, "background"), "var(--lc-float)");
   assert.equal(value(panel, "backdrop-filter"), "none", "the palette blurs what is behind it");
   assert.equal(value(one(css, ".l-root .l-cmd::backdrop"), "backdrop-filter"), "none", "the page behind the palette is blurred");
   assert.doesNotMatch(css, /@keyframes lc-cmd-in \{[^}]*filter/, "the palette blurs on its way in");
-  assert.equal(value(one(css, ".l-root .l-cmd__field"), "height"), "44px");
+  const field = one(css, ".l-root .l-cmd__field");
+  assert.equal(value(field, "height"), "44px");
+  // Its search line is its head row: the rule under it is painted 8 in from the card's sides, never under the corner.
+  assert.match(value(field, "background") ?? "", /var\(--lc-hair\) 50%\) center bottom \/ calc\(100% - 16px\) 1px no-repeat/);
   const item = one(css, ".l-root .l-cmd__item");
   assert.equal(value(item, "min-height"), "38px");
-  // A row in ⌘K is a row (8), in the palette's card (12): board 1.
-  assert.equal(value(item, "border-radius"), "var(--lc-r-row)");
+  // A row in ⌘K is 4 in from the card's edge, so its corner is a menu row's 12, as the plate that lights it is.
+  assert.equal(value(item, "border-radius"), "var(--lc-r-menu-row)");
+  assert.equal(value(one(css, ".l-root .l-cmd__hl"), "border-radius"), "var(--lc-r-menu-row)");
   assert.equal(value(one(css, ".l-root .l-cmd__heading"), "color"), "var(--l-ink-3)");
-  assert.equal(value(one(css, ".l-root .l-cmd__foot"), "box-shadow"), "inset 0 0.5px 0 var(--lc-line2)");
+  assert.match(value(one(css, ".l-root .l-cmd__foot"), "background") ?? "", /var\(--lc-hair\) 0 0\) center top \/ calc\(100% - 16px\) 0.5px no-repeat/);
 });
 
 test("In Liner Design's dock a docked ask hides nothing: its chat and its rows stay, and the dock's head is a part of its card, not a tab", () => {
-  // Review R1 M2: hiding every child but the ask hid the design chat (design/Dock.tsx puts ChatOpen or ChatMin in the head).
+  // Review R1 M2: hiding every child but the ask hid the design chat (design/Dock.tsx puts its quiet row, ChatMin, in the head).
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-tray-head[data-ask] > :not(.lc-dask)").length, 0, "a docked ask hides everything else in the head, the design chat too");
   assert.doesNotMatch(css, /\.lc-tray-head\[data-ask\][^{]*:not\(\.lc-dask\)/, "a docked ask hides everything else in the head");
   for (const sel of [".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow", ".lc-tray-head[data-ask]:not(.ld-dock *) > .lc-pcheck-box"]) assert.equal(blocks(css, sel).length, 1, `only the tab's own rows step aside, and never in Liner Design's dock: ${sel}`);
-  assert.match(code("design/Dock.tsx"), /top=\{<>\{chat\}\{asking && <AskDock dock=\{asking\} \/>\}/, "the design chat isn't in the dock's head beside the ask");
+  // Since the redraw (2026-12-13) the head's rows are one value, the box's quiet row first, given to the plain box and to a
+  // picked picture's box alike, so an ask docks beside the row in both.
+  const dock = code("design/Dock.tsx");
+  assert.match(dock, /const top = <>\{chat\}\{asking && <AskDock dock=\{asking\} \/>\}/, "the design chat isn't in the dock's head beside the ask");
+  assert.match(dock, /\btop=\{top\}\s/, "the plain box doesn't get the head's rows");
+  assert.match(dock, /<PictureBox [^>]*top=\{top\}/, "a picked picture's box drops the ask and the quiet row");
+  // Since "One card" (2026-12-14) the dock's shape is every box's (app.css): the dock keeps only what floats.
   const design = sheet("design/design-face.css");
-  const head = one(design, ".ld-dock .lc-tray-head");
-  assert.equal(value(head, "margin"), "0", "the dock's rows are inset as a tab inside its card");
-  assert.equal(value(head, "background"), "none");
-  assert.equal(value(head, "box-shadow"), "none");
+  assert.equal(blocks(design, ".ld-dock .lc-tray-head").length, 0, "the dock undoes a tab of its own again: the rows are every box's now");
   const card = one(design, ".ld-dock .lc-tray");
-  assert.equal(value(card, "padding"), "4px", "the box touches the dock card's edge");
+  assert.equal(value(card, "padding"), undefined, "the dock holds the box 4 in from its edge again, a card in a card");
   assert.equal(value(card, "background"), "var(--lc-well)");
+  assert.equal(value(card, "box-shadow"), "var(--lc-tray-ring, 0 0 #0000), var(--lc-float-shadow)", "the dock loses its float shadow, or a waiting ask's edge over it");
 });
 
 test("The line under the box says where it runs in the platform's own word, never a hard-coded Mac", () => {
@@ -220,3 +240,13 @@ test("The picker's tool row is gone into the Find row, whose end carries the too
   assert.doesNotMatch(p, /rpc\(/, "the picker reads something new for the plan");
 });
 
+
+test("A pop-up never scrolls sideways: its one column is no wider than it, and the project picker's find line and foot reach its edges and no further", () => {
+  const css = sheet("app.css");
+  // An auto column grew to a row's unwrapped words (a picture maker's "via Codex · your ChatGPT plan"), and the panel scrolled.
+  assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "grid-template-columns"), "minmax(0, 1fr)");
+  // The panel's padding is 4px: at -6px the find line stuck out 2px a side.
+  assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "padding"), "4px");
+  assert.equal(value(one(css, ".lc-qp > .lc-pk-top"), "margin"), "-4px -4px 4px");
+  assert.equal(value(one(css, ".lc-qp-foot"), "margin"), "4px -4px 0", "the project picker's foot sticks out past the panel");
+});

@@ -1,7 +1,8 @@
 /*
-  Liner Design, board A ("the design lives on the sheet", 2026-12-02): the design's pages, layers and lean are a column on
-  the sheet before the canvas, not the sidebar's body; Build is said once, in the top row, its popover holding what the
-  inspector's Build tab held; the checks chip sits before Compare; and the inspector comes in only while something is
+  Liner Design on the sheet. Board A (2026-12-02) put the design on Code's sheet; the redraw (2026-12-13, boards Main and
+  Picked) took the design's own column away: its layers are the right panel's Design tab, its pages the canvas's chip at
+  the lower left, and its lean the panel's Lean tab. Build is said once, as the top row's quiet pill, which opens the
+  panel's Build tab (board Build); the checks are the panel's Checks tab; and the panel comes in only while something is
   picked or a tab is asked for. The face is TSX, which Node can't load, so its wiring is read from the source as written.
   Run with `node --test engine/test/design-on-the-sheet.test.ts`.
 */
@@ -25,84 +26,90 @@ const rule = (css: string, sel: string) => {
 };
 const value = (body: string | undefined, prop: string) => body?.match(new RegExp(`(?:^|;|\\n)\\s*${prop}:\\s*([^;]+);`))?.[1].trim();
 
-test("The design's pages, layers and lean are a column on the sheet before the canvas, about 236 wide, with the lean at its foot", () => {
+test("The design has no column of its own: its layers are the panel's Design tab, its pages the canvas's chip, its lean the panel's Lean tab", () => {
   const face = app("design/DesignFace.tsx");
+  assert.doesNotMatch(face, /ld-dcol|SidePart|DesignSide|ld-col-b/, "the design's old column, or its button, is still in the face");
+  assert.doesNotMatch(sheet("design/design-face.css"), /\.ld-dcol|\.ld-side-list|\.ld-col-b/, "the old column's rules are left behind");
+  // The pages: a chip in the canvas's lower left, as the zoom is one at its lower right.
   const body = span(face, '<div className="ld-sheet">', "One composer and one conversation");
-  const col = body.indexOf('<aside className="ld-dcol" aria-label="This design">');
-  assert.ok(col >= 0, "the face has no column of its own for the design");
-  assert.ok(col < body.indexOf('className="ldc-split"'), "the design's column is not before the canvas");
-  assert.match(body, /<SidePart key=\{key\} cwd=\{cwd\} \/>/, "the column does not hold Layers.tsx's DesignSide for this tab's folder");
-  const side = span(app("design/Layers.tsx"), "export function DesignSide(", "\n}\n");
-  // Pages, then Layers, in the part that scrolls; the lean and its skills after it, at the foot.
-  const list = side.indexOf('className="ld-side-list"');
-  const lean = side.indexOf('className="ld-side-lean"');
-  assert.ok(list >= 0 && lean > list, "the lean is not at the column's foot, after Pages and Layers");
-  assert.ok(side.indexOf('name="Pages"') > list && side.indexOf('name="Pages"') < side.indexOf('<SideLabel name="Layers" />'), "Pages is not the column's first section, over Layers");
-  for (const kept of ["<LeanRow cwd={cwd} />", "<Skills cwd={cwd} />", "Add DESIGN.md"]) assert.ok(side.slice(lean).includes(kept), `the lean's foot lost ${kept}`);
+  assert.match(body, /<FaceBoundary what="pages">\s*<div className="ld-corner ld-corner-l" data-ld-ui>\s*<PageChip \/>/, "the pages are not the canvas's chip at its lower left");
+  assert.match(body, /<ZoomChip cv=\{cv\} \/>/, "the zoom is not the canvas's chip");
+  const chip = span(app("design/Layers.tsx"), "export function PageChip(", "\n}\n");
+  for (const kept of ['title="Add a page"', "Rename ", "<ConfirmRow title={`Delete ${here.name}`}"]) assert.ok(chip.includes(kept), `the page chip lost ${kept}`);
+  // The layers: the Design tab's upper pane, over Style.
+  const insp = app("design/Inspector.tsx");
+  assert.ok(insp.indexOf("<LayerList />") >= 0 && insp.indexOf("<LayerList />") < insp.indexOf("<StyleTab />"), "the layers are not over Style in the Design tab");
+  // The lean and its skills: the Lean tab.
+  const lean = app("design/panel/Lean.tsx");
+  for (const kept of ["<LeanRow />", "Add DESIGN.md", "Open the lean"]) assert.ok(lean.includes(kept), `the Lean tab lost ${kept}`);
   const css = sheet("design/design-face.css");
-  assert.equal(value(rule(css, ".ld-dcol"), "width"), "236px");
-  assert.equal(value(rule(css, ".ld-dcol"), "box-shadow"), "0.5px 0 0 var(--lc-hair)", "the column has no hairline at its right edge");
-  assert.equal(value(rule(css, ".ld-side-list"), "overflow"), "hidden auto", "Pages and Layers do not scroll above the lean");
-  assert.equal(value(rule(css, ".ld-side-lean"), "flex"), "none", "the lean does not keep its place at the foot");
+  assert.equal(value(rule(css, ".ld-corner"), "position"), "absolute");
+  assert.equal(value(rule(css, ".ld-corner"), "bottom"), "12px", "the corner chips are not 12 above the canvas's foot");
+  assert.equal(value(rule(css, ".ld-insp-col"), "width"), "340px", "the panel is not 340 wide");
 });
 
-test("In a narrow face the design's column folds away behind a top-row button and, asked for, lies over the canvas as the inspector does", () => {
-  const row = span(app("design/DesignFace.tsx"), "function TopRow(", "/** A project's tile");
-  assert.match(row, /className="lc-sw-b ld-col-b l-focus"[^>]*aria-pressed=\{colOpen\}[^>]*onClick=\{onToggleCol\}/, "the top row has no button for the design's column");
+test("In a narrow face the panel lies over the canvas, and the dock and the zoom keep to the free part beside it", () => {
   const css = sheet("design/design-face.css");
-  assert.equal(value(rule(css, ".ld-bar > .ld-col-b"), "display"), "none", "the column's button shows in a wide face, where the column is always there");
   const narrow = span(css, "@container ld-face (max-width: 960px)", "\n}\n");
-  assert.equal(value(rule(narrow, ".ld-dcol"), "display"), "none", "the column does not fold away in a narrow face");
-  assert.equal(value(rule(narrow, ".ld-bar > .ld-col-b"), "display"), "inline-grid", "the column's button does not show in a narrow face");
-  const open = rule(narrow, ".ld-face[data-col] .ld-dcol");
-  assert.equal(value(open, "position"), "absolute", "the column asked for in a narrow face does not lie over the canvas");
-  assert.equal(value(open, "display"), "flex");
+  const over = rule(narrow, ".ld-insp-col,\n  .ld-insp-col:has(> .ld-panel[data-wide])");
+  assert.equal(value(over, "position"), "absolute", "the panel in a narrow face does not lie over the canvas");
+  assert.equal(value(over, "width"), "min(340px, 88%)");
+  assert.equal(value(rule(narrow, ".ld-face[data-insp] .ld-dock:not([data-place])"), "right"), "min(340px, 88%)", "the dock goes under the panel");
+  assert.equal(value(rule(narrow, ".ld-face[data-insp] .ld-corner-r"), "right"), "calc(min(340px, 88%) + 12px)", "the zoom goes under the panel");
+  // In a narrow canvas the corner chips go to its top corners, so the dock never runs under them.
+  const cv = span(css, "@container ld-cv (max-width: 760px)", "\n}\n");
+  assert.equal(value(rule(cv, ".ld-corner"), "top"), "12px");
 });
 
-test("The inspector comes in only while something is picked or a tab is asked for, and its button turned off keeps it away", () => {
+test("The panel comes in only while something is picked, a tab is asked for or a tab other than Design shows, and its button turned off keeps it away", () => {
   const face = app("design/DesignFace.tsx");
   assert.match(face, /const picked = useDesign\(\(s\) => s\.sel\.length > 0\);/, "the face does not know whether anything is picked");
-  assert.match(face, /const inspShown = inspOpen && \(picked \|\| asked\);/, "the inspector shows with nothing picked and nothing asked for, or past its button turned off");
-  assert.match(face, /\{inspShown && \(\s*<div className="ld-insp-col"/, "the inspector's column is drawn whether or not it should show");
-  // An ask lasts until the pick changes, so letting go of what was picked sends the column away again.
+  assert.match(face, /const inspShown = inspOpen && \(picked \|\| asked \|\| tabAt !== "design"\);/, "the panel shows with nothing picked and nothing asked for, or past its button turned off");
+  assert.match(face, /\{inspShown && \(\s*<div className="ld-insp-col"/, "the panel's column is drawn whether or not it should show");
+  // An ask lasts until the pick changes, so letting go of what was picked sends the panel away again.
   assert.match(face, /useEffect\(\(\) => setAsked\(false\), \[picked\]\);/);
-  // A tab asked for (the checks chip's Open Checks) brings the column in on that tab even with nothing picked: the face hears it, not only the inspector.
+  // A tab asked for (openPanelTab, the old "ld:insp-tab") brings the panel in on that tab even with nothing picked: the face hears it, and panel/tabs.ts turns to it.
   const handler = span(face, "const hear = (e: Event) => {", 'window.addEventListener("ld:insp-tab", hear)');
-  for (const step of ["keepTab(id);", "keepInsp(true);", "setAsked(true);"]) assert.ok(handler.includes(step), `a tab asked for does not ${step}`);
+  for (const step of ["keepInsp(true);", "setAsked(true);"]) assert.ok(handler.includes(step), `a tab asked for does not ${step}`);
+  const tabs = app("design/panel/tabs.ts");
+  assert.match(tabs, /export const openPanelTab = \(id: string\) => window\.dispatchEvent\(new CustomEvent\("ld:insp-tab", \{ detail: id \}\)\);/, "openPanelTab doesn't send the event the face hears");
   // The key reaches the toggle as it is now, not as it was when the listener was set.
-  assert.match(face, /matches\(e, "mod\+alt\+i"\)\) return done\(\), toggleNow\.current\(\);/, "⌥⌘I toggles a stale copy of the inspector's state");
-  // While a kept copy is shown, the inspector coming in on a pick is out of reach as the rest is.
-  assert.match(face, /<div className="ld-insp-col" inert=\{old \|\| undefined\}>/);
+  assert.match(face, /matches\(e, "mod\+alt\+i"\)\) return done\(\), toggleNow\.current\(\);/, "⌥⌘I toggles a stale copy of the panel's state");
+  // While a kept copy is shown, the Design tab is out of reach as the rest is; the Versions tab stays usable.
+  assert.match(app("design/Inspector.tsx"), /inert=\{old \|\| undefined\}/);
 });
 
-test("Build is said once, in the top row: the inspector has no Build tab or foot, and the top row's Build popover holds what the tab did", () => {
-  const tabs = app("design/inspect/tabs.ts");
+test("Build is said once, as the top row's quiet pill that opens the panel's Build tab, which holds every frame, what changes and the one action that sends", () => {
+  // Since the redraw (2026-12-13, board Build) Build is a tab of the right panel (from + or the top row's pill), with its foot in the panel's foot slot.
+  const tabs = app("design/panel/tabs.ts");
   const ids = [...tabs.matchAll(/\{ id: "(\w+)", label: "([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`);
-  assert.deepEqual(ids, ["style:Style", "code:HTML", "checks:Checks"], "the inspector's tabs are not Style, HTML and Checks");
-  assert.doesNotMatch(tabs, /from "\.\.\/BuildTab"/, "the inspector still has a Build tab");
-  assert.doesNotMatch(app("design/BuildTab.tsx"), /\bFOOT\b/, "Build's foot is still in the inspector");
-  const top = span(app("design/BuildTab.tsx"), "export function TopBuild(", "export function WaitRow(");
-  // The popover holds every frame and its state (the Build tab's body), and the foot with the waiting changes and the one ink action.
-  assert.match(top, /<Pop\s[\s\S]*?triggerClass="lc-btn ld-top-build"/, "the top row's Build does not open a popover");
-  assert.match(top, /<BuildTab \/>[\s\S]*<BuildFoot \/>/, "the popover does not hold the frames and the foot that sends");
-  assert.doesNotMatch(top, /showInspectorTab|onShow/, "the top row's Build still sends you to the inspector");
-  const foot = span(app("design/BuildTab.tsx"), "function BuildFoot(", "export function TopBuild(");
-  for (const word of ["Send to code", "Update code", "Build"]) assert.ok(foot.includes(word), `the popover's foot lost ${word}`);
-  // A frame's Screen or Not for code is a side menu of the popover: a Pop of its own would count its press as outside the popover and close both before the pick.
-  const screen = span(app("design/BuildTab.tsx"), "function ScreenRow(", "\n}\n");
-  assert.match(screen, /<SubMenu /, "a frame's Screen menu is a Pop inside the popover");
-  assert.doesNotMatch(screen, /<Pop /);
+  assert.deepEqual(ids, ["design:Design", "chat:Chat", "pictures:Pictures", "build:Build", "checks:Checks", "code:HTML", "lean:Lean", "versions:Versions"], "the panel's tabs are not the board's");
+  const panelBuild = app("design/panel/Build.tsx");
+  assert.match(panelBuild, /render: \(tab: string\) => \(tab === "build" \? createElement\(BuildFoot\) : null\)/, "the Build tab's foot is not the panel's, or shows beside another tab");
+  const tsx = app("design/BuildTab.tsx");
+  const top = span(tsx, "export function TopBuild(", "\n}\n");
+  // The pill says held live changes first, as the dock no longer has a row for them.
+  assert.match(top, /waiting \? `\$\{waiting\} to send` : ahead \? `\$\{ahead\} ahead`/, "the pill does not say the live changes waiting before the frames ahead");
+  // The pill opens the tab, never a popover, and never sends to the agent itself: nothing goes to the agent from two places.
+  assert.match(top, /className="lc-btn ld-top-build l-focus"/, "the top row's Build is not the quiet pill");
+  assert.match(top, /onClick=\{\(\) => showInspectorTab\("build"\)\}/, "the top row's Build does not open the panel's Build tab");
+  assert.doesNotMatch(top, /<Pop\s|askAgent\(/, "the top row's Build still opens a popover or sends by itself");
+  const foot = span(tsx, "export function BuildFoot(", "export function TopBuild(");
+  for (const word of ["Send to code", "Build ${plural(ticked.length, \"frame\")}"]) assert.ok(foot.includes(word), `the Build tab's foot lost ${word}`);
+  // A frame's Screen or Not for code is a setting row of the panel: a Pop drawn as the body's row, as the panel's other settings are.
+  const screen = span(tsx, "function ScreenRow(", "\n}\n");
+  assert.match(screen, /<Pop [^\n]*triggerClass=\{`\$\{PANE_ROW\} l-focus`\}/, "a frame's Screen menu is not the panel's setting row");
 });
 
-test("The checks chip sits in the top row before Compare, the Checks tab shows only while the checks are on, and the top row's ··· turns them back on", () => {
+test("The checks have no chip in the top row, the Checks tab is offered only while the checks are on, and the title's menu and + turn them back on", () => {
   const row = span(app("design/DesignFace.tsx"), "function TopRow(", "/** A project's tile");
-  assert.ok(row.includes("<ChecksChip />"), "the top row has no checks chip");
-  assert.ok(row.indexOf("<ChecksChip />") < row.indexOf("<TopBuild />"), "the checks chip is not before Compare");
-  const tabs = app("design/inspect/tabs.ts");
+  assert.doesNotMatch(row, /ChecksChip|<Versions|<ZoomChip|<Zoom /, "the top row still holds the checks, the kept copies or the zoom");
+  const tabs = app("design/panel/tabs.ts");
   assert.match(tabs, /\{ id: "checks"[^}]*shown: "checks"/, "the Checks tab is not marked as shown only with the checks on");
-  const insp = app("design/Inspector.tsx");
-  assert.match(insp, /const checksOn = useChecksOn\(\);\s*const tabs = checksOn \? TABS : TABS\.filter\(\(t\) => t\.shown !== "checks"\);/, "the Checks tab shows with the checks off");
-  assert.match(insp, /\{tabs\.map\(\(t, i\) => \{/, "the strip draws every tab, Checks with the checks off");
-  const more = span(app("design/DesignFace.tsx"), "function TopMore(", "function TopRow(");
-  assert.match(more, /\{!checksOn && <Row title="Turn checks on"[^\n]*setChecksOn\(true\)/, "with the checks off there is no way to turn them on in the top row's ···");
+  const panel = app("design/panel/Panel.tsx");
+  // The row is panel/at.ts rowOf, which leaves a "checks" tab out while they are off (design-panel-tab-row.test.ts).
+  assert.match(panel, /const row = rowOf\(PANEL_TABS, extra, checksOn\);/, "the Checks tab shows with the checks off");
+  assert.match(panel, /setChecksOn\(true\), showPanelTab\(t\.id\)/, "+ can't turn the checks on");
+  const more = span(app("design/DesignFace.tsx"), "function useMore(", "function TopRow(");
+  assert.match(more, /\{!checksOn && <Row title="Turn checks on"[^\n]*setChecksOn\(true\)/, "with the checks off there is no way to turn them on in the title's menu");
 });

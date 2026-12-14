@@ -142,18 +142,6 @@
   color: var(--l-ok);
 }
 
-/* The checks in the design's top row, a pick as "Now" and the zoom are (design-face.css .ld-zoom): no fill of its own,
-   quiet when nothing is to fix, its icon and words amber when something is. */
-.ld-ck-chip-pop {
-  flex: none;
-}
-.ld-zoom.ld-ck-chip {
-  gap: 6px;
-}
-.ld-zoom.ld-ck-chip[data-warn] {
-  color: var(--l-warn-text);
-}
-
 /* On the canvas: the word after a frame's name, and the numbered marks. */
 .ld-ck-lab {
   display: inline-flex;
@@ -162,11 +150,12 @@
   gap: 4px;
   color: var(--l-ink-3);
 }
+/* Said only while the Checks tab is in front, and then quietly (the redraw, 2026-12-13: no amber on the canvas). */
 .ld-ck-lab[data-bad] {
-  color: var(--l-warn-text, var(--l-warn));
+  color: var(--l-ink-2);
 }
 .ld-ck-lab[data-ok] > svg {
-  color: var(--l-ok);
+  color: var(--l-ink-3);
 }
 /* A spot on a frame: one mark, or several folded into one ("4 +3") that opens to their list. */
 .ld-ck-spot {
@@ -218,18 +207,20 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--l-warn);
+  /* The ink, not amber (the redraw, 2026-12-13): the marks show only while the Checks tab is in front, and say where, not alarm. */
+  background: var(--l-ink);
   box-shadow: 0 0 0 2px var(--lc-paper);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #fff;
+  color: var(--lc-paper);
   pointer-events: auto;
   cursor: pointer;
 }
 
-/* A frame's checks among its facts in Layers, as its label on the canvas says them (.ld-ck-lab): the warn glyph and the
-   count in amber, so a number at a row's end is never a count of frames on one row and of fixes on the next. */
+/* A frame's checks among its facts in Layers, as its label on the canvas says them (.ld-ck-lab): the warn glyph beside the
+   count, so a number at a row's end is never a count of frames on one row and of fixes on the next. Only while the Checks
+   tab is in front, in the quiet ink (the redraw, 2026-12-13). */
 .ld-ck-ly {
   display: inline-flex;
   flex: none;
@@ -241,10 +232,10 @@
   color: var(--l-ink-3);
 }
 .ld-ck-ly[data-bad] {
-  color: var(--l-warn-text, var(--l-warn));
+  color: var(--l-ink-2);
 }
 .ld-ck-ly[data-ok] {
   display: inline-flex;
-  color: var(--l-ok);
+  color: var(--l-ink-3);
 }
 

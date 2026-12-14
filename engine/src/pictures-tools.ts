@@ -9,7 +9,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "design_picture",
     description:
-      "Asks the AI pictures model the person set up for a picture made from words (a photograph, an illustration, a texture) and saves it under the design file's assets/. It's optional: with none set up, or off for this design, it makes nothing and says so, and you leave a labelled empty box there. With into, it goes straight into that element. It may wait for the person's yes. Returns the file's path from the design's folder, for a frame's HTML.",
+      "Asks the person's AI pictures model (an endpoint, or ChatGPT via their Codex) for a picture made from words, saved under the design file's assets/. Optional: with none set up, or off for this design, it makes nothing and says so, and you leave a labelled empty box there. With into, it goes straight into that element; with count, the other takes are kept. It may wait for the person's yes. Returns the file's path from the design's folder, for a frame's HTML.",
     inputSchema: {
       type: "object",
       properties: {
@@ -18,6 +18,7 @@ export const TOOLS: ToolDef[] = [
         height: { type: "number" },
         into: { type: "object", description: "{frame, id}: a frame and the data-l id of an img or box" },
         lean: { type: "boolean", description: "false: without the lean's colours" },
+        count: { type: "number", description: "Takes, 1-4" },
         design: { type: "string" },
       },
       required: ["prompt", "width", "height"],

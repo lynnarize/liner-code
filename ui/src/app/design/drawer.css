@@ -1,51 +1,134 @@
 /*
-  Liner Design's sidebar body (Drawer.tsx), board A of 2026-12-02: your designs drawn with Code's own parts (app.css, the block
-  "Left tab: lines with live sessions", class prefix lc-sb-), and here only what a design adds to them: the body taking the
-  sidebar's height so its list scrolls and Settled stays at the foot, a thumbnail of the first frame at a quiet row's stop, and
-  one quiet sign at a row's end. The app's tokens only.
+  Liner Design's sidebar body (Drawer.tsx) since the redraw of 2026-12-13: its recent designs as two-line rows, 54 high, with
+  a 60 × 40 picture of the first frame, drawn among Code's own parts (app.css, class prefix lc-sb-). The same row is the
+  Library's list (Library.tsx). The app's tokens only.
 */
-/* The body fills the sidebar under the places: its header, the list that scrolls, and the foot. */
+/* The body fills the sidebar under the places: its header and the list, cut to the rows that fit (Drawer.tsx `fit`). */
 .ld-dr {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-/* On its own's folder: the folder icon, plain, in the tile's place. */
-.ld-dr-own {
-  display: grid;
-  place-items: center;
+.ld-dr-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 2px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.ld-dr-rows {
+  display: flex;
+  flex-direction: column;
+}
+/* A design: its picture, its name over its facts, the model's mark at the end; the row's ··· in the mark's place while you point at it. */
+.ld-dr-row {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 54px;
+  border-radius: var(--lc-r-row);
+}
+@media (hover: hover) {
+  .ld-dr-row:not([data-current]):hover {
+    background: var(--l-wash);
+  }
+}
+/* The open design: the flat plate Code's open row has (app.css .lc-sb-ln[data-current]). */
+.ld-dr-row[data-current] {
+  background: var(--lc-plate);
+}
+.ld-dr-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 7px;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.ld-dr-tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ld-dr-l1,
+.ld-dr-l2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ld-dr-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ld-dr-row[data-current] .ld-dr-name {
+  color: var(--l-ink);
+}
+.ld-dr-name:has(.lc-sb-rename) {
+  flex: 1;
+  overflow: visible;
+}
+.ld-dr-name .lc-sb-rename {
+  width: 100%;
+  height: var(--lc-lh-ui);
+}
+.ld-dr-l1 > .lc-mark,
+.ld-dr-l1 > svg,
+.ld-dr-l1 > span:not(.ld-dr-name) {
+  flex: none;
+}
+.ld-dr-l2 {
+  /* Clear of the model's mark at the row's end, on this line. */
+  padding-right: 22px;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
 }
-/*
-  A design's first frame at its stop, 16 by 11 (Drawer.tsx TW), in the 16 slot where Code draws a session's mark, so a design's
-  name starts 40 in as every row's does in Code and Security (board 6, FACES-43). Clipped square, never round: a rounded clip
-  round a page costs a pass a frame. The line stops short of it by its half height and 2 more.
-*/
-.lc-sb-ln[data-thumb] {
-  --lc-sb-gap: 7.5px;
+.ld-dr-facts {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+/* What a session asks you, in the tone Code's row gives it. */
+.ld-dr-l2[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.ld-dr-l2[data-tone="danger"] {
+  color: var(--l-danger-text);
+}
+.ld-dr-l2[data-tone="strong"] {
+  color: var(--l-ink-2);
+}
+/* The picture of the first frame: 60 × 40, corner 5, a 0.5 ring. It stands still, so its round clip costs one pass. */
 .ld-dr-th {
   position: relative;
-  display: block;
-  flex: none;
-  width: 16px;
-  height: 11px;
-  overflow: hidden;
-  background: color-mix(in oklab, var(--l-ink) 8%, transparent);
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
-}
-/* A design with nothing drawn yet: the pen in the slot, in the third ink, not a dark box. */
-.ld-dr-th[data-empty] {
   display: grid;
+  flex: none;
   place-items: center;
-  height: 16px;
-  overflow: visible;
-  background: none;
-  box-shadow: none;
-  color: var(--l-ink-3);
+  width: 60px;
+  height: 40px;
+  overflow: hidden;
+  /* The board's 5, a picture's corner and not a control's: no token is that small and round. */
+  border-radius: 5px;
+  background: var(--l-wash-2);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  color: var(--l-ink-4);
 }
-/* The page at its own size, made small by CSS zoom (inline, from Drawer.tsx): no transform, so no full-size layer is kept. A page that sets no background is white, as in a browser. */
+/* The page at its own size, made small by CSS zoom (inline, from Drawer.tsx Framed): no transform, so no full-size layer is kept. A page that sets no background is white, as in a browser. */
 .ld-dr-thf {
   position: absolute;
   top: 0;
@@ -55,45 +138,66 @@
   background: #fff;
   pointer-events: none;
 }
-/* One quiet sign at the row's end, on its title's line: it gives way to the row's ··· while you point at the row. */
+/* A design of pictures only: its first picture fills the box. */
+.ld-dr-shot {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The model's mark at the row's end, on the facts' line; the ··· takes its place while you point at the row. */
 .ld-dr-end {
   position: absolute;
-  z-index: 1;
-  top: calc(var(--lc-sb-pad) + 4px);
-  right: 10px;
+  right: 12px;
+  bottom: 9px;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
-  color: var(--l-ok-text);
+  color: var(--l-ink-4);
   pointer-events: none;
 }
-.lc-sb-ln:has(> .ld-dr-end) .lc-sb-ln-t {
-  padding-right: 18px;
+.ld-dr-who {
+  display: grid;
+  place-items: center;
+  color: var(--l-ink-4);
 }
-.lc-sb-ln:is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) > .ld-dr-end {
+/* Its 24 square is centred on the model's 14 mark (12 from the right, 9 from the foot), on the facts' line: in the row's
+   middle it stood half under the state mark that ends the name's line. */
+.ld-dr-more {
+  position: absolute;
+  right: 7px;
+  bottom: 4px;
   visibility: hidden;
 }
-/* A design a Code session drew, not brought in yet: "from Code" at the row's end, on its title's line, in the meta size. */
-.ld-dr-from {
-  position: absolute;
-  top: calc(var(--lc-sb-pad) + 1px);
-  right: 10px;
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  color: var(--l-ink-3);
-  pointer-events: none;
+.ld-dr-row:is(:hover, :has(:focus-visible)) > .ld-dr-more,
+.ld-dr-more[data-open] {
+  visibility: visible;
 }
-.lc-sb-ln:has(> .ld-dr-from) .lc-sb-ln-t {
-  padding-right: 72px;
+.ld-dr-row:is(:hover, :has(:focus-visible), :has(> .ld-dr-more[data-open])) > .ld-dr-end {
+  visibility: hidden;
 }
 /* Checks to fix on the open design, while the checks are on. */
-.ld-dr-warn {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-warn);
+/* All N designs: quiet, its words where the names start. */
+.ld-dr-all {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 30px;
+  padding: 0 8px 0 77px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .ld-dr-all:hover {
+    color: var(--l-ink);
+  }
 }
 /* What the list says when it has nothing to show, or can't be read: in the place of its rows. */
 .ld-dr-none {

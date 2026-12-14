@@ -5,7 +5,8 @@
   - on a picture layer that's picked: that layer's picture is replaced;
   - on a frame: a picture layer at the drop point, its own size (no wider than most of the frame);
   - on the empty canvas: a new frame the picture's size, with the picture in it.
-  However many files, a drop is one step to undo.
+  However many files, a drop is one step to undo. Dropped on the panel's Pictures tab (addPictures), they are only
+  added to the assets, and the first goes into the picture box picked, if there is one.
 */
 import type { DesignFrame, FrameOp } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -31,6 +32,11 @@ const sizeOf = (url: string) =>
     img.src = url;
   });
 const id = () => `x${Math.random().toString(36).slice(2, 8)}`;
+/**
+  A file of your own put in a box takes off an earlier AI picture's marks (who, the words, the lean), as the picture box does:
+  left on, the box would offer the old words for your file and name a maker who never made it.
+*/
+const UNMARKED = { "data-by": null, "data-prompt": null, "data-lean": null };
 const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
 /** Each file read here first (its picture and its size), so nothing is written for a place that can't take it. */
@@ -98,7 +104,7 @@ export async function dropFiles(files: FileList | File[], at: { x: number; y: nu
     if (picked) {
       const read = await frames.read(frame.id, picked.id).catch(() => undefined);
       const tag = /^<(\w+)/.exec(read?.html ?? "")?.[1] ?? "img";
-      ops.push(tag.toLowerCase() === "img" ? { id: picked.id, attr: { src: src(got[0].path) } } : { id: picked.id, style: { "background-image": `url(${src(got[0].path)})`, "background-size": "cover", "background-position": "center" } });
+      ops.push(tag.toLowerCase() === "img" ? { id: picked.id, attr: { src: src(got[0].path), ...UNMARKED } } : { id: picked.id, style: { "background-image": `url(${src(got[0].path)})`, "background-size": "cover", "background-position": "center" } }, ...(tag.toLowerCase() === "img" ? [] : [{ id: picked.id, attr: UNMARKED }]));
       rest = got.slice(1);
     }
     const made: string[] = [];
@@ -144,4 +150,33 @@ export async function dropFiles(files: FileList | File[], at: { x: number; y: nu
   design.select(added.map((frame) => ({ frame })));
   // The new frames, as one step: undone, they go together; done again, they come back.
   design.record({ label: "Drop pictures", undo: async () => void (await design.removeFrames(added, { record: false })), redo: () => design.unremoveFrames(added) });
+}
+
+/**
+  Files dropped on the panel's Pictures tab: each into the design's assets (pictures.add says no to what isn't a picture);
+  the first into `into`, the picture box picked, as one step to undo. Returns the paths added.
+*/
+export async function addPictures(files: FileList | File[], into?: { frame: string; node: { id: string; tag: string } }) {
+  const s = getDesign();
+  const list = [...files];
+  if (!list.length) return [];
+  if (s.mock || !s.cwd || !s.file) {
+    toast("Pictures need a design file", { description: "The sample canvas can't keep one." });
+    return [];
+  }
+  if (s.scrub !== undefined) {
+    toast("An old turn is shown", { description: "Go back to now to change the design." });
+    return [];
+  }
+  const cwd = s.cwd;
+  const fid = s.file.id;
+  const got: string[] = [];
+  for (const r of await readAll(list)) {
+    const path = await put(cwd, fid, r);
+    if (path) got.push(path);
+  }
+  if (!got.length || !into || getDesign().cwd !== cwd || getDesign().file?.id !== fid) return got;
+  const url = `../${got[0]}`;
+  await design.apply(into.frame, into.node.tag.toLowerCase() === "img" ? [{ id: into.node.id, attr: { src: url, ...UNMARKED } }] : [{ id: into.node.id, style: { "background-image": `url("${url}")`, "background-size": "cover", "background-position": "center" } }, { id: into.node.id, attr: UNMARKED }]);
+  return got;
 }

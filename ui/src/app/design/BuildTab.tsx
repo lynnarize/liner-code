@@ -3,31 +3,35 @@
   each frame's state against its file (build.state: in step, design ahead with what changed, code
   ahead, not built); this file reads it while a design file is open, again after every change on
   the canvas and every few seconds (a project file changing says nothing to the canvas), and shows
-  it in three places: the top row's Build (said once in the face), whose popover holds every frame
-  and its state, the changes waiting, and the one ink action (where Commit is in Liner Code); a mark
-  beside each frame's name on the canvas and in Layers; and the dock's head row when something
-  waits to go to code.
+  it in three places: the top row's quiet Build pill (said once in the face), whose note says what
+  waits (live changes to send first, then frames ahead or to build) and which opens the panel's
+  Build tab; that tab, with every frame against its file, what changes in the picked one and the
+  foot with the one ink action, Send to code or Build N frames (where Commit is in Liner Code); and
+  a few words at the end of each frame's name row on the canvas, with its mark in Layers.
 
   Every action is an ask to the session's agent, sent as a design turn so the engine's "## Design"
   note goes with it: Build names the frames and their paths and asks for design_built for each;
-  Update code and Bring it into the frame carry only the difference, in one direction or the other.
+  for a frame ahead of its file it carries only the difference, as Bring it into the frame does in
+  the other direction.
 */
 import { useEffect, useSyncExternalStore } from "react";
-import type { DesignFrame, FrameBuild, ShownChip, Thread, UserShown } from "@contracts";
+import type { DesignFrame, FrameBuild, ShownChip, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { onStream, rpc, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
-import { agentOf } from "../model";
-import { PaneButton, PaneFoot, PaneNote, PaneSection } from "../Pane";
-import { Pop, Row, SubMenu } from "../ui";
+import { modelLabel, threadModel } from "../model";
+import { PANE_ROW, PaneButton, PaneCheck, PaneFoot, PaneNote, PaneRowIn, PaneSection } from "../Pane";
+import { Lines, Pop, Row } from "../ui";
 import { footButtons } from "./build-foot";
 import { compareOn, openCompare } from "./Compare";
 import { pendingCount, sendToCode } from "./Live";
 import { blankHtml, design, getDesign, isGone, subscribeDesign, useDesign } from "./store";
-import { useInkClaim, useTrayInk } from "./tray-ink";
+import { useInkClaim } from "./tray-ink";
 import "./build.css";
-// Asking for an inspector tab is slots.ts's now (Build is no tab any more); said here too for what imported it from here.
-export { showInspectorTab } from "./inspect/slots";
+import { showInspectorTab } from "./inspect/slots";
+// Asking for a panel tab is slots.ts's and panel/tabs.ts's; said here too for what imported it from here. Not panel/tabs.ts
+// itself: it imports every tab, and through ChecksTab the checks, which import this file, so it can't be loaded from here.
+export { showInspectorTab };
 
 // The builds of the open design file, by frame id.
 let builds: Record<string, FrameBuild> = {};
@@ -182,9 +186,9 @@ export function bringAsk(f: DesignFrame, b: FrameBuild) {
   ].join("\n");
 }
 
-const STATE: Record<FrameBuild["state"], string> = { step: "In step", "design-ahead": "Design ahead", "code-ahead": "Code ahead", none: "Not built" };
+const STATE: Record<FrameBuild["state"], string> = { step: "In step", "design-ahead": "Design ahead", "code-ahead": "Code is ahead", none: "Not built" };
 
-/** The state's mark: the steps' tick and ring (StepMark), and an arrow towards the code or one back from it. */
+/** The state's mark: the steps' tick and ring (StepMark), and an arrow towards the code or one back from it. Quiet ink, never amber: the words say the state. */
 export function StateIcon({ state, size = 14 }: { state: FrameBuild["state"]; size?: number }) {
   if (state === "step") return <StepMark state="done" size={size} label="In step" />;
   if (state === "design-ahead") return <I.forward size={size} />;
@@ -208,10 +212,25 @@ export async function setScreen(f: DesignFrame, screen: boolean) {
   }
 }
 
+/** Lets go of a frame's file (build.unlink): it reads as not built again, and its next Build writes a file anew. */
+async function unlinkFrame(f: DesignFrame) {
+  const s = getDesign();
+  if (!s.cwd || !s.file || s.mock) return;
+  if (s.scrub !== undefined) return void toast("Back to now first", { description: "A kept turn is only looked at.", duration: 2500 });
+  try {
+    await rpc("build.unlink", { cwd: s.cwd, file: s.file.id, frame: f.id });
+    await refreshBuilds();
+    toast(`${f.name} is no longer tied to its file`, { duration: 2500 });
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+  }
+}
+
 /**
-  Beside a frame's name on the canvas: In step, 3 ahead, Code ahead, Not built, Not for code. Only once some frame of the
-  file is built (board 6, FACES-49): before that every frame would say "Not built", and the top row's Build already counts
-  them. "Not for code" is a build fact too, so it comes with the rest; the Build pop-over always lists it.
+  Beside a frame's name on the canvas, at the row's right end (board Build): In step, 3 ahead, Code is ahead, Not built, Not
+  for code, in a few quiet words. Only once some frame of the file is built (board 6, FACES-49): before that every frame
+  would say "Not built", and the top row's Build already counts them. "Not for code" is a build fact too, so it comes with
+  the rest; the Build tab always lists it.
 */
 export function FrameMark({ frame }: { frame: DesignFrame }) {
   const all = useBuilds();
@@ -223,7 +242,7 @@ export function FrameMark({ frame }: { frame: DesignFrame }) {
   const text = b.state === "design-ahead" ? (n ? `${n} ahead` : "Design ahead") : STATE[b.state];
   return (
     <span className="ld-bmark" data-state={b.state} title={b.file ? `${STATE[b.state]}: ${b.file}` : STATE[b.state]}>
-      {b.state !== "none" && <StateIcon state={b.state} size={12} />}
+      {b.state === "step" && <I.check size={12} />}
       {text}
     </span>
   );
@@ -241,159 +260,263 @@ export function LayerMark({ frame }: { frame: DesignFrame }) {
   );
 }
 
-/** One built frame in the Build popover: its name and state, its file, what changed, and what to do. */
-function Built({ f, b }: { f: DesignFrame; b: FrameBuild }) {
-  const lines = linesOf(b);
-  const comparing = useSyncExternalStore(compareOn.sub, () => compareOn.frame() === f.id);
-  return (
-    <section className="ld-bt" data-state={b.state}>
-      <div className="ld-bt-h">
-        <span className="ld-bt-i" data-state={b.state}>
-          <StateIcon state={b.state} size={14} />
-        </span>
-        <button type="button" className="ld-bt-n l-focus" onClick={() => design.select([{ frame: f.id }])}>
-          {f.name}
-        </button>
-        <span className="ld-bt-s">{STATE[b.state]}</span>
-      </div>
-      {b.file && <div className="ld-bt-f">{b.file}</div>}
-      {b.state === "design-ahead" && lines.length > 0 && (
-        <ul className="ld-bt-l">
-          {lines.map((l, i) => (
-            <li key={i}>{l}</li>
-          ))}
-          {b.both && <li data-warn>{b.file} changed too: Update code keeps the file's own change.</li>}
-        </ul>
-      )}
-      {b.state === "code-ahead" && b.changed && <ul className="ld-bt-l"><li>{b.changed}</li></ul>}
-      <div className="ld-bt-a">
-        {b.state === "design-ahead" && <PaneButton onClick={() => void askAgent(updateAsk([{ f, b }]), "Sent: update the code", updateShown([{ f, b }]))}>Update code</PaneButton>}
-        {b.state === "code-ahead" && (
-          <PaneButton onClick={() => void askAgent(bringAsk(f, b), "Sent: bring it into the frame", shownAsk(`Bring what changed in ${b.file} into ${f.name}`, { kind: "build", label: "Bring into the frame" }, [f]))}>
-            Bring it into the frame
-          </PaneButton>
-        )}
-        {b.state !== "none" && (
-          <PaneButton aria-pressed={comparing} onClick={() => openCompare(comparing ? undefined : f.id)}>
-            {comparing ? "Stop comparing" : "Compare with the app"}
-          </PaneButton>
-        )}
-      </div>
-    </section>
-  );
-}
+// ---------- The panel's Build tab (board Build)
 
-/**
-  Whether a frame is a screen of the app or not for code, as a setting is: a row with its value and a ›, its menu the two
-  choices beside the Build popover. A side menu (SubMenu), not a Pop of its own: a press in a Pop opened from the popover
-  would count as outside it and close both before the pick landed. `name` is the row's words (the frame's name where
-  several are listed).
-*/
-function ScreenRow({ f, screen, name }: { f: DesignFrame; screen: boolean; name: string }) {
-  return (
-    <SubMenu title={name} value={screen ? "Screen" : "Not for code"} label={`${f.name}: a screen of the app, or not for code`} width={240}>
-      {(done) => (
-        <>
-          <Row title="A screen of the app" note="Build makes it into code" on={screen} onPick={() => (done(), screen || void setScreen(f, true))} />
-          <Row title="Not for code" note="A reference: Build leaves it out" on={!screen} onPick={() => (done(), screen && void setScreen(f, false))} />
-        </>
-      )}
-    </SubMenu>
-  );
+/** A frame's place in the Build tab: ahead of the code, a new file, in step, code is ahead, not for code. */
+type Group = "ahead" | "new" | "step" | "code" | "sheet";
+const GROUPS: { id: Group; label: string }[] = [
+  { id: "ahead", label: "Ahead of the code" },
+  { id: "new", label: "New file" },
+  { id: "step", label: "In step" },
+  { id: "code", label: "Code is ahead" },
+  { id: "sheet", label: "Not for code" },
+];
+function groupOf(f: DesignFrame, b?: FrameBuild): Group {
+  if (notScreen(f, b)) return "sheet";
+  if (!b || b.state === "none") return "new";
+  return b.state === "design-ahead" ? "ahead" : b.state === "code-ahead" ? "code" : "step";
 }
+/** Only these go with Build: the rest have nothing to write, or are not screens. */
+const tickable = (g: Group) => g === "ahead" || g === "new";
 
-/** The Build popover's body (once the inspector's Build tab): every drawn frame of the file against its file, built ones first. */
-export function BuildTab() {
+// The frames unticked in the Build tab, by design file: ahead and new frames are ticked until then, as the board draws them.
+const unticked = new Map<string, Set<string>>();
+let tickRev = 0;
+const tickFns = new Set<() => void>();
+const fileKey = () => `${getDesign().cwd}\n${getDesign().file?.id}`;
+const isTicked = (id: string) => !unticked.get(fileKey())?.has(id);
+function setTicked(id: string, on: boolean) {
+  const k = fileKey();
+  const set = new Set(unticked.get(k));
+  if (on) set.delete(id);
+  else set.add(id);
+  unticked.set(k, set);
+  tickRev++;
+  tickFns.forEach((f) => f());
+}
+const useTicks = () => useSyncExternalStore((f) => (tickFns.add(f), () => void tickFns.delete(f)), () => tickRev);
+
+/** The frames of the open file that Build is about: drawn, their file there, something in them. */
+function useBuildFrames() {
   const file = useDesign((s) => s.file);
-  const mock = useDesign((s) => s.mock);
   const builds = useBuilds();
   // Read so a frame drawn into for the first time joins the counts.
   useDesign((s) => s.html);
-  const cwd = useDesign((s) => s.cwd);
-  const project = useEngine((s) => s.projects.find((p) => p.path === cwd)?.name);
-  useEffect(() => void refreshBuilds(), []);
-  if (!file) return <PaneNote icon={<I.folder size={20} />} title="No design file open">Open a design file to build it.</PaneNote>;
-  // A frame whose file is gone, or with nothing in it yet, has nothing to build.
-  const drawn = file.frames.filter((f) => f.kind === "drawn" && !isGone(f) && !blankHtml(getDesign().html[f.id]));
-  const live = file.frames.filter((f) => f.kind === "live").length;
-  if (!drawn.length && !live) return <PaneNote icon={<I.folder size={20} />} title="No frames yet">Draw one, or ask in the dock.</PaneNote>;
-  const built = drawn.filter((f) => builds[f.id] && builds[f.id].state !== "none");
-  const order: FrameBuild["state"][] = ["step", "design-ahead", "code-ahead"];
-  built.sort((a, b) => order.indexOf(builds[a.id].state) - order.indexOf(builds[b.id].state));
-  const sheets = drawn.filter((f) => !built.includes(f) && notScreen(f, builds[f.id]));
-  const rest = drawn.filter((f) => !built.includes(f) && !sheets.includes(f));
-  const last = Math.max(0, ...built.map((f) => file.frames.find((x) => x.id === f.id)?.built?.turn ?? 0));
-  // The project is the first section's label and how far it is built its note; each frame a card under an inset rule. With
-  // nothing built yet the state isn't said here at all: the foot says it once ("6 frames, none built yet").
+  useTicks();
+  const drawn = (file?.frames ?? []).filter((f) => f.kind === "drawn" && !isGone(f) && !blankHtml(getDesign().html[f.id]));
+  const of = (g: Group) => drawn.filter((f) => groupOf(f, builds[f.id]) === g);
+  const ahead = of("ahead");
+  const none = of("new");
+  return {
+    file,
+    builds,
+    drawn,
+    of,
+    ahead,
+    none,
+    screens: drawn.filter((f) => !notScreen(f, builds[f.id])),
+    tickedAhead: ahead.filter((f) => isTicked(f.id)),
+    tickedNew: none.filter((f) => isTicked(f.id)),
+  };
+}
+
+/** Build N frames: the ticked frames ahead of their files (only what changed) and the new ones (built whole), in one ask. */
+export function buildAllAsk(ahead: { f: DesignFrame; b: FrameBuild }[], none: DesignFrame[]) {
+  return [ahead.length ? updateAsk(ahead) : "", none.length ? buildAsk(none) : ""].filter(Boolean).join("\n\n");
+}
+const buildAllShown = (ahead: DesignFrame[], none: DesignFrame[]) => {
+  const all = [...ahead, ...none];
+  return !none.length ? updateShown(ahead.map((f) => ({ f, b: getBuilds()[f.id] }))) : !ahead.length ? buildShown(none) : shownAsk(`Build ${many(all)} into the code`, { kind: "build", label: `Build ${plural(all.length, "frame")}` }, all);
+};
+const getBuilds = () => builds;
+
+/**
+  Whether a frame is a screen of the app or not for code, as a setting is: a row with its value and a ›, its menu the two
+  choices (the panel's Pop drawn as a body's row, Pane.tsx PANE_ROW). `name` is the row's words.
+*/
+function ScreenRow({ f, screen, name }: { f: DesignFrame; screen: boolean; name: string }) {
   return (
-    <div className="ld-body ld-build">
-      <PaneSection label={project ?? file.title} note={built.length ? (last ? `Built in turn ${last}` : `${plural(built.length, "frame")} built`) : undefined}>
-        {mock && <p className="ld-note ld-bt-p">The mock has no project files: build states come from the engine.</p>}
-        {built.map((f) => (
-          <Built key={f.id} f={f} b={builds[f.id]} />
-        ))}
-        {/* Build is the popover's foot's (its ink action, or a quiet button beside Send or Update, build-foot.ts), so the card only says which frames wait and lets one be marked not for code. */}
-        {rest.length > 0 && (
-          <section className="ld-bt" data-state="none">
-            <div className="ld-bt-h">
-              <span className="ld-bt-i" data-state="none">
-                <StateIcon state="none" size={14} />
-              </span>
-              <span className="ld-bt-n">{rest.length === 1 ? rest[0].name : built.length ? `${plural(rest.length, "more frame")}` : plural(rest.length, "frame")}</span>
-              {built.length > 0 && <span className="ld-bt-s">Not built</span>}
-            </div>
-            <div className="ld-bt-rows">
-              {rest.map((f) => (
-                <ScreenRow key={f.id} f={f} screen name={rest.length > 1 ? f.name : "What it is"} />
-              ))}
-            </div>
-          </section>
-        )}
-        {sheets.length > 0 && (
-          <section className="ld-bt" data-state="none">
-            <div className="ld-bt-h">
-              <span className="ld-bt-i" data-state="none" aria-hidden>
-                <I.page size={14} />
-              </span>
-              <span className="ld-bt-n">{sheets.length === 1 ? sheets[0].name : plural(sheets.length, "frame")}</span>
-              <span className="ld-bt-s">Not for code</span>
-            </div>
-            <p className="ld-bt-p">{sheets.length === 1 ? "A reference, not a screen of the app: Build leaves it out." : `${sheets.map((f) => f.name).join(", ").replace(/, ([^,]*)$/, " and $1")}: references, not screens of the app. Build leaves them out.`}</p>
-            <div className="ld-bt-rows">
-              {sheets.map((f) => (
-                <ScreenRow key={f.id} f={f} screen={false} name={sheets.length > 1 ? f.name : "What it is"} />
-              ))}
-            </div>
-          </section>
-        )}
-        {live > 0 && <p className="ld-bt-p ld-bt-live">{plural(live, "live frame")} {live === 1 ? "is" : "are"} the running app itself: {live === 1 ? "its" : "their"} changes go to code from the dock.</p>}
-      </PaneSection>
+    <Pop label={`${f.name}: a screen of the app, or not for code`} menu align="start" width={240} triggerClass={`${PANE_ROW} l-focus`} trigger={<PaneRowIn value={screen ? "Screen" : "Not for code"} quiet opens>{name}</PaneRowIn>}>
+      {(close) => (
+        <>
+          <Row title="A screen of the app" note="Build makes it into code" on={screen} onPick={() => (close(), screen || void setScreen(f, true))} />
+          <Row title="Not for code" note="A reference: Build leaves it out" on={!screen} onPick={() => (close(), screen && void setScreen(f, false))} />
+        </>
+      )}
+    </Pop>
+  );
+}
+
+/** A frame's row in the Build tab: its tick (ahead and new) or its state's quiet mark, its name, its file in mono, its state. */
+function BuildRow({ f, b, g, on }: { f: DesignFrame; b?: FrameBuild; g: Group; on: boolean }) {
+  const n = linesOf(b).length;
+  const state = g === "ahead" ? (n ? `${n} ahead` : "Ahead") : g === "new" ? "New file" : g === "step" ? "In step" : g === "code" ? "Code is ahead" : "Not for code";
+  const where = b?.file ?? (g === "sheet" ? "not a screen" : g === "new" ? "not built yet" : "");
+  return (
+    <div className="ld-bl-row" data-on={on || undefined} data-g={g}>
+      {tickable(g) ? (
+        <PaneCheck checked={isTicked(f.id)} label={isTicked(f.id) ? `Leave ${f.name} out of Build` : `Build ${f.name}`} onChange={(v) => setTicked(f.id, v)} />
+      ) : (
+        <span className="ld-bl-mk" aria-hidden>
+          {g === "step" ? <I.check size={14} /> : g === "code" ? <I.back size={14} /> : <I.minus size={14} />}
+        </span>
+      )}
+      <button type="button" className="ld-bl-pick l-focus" aria-pressed={on} title={`Show ${f.name} on the canvas and what changes`} onClick={() => design.select([{ frame: f.id }])}>
+        <span className="ld-bl-t">
+          <span className="ld-bl-n">{f.name}</span>
+          {where && <span className="ld-bl-f">{where}</span>}
+        </span>
+        <span className="ld-bl-s">{state}</span>
+      </button>
     </div>
   );
 }
 
-/** The Build popover's foot: what waits to go to code, and the one ink action for it. */
-function BuildFoot() {
-  const file = useDesign((s) => s.file);
+/** One line of What changes, from build.state's words: what was added, what was taken out, what changed. */
+type DiffLine = { kind: "add" | "del" | "chg" | "same"; text: string };
+export function diffLinesOf(b?: FrameBuild): DiffLine[] {
+  return linesOf(b).map((l) => (/^Added /.test(l) ? { kind: "add", text: l } : /^Removed /.test(l) ? { kind: "del", text: l } : { kind: "chg", text: l }));
+}
+const SIGN: Record<DiffLine["kind"], string> = { add: "+", del: "−", chg: "~", same: "" };
+
+/**
+  What changes for the frame picked in the Build tab: its file, how many lines, and the lines as the Changes surface draws
+  them (surfaces.css .lc-rv-l, its + and − and their tints). build.state says what moved in words, element by element, as
+  the code isn't written yet: an element added is a +, one taken out a −, a changed one a ~. Then the quiet actions that
+  apply to it (bring the code's version into the frame, compare with the running app, let go of the file).
+*/
+function WhatChanges({ f, b, g }: { f: DesignFrame; b?: FrameBuild; g: Group }) {
+  const comparing = useSyncExternalStore(compareOn.sub, () => compareOn.frame() === f.id);
+  const threadId = useDesign((s) => s.threadId);
+  const lines = g === "ahead" ? diffLinesOf(b) : [];
+  const add = lines.filter((l) => l.kind === "add").length;
+  const del = lines.filter((l) => l.kind === "del").length;
+  const chg = lines.filter((l) => l.kind === "chg").length;
+  const base = b?.file ? b.file.slice(b.file.lastIndexOf("/") + 1) : f.name;
+  const open = () => {
+    if (!b?.file || !threadId) return;
+    design.setFace("code");
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent("lc:open-file", { detail: { path: b.file, threadId } })), 60);
+  };
+  const note = (
+    <span className="ld-bl-cn">
+      <span className="ld-ell">{base}</span>
+      {(add > 0 || del > 0) && <Lines added={add} removed={del} />}
+      {chg > 0 && <span>{plural(chg, "change")}</span>}
+      {b?.file && threadId && (
+        <button type="button" className="lc-ib ld-bl-open l-focus" aria-label={`Open ${b.file} in Code`} title={`Open ${b.file} in Code`} onClick={open}>
+          <I.external size={16} />
+        </button>
+      )}
+    </span>
+  );
+  return (
+    <PaneSection label="What changes" note={note} className="ld-bl-what">
+      {g === "ahead" && (
+        <div className="lc-rv-code ld-bl-diff" role="list" aria-label={`What changes in ${b?.file ?? f.name}`}>
+          <div className="lc-rv-l ld-bl-c" data-kind="same" role="listitem">
+            <span className="lc-rv-s" aria-hidden />
+            <span className="lc-rv-t">// {b?.file}</span>
+          </div>
+          {lines.map((l, i) => (
+            <div key={i} className="lc-rv-l" data-kind={l.kind} role="listitem">
+              <span className="lc-rv-s" aria-hidden>
+                {SIGN[l.kind]}
+              </span>
+              <span className="lc-rv-t">{l.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {g === "ahead" && b?.both && <p className="ld-bl-p">{b.file} changed too: Build keeps the file's own change.</p>}
+      {g === "new" && <p className="ld-bl-p">Not built yet. Build writes {f.name} into the project as a new file, the way its code already works.</p>}
+      {g === "step" && <p className="ld-bl-p">{f.name} and {b?.file} agree: nothing to change.</p>}
+      {g === "code" && <p className="ld-bl-p">{b?.changed ?? `${b?.file} changed since it was built.`} Bring it into the frame to take the code's version.</p>}
+      {g === "sheet" && <p className="ld-bl-p">A reference, not a screen of the app: Build leaves it out.</p>}
+      {(g === "new" || g === "sheet") && (
+        <div className="ld-bl-rows">
+          <ScreenRow f={f} screen={g !== "sheet"} name="What it is" />
+        </div>
+      )}
+      {b?.file && g !== "new" && g !== "sheet" && (
+        <div className="ld-bl-a">
+          {(g === "code" || b.both) && (
+            <PaneButton onClick={() => void askAgent(bringAsk(f, b), "Sent: bring it into the frame", shownAsk(`Bring what changed in ${b.file} into ${f.name}`, { kind: "build", label: "Bring into the frame" }, [f]))}>
+              Bring it into the frame
+            </PaneButton>
+          )}
+          <PaneButton aria-pressed={comparing} onClick={() => void openCompare(comparing ? undefined : f.id)}>
+            {comparing ? "Stop comparing" : "Compare with the app"}
+          </PaneButton>
+          <PaneButton title={`Let go of ${b.file}: ${f.name} reads as not built again`} onClick={() => void unlinkFrame(f)}>
+            Let go of the file
+          </PaneButton>
+        </div>
+      )}
+    </PaneSection>
+  );
+}
+
+/**
+  The panel's Build tab (board Build): the frames against their files in groups with counts, each row ticked when Build
+  will write it; picking a row picks its frame on the canvas and shows what changes in its file under the list. The one
+  action, Build N frames, is the panel's foot (BuildFoot, in panel/Build.tsx's slot).
+*/
+export function BuildTab() {
+  const mock = useDesign((s) => s.mock);
   const sel = useDesign((s) => s.sel);
+  const cwd = useDesign((s) => s.cwd);
+  const project = useEngine((s) => s.projects.find((p) => p.path === cwd)?.name);
+  const { file, builds, drawn, of } = useBuildFrames();
+  useEffect(() => void refreshBuilds(), []);
+  if (!file) return <PaneNote icon={<I.folder size={20} />} title="No design file open">Open a design file to build it.</PaneNote>;
+  const live = file.frames.filter((f) => f.kind === "live").length;
+  if (!drawn.length && !live) return <PaneNote icon={<I.folder size={20} />} title="No frames yet">Draw one, or ask in the message box.</PaneNote>;
+  const groups = GROUPS.map((g) => ({ ...g, frames: of(g.id) })).filter((g) => g.frames.length);
+  // What changes is about the frame picked on the canvas when it is listed, else the first that has something to write.
+  const picked = drawn.find((f) => sel.some((x) => x.frame === f.id)) ?? of("ahead")[0] ?? of("code")[0] ?? of("new")[0];
+  return (
+    <div className="ld-body ld-build">
+      <PaneSection label="Build" note={`into ${project ?? file.title}`}>
+        {mock && <p className="ld-note ld-bl-p">The mock has no project files: build states come from the engine.</p>}
+        {groups.map((g) => (
+          <div key={g.id} className="ld-bl-g" role="group" aria-label={`${g.label}: ${g.frames.length}`}>
+            <div className="ld-bl-gh">
+              <span>{g.label}</span>
+              <span className="l-num">{g.frames.length}</span>
+            </div>
+            {g.frames.map((f) => (
+              <BuildRow key={f.id} f={f} b={builds[f.id]} g={g.id} on={f === picked} />
+            ))}
+          </div>
+        ))}
+        {live > 0 && <p className="ld-bl-p ld-bl-live">{plural(live, "live frame")} {live === 1 ? "is" : "are"} the running app itself: {live === 1 ? "its" : "their"} changes go to code with Send to code.</p>}
+      </PaneSection>
+      {picked && <WhatChanges key={picked.id} f={picked} b={builds[picked.id]} g={groupOf(picked, builds[picked.id])} />}
+    </div>
+  );
+}
+
+/** The Build tab's foot (the panel's foot slot, panel/Build.tsx): what waits to go to code, and the one ink action for it. */
+export function BuildFoot() {
   const waiting = useDesign(pendingCount);
-  const builds = useBuilds();
-  // Read so a frame drawn into for the first time joins the counts.
-  useDesign((s) => s.html);
-  // A frame whose file is gone, or with nothing in it yet, has nothing to build.
-  const drawn = (file?.frames ?? []).filter((f) => f.kind === "drawn" && !isGone(f) && !blankHtml(getDesign().html[f.id]));
-  const ahead = drawn.filter((f) => builds[f.id]?.state === "design-ahead").map((f) => ({ f, b: builds[f.id] }));
-  const screens = drawn.filter((f) => !notScreen(f, builds[f.id]));
-  const none = screens.filter((f) => !builds[f.id] || builds[f.id].state === "none");
-  const picked = screens.filter((f) => sel.some((x) => x.frame === f.id));
-  const offer = footButtons({ waiting, ahead: ahead.length, screens: screens.length, notBuilt: none.length });
-  // While this foot shows Send to code or Update code in ink, the dock's row for the same thing stays quiet (tray-ink.ts).
-  useInkClaim("foot", !file ? undefined : offer.ink === "send" || offer.ink === "update" ? offer.ink : undefined);
+  const threadId = useDesign((s) => s.threadId);
+  const who = useEngine((s) => {
+    const t = s.threads.find((x) => x.id === threadId);
+    return t ? modelLabel(threadModel(t, s.agents, s.providers), s.providers) : undefined;
+  });
+  const { file, builds, ahead, none, screens, tickedAhead, tickedNew } = useBuildFrames();
+  const ticked = [...tickedAhead, ...tickedNew];
+  const offer = footButtons({ waiting, ticked: ticked.length, open: ahead.length + none.length, screens: screens.length });
+  // While this foot shows Send to code, or a Build that updates frames ahead, in ink, the dock's row for the same thing stays quiet (tray-ink.ts).
+  useInkClaim("foot", !file ? undefined : offer.ink === "send" ? "send" : offer.ink === "build" && tickedAhead.length ? "update" : undefined);
   if (!file) return null;
-  // Send or Update has the ink; frames not built yet keep a quiet Build before it, or nothing would build them.
+  const build = () => void askAgent(buildAllAsk(tickedAhead.map((f) => ({ f, b: builds[f.id] })), tickedNew), "Sent: build", buildAllShown(tickedAhead, tickedNew));
+  const word = `Build ${plural(ticked.length, "frame")}`;
+  // Send has the ink; frames ahead or not built keep a quiet Build before it, or nothing would build them.
   const quietBuild = offer.quietBuild && (
-    <PaneButton title={`Build ${none.map((f) => f.name).join(", ")}`} onClick={() => void askAgent(buildAsk(none), "Sent: build", buildShown(none))}>
-      Build
+    <PaneButton disabled={!ticked.length} title={ticked.length ? `${word}: ${ticked.map((f) => f.name).join(", ")}` : "Tick the frames to build"} onClick={build}>
+      {word}
     </PaneButton>
   );
   if (offer.ink === "send") {
@@ -406,142 +529,46 @@ function BuildFoot() {
       </PaneFoot>
     );
   }
-  if (offer.ink === "update") {
-    const n = ahead.reduce((k, x) => k + Math.max(1, linesOf(x.b).length), 0);
-    return (
-      <PaneFoot say={`${plural(n, "change")} to send`}>
-        {quietBuild}
-        <PaneButton ink onClick={() => void askAgent(updateAsk(ahead), "Sent: update the code", updateShown(ahead))}>
-          Update code
-        </PaneButton>
-      </PaneFoot>
-    );
-  }
-  // Nothing to send: every screen built and none ahead. The foot says so in words and has no button; the button comes back
-  // as soon as a frame is ahead or not built. Code ahead is its frame's card's, above (bring it into the frame).
+  // Nothing to write: every screen built and in step. The foot says so in words and has no button; the button comes back
+  // as soon as a frame is ahead or not built. Code ahead is its row's, above (bring it into the frame).
   const codeAhead = screens.filter((f) => builds[f.id]?.state === "code-ahead").length;
   if (!offer.ink) return <PaneFoot say={codeAhead ? `Code is ahead in ${plural(codeAhead, "frame")}` : "Every frame is in step"} />;
-  const which = none.length ? none : picked.length ? picked : screens;
-  const note = !screens.length ? "No screens to build yet" : none.length === screens.length ? `${plural(screens.length, "frame")}, none built yet` : `${plural(none.length, "frame")} not built`;
+  const say = !screens.length ? "No screens to build yet" : !ticked.length ? "Tick the frames to build" : `${who ?? "The agent"} builds ${ticked.length === 1 ? "it" : "them"}`;
   return (
-    <PaneFoot say={note}>
-      <PaneButton ink disabled={!which.length} title={which.length ? `Build ${which.map((f) => f.name).join(", ")}` : undefined} onClick={() => void askAgent(buildAsk(which), "Sent: build", buildShown(which))}>
-        Build
+    <PaneFoot say={say}>
+      <PaneButton ink icon={<I.tool size={14} />} disabled={!ticked.length} title={ticked.length ? `${word}: ${ticked.map((f) => f.name).join(", ")}` : undefined} onClick={build}>
+        {word}
       </PaneButton>
     </PaneFoot>
   );
 }
 
 /**
-  The design's top row's end, as board A draws it: Compare as a ghost and Build as the one ink button, the only place
-  Build is said, both 28 high as the row's other controls. Compare lays the running app over the picked frame, or over the
-  first built one, as a built frame's own Compare does; it is there only once a frame is built (or while it compares), as
-  what can't act yet isn't shown. Build opens a popover holding everything the inspector's Build tab held: each frame and
-  its state, what changed, the live changes waiting, and the foot with the one action that sends (so nothing goes to the
-  agent from two places), with how many frames are ahead of their code or not built yet beside its word.
+  The design's top row's end (board Build): Build as a quiet pill, its wrench, its word and what waits ("2 ahead", "6 to
+  build", or "2 to send" first while a live frame's changes wait; nothing when all is in step) and a chevron. A press opens the panel's Build tab, which holds every frame and its
+  state, what changes, and the foot with the one action that sends (so nothing goes to the agent from two places). Compare
+  is the title menu's and a live frame's own chip.
 */
 export function TopBuild() {
-  const file = useDesign((s) => s.file);
-  const sel = useDesign((s) => s.sel);
-  const builds = useBuilds();
-  const comparing = useSyncExternalStore(compareOn.sub, compareOn.frame);
-  useDesign((s) => s.html);
+  const { file, builds, screens } = useBuildFrames();
+  const waiting = useDesign(pendingCount);
   if (!file) return null;
-  const drawn = file.frames.filter((f) => f.kind === "drawn" && !isGone(f) && !blankHtml(getDesign().html[f.id]));
-  const screens = drawn.filter((f) => !notScreen(f, builds[f.id]));
-  const built = screens.filter((f) => builds[f.id] && builds[f.id].state !== "none");
   const ahead = screens.filter((f) => builds[f.id]?.state === "design-ahead").length;
   const notBuilt = screens.filter((f) => !builds[f.id] || builds[f.id].state === "none").length;
-  const target = built.find((f) => sel.some((x) => x.frame === f.id)) ?? built[0];
-  const note = ahead ? `${ahead} ahead` : notBuilt ? `${notBuilt} to build` : "";
+  // A live frame's changes held for the code are said first: the pill is the one place outside the Build tab that says them.
+  const note = waiting ? `${waiting} to send` : ahead ? `${ahead} ahead` : notBuilt ? `${notBuilt} to build` : "";
   return (
-    <>
-      {(comparing || target) && (
-        <button
-          type="button"
-          className="lc-btn ld-top-cmp l-focus"
-          data-kind="ghost"
-          aria-pressed={Boolean(comparing)}
-          aria-label={comparing ? "Stop comparing" : "Compare"}
-          title={comparing ? "Stop comparing" : `Compare ${target!.name} with the running app`}
-          onClick={() => void openCompare(comparing ? undefined : target?.id)}
-        >
-          <I.eye size={14} />
-          {/* Its word gives way in a narrow top row (design-face.css, ld-bar); the label keeps it. */}
-          <span className="ld-top-w">{comparing ? "Stop comparing" : "Compare"}</span>
-        </button>
-      )}
-      <Pop
-        label="Build: the frames into the project's code"
-        width={360}
-        align="end"
-        triggerClass="lc-btn ld-top-build"
-        triggerAttrs={{ "data-kind": "ink", title: "Build: the frames into the project's code" }}
-        trigger={
-          <>
-            Build
-            {note && <span className="ld-top-n">{note}</span>}
-          </>
-        }
-      >
-        {() => (
-          <div className="ld-bpop">
-            <div className="ld-bpop-b">
-              <BuildTab />
-            </div>
-            <BuildFoot />
-          </div>
-        )}
-      </Pop>
-    </>
+    <button
+      type="button"
+      className="lc-btn ld-top-build l-focus"
+      aria-label={note ? `Build: ${note}` : "Build"}
+      title="Build: the frames into the project's code"
+      onClick={() => showInspectorTab("build")}
+    >
+      <I.tool size={14} />
+      Build
+      {note && <span className="ld-top-n">{note}</span>}
+      <I.chevD size={12} />
+    </button>
   );
 }
-
-/**
-  The dock's head row when nothing runs and something waits for the code, as the tray says what
-  waits to be committed in Liner Code: a live frame's changes held, else a frame ahead of its file.
-*/
-export function WaitRow({ thread }: { thread: Thread }) {
-  const file = useDesign((s) => s.file);
-  const waiting = useDesign(pendingCount);
-  const builds = useBuilds();
-  // Read so a frame drawn into for the first time joins the counts.
-  useDesign((s) => s.html);
-  const agents = useEngine((s) => s.agents);
-  const providers = useEngine((s) => s.providers);
-  const ahead = (file?.frames ?? []).filter((f) => !isGone(f) && builds[f.id]?.state === "design-ahead");
-  const shows = Boolean(file) && thread.status !== "running";
-  // Quiet beside the inspector foot's ink button for the same action, or beside another row with a button (tray-ink.ts).
-  const ink = useTrayInk(!shows ? undefined : waiting ? "send" : ahead.length ? "update" : undefined);
-  if (!file || !shows) return null;
-  if (waiting) {
-    return (
-      <div className="lc-trow ld-wait" role="status">
-        <I.globe size={16} />
-        <span className="lc-trow-t">
-          <b>Live</b> from the Browser panel's server
-        </span>
-        <span className="lc-grow" />
-        <span className="ld-q">{plural(waiting, "change")} waiting</span>
-        <button type="button" className="lc-btn lc-trow-commit l-focus" data-kind={ink ? "ink" : "ghost"} onClick={() => void sendToCode()}>
-          Send to code
-        </button>
-      </div>
-    );
-  }
-  if (!ahead.length) return null;
-  const one = ahead[0];
-  const n = linesOf(builds[one.id]).length;
-  const who = agentOf(thread.agent, agents, providers).name;
-  return (
-    <div className="lc-trow ld-wait" role="status">
-      <I.forward size={16} />
-      <span className="lc-trow-t">{ahead.length === 1 ? `${one.name} is ${n ? plural(n, "change") : "a change"} ahead of the code` : `${plural(ahead.length, "frame")} are ahead of the code`}</span>
-      <span className="lc-grow" />
-      <button type="button" className="lc-btn lc-trow-commit l-focus" data-kind={ink ? "ink" : "ghost"} title={`Ask ${who} to change only what differs`} onClick={() => void askAgent(updateAsk(ahead.map((f) => ({ f, b: builds[f.id] }))), "Sent: update the code", updateShown(ahead.map((f) => ({ f, b: builds[f.id] }))))}>
-        Update code
-      </button>
-    </div>
-  );
-}
-

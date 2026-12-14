@@ -38,7 +38,8 @@ test("The panel toggles keep their keys in their tips", () => {
   // Its words say how many need you while any do (board 2, SHELL-14), and the key still follows them.
   assert.match(read("ui.tsx"), /title=\{key \? `\$\{name\} \(\$\{key\}\)` : name\}/, "Show the sidebar lost its key");
   // Shown, on with nothing picked, and off each say so, and each names the key.
-  assert.match(read("design/DesignFace.tsx"), /title=\{inspShown \? `Hide inspector: it stays away until you show it \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : inspOff \? `Inspector off: show it, and on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : `Show inspector: it comes in on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the inspector's toggle lost its key");
+  // The inspector is the right panel's Design tab since the redraw (2026-12-13): the button is the panel's.
+  assert.match(read("design/DesignFace.tsx"), /title=\{inspShown \? `Hide the panel: it stays away until you show it \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : inspOff \? `Panel off: show it, and on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : `Show the panel: it comes in on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the panel's toggle lost its key");
 });
 
 test("⌘ held alone counts for the sidebar's jump badges, and any other key with it is a shortcut that hides them", () => {

@@ -426,23 +426,10 @@ html[data-motion="quick"] .ld-lp {
   color: var(--l-ink-4);
 }
 
-/* ---------- Design Home: the row over the box, the chips ---------- */
-.ld-fit {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: min(720px, 100%);
-  height: 40px;
-  /* Joined to the tray under it: Home's column puts 22px between its children. */
-  margin-bottom: -22px;
-  padding: 0 8px 0 14px;
-  border-radius: var(--lc-r-sheet) var(--lc-r-sheet) 0 0;
-  background: var(--l-wash);
-  font-size: 13px;
-  color: var(--l-ink-2);
-  animation: l-swap-in 240ms var(--l-ease-out) backwards;
-}
-.ld-fit > svg {
+/* ---------- Design Home: the row in the box, the chips ---------- */
+/* A head row of the box's card (app.css .lc-trow), its sparkle in the accent. Written as .lc-trow.ld-fit so it outweighs
+   .lc-trow > svg's grey whichever sheet loads last. */
+.lc-trow.ld-fit > svg {
   flex: none;
   color: var(--l-accent);
 }
@@ -468,8 +455,7 @@ html[data-motion="quick"] .ld-lp {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ld-lp,
-  .ld-fit {
+  .ld-lp {
     animation: none;
   }
 }

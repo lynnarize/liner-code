@@ -31,16 +31,22 @@ test("Nothing in the Plan card moves: the step in work is the still ring, never 
   assert.doesNotMatch(sheet("halftone.css"), /animation|transition/, "the halftone moves");
 });
 
-test("The Plan card is a bordered card: the card fill, a 0.5px edge at the card corner, a head and rows of 32 under a hairline", () => {
+test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at the box's 20 corner, a head of 38 and rows of 32 under a hairline that starts at the words", () => {
   const crew = sheet("crew.css");
-  assert.equal(one(crew, ".lc-ccard", "border-radius"), "var(--lc-r-card)");
+  // The box's corner since "One card" (2026-12-14): what stands in the chat is as round as the message box.
+  assert.equal(one(crew, ".lc-ccard", "border-radius"), "var(--lc-r-box)");
   assert.equal(one(crew, ".lc-ccard", "background"), "var(--lc-card)");
   assert.equal(one(crew, ".lc-ccard", "box-shadow"), "var(--lc-card-ring)");
-  // 32 both since the polish audit (CHAT-49): the head was taller than its rows.
-  assert.equal(one(crew, ".lc-ccard-h", "height"), "32px");
+  // Nothing in the card clips, or its own ring and a row's focus ring would be cut at the 20 corner.
+  assert.equal(one(crew, ".lc-ccard", "overflow"), undefined, "the chat's card clips again");
+  // The head row is 38 as the message box's are ("One card"); the rows stay 32.
+  assert.equal(one(crew, ".lc-ccard-h", "height"), "38px");
   assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
-  // The hairline is an inset 0.5px shadow since board 3 (CHAT-55): a 0.5px border draws a whole pixel on a newer Chromium.
-  assert.equal(one(crew, ".lc-ccard-r", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
+  // The rule under the head is 8 in from the card's sides, a row's rule starts at its words (the body's 14, and 22 a level
+  // in a team's tree): painted 0.5px lines, since a 0.5px border draws a whole pixel on a newer Chromium (CHAT-55).
+  assert.equal(one(crew, ".lc-ccard-h + *", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
+  assert.equal(one(crew, ".lc-ccard-rows", "padding"), "8px 14px 12px");
+  assert.equal(one(crew, ".lc-ccard-r + .lc-ccard-r", "background"), "linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - var(--d) * 22px) 0.5px no-repeat");
   // Done in grey, the step in work in ink.
   assert.match(blocks(crew, '.lc-ccard-r[data-s="done"] .lc-ccard-t').join(""), /color: var\(--l-ink-3\)/);
   assert.match(blocks(crew, '.lc-ccard-r[data-s="working"] .lc-ccard-t').join(""), /color: var\(--l-ink\)/);
@@ -109,8 +115,13 @@ test("Changed files are one bordered card: a head with the count, the lines and 
   assert.match(foot, /\[0, 1, 2, 3, 4\]\.map/, "the five bars are gone");
   const css = sheet("timeline.css");
   assert.equal(one(css, ".lc-ledger", "box-shadow"), "var(--lc-card-ring)");
-  assert.equal(one(css, ".lc-ledger", "border-radius"), "var(--lc-r-card)");
-  assert.equal(one(css, ".lc-ledger-r", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
+  // One of the chat's cards since "One card" (2026-12-14): the box's 20 corner, a head of 38, and nothing clipping its ring;
+  // a row's plate stands 6 in from the sides and its rule starts at the words, 14 in.
+  assert.equal(one(css, ".lc-ledger", "border-radius"), "var(--lc-r-box)");
+  assert.equal(one(css, ".lc-ledger", "overflow"), undefined, "the changed files clip their ring again");
+  assert.equal(one(css, ".lc-ledger-h", "height"), "38px");
+  assert.equal(one(css, ".lc-ledger-r", "margin"), "0 6px");
+  assert.equal(one(css, ".lc-ledger-r + .lc-ledger-r", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
   assert.equal(one(css, ".lc-ledger-sq > i", "width"), "5px");
   // Nothing else draws the old ruled lines over the card.
   assert.equal(blocks(sheet("app.css"), ".lc-ledger").length, 0, "app.css still rules the changed files above and below");
@@ -127,20 +138,22 @@ test("A hand-over and a switch to another tool are one centred grey line between
   assert.equal(one(app, ".lc-switched-h", "font-size"), "12px");
 });
 
-test("The ask on the message box is drawn as the board's: an amber edge and no dots, the red button first and the box under it the way to say something else", () => {
+test("The ask on the message box is drawn as the board's: the card's amber edge and no dots, the red button last at the foot row's right end and the box under it the way to say something else", () => {
   const ask = src("Ask.tsx");
   // A command's ask is CommandAsk since a plan docks there too (AskDock draws one or the other).
   const dock = fn(ask, "CommandAsk");
   assert.doesNotMatch(dock, /lc-ht/, "the ask carries dots again");
   // Since the 2026-12-04 polish the box's own words ("Or tell Demo what to do instead") are the one way to say something else.
   assert.doesNotMatch(dock, /Say something else/);
-  // In the choosing row the red button (Run it with its arrow, or at high risk a plain press since the hold went) comes before
-  // Not this: the one main action on the box is red since board 3 (topic 5), and the ask takes the card corner (board 1).
+  // In the choosing row the red button (Run it with its arrow, or at high risk a plain press since the hold went) comes after
+  // Not this, at the foot row's right end: the one main action on the box is red since board 3 (topic 5), and since "One
+  // card" (2026-12-14) the main one is last. The ask has no corner or edge of its own: the box's card waits in amber round it.
   const acts = dock.slice(dock.lastIndexOf('<div className="lc-dask-acts">'));
-  assert.ok(acts.indexOf("lc-dask-split") < acts.indexOf("Not this") && acts.indexOf('className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}') < acts.indexOf("Not this"), "the red button isn't first");
+  assert.ok(acts.indexOf("lc-dask-split") > acts.indexOf("Not this") && acts.indexOf('className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}') > acts.indexOf("Not this"), "the red button isn't last");
   const css = sheet("surfaces.css");
-  assert.equal(one(css, ".lc-dask", "border-radius"), "var(--lc-r-card)");
-  assert.match(one(css, ".lc-dask", "box-shadow") ?? "", /^0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%, var\(--lc-line2\)\)/);
+  assert.equal(one(css, ".lc-dask", "border-radius"), undefined, "the ask draws a corner of its own inside the card");
+  assert.equal(one(css, ".lc-dask", "box-shadow"), undefined, "the ask draws an edge of its own inside the card");
+  assert.match(sheet("app.css"), /\.lc-tray:has\(> \.lc-tray-head > \.lc-dask\) \{\s*--lc-tray-ring: 0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%, var\(--lc-line2\)\);/, "the box's card doesn't take the amber edge while an ask waits");
   // The other answers are the app's plain buttons; the Security question card's Skip is the neutral pill without .lc-btn (lit sheets, 2026-12-12; it was outlined).
   assert.match(acts, /className="lc-btn l-focus" data-kind="plain" onClick=\{\(\) => \(dock\.setMode\("back"\)[^\n]*\n\s*Not this/, "Not this isn't a plain button");
   assert.equal(one(css, ".lc-dask-ghost", "box-shadow"), "var(--lc-pill-shadow)", "the question card's Skip isn't the neutral pill");
@@ -149,6 +162,19 @@ test("The ask on the message box is drawn as the board's: an amber edge and no d
   assert.doesNotMatch(fn(tl, "QuestionCard"), /lc-ht/);
   assert.doesNotMatch(fn(tl, "Proposal"), /lc-ht/);
   assert.doesNotMatch(src("AppAsk.tsx"), /lc-ht/);
+});
+
+test("A command's ask says why it came to you and where it runs both while you choose and while you write what to do instead", () => {
+  const dock = fn(src("Ask.tsx"), "CommandAsk");
+  // The facts are drawn once and placed in both modes: the one-card build had dropped them from the send-back mode.
+  const facts = dock.slice(dock.indexOf("const facts = "), dock.indexOf("return (", dock.indexOf("const facts = ")));
+  assert.match(facts, /className="lc-dask-facts"[\s\S]*data-kind=\{high \? "bad" : "why"\}[\s\S]*<RunsIn path=\{where\.value\}/, "the facts no longer hold the reason (red when high) and the folder");
+  const view = dock.slice(dock.indexOf("return ("));
+  assert.doesNotMatch(view, /className="lc-dask-facts"/, "the facts are written out again in one mode instead of shared");
+  const back = view.slice(0, view.indexOf("<div className=\"lc-dask-acts\">", view.indexOf("mode === \"back\" ? (")) + 1);
+  assert.match(back, /\{mode === "back" && facts\}/, "the send-back mode doesn't say why it came to you or where it runs");
+  const choose = view.slice(view.lastIndexOf('<div className="lc-dask-acts">'));
+  assert.match(choose, /^<div className="lc-dask-acts">\s*\{facts\}/, "the choosing row doesn't open with the facts");
 });
 
 test("No ask card's head carries a state mark, and what the card holds starts at the box's 16px text edge, with the waiting said in words", () => {
@@ -168,7 +194,8 @@ test("No ask card's head carries a state mark, and what the card holds starts at
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-dask-top", "padding"), "12px 16px 4px");
   assert.equal(one(css, ".lc-dask-body", "padding"), "0 16px 10px", "the ask's body still stands in past a mark");
-  assert.equal(one(css, ".lc-dask-acts", "padding"), "0 16px 10px", "the ask's buttons still stand in past a mark");
+  // Its foot row (board One card): the note from the 16 edge, the buttons 8 from the card's right and bottom edges.
+  assert.equal(one(css, ".lc-dask-acts", "padding"), "0 8px 8px 16px", "the ask's buttons don't sit at the card's foot row");
 });
 
 test("The chat's own sheets have no 1px hairline and nothing in them comes in with a blur", () => {
@@ -178,4 +205,28 @@ test("The chat's own sheets have no 1px hairline and nothing in them comes in wi
     assert.doesNotMatch(css, /inset 0 0 0 1px var\(--(?:lc-hair|l-line|l-line-2|lc-line2|l-line-strong)\)/, `${file} has a 1px ring`);
     assert.doesNotMatch(css, /l-unblur|backdrop-filter/, `${file} blurs`);
   }
+});
+
+test("A question and a plan in the chat are the chat's cards: the box's corner, the amber edge only while they wait, a head with a rule 8 in, choices and steps as ruled rows and a foot row with the buttons at its right end", () => {
+  const css = sheet("app.css");
+  const card = '.lc-q > .lc-fcard';
+  assert.equal(one(css, card, "border-radius"), "var(--lc-r-box)");
+  assert.equal(one(css, card, "background"), "var(--lc-card)");
+  assert.match(one(css, card, "box-shadow") ?? "", /^0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%/, "a waiting card lost its amber edge");
+  // Nothing clips inside it, or its own ring and a choice's focus ring would be cut at the 20 corner.
+  assert.equal(one(css, ".lc-q .lc-fcard", "overflow"), undefined, "the waiting card clips again");
+  // A plan left waiting when the session stopped waits for nobody: a plain card, and the markup says which it is.
+  assert.equal(one(css, ".lc-plan[data-expired] > .lc-fcard", "box-shadow"), "var(--lc-card-ring)");
+  assert.match(fn(src("Timeline.tsx"), "Proposal"), /<section className="lc-plan lc-frame" aria-label=\{`\$\{who\}'s plan`\} data-expired=\{it\.state === "expired" \|\| undefined\}>/);
+  // The head's rule is a line of its own 8 in from the sides, never a background tile at the head's foot (that one was dropped).
+  assert.equal(one(css, ".lc-q-top::after", "inset"), "auto 8px 0");
+  assert.equal(one(css, ".lc-q-top::after", "height"), "0.5px");
+  assert.equal(one(css, ".lc-q-top", "min-height"), "38px");
+  // A choice is a row 38 high whose plate stays 6 in from the card's edge; the rule between two starts at the words.
+  assert.equal(one(css, ".lc-opt", "min-height"), "38px");
+  assert.equal(one(css, ".lc-opt", "margin"), "0 -8px");
+  assert.equal(one(css, ".lc-opt + .lc-opt", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
+  // The foot row: 8 from the card's right and bottom edges, the buttons at its right end even when they wrap.
+  assert.equal(one(css, ".lc-ask-foot", "padding"), "0 8px 8px 14px");
+  assert.equal(one(css, ".lc-ask-foot", "justify-content"), "flex-end");
 });

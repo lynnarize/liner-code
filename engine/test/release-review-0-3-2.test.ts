@@ -147,11 +147,12 @@ test("A queued message dragged over the message box drops nothing into it", () =
 });
 
 test("Liner Design's pages are reached and opened from the keyboard, as they were when each was a button", () => {
+  // Since the redraw (2026-12-13) the pages are the canvas's chip: a button that opens a menu whose rows are the menu's own
+  // buttons (ui.tsx Row), so Tab reaches the chip and Enter or Space opens a page.
   const layers = app("design/Layers.tsx");
-  const row = layers.slice(layers.indexOf("{file.pages.map((p) => ("), layers.indexOf('<SideLabel name="Layers" />'));
-  assert.match(row, /tabIndex=\{0\}/, "a page row takes no focus");
-  assert.match(row, /role="button"/);
-  assert.match(row, /onKeyDown=\{\(e\) => \{[\s\S]*?e\.target !== e\.currentTarget[\s\S]*?e\.key === "Enter" \|\| e\.key === " "[\s\S]*?design\.setPage\(p\.id\)/, "Enter or Space on a page doesn't open it");
+  const chip = layers.slice(layers.indexOf("export function PageChip("), layers.indexOf("\n}\n", layers.indexOf("export function PageChip(")));
+  assert.match(chip, /triggerClass="ld-corner-b ld-page-b l-focus"/, "the page chip isn't a button that takes focus");
+  assert.match(chip, /\{file\.pages\.map\(\(p\) => \(\s*<Row key=\{p\.id\} title=\{p\.name\}[^\n]*onPick=\{\(\) => \(close\(\), design\.setPage\(p\.id\)\)\}/, "a page isn't a row of the chip's menu that opens it");
 });
 
 test("A key the engine missed while it reconnected leaves the shell and its scrollback on screen", () => {

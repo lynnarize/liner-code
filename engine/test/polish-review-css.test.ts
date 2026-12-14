@@ -50,15 +50,11 @@ test("Every menu lights the row you point at or reach by keyboard with the menu'
 });
 
 test("A picked or open control keeps its wash under the pointer: the quieter hover wash never covers it", () => {
+  // The canvas's corner chips' picks (the page, the zoom's number; the redraw, 2026-12-13) keep their open wash too.
   const face = sheet("design/design-face.css");
-  for (const sel of [".ld-zoom", ".ld-ver-t"]) {
-    assert.equal(blocks(face, `${sel}:hover`).length, 0, `${sel}'s hover wash covers it while it is open`);
-    assert.equal(one(face, `${sel}:hover:not([data-open])`, "background"), "var(--l-wash)");
-    assert.equal(one(face, `${sel}[data-open]`, "background"), "var(--l-wash-2)");
-  }
-  const insp = sheet("design/inspector.css");
-  assert.equal(blocks(insp, ".ld-itab:hover").length, 0, "the inspector's picked tab loses its wash under the pointer");
-  assert.equal(one(insp, '.ld-itab:hover:not([aria-selected="true"])', "background"), "var(--l-wash)");
+  assert.equal(blocks(face, ".ld-corner-b:hover").length, 0, "a corner chip's hover wash covers it while it is open");
+  assert.equal(one(face, ".ld-corner-b:hover:not([data-open])", "background"), "var(--l-wash)");
+  assert.equal(one(face, ".ld-corner-b[data-open]", "background"), "var(--l-wash-2)");
   const pane = sheet("pane.css");
   assert.equal(blocks(pane, ".lc-pane-tool:hover:not(:disabled)").length, 0, "a pressed pane tool loses its wash under the pointer");
   assert.equal(one(pane, '.lc-pane-tool:hover:not(:disabled):not([aria-pressed="true"]):not([data-open])', "background"), "var(--l-wash)");
@@ -188,9 +184,9 @@ test("The Wall's rules are each written once with the values that drew, and the 
   const thin = rules(sheet("surfaces.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").map((r) => r.list.join(", "));
   assert.deepEqual(thin, [".lc-term-box .xterm-viewport"]);
   assert.equal(rules(sheet("timeline.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").length, 0);
-  // The tab over the message box is the card's solid fill, so a paper layer under it showed nothing.
-  assert.equal(blocks(sheet("app.css"), ".lc-tray-head::before").length, 0, "the dead paper layer under the tab is still there");
-  assert.equal(one(sheet("app.css"), ".lc-tray-head", "background"), "var(--lc-card)");
+  // The rows over the message box sit on its card's solid fill (One card, 2026-12-14), so a paper layer under them shows nothing.
+  assert.equal(blocks(sheet("app.css"), ".lc-tray-head::before").length, 0, "the dead paper layer under the old tab is still there");
+  assert.equal(one(sheet("app.css"), ".lc-tray", "background"), "var(--lc-card)");
   // No @container ld-bar is left, so the top row is no container.
   assert.doesNotMatch(sheet("design/design-face.css"), /container: ld-bar/);
   assert.doesNotMatch(sheet("design/design-face.css"), /@container ld-bar/);

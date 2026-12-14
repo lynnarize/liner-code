@@ -1,5 +1,5 @@
 /*
-  Scrub the turns: the canvas's top row steps back through the copies the engine keeps of the
+  Scrub the turns: the panel's Versions tab steps back through the copies the engine keeps of the
   design file (canvas.versions, by key): one at the end of each turn that changed it, and one
   "before" copy each time something is brought back. While a kept copy is shown the canvas only
   looks: every change refuses (store.scrub), and a bar over the canvas says which copy it is,
@@ -10,14 +10,13 @@
   frames' HTML), shown in the file's place without writing anything. A copy that can't be read is
   still named and can be brought back; the canvas then keeps showing the file as it is now.
 */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { CanvasVersion } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { onStream, rpc, useEngine } from "../engine";
 import { I } from "../icons";
-import { Pop, Row, Sep } from "../ui";
-import { PaneButton } from "../Pane";
+import { PaneButton, PaneNote, PaneRowIn, PaneSection } from "../Pane";
 import * as os from "../os";
 import { design, getDesign, onCanvasEvent, useDesign } from "./store";
 import "./build.css";
@@ -81,18 +80,46 @@ async function bringBack(threadId: string, file: string, v: CanvasVersion) {
   });
 }
 
-/** The top row's control: one menu of the kept copies, by key, with the older and the newer copy at its top. */
-export function Versions() {
+/*
+  The kept copies and which of them shows, held here for the face: the keeper (always there while a design shows) reads
+  them and draws the bar over the canvas, and the panel's Versions tab lists them. Closing the tab or the panel leaves a
+  copy shown as it is, with its bar and Back to now.
+*/
+type Kept = { list: CanvasVersion[]; key?: string; shown: boolean };
+let kept: Kept = { list: [], shown: false };
+const keptFns = new Set<() => void>();
+const putKept = (p: Partial<Kept>) => ((kept = { ...kept, ...p }), keptFns.forEach((f) => f()));
+const useKeptCopies = () => useSyncExternalStore((f) => (keptFns.add(f), () => void keptFns.delete(f)), () => kept);
+
+/** Shows the kept copy at `i` of the list (past its end: the design now), reading its frames from the engine's copy. */
+async function look(threadId: string, file: string, i: number) {
+  const list = kept.list;
+  if (i >= list.length) return design.scrub(undefined);
+  const v = list[Math.max(0, i)];
+  putKept({ key: v.key });
+  try {
+    const got = await rpc("canvas.version.read", { threadId, file, key: v.key });
+    putKept({ shown: true });
+    return design.scrub(v.turn, got);
+  } catch {
+    // shown by name only
+  }
+  putKept({ shown: false });
+  design.scrub(v.turn);
+}
+
+/**
+  Always there while a design shows (DesignFace.tsx): reads the kept copies of the open file, keeps what could change the
+  file out of reach while one is shown, and draws the bar over the canvas that says which copy it is.
+*/
+export function VersionsKeeper() {
   const threadId = useDesign((s) => s.threadId);
   const file = useDesign((s) => s.file?.id);
   const mock = useDesign((s) => s.mock);
   const scrub = useDesign((s) => s.scrub);
   const status = useEngine((s) => s.threads.find((t) => t.id === threadId)?.status);
-  const [list, setList] = useState<CanvasVersion[]>([]);
+  const { list, key, shown } = useKeptCopies();
   const [n, setN] = useState(0);
-  const [shown, setShown] = useState(false);
-  // Which copy is shown, by its key (two copies can share a turn number); the store only knows that one is.
-  const [key, setKey] = useState<string | undefined>();
   // Only a change to this design file asks for its copies again (any folder's change used to).
   useEffect(() => onStream((e) => void (e.type === "canvas.changed" && e.cwd === getDesign().cwd && e.file === getDesign().file?.id && setN((x) => x + 1))), []);
   useEffect(() => {
@@ -100,20 +127,20 @@ export function Versions() {
     return () => void (relist = () => {});
   }, []);
   useEffect(() => {
-    if (!threadId || !file || mock) return setList([]);
+    if (!threadId || !file || mock) return putKept({ list: [] });
     let live = true;
-    const t = window.setTimeout(() => void rpc("canvas.versions", { threadId, file }).then((v) => live && setList([...v].sort((a, b) => a.at - b.at)), () => live && setList([])), 400);
+    const t = window.setTimeout(() => void rpc("canvas.versions", { threadId, file }).then((v) => live && putKept({ list: [...v].sort((a, b) => a.at - b.at) }), () => live && putKept({ list: [] })), 400);
     return () => void ((live = false), clearTimeout(t));
   }, [threadId, file, mock, n, status]);
   // Another file, or another session: the canvas shows what's there now again.
   useEffect(() => () => design.scrub(undefined), [threadId, file]);
   useEffect(() => {
-    if (scrub === undefined) setKey(undefined);
+    if (scrub === undefined) putKept({ key: undefined });
   }, [scrub]);
-  // While a kept copy is shown, what could change the file can't be reached: the inspector, the dock (its send too), the rail, the bars on the canvas.
+  // While a kept copy is shown, what could change the file can't be reached: the panel's Design tab (it says so itself), the dock (its send too), the tools.
   useEffect(() => {
     const face = document.querySelector(".ld-face");
-    const parts = [...document.querySelectorAll<HTMLElement>(".ld-insp-col, .ld-dock, .ld-rail")];
+    const parts = [...document.querySelectorAll<HTMLElement>(".ld-dock, .ld-rail")];
     const on = scrub !== undefined;
     face?.toggleAttribute("data-ld-scrub", on);
     for (const el of parts) el.inert = on;
@@ -122,42 +149,48 @@ export function Versions() {
       for (const el of parts) el.inert = false;
     };
   }, [scrub]);
-  if (!list.length || !threadId || !file) return null;
+  const now = scrub === undefined ? undefined : list.find((v) => v.key === key);
+  if (!now || !threadId || !file) return null;
+  return <ScrubBar v={now} shown={shown} threadId={threadId} file={file} />;
+}
+
+/** The panel's Versions tab: the older and the newer copy, Now, and every kept copy by its turn, the one shown ticked. */
+export function VersionsTab() {
+  const threadId = useDesign((s) => s.threadId);
+  const file = useDesign((s) => s.file?.id);
+  const scrub = useDesign((s) => s.scrub);
+  const status = useEngine((s) => s.threads.find((t) => t.id === threadId)?.status);
+  const { list, key } = useKeptCopies();
+  if (!list.length || !threadId || !file) return <PaneNote icon={<I.clock size={20} />} title="No kept copies yet">A copy is kept at the end of each turn that changes the design.</PaneNote>;
   const now = scrub === undefined ? undefined : list.find((v) => v.key === key);
   const at = now ? list.indexOf(now) : list.length;
-  const look = async (i: number) => {
-    if (i >= list.length) return design.scrub(undefined);
-    const v = list[Math.max(0, i)];
-    setKey(v.key);
-    try {
-      const got = await rpc("canvas.version.read", { threadId, file, key: v.key });
-      setShown(true);
-      return design.scrub(v.turn, got);
-    } catch {
-      // shown by name only
-    }
-    setShown(false);
-    design.scrub(v.turn);
-  };
   const busy = status === "running";
   return (
-    <span className="ld-ver">
-      <Pop label={now ? `${nameOf(now)}: the kept copies` : "The design now: its kept copies"} width={280} align="end" triggerClass="ld-ver-t" trigger={<><I.clock size={14} /><span className="ld-num ld-ell">{now ? nameOf(now) : "Now"}</span><I.chevD size={12} /></>} menu>
-        {(close) => (
-          <>
-            <Row title="Older copy" icon={<I.chevL size={16} />} disabled={at <= 0 || busy} onPick={() => (close(), void look(at - 1))} />
-            <Row title="Newer copy" icon={<I.chevR size={16} />} disabled={!now} onPick={() => (close(), void look(at + 1))} />
-            <Sep />
-            <Row title="Now" note="As it is" on={!now} onPick={() => (close(), design.scrub(undefined))} />
-            <Sep />
-            {[...list].reverse().map((v) => (
-              <Row key={v.key} title={nameOf(v)} which={`${v.frames} ${v.frames === 1 ? "frame" : "frames"}`} end={when(v.at)} on={now?.key === v.key} disabled={busy} onPick={() => (close(), void look(list.indexOf(v)))} />
-            ))}
-          </>
-        )}
-      </Pop>
-      {now && <ScrubBar v={now} shown={shown} threadId={threadId} file={file} />}
-    </span>
+    <div className="ld-body ld-pn-ver">
+      <PaneSection label={now ? nameOf(now) : "Now"} note={`${list.length} kept`}>
+        <button type="button" className="lc-pane-row l-focus ld-pn-vrow" disabled={at <= 0 || busy} onClick={() => void look(threadId, file, at - 1)}>
+          <PaneRowIn icon={<I.chevL size={14} />}>Older copy</PaneRowIn>
+        </button>
+        <button type="button" className="lc-pane-row l-focus ld-pn-vrow" disabled={!now} onClick={() => void look(threadId, file, at + 1)}>
+          <PaneRowIn icon={<I.chevR size={14} />}>Newer copy</PaneRowIn>
+        </button>
+      </PaneSection>
+      <PaneSection label="Copies">
+        <button type="button" className="lc-pane-row l-focus ld-pn-vrow" aria-pressed={!now} onClick={() => design.scrub(undefined)}>
+          <PaneRowIn icon={now ? <I.clock size={14} /> : <I.check size={14} />} value="As it is" quiet>
+            Now
+          </PaneRowIn>
+        </button>
+        {[...list].reverse().map((v) => (
+          <button key={v.key} type="button" className="lc-pane-row l-focus ld-pn-vrow" aria-pressed={now?.key === v.key} disabled={busy} onClick={() => void look(threadId, file, list.indexOf(v))}>
+            <PaneRowIn icon={now?.key === v.key ? <I.check size={14} /> : <I.clock size={14} />} value={`${v.frames} ${v.frames === 1 ? "frame" : "frames"} · ${when(v.at)}`} quiet>
+              {nameOf(v)}
+            </PaneRowIn>
+          </button>
+        ))}
+      </PaneSection>
+      {busy && <p className="ld-note ld-pn-ver-note">A turn is running: the copies wait until it ends.</p>}
+    </div>
   );
 }
 

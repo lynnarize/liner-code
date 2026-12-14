@@ -12,6 +12,7 @@
   keep to the lean, and how many checks it fails (while the checks are on). Keep this one puts its page into the original
   (which keeps its place, name, file and build link) and drops the takes; Mix two picks two and
   starts the ask in the dock; Drop the others keeps the picked take beside the original.
+  "3 more like this" on a picture box asks its maker for more takes instead (Pictures.tsx moreTakes).
 */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { DesignFrame, FrameBy, LeanTokens, Thread } from "@contracts";
@@ -297,6 +298,10 @@ sayBar.hidden = () => {
 sayBar.more = (sel) => {
   const first = getDesign().sel[0];
   if (!sel || !first) return;
+  // On a picture box it means more takes of its picture, offered in the message box's strip, not more frames. Pictures.tsx
+  // is asked for when pressed, not imported: importing it here would load the rail and the canvas before checks.ts is done.
+  const n = getDesign().node;
+  if (first.node && getDesign().sel.length === 1 && n?.id === first.node && (n.kind === "image" || /background-image:\s*url\(/i.test(n.html.split(">")[0]))) return void import("./Pictures").then((m) => m.moreTakes());
   const r = document.querySelector(".ld-say [data-strong]")?.getBoundingClientRect();
   setMenu({ at: { x: r ? r.left : innerWidth / 2, y: r ? r.bottom + 6 : innerHeight / 2 }, frame: first.frame, node: first.node });
 };

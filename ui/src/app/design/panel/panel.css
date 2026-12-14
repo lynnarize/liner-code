@@ -1,0 +1,189 @@
+/*
+  The Design face's right panel (panel/Panel.tsx), in Code's frame: its head row is dock.css's .lc-ptabs as it is, the
+  surfaces surfaces.css's .lc-surface. What is its own: the column's width (340, 520 made wide), the Design tab's two titled
+  panes (a 34px head over a hairline, its name in ink, what it is about in grey, its tools at the right end; Layers about
+  40% of the height and scrolling on its own, Style the rest), the Lean and Versions tabs' rows, and the quiet count on +.
+  The app's tokens only.
+*/
+.ld-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--lc-paper);
+  color: var(--l-ink);
+  font-size: 13px;
+}
+.ld-panel > .lc-surface {
+  container-type: inline-size;
+}
+/* A fixed tab not in front while a tab from + is open (Panel.tsx `bare`): its icon alone, square as an icon button. */
+.ld-ptabs .lc-ptab[data-bare] .lc-ptab-n {
+  display: none;
+}
+.ld-ptabs .lc-ptab[data-bare] .lc-ptab-b {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.ld-ptab-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- The Design tab: Layers over Style ---------- */
+.ld-pn-design {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.ld-pn-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Layers takes what it needs up to about 40% of the height and scrolls in it; Style has the rest. */
+.ld-pn-layers {
+  flex: 0 1 auto;
+  max-height: 40%;
+}
+.ld-pn-design[data-folded] > .ld-pn-layers {
+  flex: none;
+}
+.ld-pn-style {
+  flex: 1 1 0;
+  border-top: 0.5px solid var(--lc-hair);
+}
+.ld-pn-h {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 8px 0 16px;
+}
+/* Layers' head folds the pane: its words are the button, the chevron turns while it is folded. */
+.ld-pn-hb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.ld-pn-hb > svg {
+  flex: none;
+  color: var(--l-ink-4);
+  transition: rotate 140ms ease;
+}
+.ld-pn-design[data-folded] .ld-pn-hb > svg {
+  rotate: -90deg;
+}
+@media (hover: hover) {
+  .ld-pn-hb:hover {
+    background: var(--l-wash);
+  }
+}
+.ld-pn-t {
+  flex: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.ld-pn-about {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.ld-pn-h .lc-pane-tool {
+  width: 24px;
+  height: 24px;
+}
+.ld-pn-scroll {
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ld-pn-scroll > .ld-none {
+  padding: 4px 8px 8px;
+}
+/* The picked layer's row is tinted in the selection's blue, as its outline on the canvas is (board Picked). */
+.ld-pn-scroll .ld-ly[data-on] {
+  background: color-mix(in oklab, var(--lc-blue) 14%, transparent);
+}
+.ld-pn-scroll .ld-ly[data-on] > svg {
+  color: var(--lc-blue);
+}
+.ld-pn-style > .ld-body {
+  flex: 1;
+}
+
+/* ---------- The Lean tab ---------- */
+.ld-pn-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+.ld-pn-sws {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px 2px;
+}
+.ld-pn-sws > i {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--lc-r-tag);
+  box-shadow: inset 0 0 0 0.5px var(--l-line-strong, var(--lc-line2));
+}
+.ld-pn-rows > .ld-pn-lean-note {
+  margin: 0;
+  padding: 2px 8px 4px;
+  color: var(--l-ink-3);
+  font-size: 12px;
+}
+
+/* ---------- The Versions tab: rows that pick a copy, the one shown ticked ---------- */
+.ld-pn-vrow {
+  width: calc(100% - 16px);
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.ld-pn-vrow[aria-pressed="true"] {
+  background: var(--l-wash-2);
+}
+.ld-pn-vrow:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ld-pn-ver-note {
+  margin: 8px 16px;
+}
+
+/* A kept copy shown dims what changes the file (build.css), but the panel stays usable for the copies themselves: only the
+   Design tab, which refuses changes then (inert), reads as away. */
+.ld-face[data-ld-scrub] .ld-insp-col {
+  opacity: 1;
+}
+.ld-face[data-ld-scrub] .ld-pn-design {
+  opacity: 0.45;
+}

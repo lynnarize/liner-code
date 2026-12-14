@@ -12,9 +12,9 @@
   data-source attribute a React plugin left); otherwise the agent finds the file itself. The page
   reloads by itself when the change lands (the dev server's hot reload).
 
-  Here too: the server's rows under the canvas's top row's ··· (which server, Stop and Restart with
-  the Browser panel's rules), and "Put the running app on the canvas" for the Frame tool's menu and
-  Design Home.
+  On the canvas a live frame's name row carries its address and a Compare chip (LiveMark). Here too:
+  the server's rows in the design title's menu (which server, Stop and Restart with the Browser
+  panel's rules), and "Put the running app on the canvas" for the Frame tool's menu and the Library.
 */
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FRAME_SIZES, type DesignFrame, type FrameOp, type LaunchAsk, type LaunchServer, type LocalServer, type NodeRead, type Project } from "@contracts";
@@ -27,7 +27,8 @@ import { MenuFoot, PanelHead, Row, Sep, SubMenu } from "../ui";
 import { PaneButton } from "../Pane";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
 import { frames } from "./bridge";
-import { askAgent, shownAsk } from "./BuildTab";
+import { askAgent, shownAsk, useBuilds } from "./BuildTab";
+import { compareOn, openCompare, pathFor } from "./Compare";
 import { design, getDesign, subscribeDesign, useDesign, type DesignState } from "./store";
 import { STYLE_TOP } from "./inspect/slots";
 import "./build.css";
@@ -79,9 +80,17 @@ export function useLiveSrc(frame: DesignFrame) {
   return src;
 }
 
-/** Beside a live frame's name: the globe that means the running app, and its address (or, after the first of a page, what differs: "390 wide", "/station"). */
+/**
+  Beside a live frame's name (board Build): its address in the quiet ink ("localhost:5173/station", or after the first of a
+  page what differs: "390 wide", "/station"), and a Compare chip that lays this page over the frame built from it: the built
+  frame whose file is this address's page (Compare.tsx pathFor), else the picked built frame, else the first built one. The
+  chip is there once a frame is built, as what can't act yet isn't shown.
+*/
 export function LiveMark({ frame }: { frame: DesignFrame }) {
   const file = useDesign((s) => s.file);
+  const sel = useDesign((s) => s.sel);
+  const builds = useBuilds();
+  const comparing = useSyncExternalStore(compareOn.sub, compareOn.frame);
   if (frame.kind !== "live") return null;
   const at = partsOf(frame.url);
   const live = (file?.frames ?? []).filter((f) => f.kind === "live");
@@ -89,10 +98,33 @@ export function LiveMark({ frame }: { frame: DesignFrame }) {
   const same = before.find((f) => f.url === frame.url);
   const host = before.find((f) => partsOf(f.url)?.port === at?.port);
   const text = !at ? (frame.url ?? "") : same ? `${frame.w} wide` : host ? at.path : `localhost:${at.port}${at.path === "/" ? "" : at.path}`;
+  const built = (file?.frames ?? []).filter((f) => f.kind === "drawn" && builds[f.id] && builds[f.id].state !== "none" && !f.missing);
+  // This page's path as a built file's page is said (/phone-station.html and /phone-station are one page).
+  const path = ((at?.path ?? "/").split(/[?#]/)[0].replace(/\.[a-z]+$/i, "").replace(/(^|\/)index$/i, "").toLowerCase().replace(/\/+$/, "") || "/");
+  const target = built.find((f) => pathFor(builds[f.id].file) === path) ?? built.find((f) => sel.some((x) => x.frame === f.id)) ?? built[0];
+  const on = Boolean(comparing && built.some((f) => f.id === comparing));
+  // One part on the name row, so the address gives way (to an ellipsis) before the chip does: the row wraps whole parts away.
   return (
-    <span className="ld-lmark" title={`The running app: ${frame.url}`}>
-      <I.globe size={12} />
-      {text}
+    <span className="ld-lrow">
+      <span className="ld-lmark" title={`The running app: ${frame.url}`}>
+        <I.globe size={12} />
+        <span className="ld-ell">{text}</span>
+      </span>
+      {target && (
+        // Its presses are its own: the name row under it drags the frame.
+        <button
+          type="button"
+          className="ld-cmp-chip l-focus"
+          aria-pressed={on}
+          title={on ? "Stop comparing" : `Compare ${target.name} with this page of the running app`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={() => void openCompare(on ? undefined : target.id, on ? undefined : (at?.path ?? "/"))}
+        >
+          <I.split size={12} />
+          {on ? "Stop comparing" : "Compare"}
+        </button>
+      )}
     </span>
   );
 }
@@ -440,14 +472,14 @@ function Picker({ threadId, onPut, onClose }: { threadId?: string; onPut: (port:
   );
 }
 
-// The Frame tool's menu (and the server's rows under the top row's ···) open the picker in the top row's place.
+// The Frame tool's menu (and the server's rows in the title's menu) open the picker in the top row's place.
 let pickerOpen = false;
 const pickerFns = new Set<() => void>();
 export const openLivePicker = (on = true) => ((pickerOpen = on), pickerFns.forEach((f) => f()));
 const usePicker = () => useSyncExternalStore((f) => (pickerFns.add(f), () => void pickerFns.delete(f)), () => pickerOpen);
 
 /**
-  The canvas's top row keeps the server of the live frames under its ···: which server (its name, its
+  The design title's menu keeps the server of the live frames: which server (its name, its
   port and whether it runs, in words), Stop and Restart as the Browser panel has them (launch.json's by
   name; one the session started, Stop only; anyone else's, neither), and another page of it. The rows
   go in the menu (`rows`, none while no live frame is on the canvas); what they open outlives the menu

@@ -50,8 +50,12 @@
   max-width: 100%;
   overflow: hidden;
 }
+/* The name's line is as tall as its letters (line-height 1), and cutting to an ellipsis clips at that box: the face's own
+   line is taller, so the tails of "Design" and "Security" are inside it. The extra is even above and below, so the
+   word stays level with "Liner". */
 .lc-sb-foot .lc-sb-name-face {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.5;
 }

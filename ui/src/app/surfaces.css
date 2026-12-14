@@ -3850,9 +3850,9 @@
   }
 }
 /* ---------- The ask at the composer (Ask.tsx) ---------- */
-/* It takes the head of the composer's tray: nothing else in the session waits on you more. Line and dot (board Light):
-   it is a card in the message box's shape, its corner 16, with an amber-tinted 0.5px edge (red when it can't be undone)
-   and the amber halftone in its corner; the tray itself draws no ring round it. */
+/* It is the first part of the message box's card (board One card, 2026-12-14): nothing else in the session waits on you
+   more. It has no fill, edge or corner of its own: the card round it takes the amber-tinted edge while it waits (red when
+   it can't be undone, app.css .lc-tray), and the rule parts it from the field under it. */
 /* A grant in "What this session no longer asks about" (Ask.tsx GrantRow): only its word at the end takes it back, so the row itself is still. */
 .lc-row.lc-dask-rule {
   cursor: default;
@@ -3887,18 +3887,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
-  /* The card corner, as the message box under it has (board 1: the box and the docked asks take 12, not the sheet's 16). */
-  border-radius: var(--lc-r-card);
-  /* The message box's own fill, and only its amber edge: it stands on the sheet as the box does, with no lift of its own. */
-  background: var(--lc-card);
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2));
   outline: 0;
   container: lc-dask / inline-size;
   animation: lc-row-in 180ms ease-out backwards;
-}
-.lc-dask[data-high] {
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2));
 }
 html[data-motion="quick"] .lc-dask {
   animation: none;
@@ -3941,10 +3932,12 @@ html[data-motion="quick"] .lc-dask {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The command, a row a step, each on one line until it's shown whole. Past eight rows it scrolls. */
+/* The command, a row a step, each on one line until it's shown whole. Past eight rows it scrolls. Its well reaches 8 in from
+   the card's sides (the body's 16 less 8), so its corner is the card's 20 less that 8. */
 .lc-dask-cmd {
   min-width: 0;
-  border-radius: var(--lc-r-row);
+  margin: 0 -8px;
+  border-radius: calc(var(--lc-r-box) - 8px);
   background: var(--lc-ground);
   box-shadow: inset 0 0 0 0.5px var(--lc-hair);
 }
@@ -4103,13 +4096,22 @@ html[data-motion="quick"] .lc-dask {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The foot row (board One card): a grey note at its left from the card's 16, the answers at its right end, 8 from the card's
+   right and bottom edges. A note too long to share the row takes its own line over the answers. */
 .lc-dask-acts {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   min-width: 0;
-  padding: 0 16px 10px;
+  min-height: 36px;
+  padding: 0 8px 8px 16px;
+}
+.lc-dask-acts > .lc-dask-facts {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
 }
 /*
   A plan docked on the box (Timeline.tsx Proposal, board 3 topic 3): "Demo's plan" in grey with its size as a tag at the
@@ -4211,10 +4213,11 @@ html[data-motion="quick"] .lc-dask {
   }
 }
 .lc-dask-hint {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--l-ink-3);
-  font-size: 13px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -105,10 +105,12 @@ test("The chat's Ship and pull request cards wear the cards' bordered skin and o
   for (const sel of [".lc-ship-morph", ".lc-prc"]) {
     const b = blocks(css, sel)[0];
     assert.equal(value(b, "border"), "0.5px solid var(--l-line-2)", `${sel} has no 0.5px rule round it`);
-    assert.equal(value(b, "border-radius"), "var(--lc-r-card)", `${sel} is not at the cards' corner`);
+    // Open, both are the chat's cards and take the box's 20 corner ("One card", 2026-12-14); shut, Ship is a small button at the card corner.
+    assert.equal(value(b, "border-radius"), sel === ".lc-prc" ? "var(--lc-r-box)" : "var(--lc-r-card)", `${sel} is not at its corner`);
     assert.equal(value(b, "background"), "none", `${sel} is still filled`);
     assert.equal(value(b, "box-shadow"), undefined, `${sel} still has the card ring`);
   }
+  assert.match(css, /\.lc-ship:is\(\[data-p="1"\], \[data-p="2"\], \[data-p="3"\]\) \.lc-ship-morph \{[^}]*border-radius: var\(--lc-r-box\);/, "the open Ship card is not at the box's corner");
   const pr = src("PrCard.tsx");
   assert.ok(!/data-kind="(accent|primary)"/.test(pr), "a pull request card's action is not ink");
   assert.match(pr, />\s*Open on GitHub\s*</, "the card still says View pull request");

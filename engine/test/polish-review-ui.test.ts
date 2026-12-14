@@ -148,13 +148,15 @@ test("The design canvas measures where the say bar may sit in a layout effect, n
   assert.match(canvas, /useLayoutEffect\(\(\) => \{\s*const cv = root\.current;\s*if \(!picking \|\| !cv\) return;[\s\S]*?new ResizeObserver\(read\);[\s\S]*?\}, \[picking\]\);/);
 });
 
-test("Liner Design's top row refits from the fold it has, only when its widths change, and not for the zoom's number", () => {
+test("Liner Design's top row refits from the fold it has, and only when its widths change", () => {
   const fold = fn(code("design/DesignFace.tsx"), "function useFold(");
   assert.doesNotMatch(fold, /let level = 0;/, "every change folds the row up again from the top");
   assert.match(fold, /let level = Math\.min\(FOLDS, Number\(el\.dataset\.fold\) \|\| 0\);/);
   assert.match(fold, /if \(widths\(\) === was\) return;/);
-  assert.match(fold, /new MutationObserver\(\(list\) => list\.some\(\(m\) => !zoom\(m\.target\)\) && later\(\)\)/);
-  assert.match(fold, /closest\("\.ld-zoom"\)/);
+  // The zoom's number left the row in the redraw (2026-12-13, it is the canvas's chip), so every change in the row is heard;
+  // widths() still keeps a change that moves nothing from refolding it.
+  assert.match(fold, /const mo = new MutationObserver\(later\);/);
+  assert.doesNotMatch(fold, /ld-zoom/);
 });
 
 test("A design tab's unused mark is gone, with the imports only it used", () => {

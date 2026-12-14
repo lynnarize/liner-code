@@ -37,21 +37,23 @@ const appSheets = () => {
 
 test("The message box sits flat on the sheet: the card's fill and its 0.5px ring, no shadow or blur of its own, and no lift left for anything to use", () => {
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, ".lc-card")[0], "background"), "var(--lc-card)", "the box isn't the card's fill");
-  assert.equal(value(blocks(css, ".lc-card")[0], "box-shadow"), "var(--lc-card-ring)", "the box has a shadow, not just its ring");
+  // One card (2026-12-14): the tray is the card; the field and its controls (.lc-card) are its last part, 16 in.
+  assert.equal(value(blocks(css, ".lc-tray")[0], "background"), "var(--lc-card)", "the box isn't the card's fill");
+  assert.equal(value(blocks(css, ".lc-tray")[0], "box-shadow"), "var(--lc-tray-ring, var(--lc-card-ring))", "the box has a shadow, not just its ring");
   assert.equal(value(blocks(css, ".lc-card")[0], "padding"), "12px 8px 8px 16px", "the box's words don't start 16 in");
-  assert.equal(value(blocks(css, ".lc-card")[0], "backdrop-filter"), undefined, "the box blurs what is under it by default");
+  for (const sel of [".lc-tray", ".lc-card"]) assert.equal(value(blocks(css, sel)[0], "backdrop-filter"), undefined, "the box blurs what is under it by default");
   // Glass is the person's own choice (Settings › Appearance): only its Tinted and Clear looks see through.
   for (const [sel, body] of [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]] as const)) {
-    if (/\.lc-card\b/.test(sel) && /backdrop-filter/.test(body)) assert.match(sel, /data-composer="(tinted|clear)"/, `${sel} blurs the box without the person asking`);
+    if (/\.lc-(card|tray)\b/.test(sel) && /backdrop-filter/.test(body)) assert.match(sel, /data-composer="(tinted|clear)"/, `${sel} blurs the box without the person asking`);
   }
   for (const file of appSheets()) assert.doesNotMatch(readFileSync(file, "utf8"), /--lc-raise/, `${file.pathname.split("/app/")[1]} still uses the box's old lift`);
-  // An ask docked on the box stands as the box does: its amber edge only.
-  let edge = value(blocks(sheet("surfaces.css"), ".lc-dask")[0], "box-shadow") ?? "";
+  // An ask docked in the box has no edge of its own: the card round it waits in its amber edge only, no shadow beside it.
+  assert.equal(value(blocks(sheet("surfaces.css"), ".lc-dask")[0], "box-shadow"), undefined, "the ask draws an edge of its own inside the card");
+  let edge = value(blocks(css, ".lc-tray:has(> .lc-tray-head > .lc-dask)")[0] ?? "", "--lc-tray-ring") ?? "";
   while (/\([^()]*\)/.test(edge)) edge = edge.replace(/\([^()]*\)/g, "");
-  assert.equal(edge, "0 0 0 0.5px color-mix", "the ask has a shadow beside its edge");
+  assert.equal(edge, "0 0 0 0.5px color-mix", "the waiting card has a shadow beside its edge");
   // In the Design dock the tray is the one card floating on the canvas; the box in it draws no edge of its own.
-  assert.equal(one(css, ".ld-dock .lc-card", "box-shadow"), "none");
+  assert.equal(blocks(css, ".ld-dock .lc-card").length, 0, "the dock still undoes an edge the field no longer has");
   assert.match(blocks(sheet("design/design-face.css"), ".ld-dock .lc-tray").map((b) => value(b, "box-shadow")).join(" "), /var\(--lc-float-shadow\)/, "the Design dock doesn't float as one card");
 });
 
@@ -179,25 +181,30 @@ test("A steer the tool turned down waits in the queue saying so, as one it has n
   }
 });
 
-test("A queued steer the tool couldn't take says so on its row, an edited row is marked by the second wash alone, and Send now is a small app button", () => {
+test("A queued steer the tool couldn't take says so on its row, an edited row is marked by its fainter words and its pressed Edit, and Send now is a small app button", () => {
   const composer = code("Composer.tsx");
   assert.match(composer, /\{q\.unsteered && \(\s*<span className="lc-queued-why"[^>]*>\s*\{toolName\} can't take a message mid-turn: queued\s*<\/span>/, "the row doesn't say why the steer waits");
   assert.doesNotMatch(composer, /lc-queued-tag|>Editing</, "a queued message being edited is announced twice");
   assert.match(composer, /\{\(!busy \|\| thread\?\.steers\) && \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
   const css = sheet("app.css");
-  assert.match(one(css, ".lc-queued-row[data-editing]", "background") ?? "", /var\(--l-wash-2\)/, "the row being edited isn't on the second wash");
+  // A head row inside the box's card since One card (2026-12-14): a wash on the row would poke out past the card's corner, so
+  // the row being edited keeps the card's fill, its words go fainter (they are in the box now) and its Edit stays pressed.
+  assert.equal(one(css, ".lc-queued-row[data-editing]", "background"), undefined, "the row being edited paints a wash inside the card");
   assert.equal(one(css, ".lc-queued-row[data-editing]", "box-shadow"), undefined, "the row being edited glows");
+  assert.equal(one(css, ".lc-queued-row[data-editing] .lc-queued-t", "color"), "var(--l-ink-5)", "the row being edited doesn't step back");
+  assert.match(code("Composer.tsx"), /aria-label="Edit" aria-pressed=\{editing\?\.id === q\.id\}/, "the row's Edit doesn't say it is pressed");
+  assert.equal(one(css, '.lc-queued-row[data-editing] .lc-ib[aria-pressed="true"]', "background"), "var(--l-wash-2)", "the row's pressed Edit isn't on the second wash");
   assert.equal(blocks(css, ".lc-queued-now").length, 0, "Send now's own look is left behind");
 });
 
-/* The tab over the box. */
+/* The rows over the field. */
 
-test("The tab over the box is the box's card at 13px with its top corners 12", () => {
-  // Its commit row is gone (the owner, 2026-12-05); the tab keeps its shape for the rows it still carries.
+test("The rows over the field are parts of the box's card at 13px, with no corner, fill or edge of their own", () => {
+  // Its commit row is gone (the owner, 2026-12-05); since One card (2026-12-14) the rows it still carries sit inside the card.
   const css = sheet("app.css");
-  assert.equal(one(css, ".lc-tray-head", "border-radius"), "var(--lc-r-card) var(--lc-r-card) 0 0");
-  assert.equal(one(css, ".lc-tray-head", "background"), "var(--lc-card)");
-  assert.equal(one(css, ".lc-tray-head", "box-shadow"), "var(--lc-card-ring)");
+  assert.equal(one(css, ".lc-tray-head", "border-radius"), undefined, "the rows are a tab with round top corners again");
+  assert.equal(one(css, ".lc-tray-head", "background"), undefined);
+  assert.equal(one(css, ".lc-tray-head", "box-shadow"), undefined);
   assert.equal(one(css, ".lc-trow", "font-size"), "13px");
 });
 
@@ -207,7 +214,8 @@ test("The ask has no Say something else, shows its arrow only when there is a wa
   const ask = code("Ask.tsx");
   assert.doesNotMatch(ask, /Say something else|lc-dask-say/, "the ask repeats what the box under it says");
   assert.match(ask, /export const hasWays = \(it: Ask\) => Boolean\(it\.grants\?\.length\) \|\| offersTurn\(it\);/);
-  assert.match(ask, /\) : hasWays\(it\) \? \(\s*<>\s*<span className="lc-dask-split">/, "the arrow shows with nothing to offer but Run it again");
+  // The don't-ask-again button may stand before it since One card put the main answer last (2026-12-14).
+  assert.match(ask, /\) : hasWays\(it\) \? \(\s*<>\s*(?:\{one && \([\s\S]*?\)\}\s*)?(?:\{\/\*[^]*?\*\/\}\s*)?<span className="lc-dask-split">/, "the arrow shows with nothing to offer but Run it again");
   const ways = ask.slice(ask.indexOf("function Ways("), ask.indexOf("export const hasWays"));
   assert.doesNotMatch(ways, /no longer asks about|<Sep \/>/, "the ask's menu still holds what the session no longer asks about");
   const dock = ask.slice(ask.indexOf("export function AskDock("));
@@ -219,7 +227,8 @@ test("The ask has no Say something else, shows its arrow only when there is a wa
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-dask-top", "padding"), "12px 16px 4px", "the ask's head isn't on the box's text edge");
   assert.equal(one(css, ".lc-dask-body", "padding"), "0 16px 10px");
-  assert.equal(one(css, ".lc-dask-acts", "padding"), "0 16px 10px");
+  // The foot row of the box's card (One card, 2026-12-14): its note from the 16 edge, its buttons 8 from the card's edges.
+  assert.equal(one(css, ".lc-dask-acts", "padding"), "0 8px 8px 16px");
   assert.equal(one(css, ".lc-dask-h", "font-size"), "14px", "the ask's head is between the text sizes");
   assert.equal(blocks(css, ".lc-dask-run").length, 0, "the old white button is left behind");
   // The Security face's question card stands in the same 16.
@@ -266,14 +275,16 @@ test("The access menu shows each keyed level's number, keeps the tick in a colum
 
 /* The box's menus and chips. */
 
-test("The + menu and the / and @ lists are one menu shape: the menu corner, rows at the row corner lit as every menu's are, 14px icons 8 from the words, all starting on the box's edge", () => {
+test("The + menu and the / and @ lists are one menu shape: the menu corner, rows at the menu row's corner lit as every menu's are, 14px icons 8 from the words, all starting on the box's edge", () => {
   const css = sheet("app.css");
-  assert.equal(one(css, ".lc-row", "border-radius"), "var(--lc-r-row)", "a menu row isn't at the row corner");
+  // A row is 8 alone; in a menu, 4 in from its 16, a menu row's 12 (One card, 2026-12-14).
+  assert.equal(one(css, ".lc-row", "border-radius"), "var(--lc-r-row)", "a row isn't at the row corner");
+  assert.equal(one(css, ".l-pop.lc-pop-panel .lc-row", "border-radius"), "var(--lc-r-menu-row)", "a menu row isn't 12 inside the menu's 16");
   assert.equal(one(css, ".lc-mention", "border-radius"), "var(--lc-r-menu)");
   assert.equal(one(css, ".lc-mention", "left"), "0", "the list stands in from the box's edge");
   assert.equal(one(css, ".lc-mention", "max-width"), "100%");
   assert.equal(one(sheet("surfaces.css"), '.lc-mention[aria-label="Commands"]', "right"), "0");
-  assert.equal(one(css, ".lc-mention-row", "border-radius"), "var(--lc-r-row)");
+  assert.equal(one(css, ".lc-mention-row", "border-radius"), "var(--lc-r-menu-row)");
   assert.equal(one(css, ".lc-mention-row", "gap"), "8px");
   assert.equal(one(css, ".lc-mention-row > svg", "width"), "14px");
   assert.equal(one(css, ".lc-mention-row > svg", "color"), "var(--lc-icon)", "the list's icons aren't the menus' grey");

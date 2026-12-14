@@ -31,15 +31,20 @@
      halo. A list that clips its rows (it scrolls, or folds) keeps this much room inside its edge
      and gives it back with a negative margin, so the rows stay put and no ring is cut. */
   --lc-ring: 4px;
-  /* Corners, six sizes (board 1 "One system", 2026-12-04; the inner corner is the outer less its inset, never larger):
-     a checkbox, key cap or swatch 4 (tick); a tag, inline code or a pick inside a track 6 (tag); a row, button, icon
-     button, field, menu row or tooltip 8; a card, panel, menu, ⌘K, dialog or the sheet 12; the Settings sheet 16; a
-     switch, dot or Send round. A menu is 12 again, its 8 rows 4 in from its edge; a field is 8, the corner of the button
-     beside it. Where a part says 5, 7, 9 or 11 it takes the next token by what it is. */
+  /* Corners (board 1 "One system", 2026-12-04, and "One card", 2026-12-14; the inner corner is the outer less its inset,
+     never larger): a checkbox, key cap or swatch 4 (tick); a tag, inline code or a pick inside a track 6 (tag); a row,
+     button, icon button, field or tooltip 8; a card, panel or the sheet 12; a few large floating cards 16 (sheet: Behind
+     Home, an app's ask); a switch, dot or Send round. What is as wide as the message box or stands in the chat is one card
+     of 20 (box): the message box with its rows and a docked ask inside it, the chat's cards, ⌘K, a dialog and the Settings
+     sheet, so no dialog is rounder than the sheet it opens over. A menu, a picker, a small pop-up or a toast is 16 (menu),
+     its rows 4 in from its edge and so 12 (menu-row). A field is 8, the corner of the button beside it. Where a part says
+     5, 7, 9 or 11 it takes the next token by what it is. */
   --lc-r-tick: 4px;
   --lc-r-tag: 6px;
   --lc-r-row: 8px;
-  --lc-r-menu: 12px;
+  --lc-r-menu: 16px;
+  --lc-r-menu-row: 12px;
+  --lc-r-box: 20px;
   --lc-r-field: 8px;
   --lc-r-card: 12px;
   --lc-r-sheet: 16px;
@@ -1067,13 +1072,16 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
 }
 .l-pop.lc-pop-panel {
   display: grid;
+  /* One column no wider than the panel: a row whose words don't wrap (a maker's "via Codex · your ChatGPT plan") is cut to
+     the panel's width by its own ellipsis, where an auto column grew to the words and the panel scrolled sideways. */
+  grid-template-columns: minmax(0, 1fr);
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
-  /* One lean menu shape in the app (2026-11-27; its corner 12 since board 1, 2026-12-04): the menu corner, 4px above and below and at the sides, its rows
-     touching, each 30 high since the lit sheets (28 before) with the row corner 4px in; the menu's own fill, a 0.5px edge and a very soft shadow, no blur; its
+  /* One lean menu shape in the app (2026-11-27; its corner 16 since One card, 2026-12-14): the menu corner, 4px above and below and at the sides, its rows
+     touching, each 30 high since the lit sheets (28 before) with the menu row's corner 4px in; the menu's own fill, a 0.5px edge and a very soft shadow, no blur; its
      icons muted and drawn lighter (--lc-stroke, icons.tsx). Liner's own sheet loads after this one, so the selector carries
      Liner's class to outweigh it. */
   --lc-stroke: var(--lc-menu-stroke);
@@ -1378,9 +1386,15 @@ svg.lc-mark {
 .lc-row-end > .lc-row-on {
   color: var(--l-ink-2);
 }
-/* In a menu a row is 30 high (lit sheets), at the row corner, 4 in from the menu's edge. */
+/* In a menu a row is 30 high (lit sheets), 4 in from the menu's edge, so its corner is the menu's less those 4 (One card:
+   12 in the 16) and a lit first or last row sits even inside the menu's corner. */
 .l-pop.lc-pop-panel .lc-row {
   min-height: 30px;
+  border-radius: var(--lc-r-menu-row);
+}
+/* The rows a menu draws in its own shape (who works and how, the face switch, the model lists) light the same: 12 in the 16. */
+.l-pop.lc-pop-panel :is(.lc-who-row, .lc-who-opt, .lc-how-row, .lc-how-opt, .lc-face-opt, .lc-mp-row, .lc-mp-pick) {
+  border-radius: var(--lc-r-menu-row);
 }
 /* A key at a row's end is plain grey glyphs at 12px, not a key cap. */
 .lc-row-end .lc-kbd {
@@ -2224,7 +2238,8 @@ html[data-native="mac"] .lc-sb-head {
   box-sizing: border-box;
   width: 320px;
   padding: 13px 16px 11px;
-  border-radius: var(--lc-r-card);
+  /* A small pop-up's corner (One card, 2026-12-14). */
+  border-radius: var(--lc-r-menu);
   background: var(--lc-float);
   box-shadow: var(--lc-float-shadow);
   font-size: 13px;
@@ -2276,9 +2291,12 @@ html[data-native="mac"] .lc-sb-head {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  margin: 6px 0 0;
-  padding-bottom: 11px;
-  border-bottom: 0.5px solid var(--lc-hair);
+  /* The rule under the title and where it runs, 8 in from the card's sides as every pop-up's: the line reaches 8 past the
+     card's 16 of padding, its words stay where they were. Painted, as a 0.5px border came out a whole pixel: the lower half
+     of a 1px band, since a 0.5px band set at the foot was rounded off the box and not drawn. */
+  margin: 6px -8px 0;
+  padding: 0 8px 11px;
+  background: linear-gradient(transparent 50%, var(--lc-hair) 50%) center bottom / 100% 1px no-repeat;
   white-space: nowrap;
 }
 .lc-sbc-pj {
@@ -2759,7 +2777,8 @@ html[data-native="mac"] .lc-sb-head {
   }
 }
 /* The card is as tall as its rows up to the room the column leaves it, and scrolls inside past that: its own overflow clips
-   its rows at its 12px corner, and its shadow, ring included, is drawn outside it, which nothing clips. */
+   its rows at its corner (a small pop-up's 16, One card), and its shadow, ring included, is drawn outside it, which nothing
+   clips. Its rows light 4 in at the menu row's 12, so the first and last sit even inside that corner. */
 .lc-dcard {
   --lc-stroke: var(--lc-menu-stroke);
   display: grid;
@@ -2771,7 +2790,7 @@ html[data-native="mac"] .lc-sb-head {
   scrollbar-width: none;
   grid-template-columns: minmax(0, 1fr);
   padding: 4px;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-menu);
   background: var(--lc-float);
   box-shadow: var(--lc-float-shadow);
   text-align: left;
@@ -2782,6 +2801,9 @@ html[data-native="mac"] .lc-sb-head {
   from {
     opacity: 0;
   }
+}
+.lc-dcard :is(.lc-dr-main, .lc-da-main, .lc-dc-ctx) {
+  border-radius: var(--lc-r-menu-row);
 }
 .lc-dr {
   position: relative;
@@ -3732,7 +3754,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   box-shadow: inset 0 -0.5px 0 var(--lc-hair);
 }
 /* What went wrong (Timeline.tsx ErrorText): a card like the plan's and the file's (board 3 topic 1), the card's fill at the
-   card corner, its words in the ink at the answers' 14/22. Only its 0.5px ring and its warning icon are red, so the words
+   chat's cards' 20 corner (board One card), its words in the ink at the answers' 14/22. Only its 0.5px ring and its warning icon are red, so the words
    stay readable; what to type in it is inline code as the answer has it. Under the words, its own row: its 24 buttons,
    Copy, and who said no in grey at the end. */
 .lc-error {
@@ -3741,7 +3763,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   gap: 8px;
   margin: 0;
   padding: 12px 16px;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-box);
   background: var(--lc-card);
   box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 60%, transparent);
   font-size: 14px;
@@ -4098,26 +4120,56 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   }
 }
 
-/* Approvals, questions and plans: cards that wait for you. Line and dot (board Light): each is drawn as the ask on the
-   message box is, the box's corner, the card fill, an amber-tinted 0.5px edge and the amber halftone in its corner. */
+/* Questions and plans in the chat: cards that wait for you (board One card, 2026-12-14), the chat's cards' recipe: the box's
+   20 corner, the card fill and, while it waits, the amber-tinted 0.5px edge the docked ask gives the message box. A head
+   (a plan's title over whose plan it is; a question's count and Skip), a rule 8 in from the sides, the body 14 in (a plan's
+   steps and a question's choices as ruled rows), and a foot row with the buttons at its right end, the main one last.
+   Nothing in it clips, so its edge and a choice's focus ring are never cut. */
 .lc-q .lc-fcard,
 .lc-plan .lc-fcard {
   position: relative;
   display: grid;
-  gap: 12px;
-  overflow: hidden;
-  padding: 14px 16px 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0;
 }
 .lc-tl .lc-q > .lc-fcard,
 .lc-tl .lc-plan > .lc-fcard,
 .lc-q > .lc-fcard,
 .lc-plan > .lc-fcard {
-  border-radius: var(--lc-r-card);
-  background: var(--lc-well);
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
   box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2));
 }
-.lc-plan > .lc-fcard {
-  gap: 10px;
+/* A plan left waiting when the session stopped waits for nobody: a plain card. */
+.lc-tl .lc-plan[data-expired] > .lc-fcard,
+.lc-plan[data-expired] > .lc-fcard {
+  box-shadow: var(--lc-card-ring);
+}
+/* The body's parts stand 14 in from the card's sides, as the head's words and the rows' do. */
+.lc-plan > .lc-fcard > :not(.lc-plan-top, .lc-ask-foot),
+.lc-q > .lc-fcard > :not(.lc-q-top, .lc-ask-foot) {
+  margin-inline: 14px;
+}
+/* A card with no buttons left (a plan that waited as the session stopped) keeps the foot's room under its last line. */
+.lc-plan > .lc-fcard > :last-child:not(.lc-ask-foot) {
+  margin-bottom: 12px;
+}
+/* The rule under the head: 0.5px in the hairline along its foot, 8 in from the card's sides so it never runs under the
+   rounded corner. A line of its own, not a border (a newer Chromium draws a 0.5px border a whole pixel wide) and not a
+   background at the foot (a 0.5px tile there was dropped). */
+.lc-plan-top,
+.lc-q-top {
+  position: relative;
+}
+.lc-plan-top::after,
+.lc-q-top::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  height: 0.5px;
+  background: var(--lc-hair);
+  pointer-events: none;
 }
 .lc-q,
 .lc-plan {
@@ -4129,36 +4181,58 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
     transform: translateY(3px);
   }
 }
+/* A plan's head: its title at 14/500 over one grey line saying whose plan it is, its size at the right end. */
 .lc-plan-top {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  padding: 12px 14px 10px;
 }
 .lc-plan-top > span:first-child {
   display: grid;
   flex: 1;
+  gap: 2px;
   min-width: 0;
 }
 .lc-plan-top small {
   font-size: 13px;
+  line-height: 18px;
   color: var(--l-ink-3);
 }
 .lc-plan-top b {
-  font-size: var(--lc-t-read);
-  font-weight: 600;
-  letter-spacing: -0.012em;
+  font-size: 14px;
+  font-weight: 500;
   line-height: 20px;
+  color: var(--l-ink);
   overflow-wrap: anywhere;
 }
 .lc-fields-quiet {
   margin: 0 10px;
 }
+/* A waiting card's foot row: a grey note at its left from the card's 14, the buttons at its right end, 8 from the card's
+   right and bottom edges, the main one last. A note too long to share the row takes its own line over the buttons. */
 .lc-ask-foot {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 36px;
+  padding: 0 8px 8px 14px;
   font-size: 13px;
+}
+.lc-ask-foot > .lc-quiet {
+  min-width: 0;
+  font-size: 12px;
+}
+.lc-plan > .lc-fcard,
+.lc-q > .lc-fcard {
+  container: lc-ask / inline-size;
+}
+@container lc-ask (max-width: 600px) {
+  .lc-ask-foot > .lc-quiet {
+    flex-basis: 100%;
+  }
 }
 .lc-check {
   display: inline-flex;
@@ -4228,10 +4302,14 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   font-weight: 400;
   color: var(--l-ink-2);
 }
+/* A question's head row: the count, then Skip at its right end; 38 high, its words 14 in, Skip 6 from the edge. */
 .lc-q-top {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 6px 0 14px;
   font-size: 13px;
   color: var(--l-ink-3);
 }
@@ -4250,39 +4328,59 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-dots i[data-on] {
   background: var(--l-ink);
 }
+/* The question: 14/500 in ink, what it is about under it in grey. */
+.lc-q-title {
+  padding-top: 4px;
+}
 .lc-q-title b {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--l-ink);
   overflow-wrap: anywhere;
 }
 .lc-q-title p {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   font-size: 13px;
+  line-height: 18px;
 }
 .lc-opts {
   display: grid;
-  gap: 4px;
 }
+/* A choice is a row 38 high with a rule over it from its radio on. Its plate reaches 8 past the words on both sides (6 from
+   the card's edge, clear of the 20 corner), at a row's corner. */
 .lc-opt {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  column-gap: 12px;
-  padding: 11px 12px;
-  border-radius: var(--lc-r-card);
+  align-content: center;
+  column-gap: 10px;
+  min-height: 38px;
+  box-sizing: border-box;
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: var(--lc-r-row);
   outline: none;
   overflow-wrap: anywhere;
-  background: var(--l-wash);
-  box-shadow: inset 0 0 0 0.5px var(--l-line);
+  background: none;
   cursor: pointer;
-  transition:
-    background 200ms ease,
-    box-shadow 260ms var(--l-spring-smooth);
+  transition: background 200ms ease;
 }
-/* The picked answer is the second wash with its radio in ink (.lc-choice's look), no ring: the accent ring is focus's. */
+.lc-opt + .lc-opt {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+@media (hover: hover) {
+  .lc-opt:hover {
+    background: var(--l-wash);
+  }
+}
+/* The picked answer is the second wash with its radio in ink (.lc-choice's look), no ring: the accent ring is focus's. The
+   rules on either side of it give way to it. */
 .lc-opt[data-on] {
   background: var(--l-wash-2);
   box-shadow: none;
+}
+.lc-opt[data-on] + .lc-opt:not(:hover) {
+  background: none;
 }
 .lc-opt:focus-visible {
   box-shadow: 0 0 0 2px var(--l-accent);
@@ -4291,9 +4389,10 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 19px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--l-ink);
 }
 .lc-opt small {
   display: block;
@@ -4326,6 +4425,24 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-psteps[data-edit] li {
   align-items: center;
 }
+/* In the chat's plan card the steps are the card's rows: 32 high at 13px, a rule between two from the number on. (Docked
+   on the message box they keep their own lines, surfaces.css .lc-dplan.) */
+.lc-plan .lc-psteps {
+  gap: 0;
+}
+.lc-plan .lc-psteps li {
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.lc-plan .lc-psteps li + li {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+/* Show more steps keeps its words under the steps' words (the body's 14, the number's 18 and 10, less its own 8). */
+.lc-plan > .lc-fcard > .lc-plan-more {
+  margin-left: 34px;
+}
 .lc-pstep-n {
   color: var(--l-ink-4);
   font-size: 12px;
@@ -4346,17 +4463,18 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 
 /* ---------- The composer ---------- */
 /*
-  One box, on Home and in a session (boards Main, Home and Details): the sheet's 16 corner, the card fill and the card's
-  0.5px edge, flat on the sheet as every card in it is (no lift, no blur). Its controls sit in a row 28 high under what
-  you write: the + plain, the who and access chips as words with a small chevron, and at the right end Send, 28 square at
-  the row's corner, quiet until there is something to send and then the accent; while a turn runs it is Stop, a small
-  white square on the accent. The box stands straight on
-  the sheet: nothing holds it. Over it, only while there is something to say, the tab (board Details): the prompt check, a
-  drawing on the canvas, a scan's row, each a row 32 high, in one tab 12 in from the box's sides with its top corners
-  round, resting on the box's top edge, which closes it. The composer is anchored at the paper's foot, so the tab takes
-  its room above the box and the box never moves when it comes or goes. While an ask is docked at the box the tab steps
-  aside, and the ask stands over the box on its own. Under the box in a session, one grey line: where it runs, who
-  works, the context. The class names keep the old "tray" words, which other sheets read.
+  One card, the same on Home, in a session, a side chat, Liner Security and Liner Design ("One card", 2026-12-14, after
+  the shape Liner Design's dock had alone): the box's corner (--lc-r-box, 20), the card fill and the card's 0.5px edge,
+  flat on the sheet as every card in it is (no lift); floating on Liner Design's canvas, the float shadow. Its controls sit
+  in a row 28 high under what you write: the + plain, the who and access chips as words, and at the right end Send, 28
+  square at the row's corner, quiet until there is something to send and then the accent; while a turn runs it is Stop.
+  Over what you write, inside the same card and only while there is something to say, its rows: an ask docked here, the
+  prompt check, a drawing on the canvas, a scan's row, what is queued, each a head row 38 high, parted from the next and
+  from the field by a 0.5px rule 8 in from the card's sides. The composer is anchored at the paper's foot, so the rows
+  take their room above the field and the field never moves when they come or go. While an ask is docked the card waits
+  with the ask's amber edge, and the prompt check and a drawing's row step aside. Under the card in a session, one grey
+  line: where it runs, who works, the context. The class names keep the old "tray" words, which other sheets read: the
+  tray is the card now, and .lc-card only the field and its controls inside it.
 */
 .lc-composer {
   position: relative;
@@ -4373,74 +4491,75 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   max-width: 752px;
   margin-inline: auto;
 }
-/* No holder: the tab, the box and what is queued stack with nothing round them. (The corner is kept for Liner Design's dock,
-   which paints this column as its card.) */
+/* The card: its rows, what is queued and the field with its controls stack inside it. Nothing in it clips, so its edge, a
+   focus ring and a menu opening from it are never cut; what fills a part of it keeps clear of the 20 corner by itself. */
 .lc-tray {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-box);
+  /* A card on the sheet, opaque, so nothing scrolled under the box shows through: its fill and its 0.5px edge, no lift. The
+     edge is a property (--lc-tray-ring) that waiting and a drop set, so a dock that floats keeps its shadow under it. */
+  background: var(--lc-card);
+  box-shadow: var(--lc-tray-ring, var(--lc-card-ring));
+  transition: box-shadow 200ms ease;
 }
-/* The tab (board Details' .tray): 12 in from the box's sides, its top corners a card's, the box's own card fill and edge, so
-   it reads as a part of the box in both looks, resting on the box with no gap; its rows parted by a 0.5px rule. */
+/* Its rows over the field (board One card): no fill, edge or corner of their own, the card's width. */
 .lc-tray-head {
-  position: relative;
-  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  margin: 0 12px;
-  overflow: hidden;
-  border-radius: var(--lc-r-card) var(--lc-r-card) 0 0;
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
-  /* Its edge's foot would lie on the box's own edge and draw that seam twice: the half pixel where they meet is the box's. */
-  clip-path: inset(-1px -1px 0);
-}
-.lc-tray-head > * + * {
-  border-top: 0.5px solid var(--lc-hair);
 }
 .lc-tray-head:empty {
   display: none;
 }
-/* An ask docked at the box (Ask.tsx AskDock) stands over it on its own, the box's width, 8 above it; the tab's rows step
-   aside until it is answered, so it reads ask, then box. A scan's question (security/Questions.tsx) is the same card and
-   comes without the ask, so the card itself says so. */
-.lc-tray-head[data-ask],
-.lc-tray-head:has(> .lc-dask) {
-  position: static;
-  isolation: auto;
-  margin: 0 0 8px;
-  overflow: visible;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  clip-path: none;
+/* The rule between two rows, and between the rows and the field: 0.5px in the hairline along the part's top, 8 in from the
+   card's sides so it never runs under the rounded corner. A painted line, not a border: a newer Chromium draws a 0.5px
+   border a whole pixel wide, and a border would also move what is under it by its width. The parts here paint no
+   background of their own, so the line is theirs. */
+.lc-tray-head > * + *,
+.lc-queued > * + *,
+.lc-tray > :is(.lc-tray-head:not(:empty), .lc-queued) ~ :is(.lc-queued, .lc-card) {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
-/* Only the tab's own rows step aside (the prompt check, a drawing on the canvas), never anything else a
-   box carries in its head: Liner Design's dock keeps its chat and its rows there, as a card, and they stay (design-face.css). */
+/* An ask docked at the box (Ask.tsx AskDock) is the first part of the card, and while it waits the whole card takes the ask's
+   amber-tinted edge (red-tinted when it can't be undone), as a plan to approve and a scan's question (security/Questions.tsx)
+   do. Only while it waits: answered, the card is the box again. */
+.lc-tray:has(> .lc-tray-head > .lc-dask) {
+  --lc-tray-ring: 0 0 0 0.5px color-mix(in oklab, var(--l-warn) 45%, var(--lc-line2));
+}
+.lc-tray:has(> :where(.lc-tray-head) > .lc-dask[data-high]) {
+  --lc-tray-ring: 0 0 0 0.5px color-mix(in oklab, var(--l-danger) 50%, var(--lc-line2));
+}
+/* Only the box's own rows step aside while an ask is docked (the prompt check, a drawing on the canvas), never anything else a
+   box carries over its field: Liner Design's dock keeps its chat and its rows there, and they stay (design-face.css). */
 .lc-tray-head[data-ask]:not(.ld-dock *) > .lc-trow,
 .lc-tray-head[data-ask]:not(.ld-dock *) > .lc-pcheck-box {
   display: none;
 }
-/* A row of the tab (board Details): a 12px icon, what waits at 13 in the second ink, and at its right end a small soft
-   button for what to do about it; 32 high, 12 in at the left and 6 at the right, 8 apart. */
+/* A head row (board One card): a 14px icon or the state mark, what waits at 13 in the second ink (its name in ink at 500),
+   and at its right end one quiet action; 38 high, its words 14 in, its action 6 from the card's edge, 8 apart. */
 .lc-trow {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 32px;
-  padding: 0 6px 0 12px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 6px 0 14px;
   font-size: 13px;
   color: var(--l-ink-2);
   animation: l-swap-in 240ms var(--l-ease-out) backwards;
 }
+.lc-trow b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
 .lc-trow > svg {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   color: var(--l-ink-3);
 }
 /* A row about something that runs (a scan) leads with its state mark, in the icon's place, in its own colour. */
@@ -4479,32 +4598,23 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  /* 12 over the text, 16 before it, 8 at the right and under the control row (28, 4 over it), which starts 6 under the last line. */
+  /* The field and its controls, the card's last part with no fill, edge or corner of their own: 12 over the text, 16 before
+     it, 8 at the right and under the control row (28, 4 over it), which starts 6 under the last line. */
   padding: 12px 8px 8px 16px;
-  /* The card corner (board 1: the message box and the asks docked on it take 12, not the sheet's 16). */
-  border-radius: var(--lc-r-card);
-  /* A card on the sheet, opaque, so nothing scrolled under the box shows through: its fill and its 0.5px edge, no lift. */
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
-  transition: box-shadow 200ms ease;
 }
 .lc-card > .lc-field-box {
   margin-right: 8px;
 }
-/* In Liner Design's dock the box is a part of the dock's card, not a second card in it: no edge of its own. */
-.ld-dock .lc-card {
-  box-shadow: none;
-}
 /* The box is solid unless you chose its glass (Settings › Appearance › Glass, Tinted or Clear): then in a session the
-   thread scrolling under it shows through, blurred. The window's own see-through look (Background: Desktop) needs none:
-   the box's fill stays whole there. The glass is a layer of its own under the card's content:
-   blurred on the card itself, each frame of a live page beside it (a game in the Browser) had
-   the window drawn again from the thread to the panel. */
-html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-card {
+   thread scrolling under it shows through, blurred, under the whole card, its rows too. The window's own see-through look
+   (Background: Desktop) needs none: the box's fill stays whole there. The glass is a layer of its own under the card's
+   content: blurred on the card itself, each frame of a live page beside it (a game in the Browser) had the window drawn
+   again from the thread to the panel. */
+html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-tray {
   isolation: isolate;
   background: none;
 }
-html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-card::before {
+html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-tray::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -4515,17 +4625,17 @@ html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-c
   -webkit-backdrop-filter: blur(22px) saturate(160%);
   pointer-events: none;
 }
-html[data-composer="clear"] .lc-thread-foot .lc-card::before {
+html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: color-mix(in oklab, var(--lc-card) 36%, transparent);
 }
-/* With no holder round the box there is no tray to be glass: the tab keeps the card's fill over the thread, solid or not. */
 @media (hover: hover) {
   .lc-thread-foot .lc-seg-b:hover {
     background: var(--l-wash-2);
   }
 }
-.lc-composer[data-drag] .lc-card {
-  box-shadow:
+/* Files carried over the box: the whole card's edge in the accent, over a waiting ask's amber too. */
+.lc-composer[data-drag] .lc-tray {
+  --lc-tray-ring:
     0 0 0 1.5px var(--l-accent),
     0 0 0 5px var(--l-accent-soft);
 }
@@ -4625,11 +4735,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-who-eff {
   font-weight: 400;
 }
-/* A chip that opens a menu says so with a small chevron, quieter than its words (board Main's .pill .cv). */
-.lc-seg-b > svg.lc-chip-cv {
-  margin-left: -2px;
-  color: var(--l-ink-4);
-}
+/* A chip in the box ends with its words and no chevron (2026-12-14): its press opens its menu, as every chip there does. */
 .lc-fz {
   flex: none;
   display: block;
@@ -5180,7 +5286,8 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   max-height: min(420px, 50vh);
   animation-name: lc-menu-in;
 }
-/* A row as a menu's (.lc-row): 28 high, the row corner, a 14px icon in the menu's icon grey, 8 to the words; the lit one on the wash. */
+/* A row as a menu's (.lc-row): 28 high, the menu row's corner (4 in from the list's 16), a 14px icon in the menu's icon grey,
+   8 to the words; the lit one on the wash. */
 .lc-mention-row {
   display: flex;
   align-items: center;
@@ -5188,7 +5295,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-menu-row);
   background: none;
   font-size: 13px;
   text-align: left;
@@ -5207,26 +5314,19 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 4px;
-  padding: 6px 4px 6px;
 }
-.lc-queued-h {
-  padding: 0 12px 2px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-/* A queued message is a card (board 3 topic 1): the card's fill, its 0.5px ring and corner, 40 high, its buttons 24 as
-   every button in a card is, their icons 14. */
+/* A queued message is a head row of the box's card (board One card): its handle, "Queued" in ink, the message in grey, then
+   Send now and its buttons, 24 as every button in a card is, their icons 14; 38 high, the words 14 in. */
 .lc-queued-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 6px 0 10px;
-  border-radius: var(--lc-r-card);
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
+  min-width: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 6px 0 14px;
   font-size: 13px;
+  color: var(--l-ink-2);
   animation: lc-focus-in 320ms var(--l-ease-enter) backwards;
 }
 .lc-queued-row > .lc-ib {
@@ -5234,12 +5334,23 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
   height: 24px;
 }
 .lc-queued-handle {
-  color: var(--l-ink-4);
+  display: inline-flex;
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-queued-row[draggable="true"] .lc-queued-handle {
+  cursor: grab;
+}
+.lc-queued-k {
+  flex: none;
+  font-weight: 500;
+  color: var(--l-ink);
 }
 .lc-queued-t {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  color: var(--l-ink-4);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -6291,8 +6402,8 @@ html[data-composer="clear"] .lc-thread-foot .lc-card::before {
 .lc-sheet-frame {
   display: grid;
   max-height: calc(100vh - 48px);
-  /* A dialog takes the card corner (board 5): only the Settings sheet keeps the sheet's 16. */
-  border-radius: var(--lc-r-card);
+  /* A dialog takes the box's corner (One card, 2026-12-14), as ⌘K and the Settings sheet do, so it is never rounder than the sheet. */
+  border-radius: var(--lc-r-box);
   background: var(--lc-float);
   box-shadow: var(--lc-float-shadow);
 }
@@ -7317,7 +7428,8 @@ html[data-shell="electron"] .lc-boot-bar,
   width: 100%;
   container-type: inline-size;
 }
-/* The chat's cards' one skin (crew.css .lc-ccard, SPEC rule 6): a 1px rule round it at a 14px corner, no fill, no ring. */
+/* Its edge a 0.5px line inside the box, no fill. Shut it is a small button at the card corner; open it is one of the chat's
+   cards and takes their 20 corner (board One card, 2026-12-14, crew.css .lc-ccard). */
 .lc-ship-morph {
   position: relative;
   width: 168px;
@@ -7333,7 +7445,7 @@ html[data-shell="electron"] .lc-boot-bar,
 .lc-ship:is([data-p="1"], [data-p="2"], [data-p="3"]) .lc-ship-morph {
   width: 100%;
   box-sizing: border-box;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-box);
 }
 /* Folding back is quicker than opening: the exit runs ahead of the entrance. */
 /* Folded, it says how it ended by its tick or cross and its words, with no tint. */
@@ -7680,14 +7792,15 @@ html[data-shell="electron"] .lc-boot-bar,
   a status line that cross-blurs from step to step. A white card in the thread; on the paper,
   with nothing round it, in the panel.
 */
-/* The chat's cards' one skin (crew.css .lc-ccard, SPEC rule 6): a 1px rule round it at a 14px corner, no fill, no ring. */
+/* A card in the chat (board One card, 2026-12-14): the chat's cards' 20 corner (crew.css .lc-ccard), its edge a 0.5px line
+   inside the box, so no scroller round it can cut it; no fill. */
 .lc-prc {
   display: grid;
   gap: 10px;
   min-width: 0;
   padding: 12px 14px;
   border: 0.5px solid var(--l-line-2);
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-box);
   background: none;
   animation: lc-focus-in 200ms var(--l-ease-out) backwards;
 }
@@ -8091,13 +8204,14 @@ html[data-shell="electron"] .lc-boot-bar,
 
 /* ---------- The composer's queue, the cold cache, the context meter ---------- */
 /* Send now on a queued message is the app's small button (.lc-btn, data-size sm). The queued message being edited in the
-   field keeps its place, washed as a pressed row is, over its own fill so the thread under it never shows through; the box
-   says it is being edited, once. */
-.lc-queued-row[data-editing] {
-  background: linear-gradient(var(--l-wash-2) 0 0), var(--lc-card);
-}
+   field keeps its place, its words faint and its Edit pressed (a wash across the row would poke out of the card's 20
+   corner); the box says it is being edited, once. */
 .lc-queued-row[data-editing] .lc-queued-t {
-  color: var(--l-ink-3);
+  color: var(--l-ink-5);
+}
+.lc-queued-row[data-editing] .lc-ib[aria-pressed="true"] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
 }
 /* Why a steer waits here (its tool can't take a message mid-turn): grey words after the message, the first to give way. */
 .lc-queued-why {
@@ -8166,9 +8280,79 @@ html[data-shell="electron"] .lc-boot-bar,
   transform-origin: 50% 100%;
   transform: translateY(calc(var(--i) * 10px)) scale(calc(1 - var(--i) * 0.05));
 }
-/* A toast floats as a menu does, with the one float shadow and its edge (board 1): no heavier drop of its own. */
+/* A toast floats as a menu does, with the one float shadow and its edge (board 1): no heavier drop of its own. It is one head
+   row (One card, 2026-12-14): the small pop-up's 16 corner, 38 high, the mark at 14, the words at 13/500 starting 14 in,
+   a second line in grey under them if it has one, its action quiet (28, corner 8) and the cross at the right end, 6 in. */
+.l-toaster.lc-toaster .l-toast {
+  border-radius: var(--lc-r-menu);
+}
 .l-toaster.lc-toaster .l-toast__body {
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 38px;
+  padding: 10px 36px 10px 14px;
   box-shadow: var(--lc-float-shadow);
+}
+.l-toaster.lc-toaster .l-toast__icon,
+.l-toaster.lc-toaster .l-toast__icon svg {
+  width: 14px;
+  height: 14px;
+}
+.l-toaster.lc-toaster .l-toast__icon {
+  margin-top: 2px;
+}
+.l-toaster.lc-toaster .l-toast__text {
+  padding-top: 0;
+}
+.l-toaster.lc-toaster .l-toast__title {
+  font-size: 13px;
+  line-height: 18px;
+}
+.l-toaster.lc-toaster .l-toast__desc {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 17px;
+}
+.l-toaster.lc-toaster .l-toast__action {
+  height: 28px;
+  margin: -5px -4px -5px 0;
+  padding: 0 8px;
+  border-radius: var(--lc-r-row);
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .l-toaster.lc-toaster .l-toast__action:hover {
+    background: var(--l-wash-2);
+  }
+}
+/* The cross sits in the row at its right end, a 24 icon button, rather than over the toast's corner; it shows on the front
+   toast and, spread out, on each. */
+.l-toaster.lc-toaster .l-toast__close {
+  top: 7px;
+  right: 6px;
+  left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--lc-r-row);
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: var(--l-ink-4);
+  opacity: 1;
+  scale: 1;
+}
+.l-toaster.lc-toaster:not([data-expanded]) .l-toast:not([data-front]) .l-toast__close {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .l-toaster.lc-toaster .l-toast__close:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
 }
 .l-toaster.lc-toaster .l-toast:not([data-mounted]) {
   transform: translateY(-40%) scale(0.96);
@@ -9109,21 +9293,22 @@ html[data-native="mac"] .lc-sb-head {
   Home's project picker, a small card (Projects.tsx ProjectQuickPick): the model picker's find line across its top (no box,
   a hairline under it, reaching the card's edges), the projects as the app's 30px rows with their paths at their ends, six
   in sight before the list scrolls inside the card, and the foot (Add a project, Manage projects) pinned under a hairline.
-  The card is never taller than the room its Pop was given (--lc-pop-room, less the panel's 6px padding top and bottom):
-  only the list gives way.
+  The card is never taller than the room its Pop was given (--lc-pop-room, less the panel's 4px padding top and bottom):
+  only the list gives way. The find line reaches the card's edges by that same 4px and no more: at 6px it stuck out 2px a
+  side and the panel scrolled sideways.
 */
 .lc-qp {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  max-height: calc(var(--lc-pop-room, calc(100vh - 24px)) - 12px);
+  max-height: calc(var(--lc-pop-room, calc(100vh - 24px)) - 8px);
 }
 .lc-qp > * {
   flex: none;
 }
 .lc-qp > .lc-pk-top {
-  margin: -6px -6px 4px;
+  margin: -4px -4px 4px;
 }
 .lc-qp-list {
   display: grid;
@@ -9138,8 +9323,8 @@ html[data-native="mac"] .lc-sb-head {
 .lc-qp-foot {
   display: grid;
   gap: 2px;
-  margin: 4px -6px 0;
-  padding: 6px 6px 0;
+  margin: 4px -4px 0;
+  padding: 6px 4px 0;
   border-top: 0.5px solid var(--l-line);
 }
 .lc-qp-none {

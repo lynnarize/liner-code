@@ -1031,8 +1031,10 @@ button.lc-cr-bg:hover {
 }
 
 /* ---------- the cards at the chat's end (SPEC rule 6, boards Swarm, Tray, Teamwork) ---------- */
-/* Line and dot (board Main): the card's faint fill and a 0.5px edge at the card corner, a head and rows of 32 at 13px
-   under a hairline each; the last things in the chat, over the live line. */
+/* One card (board One card, 2026-12-14, after the message box): the card fill and its 0.5px edge at the box's 20 corner, a
+   head row 38 high, a hairline 8 in from the sides under it, then rows of 32 at 13px with a hairline between them from the
+   words on; the last things in the chat, over the live line. Nothing in it clips: the edge is a ring outside the box, and
+   what fills a part of it (a hover plate, a row) keeps clear of the corner by its own inset. */
 .lc-cards {
   display: grid;
   gap: 16px;
@@ -1043,21 +1045,27 @@ button.lc-cr-bg:hover {
 .lc-ccard {
   position: relative;
   min-width: 0;
-  overflow: hidden;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-box);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
   font-size: 13px;
   color: var(--l-ink-2);
 }
+/* The head row: its first button's words or icon 14 in (8 here and the button's own 6), its action 6 from the right edge. */
 .lc-ccard-h {
   position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  height: 32px;
-  padding: 0 6px 0 6px;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 6px 0 8px;
+}
+/* The rule under the head, over what follows it: 0.5px in the hairline, 8 in from the card's sides so it never runs under
+   the rounded corner. A painted line, as the message box's rules are: what is under the head paints no fill of its own. */
+.lc-ccard-h + * {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
 .lc-ccard-ic {
   flex: none;
@@ -1138,13 +1146,19 @@ button.lc-cr-bg:hover {
     background: var(--l-wash);
   }
 }
+/* The body: its rows 14 in from the sides, 8 under the head's rule, and 12 over the card's foot, so the last row's hover
+   plate and words sit clear of the 20 corner. */
 .lc-ccard-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  padding: 0;
+  padding: 8px 14px 12px;
   list-style: none;
 }
+.lc-ccard-rows:has(+ .lc-ccard-foot) {
+  padding-bottom: 0;
+}
+/* A row a step or an agent, 32 high; a row deeper in a team's tree starts 22 further in. */
 .lc-ccard-r {
   --d: 0;
   position: relative;
@@ -1153,14 +1167,19 @@ button.lc-cr-bg:hover {
   gap: 8px;
   min-width: 0;
   min-height: 32px;
-  padding: 0 12px 0 calc(12px + var(--d) * 22px);
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+  padding: 0 0 0 calc(var(--d) * 22px);
 }
-/* A stopped plan's last line names the step it didn't reach (Timeline.tsx PlanCard): a grey line under the rows, the step's
-   name a step brighter. Without a rule it sat as a bare paragraph, its default margins and the chat's size. */
+/* The rule between two rows starts at the row's words (its mark, however deep in the tree), never at the card's edge: a
+   painted 0.5px line, as the message box's rules are, since a 0.5px border draws a whole pixel on a newer Chromium. */
+.lc-ccard-r + .lc-ccard-r {
+  background: linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - var(--d) * 22px) 0.5px no-repeat;
+}
+/* A stopped plan's last line names the step it didn't reach (Timeline.tsx PlanCard): a grey line under the rows, after a
+   rule as a row's, the step's name a step brighter. Without a rule it sat as a bare paragraph, its default margins and the
+   chat's size. */
 .lc-ccard-foot {
-  margin: 0;
-  padding: 8px 12px 10px;
+  margin: 0 14px;
+  padding: 8px 0 12px;
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
   font-size: var(--lc-t-meta);
   line-height: var(--lc-lh-meta);
@@ -1240,6 +1259,13 @@ button.lc-cr-bg:hover {
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-3);
   white-space: nowrap;
+}
+/* In a narrow chat (Liner Design's, 340 wide) the head's fact gives way first, so its action stays inside the card. */
+.lc-ccard-h > .lc-ccard-n {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lc-ccard-r > .lc-ccard-n {
   font-family: inherit;

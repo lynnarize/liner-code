@@ -270,6 +270,19 @@ export const PROBE = [
   "",
 ].join("\n");
 
+/**
+  Liner's folder there made the person's own and 0700 (refused when it is a link, another's, or can't be made so), and their
+  home not writable by other accounts, or the script stops. Before anything is unpacked or installed there too: another
+  account that could write there could swap a download between its checksum and its use, and npm runs what a package says.
+*/
+const FOLDER = [
+  'mkdir -p "$L" && chmod 700 "$L" || { echo "LINER fail=folder"; exit 3; }',
+  'm=$(ls -ld "$L" | cut -c 1-10)',
+  `o=$(ls -ldn "$L" | awk '{ print $3 }')`,
+  'if [ "$m" != "drwx------" ] || [ "$o" != "$(id -u)" ]; then echo "LINER fail=folder"; exit 3; fi',
+  'case "$(ls -ld "$HOME/" | cut -c 1-10)" in ?????w????|????????w?) echo "LINER fail=home"; exit 3;; esac',
+];
+
 /** Fetches the official Node build for `platform` into ~/.liner-headless/node, checked against its pinned SHA-256 before it is unpacked. */
 export function fetchNodeScript(platform: string, o: { dist?: string; sha256?: string } = {}) {
   const sha = o.sha256 ?? NODE_SHA256[platform];
@@ -281,7 +294,7 @@ export function fetchNodeScript(platform: string, o: { dist?: string; sha256?: s
     HOME_L,
     SUM,
     "umask 077",
-    'mkdir -p "$L"',
+    ...FOLDER,
     't="$L/node-download.tar.gz"',
     'rm -f "$t"',
     `if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$t" ${shq(url)} || { echo "LINER fail=download"; exit 3; }`,
@@ -306,6 +319,7 @@ export function installScript(o: { version: string; sha256: string; ownNode: boo
     HOME_L,
     SUM,
     "umask 077",
+    ...FOLDER,
     ...(o.ownNode ? [OWN_NODE_PATH] : []),
     `P="$L/pkg/liner-code-headless-${o.version}.tgz"`,
     'mv "$L/pkg/upload.part" "$P" || { echo "LINER fail=upload"; exit 3; }',
@@ -319,18 +333,11 @@ export function installScript(o: { version: string; sha256: string; ownNode: boo
 
 export const serviceScript = (ownNode: boolean) => [...(ownNode ? [OWN_NODE_PATH] : []), `${LINER} service install --json`, ""].join("\n");
 
-/**
-  Run before every tunnel: Liner's folder there made the person's own and 0700 (refused when it is a link, another's, or
-  can't be made so), their home not writable by other accounts, and a socket left from a tunnel that dropped removed.
-*/
+/** Run before every tunnel: Liner's folder there checked (FOLDER), and a socket left from a tunnel that dropped removed. */
 export const PREPARE = [
   HOME_L,
   "umask 077",
-  'mkdir -p "$L" && chmod 700 "$L" || { echo "LINER fail=folder"; exit 3; }',
-  'm=$(ls -ld "$L" | cut -c 1-10)',
-  `o=$(ls -ldn "$L" | awk '{ print $3 }')`,
-  'if [ "$m" != "drwx------" ] || [ "$o" != "$(id -u)" ]; then echo "LINER fail=folder"; exit 3; fi',
-  'case "$(ls -ld "$HOME/" | cut -c 1-10)" in ?????w????|????????w?) echo "LINER fail=home"; exit 3;; esac',
+  ...FOLDER,
   'rm -f "$L/mac.sock"',
   'echo "LINER ready=1"',
   "",
@@ -403,6 +410,13 @@ type Live = {
   /** The computer there was found paired with this Mac already: nothing of it is undone when the run fails. */
   already?: boolean;
 };
+
+/** What a script's FOLDER check said, in the person's words; undefined when it said nothing against the folder. */
+function folderWhy(target: string, fail: string | undefined): string | undefined {
+  if (fail === "home") return `Your home folder on ${target} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.`;
+  if (fail === "folder") return `Liner Code's folder on ${target}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.`;
+  return undefined;
+}
 
 /** A step stopped with a problem for the dialog. */
 class Stop extends Error {
@@ -492,7 +506,9 @@ class Link {
     let child: ChildProcess;
     try {
       // StreamLocalBindUnlink is said for any ssh that reads it; sshd goes by its own, so PREPARE has removed a stale socket.
-      child = spawn(this.envs.sshBin, sshArgs(this.target, [], ["-N", "-R", `${this.socket}:127.0.0.1:${door}`, "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]), { env: this.envs.env, stdio: ["ignore", "ignore", "pipe"] });
+      // ControlPath=none: through a ControlMaster in the person's SSH config the forward would be the shared master's, which
+      // stopping this ssh doesn't take down, and a -N client of a master may end at once.
+      child = spawn(this.envs.sshBin, sshArgs(this.target, [], ["-N", "-R", `${this.socket}:127.0.0.1:${door}`, "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ControlPath=none"]), { env: this.envs.env, stdio: ["ignore", "ignore", "pipe"] });
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
       return this.again();
@@ -636,9 +652,7 @@ export class SshEnv {
     const r = await this.exec(live, ["sh", "-s"], { input: PREPARE, ms: 30_000, target });
     if (r.missing || r.code === 255 || r.code < 0) return problemOf(target, r).message;
     const said = saidOf(r.stdout);
-    if (said.fail === "home") return `Your home folder on ${target} can be written by other accounts there, so Liner Code won't put its tunnel's end in it. Run chmod go-w ~ there, then try again.`;
-    if (said.fail === "folder" || r.code !== 0 || !said.ready) return `Liner Code's folder on ${target}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.`;
-    return undefined;
+    return folderWhy(target, said.fail) ?? (r.code !== 0 || !said.ready ? folderWhy(target, "folder") : undefined);
   }
 
   private keepLink(id: string, via: SshVia, prepared = false) {
@@ -958,6 +972,8 @@ export class SshEnv {
     const dist = this.o.nodeDist;
     const r = await this.script(live, fetchNodeScript(platform, dist ? { dist: dist.url, sha256: dist.sha256[platform] } : {}), 10 * 60_000);
     const fail = r.said.fail;
+    const folder = folderWhy(live.run.target, fail);
+    if (folder) throw stop("other", folder);
     if (fail === "fetcher") throw stop("other", `${live.run.target} has neither curl nor wget to fetch Node with. Install Node ${NODE_MAJOR} on the server, then try again.`);
     if (fail === "download") throw stop("other", `${live.run.target} couldn't download Node from nodejs.org. Install Node ${NODE_MAJOR} on the server, then try again.`);
     if (fail === "checksum") throw stop("other", `The Node ${live.run.target} downloaded isn't the one Liner Code expects, so it wasn't used.`);
@@ -976,6 +992,8 @@ export class SshEnv {
     const up = await this.script(live, "", 10 * 60_000, pack.bytes);
     if (up.code !== 0) throw stop("other", `The package didn't reach ${live.run.target}${lastLine(up.stderr) ? `: ${lastLine(up.stderr)}` : "."}`);
     const r = await this.script(live, installScript({ version: VERSION, sha256: pack.sha256, ownNode: Boolean(live.ownNode) }), 10 * 60_000);
+    const folder = folderWhy(live.run.target, r.said.fail);
+    if (folder) throw stop("other", folder);
     if (r.said.fail === "checksum") throw stop("other", `The package that reached ${live.run.target} isn't the one this Mac sent, so it wasn't installed.`);
     if (r.said.fail === "npm") throw stop("other", `npm didn't install Liner Code headless on ${live.run.target}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
     if (r.code !== 0 || !r.said.installed) throw stop("other", `Liner Code headless didn't install on ${live.run.target}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);

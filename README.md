@@ -302,7 +302,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
   is off. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
-  Computers set to run apps' sessions on that computer (or to ask you each time, in the app's own
+  Environments set to run apps' sessions on that computer (or to ask you each time, in the app's own
   chat, and you say that computer), an app's new session is sent there, never
   run on this Mac, as a start that carries its message, the project's repository address (an https
   or ssh origin, with any password in it taken out; never a folder on this Mac), the project

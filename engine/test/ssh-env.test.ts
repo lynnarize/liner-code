@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +19,8 @@ import { Computers } from "../src/computers.ts";
 import { cleanupScript, NODE_VERSION, okTarget, pairScript, pasteable, platformOf, problemOf, SshEnv, sshArgs, sshHosts, socketOf, startOn } from "../src/ssh-env.ts";
 import { Door, doorUrl } from "../src/headless/door.ts";
 import { Store } from "../src/store.ts";
-import { fakeSsh, type FakeSsh } from "./ssh-env-fake.ts";
+import { fakeSsh, tarball, type FakeSsh } from "./ssh-env-fake.ts";
+import { VERSION } from "../src/version.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "lc-sshenv-")));
 
@@ -296,6 +297,39 @@ test("A kept tunnel reads connected only once the computer calls in through it, 
     r.fake.set({ fail: "unreachable", tunnelDiesMs: undefined });
     await until(() => r.envs.linkStates()[computerId]?.state === "offline" && /Could not resolve/.test(r.envs.linkStates()[computerId].error ?? ""), 5000, "offline");
     assert.match(r.envs.linkStates()[computerId].error ?? "", /^devbox didn't answer: ssh: Could not resolve hostname/);
+  } finally {
+    r.envs.stop();
+  }
+});
+
+test("A server whose home other accounts can write gets no Node and no package unpacked in it, as it gets no tunnel", async () => {
+  const pack = tarball(temp(), VERSION);
+  const r = rig({ pack });
+  try {
+    // Another account there could swap the package between its checksum and npm, and npm runs what a package says.
+    chmodSync(r.fake.remoteHome, 0o775);
+    const run = await ended(r.envs, r.envs.add("devbox").runId);
+    assert.equal(run.problem?.kind, "other");
+    assert.match(run.problem!.message, /can be written by other accounts there/);
+    assert.equal(run.steps.find((s) => s.key === "copy")?.state, "failed");
+    assert.ok(!existsSync(join(r.fake.remoteHome, "npm-calls.jsonl")), "npm never ran there");
+    assert.ok(!existsSync(join(r.fake.remoteHome, ".liner-headless", "app")), "nothing was installed");
+  } finally {
+    chmodSync(r.fake.remoteHome, 0o755);
+    r.envs.stop();
+  }
+});
+
+test("A tunnel never rides on a shared ssh connection, so stopping its ssh takes its forward down", async () => {
+  const r = rig();
+  try {
+    const { computerId } = await pairThroughDoor(r);
+    r.computers.setSsh(computerId, { target: "devbox", socket: join(r.fake.remoteHome, ".liner-headless", "mac.sock") });
+    await r.envs.start();
+    await until(() => r.fake.tunnels().length >= 1, 5000, "the tunnel");
+    // With ControlMaster in the person's SSH config the forward would belong to the shared master, which outlives this ssh.
+    const tunnel = r.fake.calls().find((c) => c.includes("-R"))!;
+    assert.ok(tunnel.indexOf("ControlPath=none") > 0 && tunnel.indexOf("ControlPath=none") < tunnel.indexOf("--"), tunnel.join(" "));
   } finally {
     r.envs.stop();
   }

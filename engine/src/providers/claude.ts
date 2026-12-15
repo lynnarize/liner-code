@@ -1148,13 +1148,17 @@ class ClaudeSession implements ProviderSession {
     const value = randomUUID();
     // Its file too, named for the same value (exec.ts sweepMarks), which a dead engine's next one finds it by.
     const own: Own = { mark: { name: RUN_ENV, value, file: process.platform === "win32" ? undefined : markFile("run", value) } };
+    // A marker of this process's own, which all it starts inherits: one that never answers Stop is ended with all of it (cut).
+    const env = { ...o.env, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value };
+    const held = holds ? holdSettings(holds, env) : {};
     const options: Options = {
       cwd: o.cwd,
       additionalDirectories: o.dirs?.length ? o.dirs : undefined,
       model: o.model || undefined,
       effort: sdkEffort(o.effort),
-      // Ultracode: standing multi-agent workflows on top of extra high effort. Liner Code's own ask rules (LINER_ASKS).
-      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), permissions: { ask: LINER_ASKS }, ...(holds ? holdSettings(holds) : {}) },
+      // Ultracode: standing multi-agent workflows on top of extra high effort. Liner Code's own ask rules (LINER_ASKS), and the
+      // project's allow rules as ask rules while they're held back (claude-trust.ts).
+      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...held, permissions: { ask: [...LINER_ASKS, ...(held.permissions?.ask ?? [])] } },
       thinking: { type: "adaptive", display: "summarized" },
       permissionMode: o.side ? "default" : modeOf(this.access, this.noAuto),
       // A sidekick sends no agents of its own: the lead waits on it, and nobody would see theirs. Workflow runs a script of agents
@@ -1171,8 +1175,7 @@ class ClaudeSession implements ProviderSession {
       // A message you might send next, after each turn, for the empty message box: Claude Code's own switches still turn it off
       // (CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION, promptSuggestionEnabled in its settings). Not where no message box waits for it.
       promptSuggestions: o.plain || o.side || o.sidekick || o.swarm || o.scan || o.ephemeral || o.sealed ? undefined : true,
-      // A marker of this process's own, which all it starts inherits: one that never answers Stop is ended with all of it (cut).
-      env: { ...o.env, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value },
+      env,
       permissionPrompts: "host",
       pathToClaudeCodeExecutable: sdkPath(this.path) ?? undefined,
       mcpServers: o.mcp ? claudeMcp(o) : undefined,
@@ -1293,11 +1296,20 @@ class ClaudeSession implements ProviderSession {
   private async ruleCaught(name: string, input: Record<string, unknown>, ask: { matchedAskRule?: { source?: string } }) {
     const type = (ask as { decisionReasonType?: string }).decisionReasonType;
     const byRule = ask.matchedAskRule !== undefined || type === "rule";
-    // Liner Code's own (LINER_ASKS, the flag settings) only hand the step over: then yours are read as for any other command.
-    const ours = linerAsk(name, input.command) && (ask.matchedAskRule === undefined || ask.matchedAskRule.source === "flagSettings");
+    // A project's allow rule, held back as an ask rule of the flag settings (claude-trust.ts), names this tool: Claude Code says
+    // only that a rule caught it, not which.
+    const project = (this.holding?.allow ?? []).some((r) => r === name || r.startsWith(`${name}(`) || name.startsWith(`${r}__`));
+    // Liner Code's own (LINER_ASKS, the project's held allow rules: the flag settings) only hand the step over: then yours are
+    // read as for any other command, and the level answers the rest.
+    const ours = (linerAsk(name, input.command) || project) && (ask.matchedAskRule === undefined || ask.matchedAskRule.source === "flagSettings");
     // A hook of yours that says ask is a rule of yours too.
     if (type === "hook" || (!ours && byRule)) return true;
-    if (typeof input.command !== "string") return false;
+    if (typeof input.command !== "string") {
+      if (!(project && byRule)) return false;
+      // No command to read your rules against: one of yours on the same tool may be what caught it, and then it's yours.
+      const rules = await this.askRules();
+      return rules ? rules.some((r) => r === name || r.startsWith(`${name}(`) || name.startsWith(`${r}__`)) : true;
+    }
     const rules = await this.askRules();
     return rules ? askRuleNames(rules, name, input.command) : byRule || type === "subcommandResults";
   }
@@ -1589,7 +1601,9 @@ class ClaudeSession implements ProviderSession {
     // A suggested next message comes after the turn's result, so the turn has ended by then: it goes to the thread as one said with
     // no turn open. One that comes while a turn runs answered the turn before it (or one still taking a steer in), and is dropped.
     if (m.type === "prompt_suggestion") {
-      if ((!sink || sink === this.answered) && m.suggestion.trim()) this.o.onSuggest?.(m.suggestion.trim());
+      // One without its text is no suggestion: read as one, it would end the session's reading of everything after it.
+      const text = typeof m.suggestion === "string" ? m.suggestion.trim() : "";
+      if ((!sink || sink === this.answered) && text) this.o.onSuggest?.(text);
       return;
     }
     if (!sink) return this.whileIdle(m);
@@ -2044,17 +2058,24 @@ class ClaudeSession implements ProviderSession {
       }
       if (answers?.[question] === TRUST_PROJECT) {
         trust(this.o.cwd);
-        const q = this.q;
-        if (q && this.holding) {
-          this.retired.add(q);
-          this.lost();
-          void Promise.resolve(q.return?.(undefined)).catch(() => {});
-        }
+        if (this.holding) this.unwarmFor();
         return;
       }
       declined.add(folder);
     }
+    // A process started ahead of your message before the folder's settings changed (a pull after you trusted them) runs what
+    // they say now, unheld: it starts again holding them, as nothing reached it yet.
+    if (JSON.stringify(this.holding) !== JSON.stringify(holds)) this.unwarmFor();
     sink.notice(`Held back below Full access: this project's own Claude settings, ${what}.${own} At Full access they run.`, "claude-trust");
+  }
+
+  /** The process started ahead of your message, let go of so the turn starts one with the project's settings as now decided. */
+  private unwarmFor() {
+    const q = this.q;
+    if (!q) return;
+    this.retired.add(q);
+    this.lost();
+    void Promise.resolve(q.return?.(undefined)).catch(() => {});
   }
 
   async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
@@ -2854,7 +2875,7 @@ export const claude: Provider = {
     const names = new Set(skills.map((x) => x.name));
     // Listing commands is no session, and nobody chose a level for it: a project you haven't trusted runs none of its own hooks or servers for it.
     const holds = heldIn(cwd, false);
-    const list = await probe(env, cwd, (q) => q.supportedCommands(), ["user", "project", "local"], "Claude Code didn't list its commands in time.", holds ? holdSettings(holds) : undefined);
+    const list = await probe(env, cwd, (q) => q.supportedCommands(), ["user", "project", "local"], "Claude Code didn't list its commands in time.", holds ? holdSettings(holds, env) : undefined);
     if (!list) return { commands: [], skills };
     const commands = list.filter((c) => !names.has(c.name)).map((c) => ({ name: c.name, description: c.description, hint: c.argumentHint || undefined, source: "tool" as const }));
     // Plugin skills show as commands named "plugin:skill"; they're skills too.

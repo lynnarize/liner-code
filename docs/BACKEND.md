@@ -187,9 +187,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     end. The steps: `reach` (a probe over `sh -s`: `$HOME`, system, cores, free memory, Node, what of Liner is there; Linux
     and macOS on x64 or arm64 only; a `$HOME` that isn't a plain absolute path short enough for a socket stops it), `node` (24 or newer, `~/.liner-headless/node` first; with `fetchNode` the official 24.x build
     from nodejs.org, checked against the SHA-256 pinned in `ssh-env.ts`), `copy` (the package over ssh's stdin, its SHA-256
-    checked there, `npm install --prefix ~/.liner-headless/app --omit=optional`; skipped when that version is there), `start`
+    checked there after the same folder check as `PREPARE`'s, which Fetch Node makes too, `npm install --prefix ~/.liner-headless/app --omit=optional`; skipped when that version is there), `start`
     (`PREPARE` there: `~/.liner-headless` made 0700 and checked to be the account's own, the home not writable by others, a
-    stale socket removed; then the tunnel to the socket `<home>/.liner-headless/mac.sock`, kept in `Computer.ssh.socket`;
+    stale socket removed; then the tunnel, with `ControlPath=none` so it never rides on a shared master, to the socket `<home>/.liner-headless/mac.sock`, kept in `Computer.ssh.socket`;
     then `liner start --to unix:<socket>` with the code in `LINER_PAIR_CODE`, its script waiting for the socket to answer;
     then, only after it paired, `liner service install`, whose result is the fact), `pair` (waits up to 30 s for the
     computer to call in through that tunnel since it opened; "Already paired with this Mac" for one already paired to this

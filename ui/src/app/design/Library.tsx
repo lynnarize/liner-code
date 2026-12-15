@@ -244,7 +244,8 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
         {searching && (
           <input className="ld-lib-q" value={q} autoFocus placeholder="Find a design" aria-label="Find a design by its name" onChange={(ev) => setQ(ev.target.value)} onKeyDown={(ev) => ev.key === "Escape" && (ev.preventDefault(), setQ(""), setSearching(false))} onBlur={(ev) => !ev.target.value.trim() && setSearching(false)} />
         )}
-        <button type="button" className="lc-ib l-focus" aria-label="Find a design" title="Find a design by its name" aria-pressed={searching} onClick={() => (setSearching(!searching), setQ(""))}>
+        {/* The focus stays in the field as it is pressed: else the field's blur shut an empty search first, and the press opened it again. */}
+        <button type="button" className="lc-ib l-focus" aria-label="Find a design" title="Find a design by its name" aria-pressed={searching} onMouseDown={(ev) => ev.preventDefault()} onClick={() => (setSearching(!searching), setQ(""))}>
           <N.search size={16} />
         </button>
         <Pop label="Sort the designs" menu align="end" width={200} triggerClass="lc-ib" triggerAttrs={{ title: "Sort" }} trigger={<I.sort size={16} />}>

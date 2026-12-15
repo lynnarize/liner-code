@@ -127,6 +127,15 @@ export function resumed(run: SshRun | null): SshRun | null {
   return { ...rest, steps: run.steps.map((s) => (s.state === "failed" ? { ...s, state: "working" } : s)) };
 }
 
+/**
+  A run the dialog could no longer read (the engine restarted, or forgot it): the steps it last heard of stay, the one at work
+  reads as failed, since nothing works on it now, and the reason is the problem. None heard of before is no steps.
+*/
+export function lostRun(run: SshRun | null, runId: string, target: string, message: string): SshRun {
+  const steps = (run?.steps ?? []).map((s) => (s.state === "working" ? { ...s, state: "failed" as const } : s));
+  return { id: runId, target: run?.target || target, steps, problem: { kind: "other", message } };
+}
+
 /** What the two buttons under a problem do: go back to the hosts, try the same target again, fetch Node there, or leave Node to you. */
 export type ProblemAct = "pick" | "again" | "fetch" | "self";
 export type ProblemWords = { title: string; line?: string; command?: string; quiet: { label: string; act: ProblemAct }; main: { label: string; act: ProblemAct } };

@@ -17,7 +17,7 @@ import { accessOf } from "../model";
 import * as os from "../os";
 import { closeSheet, openSheet } from "../sheet";
 import { useNow } from "./LinerMcp";
-import { commandLine, hostLine, pickerHosts, problemWords, reachHow, resumed, stepWords, typedTarget, type ProblemAct } from "./environments.ts";
+import { commandLine, hostLine, lostRun, pickerHosts, problemWords, reachHow, resumed, stepWords, typedTarget, type ProblemAct } from "./environments.ts";
 import "./liner-mcp.css";
 import "./environments.css";
 
@@ -130,12 +130,17 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
   const runId = poll?.runId ?? null;
   const [run, setRun] = useState<SshRun | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  // Set once this way has gone (the dialog closed, or With a code picked): a run the engine names after that is stopped as it is named.
+  const gone = useRef(false);
   useEffect(() => {
     let on = true;
+    // Here again (development runs a new view's effects twice): only the cleanup that is last says it went.
+    gone.current = false;
     // No engine to answer yet reads as no hosts: a typed user@host still works.
     void rpc("environments.hosts", {}).then((h) => on && setHosts(h)).catch(() => on && setHosts([]));
     return () => {
       on = false;
+      gone.current = true;
       // Turning to With a code leaves this way: a run still going stops with it.
       if (live.current) void rpc("environments.cancel", { runId: live.current }).catch(() => {});
       live.current = null;
@@ -147,6 +152,7 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
     setRun((r) => (fetchNode ? resumed(r) : null));
     try {
       const r = await rpc("environments.add", { target: t, ...(fetchNode ? { fetchNode } : {}) });
+      if (gone.current) return void rpc("environments.cancel", { runId: r.runId }).catch(() => {});
       live.current = r.runId;
       setPoll((p) => ({ runId: r.runId, n: (p?.n ?? 0) + 1 }));
     } catch (e) {
@@ -171,7 +177,8 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
           if (!on) return;
           clearInterval(t);
           if (live.current === runId) live.current = null;
-          setRun((r) => ({ id: runId, target: r?.target ?? target ?? "", steps: r?.steps ?? [], problem: { kind: "other", message: e instanceof Error ? e.message : String(e) } }));
+          // No step is at work once the run can't be read: the one that was reads as failed beside the problem.
+          setRun((r) => lostRun(r, runId, target ?? "", e instanceof Error ? e.message : String(e)));
         });
     const t = window.setInterval(read, RUN_EVERY_MS);
     read();

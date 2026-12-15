@@ -207,7 +207,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 5px;
+  border-radius: var(--lc-r-tick);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-4);
   font: inherit;

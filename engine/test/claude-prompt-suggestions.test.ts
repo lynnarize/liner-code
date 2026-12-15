@@ -105,3 +105,26 @@ test("A suggestion read right behind the result, before the ended turn has let g
     restore();
   }
 });
+
+test("A suggestion message with no text leaves the session as it was, and the next message goes to the same Claude Code", async () => {
+  const { made, restore } = standIn();
+  try {
+    const said: string[] = [];
+    const s = claude.open(opts({ onSuggest: (t) => void said.push(t) }));
+    const first = s.turn("one", recorder().sink, new AbortController().signal);
+    await until(() => made[0]?.sent.length === 1, "your first message went");
+    made[0].emit(result({ user_message_uuids: [made[0].sent[0].uuid] }));
+    made[0].emit({ type: "prompt_suggestion", uuid: "p2", session_id: "s" });
+    await first;
+    await tick(20);
+    const second = s.turn("two", recorder().sink, new AbortController().signal);
+    await until(() => made[0].sent.length === 2, "your second message went to the same process");
+    made[0].emit(result({ user_message_uuids: [made[0].sent[1].uuid] }));
+    await second;
+    assert.equal(made.length, 1);
+    assert.deepEqual(said, []);
+    s.close();
+  } finally {
+    restore();
+  }
+});

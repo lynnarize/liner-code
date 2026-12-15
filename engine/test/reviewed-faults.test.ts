@@ -175,10 +175,12 @@ test("Settings says what a new session really starts with when the saved model's
 
 /* 11. The Wall's step count */
 
-test("A working tile on The Wall says its step count once, on the live line, not again in its foot", () => {
+test("A working card on The Wall says its plan's count once, at the live line's end, and no count of steps anywhere else", () => {
   const wall = app("Wall.tsx");
-  assert.ok(/live: marks\.some\(\(m\) => m\.status === "running"\)/.test(wall), "the tile doesn't know when its live line shows");
-  assert.ok(/t\.status === "running" \? \(info\.live \? "" : `\$\{plural\(info\.count, "step"\)\} this turn`\)/.test(wall), "the foot repeats the live line's step count");
+  assert.ok(/<LiveLine threadId=\{t\.id\} items=\{items\} className="lc-wt-ll" end=\{steps && <span className="lc-wt-step l-num">\{steps\.text\}<\/span>\} \/>/.test(wall), "the count isn't at the live line's end");
+  assert.ok(!/this turn`/.test(wall), "the card still says a count of steps of its own");
+  // The live line's own clock and › go on a card (wall.css), so the line says the count once.
+  assert.ok(/\.lc-wt-ll :is\(\.lc-sum-chev, \.lc-ll-clock\) \{\s*display: none;/.test(app("wall.css")));
 });
 
 /* 12. Archive's empty words */

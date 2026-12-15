@@ -171,6 +171,46 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   sees `/config`'s keys. Forget can't take back keys a compromised computer copied: revoke them at the provider.
   `computers.forget` takes the key back at once (from then on it may only fetch its `forget` command
   and ack it, for 7 days), and removes the mirrors, the project and its folder. The app hears `computers` events.
+- **Environments over SSH** (`ssh-env.ts`, types `SshHost`, `SshRun`, `SshLink`, `SshVia` in `contracts/src/computers.ts`).
+  A paired computer that this Mac set up itself over the person's own `ssh`, and reaches through a reverse tunnel it keeps
+  open, so neither a public address here nor an open port there is needed. The pairing and the routes are the ones above.
+  - The SSH door: a listener of its own on 127.0.0.1 (port 0), separate from Liner MCP's and never turning it on, that
+    serves only `/computers/v1` through `Computers.serve`. It answers only `Host: 127.0.0.1` or `localhost`, with any
+    port or none (a call over the tunnel's socket sends `localhost`), refuses any request with an `Origin` (403), and runs only while an SSH environment exists or a
+    run is going. `Computers.pairCode` makes its codes, in the same code book as `computers.pair` (10 minutes, once).
+  - `environments.hosts` → `SshHost[]`: the plain `Host` names in `~/.ssh/config` (Includes followed relative to `~/.ssh`,
+    globs in the last part; patterns with `*`, `?` or `!` left out; keys and `known_hosts` never read), with `User`,
+    `HostName` and `Port`.
+  - `environments.add` `{target, fetchNode?}` → `{runId}` at once; `environments.run` `{runId}` → `SshRun`; `environments.cancel`
+    `{runId}` kills what runs and forgets a computer the run half paired. A run for a target already going answers its id;
+    `fetchNode` carries on a run that stopped with the problem `node`, under the same id. Runs are kept 5 minutes after they
+    end. The steps: `reach` (a probe over `sh -s`: `$HOME`, system, cores, free memory, Node, what of Liner is there; Linux
+    and macOS on x64 or arm64 only; a `$HOME` that isn't a plain absolute path short enough for a socket stops it), `node` (24 or newer, `~/.liner-headless/node` first; with `fetchNode` the official 24.x build
+    from nodejs.org, checked against the SHA-256 pinned in `ssh-env.ts`), `copy` (the package over ssh's stdin, its SHA-256
+    checked there, `npm install --prefix ~/.liner-headless/app --omit=optional`; skipped when that version is there), `start`
+    (`PREPARE` there: `~/.liner-headless` made 0700 and checked to be the account's own, the home not writable by others, a
+    stale socket removed; then the tunnel to the socket `<home>/.liner-headless/mac.sock`, kept in `Computer.ssh.socket`;
+    then `liner start --to unix:<socket>` with the code in `LINER_PAIR_CODE`, its script waiting for the socket to answer;
+    then, only after it paired, `liner service install`, whose result is the fact), `pair` (waits up to 30 s for the
+    computer to call in through that tunnel since it opened; "Already paired with this Mac" for one already paired to this
+    socket, which gets a fresh kept tunnel), `keys` (`computers.update` with every endpoint, Go off, `ask`, keep keys
+    on, and `Computer.ssh` set). Problems: `host-key` and `key` (with the line for the person to run), `unreachable`,
+    `node`, `platform`, `package`, `other`.
+  - `environments.links` → `{[computerId]: SshLink}`: each tunnel `connected` (ssh up, and the computer heard from since
+    this ssh started and in the last 2 minutes), `connecting` (ssh starting or up and not heard from yet, under 2 minutes),
+    or `offline` with a sentence. Tunnels start with the engine, come back after ssh ends (2 s, doubling to 60 s; each
+    start runs `PREPARE` first) and stop with it; `computers.forget` on one keeps its tunnel 20 seconds so it hears, then
+    runs `cleanupScript` there (only if the pairing there is still that computer's: `liner service remove`, pairing and
+    keys removed, `liner quit`), then stops the tunnel, and the door once nothing needs it. A run that fails or is
+    cancelled after the computer paired runs the same script.
+  - `environments.agents` → `{[computerId]: EnvAgent}`: what a session started there with no agent named runs on, worked
+    out here as the headless picks its first (`Computers.agents`): OpenCode Go when it is on and OpenCode is fetched there,
+    else the first endpoint it may use whose tool is fetched there (`ready: true`), else Go or its first usable endpoint
+    with `ready: false`; absent when it may use nothing. Go's model isn't known here.
+  - `environments.start` `{computerId, projectId, text}` → the mirror `Thread`: a session of the person's own started there
+    from Home, queued as `liner_start` does on a computer (`repo` the project's origin with credentials out, `folder` its
+    folder's name, the title from the text, the computer's first agent). A computer's own project, or a computer not paired,
+    is refused.
 - **Pull requests and issues** (`worklists.ts`, `sourcecontrol.ts`). GitHub's come from `gh` in each project's folder
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
   list is kept for Settings › Source control & issues' refresh (`worklistRefresh`, 120 seconds), and a project that can't be

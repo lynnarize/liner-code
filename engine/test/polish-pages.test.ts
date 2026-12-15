@@ -210,31 +210,27 @@ test("In a narrow header the project keeps its width, up to 160, and the title t
   assert.ok(has(css, ".lc-crumb", "max-width", "160px"));
 });
 
-test("The Wall rings its pick only once keys are used on it, with a line and a wash, and its rules are each written once", () => {
+test("The Wall rings its pick a step stronger only once keys are used on it, and its rules are each written once", () => {
   const css = sheet("wall.css");
-  for (const sel of [".lc-wt:hover", ".lc-wt-body"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
+  for (const sel of [".lc-wt:hover", ".lc-wt-head", ".lc-wt-ask"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
   assert.equal(blocks(css, ".lc-wt[data-picked]").length, 0, "the pick is drawn whether or not keys were used");
   const picked = blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked]");
   assert.equal(picked.length, 1);
-  assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px var(--lc-line2)", "the pick is not a 1px line");
-  assert.equal(value(picked[0], "background-image"), "linear-gradient(var(--l-wash), var(--l-wash))", "the pick has no wash");
-  assert.ok(blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked] .lc-wt-n").length === 1, "the pick's number is filled before keys are used");
-  // The live value of the two copies: the body's padding the card's. The tabs are the one chip since board 2 topic 5, with no rule here.
+  assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px color-mix(in oklab, var(--l-ink) 28%, transparent)", "the pick's ring is not a step stronger than a card's");
+  // The card's number shows only while the keyboard drives the Wall.
+  assert.ok(has(css, ".lc-wt-n", "display", "none"));
+  assert.ok(has(css, ".lc-wall[data-keys] .lc-wt-n", "display", "inline"), "the card's number never shows for the keyboard");
   assert.equal(blocks(css, ".lc-wall-tab").length, 0);
-  assert.equal(value(blocks(css, ".lc-wt-body")[0], "padding"), "10px 12px 0");
   const wall = src("Wall.tsx");
   assert.match(wall, /<div className="lc-wall" data-keys=\{keys \|\| undefined\} onPointerDown=\{\(\) => setKeys\(false\)\}>/, "a press of the pointer doesn't put the pick's ring away");
   // Only for keys the Wall itself takes: after a field's keys and a shortcut have gone their way (review round, 2026-12-04).
   assert.match(span(wall, "if (e.metaKey || e.ctrlKey || e.altKey) return;", 'if (e.key === "Escape") return void'), /setKeys\(true\)/, "a key on the Wall doesn't bring the pick's ring");
 });
 
-test("A Wall tile that waits drops the live line that never showed, and its Plan line stays clear of the top fade", () => {
+test("A Wall card that waits shows what it waits on and no live line, and one the Reviewer holds is a finished card with Review", () => {
   const wall = src("Wall.tsx");
-  assert.match(wall, /const waits = Boolean\(ask \|\| question \|\| plan\) \|\| t\.status === "waiting";/);
-  assert.match(wall, /\{kind !== "done" && !waits && <LiveLine threadId=\{t\.id\} items=\{items\} className="lc-wt-ll" \/>\}/, "a waiting tile still has a live line pushed out of sight");
-  assert.match(wall, /<div className="lc-wt-body" data-waits=\{waits \|\| undefined\}>/);
-  const css = sheet("wall.css");
-  assert.ok(has(css, ".lc-wt-body[data-waits]::before", "content", "none"), "the fade still greys the top of a waiting tile");
-  assert.ok(has(css, ".lc-wt-body[data-waits]", "container", "lc-wt-wait / size"));
-  assert.match(css, /@container lc-wt-wait \(max-height: 180px\) \{\s*\.lc-wt-card \.lc-wt-why \{\s*display: none;/, "on a short tile the card's note pushes the Plan line under the rule");
+  assert.match(wall, /const waits = Boolean\(ask \|\| question \|\| plan\) \|\| \(t\.status === "waiting" && !reviewHeld\(t\)\);/);
+  assert.match(wall, /\{col === "working" && !waits && \(/, "a waiting card still has a live line");
+  assert.match(wall, /\{col === "done" && !waits && t\.status !== "error" && t\.status !== "limited" && \(/);
+  assert.match(wall, /\{t\.status === "waiting" && !reviewHeld\(t\) && !ask && !question && !plan && \(/, "a session the Reviewer holds is drawn as if it asked you something");
 });

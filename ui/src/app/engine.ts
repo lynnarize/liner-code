@@ -44,7 +44,7 @@ export type EngineState = {
   swarms: Record<string, SwarmSnapshot | null>;
   /**
     The other computers that report here (contracts/src/computers.ts), for the rows and chats of their mirrored sessions and
-    Settings › Computers. Not in the snapshot: read once on each connect, then kept by the `computers` event.
+    Settings › Environments. Not in the snapshot: read once on each connect, then kept by the `computers` event.
   */
   computers: Computer[];
 };

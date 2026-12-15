@@ -1,7 +1,7 @@
 /*
   A session mirrored from another computer that reports here (Thread.remote, contracts/src/computers.ts): which computer it
   is, whether that computer is awake, and the quiet line over a mirrored session's message box that says where it really
-  runs. Settings › Computers, the sidebar's rows and the chat all read a computer the same way from here.
+  runs. Settings › Environments, the sidebar's rows and the chat all read a computer the same way from here.
 */
 import { useEffect, useState } from "react";
 import type { Computer, ProviderInfo, Thread } from "@contracts";

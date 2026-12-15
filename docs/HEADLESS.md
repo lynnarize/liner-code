@@ -29,8 +29,8 @@ paused doesn't count as silence: a bot's computer is paused whole while its bot 
 ## Install
 
 Anyone's own Liner Code (Mac or Windows) hands out the headless package it carries, the very version it runs, from its own
-door: nobody needs a file from anyone, and nothing is published. The pairing message from Settings › Computers › Add a
-computer is one line for the bot:
+door: nobody needs a file from anyone, and nothing is published. The pairing message from Settings › Environments › Add an
+environment › With a code is one line for the bot:
 
     npm install -g --omit=optional "<address>/computers/v1/package/<CODE>/liner-code-headless.tgz" && liner start --pair <CODE> --to <address>/computers/v1
 
@@ -46,16 +46,76 @@ has none to hand out: its pairing message then asks you to send the file yoursel
    your own. A Cloudflare quick tunnel's address is new each time Liner Code starts it, and the Mac's local address
    (`http://127.0.0.1:<port>`) only works for a computer on the Mac itself; if port 7318 is taken, Liner Code keeps to the
    port it fell back to last time, but pair again after the address changes.
-2. Settings › Computers › Add a computer. Send the message it shows to the bot. It installs the package your Liner Code
+2. Settings › Environments › Add an environment › With a code. Send the message it shows to the bot. It installs the package your Liner Code
    carries, straight from your Mac's address with the pairing code (nothing is published anywhere), then pairs.
 3. Once it pairs, pick which of your endpoints it may use, the access its sessions start at, whether the bot may answer its
    agents' asks, and whether it keeps the keys on its disk (on by default, so it works while your Mac is off).
 
 Forget, on that page, revokes its key at once and tells it to delete its pairing and keys.
 
+### Your own server, over SSH
+
+For a server you can already reach with `ssh` from your Mac, there is a shorter way with no code to type, no port opened on
+the server and no public address on your Mac: Add an environment › Over SSH, and pick the server from the hosts your
+`~/.ssh/config` names. Liner Code does the rest with your own `ssh`, signing in as it already does (it never asks for a
+password and never accepts a host key for you: a server your Mac hasn't connected to yet stops with the `ssh` line to run
+once yourself, and one that refuses your keys with the `ssh-copy-id` line):
+
+1. It reads what the server is (Linux or macOS, on x64 or arm64), its cores and free memory.
+2. It looks for Node 24 or newer, in `~/.liner-headless/node` first, then on the PATH. With none, it stops and offers to
+   fetch one: only then does the server download the official Node 24 build from nodejs.org into `~/.liner-headless/node`
+   (with curl or wget, no sudo), checked against a SHA-256 Liner Code pins before it is unpacked.
+3. It copies the headless package your Liner Code carries over SSH, checks its SHA-256 there, and installs it with
+   `npm install --prefix ~/.liner-headless/app` (not globally, no sudo). `liner` is then
+   `~/.liner-headless/app/node_modules/.bin/liner`, and `liner update` updates it there.
+4. It makes `~/.liner-headless` yours alone (0700; it stops if that folder is another account's, or if your home there can
+   be written by other accounts), opens a tunnel from your Mac to a Unix socket in it (`ssh -R
+   ~/.liner-headless/mac.sock:127.0.0.1:<port>`, never a TCP port on the server), and starts Liner there through it,
+   paired with a one-time code: `liner start --to unix:$HOME/.liner-headless/mac.sock`, the code in `LINER_PAIR_CODE`
+   (not on the command line, which other accounts can read). Only once that worked does it run `liner service install`,
+   so Liner comes back after the server restarts (below).
+5. It waits until the server has called your Mac through the tunnel: that, not ssh being up, is what says it works.
+6. It lets it use every API endpoint you have (it is your own server, added by hand), with OpenCode Go off and sessions
+   starting at Ask first; change any of it on its page.
+
+Another account on a shared server can't pose as your Mac: the tunnel's end is a socket in a folder only your account can
+enter (sshd makes it 0600 too), so it can't connect to it, and it can't take its place while the tunnel is down, as it
+could a free port on 127.0.0.1. What it can still see is what any account sees: that your processes run (not the pairing
+code, which goes in the environment) and how much the tunnel carries. root on that server can do anything your account
+can, there as anywhere.
+
+`--to unix:<path>` is taken only for a socket inside Liner's own folder (`LINER_HOME`); a bot's computer pairs with an
+https address as before, and `--pair CODE` works as it did.
+
+From then on your Mac keeps that tunnel open while Liner Code runs, and opens it again when it drops (checking the folder
+and removing the socket the last tunnel left each time, as sshd doesn't replace one by default). It reads Connected only
+once the server has called in since that tunnel opened. While your Mac is off or asleep the server works on, from the keys
+it keeps, and catches your Mac up once the tunnel is back. Adding a server that is already paired this way doesn't pair it
+twice.
+
+Forgetting it on your Mac, or stopping a run (or one failing) after it paired there, removes the service there, its
+pairing and keys, and stops the daemon, over the same `ssh`, best effort: a server that doesn't answer then keeps them, and
+`liner service remove` and `liner quit` there do the same by hand.
+
+### Coming back after a restart
+
+`liner service install` makes Liner headless start again after the computer restarts, without sudo and without root:
+
+- On Linux with systemd, a user service, `~/.config/systemd/user/liner-headless.service`, enabled (it runs `liner __daemon`
+  with this Node and `LINER_HOME`, its output appended to `daemon.log`; it is started again after a crash, but not after it
+  exits because it isn't paired, exit 3). A user service starts at boot only with lingering on
+  for your user; `liner service install` tries `loginctl enable-linger`, which many systems allow without sudo. Where it
+  isn't allowed, Liner starts when you sign in there, and says so.
+- On macOS, a LaunchAgent, `~/Library/LaunchAgents/dev.linercode.headless.plist`, run when you sign in (and not started
+  again when it exits).
+- Anywhere else, nothing: run `liner start` after a restart.
+
+It doesn't start a second daemon now: the one `liner start` started keeps running. `liner service remove` takes away only
+what `liner service install` wrote.
+
 ## For the bot
 
-Run the one line the person's Settings › Computers gave: it fetches the package from their Mac with the pairing code,
+Run the one line the person's Settings › Environments gave: it fetches the package from their Mac with the pairing code,
 installs it with `npm install -g --omit=optional`, and pairs. By hand, with the package in a file, that is:
 
 ```sh

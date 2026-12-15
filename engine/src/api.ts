@@ -59,6 +59,7 @@ import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTempla
 import { useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
+import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoad } from "./machine.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
@@ -308,7 +309,7 @@ const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived
 /** What starts a session of this Mac's, refused in a computer's project or from its mirror. */
 const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start", "precheck.split"]);
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers };
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers; environments?: SshEnv };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -1006,6 +1007,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (!x.computers) throw new Error("Other computers can't report to this Liner Code.");
     return x.computers;
   };
+  const envsOf = () => {
+    if (!x.environments) throw new Error("Environments over SSH aren't set up in this Liner Code.");
+    return x.environments;
+  };
   const handlers: Handlers = {
     "state.get": async () => {
       // With last launch's list on disk the snapshot answers at once; the look's answer follows as a providers event.
@@ -1548,7 +1553,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "computers.pair": ({ name }) => computersOf().pair(typeof name === "string" ? name : undefined),
     "computers.update": ({ id, name, endpoints, botAnswers, keepKeys, access, opencodeGo }) => computersOf().update(String(id ?? ""), { name, endpoints, botAnswers, keepKeys, access, opencodeGo }),
     "computers.goSource": () => computersOf().goSource(),
-    "computers.forget": ({ id }) => (computersOf().forget(String(id ?? "")), null),
+    // One added over SSH keeps its tunnel a moment after, so it hears it was forgotten (ssh-env.ts forgotten).
+    // How an SSH environment was reached is read before it is forgotten: what Liner Code started there is removed over that ssh.
+    "computers.forget": ({ id }) => {
+      const via = computersOf().list().find((c) => c.id === String(id ?? ""))?.ssh;
+      computersOf().forget(String(id ?? ""));
+      x.environments?.forgotten(String(id ?? ""), via);
+      return null;
+    },
+    "environments.hosts": () => envsOf().hosts(),
+    "environments.add": ({ target, fetchNode }) => envsOf().add(target, fetchNode === true),
+    "environments.run": ({ runId }) => envsOf().run(runId),
+    "environments.cancel": ({ runId }) => envsOf().cancel(runId),
+    "environments.links": () => envsOf().linkStates(),
+    // Refuses an environment's own project itself: the mirror guard below looks only at what starts a session of this Mac's.
+    "environments.start": (p) => startOn(computersOf(), store, p),
+    "environments.agents": () => computersOf().agents(),
     "memory.list": ({ projectId }) => factsOf(store.home, store.project(projectId).id),
     "memory.add": ({ projectId, fact }) => remember(store.home, store.project(projectId).id, fact).facts,
     "memory.forget": ({ projectId, fact }) => forgetFact(store.home, store.project(projectId).id, fact),
@@ -2739,7 +2759,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (method === "thread.warmNew") return null;
         throw new Error(`${x.computers?.ofProject(q.projectId ?? fork?.projectId)?.name ?? "Another computer"}'s sessions start there: from its terminal, with liner run.`);
       }
-      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Computers to take it away.");
+      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Environments to take it away.");
       return h(p);
     };
   }

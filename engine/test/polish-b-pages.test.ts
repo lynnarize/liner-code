@@ -76,9 +76,10 @@ test("The Wall says it is empty with the one empty state, its icon at 16, and Ad
   const wall = src("Wall.tsx");
   assert.doesNotMatch(wall, /<PaneNote/);
   assert.match(wall, /<Empty icon=\{<I\.wall size=\{16\} \/>\} title="Nothing on the Wall yet" line="Sessions come here/);
-  // An empty tab says what is missing and one line on what brings a session there, with the way back to them all.
-  assert.match(wall, /working: \["Nothing is working right now", "Sessions show here while an agent works on them\."\]/);
-  assert.match(wall, /action=\{filter === "all" \? undefined : \{ label: "Show them all"/);
+  // An empty column says one quiet line (wall-board.ts COLUMNS), not the empty state: the board around it says the rest.
+  assert.match(src("wall-board.ts"), /\{ kind: "working", name: "Working", none: "Nothing is working\." \}/);
+  assert.match(wall, /<p className="lc-wall-none">\{c\.none\}<\/p>/);
+  assert.doesNotMatch(wall, /Show them all/, "an empty column still offers the way back to a filter that is gone");
   const addons = src("AddonsPage.tsx");
   assert.doesNotMatch(addons, /<PaneNote/);
   // Nothing added (the magazine build, 2026-12-06): the cover says what an add-on is, with Make one with an agent, and no shelf heading over nothing.
@@ -122,7 +123,7 @@ test("The sidebar's empty lists and ⌘K with nothing found take the one empty s
   assert.equal(one(css, ".l-root .l-cmd__empty", "color"), "var(--l-ink)");
 });
 
-test("Home's pickers, the list filters and The Wall's tabs are the one 28 chip, with no fill or ring of their own", () => {
+test("Home's pickers, the list filters and The Wall's project filter are the one 28 chip, with no fill or ring of their own", () => {
   const home = src("Home.tsx");
   assert.equal((home.match(/triggerClass="lc-chip lc-home-chip"/g) ?? []).length, 3, "a Home picker isn't the one chip");
   assert.match(home, /<span className="lc-chip lc-home-chip" data-still/);
@@ -138,8 +139,9 @@ test("Home's pickers, the list filters and The Wall's tabs are the one 28 chip, 
   // The toolbar's field and icon buttons stand at the chips' 28.
   assert.equal(one(wl, ".lc-wl-field", "height"), "28px");
   assert.equal(one(wl, ".lc-wl-ib", "height"), "28px");
-  assert.match(src("Wall.tsx"), /<Chip key=\{o\.value\} role="tab" aria-selected=\{filter === o\.value\} count=\{o\.count\}/);
+  assert.match(src("Wall.tsx"), /<Pop menu align="end" label=\{`Show: \$\{named \?\? "All projects"\}\. Change it`\} width=\{240\} triggerClass="lc-chip lc-wall-proj" trigger=\{<ChipFace caret>\{named \?\? "All projects"\}<\/ChipFace>\}>/);
   assert.equal(blocks(sheet("wall.css"), ".lc-wall-tab").length, 0, "The Wall's 12.5 tab is still drawn");
+  assert.equal(blocks(sheet("wall.css"), ".lc-wall-proj").length, 0, "The Wall's project filter draws a chip of its own");
 });
 
 test("Home's branch is a quiet caption after the place chip, not a chip that does nothing", () => {

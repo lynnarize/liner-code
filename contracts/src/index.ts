@@ -18,7 +18,7 @@ import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanC
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
-import type { AppSessionsOn, Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
+import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -1803,7 +1803,7 @@ export type EngineEvent =
   | { type: "security.scan"; scan: ScanRecord }
   /** Liner Swarm: a session's message board, roster, plan or RAM pool changed. */
   | { type: "swarm.changed"; threadId: string; snapshot: SwarmSnapshot }
-  /** Settings › Computers: a computer paired, renamed, heard from, changed or forgotten. The whole list as it is now. */
+  /** Settings › Environments: a computer paired, renamed, heard from, changed or forgotten. The whole list as it is now. */
   | { type: "computers"; computers: Computer[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
@@ -1930,7 +1930,7 @@ export type Rpc = {
   "mcp.rename": [{ id: string; name: string }, McpApp];
   "mcp.expectSignIn": [{ kind: McpAppKind }, null];
   /**
-    Settings › Computers (contracts/src/computers.ts): the computers that report here; a pairing code and the message for the bot
+    Settings › Environments (contracts/src/computers.ts): the computers that report here; a pairing code and the message for the bot
     (refused while Liner MCP's listener is off); what one may use, changed (sent to it as a config command); one forgotten (its
     key stops working at once and its mirrored sessions go).
   */
@@ -1940,6 +1940,25 @@ export type Rpc = {
   /** Where the OpenCode Go key a computer would get comes from now (computers.ts goKey): asked as the page opens and after keys or settings change. */
   "computers.goSource": [Record<string, never>, GoKeySource];
   "computers.forget": [{ id: string }, null];
+  /**
+    Environments added over SSH (contracts/src/computers.ts SshRun; engine/src/ssh-env.ts). `hosts` lists the person's SSH
+    config. `add` starts a run for a host and answers at once with its id; `run` reads how it stands (the dialog asks a few
+    times a second); `cancel` stops one. `add` again with `fetchNode` carries on a run that stopped for want of Node, fetching
+    Node into Liner Code's own folder there. `links` says how each SSH environment's tunnel stands, by computer id.
+  */
+  "environments.hosts": [Record<string, never>, SshHost[]];
+  "environments.add": [{ target: string; fetchNode?: boolean }, { runId: string }];
+  "environments.run": [{ runId: string }, SshRun];
+  "environments.cancel": [{ runId: string }, null];
+  "environments.links": [Record<string, never>, Record<string, SshLink>];
+  /**
+    A session of the person's own started on one of their environments from Home (the place chip): its mirror shows at once
+    and the computer starts it from the project's git origin (cloned there), or a folder of the project's name without one.
+    Nothing runs on this Mac. Words only: files picked on this Mac don't travel.
+  */
+  "environments.start": [{ computerId: string; projectId: string; text: string }, Thread];
+  /** By computer id, what a session started there with no agent named would run on (EnvAgent); a computer missing has nothing it may use. */
+  "environments.agents": [Record<string, never>, Record<string, EnvAgent>];
   /** What agents remember about a project (memory_add), oldest first; add, and forget by place. */
   "memory.list": [{ projectId: string }, string[]];
   "memory.add": [{ projectId: string; fact: string }, string[]];

@@ -11368,12 +11368,6 @@ button.lc-cardl-r {
     background: var(--l-wash-2);
   }
 }
-/* On a tile the lines sit on its own left edge, under the live line. */
-.lc-cardl.lc-wt-cards .lc-cardl-r {
-  height: 22px;
-  padding: 0;
-  font-size: var(--lc-t-meta);
-}
 /* In Liner Design's small chat, on the live line's left edge. */
 .lc-cardl.ldc-cards {
   padding: 4px 4px 0 2px;

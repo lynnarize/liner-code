@@ -5,6 +5,20 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Added
 
+- Add your own server as an environment over SSH, in Settings › Environments: pick it from your SSH config
+  (or type user@host) and watch Liner Code reach it, look for Node 24, copy itself across, start, pair
+  and hand over the keys it may use. There is no code to type, no port opened on the server and no
+  public address needed on your Mac. A step that fails says what to do in plain words, such as
+  fetching Node into Liner Code's own folder there.
+- A server you add over SSH reaches your Mac through a socket only your account there can open, so
+  another account on a shared server can't pose as your Mac. Forgetting it, or stopping its setup,
+  removes what Liner Code started there.
+- Home's place chip lists your environments under Run on: pick one and your words start a session
+  there, on that computer's own model. Files you attached are said plainly under the box instead of
+  being dropped.
+- `liner service install` brings Liner headless back after the server restarts, as a user service or a
+  launch agent, never with sudo.
+
 - A suggested next message shows in the empty message box after a turn, from Claude Code and from
   ACP agents that offer one; Tab or → takes it, and typing replaces it. Claude Code makes it from
   the turn's cached prompt, and its own setting can turn it off.
@@ -23,6 +37,17 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Changed
 
+- The sidebar's ··· menu is five rows: Group by, Sort by and Look each open their choices beside them,
+  and you can change several before it closes.
+- A folder no longer has a settled line: settled sessions are in Settled, from the Sessions menu.
+- The Wall is a board of three columns, Needs you, Working and Finished, with cards only as tall as
+  what they say. A project filter takes the place of the tabs, and a narrow window stacks the columns.
+- Settings › Computers is now Environments: This Mac, then each environment with how it is reached,
+  the Liner Code it runs and whether it is connected. Pairing a bot's computer with a code moved into
+  the Add environment dialog.
+
+- The session details card steps aside while the right panel is open and comes back when the panel
+  closes. Its button, or Show session details in ⌘K, brings it back beside an open panel.
 - Home: the project, the place and the branch stand under the message box, on the edge of the words
   in it, and the headline sits right over the box. Pressing Enter carries the box down into the new
   session, with your words coming in after it; Motion set to Quick halves the way, and the system's
@@ -48,6 +73,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   ones at work.
 
 ### Fixed
+
+- `liner update` updates a Liner headless installed into a folder of its own in that folder, not
+  globally.
 
 - Steering Claude while a build or test runs moves the command to the background so it finishes,
   and Claude reads your message at once; a steer behind anything else still cuts in.

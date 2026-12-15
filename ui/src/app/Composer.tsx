@@ -127,6 +127,11 @@ type Props = {
     changed and Changes are no longer on the line (board Foot), so the pull request is all it hands over.
   */
   facts?: { onPr: () => void };
+  /**
+    Home, with one of your environments picked under the box: what runs there, said as a still chip ("devbox's own model")
+    in place of the picker, the access menu, the + and the mode, none of which travel there (only the words go).
+  */
+  remoteWho?: string;
 };
 export type SlashRow = { name: string; hint?: string; note?: string; tag?: string; onPick: () => void };
 /**
@@ -408,7 +413,7 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho }: Props) {
   // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
   const mirrored = variant === "session" && Boolean(thread?.remote);
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
@@ -1666,6 +1671,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             {mirrored && thread ? (
               // A mirrored session runs with what its computer set: a plain chip, with no +, picker, effort or access menu (mirror.tsx).
               <MirrorChip thread={thread} />
+            ) : remoteWho ? (
+              // Home on one of your environments: it runs with what that computer set, so nothing of this Mac's is offered here.
+              <span className="lc-mirror-chip lc-remote-who" title="Set on that computer; only your words go there">
+                <I.server size={14} />
+                <span className="lc-mirror-chip-m">{remoteWho}</span>
+              </span>
             ) : (
               <>
                 {plus}

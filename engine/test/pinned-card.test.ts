@@ -22,10 +22,10 @@ test("The session details card floats from the top row's first toggle, one choic
   const session = read("Session.tsx");
   assert.match(session, /const sessionOpen = useSessionPinned\(\);/, "the card's state isn't the shared choice (pinned.ts)");
   assert.match(session, /<aside className="lc-pin"[\s\S]*?\{cardShown && project && \([\s\S]*?<DetailsCard[\s\S]*?<\/aside>/, "the card isn't in the column under the top row");
-  // Since the Session surface went (2026-11-27) the card shows with the panel open too, and its toggle is the card's alone.
+  // Since 2026-12-15 the card steps aside while the panel is open (card-steps-aside.test.ts); its toggle is the card's alone.
   // A mirror (Thread.remote) never shows it: its details are on its own computer.
-  assert.match(session, /const cardShown = sessionOpen(?: && !thread\.remote)?;/, "the card hides while the panel is open");
-  assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/, "the toggle opens something other than the card");
+  assert.match(session, /const cardShown = cardShows\(\{ pinned: sessionOpen, panel: dock\.open, over: cardOver \}\) && !thread\.remote;/, "the card shows on another rule than the shared one (pinned.ts cardShows)");
+  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/, "the toggle opens something other than the card");
   assert.match(session, /if \(is\(e, "surface\.session"\)\) return void \(e\.preventDefault\(\), !e\.repeat && toggleDetails\(\)\);/, "the Session key isn't the details toggle");
   assert.match(read("pinned.ts"), /localStorage\.setItem\(KEY, v \? "1" : "0"\)/, "the toggle's state isn't kept across launches");
 });

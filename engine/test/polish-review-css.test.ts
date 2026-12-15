@@ -167,19 +167,26 @@ test("An answer's table is drawn as its code blocks are, its rule draws on a 1x 
 
 test("The Wall's rules are each written once with the values that drew, and the leftovers of earlier rounds are gone", () => {
   const wall = sheet("wall.css");
-  for (const sel of [".lc-wall-grid", ".lc-wt", ".lc-wt-head", ".lc-wt-title", ".lc-wt-sub", ".lc-wt-said", ".lc-wt-body::before", ".lc-wt-card", ".lc-wt-cmd", ".lc-wt-chip", ".lc-wt-chip:hover:not(:disabled)", ".lc-wt-lead-line", ".lc-wt-points > li", ".lc-wt-foot"]) {
+  for (const sel of [".lc-wt", ".lc-wt-head", ".lc-wt-title", ".lc-wt-sub", ".lc-wt-ask", ".lc-wt-cmd", ".lc-wt-chip", ".lc-wt-chip:hover:not(:disabled)", ".lc-wt-lead-line", ".lc-wt-acts", ".lc-wt-bar"]) {
     assert.equal(alone(wall, sel).length, 1, `${sel} is written ${alone(wall, sel).length} times`);
   }
-  assert.equal(blocks(wall, ".lc-wt-foot > .lc-btn").length, 0, "a foot button's margin is set and set back");
-  // The later copies' values, which were the ones drawn.
-  assert.equal(one(wall, ".lc-wall-grid", "padding"), "4px 20px 20px");
-  assert.equal(one(wall, ".lc-wt", "padding"), "0");
+  // The tile grid and its parts are gone with the board (2026-12-15): no row sizing, no fade over a scroll, no points or file rows.
+  for (const gone of [".lc-wall-grid", ".lc-wt-body", ".lc-wt-body::before", ".lc-wt-foot", ".lc-wt-points > li", ".lc-wt-files > li", ".lc-wt-mark"]) assert.equal(blocks(wall, gone).length, 0, `${gone} is still drawn`);
+  assert.doesNotMatch(wall, /--lc-wall-row/);
+  // The board's values: three equal columns 12 apart, cards 8 apart, a card 10 by 12 inside at the card corner with the half-pixel ring.
+  // The board and its cards are written twice: wide, and stacked under about 900 of width, where the board scrolls as one.
+  assert.equal(alone(wall, ".lc-wall-board").length, 2);
+  assert.equal(value(alone(wall, ".lc-wall-board")[0], "grid-template-columns"), "repeat(3, minmax(0, 1fr))");
+  assert.equal(value(alone(wall, ".lc-wall-board")[1], "grid-template-columns"), "minmax(0, 1fr)");
+  assert.match(wall, /@container lc-wall \(max-width: 900px\) \{\s*\.lc-wall-board \{/);
+  assert.equal(one(wall, ".lc-wall-board", "gap"), "12px");
+  assert.equal(one(wall, ".lc-wall-cards", "gap"), "8px");
+  assert.equal(one(wall, ".lc-wt", "padding"), "10px 12px");
+  assert.equal(one(wall, ".lc-wt", "border-radius"), "var(--lc-r-card)");
   assert.equal(one(wall, ".lc-wt", "box-shadow"), "0 0 0 0.5px var(--lc-line2)");
   assert.equal(value(alone(wall, ".lc-wt")[0], "animation"), "lc-wt-in 200ms var(--l-ease-out) backwards");
-  assert.equal(one(wall, ".lc-wt-head", "padding"), "11px 12px 0");
-  assert.equal(one(wall, ".lc-wt-card", "border-radius"), "var(--lc-r-field)");
   assert.equal(one(wall, ".lc-wt-chip", "height"), "24px");
-  assert.equal(one(wall, ".lc-wt-foot", "min-height"), "44px");
+  assert.equal(one(wall, ".lc-wt-bar", "height"), "2px");
   // The global rule makes every scrollbar thin: only the shell's own viewport, which xterm styles, still says so.
   const thin = rules(sheet("surfaces.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").map((r) => r.list.join(", "));
   assert.deepEqual(thin, [".lc-term-box .xterm-viewport"]);

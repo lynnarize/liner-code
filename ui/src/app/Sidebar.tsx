@@ -49,7 +49,7 @@ import { EDGE as MENU_EDGE, type Box } from "./menu-place";
 import { listArrows, rowWords, SideFacts, SideMark, SideRow, useFieldNewNow, useWindowFocused, type FieldNew } from "./SideList";
 import { asleepNow, asksYou, liveRow, markLabelOf, markStateOf, needsYou, prLine, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type PrTone, type WallKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, RowSteps, takeAnswered } from "./SideCards";
-import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, settledByFolder, settledWords, stopOf } from "./side-folders.ts";
+import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
@@ -230,15 +230,16 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [groupBy, setGroupBy] = useStored<"folder" | "status">("lc:sb-group", "folder", ["folder", "status"]);
   // A folder's tile: its initials on its own colour (the default), the usual folder icon, or nothing before its name (the owner, 2026-11-29). Drawn by app.css from the nav's data-tile.
   const [tiles, setTiles] = useStored<"letters" | "folder" | "none">("lc:sb-tile", "letters", ["letters", "folder", "none"]);
-  // The line down a folder's sessions (the guide, through its settled line too), on by default; off, the rows keep their marks where they are and lose the line (app.css and side-guide.css, the nav's data-line).
+  // The line down a folder's sessions (the guide), on by default; off, the rows keep their marks where they are and lose the line (app.css and side-guide.css, the nav's data-line).
   const [line, setLine] = useStored<"on" | "off">("lc:sb-line", "on", ["on", "off"]);
   // Where a row's state mark stands (the owner, 2026-12-12: "give the option 3x3 inside the rail or outside"): beside the line,
-  // which then runs unbroken past the marks (the lit sheets mockup, the default), or on the line, which parts round each mark.
+  // which then runs unbroken past the marks (the lit sheets mockup, the default), or on the line, which parts round each mark
+  // (Look's "State mark on the line", one tick since 2026-12-15).
   // Drawn by side-guide.css from the nav's data-mark, so Code's list, Liner Design's and Liner Security's take it alike.
   const [markAt, setMarkAt] = useStored<"beside" | "line">("lc:sb-mark", "beside", ["beside", "line"]);
   // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
   // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
-  // status its headings are that order. The sort menu ticks it beside the time order, so it says the order it draws.
+  // status its headings are that order. Sort by's side list ticks it under the time order, so it says the order it draws.
   const [needsFirst, setNeedsFirst] = useStored<"on" | "off">("lc:sb-bands", "on", ["on", "off"]);
   const first = needsFirst === "on";
   // A folder you never toggled is open while it holds a live session or the open session; a press flips it and that sticks, in
@@ -246,8 +247,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const [openFolders, setOpenFolders] = useIds("lc:sb-open");
   const [foldedFolders, setFoldedFolders] = useIds("lc:sb-folded");
   const [shutForks, , toggleForks] = useIds("lc:sb-shut-forks");
-  // The folders whose settled line you unfolded (its "4 settled" under the last row), kept as a folder's open state is; folded by default.
-  const [settledOpen, , toggleSettled] = useIds("lc:sb-settled-open");
   // Which edges the list runs on past, for the blur that dissolves it there.
   const [edges, setEdges] = useState({ up: false, down: false });
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -396,8 +395,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   const byGroup = allGroups;
   // How many each put-away place holds: the menu's counts and the foot's.
   const putAwayAll = useMemo(() => ({ snoozed: allList.filter((t) => place(t) === "snoozed").length, settled: allList.filter((t) => place(t) === "settled").length, archive: threads.filter((t) => t.archived).length }), [allList, threads, now]);
-  // Each folder's settled sessions, for the quiet last line under its rows ("4 settled"): a project's under its own id, those of a project the app no longer knows under No project's "" (side-folders.ts settledByFolder).
-  const settledBy = useMemo(() => settledByFolder(byBucket.settled, new Set(projects.map((p) => p.id)), now), [byBucket, projects, now]);
   // Open as you left it, else open while it holds a live session or the open session.
   const folds = { opened: openFolders, folded: foldedFolders };
   const isOpen = (id: string, sum: { live: boolean; holdsCurrent: boolean }) => folderShown(id, folds, sum);
@@ -857,34 +854,13 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       </section>
     );
   /**
-    A folder's settled sessions as one quiet last line on its guide, "4 settled" behind a small caret (the owner, 2026-12-12),
-    which unfolds them in place under it as ordinary rows on the line, so their menus, keys and marks are a row's; a press
-    again folds them. Open or not is kept per folder (lc:sb-settled-open). Nothing with none settled. Settled in the Sessions
-    menu still lists them all. `folder` is the name its button speaks ("" for No project).
-  */
-  const settledLine = (id: string, folder: string, ts: Thread[]) => {
-    const open = settledOpen.includes(id);
-    const w = settledWords(ts.length, folder, open);
-    drawn.push(`~${id}:${open ? "open" : ""}`);
-    return (
-      <Fragment key="~settled">
-        <button type="button" className="lc-sb-settled lc-sb-stop l-focus" data-open={open || undefined} aria-expanded={open} aria-label={w.label} title={open ? "Fold the settled sessions" : "Show the settled sessions"} onClick={() => foldSettled(id)} onKeyDown={listArrows}>
-          <span className="lc-sb-settled-c" aria-hidden>
-            <I.chevR size={11} />
-          </span>
-          <span className="lc-sb-settled-n">{w.text}</span>
-        </button>
-        {open && ts.map((t) => row(t, "settled", "line"))}
-      </Fragment>
-    );
-  };
-  /**
     One folder (SideCards.tsx FolderLabel), with what it needs from here: open or folded (side-folders.ts folderShown, over
-    lc:sb-open and lc:sb-folded), its one folded mark, and open, its sessions on the line, then its settled line when it has
-    settled sessions. No date and no count on the label (the owner, 2026-11-29: "remove date"): the order already says which
-    was used last. `all` is every session it lists, forks too; the settled ones are not among them.
+    lc:sb-open and lc:sb-folded), its one folded mark, and open, its sessions on the line. No date and no count on the label
+    (the owner, 2026-11-29: "remove date"): the order already says which was used last. `all` is every session it lists,
+    forks too. Settled sessions are not under a folder: they are in the Settled place, from the Sessions menu (the owner,
+    2026-12-15, taking away the folder's settled line).
   */
-  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; settled?: { folder: string; list: Thread[] }; gone?: ReactNode }) => {
+  const folderRow = (f: { id: string; name: string; tile: ReactNode; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; gone?: ReactNode }) => {
     const open = isOpen(f.id, f.sum);
     const m = f.sum.mark;
     drawn.push(`▸${f.id}:${open ? "open" : ""}`);
@@ -895,8 +871,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         // Where the keyboard goes back to once a fold moves the label (foldProject).
         data-fd={f.id}
         name={f.name}
-        // Its settled ones are said apart, so a folder holding only settled sessions doesn't read as empty.
-        label={`${f.name}, ${[f.all.length || !f.settled?.list.length ? plural(f.all.length, "session") : "", f.settled?.list.length ? `${f.settled.list.length} settled` : ""].filter(Boolean).join(", ")}${m ? `, ${MARK_WORD[m.state].toLowerCase()}` : ""}`}
+        label={`${f.name}, ${plural(f.all.length, "session")}${m ? `, ${MARK_WORD[m.state].toLowerCase()}` : ""}`}
         tile={f.tile}
         // Folded, the one mark for what waits inside, moving while one of them works, the open session too (as its card's does).
         mark={m ? <SideMark state={m.state} size={12} /> : undefined}
@@ -907,8 +882,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       >
         {/* Built only while open: a folded folder's sessions cost nothing on each of the engine's events. */}
         {open && f.gone}
-        {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : !f.settled?.list.length && f.empty}
-        {open && f.settled && f.settled.list.length > 0 && settledLine(f.id, f.settled.folder, f.settled.list)}
+        {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : f.empty}
       </FolderLabel>
     );
   };
@@ -975,10 +949,8 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       tile: <ProjectTile id={x.id || undefined} name={x.name} neutral={x.id === DESIGNS} />,
       top: x.section?.list ?? [],
       all: x.section?.all ?? [],
-      // A folder holding only settled sessions: open while one of them is the open session (as any folder holding it is), never live, no folded mark.
-      sum: x.section?.sum ?? { live: false, holdsCurrent: Boolean(current && settledBy.get(x.id)?.some((t) => t.id === current)), mark: null },
-      // Its settled sessions on one quiet last line; Designs keeps none (Code's folders leave designs out).
-      settled: x.id === DESIGNS ? undefined : { folder: x.id ? x.name : "", list: settledBy.get(x.id) ?? [] },
+      // A folder listed with nothing to show (it holds the open session, now settled or snoozed): never live, not holding what it doesn't list, no folded mark.
+      sum: x.section?.sum ?? { live: false, holdsCurrent: false, mark: null },
       menu: (e) => (e.preventDefault(), setProjMenu({ id: x.id, name: x.name, x: e.clientX, y: e.clientY })),
       // Its folder gone (moved, renamed, deleted): one quiet line, and the way to point it at where the folder is now.
       gone: projects.find((p) => p.id === x.id)?.missing ? (
@@ -1020,7 +992,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   /** A list with nothing in it, in the one empty state (system.tsx Empty, board 2 topic 4) at the sidebar's left: its own small icon, what's missing, one sentence on how to fill it, and at most one small button where there is a next step. */
   const none = (icon: ReactNode, what: string, how: string, next?: { label: string; onClick: () => void }) => <Empty className="lc-sb-none" align="left" icon={icon} title={what} line={how} action={next} />;
   const listed: Record<View, number> = {
-    folder: groupBy === "status" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none || settledBy.has("") ? 1 : 0),
+    folder: groupBy === "status" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none ? 1 : 0),
     // Your add-ons are never empty: with no apps the list holds the one row to the Add-ons page.
     addons: 1,
     snoozed: byBucket.snoozed.length,
@@ -1162,7 +1134,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
       {places}
       {/*
         The list header: "Sessions" switches what the list shows (Active, Settled, Snoozed, Archive, Carry on) and ··· at
-        its end holds layout and organization options (Group by, Sort by, Folder icon, Session line, State mark, New group, Add a project).
+        its end holds layout and organization options (Group by ›, Sort by ›, Look ›, New group, Add a project).
         In a put-away place or your add-ons it is that place's back row, "‹ Settled 12", "‹ Add-ons".
       */}
       <div className="lc-sb-lrow">
@@ -1222,40 +1194,66 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
               }}
             </Pop>
             <span className="lc-grow" />
+            {/*
+              The list's ··· (the owner, 2026-12-15: "the 3 dot option session are too long"): five rows, each choice opening
+              beside its row (ui.tsx SubMenu, as a row's Snooze until does), the one in use said at the row's end. A pick in a
+              side list applies at once and leaves the menus open, so several can be set in one visit; New group and Add a
+              project close them. The stored choices keep their keys (lc:sb-group, lc:sb-order, lc:sb-bands, lc:sb-tile,
+              lc:sb-line, lc:sb-mark).
+            */}
             <Pop
               label="List display and organization options"
               menu
               align="end"
               width={228}
               triggerClass="lc-ib lc-sb-lopt"
-              triggerAttrs={{ title: "Group, sort, folder icons and projects" }}
+              triggerAttrs={{ title: "Group, sort, look and projects" }}
               trigger={<N.more size={16} />}
             >
               {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">
-                  <PanelHead>Group by</PanelHead>
-                  <Row title="Folder" keepIcon on={groupBy === "folder"} onPick={() => (close(), setGroupBy("folder"))} />
-                  <Row title="Status" keepIcon on={groupBy === "status"} onPick={() => (close(), setGroupBy("status"))} />
-                  <Sep />
-                  <PanelHead>Sort by</PanelHead>
-                  {/* Ticked beside the time order while what needs you leads; grouped by status its headings do that. */}
-                  {groupBy === "folder" && <Row title="Needs you first" keepIcon on={first} onPick={() => (close(), setNeedsFirst(first ? "off" : "on"))} />}
-                  <Row title="Last activity" keepIcon on={order === "activity"} onPick={() => (close(), setOrder("activity"))} />
-                  <Row title="Date started" keepIcon on={order === "started"} onPick={() => (close(), setOrder("started"))} />
-                  <Sep />
-                  {/* What stands before a project's name: its initials on its own colour, the usual folder icon, or nothing. */}
-                  <PanelHead>Project mark</PanelHead>
-                  <Row title="Initials" keepIcon on={tiles === "letters"} onPick={() => (close(), setTiles("letters"))} />
-                  <Row title="Folder" keepIcon on={tiles === "folder"} onPick={() => (close(), setTiles("folder"))} />
-                  <Row title="None" keepIcon on={tiles === "none"} onPick={() => (close(), setTiles("none"))} />
-                  <Sep />
-                  {/* The line down a folder's sessions, on or off; its marks and filled dots stay where they are either way. */}
-                  <Row title="Line down each folder" keepIcon on={line === "on"} onPick={() => (close(), setLine(line === "on" ? "off" : "on"))} />
-                  <Sep />
-                  {/* Where each row's 3x3 state mark stands: beside the line (the default), or on it. */}
-                  <PanelHead>State mark</PanelHead>
-                  <Row title="Beside the line" keepIcon on={markAt === "beside"} onPick={() => (close(), setMarkAt("beside"))} />
-                  <Row title="On the line" keepIcon on={markAt === "line"} onPick={() => (close(), setMarkAt("line"))} />
+                  <SubMenu title="Group by" value={groupBy === "folder" ? "Folder" : "Status"} label="Group by" width={180}>
+                    {() => (
+                      // In the list menu's own wrapper, so a side list is the same pop as the menu: its padding, corner and rows.
+                      <div className="lc-sb-menu lc-sl-menu">
+                        <Row title="Folder" keepIcon on={groupBy === "folder"} onPick={() => setGroupBy("folder")} />
+                        <Row title="Status" keepIcon on={groupBy === "status"} onPick={() => setGroupBy("status")} />
+                      </div>
+                    )}
+                  </SubMenu>
+                  <SubMenu title="Sort by" value={order === "activity" ? "Last activity" : "Date started"} label="Sort by" width={196}>
+                    {() => (
+                      // In the list menu's own wrapper, so a side list is the same pop as the menu: its padding, corner and rows.
+                      <div className="lc-sb-menu lc-sl-menu">
+                        <Row title="Last activity" keepIcon on={order === "activity"} onPick={() => setOrder("activity")} />
+                        <Row title="Date started" keepIcon on={order === "started"} onPick={() => setOrder("started")} />
+                        {/* Ticked while what needs you leads in each folder; grouped by status its headings do that, so it shows only by folder. */}
+                        {groupBy === "folder" && (
+                          <>
+                            <Sep />
+                            <Row title="Needs you first" keepIcon on={first} onPick={() => setNeedsFirst(first ? "off" : "on")} />
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </SubMenu>
+                  <SubMenu title="Look" label="Look" width={212}>
+                    {() => (
+                      // In the list menu's own wrapper, so a side list is the same pop as the menu: its padding, corner and rows.
+                      <div className="lc-sb-menu lc-sl-menu">
+                        {/* What stands before a project's name: its initials on its own colour, the usual folder icon, or nothing. */}
+                        <PanelHead>Project mark</PanelHead>
+                        <Row title="Initials" keepIcon on={tiles === "letters"} onPick={() => setTiles("letters")} />
+                        <Row title="Folder" keepIcon on={tiles === "folder"} onPick={() => setTiles("folder")} />
+                        <Row title="None" keepIcon on={tiles === "none"} onPick={() => setTiles("none")} />
+                        <Sep />
+                        {/* The line down a folder's sessions, on or off; its marks stay where they are either way. */}
+                        <Row title="Line down each folder" keepIcon on={line === "on"} onPick={() => setLine(line === "on" ? "off" : "on")} />
+                        {/* Where each row's 3x3 state mark stands: on the line when ticked, else beside it (the default). */}
+                        <Row title="State mark on the line" keepIcon on={markAt === "line"} onPick={() => setMarkAt(markAt === "line" ? "beside" : "line")} />
+                      </div>
+                    )}
+                  </SubMenu>
                   <Sep />
                   {/* Your groups are folders: by status nothing would show a new one. */}
                   {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
@@ -1313,8 +1311,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
               {pinned()}
               {groupBlocks()}
               {folders.shown.map(projectFolder)}
-              {/* No project too while its sessions are all settled: they sit on its settled line. */}
-              {(folders.none || settledBy.has("")) && projectFolder({ id: "", name: "No project", last: lastUsed(folders.none?.all ?? settledBy.get("") ?? []), section: folders.none })}
+              {folders.none && projectFolder({ id: "", name: "No project", last: lastUsed(folders.none.all), section: folders.none })}
             </>
           )}
           {/*
@@ -1660,11 +1657,6 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     const next = flipFolder(folds, id, shown);
     setOpenFolders(next.opened);
     setFoldedFolders(next.folded);
-  };
-  /** A folder's settled line unfolded or folded: its rows come or go under it at once, and nothing else glides for it. The choice sticks (lc:sb-settled-open). */
-  const foldSettled = (id: string) => {
-    still.current = true;
-    toggleSettled(id);
   };
   ctl.current = {
     act,
@@ -2194,7 +2186,7 @@ const remoteName = (t: Thread) => {
 type Place = ReturnType<typeof placeOf>;
 /** Where it runs, said in full in its tip. */
 const placeTip = (p: Place) => (p.kind === "remote" ? `On ${p.name}, another computer: it runs there, and ${os.here} shows it` : p.kind === "app" ? `Started by ${p.name}` : p.kind === "branch" ? `In its own worktree, on ${p.name}` : `On ${p.name === os.Here ? os.here : p.name}, in the project's folder`);
-/** The 14px icon before where a row says it runs, in the words' ink: a laptop for this computer, a server for another one (as Settings › Computers draws it), a robot for an app that started it through Liner MCP, the branch mark for its own worktree. */
+/** The 14px icon before where a row says it runs, in the words' ink: a laptop for this computer, a server for another one (as Settings › Environments draws it), a robot for an app that started it through Liner MCP, the branch mark for its own worktree. */
 function PlaceIcon({ place }: { place: Place }) {
   const Icon = place.kind === "remote" ? I.server : place.kind === "app" ? I.robot : place.kind === "branch" ? I.branch : I.laptop;
   return <Icon size={14} />;

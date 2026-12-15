@@ -146,7 +146,9 @@ test("Settings' column of places is wide enough for Source control & issues with
   assert.ok(cols.at(-1)! >= 248, `the column is ${cols.at(-1)}px, and the longest place is cut short`);
 });
 
-test("A Wall tile for a finished session it has nothing to say about draws no mark, while one that waits on you keeps its own", () => {
+test("On The Wall each column's head draws the state mark of what it holds, and no card draws one of its own", () => {
   const wall = app("Wall.tsx");
-  assert.match(wall, /<span className="lc-wt-mark">\{!\(mark === "done" && kind === "done"\) && <SideMark /, "a finished tile still draws a mark, or a waiting one lost its");
+  assert.match(wall, /const COLUMN_MARK = \{ needs: "needs", working: "working", done: "done" \} as const;/);
+  assert.match(wall, /<h2 className="lc-wall-ch">\s*<StateMark state=\{COLUMN_MARK\[c\.kind\]\} \/>/, "a column's head lost its mark");
+  assert.doesNotMatch(wall, /lc-wt-mark|<SideMark /, "a card draws a mark of its own beside its column's");
 });

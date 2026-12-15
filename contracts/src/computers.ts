@@ -69,7 +69,55 @@ export type Computer = {
     first is still live): a copy of the key may be somewhere else. Shown with Forget and a word to revoke its keys at the providers.
   */
   twoCopiesAt?: number;
+  /**
+    Set on an environment added over SSH (SshVia): this Mac set it up and reaches it through an SSH tunnel it keeps open
+    itself, so it needs no public address here and no open port there. One paired with a code has none.
+  */
+  ssh?: SshVia;
 };
+
+/**
+  How this Mac reaches an environment it added over SSH. `target` is what `ssh` is given (an alias from the person's SSH
+  config, or user@host); `socket` is the absolute path, on that computer, of the Unix socket the tunnel carries back to this
+  Mac's door: inside its own 0700 Liner folder (~/.liner-headless/mac.sock), so no other account there can take its place,
+  as one could a TCP port. Never a password or a key: SSH signs in with what the person's own SSH already uses.
+*/
+export type SshVia = { target: string; socket: string };
+/** A host the person's SSH config names (`Host` lines that are plain names, Includes followed), for the Add environment list. */
+export type SshHost = { alias: string; user?: string; hostname?: string; port?: number };
+/** How the tunnel to an SSH environment stands right now. `error` is one plain sentence while it isn't connected. */
+export type SshLink = { state: "connected" | "connecting" | "offline"; error?: string };
+
+/**
+  What a session started on an environment without naming an agent runs on there, as far as this Mac can tell from what that
+  computer may use and has fetched: OpenCode Go when it is on for it (`model` unknown here: it is Go's first), else the first
+  endpoint it may use whose tool is ready there, else the first it may use at all (`ready` false: its tool is still to be
+  fetched). Absent for a computer with nothing it may use.
+*/
+export type EnvAgent = { label: string; model?: string; ready: boolean };
+
+/** The steps of adding an environment over SSH, in the order the dialog lists them. */
+export const SSH_STEPS = ["reach", "node", "copy", "start", "pair", "keys"] as const;
+export type SshStepKey = (typeof SSH_STEPS)[number];
+/** One step as the dialog draws it: `fact` is the short grey note at its end once it is done ("Debian 13 · 4 cores · 6.1 GB free"). */
+export type SshStep = { key: SshStepKey; state: "waiting" | "working" | "done" | "failed"; fact?: string };
+/**
+  Why adding stopped, for the words and the one fix the dialog offers:
+  - "host-key": this Mac has never connected to it, so its fingerprint is unchecked; `command` is the ssh line to run once in a terminal.
+  - "key": it refused the person's SSH keys; `command` is the ssh-copy-id line.
+  - "unreachable": no answer (down, wrong name, a firewall).
+  - "node": no Node new enough there; the dialog offers to fetch one into Liner Code's own folder there (environments.add with fetchNode).
+  - "platform": not a system Liner Code headless runs on.
+  - "package": this Liner Code carries no headless package to copy (a build without it).
+  - "other": anything else, said in `message`.
+*/
+export type SshProblemKind = "host-key" | "key" | "unreachable" | "node" | "platform" | "package" | "other";
+export type SshProblem = { kind: SshProblemKind; message: string; command?: string };
+/**
+  One run of adding an environment over SSH (environments.add starts it, environments.run reads it). It ends with `computerId`
+  (paired: it is in computers.list from then on) or `problem`. A run is kept a few minutes after it ends, then forgotten.
+*/
+export type SshRun = { id: string; target: string; steps: SshStep[]; computerId?: string; problem?: SshProblem };
 
 /** What computers.pair returns: the code and the message you send the bot. */
 export type ComputerPairing = { code: string; expiresAt: number; to: string; message: string };

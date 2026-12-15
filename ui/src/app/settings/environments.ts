@@ -1,0 +1,182 @@
+/*
+  The words of Settings › Environments, the Add environment dialog and Home's place chip, kept apart from their React
+  (Environments.tsx, AddEnvironment.tsx, Home.tsx) so a test can read them with plain Node: how an environment is reached,
+  how it stands, which of your SSH hosts the dialog offers, what each step and problem of adding one says, and what Home
+  sends to one or refuses to.
+*/
+import type { Computer, ComputerFacts, EnvAgent, McpReach, SshHost, SshLink, SshProblem, SshRun, SshStepKey, Thread } from "../../../../contracts/src/index.ts";
+import { isAwake, type MarkState } from "../session-state.ts";
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+export const RUNNERS: Record<string, string> = { opencode: "OpenCode", claude: "Claude Code" };
+
+const GB = 2 ** 30;
+const gb = (n: number) => `${(n / GB).toFixed(n < 10 * GB ? 1 : 0)} GB`;
+/** "Debian GNU/Linux 13 (trixie)" as "Debian 13"; the platform where the computer said no more. */
+export const osName = (f: ComputerFacts) => (f.os || [f.platform, f.arch].filter(Boolean).join(" ")).replace(/ GNU\/Linux/, "").replace(/\s*\([^)]*\)\s*$/, "");
+/** What the computer is, in one line: its system, cores, free memory, how many agents it takes and the tools it fetched. */
+export function factsLine(f: ComputerFacts | undefined) {
+  if (!f) return "Nothing heard about it yet";
+  // A computer on an older Liner Code may leave a fact out: its phrase is left out with it, never "undefined".
+  const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  const tools = Array.isArray(f.runners) ? (f.runners.length ? f.runners.map((r) => RUNNERS[r] ?? r).join(" and ") : "no agent tools fetched yet") : "";
+  return [f.os || f.platform ? osName(f) : "", num(f.cores) ? plural(f.cores, "core") : "", num(f.memoryFree) ? `${gb(f.memoryFree)} free` : "", num(f.maxAgents) ? `up to ${plural(f.maxAgents, "agent")} at once` : "", tools].filter(Boolean).join(" · ");
+}
+
+/** How many of a computer's mirrored sessions run or wait on you now: an environment with any is in use. */
+export const workingOn = (id: string, threads: Pick<Thread, "remote" | "archived" | "status">[]) => threads.filter((t) => t.remote?.computerId === id && !t.archived && (t.status === "running" || t.status === "waiting")).length;
+
+/** The row's first grey line: how it is reached, then the Liner Code it runs ("SSH deploy@devbox · Liner Code 0.3.9"). */
+export function reachLine(c: Pick<Computer, "ssh" | "facts">) {
+  const how = c.ssh ? `SSH ${c.ssh.target}` : "Paired with a code";
+  return c.facts?.version ? `${how} · Liner Code ${c.facts.version}` : how;
+}
+
+/** How an environment stands, as the row's mark and word say it; `tip` is the sentence an SSH link gave while it isn't connected. */
+export type EnvState = { word: string; mark: MarkState; tip?: string };
+/**
+  One added over SSH stands as its tunnel does (environments.links): connected, connecting or offline, with the link's own
+  sentence. Until the first word on its link comes, it reads as connecting. One paired with a code is awake or asleep, as
+  it was heard from. Either is in use while one of its sessions works.
+*/
+export function envState(c: Pick<Computer, "ssh" | "seenAt">, link: SshLink | undefined, working: number, now: number): EnvState {
+  if (c.ssh) {
+    const s = link?.state ?? "connecting";
+    if (s === "offline") return { word: "Offline", mark: "stopped", ...(link?.error ? { tip: link.error } : {}) };
+    if (s === "connecting") return { word: "Connecting", mark: "working" };
+    return working ? { word: "In use", mark: "working" } : { word: "Connected", mark: "done" };
+  }
+  if (!isAwake(c, now)) return { word: "Asleep", mark: "stopped" };
+  return working ? { word: "In use", mark: "working" } : { word: "Awake", mark: "done" };
+}
+
+/** How the map draws an environment's line: in use, on standby, or offline (dashed) while it sleeps or can't be reached. */
+export type LineState = "use" | "standby" | "off";
+export const lineState = (s: EnvState): LineState => (s.word === "Offline" || s.word === "Asleep" ? "off" : s.word === "In use" ? "use" : "standby");
+
+/** The grey fact at the end of an environment's row in Home's place chip, and whether the row is greyed (it starts the session once it wakes). */
+export function envFact(c: Pick<Computer, "ssh" | "seenAt">, link: SshLink | undefined, working: number, now: number): { fact: string; dim: boolean } {
+  const s = envState(c, link, working, now);
+  if (s.word === "Offline" || s.word === "Asleep") return { fact: s.word, dim: true };
+  return { fact: working ? `${working} working` : "", dim: false };
+}
+
+/** Whether a version is older than this Mac's: compared number by number, so 0.3.10 is newer than 0.3.9. A version not known is never behind. */
+export function isBehind(version: string | undefined, here: string | undefined) {
+  if (!version || !here) return false;
+  const a = version.split(/[.+-]/).map((x) => parseInt(x, 10));
+  const b = here.split(/[.+-]/).map((x) => parseInt(x, 10));
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = Number.isFinite(a[i]) ? a[i] : 0;
+    const y = Number.isFinite(b[i]) ? b[i] : 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
+/** A host's grey line in the dialog: "deploy@devbox.example.com", with "· port 2222" when it isn't 22. */
+export function hostLine(h: SshHost) {
+  const at = h.hostname ? (h.user ? `${h.user}@${h.hostname}` : h.hostname) : h.user ? `${h.user}@${h.alias}` : "";
+  const port = h.port && h.port !== 22 ? `port ${h.port}` : "";
+  return [at, port].filter(Boolean).join(" · ");
+}
+
+/**
+  The hosts the dialog lists: those not added already (by the target an environment was added with, its alias or its
+  user@hostname), then those whose alias, user or hostname hold what was typed.
+*/
+export function pickerHosts(hosts: SshHost[], added: Pick<Computer, "ssh">[], query: string) {
+  const taken = new Set(added.map((c) => c.ssh?.target.toLowerCase()).filter(Boolean));
+  const q = query.trim().toLowerCase();
+  return hosts.filter((h) => {
+    if (taken.has(h.alias.toLowerCase())) return false;
+    if (h.hostname && taken.has(`${h.user ? `${h.user}@` : ""}${h.hostname}`.toLowerCase())) return false;
+    return !q || [h.alias, h.user ?? "", h.hostname ?? ""].some((x) => x.toLowerCase().includes(q));
+  });
+}
+
+/** What Enter takes from the field: a host whose alias was typed whole, else the typed words when they could be a target (no spaces). */
+export function typedTarget(query: string, hosts: SshHost[]) {
+  const q = query.trim();
+  if (!q) return null;
+  const named = hosts.find((h) => h.alias.toLowerCase() === q.toLowerCase());
+  if (named) return named.alias;
+  return /^[^\s@]+@?[^\s@]*$/.test(q) && !q.endsWith("@") ? q : null;
+}
+
+/** Each step of adding one over SSH in the dialog's words. */
+export function stepWords(key: SshStepKey, target: string) {
+  const words: Record<SshStepKey, string> = {
+    reach: `Reach ${target} over SSH`,
+    node: "Look for Node 24",
+    copy: "Copy Liner Code headless from this Mac",
+    start: "Start it, and keep it running",
+    pair: "Pair through the SSH tunnel",
+    keys: "Hand over the keys it may use",
+  };
+  return words[key];
+}
+
+/**
+  A run carried on after its problem (Fetch Node): the steps done stay done, the one that failed is in work again, and the
+  problem goes, until the engine's next word on it. None before is none after.
+*/
+export function resumed(run: SshRun | null): SshRun | null {
+  if (!run) return null;
+  const { problem: _gone, ...rest } = run;
+  return { ...rest, steps: run.steps.map((s) => (s.state === "failed" ? { ...s, state: "working" } : s)) };
+}
+
+/** What the two buttons under a problem do: go back to the hosts, try the same target again, fetch Node there, or leave Node to you. */
+export type ProblemAct = "pick" | "again" | "fetch" | "self";
+export type ProblemWords = { title: string; line?: string; command?: string; quiet: { label: string; act: ProblemAct }; main: { label: string; act: ProblemAct } };
+const PICK = { label: "Pick another server", act: "pick" } as const;
+const AGAIN = { label: "Try again", act: "again" } as const;
+/** Why adding stopped, in the panel under the steps: a medium line, a sentence, the command to run when there is one, and its two ways on. */
+export function problemWords(p: SshProblem, target: string): ProblemWords {
+  const command = p.command ? { command: p.command } : {};
+  switch (p.kind) {
+    case "key":
+      return { title: `${target} refused your key`, line: p.message, ...command, quiet: PICK, main: AGAIN };
+    case "host-key":
+      return { title: `This Mac hasn't connected to ${target} before`, line: p.message, ...command, quiet: PICK, main: AGAIN };
+    case "unreachable":
+      return { title: `Couldn't reach ${target}`, line: p.message, ...command, quiet: PICK, main: AGAIN };
+    case "node":
+      return { title: `Node isn't on ${target}`, line: "Liner Code headless needs Node 24. It can fetch Node into its own folder on the server: no sudo, nothing else on the server changes.", quiet: { label: "I'll install it myself", act: "self" }, main: { label: "Fetch Node", act: "fetch" } };
+    default:
+      return { title: p.message, ...command, quiet: PICK, main: AGAIN };
+  }
+}
+
+/** The command line of a pairing message: the one that installs and pairs, which the box shows (its Copy still takes the whole message). */
+export function commandLine(message: string) {
+  const lines = message.split("\n").map((l) => l.trim());
+  return lines.find((l) => l.includes("--pair")) ?? lines.find(Boolean) ?? "";
+}
+
+/** How this Mac can be reached, for the With a code check line: the way in Liner MCP has from the internet, or none. */
+export function reachHow(reach: McpReach | undefined) {
+  return reach === "tailscale" ? "Tailscale Funnel is on" : reach === "cloudflare" ? "a Cloudflare quick tunnel is on" : reach === "own" ? "your own address is set" : null;
+}
+
+/**
+  Why Home won't send to an environment, said under the box before anything goes, or null when it can: files don't travel
+  yet. Nothing else of this Mac's is taken along: the box offers no picker, mode or access while one is picked, and the
+  session runs with what that computer set (environments.start takes the words alone).
+*/
+export function homeRefusal(o: { files: number }, name: string, here: string) {
+  return o.files ? `Files don't travel to ${name} yet. Send the words alone, or run it on ${here}.` : null;
+}
+
+/** An environment's own agent in words ("OpenCode Go", "OpenRouter · glm-5"), or none when it has nothing it may use. */
+export const envAgentLabel = (a: EnvAgent | undefined) => (a ? (a.model ? `${a.label} · ${a.model}` : a.label) : undefined);
+
+/** The still chip in Home's box while an environment is picked: its agent by name when it says one, else its own model. */
+export const envWho = (name: string, agent?: string) => (agent ? `${name} · ${agent}` : `${name}'s own model`);
+
+/** What Home sends to start a session on an environment: the project and the words, nothing more. */
+export const envStart = (computerId: string, projectId: string, text: string) => ({ computerId, projectId, text });
+
+/** Home's Add environment asks Settings to open on Environments with the dialog up: the page reads (and clears) this word as it opens. */
+export const ADD_ENV_KEY = "lc:add-environment";

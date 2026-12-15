@@ -18,10 +18,12 @@ const block = (css: string, sel: string) => {
 };
 const BESIDE = '.lc-sb[data-mark="beside"] :is(.lc-sb-rows, .lc-sb-kids) > .lc-sb-ln';
 
-test("The Sessions menu's State mark offers Beside the line and On the line, beside it by default, kept in lc:sb-mark and set on the sidebar without a reload", () => {
+test("The list menu's Look offers State mark on the line as one tick, beside the line by default, kept in lc:sb-mark and set on the sidebar without a reload", () => {
   assert.match(side, /const \[markAt, setMarkAt\] = useStored<"beside" \| "line">\("lc:sb-mark", "beside", \["beside", "line"\]\);/);
   assert.match(side, /data-mark=\{markAt\}/);
-  assert.match(side, /<PanelHead>State mark<\/PanelHead>\s*<Row title="Beside the line" keepIcon on=\{markAt === "beside"\} onPick=\{\(\) => \(close\(\), setMarkAt\("beside"\)\)\} \/>\s*<Row title="On the line" keepIcon on=\{markAt === "line"\} onPick=\{\(\) => \(close\(\), setMarkAt\("line"\)\)\} \/>/);
+  // One tick in place of the two rows under a State mark head (2026-12-15); a pick leaves the menus open.
+  assert.match(side, /<Row title="State mark on the line" keepIcon on=\{markAt === "line"\} onPick=\{\(\) => setMarkAt\(markAt === "line" \? "beside" : "line"\)\} \/>/);
+  assert.doesNotMatch(side, /<PanelHead>State mark<\/PanelHead>|title="Beside the line"|title="On the line"/);
   // The faces' lists (Liner Design's drawer, Liner Security's side) are drawn inside the same nav, so they take the choice too.
   assert.ok(side.indexOf("data-mark={markAt}") < side.indexOf("{faceBody ? ("), "the choice is set below the faces' lists");
   assert.match(side, /import "\.\/side-guide\.css";/);
@@ -40,9 +42,8 @@ test("Beside the line, a row stands 23 into the list with its 11 wide mark 8 in 
   // Each piece meets the next across the 1 between rows: from 1 above the row to its foot, the last to its title's middle.
   assert.match(block(guide, `${BESIDE} .lc-sb-nd::before`), /top: -1px;\s*height: calc\(var\(--lc-sb-pad\) \+ 10px\);/);
   assert.match(block(guide, `${BESIDE} .lc-sb-nd::after`), /top: calc\(var\(--lc-sb-pad\) \+ 9px\);/);
-  // The settled line is indented as a row is.
-  assert.match(block(guide, '.lc-sb[data-mark="beside"] .lc-sb-settled'), /width: auto;\s*margin-left: var\(--lc-sb-tree\);\s*padding-left: 27px;/);
-  assert.match(block(guide, '.lc-sb[data-mark="beside"] .lc-sb-settled-c'), /left: 5\.5px;/);
+  // No folder has a settled line any more (2026-12-15), so the sheet has no rules for one.
+  assert.doesNotMatch(guide, /lc-sb-settled/);
 });
 
 test("On the line keeps today's shapes: nothing in the sheets is scoped to it, so the mark stays on the axis with the line parted round it", () => {

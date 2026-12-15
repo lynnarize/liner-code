@@ -47,14 +47,14 @@ test("Session is no surface of the panel anywhere: not in the surfaces, +, More,
 test("Every old way into the Session surface opens the card, wherever the panel stands", () => {
   const session = read("Session.tsx");
   // A surface asked for as "session" (openSurface, an agent), the toggle and the key. The title's menu has no row for it: the toggle is in view.
-  assert.match(session, /tab === "session" \? showDetails\(\)/, "asking for the Session surface opens a tab");
+  assert.match(session, /tab === "session" \? showDetails\(\{ session: thread\.id \}\)/, "asking for the Session surface opens a tab");
   assert.doesNotMatch(session, /<Row title="Session details"/, "the title's menu repeats the toggle beside it");
-  assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/);
+  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/);
   assert.match(session, /if \(is\(e, "surface\.session"\)\) return void \(e\.preventDefault\(\), !e\.repeat && toggleDetails\(\)\);/, "⇧⌘I is not the card's toggle");
   assert.doesNotMatch(session, /openTab\(d, "session"\)|onScreen\(d(?:ock)?, "session"\)/, "something still opens the Session tab");
   // ⌘K, notifications and deep links that asked for the Session tab (App.tsx openSession).
   const app = read("App.tsx");
-  assert.match(app, /if \(tab === "session"\) showDetails\(\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
+  assert.match(app, /if \(tab === "session"\) showDetails\(\{ session: id \}\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
   assert.match(app, /\{ id: "surface-session", label: "Show session details",[^\n]*shortcut: shortcutOf\("surface\.session"\), onSelect: \(\) => openSession\(here\.id, "session"\) \}/, "⌘K's Show session details doesn't show the card");
   // The message box's ring and its share, shown once the context is nearly full, open the card's own Context part as a pop-up
   // over the meter (board 3 topic 6), unfolded, so the chat never moves; the card itself stays in the header.
@@ -77,11 +77,11 @@ test("showDetails shows the card, and with Context asked for unfolds it and asks
   assert.deepEqual([detailsNow().context.open, detailsNow().context.shown], [true, before + 1], "the ring doesn't unfold Context and bring it into view");
 });
 
-test("The card shows with the panel open, over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
+test("The card shows over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
   const session = read("Session.tsx");
   // A mirror (Thread.remote) never shows it: its details are on its own computer.
-  assert.match(session, /const cardShown = sessionOpen(?: && !thread\.remote)?;/, "the card hides while the panel is open");
-  assert.match(session, /const detailsOn = sessionOpen;/, "the toggle is lit for something other than the card");
+  assert.match(session, /const cardShown = cardShows\(\{ pinned: sessionOpen, panel: dock\.open, over: cardOver \}\) && !thread\.remote;/, "the card shows on another rule than the shared one (pinned.ts cardShows)");
+  assert.match(session, /const detailsOn = cardShown;/, "the toggle is lit for something other than the card");
   // The card is in the thread, not the panel: a child of the thread itself, so over the whole window it still floats under
   // its toggle (board 4 topics 1 and 2); the chat makes room for it by the thread's data-card (polish-b-session-card.test.ts).
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");

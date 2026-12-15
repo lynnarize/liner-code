@@ -504,9 +504,9 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   assert.equal(blocks(surfaces, '.lc-cl[data-mark="changed"]').length, 0, "Files tints a changed line its own amber again");
   // A shell tab's close is 18px, as the panel's tabs' close is (the polish build's panel pass, PANEL-19).
   assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "18px" && value(b, "height") === "18px"), "a shell tab's close is not 18px");
-  // The Wall's filter tabs are the one chip, 28 high (board 2 topic 5): system.tsx Chip, with no tab rule of the Wall's own.
+  // The Wall's project filter is the one chip, 28 high (board 2 topic 5): system.tsx ChipFace in a Pop, with no rule of the Wall's own.
   assert.ok(blocks(sheet("system.css"), ".lc-chip").some((b) => value(b, "height") === "28px"), "the one chip is not 28 high");
-  assert.match(readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8"), /<Chip key=\{o\.value\} role="tab"/, "The Wall's tabs are not the one chip");
+  assert.match(readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8"), /triggerClass="lc-chip lc-wall-proj" trigger=\{<ChipFace caret>/, "The Wall's project filter is not the one chip");
   assert.equal(blocks(sheet("wall.css"), ".lc-wall-tab").length, 0, "The Wall still draws a tab of its own");
 });
 

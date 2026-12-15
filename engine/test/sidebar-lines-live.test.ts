@@ -71,11 +71,12 @@ test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry
   assert.match(lrow, /triggerClass="lc-sb-vw"/);
   assert.match(lrow, /trigger=\{\s*<>\s*<span>Sessions<\/span>\s*\{groupBy === "status" && <span className="lc-sb-vw-note">· Status<\/span>\}\s*<I\.chevD size=\{12\} \/>/);
   assert.match(lrow, /triggerClass="lc-ib lc-sb-lopt"/);
-  const order = ['<Row title="Active sessions"', '<Row title="Settled"', '<Row title="Snoozed"', '<Row title="Archived"', 'title="Carry on"', "<PanelHead>Group by</PanelHead>", '<Row title="Folder"', '<Row title="Status"', "<PanelHead>Sort by</PanelHead>", '<Row title="Needs you first"', "<PanelHead>Project mark</PanelHead>", '<Row title="Line down each folder"', '<Row title="New group"', '<Row title="Add a project"'];
+  const order = ['<Row title="Active sessions"', '<Row title="Settled"', '<Row title="Snoozed"', '<Row title="Archived"', 'title="Carry on"', // The ··· menu's five rows (2026-12-15), each choice in a side list beside its row.
+    '<SubMenu title="Group by"', '<Row title="Folder"', '<Row title="Status"', '<SubMenu title="Sort by"', '<Row title="Needs you first"', '<SubMenu title="Look"', "<PanelHead>Project mark</PanelHead>", '<Row title="Line down each folder"', '<Row title="New group"', '<Row title="Add a project"'];
   for (let i = 1; i < order.length; i++) assert.ok(lrow.indexOf(order[i - 1]) >= 0 && lrow.indexOf(order[i - 1]) < lrow.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
   assert.doesNotMatch(lrow, /Filter the list/, "a duplicate session filter is still in the Sessions header");
   assert.doesNotMatch(side, /lc-sb-filter/, "a separate session filter field is still drawn in Code's sidebar");
-  assert.match(lrow, /<Row title="Line down each folder" keepIcon on=\{line === "on"\} onPick=\{\(\) => \(close\(\), setLine\(line === "on" \? "off" : "on"\)\)\} \/>/);
+  assert.match(lrow, /<Row title="Line down each folder" keepIcon on=\{line === "on"\} onPick=\{\(\) => setLine\(line === "on" \? "off" : "on"\)\} \/>/);
   assert.match(lrow, /<Row title="Add a project" icon=\{<I\.folder size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
   assert.match(side, /useStored<"on" \| "off">\("lc:sb-line", "on", \["on", "off"\]\)/);
   assert.doesNotMatch(side, /lc-sb-tab\b|lc-sb-tabs|lc-sb-lmore|lc-sb-ladd/);
@@ -311,9 +312,9 @@ test("Only a project with a session to show, or the open session, gets a folder,
     t("d1", { projectId: "d", group: "g1" }),
     t("e1", { projectId: "e", done: true }),
   ];
-  // Snoozed or archived only, or none at all: not listed. Pinned or in a group: shown there, not as a folder. A settled one lists
-  // its project (2026-12-12): it sits on the folder's settled line.
-  assert.deepEqual(listedProjects(["a", "b", "c", "d", "e", "empty"], ts, { now: now2, groups: new Set(["g1"]) }), ["a", "b", "e"]);
+  // Settled, snoozed or archived only, or none at all: not listed (settled ones are in the Settled place alone since 2026-12-15).
+  // Pinned or in a group: shown there, not as a folder.
+  assert.deepEqual(listedProjects(["a", "b", "c", "d", "e", "empty"], ts, { now: now2, groups: new Set(["g1"]) }), ["a"]);
   // Holding the open session lists it, whatever else it holds.
   assert.deepEqual(listedProjects(["a", "e"], ts, { now: now2, current: "e1" }), ["a", "e"]);
   // A group that is gone does not hide a session: its project lists it.
@@ -329,7 +330,7 @@ test("Only a project with a session to show, or the open session, gets a folder,
   assert.match(side, /const order = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\)\);\s*return \{ shown: hold\(order, \(f\) => f\.id, "folders"\), none: sec\.get\(""\) \};/);
   assert.match(side, /listedProjects\(own\.map\(\(p\) => p\.id\), threads, \{ now, current, groups: new Set\(groups\.map\(\(g\) => g\.id\)\) \}\)/);
   const folders = side.slice(side.indexOf('{view === "folder" && groupBy === "folder" && ('), side.indexOf('{view === "addons" && onAddons && ('));
-  const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{(folders.none || settledBy.has(\"\")) &&"];
+  const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.none && projectFolder("];
   // Code's folders leave designs to Liner Design (2026-12-03): no Designs folder.
   assert.doesNotMatch(folders, /folders\.designs|name: "Designs"/, "Code's list still draws a Designs folder");
   for (let i = 1; i < seq.length; i++) assert.ok(folders.indexOf(seq[i - 1]) >= 0 && folders.indexOf(seq[i - 1]) < folders.indexOf(seq[i]), `${seq[i - 1]} isn't before ${seq[i]}`);
@@ -387,7 +388,7 @@ test("Add-ons lives in the top nav strip below The Wall, and Code's list has no 
 test("A folder's icon is its initials, the usual folder icon or nothing, and a project's hue still colours its tile with nothing drawn behind the head", () => {
   assert.match(side, /useStored<"letters" \| "folder" \| "none">\("lc:sb-tile", "letters", \["letters", "folder", "none"\]\)/);
   assert.match(side, /data-tile=\{tiles === "letters" \? undefined : tiles\}/);
-  for (const [title, v] of [["Initials", "letters"], ["Folder", "folder"], ["None", "none"]]) assert.ok(side.includes(`<Row title="${title}" keepIcon on={tiles === "${v}"} onPick={() => (close(), setTiles("${v}"))} />`), `the menu has no ${title}`);
+  for (const [title, v] of [["Initials", "letters"], ["Folder", "folder"], ["None", "none"]]) assert.ok(side.includes(`<Row title="${title}" keepIcon on={tiles === "${v}"} onPick={() => setTiles("${v}")} />`), `the menu has no ${title}`);
   assert.match(css, /\.lc-sb\[data-tile="none"\] \.lc-sb-fd-tile,\s*\.lc-sb\[data-tile="none"\] \.lc-sl-place > \.lc-crumb-tile \{\s*display: none;/);
   assert.match(parts, /<span className="lc-tile-l">\{id \? tileLetters\(name\) : "–"\}<\/span>[\s\S]{0,220}<I\.folder size=\{16\} className="lc-tile-f" \/>/);
   assert.match(side, /tile: <ProjectTile id=\{`group:\$\{g\.id\}`\} name=\{g\.name\} neutral \/>,/);
@@ -457,9 +458,7 @@ test("The released build's choices carry over once: its status list groups by st
 });
 
 test("A folded folder builds none of its rows", () => {
-  // Its settled line and the settled rows under it too (2026-12-12): both are built only while the folder is open.
-  assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : !f\.settled\?\.list\.length && f\.empty\}/);
-  assert.match(side, /\{open && f\.settled && f\.settled\.list\.length > 0 && settledLine\(/);
+  assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : f\.empty\}/);
 });
 
 test("Any row you point at, live or quiet, shows it by the same wash and no ring", () => {

@@ -26,7 +26,7 @@ test("The details card stays up when the person presses in the chat, the panel o
   assert.doesNotMatch(effect, /pointerdown|onDown/, "a press outside the card still puts it away");
   assert.doesNotMatch(session, /closest\("\.lc-stage, \.lc-thread-foot"\)/, "a press in the chat or the message box still puts the card away");
   // Its toggle, the top row's button and ⇧⌘I, still flips it.
-  assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/);
+  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/);
 });
 
 test("Escape puts the details card away only while focus is in it, so Escape in the message box is the message box's", () => {

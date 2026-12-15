@@ -51,7 +51,7 @@ import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { MoveToProject } from "./MoveProject";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
-import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
+import { cardShows, panelMoved, setSessionPinned, showDetails, toggleDetails as toggleCard, useCardOver, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
@@ -145,6 +145,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // choice for every session, kept across launches (pinned.ts).
   const sessionOpen = useSessionPinned();
   const setSessionOpen = setSessionPinned;
+  // The card asked for while the panel is open: it shows beside the panel until the panel next moves (pinned.ts).
+  const cardOver = useCardOver(thread.id);
   const setDock = (d: DockState | ((d: DockState) => DockState)) =>
     setDockState((prev) => {
       const next = typeof d === "function" ? d(prev) : d;
@@ -178,9 +180,17 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     right panel.
   */
   // Linked pull requests is Pull request with its picker open (pr-pick.ts). Session, asked for as a surface still, is the details card, wherever the panel stands.
-  const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? showDetails() : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
-  // The details toggle: the card, open or shut, whether or not the panel is open.
-  const toggleDetails = () => setSessionOpen((o) => !o);
+  const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? showDetails({ session: thread.id }) : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
+  // The details toggle: the card, open or shut. One that stepped aside for the panel comes back beside it (pinned.ts).
+  const toggleDetails = () => toggleCard(dock.open, thread.id);
+  // The panel opening or closing ends an ask for the card over it, before the frame is drawn: the card never shows a
+  // moment beside a panel that just opened.
+  const panelWas = useRef(dock.open);
+  useLayoutEffect(() => {
+    if (panelWas.current === dock.open) return;
+    panelWas.current = dock.open;
+    panelMoved();
+  }, [dock.open]);
   // The right panel's + (its guide) opens the Terminal below too, with the right panel as it was.
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
@@ -585,10 +595,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 
   // The dock beside the thread, rather than over the whole paper.
   const beside = dock.open && !dock.full && !thread.remote;
-  // The details toggle is lit while the card shows, and the card shows beside the panel too, in the chat's column.
-  const detailsOn = sessionOpen;
-  // A mirror has no details card: its branch, files and context are on its own computer.
-  const cardShown = sessionOpen && !thread.remote;
+  // The card steps aside while the right panel is open and comes back as it closes (the person, 2026-12-15), unless it was
+  // asked for over the panel. A mirror has no details card: its branch, files and context are on its own computer.
+  const cardShown = cardShows({ pinned: sessionOpen, panel: dock.open, over: cardOver }) && !thread.remote;
+  // The details toggle is lit while the card shows, so stepped aside it reads as off and a press brings the card back.
+  const detailsOn = cardShown;
   /*
     While the card is up the chat and the message box step left of it (the owner, 2026-12-05: it no longer hovers over the
     chat), the room said on the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]).
@@ -816,8 +827,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           </header>
           {slot?.pin}
           {/*
-            The session details card, a pop-up under the top row's right end while its toggle is on, the panel open or not,
-            over the whole window too (board 4 topic 2): it floats with the float shadow, and the chat and the message box step
+            The session details card, a pop-up under the top row's right end while its toggle is on and the panel is shut (or
+            the card was asked for over it; board 4 topic 2): it floats with the float shadow, and the chat and the message box step
             left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle or an
             Escape inside it shuts it; a press in the chat, and a row that opens something else, leave it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
             An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.

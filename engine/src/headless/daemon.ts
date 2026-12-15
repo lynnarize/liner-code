@@ -321,7 +321,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   };
   const fetchConfig = async () => apply(await door.config());
 
-  const door = new Door(pairing.to, pairing.key, o.fetch);
+  const door = new Door(pairing.to, pairing.key, o.fetch, home);
   let quitting: Promise<void> | undefined;
   let finished!: () => void;
   const done = new Promise<void>((r) => (finished = r));
@@ -380,7 +380,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const endpointOf = (id?: string): Endpoint => {
     const all = config?.endpoints ?? [];
-    if (!all.length) throw new CodedError("UNAVAILABLE", "Your Mac hasn't let this computer use any endpoint yet. Turn one on for it in Liner Code on your Mac (Settings › Computers).");
+    if (!all.length) throw new CodedError("UNAVAILABLE", "Your Mac hasn't let this computer use any endpoint yet. Turn one on for it in Liner Code on your Mac (Settings › Environments).");
     const e = id ? all.find((x) => x.id === id || x.label.toLowerCase() === id.toLowerCase()) : (usable().find((x) => runners.states.get(runnerFor(x.protocol)!)?.state === "ready") ?? usable()[0] ?? all[0]);
     if (!e) throw new CodedError("NOT_FOUND", `There's no endpoint "${id}" here. Run liner status to see the ones your Mac allowed.`);
     const r = runnerFor(e.protocol);
@@ -394,7 +394,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   /** The Go model to run (its id without "opencode-go/"), once Go is on and its OpenCode ready; a sentence otherwise. */
   const goModelOf = (asked?: string) => {
-    if (!config?.opencodeGo) throw new CodedError("UNAVAILABLE", "OpenCode Go isn't on for this computer. The person turns it on in Liner Code on their Mac (Settings › Computers).");
+    if (!config?.opencodeGo) throw new CodedError("UNAVAILABLE", "OpenCode Go isn't on for this computer. The person turns it on in Liner Code on their Mac (Settings › Environments).");
     if (!goKey) throw new CodedError("UNAVAILABLE", "OpenCode Go is on, but your Mac sent no Go key with it.");
     const s = runners.states.get("opencode");
     if (s?.state === "failed") throw new CodedError("UNAVAILABLE", `OpenCode, which OpenCode Go runs through, couldn't be fetched: ${s.error}`);
@@ -578,7 +578,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     "headless.answer": async (p) => {
       const id = String(p.id ?? "");
       store.thread(id);
-      if (!config?.botAnswers) throw new CodedError("UNAUTHORIZED", "On this computer the answer comes from Liner Code on your Mac. The person can let the bot answer in Settings › Computers there.");
+      if (!config?.botAnswers) throw new CodedError("UNAUTHORIZED", "On this computer the answer comes from Liner Code on your Mac. The person can let the bot answer in Settings › Environments there.");
       // Every kind of ask a session stops on: a step to allow, a plan to approve, and a question (OpenCode's "Allow OpenCode to
       // search the web?" is one), so nothing a session waits on is out of the bot's reach.
       const it = store.timeline(id).findLast((x): x is Extract<Item, { kind: "approval" | "proposal" | "question" }> => (x.kind === "approval" || x.kind === "proposal" || x.kind === "question") && x.state === "asking");

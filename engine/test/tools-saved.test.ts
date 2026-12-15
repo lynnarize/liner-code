@@ -69,14 +69,21 @@ test("tools.json: with a saved list, state.get answers before the look and the l
   }
 });
 
-test("tools.json: with no saved list state.get waits for the look, as before", async () => {
+test("With no saved tools, Setup opens during detection while Home and state.get wait for the results", async () => {
   const h = held();
   try {
     const s = setup();
+    const setupPage = s.api.hello();
+    assert.ok(await settles(setupPage));
+    assert.deepEqual((await setupPage).providers, []);
     const snap = s.call<Snapshot>("state.get", {});
-    assert.equal(await settles(snap), false, "no answer before the look");
+    s.store.setSettings({ onboarded: true });
+    const home = s.api.hello();
+    assert.equal(await settles(Promise.race([snap, home])), false);
     h.release(info("claude", "Claude Code"));
     assert.equal((await snap).providers.find((p) => p.id === "claude")?.label, "Claude Code");
+    assert.deepEqual((await home).providers, (await snap).providers);
+    assert.ok(s.events.some((e) => e.type === "providers" && e.providers.some((p) => p.label === "Claude Code")));
   } finally {
     h.restore();
   }

@@ -2791,6 +2791,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
 
   return {
     ready,
+    hello: async () => (store.settings.onboarded ? handlers["state.get"]({}) : snapshot()),
     updates,
     maintenance,
     async call(method: string, params: unknown) {

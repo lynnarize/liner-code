@@ -327,7 +327,7 @@ test("Only a project with a session to show, or the open session, gets a folder,
   assert.deepEqual(order.map((x) => x.id), ["live-new", "live-old", "new", "old"]);
   assert.equal(lastUsed([t("a", { updatedAt: 5 }), t("b", { updatedAt: 9, done: true }), t("c", { updatedAt: 20, archived: true })]), 9);
   assert.equal(lastUsed([]), null);
-  assert.match(side, /const order = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\)\);\s*return \{ shown: hold\(order, \(f\) => f\.id, "folders"\), none: sec\.get\(""\) \};/);
+  assert.match(side, /const order = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\)\);\s*return \{ shown: hold\(order, \(f\) => f\.id, "folders"\), none: tree\.section\(""\) \};/);
   assert.match(side, /listedProjects\(own\.map\(\(p\) => p\.id\), threads, \{ now, current, groups: new Set\(groups\.map\(\(g\) => g\.id\)\) \}\)/);
   const folders = side.slice(side.indexOf('{view === "folder" && groupBy === "folder" && ('), side.indexOf('{view === "addons" && onAddons && ('));
   const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.none && projectFolder("];

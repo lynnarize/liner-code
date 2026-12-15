@@ -84,8 +84,8 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const tool = TOOLS.some((t) => toolState(providers.find((x) => x.id === t.id), t.id, keys) === "ready");
   const have = useEngine((s) => s.projects.some((p) => p.kind !== "design"));
   const project = adds.count > 0 || have;
-  const looked = providers.length > 0 && adds.looked === true;
-  const found = !looked
+  const looking = !providers.length;
+  const found = looking || !adds.looked
     ? "Liner Code is looking around for your agents and projects."
     : tool && project
       ? "Liner Code found your agents. Change what's wrong, then start."
@@ -122,15 +122,15 @@ export function Setup({ onDone }: { onDone: () => void }) {
                 <Projects onAdds={setAdds} opened={opened} toggle={toggle} />
               </Part>
               <Part label="Who works" i={4}>
-                <Work onStart={setStart} />
+                {looking ? <span className="lc-wel-work lc-wel-line l-shimmer">Looking for models</span> : <Work onStart={setStart} />}
               </Part>
             </div>
           </div>
           <div className="lc-wel-foot" style={{ "--i": 5 } as CSSProperties}>
             {/* Start is Setup's one main button, in the action colour (board 5); with no agent ready the way on is a plain one. */}
             {!tool && (
-              <button type="button" className="lc-btn" data-kind="plain" disabled={busy} onClick={() => void go()}>
-                {starting ?? "Start without an agent"}
+              <button type="button" className="lc-btn" data-kind="plain" disabled={looking || busy} onClick={() => void go()}>
+                {looking ? "Looking for agents…" : starting ?? "Start without an agent"}
               </button>
             )}
             <span className="lc-grow" />
@@ -267,7 +267,7 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
   // With no tool ready this row starts open, so Install is in view; it never shuts by itself.
   const loaded = providers.length > 0;
   useEffect(() => {
-    if (loaded && !ready.length) setOpened("tools");
+    if (loaded && !ready.length && !opened) setOpened("tools");
   }, [loaded]);
 
   const save = async () => {
@@ -331,14 +331,14 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
             <I.chevD size={12} className="lc-wel-chev" />
           </button>
         }
-        line={ready.length || install.length ? undefined : "Install one, or add an API key"}
+        line={!loaded || ready.length || install.length ? undefined : "Install one, or add an API key"}
         fold={
           <Fold open={open} id="lc-wel-tools">
           <div className="lc-wel-pills">
             <Pill on={Boolean(keyFor)} onClick={() => (setKeyFor((k) => (k ? null : "anthropic")), setValue(""))}>
               Add an API key
             </Pill>
-            <LookAgain looking={checking} onLook={look} />
+            <LookAgain looking={!loaded || checking} onLook={look} />
           </div>
           {keyFor && (
             <div className="lc-wel-key">

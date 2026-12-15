@@ -686,7 +686,6 @@ export class Store {
     if (this.removed.has(threadId)) return [];
     this.usedAt.set(threadId, Date.now());
     const file = this.logFile(threadId);
-    const order: string[] = [];
     const byId = new Map<string, Item>();
     let lines = 0;
     if (existsSync(file)) {
@@ -698,14 +697,13 @@ export class Store {
         lines++;
         try {
           const item = JSON.parse(line) as Item;
-          if (!byId.has(item.id)) order.push(item.id);
           byId.set(item.id, item);
         } catch {
           // A torn last line from a crash: skip it.
         }
       }
     }
-    const list = order.map((id) => byId.get(id)!);
+    const list = [...byId.values()];
     // Anything left mid-stream or mid-step by a stopped engine is settled. A question stays: its
     // answer goes as your next message (Runtime.answerQuestion). A plan or a step to allow has nobody
     // to answer to any more: its turn waited on it, a planner's plan from before pairs included.
@@ -734,12 +732,16 @@ export class Store {
     const file = this.logFile(threadId);
     if (!existsSync(file)) return [];
     const byId = new Map<string, Item>();
-    const tags = kinds.map((k) => `"kind":"${k}"`);
-    for (const line of readFileSync(file, "utf8").split("\n")) {
+    const tags = kinds.map((k) => Buffer.from(`"kind":"${k}"`));
+    const data = readFileSync(file);
+    for (let start = 0; start < data.length; ) {
+      const end = data.indexOf(10, start);
+      const line = data.subarray(start, end < 0 ? data.length : end);
+      start += line.length + 1;
       if (!tags.some((t) => line.includes(t))) continue;
       try {
-        const item = JSON.parse(line) as Item;
-        byId.set(item.id, item);
+        const item = JSON.parse(line.toString()) as Item;
+        if (kinds.includes(item.kind)) byId.set(item.id, item);
       } catch {
         // A torn last line from a crash: skip it.
       }

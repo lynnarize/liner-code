@@ -218,7 +218,7 @@ const server = await startServer({
   token,
   port: Number(arg("port") ?? 0),
   ui: arg("ui"),
-  snapshot: () => api.call("state.get", {}) as never,
+  snapshot: api.hello,
   // Routines switched off: a webhook finds nothing (404) and fires nothing.
   hooks: ROUTINES_ON ? (id, key, body, headers) => routines.webhook(id, key, body, headers) : undefined,
   surface: (key, tool, args, gone) => {

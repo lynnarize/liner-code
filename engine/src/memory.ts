@@ -7,7 +7,7 @@
 */
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import type { Thread } from "../../contracts/src/index.ts";
+import type { Item, Thread } from "../../contracts/src/index.ts";
 import { writeAtomic, type Store } from "./store.ts";
 
 /** The most of a first message a session's name keeps: the sidebar and the header cut what they can't show with their own ellipsis. */
@@ -38,14 +38,14 @@ export const titledBy = (title: string, text: string) => title === titleFrom(tex
   one ("Side chat · …", as thread.side names it) reads its session's name for agents now, by its link to the session,
   whatever the session was called when the side chat was made.
 */
-export function titleForAgents(store: Store, t: Thread): string {
+export function titleForAgents(store: Store, t: Thread, messages?: Item[]): string {
   if (t.sideOf && t.title.startsWith("Side chat · ")) {
     const parent = store.threads?.find((x) => x.id === t.sideOf);
     if (parent) return `Side chat · ${titleForAgents(store, parent)}`;
   }
   // A stand-in store (a test's, an outside tool's view) may keep no timeline: its name is then as it is.
-  const first = (typeof store.peek === "function" ? store.peek(t.id, ["user"]) : []).find((x) => x.kind === "user");
-  if (first?.kind === "user" && first.shown?.text && titledBy(t.title, first.shown.text)) return titleFrom(first.text);
+  const first = (messages ?? store.peek?.(t.id, ["user"]))?.find((x) => x.kind === "user");
+  if (first?.shown?.text && titledBy(t.title, first.shown.text)) return titleFrom(first.text);
   return t.title;
 }
 
@@ -198,29 +198,35 @@ const termsOf = (q: string) => [...new Set(q.toLowerCase().match(/[\p{L}\p{N}_.-
 export function searchSessions(store: Store, projectId: string, query: string, o: { skip?: string; limit?: number; person?: boolean; archived?: boolean } = {}): SessionHit[] {
   const terms = termsOf(query);
   if (!terms.length) return [];
-  const hits: (SessionHit & { score: number })[] = [];
+  type Hit = SessionHit & { score: number };
+  const hits: Hit[] = [];
+  const better = (a: { score: number; at: number }, b: { score: number; at: number }) => b.score - a.score || b.at - a.at;
   for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip && (o.archived ? x.archived : !(o.person && x.archived)))) {
-    // Its name as the agent knows it, worked out once a thread and only when something in it matched: it reads the thread's first message.
+    const messages = store.peek(t.id, ["user", "text"]);
+    let best: Hit | undefined;
     let title: string | undefined;
-    for (const it of store.peek(t.id, ["user", "text"])) {
+    for (const it of messages) {
       if (it.kind !== "user" && it.kind !== "text") continue;
       // A message Liner wrote for the person (Liner Design's asks): the person's own search in the app (`person`) finds it by
       // what they read of it too, and shows that. An agent's search reads only what the agent was told (runtime.ts shownOf).
       const read = o.person && it.kind === "user" && it.shown ? [it.shown.text, ...(it.shown.chips ?? []).map((c) => c.label)].join(" ") : "";
-      const low = `${read}\n${it.text}`.toLowerCase();
+      const low = (read ? `${read}\n${it.text}` : it.text).toLowerCase();
       const found = terms.filter((w) => low.includes(w));
       if (!found.length) continue;
-      const count = found.reduce((n, w) => n + low.split(w).length - 1, 0);
+      const count = found.reduce((n, w) => n + low.split(w, 11).length - 1, 0);
+      const score = found.length * 10 + Math.min(count, 10);
+      if (best && better({ score, at: it.at }, best) >= 0) continue;
       const words = read && found.some((w) => read.toLowerCase().includes(w)) ? read : it.text;
-      const at = Math.max(0, words.toLowerCase().indexOf(found.find((w) => words.toLowerCase().includes(w)) ?? found[0]) - 80);
+      const lower = read ? words.toLowerCase() : low;
+      const at = Math.max(0, lower.indexOf(found.find((w) => lower.includes(w)) ?? found[0]) - 80);
       const snippet = `${at ? "…" : ""}${words.slice(at, at + 260).replace(/\s+/g, " ").trim()}${at + 260 < words.length ? "…" : ""}`;
-      hits.push({ threadId: t.id, title: o.person ? t.title : (title ??= titleForAgents(store, t)), at: it.at, who: it.kind === "user" ? "you" : "agent", snippet, score: found.length * 10 + Math.min(count, 10) });
+      const hit: Hit = { threadId: t.id, title: o.person ? t.title : (title ??= titleForAgents(store, t, messages)), at: it.at, who: it.kind === "user" ? "you" : "agent", snippet, score };
+      if (o.person) best = hit;
+      else hits.push(hit);
     }
+    if (best) hits.push(best);
   }
-  const better = (a: { score: number; at: number }, b: { score: number; at: number }) => b.score - a.score || b.at - a.at;
-  const best = new Map<string, (typeof hits)[number]>();
-  if (o.person) for (const h of hits) if (!best.has(h.threadId) || better(h, best.get(h.threadId)!) < 0) best.set(h.threadId, h);
-  return (o.person ? [...best.values()] : hits)
+  return hits
     .sort(better)
     .slice(0, o.limit ?? 8)
     .map(({ score: _, ...h }) => h);

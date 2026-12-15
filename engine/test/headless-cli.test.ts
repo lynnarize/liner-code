@@ -1070,6 +1070,7 @@ test("A paused computer doesn't spend a limited session's tries: waking long aft
 test("liner run keeps --wrap-after (3 hours unless said) and --stop-after on the session, and refuses a duration it can't read", async () => {
   const w = await paired("guard");
   try {
+    await until(() => w.daemons[0].runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
     const r = await w.cli("run", "--wrap-after", "90m", "--stop-after", "4h", "--json", "Write the report");
     assert.equal(r.code, 0, r.out.join("\n"));
     const id = String(lines(r.out)[0].id);

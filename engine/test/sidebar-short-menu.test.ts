@@ -117,7 +117,7 @@ test("A folder no longer lists its settled sessions: a project whose sessions ar
 
 test("The Sessions menu still offers Settled with its count, which opens the Settled place listing every settled session", () => {
   assert.match(side, /\{putAwayAll\.settled > 0 && <Row title="Settled" icon=\{<I\.settle size=\{16\} \/>\} keepIcon end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>\}/);
-  assert.match(side, /settled: allList\.filter\(\(t\) => place\(t\) === "settled"\)\.length/);
+  assert.match(side, /settled: byBucket\.settled\.length/);
   assert.match(side, /\{view === "settled" && block\("Settled", byBucket\.settled, "settled"\)\}/);
   // The rest of that menu is as it was.
   for (const r of ['<Row title="Active sessions"', '<Row title="Snoozed"', '<Row title="Archived"', 'title="Carry on"']) assert.ok(side.includes(r), `the Sessions menu lost ${r}`);

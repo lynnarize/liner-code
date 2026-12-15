@@ -315,11 +315,11 @@ export function App() {
   }, []);
   // Settings, Usage, the Wall and the pages from the sidebar's foot, fetched while nothing else is going on, a moment after the app is up.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !onboarded) return;
     const idle = (fn: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 4000 }) : window.setTimeout(fn, 0));
     const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
-  }, [ready]);
+  }, [ready, onboarded]);
   useEffect(() => startDesigns(), []);
   useEffect(() => {
     startEngine();
@@ -885,8 +885,10 @@ export function App() {
           break;
         }
       }
+      if (now.size === 10) break;
     }
-    setFound([...now.values()].slice(0, 10));
+    setFound([...now.values()]);
+    if (now.size === 10) return;
     let live = true;
     const timer = setTimeout(() => {
       void Promise.all(projects.map((p) => rpc("sessions.search", { projectId: p.id, query: asked }).catch(() => []))).then((all) => {

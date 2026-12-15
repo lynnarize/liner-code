@@ -330,8 +330,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
 
   // Latest activity first, or the newest session first.
   const newest = (a: Thread, b: Thread) => (order === "started" ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  const allList = useMemo(() => threads.filter((t) => !t.archived).sort(newest), [threads, order]);
-  const list = allList;
+  const list = useMemo(() => threads.filter((t) => !t.archived).sort(newest), [threads, order]);
   const archivedList = useMemo(() => threads.filter((t) => t.archived).sort(newest), [threads, order]);
 
   const place = (t: Thread): Bucket => bucketOf(t, now);
@@ -381,7 +380,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   /** What a folder's label reads of its sessions, worked out once per change rather than on every draw: whether one is live, whether it holds the open session, and its one folded mark (side-folders.ts). */
   const sums = (ts: Thread[]) => ({ live: ts.some((t) => liveNow(t, now)), holdsCurrent: ts.some((t) => t.id === current), mark: foldedMark(ts, looking) });
   // Each group's sessions, needs you first, then working, then the rest (Needs you first off, the time order alone); held while you point at the list.
-  const allGroups = useMemo(
+  const byGroup = useMemo(
     () =>
       groups.map((g) => {
         const mine = list.filter((t) => t.group === g.id && inGroup(t, place(t)));
@@ -392,9 +391,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   );
   const pinnedList = useMemo(() => hold(first ? folderSort(byBucket.pinned, now) : byBucket.pinned, (t) => t.id, "rows"), [byBucket, now, first, held]);
   const pinnedSum = useMemo(() => sums(pinnedList), [pinnedList, now, current, focused]);
-  const byGroup = allGroups;
-  // How many each put-away place holds: the menu's counts and the foot's.
-  const putAwayAll = useMemo(() => ({ snoozed: allList.filter((t) => place(t) === "snoozed").length, settled: allList.filter((t) => place(t) === "settled").length, archive: threads.filter((t) => t.archived).length }), [allList, threads, now]);
+  const putAwayAll = { snoozed: byBucket.snoozed.length, settled: byBucket.settled.length, archive: archivedList.length };
   // Open as you left it, else open while it holds a live session or the open session.
   const folds = { opened: openFolders, folded: foldedFolders };
   const isOpen = (id: string, sum: { live: boolean; holdsCurrent: boolean }) => folderShown(id, folds, sum);
@@ -408,22 +405,28 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     const here = hold([...byBucket.needs, ...byBucket.working, ...byBucket.open].sort((a, b) => rank(a) - rank(b) || newest(a, b)), (t) => t.id, "rows");
     const ids = new Set(here.map((t) => t.id));
     const forks = new Map<string, Thread[]>();
-    for (const t of [...here].sort((a, b) => a.createdAt - b.createdAt)) if (t.forkOf && ids.has(t.forkOf)) forks.set(t.forkOf, [...(forks.get(t.forkOf) ?? []), t]);
-    const top = here.filter((t) => !(t.forkOf && ids.has(t.forkOf)));
-    const known = new Set(projects.map((p) => p.id));
-    // Designs on their own (Project.kind "design") are one section, "Designs", never a project each, and never Scratch. Code's
-    // folders leave it out (2026-12-03): designs are Liner Design's to list, and the status list still has them.
-    const designs = new Set(projects.filter((p) => p.kind === "design").map((p) => p.id));
-    const inSection = (id: string) => (t: Thread) => (id === DESIGNS ? designs.has(t.projectId) : id ? t.projectId === id : !known.has(t.projectId));
-    const sections = [...projects.filter((p) => p.kind !== "design" && !p.demoFor).map((p) => ({ id: p.id, name: p.name })), { id: DESIGNS, name: "Designs" }, { id: "", name: "No project" }]
-      .map((x) => ({ ...x, list: top.filter(inSection(x.id)), all: here.filter(inSection(x.id)) }))
-      .filter((x) => x.list.length > 0)
-      // What its label reads: whether it is live or holds the open session, and folded, its one mark (side-folders.ts).
-      .map((x) => ({ ...x, ids: x.all.map((t) => t.id), sum: sums(x.all) }));
+    const folderOf = new Map(projects.map((p) => [p.id, p.kind === "design" ? DESIGNS : p.id]));
+    const byFolder = new Map<string, Thread[]>();
+    const add = (groups: Map<string, Thread[]>, id: string, t: Thread) => {
+      const rows = groups.get(id);
+      if (rows) rows.push(t);
+      else groups.set(id, [t]);
+    };
+    for (const t of here) {
+      add(byFolder, folderOf.get(t.projectId) ?? "", t);
+      if (t.forkOf && ids.has(t.forkOf)) add(forks, t.forkOf, t);
+    }
+    for (const children of forks.values()) children.sort((a, b) => a.createdAt - b.createdAt);
+    const section = (id: string) => {
+      const all = byFolder.get(id);
+      if (!all) return;
+      const list = all.filter((t) => !t.forkOf || !ids.has(t.forkOf));
+      if (list.length) return { list, all, sum: sums(all) };
+    };
     // When each project was last used (its newest session that isn't archived, settled ones too), in one pass over the sessions.
     const last = new Map<string, number>();
     for (const t of threads) if (!t.archived && t.updatedAt > (last.get(t.projectId) ?? -Infinity)) last.set(t.projectId, t.updatedAt);
-    return { sections, forks, last };
+    return { section, forks, last, byFolder };
   }, [byBucket, projects, order, now, current, focused, threads, first, held]);
 
   /*
@@ -433,16 +436,15 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
   */
   const folders = useMemo(() => {
     const own = projects.filter((p) => p.kind !== "design" && !p.demoFor);
-    const sec = new Map(tree.sections.map((x) => [x.id, x]));
     const facts = own.map((p) => {
-      const x = sec.get(p.id);
+      const x = tree.section(p.id);
       return { id: p.id, name: p.name, createdAt: p.createdAt, last: tree.last.get(p.id) ?? null, live: Boolean(x?.sum.live), section: x };
     });
     // Only a project with something to show (side-folders.ts listedProjects), all of them, live first then last used.
     const listed = new Set(listedProjects(own.map((p) => p.id), threads, { now, current, groups: new Set(groups.map((g) => g.id)) }));
     // Needs you first off: by when each was last used alone, live or not. Held where they stand while you point at the list.
     const order = folderOrder(facts.filter((f) => listed.has(f.id)).map((f) => (first ? f : { ...f, live: false })));
-    return { shown: hold(order, (f) => f.id, "folders"), none: sec.get("") };
+    return { shown: hold(order, (f) => f.id, "folders"), none: tree.section("") };
   }, [projects, tree, current, threads, groups, now, first, held]);
   // Grouped by status: one flat list of every open session, live ones first, then the pinned, then the rest (side-folders.ts),
   // under The Wall's headings (statusKind): Needs you, Working, then Done for the rest. Held while you point at the list, each
@@ -608,14 +610,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
     session again (settling passes over a pending request too).
   */
   const settleProject = async (projectId: string, name: string) => {
-    const known = new Set(projects.map((p) => p.id));
-    const designs = new Set(projects.filter((p) => p.kind === "design").map((p) => p.id));
-    // Every session the project holds, not only those the Filter shows: it settles the project.
-    const here = allList.filter((t) => {
-      const b = place(t);
-      return !inGroup(t, b) && (b === "needs" || b === "working" || b === "open");
-    });
-    const mine = here.filter((t) => (projectId === DESIGNS ? designs.has(t.projectId) : projectId ? t.projectId === projectId : !known.has(t.projectId)));
+    const mine = tree.byFolder.get(projectId) ?? [];
     const go = mine.filter((t) => place(t) === "open");
     const busy = mine.filter((t) => place(t) === "working").length;
     const waiting = mine.length - go.length - busy;
@@ -941,7 +936,7 @@ export function Sidebar({ current, onOpen, onNew, onWall, wallOn, onSettings, on
         );
     });
   /** A project's folder, or Designs, or the sessions of no project: + starts a session in it (not in the last two) and ··· opens its menu, the right-click's. */
-  const projectFolder = (x: { id: string; name: string; last: number | null; section?: (typeof tree.sections)[number] }) =>
+  const projectFolder = (x: { id: string; name: string; last: number | null; section?: ReturnType<typeof tree.section> }) =>
     folderRow({
       id: x.id,
       name: x.name,

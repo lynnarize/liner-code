@@ -240,16 +240,30 @@ test("events: an app that stops reading is let go once too much waits for it, so
   }
 });
 
-test("session search: an agent's search reads each thread's name once, however many of its lines match", () => {
+test("An agent's search gets the original title and every matching message in one read of the session", (t) => {
   const { store } = session();
+  store.putItem("t", { kind: "user", id: "ask", turn: 1, at: 0, text: "Review the chart", shown: { text: "Work" } });
   for (let i = 0; i < 50; i++) store.putItem("t", { kind: "text", id: `x${i}`, turn: 1, at: i, text: `the tide table again ${i}`, streaming: false });
-  const peek = store.peek.bind(store);
-  let names = 0;
-  store.peek = ((id: string, kinds: Parameters<Store["peek"]>[1]) => (kinds.length === 1 && kinds[0] === "user" && names++, peek(id, kinds))) as Store["peek"];
-  const hits = searchSessions(store, "p", "tide table", { limit: 60 });
+  store.flush();
+  const fresh = new Store(store.home);
+  const peek = t.mock.method(fresh, "peek");
+  const hits = searchSessions(fresh, "p", "tide table", { limit: 60 });
   assert.equal(hits.length, 50);
-  assert.ok(hits.every((h) => h.title === "Work"));
-  assert.equal(names, 1);
+  assert.ok(hits.every((h) => h.title === "Review the chart"));
+  assert.equal(peek.mock.callCount(), 1);
+});
+
+test("A search reads the latest messages in order, ignores nested kinds and tolerates an interrupted log", () => {
+  const { store, home } = session();
+  const file = join(home, "threads", "t.jsonl");
+  const a = { kind: "user", id: "a", text: "Café ☕" };
+  const b = { kind: "user", id: "b", text: "海" };
+  const other = { kind: "tool", id: "c", nested: { kind: "user" } };
+  writeFileSync(file, [{ ...a, text: "old" }, other, b, a].map((x) => JSON.stringify(x)).join("\n"));
+  assert.deepEqual(store.peek("t", ["user"]), [a, b]);
+  appendFileSync(file, '\n{"kind":"user","id":');
+  assert.deepEqual(store.peek("t", ["user"]), [a, b]);
+  assert.deepEqual(store.timeline("t"), [a, other, b]);
 });
 
 test("checkpoints: forgetting a thread with many snapshots drops all of them, and only its own", async () => {

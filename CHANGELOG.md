@@ -1,5 +1,80 @@
 # Changelog
 
+## 0.3.9 (beta), 2026-12-15
+
+Update from 0.3.8: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. **Your own server as an environment over SSH**, in one press with
+no code and no open port. **Liner Design, redrawn**, and it makes pictures. **One rounded card** for
+the message box, menus, pop-ups and the chat's cards. **The Wall as a board.** **A project's own
+Claude settings wait for your trust** below Full access.
+
+### Added
+
+- Add your own server as an environment over SSH, in Settings › Environments: pick it from your SSH
+  config (or type user@host) and watch Liner Code reach it, look for Node 24, copy itself across,
+  start, pair and hand over the keys it may use. There is no code to type, no port opened on the
+  server and no public address needed on your Mac. It reaches your Mac through a socket only your
+  account there can open, and a step that fails says what to do in plain words. Forgetting it, or
+  stopping its setup, removes what Liner Code started there.
+- Home's place chip lists your environments under Run on: pick one and your words start a session
+  there, on that computer's own model.
+- `liner service install` brings Liner headless back after the server restarts, as a user service or
+  a launch agent, never with sudo.
+- Liner Design makes pictures: pick a picture box, say what it shows, choose Photo, Illustration,
+  Icon, Texture or Cut-out, and press one of four takes to put it in the frame. A Pictures tab keeps
+  every picture made. They come from an endpoint of yours (Settings › AI pictures) or from ChatGPT
+  through the Codex CLI you are signed in to.
+- The Library: every design is a card with its own cover, under a message box that starts a new one.
+- A Build tab in Liner Design lists every frame against its file and builds the frames you tick.
+- A suggested next message shows in the empty message box after a turn, from Claude Code and from
+  ACP agents that offer one; Tab or → takes it, and typing replaces it.
+- ⌃⇧, and ⌃⇧. step the thinking level down and up from the message box.
+- The Agents panel opens each agent's model row to a timeline of its messages.
+
+### Changed
+
+- Liner Design is redrawn on Liner Code's own sheet: the tools in a short rail at the canvas's side
+  and one right panel whose tabs are Design, Chat and Pictures.
+- The message box is one rounded card everywhere: what is queued, a prompt check and an agent's
+  question sit inside it, and the whole card turns amber while it waits for you. Menus, pop-ups,
+  dialogs and the chat's cards share its shape, with a titled head over ruled rows.
+- Home: the project, the place and the branch stand under the message box, and pressing Enter
+  carries the box down into the new session.
+- The Wall is a board of three columns, Needs you, Working and Finished, with a project filter in
+  place of the tabs.
+- Settings › Computers is now Environments, and pairing a bot's computer with a code is in the Add
+  environment dialog.
+- The sidebar's ··· menu is five rows, and settled sessions are in Settled, from the Sessions menu.
+- A session's title menu holds only Rename, Pin, Move to project and Open beside; the session card
+  says each thing once.
+- The session details card steps aside while the right panel is open.
+- A model its tool names by a bare id reads in its maker's spelling: glm-5.4 is GLM 5.4.
+
+### Fixed
+
+- Codex answers again instead of ending every turn with "failed to load workspace requirements", with
+  your keys still closed to it below Full access, and it thinks at the level you picked.
+- Below Full access, a project's own Claude Code hooks, `.mcp.json` servers, plugins, sign-in helper,
+  environment variables and allow rules wait until you trust the folder, once, from the ask; you're
+  asked again when a pull changes what its settings run.
+- Steering Claude while a build or test runs lets the command finish.
+- Programs a Codex or Claude Code session sent to the background end when the session closes.
+- Edit from here also takes back the memory notes Claude wrote in the turns it removes.
+- A plain rate limit on Codex no longer marks your plan as used up for an hour.
+- ACP agents: a question with several choices sends each one, an error says its reason, and an agent
+  that crashes loading its last session starts fresh. Text handed to Antigravity can't run its slash
+  commands.
+- OpenCode: a message sent during a stopped turn goes with your next one, and one very large event no
+  longer stalls the engine.
+- Typing `$PATH` or `$5` no longer opens the skill list; PageUp and PageDown scroll the chat; text
+  copied from Word, Excel or Keynote pastes as text, and ⇧⌘V pastes as plain text.
+- A long session opens faster, big files open in Files at once, and a streaming reply redraws only
+  itself.
+- On a computer that runs Liner Code headless, Codex below Full access can't read the endpoints' keys
+  or the pairing with your Mac, and `liner update` updates a copy installed in a folder of its own.
+- Liner Design's message box can't send while an old copy of the design is shown, and closing Add an
+  environment mid-setup stops the setup on the server.
+
 ## 0.3.8 (beta), 2026-12-12
 
 Update from 0.3.7: on a Mac Liner Code does it by itself (Restart to update), or download the new

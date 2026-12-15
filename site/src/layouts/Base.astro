@@ -94,6 +94,19 @@ const jsonLd = {
       <slot />
     </main>
     <Footer />
+    <dialog class="lightbox" id="site-lightbox" aria-label="Full-resolution screenshot">
+      <div class="lb-head">
+        <span id="site-lb-title">LINER CODE · FULL RESOLUTION</span>
+        <div class="lb-actions">
+          <button type="button" class="btn btn--sm btn--ghost" id="site-lb-prev" hidden aria-label="Previous screenshot">←</button>
+          <button type="button" class="btn btn--sm btn--ghost" id="site-lb-next" hidden aria-label="Next screenshot">→</button>
+          <button type="button" class="btn btn--sm btn--ghost" id="site-lb-close">Close [Esc]</button>
+        </div>
+      </div>
+      <div class="lb-body">
+        <img id="site-lb-img" src="" alt="Expanded Liner Code screenshot" />
+      </div>
+    </dialog>
     <script is:inline>
       (function () {
         var d = document.documentElement, sys = matchMedia('(prefers-color-scheme: dark)');
@@ -205,6 +218,78 @@ const jsonLd = {
             }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
             reveals.forEach(function (el) { revIo.observe(el); });
           }
+        }
+
+        // Grok-style staggered screenshot reveal on scroll
+        var shotEls = document.querySelectorAll('[data-shot-reveal]');
+        if (shotEls.length && 'IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches && d.dataset.static !== '1' && d.dataset.motion !== 'paused') {
+          d.dataset.shotIo = '1';
+          var shotIo = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-shown');
+                shotIo.unobserve(entry.target);
+              }
+            });
+          }, { rootMargin: '0px 0px -6% 0px', threshold: 0.08 });
+          shotEls.forEach(function (el) { shotIo.observe(el); });
+        } else {
+          shotEls.forEach(function (el) { el.classList.add('is-shown'); });
+        }
+
+        // Shared full-resolution lossless screenshot Lightbox across all pages
+        var slb = document.getElementById('site-lightbox');
+        var slbImg = document.getElementById('site-lb-img');
+        var slbTitle = document.getElementById('site-lb-title');
+        var slbPrev = document.getElementById('site-lb-prev');
+        var slbNext = document.getElementById('site-lb-next');
+        var slbClose = document.getElementById('site-lb-close');
+        var activeZoomName = null;
+        var activeZoomTheme = null;
+
+        function resolveShotUrl(name, forceTheme) {
+          var dark = forceTheme ? forceTheme === 'dark' : isDark();
+          return '/shots/' + name + '-' + (dark ? 'dark' : 'light') + '.webp';
+        }
+        window.__openShotLightbox = function (opts) {
+          if (!slb || !slbImg || !slbTitle) return;
+          activeZoomName = opts.shot;
+          activeZoomTheme = opts.theme || null;
+          slbImg.src = resolveShotUrl(opts.shot, activeZoomTheme);
+          slbImg.alt = opts.alt || opts.title || 'Expanded Liner Code screenshot';
+          slbTitle.textContent = opts.title || 'LINER CODE · FULL RESOLUTION';
+          if (slbPrev) slbPrev.hidden = !opts.onPrev;
+          if (slbNext) slbNext.hidden = !opts.onNext;
+          slb._onPrev = opts.onPrev || null;
+          slb._onNext = opts.onNext || null;
+          if (!slb.open) slb.showModal();
+        };
+        if (slb) {
+          if (slbClose) slbClose.addEventListener('click', function () { slb.close(); });
+          if (slbPrev) slbPrev.addEventListener('click', function () { if (slb._onPrev) slb._onPrev(); });
+          if (slbNext) slbNext.addEventListener('click', function () { if (slb._onNext) slb._onNext(); });
+          slb.addEventListener('click', function (e) { if (e.target === slb) slb.close(); });
+          slb.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowLeft' && slb._onPrev) { e.preventDefault(); slb._onPrev(); }
+            if (e.key === 'ArrowRight' && slb._onNext) { e.preventDefault(); slb._onNext(); }
+          });
+          window.addEventListener('liner-theme', function () {
+            if (slb.open && activeZoomName && slbImg) {
+              slbImg.src = resolveShotUrl(activeZoomName, activeZoomTheme);
+            }
+          });
+          document.querySelectorAll('[data-zoom-shot]').forEach(function (el) {
+            el.addEventListener('click', function () {
+              var shot = el.getAttribute('data-zoom-shot');
+              if (!shot) return;
+              window.__openShotLightbox({
+                shot: shot,
+                theme: el.getAttribute('data-zoom-theme') || null,
+                title: el.getAttribute('data-zoom-title') || shot.toUpperCase(),
+                alt: el.getAttribute('data-zoom-alt') || ''
+              });
+            });
+          });
         }
       })();
     </script>

@@ -49,9 +49,9 @@ test("The Wall row's pill, its spoken label and The Wall's Needs you count the s
   assert.match(side, /<Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
   assert.match(side, /aria-label=\{`The Wall\$\{wallWaits \? `, \$\{wallWaits\} \$\{wallWaits === 1 \? "needs" : "need"\} you` : ""\}/);
   assert.doesNotMatch(side, /\{wallWaits\} waiting/, "the pill still says waiting");
-  // The Wall's tab counts through its filter, which is statusKind's.
-  assert.match(src("Wall.tsx"), /\{ value: "needs", label: "Needs you", count: count\("needs"\) \}/);
-  assert.match(src("Wall.tsx"), /all\.filter\(\(t\) => statusKind\(t, now\) === filter\)/);
+  // The Wall's Needs you column holds and counts what statusKind calls needs.
+  assert.match(src("wall-board.ts"), /for \(const t of shown\) cols\[statusKind\(t, now\)\]\.push\(t\);/);
+  assert.match(src("Wall.tsx"), /<span className="l-num">\{cols\[c\.kind\]\.length\}<\/span>/);
 });
 
 /* ---------- SHELL-03: a stopped turn ---------- */
@@ -124,8 +124,8 @@ test("While the pointer is on the list, or just after you act on a row, what is 
   assert.match(side, /shown: hold\(order, \(f\) => f\.id, "folders"\)/);
   assert.match(side, /const flat = useMemo\(\(\) => hold\(flatOrder\(list, now\), \(t\) => t\.id, "rows"\)/);
   assert.match(side, /const pinnedList = useMemo\(\(\) => hold\(/);
-  // The sort menu says the order it draws: Needs you first, ticked beside the time order, and it can be turned off.
-  assert.match(side, /<Row title="Needs you first" keepIcon on=\{first\} onPick=\{\(\) => \(close\(\), setNeedsFirst\(first \? "off" : "on"\)\)\} \/>/);
+  // Sort by's side list says the order it draws: Needs you first, ticked under the time order, and it can be turned off (the menus stay open).
+  assert.match(side, /<Row title="Needs you first" keepIcon on=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
   assert.match(side, /const rank = \(t: Thread\) => \(!first \? 0 : needs\(t\) \? 0 : works\(t\) \? 1 : 2\);/);
 });
 

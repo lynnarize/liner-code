@@ -20,13 +20,14 @@ import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
 import { acpCommands, acpModelRequest, acpModels, agyModels, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
+import { pickedParts } from "./picked.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { openOpenCodeServer, opencodeModels } from "./opencode-server.ts";
-import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
 
 type Json = Record<string, unknown>;
-type Msg = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Json; result?: Json; error?: { code: number; message: string } };
+type Msg = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Json; result?: Json; error?: { code: number; message: string; data?: unknown } };
 /** How much of a tool's output the app gets, its end; the running output reaches it a few times a second. */
 const OUTPUT_MAX = 20000;
 /** A compaction: the agent's own command, which it reads as one only with nothing in front of it. */
@@ -1550,6 +1551,37 @@ function modesOf(s: Json) {
   return { via: undefined, now: modes?.currentModeId, ids: (modes?.availableModes ?? []).map((m) => m.id) };
 }
 
+/**
+  An agent's error as words. JSON-RPC leaves `data` open, and the ACP libraries put the reason behind a bare "Internal error"
+  there, as a string or as `details`: it's added unless the message says it already.
+*/
+/**
+  The message an ACP agent's prompt_suggestions_update suggests you send next: its first suggestion made only of text, since taking
+  it puts words in the box and nothing else. Each update replaces the last, so "" (one with nothing to offer, or only a dash or
+  dots, as a model told to say nothing may send) takes it back. Undefined for an update that isn't one this can read.
+*/
+/**
+  Whether a session asks its agent for suggested next messages: only one of yours with its own message box. Not a side chat, a
+  sidekick, a swarm worker, a scan, a sealed or one-off read (the Reviewer, a commit message) or a bare model, whose suggestions
+  nobody would see though the agent spent a request on each (as claude.ts decides for Claude Code).
+*/
+export const suggestsHere = (o: Pick<OpenOptions, "plain" | "side" | "sidekick" | "swarm" | "scan" | "ephemeral" | "sealed">) => !(o.plain || o.side || o.sidekick || o.swarm || o.scan || o.ephemeral || o.sealed);
+
+export function promptSuggestion(u: Json): string | undefined {
+  if (!Array.isArray(u.suggestions)) return undefined;
+  const blocks = (u.suggestions as Json[]).map((s) => s?.prompt).find((p): p is Json[] => Array.isArray(p) && p.length > 0 && p.every((b) => b?.type === "text" && typeof b.text === "string"));
+  const text = blocks?.map((b) => b.text as string).join("").trim() ?? "";
+  return /[\p{L}\p{N}]/u.test(text) ? text : "";
+}
+
+export function errorWords(e: { message?: unknown; data?: unknown }) {
+  const message = typeof e.message === "string" ? e.message.trim() : "";
+  const d = e.data;
+  const details = (typeof d === "string" ? d : d && typeof d === "object" && typeof (d as Json).details === "string" ? String((d as Json).details) : "").trim();
+  if (!details || message.includes(details)) return message || details;
+  return message ? `${/[.!?:]$/.test(message) ? message : `${message}:`} ${details}` : details;
+}
+
 /** A block of an agent's message as text: what isn't text leaves a mark. */
 function blockText(c: unknown) {
   const b = (c ?? {}) as Json;
@@ -1574,17 +1606,21 @@ function blockText(c: unknown) {
 /** One field of an agent's form, in the shapes ACP has for a choice: oneOf or enum, items of anyOf or enum for several. */
 type FormChoice = { const: string; title?: string; description?: string };
 type FormField = { type?: string; title?: string; description?: string; enum?: string[]; oneOf?: FormChoice[]; items?: { enum?: string[]; anyOf?: FormChoice[] } };
-type FormSchema = { properties?: Record<string, FormField>; required?: string[] };
+export type FormSchema = { properties?: Record<string, FormField>; required?: string[] };
 
 /**
   A form an agent wants filled in, as the question card asks it, with what turns each answer back
   into the field's value. OpenCode's question tool comes this way, each question with a "<key>_custom"
-  field for an answer of your own, which the card's Something else fills.
+  field for an answer of your own, which the card's Something else fills; Antigravity's ask_question the same, its field
+  "<key>_other". Antigravity names its questions q1, q2 and so on and sends them in the order of their names as text (q1, q10,
+  q2), so questions named that way are asked by number.
 */
-function formFields(message: string, schema: FormSchema | undefined) {
+export function formFields(message: string, schema: FormSchema | undefined) {
   const props = schema?.properties ?? {};
-  return Object.entries(props)
-    .filter(([key]) => !(key.endsWith("_custom") && props[key.slice(0, -"_custom".length)]))
+  const own = (key: string) => ["_custom", "_other"].find((end) => props[`${key}${end}`]);
+  const asked = Object.entries(props).filter(([key]) => !["_custom", "_other"].some((end) => key.endsWith(end) && props[key.slice(0, -end.length)]));
+  const numbered = asked.every(([key]) => /^q\d+$/.test(key));
+  return (numbered ? asked.sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1))) : asked)
     .map(([key, f]) => {
       const listed = f.oneOf ?? f.items?.anyOf ?? (f.enum ?? f.items?.enum)?.map((v): FormChoice => ({ const: v }));
       const choices: { label: string; value: string | boolean; description?: string }[] =
@@ -1595,21 +1631,33 @@ function formFields(message: string, schema: FormSchema | undefined) {
         multiSelect: f.type === "array" || undefined,
         options: choices.map(({ label, description }, i) => ({ label, description, suggested: i === 0 && /recommend/i.test(label + (description ?? "")) })),
       };
-      return { key, type: f.type, custom: props[`${key}_custom`] ? `${key}_custom` : undefined, choices, question };
+      const end = own(key);
+      return { key, type: f.type, custom: end ? `${key}${end}` : undefined, choices, question };
     });
 }
 
-/** The card's answers, by question, as the form's content. */
-function formContent(fields: ReturnType<typeof formFields>, answers: Record<string, string>) {
+/**
+  The card's answers, by question, as the form's content. Several choices come back from the card as one line of labels
+  (picked.ts), which goes as the list of their values, with your own words in the field for them where the form has one.
+*/
+export function formContent(fields: ReturnType<typeof formFields>, answers: Record<string, string>) {
   const content: Record<string, unknown> = {};
   for (const f of fields) {
     const said = answers[f.question.question];
     if (!said) continue;
+    if (f.type === "array") {
+      const { values, mine } = pickedParts(said, new Map(f.choices.map((c) => [c.label, String(c.value)])));
+      if (mine && f.custom) {
+        if (values.length) content[f.key] = values;
+        content[f.custom] = mine;
+      } else content[f.key] = mine ? [...values, mine] : values;
+      continue;
+    }
     const choice = f.choices.find((c) => c.label === said);
     if (!choice && f.custom) content[f.custom] = said;
     else {
       const value = choice ? choice.value : f.type === "number" || f.type === "integer" ? Number(said) : said;
-      content[f.key] = f.type === "array" ? [value] : value;
+      content[f.key] = value;
     }
   }
   return content;
@@ -1636,6 +1684,8 @@ class AcpSession implements ProviderSession {
   private images = false;
   /** The agent takes MCP servers by address too (its mcpCapabilities say http), not only commands. */
   private http = false;
+  /** It takes connections at an address though its mcpCapabilities don't say so (AcpSession.takesHttp). */
+  private httpUnsaid = false;
   private sink: TurnSink | null = null;
   private signal: AbortSignal | null = null;
   private calls = new Map<string, ToolCall>();
@@ -1792,15 +1842,24 @@ class AcpSession implements ProviderSession {
     stay out, and both you and the model are told.
   */
   private handed(o: Pick<OpenOptions, "access"> = this.o) {
-    // One that takes no MCP server by address gets none of those at any level (Antigravity 1.5.6 says no http in its mcpCapabilities).
-    const all = (this.o.connections ?? []).filter((c) => !this.unasked || c.stdio || this.http);
+    // One that takes no MCP server by address gets none of those at any level (Antigravity 1.5.6 says no http in its mcpCapabilities;
+    // Hermes, Grok and OpenCode over ACP neither): acpMcp leaves them out, so they're counted as kept from it, and said.
+    const all = (this.o.connections ?? []).filter((c) => c.stdio || this.takesHttp(o));
     return this.unasked && !(o.access === "full" && !this.o.side && !this.o.plain) ? [] : all;
+  }
+  /**
+    Whether it is handed connections at an address here: one whose mcpCapabilities say http, at every level; one whose version
+    takes them without saying so (AcpSpec.httpFrom, agy from 1.5.22), only at Full access, outside a side chat, where nothing it
+    is handed asks first anyway.
+  */
+  private takesHttp(o: Pick<OpenOptions, "access"> = this.o) {
+    return this.http || (this.httpUnsaid && o.access === "full" && !this.o.side && !this.o.plain);
   }
   /** The connections kept from it here, by name: for its level, and those it can't take at all (by address). */
   private held(o: Pick<OpenOptions, "access"> = this.o) {
     const given = new Set(this.handed(o).map((c) => c.name));
     const out = (this.o.connections ?? []).filter((c) => !given.has(c.name));
-    const unreachable = (c: Connection) => this.unasked && !c.stdio && !this.http;
+    const unreachable = (c: Connection) => !c.stdio && !this.http && !this.httpUnsaid;
     return { level: out.filter((c) => !unreachable(c)).map((c) => c.name), http: out.filter(unreachable).map((c) => c.name) };
   }
   /** What the person is told of the connections kept from this session, or "". */
@@ -1933,7 +1992,7 @@ class AcpSession implements ProviderSession {
     if (!this.known.gate) {
       const path = which(bin, this.o.env);
       if (!path) throw new Error(`${bin} isn't installed.`);
-      this.booting = this.handshake(this.spawnAt(path));
+      this.booting = this.handshake(this.spawnAt(path), path);
       return;
     }
     // One whose program Liner Code checks (AcpSpec.min) runs only the file that passed, checked again when it changes: a build
@@ -1944,7 +2003,7 @@ class AcpSession implements ProviderSession {
       (path) => {
         this.gating = false;
         if (epoch !== this.epoch) throw new Error(`${bin} was closed while it started.`);
-        return this.handshake(this.spawnAt(path));
+        return this.handshake(this.spawnAt(path), path);
       },
       (e) => {
         this.gating = false;
@@ -2052,7 +2111,9 @@ class AcpSession implements ProviderSession {
     return { _meta: { antigravity: { systemPrompt: { append } } } };
   }
 
-  private handshake(child: ChildProcessWithoutNullStreams) {
+  private handshake(child: ChildProcessWithoutNullStreams, path: string): Promise<void> {
+    // A close while it starts moves this on: the start it ended mustn't start another process, which nothing would hold or end.
+    const epoch = this.epoch;
     // A new process lists its own commands again.
     this.compactCommand = false;
     this.listedCommands = false;
@@ -2066,7 +2127,9 @@ class AcpSession implements ProviderSession {
         // instead of its own edits with their diffs, so Antigravity isn't told so.
         // A command's output while it runs: codex-acp and claude-agent-acp send it only to a client that says this, in _meta
         // as here (TERMINAL_KEYS). Without it codex-acp keeps a command's output to itself until it ends.
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: !this.known.noWrites }, terminal: false, elicitation: { form: {} }, _meta: { terminal_output: true } },
+        // Suggested next messages: an agent sends prompt_suggestions_update only to a client that says it shows them (promptSuggestion),
+        // and each costs the person's plan a request, so only a session with a message box of yours waiting says so (suggestsHere).
+        clientCapabilities: { fs: { readTextFile: true, writeTextFile: !this.known.noWrites }, terminal: false, elicitation: { form: {} }, ...(suggestsHere(this.o) ? { session: { promptSuggestions: {} } } : {}), _meta: { terminal_output: true } },
         clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION },
       }, HANDSHAKE_MS);
       const caps = init.agentCapabilities as Json | undefined;
@@ -2079,20 +2142,37 @@ class AcpSession implements ProviderSession {
       this.canResume = Boolean((caps?.sessionCapabilities as Json | undefined)?.resume);
       this.images = Boolean((caps?.promptCapabilities as Json | undefined)?.image);
       this.http = Boolean((caps?.mcpCapabilities as Json | undefined)?.http);
+      // The version its gate passed, for one that takes connections at an address without saying so (AcpSpec.httpFrom).
+      this.httpUnsaid = !this.http && Boolean(this.known.httpUnsaid?.());
       const own = ((caps?._meta as Json | undefined)?.antigravity as Json | undefined)?.systemPrompt as Json | undefined;
       this.system = Boolean(this.known.systemPrompt && own?.append);
       let s: Json | null = null;
       if (this.o.resume && (this.canResume || this.canLoad)) {
         const params = { sessionId: this.o.resume, cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() };
         // One it refuses starts a new session below; one it never answers ends the start, as it would the new one's too.
+        let ended = false;
         const unless = (e: unknown) => {
           if (e instanceof Unanswered) throw e;
+          ended ||= e instanceof RunnerExited || !child.stdin.writable;
           return null;
         };
         // A load answered with nothing loaded nothing (Hermes's load_session for a session it hasn't: acp_adapter/server.py).
         s = await this.request(this.canResume ? "session/resume" : "session/load", params, HANDSHAKE_MS, true).catch(unless);
         // An agent that says it resumes and won't for this one may still load it.
-        if (!s && this.canResume && this.canLoad) s = await this.request("session/load", params, HANDSHAKE_MS, true).catch(unless);
+        if (!s && this.canResume && this.canLoad && !ended) s = await this.request("session/load", params, HANDSHAKE_MS, true).catch(unless);
+        // A load that ended the process (a session it can't read back crashes it) would end every start after it the same way:
+        // it starts once more without loading, and the turn says the session was lost (ResumeFailed), so the runtime sends the
+        // conversation so far. With nothing to resume, the start after can't come back here.
+        if (!s && ended) {
+          if (epoch !== this.epoch) throw new Error(`${this.cmd[0]} was closed while it started.`);
+          this.lost = this.o.resume;
+          this.o.resume = undefined;
+          // The ended process's close let go of the start under way: this is it now, for whatever waits on one.
+          const again = this.handshake(this.spawnAt(path), path);
+          this.booting = again;
+          await again;
+          return;
+        }
         // Hermes answers a resume of a session it no longer has by opening a new one, named only in its _meta, and refuses
         // every prompt to the old id after (acp_adapter/server.py, resume_session): that one is lost, and the new one is the session.
         const named = s && (typeof s.sessionId === "string" ? s.sessionId : (((s._meta as Json | undefined)?.hermes as Json | undefined)?.sessionProvenance as Json | undefined)?.acpSessionId);
@@ -2190,7 +2270,7 @@ class AcpSession implements ProviderSession {
 
   /** Liner Code's own tools and your connections, as ACP takes MCP servers. */
   private mcpServers() {
-    return acpMcp({ ...this.o, mcpName: this.server }, this.handed(), this.http);
+    return acpMcp({ ...this.o, mcpName: this.server }, this.handed(), this.takesHttp());
   }
 
   /** The thinking option a session's answer lists (category thought_level), as it is now. */
@@ -2248,8 +2328,10 @@ class AcpSession implements ProviderSession {
       const p = this.pending.get(m.id);
       if (!p) return;
       this.pending.delete(m.id);
-      if (m.error) p.reject(new Error(m.error.code === AUTH_REQUIRED && this.login ? `${m.error.message} Sign in with \`${this.login}\`, then try again.` : m.error.message));
-      else p.resolve(m.result === null && p.nullable ? null : ((m.result ?? {}) as Json));
+      if (m.error) {
+        const said = errorWords(m.error);
+        p.reject(new Error(m.error.code === AUTH_REQUIRED && this.login ? `${said} Sign in with \`${this.login}\`, then try again.` : said));
+      } else p.resolve(m.result === null && p.nullable ? null : ((m.result ?? {}) as Json));
       return;
     }
     const params = m.params ?? {};
@@ -2267,6 +2349,14 @@ class AcpSession implements ProviderSession {
       }
       // The mode it's in now, which it may have changed by itself (leaving plan mode once its plan is done).
       if (u?.sessionUpdate === "current_mode_update" && typeof u.currentModeId === "string" && u.currentModeId.trim()) this.modeSaid(u.currentModeId.trim());
+      // A suggested next message is the session's, not a step of the turn: to the open turn if there is one, else out of turn.
+      if (u?.sessionUpdate === "prompt_suggestions_update") {
+        const text = promptSuggestion(u);
+        if (text === undefined) return;
+        if (this.sink) this.sink.suggest?.(text);
+        else this.o.onSuggest?.(text);
+        return;
+      }
       if (u?.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands)) {
         const cmds = (u.availableCommands as { name: string; description?: string; input?: { hint?: string } }[]).map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint, source: "tool" as const }));
         this.compactCommand = cmds.some(isCompact);
@@ -2836,8 +2926,13 @@ class AcpSession implements ProviderSession {
     if (term) parts.unshift(said.replace(/\s+$/, ""));
     if (term?.exit) parts.push(`[exit ${term.exit}]`);
     const out = parts.filter(Boolean).join("\n");
-    // A command that exited with a code other than 0 failed, whatever the agent calls its end.
-    const status = call.status === "completed" && !term?.exit ? "done" : call.status === "completed" || call.status === "failed" ? "failed" : call.status === "stopped" || call.status === "cancelled" ? "stopped" : "running";
+    // A command that exited with a code other than 0 failed, whatever the agent calls its end. agy has no terminal to say so:
+    // it ends a command that failed as completed, with only the code in its rawOutput to tell. (codex-acp sends an exit_code
+    // there too, which is kept to its terminal, as before.)
+    const raw = this.pid === "antigravity" && call.kind === "execute" && term?.exit === undefined ? ((call.rawOutput ?? {}) as Json) : undefined;
+    const rawExit = raw ? (raw.exitCode ?? raw.exit_code) : undefined;
+    const exit = term?.exit ?? (typeof rawExit === "number" ? rawExit : undefined);
+    const status = call.status === "completed" && !exit ? "done" : call.status === "completed" || call.status === "failed" ? "failed" : call.status === "stopped" || call.status === "cancelled" ? "stopped" : "running";
     if (isDelegation(call.title)) return this.delegated(call, out, status === "stopped" ? "failed" : status, sink);
     const path = call.locations?.[0]?.path ?? ((call.content ?? []).find((c) => c.type === "diff")?.path as string | undefined);
     // Liner Code's own tools, under the name the agent gives them ("liner_design_show"): named and titled as every tool names them.
@@ -3131,7 +3226,10 @@ class AcpSession implements ProviderSession {
       if (!compacting) this.refusedLast = "";
       const endedNote = !compacting && this.endedLast ? `(${this.endedLast})` : "";
       if (!compacting) this.endedLast = "";
-      const said = compacting ? text.trim() : [this.o.soul && !this.soulSent ? this.o.soul : "", heldNote, levelNow, nameNow, refusedNote, endedNote, text].filter(Boolean).join("\n\n");
+      // agy runs a command it knows found anywhere in a prompt: a "/word" in what Liner Code writes in front of your message (a
+      // refused step quoting one, say) is kept a word (inertSlashes). Your own message is left as you wrote it.
+      const notes = [this.o.soul && !this.soulSent ? this.o.soul : "", heldNote, levelNow, nameNow, refusedNote, endedNote].map((n) => (n && this.pid === "antigravity" ? inertSlashes(n) : n));
+      const said = compacting ? text.trim() : [...notes, text].filter(Boolean).join("\n\n");
       if (!compacting) this.soulSent = true;
       // Your images go as they are when the agent takes them; every file is named in the text either way.
       const images = this.images ? files.flatMap((f) => {
@@ -3220,6 +3318,8 @@ class AcpSession implements ProviderSession {
       // only these words in its answer: said for what it most likely is, without reading its own logs for the reason.
       else if (this.known.failedWords?.test(this.spoken)) sink.notice(this.known.failed ?? "The agent stopped on an error.");
       if (r.stopReason === "max_tokens") sink.notice("The agent ran out of room in this turn.");
+      // The agent's own cap on model requests in one turn: the turn ended there, not because the work was done.
+      if (r.stopReason === "max_turn_requests") sink.notice("The agent ran out of steps in this turn.");
     } finally {
       clearTimeout(late);
       clearInterval(quiet);
@@ -3719,6 +3819,8 @@ type Known = {
   failed?: string;
   noModel?: (model: string) => string;
   detaches?: boolean;
+  /** The program its gate last passed takes connections at an address without saying so (AcpSpec.httpFrom). */
+  httpUnsaid?: () => boolean;
 };
 
 /** An access level as the timeline names it. */
@@ -3810,6 +3912,11 @@ export type AcpSpec = {
   modes?: Partial<Record<Access, string>>;
   /** The first version whose ACP Liner Code drives: an older one, or another program of the same name, isn't taken for it. */
   min?: string;
+  /**
+    The first version that takes MCP servers at an address though its mcpCapabilities don't say so: they're handed to it only at
+    Full access (AcpSession.takesHttp). Read from the version its gate (`min`) passed, so only an agent with a gate has it.
+  */
+  httpFrom?: string;
   /**
     Its sign-in and models from a command of its own that opens no session (Antigravity: `agy models`). Such an agent is asked
     no throwaway session at all, since each would stay in the person's history: its commands come from its own sessions.
@@ -3904,6 +4011,16 @@ export function toolGate(said: string, code: number | null, min: string, label: 
   return { version };
 }
 
+/** Whether a version line ("agy 1.5.22") says `min` or later; false for one that says no version. */
+export function versionAtLeast(said: string | undefined, min: string): boolean {
+  const v = /(\d+)\.(\d+)\.(\d+)/.exec(said ?? "");
+  if (!v) return false;
+  const want = min.split(".").map(Number);
+  const has = v.slice(1, 4).map(Number);
+  const i = has.findIndex((n, k) => n !== want[k]);
+  return i < 0 || has[i] > want[i];
+}
+
 /** How long what a tool's own list said (its sign-in and models, AcpSpec.listed) is kept: a look and the model ask after it share one. */
 const LISTED_MS = 60_000;
 /** How long a folder's throwaway ask for commands that failed or said none waits before it's asked again (acpProvider, commands). */
@@ -3987,16 +4104,20 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
     open: (o) => {
       const env = envOf(o.env);
       // The program that runs is the one the gate passed, found again and checked again before each start.
+      // The version the gate passed last, for what a version brings without saying so (AcpSpec.httpFrom).
+      let ran: string | undefined;
       const gate = spec.min
         ? async (e: NodeJS.ProcessEnv) => {
             const path = which(cmd[0], e);
             if (!path) throw new Error(`${label} isn't installed.`);
             const g = await checkGate(path, e, spec.min!, label, cmd[0]);
             if (g.why) throw new Error(g.why);
+            ran = g.version;
             return path;
           }
         : undefined;
-      const known: Known = { levels: spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, noModel: spec.noModel, detaches: spec.detaches };
+      const httpUnsaid = spec.httpFrom ? () => versionAtLeast(ran, spec.httpFrom!) : undefined;
+      const known: Known = { httpUnsaid, levels: spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };
@@ -4053,6 +4174,9 @@ export const ANTIGRAVITY: AcpSpec = {
   // Its ACP came in 1.5.0, which serves only editors Google allowlisted (Zed), not a client that says it's Liner Code, as this one
   // does, and Liner Code won't pose as another editor.
   min: "1.5.1",
+  // It takes MCP servers at an address from 1.5.22, though its mcpCapabilities still don't say so: at Full, where it's handed
+  // the person's connections at all, those at an address go too. Nothing says an older build takes them.
+  httpFrom: "1.5.22",
   listed: agyModels,
   unasked: true,
   systemPrompt: true,

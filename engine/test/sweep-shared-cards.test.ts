@@ -80,7 +80,7 @@ test("The keyboard settings name what the keys open now", () => {
   const keys = src("keymap.ts");
   assert.match(keys, /session: "Show or hide session details"/);
   assert.match(keys, /"Pin, snooze, settle"/);
-  assert.match(keys, /"Find in the session, or in Changes"/);
+  assert.match(keys, /"Find in the session, in Changes, or in a file"/);
   assert.ok(!/mark done|in the diff/.test(keys), "an old name is left in the keyboard settings");
 });
 

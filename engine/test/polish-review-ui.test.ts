@@ -127,12 +127,11 @@ test("The Dock badge and the menu bar item count what the sidebar's pill counts:
 
 /* ---------- The details card, the Reviewer ---------- */
 
-test("The details card shows Commit and Push only when they can act, by the same test as the environment menu", () => {
+test("The details card shows Commit and Push only when they can act", () => {
   const env = code("Env.tsx");
   assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  assert.match(env, /const commitShown = commitShows\(files, then, status\?\.ahead \?\? 0\);/);
   const card = fn(env, "export function DetailsCard(");
-  assert.match(card, /\{files === 0 && commitShows\(files, then, ahead\) && \(/, "the card offers a Push with nothing to push, or a Commit with nothing to commit");
+  assert.match(card, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "the card offers a Push with nothing to push, or a Commit with nothing to commit");
   assert.doesNotMatch(card, /then === "commit"\}/, "the card still draws a Commit it can't press");
   // What the card knows of the branch, asked again as it can change.
   assert.match(card, /rpc\("git\.status", \{ projectId: project\.id, threadId: thread\.id \}\)\.then\(\(g\) => live && setAhead\(g\.ahead\)/);

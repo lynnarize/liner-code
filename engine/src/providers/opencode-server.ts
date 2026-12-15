@@ -29,6 +29,7 @@ import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolde
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
 import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
+import { picked } from "./picked.ts";
 
 type Json = Record<string, unknown>;
 type PermRule = { action: string; resource: string; effect: "allow" | "deny" | "ask" };
@@ -126,6 +127,52 @@ export function parseModelRef(model?: string, effort?: string): ModelRef | undef
   return { providerID: m.slice(0, slash), id: m.slice(slash + 1), ...(variant ? { variant } : {}) };
 }
 
+/**
+  The data of each event in a server-sent event stream read a piece at a time. Only the new piece is looked at for the blank
+  line that ends an event, and the pieces are put together only once one has ended: one very large event (a tool's whole
+  output) costs its length once, where scanning the whole of it again for every piece held the engine up for seconds.
+*/
+export function sseEvents(): (piece: string) => string[] {
+  let parts: string[] = [];
+  // A CR that ends a piece may be the first half of a CRLF.
+  let cr = false;
+  return (piece) => {
+    let text = cr ? `\r${piece}` : piece;
+    cr = text.endsWith("\r");
+    if (cr) text = text.slice(0, -1);
+    text = text.replace(/\r\n?/g, "\n");
+    if (!text) return [];
+    const ended = text.includes("\n\n") || (text.startsWith("\n") && (parts.at(-1) ?? "").endsWith("\n"));
+    parts.push(text);
+    if (!ended) return [];
+    const blocks = parts.join("").split("\n\n");
+    const rest = blocks.pop() ?? "";
+    parts = rest ? [rest] : [];
+    return blocks.flatMap((block) => {
+      const payload = block
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).replace(/^ /, ""))
+        .join("\n");
+      return payload ? [payload] : [];
+    });
+  };
+}
+
+/**
+  Each model's context window in OpenCode's model list, by "provider/model". A model with an input limit of its own takes no more
+  than that in, whatever its whole window (272k of a 400k one, say), so that's what the context meter counts against.
+*/
+export function contextWindows(list: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of Array.isArray(list) ? (list as { id?: unknown; providerID?: unknown; limit?: { context?: unknown; input?: unknown } }[]) : []) {
+    const input = Number(m?.limit?.input);
+    const size = input > 0 ? input : Number(m?.limit?.context);
+    if (typeof m?.id === "string" && typeof m.providerID === "string" && size > 0) out.set(`${m.providerID}/${m.id}`, size);
+  }
+  return out;
+}
+
 /** Strips a redundant leading `cd "<cwd>" && ` prefix so narrow step rows show the actual command. */
 export function stripLeadingCd(command: string, cwd: string): string {
   const m = command.trimStart().match(/^cd\s+(?:"([^"]+)"|'([^']+)'|((?:\\.|[^\s;&])+))\s*(?:&&|;)\s*([\s\S]+)$/);
@@ -133,24 +180,6 @@ export function stripLeadingCd(command: string, cwd: string): string {
   const rawDir = m[1] ?? m[2] ?? (m[3] ?? "").replace(/\\ /g, " ");
   const norm = (p: string) => p.replace(/\/+$/, "");
   return norm(rawDir) === norm(cwd) ? m[4].trimStart() : command;
-}
-
-/**
-  A multiple choice's answer from the card, its labels joined with ", " (ui question-seed.ts answerOf), as the options'
-  values, by label in `value`. A label may hold ", " too, so the longest run of parts that is a label is that label, and
-  what is left is your own words, as one more.
-*/
-function picked(said: string, value: Map<string, string>): string[] {
-  const parts = said.split(", ");
-  const out: string[] = [];
-  const mine: string[] = [];
-  for (let i = 0; i < parts.length; ) {
-    let n = parts.length - i;
-    while (n > 0 && !value.has(parts.slice(i, i + n).join(", "))) n--;
-    if (n > 0) out.push(value.get(parts.slice(i, i + n).join(", "))!), (i += n);
-    else mine.push(parts[i++]);
-  }
-  return mine.length ? [...out, mine.join(", ")] : out;
 }
 
 /**
@@ -708,22 +737,11 @@ export class OpenCodeDaemon {
           }
           const reader = r.body.getReader();
           const dec = new TextDecoder();
-          let buf = "";
+          const events = sseEvents();
           while (!this.closed) {
             const { value, done } = await reader.read();
             if (done) break;
-            buf += dec.decode(value, { stream: true });
-            let cut: number;
-            while ((cut = buf.search(/\r?\n\r?\n/)) >= 0) {
-              const block = buf.slice(0, cut);
-              buf = buf.slice(cut).replace(/^\r?\n\r?\n/, "");
-              const payload = block
-                .split(/\r?\n/)
-                .filter((l) => l.startsWith("data:"))
-                .map((l) => l.slice(5).replace(/^ /, ""))
-                .join("\n");
-              if (payload) this.dispatchRaw(payload);
-            }
+            for (const payload of events(dec.decode(value, { stream: true }))) this.dispatchRaw(payload);
           }
         } catch {
           if (this.closed) break;
@@ -1086,7 +1104,7 @@ export class OpenCodeServerSession implements ProviderSession {
   private unanswered = false;
   /** The model the root session's step runs on, as its `session.step.started` names it ("provider/model"). */
   private stepModel: string | undefined;
-  /** Each model's context window as the server lists it (`limit.context`), by "provider/model": asked once a session. */
+  /** Each model's context window as the server lists it (contextWindows), by "provider/model": asked once a session. */
   private windows: Promise<Map<string, number>> | null = null;
   /** The notice a compaction under way updates when it ends. */
   private compactKey: string | null = null;
@@ -1102,6 +1120,13 @@ export class OpenCodeServerSession implements ProviderSession {
   private fates = new Map<string, boolean>();
   /** What you sent that OpenCode never delivered, put in front of your next message (unsent.ts). */
   private unsent: string | undefined;
+  /**
+    Messages you sent while a turn ran (steer), by inbox id, until OpenCode delivers them: a Stop drains the inbox
+    (interruptTree), and one it takes off goes in front of your next message like any other you sent that never arrived.
+  */
+  private steered = new Map<string, string>();
+  /** Inbox items heard cancelled before a steer's reply named them (the newest 50). */
+  private cancelled = new Set<string>();
   /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
   private checkout: string | null | undefined;
   /** Settle window in ms after subagents finish (shortened in tests). */
@@ -1511,6 +1536,16 @@ export class OpenCodeServerSession implements ProviderSession {
     a Stop's turn has ended by the time it cancels what's queued (interruptTree).
   */
   inboxSaid(id: string, delivered: boolean) {
+    const steer = this.steered.get(id);
+    if (steer !== undefined) {
+      this.steered.delete(id);
+      if (!delivered) this.unsent = moreUnsent(this.unsent, steer);
+      return;
+    }
+    if (!delivered) {
+      this.cancelled.add(id);
+      if (this.cancelled.size > 50) this.cancelled.delete(this.cancelled.values().next().value!);
+    }
     const sent = this.sent;
     if (sent?.id === id) this.settle(sent, !delivered);
     else if (sent && !sent.id) {
@@ -1542,12 +1577,7 @@ export class OpenCodeServerSession implements ProviderSession {
     this.windows ??= d
       .request("GET", `/api/model?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000))
       .then((r) => {
-        const out = new Map<string, number>();
-        const list = r.status === 200 ? ((r.data as { data?: unknown } | undefined)?.data ?? []) : [];
-        for (const m of Array.isArray(list) ? (list as { id?: unknown; providerID?: unknown; limit?: { context?: unknown } }[]) : []) {
-          const size = Number(m?.limit?.context);
-          if (typeof m?.id === "string" && typeof m.providerID === "string" && size > 0) out.set(`${m.providerID}/${m.id}`, size);
-        }
+        const out = contextWindows(r.status === 200 ? ((r.data as { data?: unknown } | undefined)?.data ?? []) : []);
         // A list that hasn't loaded yet (OpenCode answers an empty one for its first moments) is asked again next time.
         if (!out.size) this.windows = null;
         return out;
@@ -1561,7 +1591,17 @@ export class OpenCodeServerSession implements ProviderSession {
     if (!this.daemon?.alive || !this.sessionID || !text.trim()) return false;
     const files = (attached ?? []).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
     const r = await this.daemon.request("POST", `/api/session/${encodeURIComponent(this.sessionID)}/prompt`, { text: text.trim(), ...(files.length ? { files } : {}), delivery: "steer" }).catch(() => null);
-    return Boolean(r && r.status >= 200 && r.status < 300);
+    const ok = Boolean(r && r.status >= 200 && r.status < 300);
+    // Its inbox id, to know whether OpenCode got it before a Stop (inboxSaid); a reply that comes after its cancelling still counts.
+    const id = ok ? (r!.data as { data?: { id?: unknown } } | undefined)?.data?.id : undefined;
+    if (typeof id === "string") {
+      if (this.cancelled.delete(id)) this.unsent = moreUnsent(this.unsent, text.trim());
+      else {
+        this.steered.set(id, text.trim());
+        if (this.steered.size > 50) this.steered.delete(this.steered.keys().next().value!);
+      }
+    }
+    return ok;
   }
 
   async update(u: Pick<OpenOptions, "model" | "effort" | "access">): Promise<boolean> {

@@ -31,6 +31,7 @@ import { HOME_HELD, ROUTINES_ON } from "../../contracts/src/index.ts";
 import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
+import { SshEnv } from "./ssh-env.ts";
 import { Awake } from "./awake.ts";
 import { dropMarks, firstLine, linkHelpers, marksKept, secretsFrom, sweepMarks, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
@@ -198,6 +199,9 @@ const computers = new Computers({
   log: (line) => console.error(line),
 });
 extras.computers = computers;
+// Environments added over SSH (ssh-env.ts): their own door on 127.0.0.1 and the tunnels this Mac keeps to them, never Liner MCP's listener.
+const environments = new SshEnv({ computers, store, env, log: (line) => console.error(line) });
+extras.environments = environments;
 // An app's liner_start goes where the person's rule says (Settings.appSessionsOn): this Mac, or a computer of theirs.
 outside.now.computers = computers;
 // Liner MCP: apps outside Liner Code, through the stdio server and through a listener of their own (mcp-http.ts), each held to its level.
@@ -261,6 +265,7 @@ void Promise.all([api.ready, swept]).then(() => {
   ping?.start();
   awake.start();
   computers.start();
+  void environments.start().catch((e) => console.error("[environments]", e));
 });
 
 process.stdout.write(`LINER_READY ${JSON.stringify({ port: server.port, home: store.home })}\n`);
@@ -277,7 +282,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

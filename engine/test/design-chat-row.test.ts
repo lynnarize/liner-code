@@ -66,7 +66,7 @@ test("The chat is the panel's Chat tab with the one box at its foot, and the box
   assert.match(chat, /if \(!hosts \|\| hosts\.size === "open"\) return null;/, "the box stays on the canvas while the Chat tab shows");
   const panel = chat.slice(chat.indexOf("export function ChatPanel("), chat.indexOf("const QUEUE_MAX"));
   assert.match(panel, /<Slot host=\{hosts\.body\}/);
-  assert.match(panel, /<div className="ld-dock" data-place="panel">\s*<Slot host=\{hosts\.composer\}/);
+  assert.match(panel, /<div className="ld-dock" data-place="panel"[^>]*>\s*<Slot host=\{hosts\.composer\}/);
   assert.match(read("design/panel/Chat.tsx"), /return <ChatPanel \/>;/, "the panel's Chat tab is still a stub");
   // No conversation opens inside the box on the canvas any more, and no column beside the canvas.
   assert.doesNotMatch(chat, /export function ChatOpen\(/);

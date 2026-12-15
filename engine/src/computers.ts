@@ -17,7 +17,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Access, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread } from "../../contracts/src/index.ts";
 import { endpointKey } from "../../contracts/src/index.ts";
-import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest } from "../../contracts/src/computers.ts";
+import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type EnvAgent, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia } from "../../contracts/src/computers.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
 import { goKeys } from "./providers/opencode-go.ts";
 import type { Store } from "./store.ts";
@@ -103,7 +103,16 @@ export type ComputersOptions = {
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** What Settings is told of a computer: never its hash, inbox or seq. */
-const shown = (c: Stored): Computer => ({ id: c.id, name: c.name, pairedAt: c.pairedAt, ...(c.twoCopiesAt ? { twoCopiesAt: c.twoCopiesAt } : {}), ...(c.seenAt ? { seenAt: c.seenAt } : {}), ...(c.facts ? { facts: c.facts } : {}), endpoints: [...c.endpoints], botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: c.opencodeGo === true });
+const shown = (c: Stored): Computer => ({ id: c.id, name: c.name, pairedAt: c.pairedAt, ...(c.twoCopiesAt ? { twoCopiesAt: c.twoCopiesAt } : {}), ...(c.seenAt ? { seenAt: c.seenAt } : {}), ...(c.facts ? { facts: c.facts } : {}), endpoints: [...c.endpoints], botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: c.opencodeGo === true, ...(sshOf(c.ssh) ? { ssh: sshOf(c.ssh) } : {}) });
+/**
+  How this Mac reaches one added over SSH, as kept: a target ssh-env.ts let through, and the tunnel's socket there, a plain
+  absolute path ending in Liner's own folder (ssh-env.ts socketOf); else none. One kept with a TCP port before is none: it
+  is added again.
+*/
+const sshOf = (v: unknown): SshVia | undefined => {
+  const x = v as SshVia | undefined;
+  return x && typeof x.target === "string" && /^[A-Za-z0-9._@:[\]-]{1,255}$/.test(x.target) && !x.target.startsWith("-") && typeof x.socket === "string" && x.socket.length <= 100 && /^\/[A-Za-z0-9._\/-]*\/\.liner-headless\/mac\.sock$/.test(x.socket) && !/\/\.\.?\//.test(x.socket) && !x.socket.includes("//") ? { target: x.target, socket: x.socket } : undefined;
+};
 /** A mirror's id: the computer's and its own, so it can't be taken for one of this Mac's sessions or another computer's. */
 export const mirrorId = (computerId: string, threadId: string) => `r-${computerId}-${threadId}`;
 /** An id that is safe as a file name (a mirror's log is threads/<id>.jsonl): what thread.create allows. */
@@ -137,6 +146,8 @@ export class Computers {
   private saving: NodeJS.Timeout | undefined;
   /** Pairing codes made here and not used yet: in memory only, so a restart ends them. */
   private codes = new Map<string, { expiresAt: number; name?: string }>();
+  /** The computer each code made lately paired, so an SSH run stopped mid-pairing can take back what it made. In memory only. */
+  private madeBy = new Map<string, string>();
   /** The one long-poll each computer holds, answered as soon as a command comes. */
   private waiters = new Map<string, () => void>();
   /** Calls counted in the minute now, by computer (and "pair" for everyone's pairing tries). */
@@ -267,12 +278,8 @@ export class Computers {
     const door = this.o.door();
     if (!door.on || !door.port) throw new Error("Let apps outside Liner Code in first, in Settings › Liner MCP. The other computer reaches this Mac through it.");
     const now = this.now();
-    for (const [k, v] of this.codes) if (v.expiresAt <= now) this.codes.delete(k);
-    let code = "";
-    for (let i = 0; i < 8; i++) code += PAIR_ALPHABET[randomInt(PAIR_ALPHABET.length)];
     const wanted = cleanName(name, "");
-    this.codes.set(code, { expiresAt: now + PAIR_CODE_MS, ...(wanted ? { name: wanted } : {}) });
-    const shownCode = `${code.slice(0, 4)}-${code.slice(4)}`;
+    const shownCode = this.pairCode(wanted);
     const to = `${door.publicOrigin ?? `http://127.0.0.1:${door.port}`}${COMPUTERS_PATH}`;
     const named = wanted ? ` --name "${wanted.replace(/["\\$`]/g, "")}"` : "";
     const minutes = Math.round(PAIR_CODE_MS / 60_000);
@@ -288,6 +295,66 @@ export class Computers {
           "(For you: this Liner Code carries no headless package to hand out, as it was built without `npm run headless:pack`, so send the bot the file yourself.)",
         ].join("\n");
     return { code: shownCode, expiresAt: now + PAIR_CODE_MS, to, message };
+  }
+
+  /**
+    A one-time code, shown as XXXX-XXXX, in the same code book as pair's: ten minutes, used once. Without the Liner MCP door:
+    an environment added over SSH pairs through a door of its own (ssh-env.ts), so the person's Liner MCP stays as it is.
+    The name, when given, is what the computer is called once it pairs.
+  */
+  pairCode(name?: string): string {
+    const now = this.now();
+    for (const [k, v] of this.codes) if (v.expiresAt <= now) this.codes.delete(k);
+    let code = "";
+    for (let i = 0; i < 8; i++) code += PAIR_ALPHABET[randomInt(PAIR_ALPHABET.length)];
+    const wanted = cleanName(name, "");
+    this.codes.set(code, { expiresAt: now + PAIR_CODE_MS, ...(wanted ? { name: wanted } : {}) });
+    return `${code.slice(0, 4)}-${code.slice(4)}`;
+  }
+  /** A code that wasn't used, ended at once (an SSH run cancelled before it paired). */
+  dropCode(code: string) {
+    this.codes.delete(plainCode(code));
+    this.madeBy.delete(plainCode(code));
+  }
+  /** The computer a code paired, while that is still remembered. */
+  pairedWith(code: string): string | undefined {
+    const id = this.madeBy.get(plainCode(code));
+    return id && this.data.computers.some((c) => c.id === id) ? id : undefined;
+  }
+  /** The headless package this Liner Code carries, with its SHA-256, for an SSH run to copy; undefined for none. */
+  /**
+    By computer id, what a session started there with no agent named runs on (EnvAgent), worked out here the way the headless
+    picks its first (headless/daemon.ts firstAvailable) from what this Mac knows: what the computer may use, in Settings order,
+    and the tools it said it has fetched. Go's model isn't known here (the headless lists it), so it is left out.
+  */
+  agents(): Record<string, EnvAgent> {
+    const out: Record<string, EnvAgent> = {};
+    const tool = (e: Endpoint) => (e.protocol === "chat" ? "opencode" : e.protocol === "anthropic" ? "claude" : undefined);
+    for (const c of this.data.computers) {
+      const { endpoints, opencodeGo } = this.configOf(c);
+      const fetched = new Set(c.facts?.runners ?? []);
+      const usable = endpoints.filter((e) => tool(e));
+      const of = (e: Endpoint, ready: boolean): EnvAgent => ({ label: e.label, ...(e.models[0] ? { model: e.models[0] } : {}), ready });
+      const e = usable.find((x) => fetched.has(tool(x)!));
+      const a: EnvAgent | undefined = opencodeGo && fetched.has("opencode") ? { label: "OpenCode Go", ready: true } : e ? of(e, true) : opencodeGo ? { label: "OpenCode Go", ready: false } : usable[0] ? of(usable[0], false) : undefined;
+      if (a) out[c.id] = a;
+    }
+    return out;
+  }
+
+  packInfo(): { bytes: Buffer; sha256: string } | undefined {
+    return this.pack;
+  }
+  /** One added over SSH marked so (Computer.ssh), or the mark taken off with undefined. */
+  setSsh(id: string, via: SshVia | undefined) {
+    const c = this.get(id);
+    const ok = sshOf(via);
+    if (via && !ok) throw new Error("That isn't an SSH target and socket Liner Code keeps.");
+    if (ok) c.ssh = ok;
+    else delete c.ssh;
+    this.save();
+    this.emit();
+    return shown(c);
   }
 
   /** Its name, which of your endpoints it may use, and whether the bot answers asks or keeps keys: told to it as a config command. */
@@ -680,7 +747,7 @@ export class Computers {
       if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
       if (this.limited("pair", PAIR_RATE)) return answer(res, 429, { error: "Too many tries. Wait a minute." });
       const held = this.codes.get(plainCode(decodeURIComponent(byCode[1])));
-      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers." });
+      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Environments." });
       return this.sendPack(res);
     }
     if (rest === "/pair") {
@@ -705,7 +772,7 @@ export class Computers {
         }
         return answer(res, 200, { ok: true });
       }
-      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Computers." }, { "www-authenticate": "Bearer" });
+      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Environments." }, { "www-authenticate": "Bearer" });
     }
     if (this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
     // A push is heard from once it's kept, so the app reads what it said of itself with it.
@@ -781,11 +848,13 @@ export class Computers {
     const held = this.codes.get(code);
     if (!held || held.expiresAt <= now) {
       if (held) this.codes.delete(code);
-      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers." });
+      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Environments." });
     }
     // Used once, whatever comes of it.
     this.codes.delete(code);
     const id = `c${randomBytes(5).toString("hex")}`;
+    this.madeBy.set(code, id);
+    for (const k of [...this.madeBy.keys()].slice(0, Math.max(0, this.madeBy.size - 50))) this.madeBy.delete(k);
     const key = `lcc_${randomBytes(32).toString("base64url")}`;
     const name = held.name || this.freeName(cleanName(body.name, "Another computer"));
     const projectId = `pc_${id}`;

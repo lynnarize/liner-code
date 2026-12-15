@@ -104,6 +104,21 @@ test("liner start pairs with the Mac's code, keeps its files to their owner, pri
   }
 });
 
+test("liner start pairs with a code in LINER_PAIR_CODE when --pair isn't given, as Liner Code sends it over SSH, kept off the command line", async () => {
+  const w = await world("pair-env");
+  try {
+    const r = await w.cliWith({ env: { ...w.env, LINER_PAIR_CODE: "abcd-efgh" } }, "start", "--to", w.door.url, "--name", "devbox", "--json");
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.deepEqual(w.door.pairs, [{ code: "ABCD-EFGH", name: "devbox" }]);
+    assert.equal(readPairing(w.home)?.computerId !== undefined, true);
+    // Without it, and with no --pair, a running daemon is only reported.
+    const again = await w.cli("start", "--json");
+    assert.equal(lines(again.out).at(-1)?.already, true);
+  } finally {
+    await w.down();
+  }
+});
+
 const statSafe = (f: string) => {
   try {
     return statSync(f);

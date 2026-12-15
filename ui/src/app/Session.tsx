@@ -51,8 +51,9 @@ import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { MoveToProject } from "./MoveProject";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
-import { setSessionPinned, showDetails, useSessionPinned } from "./pinned";
+import { cardShows, panelMoved, setSessionPinned, showDetails, toggleDetails as toggleCard, useCardOver, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
+import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
 import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 
@@ -144,6 +145,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // choice for every session, kept across launches (pinned.ts).
   const sessionOpen = useSessionPinned();
   const setSessionOpen = setSessionPinned;
+  // The card asked for while the panel is open: it shows beside the panel until the panel next moves (pinned.ts).
+  const cardOver = useCardOver(thread.id);
   const setDock = (d: DockState | ((d: DockState) => DockState)) =>
     setDockState((prev) => {
       const next = typeof d === "function" ? d(prev) : d;
@@ -177,9 +180,17 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     right panel.
   */
   // Linked pull requests is Pull request with its picker open (pr-pick.ts). Session, asked for as a surface still, is the details card, wherever the panel stands.
-  const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? showDetails() : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
-  // The details toggle: the card, open or shut, whether or not the panel is open.
-  const toggleDetails = () => setSessionOpen((o) => !o);
+  const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? showDetails({ session: thread.id }) : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
+  // The details toggle: the card, open or shut. One that stepped aside for the panel comes back beside it (pinned.ts).
+  const toggleDetails = () => toggleCard(dock.open, thread.id);
+  // The panel opening or closing ends an ask for the card over it, before the frame is drawn: the card never shows a
+  // moment beside a panel that just opened.
+  const panelWas = useRef(dock.open);
+  useLayoutEffect(() => {
+    if (panelWas.current === dock.open) return;
+    panelWas.current = dock.open;
+    panelMoved();
+  }, [dock.open]);
   // The right panel's + (its guide) opens the Terminal below too, with the right panel as it was.
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
@@ -584,10 +595,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 
   // The dock beside the thread, rather than over the whole paper.
   const beside = dock.open && !dock.full && !thread.remote;
-  // The details toggle is lit while the card shows, and the card shows beside the panel too, in the chat's column.
-  const detailsOn = sessionOpen;
-  // A mirror has no details card: its branch, files and context are on its own computer.
-  const cardShown = sessionOpen && !thread.remote;
+  // The card steps aside while the right panel is open and comes back as it closes (the person, 2026-12-15), unless it was
+  // asked for over the panel. A mirror has no details card: its branch, files and context are on its own computer.
+  const cardShown = cardShows({ pinned: sessionOpen, panel: dock.open, over: cardOver }) && !thread.remote;
+  // The details toggle is lit while the card shows, so stepped aside it reads as off and a press brings the card back.
+  const detailsOn = cardShown;
   /*
     While the card is up the chat and the message box step left of it (the owner, 2026-12-05: it no longer hovers over the
     chat), the room said on the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]).
@@ -654,6 +666,31 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [prompts, jump]);
+
+  // PageUp and PageDown in the message box scroll the chat above it, and Home and End from the box's start or end go to
+  // the chat's top or end (composer-rules.ts chatScrollKey). Heard on the window, after the box's own keys had their say.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!keysOn.current) return;
+      const box = e.target;
+      const el = scroller.current;
+      if (!(box instanceof HTMLTextAreaElement) || !el || !foot.current?.contains(box)) return;
+      const go = chatScrollKey({ key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, composing: e.isComposing || e.keyCode === 229, defaultPrevented: e.defaultPrevented }, { selectionStart: box.selectionStart, selectionEnd: box.selectionEnd, length: box.value.length, scrollTop: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight });
+      if (!go) return;
+      e.preventDefault();
+      if (go === "end") return jump();
+      // A page is what shows above the box, which floats over the chat's foot, less a little to read on from.
+      const page = Math.max(40, (el.clientHeight - (foot.current?.offsetHeight ?? 0)) * 0.9);
+      if (go === "page-down") return el.scrollBy({ top: page, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      // Going up lets go of the end, as a scroll up by hand does, or the next line of a reply pulls the chat back down. It
+      // goes in one step: an eased one's first frames are still near the end, which the follow takes as back at the end.
+      letGo(el);
+      if (go === "top") el.scrollTop = 0;
+      else el.scrollTop -= page;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [jump]);
 
   const [belowH, setBelowH] = useBelowHeight();
   // When the session is too narrow for thread + panel side by side (<= 786px), opening the bottom terminal yields the side panel instead of letting .lc-thread + .lc-below collapse to 0px.
@@ -732,7 +769,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 <h1 className="lc-title">{thread.title}</h1>
               </>
             ) : project ? (
-              // The title is the menu's button: where it works, its branch, rename, pin. The project's
+              // The title is the menu's button: rename, pin, move, open beside. The project's
               // tile and name come before it, in grey, as where you are.
               <>
                 <span className="lc-crumb" aria-hidden>
@@ -743,23 +780,15 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 <h1 className="l-sr-only">{slot?.title ?? thread.title}</h1>
                 <EnvMenu
                   thread={slot?.title ? { ...thread, title: slot.title } : thread}
-                  project={project}
-                  files={openFiles}
-                  lines={lines}
                   onRename={() => setRenaming(true)}
-                  onChanges={() => setDock((d) => openTab(d, "changes"))}
                   actions={(close) => (
                     <>
-                      {/* The details card, as the first toggle at the row's right end shows it, wherever the panel stands. */}
-                      <Row title="Session details" icon={<I.details size={16} />} onPick={() => (close(), showDetails())} />
-                      {/* Agents opens what the Agents key opens (the popup, or the panel's surface). Teamwork and Swarm have no
-                          row in a menu: they start only from the message box, with /teamwork and /swarm. */}
-                      {!thread.sideOf && !thread.security && <Row title="Agents" icon={<I.agents size={16} />} onPick={() => (close(), openAgents(thread.id))} />}
+                      {/* Only what acts on the session itself. Where it works, its branch and its changes are the details card's alone
+                          (the first toggle at the row's right end), and its agents are that card's row and the panel's +. */}
                       <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setRenaming(true))} />
                       <Row title={thread.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: thread.id, pinned: !thread.pinned }).catch(fail))} />
                       <MoveToProject t={thread} close={close} size={16} />
-                      {onBeside && <Row title="Open another session beside it" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
-                      <Sep />
+                      {onBeside && <Row title="Open beside" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
                     </>
                   )}
                 />
@@ -798,8 +827,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           </header>
           {slot?.pin}
           {/*
-            The session details card, a pop-up under the top row's right end while its toggle is on, the panel open or not,
-            over the whole window too (board 4 topic 2): it floats with the float shadow, and the chat and the message box step
+            The session details card, a pop-up under the top row's right end while its toggle is on and the panel is shut (or
+            the card was asked for over it; board 4 topic 2): it floats with the float shadow, and the chat and the message box step
             left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle or an
             Escape inside it shuts it; a press in the chat, and a row that opens something else, leave it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
             An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.

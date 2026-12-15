@@ -101,12 +101,13 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
   assert.match(keep, /window\.addEventListener\("resize", measure\);/);
 });
 
-test("Home asks for a folder only when there is none, and its chips start on the headline's edge", () => {
+test("Home asks for a folder only when there is none, and its chips start on the edge of the words in the box", () => {
   const head = span(src("Home.tsx"), '<h1 className="lc-home-h">', "</h1>");
   assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
   const css = sheet("app.css");
-  assert.ok(has(css, ".lc-home-head > .lc-home-top", "margin", "0 -8px 6px"), "the chip row isn't pulled out by its chips' padding");
-  assert.ok(has(css, ".lc-home-head > .lc-home-top", "padding", "0"));
+  // Under the box since 2026-12-14 (motion-arrive.test.ts): in by 8, so with the chip's own 8 the first tile is 16 from the box's edge.
+  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "margin", "6px 0 0"), "the chip row isn't 6 under the box");
+  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "padding", "0 8px"));
 });
 
 test("The project picker's hint is the folder above the project's, or nothing when it says the name again", () => {
@@ -177,18 +178,15 @@ test("Add-ons' two actions sit centred on one line, and Add one is the app's 28p
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
 });
 
-test("The session's title menu: no Push with nothing to push, one row for the editor, no dead Changes row, this checkout, rows touching", () => {
+test("The session's title menu holds only the session's own rows, touching; Push shows only with something to push, in the details card", () => {
   const env = src("Env.tsx");
-  const main = span(env, "{actions?.(close)}", "</>\n      )}");
-  assert.match(main, /end=\{thread\.worktree \? "its own worktree" : "this checkout"\}/, "the menu says the checkout where Home says this checkout");
-  assert.doesNotMatch(main, /No changes yet/, "the greyed No changes yet row is still there");
-  assert.doesNotMatch(main, /title="Editor"/, "the editor still has a row of its own beside Open in");
-  assert.match(main, /<div className="lc-envp-split">\s*<Row title=\{editor \? `Open in \$\{editor\.name\}` : "Open in your editor"\}[^\n]*onPick=\{\(\) => openIn\(editor\)\} \/>\s*\{editors && editors\.length > 1 && \(\s*<button type="button" className="lc-envp-more l-focus" role="menuitem" aria-haspopup="menu" data-opens="editor"/);
-  // One test for the menu and the details card since the review round (2026-12-04): commitShows.
+  const main = span(env, "export function EnvMenu(", "\n}\n");
+  assert.match(main, /\{\(close\) => <div className="lc-envp">\{actions\(close\)\}<\/div>\}/, "the menu draws more than the rows it is handed");
+  assert.doesNotMatch(main, /EnvPanel|This Mac|Open in|commit/i, "where it works is in the title menu again");
+  // One test for what follows a commit: commitShows.
   assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  assert.match(env, /const commitShown = commitShows\(files, then, status\?\.ahead \?\? 0\);/);
-  assert.match(main, /\{project\.git && commitShown && <Row title=\{commitTitle\}/, "Push shows with nothing to push");
-  assert.doesNotMatch(main, /Nothing to commit/);
+  assert.match(env, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "Push shows with nothing to push");
+  assert.doesNotMatch(env, /Nothing to commit/);
   assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
 });
 
@@ -212,31 +210,27 @@ test("In a narrow header the project keeps its width, up to 160, and the title t
   assert.ok(has(css, ".lc-crumb", "max-width", "160px"));
 });
 
-test("The Wall rings its pick only once keys are used on it, with a line and a wash, and its rules are each written once", () => {
+test("The Wall rings its pick a step stronger only once keys are used on it, and its rules are each written once", () => {
   const css = sheet("wall.css");
-  for (const sel of [".lc-wt:hover", ".lc-wt-body"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
+  for (const sel of [".lc-wt:hover", ".lc-wt-head", ".lc-wt-ask"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
   assert.equal(blocks(css, ".lc-wt[data-picked]").length, 0, "the pick is drawn whether or not keys were used");
   const picked = blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked]");
   assert.equal(picked.length, 1);
-  assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px var(--lc-line2)", "the pick is not a 1px line");
-  assert.equal(value(picked[0], "background-image"), "linear-gradient(var(--l-wash), var(--l-wash))", "the pick has no wash");
-  assert.ok(blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked] .lc-wt-n").length === 1, "the pick's number is filled before keys are used");
-  // The live value of the two copies: the body's padding the card's. The tabs are the one chip since board 2 topic 5, with no rule here.
+  assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px color-mix(in oklab, var(--l-ink) 28%, transparent)", "the pick's ring is not a step stronger than a card's");
+  // The card's number shows only while the keyboard drives the Wall.
+  assert.ok(has(css, ".lc-wt-n", "display", "none"));
+  assert.ok(has(css, ".lc-wall[data-keys] .lc-wt-n", "display", "inline"), "the card's number never shows for the keyboard");
   assert.equal(blocks(css, ".lc-wall-tab").length, 0);
-  assert.equal(value(blocks(css, ".lc-wt-body")[0], "padding"), "10px 12px 0");
   const wall = src("Wall.tsx");
   assert.match(wall, /<div className="lc-wall" data-keys=\{keys \|\| undefined\} onPointerDown=\{\(\) => setKeys\(false\)\}>/, "a press of the pointer doesn't put the pick's ring away");
   // Only for keys the Wall itself takes: after a field's keys and a shortcut have gone their way (review round, 2026-12-04).
   assert.match(span(wall, "if (e.metaKey || e.ctrlKey || e.altKey) return;", 'if (e.key === "Escape") return void'), /setKeys\(true\)/, "a key on the Wall doesn't bring the pick's ring");
 });
 
-test("A Wall tile that waits drops the live line that never showed, and its Plan line stays clear of the top fade", () => {
+test("A Wall card that waits shows what it waits on and no live line, and one the Reviewer holds is a finished card with Review", () => {
   const wall = src("Wall.tsx");
-  assert.match(wall, /const waits = Boolean\(ask \|\| question \|\| plan\) \|\| t\.status === "waiting";/);
-  assert.match(wall, /\{kind !== "done" && !waits && <LiveLine threadId=\{t\.id\} items=\{items\} className="lc-wt-ll" \/>\}/, "a waiting tile still has a live line pushed out of sight");
-  assert.match(wall, /<div className="lc-wt-body" data-waits=\{waits \|\| undefined\}>/);
-  const css = sheet("wall.css");
-  assert.ok(has(css, ".lc-wt-body[data-waits]::before", "content", "none"), "the fade still greys the top of a waiting tile");
-  assert.ok(has(css, ".lc-wt-body[data-waits]", "container", "lc-wt-wait / size"));
-  assert.match(css, /@container lc-wt-wait \(max-height: 180px\) \{\s*\.lc-wt-card \.lc-wt-why \{\s*display: none;/, "on a short tile the card's note pushes the Plan line under the rule");
+  assert.match(wall, /const waits = Boolean\(ask \|\| question \|\| plan\) \|\| \(t\.status === "waiting" && !reviewHeld\(t\)\);/);
+  assert.match(wall, /\{col === "working" && !waits && \(/, "a waiting card still has a live line");
+  assert.match(wall, /\{col === "done" && !waits && t\.status !== "error" && t\.status !== "limited" && \(/);
+  assert.match(wall, /\{t\.status === "waiting" && !reviewHeld\(t\) && !ask && !question && !plan && \(/, "a session the Reviewer holds is drawn as if it asked you something");
 });

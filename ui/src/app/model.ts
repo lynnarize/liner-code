@@ -5,6 +5,8 @@
 import type { Access, AgentProfile, EffortInfo, FileChange, Item, ModelInfo, PairTuning, Project, ProviderInfo, Thread } from "@contracts";
 import { familyOf, listedHere, openCodeHasGo, splitModel } from "@contracts";
 import { keptLevel, startLevel } from "./picker";
+import { shownName } from "./modelName";
+export { readable } from "./modelName";
 export { isGoModel, openCodeHasGo } from "@contracts";
 import type { MarkKind } from "./icons";
 
@@ -70,34 +72,14 @@ export function pairEffortFor(leadRef: string, providers: ProviderInfo[], pairEf
 export const keepHandOver = (t?: PairTuning): PairTuning | undefined => (t?.handOver ? { handOver: t.handOver } : undefined);
 
 /** "claude:claude-opus-5-5" → "Opus 5.5". */
-/** Makers' own spelling, for a name built from an id. */
-const SPELLED: Record<string, string> = { gpt: "GPT", deepseek: "DeepSeek", glm: "GLM", qwen: "Qwen", kimi: "Kimi", minimax: "MiniMax", llama: "Llama", gemini: "Gemini", gemma: "Gemma", claude: "Claude", grok: "Grok", mistral: "Mistral", codestral: "Codestral", devstral: "Devstral", oss: "OSS", ai: "AI", vl: "VL", r1: "R1" };
-/**
-  A name for a model that a tool reports by its id alone ("deepseek/deepseek-v4.1-flash", as
-  Hermes does): the part after the maker, its words spelled as their makers spell them
-  ("DeepSeek V4.1 Flash", "GPT-6.1 Sol"). Never a guess at a name it doesn't have.
-*/
-export function readable(id: string) {
-  const words = id.slice(id.lastIndexOf("/") + 1).split(/[-_:\s]+/).filter(Boolean);
-  const out: string[] = [];
-  for (const w of words) {
-    const low = w.toLowerCase();
-    const said = SPELLED[low] ?? (/^v\d/.test(low) ? `V${w.slice(1)}` : /^\d+(\.\d+)?[bm]$/.test(low) ? w.toUpperCase() : /^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1));
-    // GPT and its number go together, as OpenAI writes it: GPT-6.1.
-    if (out.at(-1) === "GPT" && /^\d/.test(w)) out[out.length - 1] = `GPT-${w}`;
-    else out.push(said);
-  }
-  return out.join(" ") || id;
-}
-
 export function modelLabel(ref: string, providers: ProviderInfo[]) {
   const { provider, model } = splitModel(ref);
   const p = providers.find((x) => x.id === provider);
   const m = p?.models.find((x) => x.id === model);
-  if (m) return /^[\w.-]+\/[\w.:-]+$/.test(m.label) ? readable(m.label) : m.label;
+  if (m) return shownName(m.label);
   if (provider === "demo") return "Demo";
   if (!model || model === "default") return p?.label ?? provider;
-  return model;
+  return shownName(model);
 }
 
 /** A model on Claude Code, on any of its accounts. */
@@ -252,7 +234,7 @@ export const threadModel = (t: Thread, agents: AgentProfile[], providers: Provid
 
 /** Every model the tools that are ready report, none left out: for a name, never for a list to pick from. */
 export function everyModel(providers: ProviderInfo[]) {
-  return providers.filter((p) => p.available && p.adapter).flatMap((p) => p.models.map((m) => ({ ref: `${p.id}:${m.id}`, label: m.label, description: m.description, provider: p.label, providerId: p.id, group: m.group, legacy: m.legacy, isDefault: m.isDefault, price: m.price })));
+  return providers.filter((p) => p.available && p.adapter).flatMap((p) => p.models.map((m) => ({ ref: `${p.id}:${m.id}`, label: shownName(m.label), description: m.description, provider: p.label, providerId: p.id, group: m.group, legacy: m.legacy, isDefault: m.isDefault, price: m.price })));
 }
 
 /**

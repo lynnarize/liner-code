@@ -12,6 +12,8 @@ import "./models.css";
 type Highlights = { set(name: string, h: unknown): void; delete(name: string): void };
 const registry = () => (globalThis.CSS as unknown as { highlights?: Highlights } | undefined)?.highlights;
 const Highlight = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+/** On the text being searched while its matches are painted: models.css holds the match styles under it alone. */
+const MARK = "data-lc-find";
 
 /** Lower case, each letter kept in its place: "İ" lowers to two, which moved every match after it, or past its text. */
 function fold(s: string) {
@@ -55,6 +57,8 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
   // The page's highlights are the thread's (or a diff's) own: a terminal's Find, which paints nothing, leaves them alone,
   // or opening it would wipe the thread's matches.
   const paint = () => (search ? undefined : registry());
+  // The element carrying MARK, to take it off again when Find closes.
+  const marked = useRef<HTMLElement | null>(null);
   // Into the field when it opens, and again each time ⌘F asks while it's open (`asked` counts them).
   useEffect(() => {
     field.current?.focus();
@@ -67,6 +71,8 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
     return () => {
       paint()?.delete("lc-find");
       paint()?.delete("lc-find-on");
+      marked.current?.removeAttribute(MARK);
+      marked.current = null;
       if (document.activeElement === document.body && was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
     };
   }, []);
@@ -81,7 +87,14 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
       setAt((a) => Math.min(a, Math.max(0, n - 1)));
       setPass((p) => p + 1);
       const reg = paint();
-      if (reg && Highlight) reg.set("lc-find", new Highlight(...ranges.current));
+      if (reg && Highlight) {
+        reg.set("lc-find", new Highlight(...ranges.current));
+        if (el && marked.current !== el) {
+          marked.current?.removeAttribute(MARK);
+          el.setAttribute(MARK, "");
+          marked.current = el;
+        }
+      }
     };
     const t = window.setTimeout(() => ((go.current = true), run()), 60);
     // At most four times a second: a streaming reply changes the page every frame.

@@ -96,7 +96,7 @@ test("Escape inside the details card or its toggle put it away, and Escape is le
   // Since 2026-12-12 a press in the chat leaves the card up (popup-stays.test.ts).
   assert.match(effect, /if \(e\.key !== "Escape" \|\| e\.isComposing \|\| e\.defaultPrevented \|\| !keysOn\.current \|\| anyModal\(document\.querySelectorAll\(MODAL\)\)\) return;/, "Escape closes the card over a menu or a dialog, or after something else took it");
   assert.match(effect, /if \(!\(e\.target instanceof Element && e\.target\.closest\("\.lc-pin"\)\)\) return;/, "Escape outside the card, in a shell or the message box, closes the card");
-  assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/, "its toggle doesn't put it away");
+  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/, "its toggle doesn't put it away");
   // The card is the thread's own child, before the stage that steps away over the whole window.
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
   assert.ok(thread.indexOf('<aside className="lc-pin"') >= 0 && thread.indexOf('<aside className="lc-pin"') < thread.indexOf('<div className="lc-stage"'));

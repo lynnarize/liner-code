@@ -9,16 +9,20 @@
   names takes it (with none, the side of Open beside you're in) and brings its Files tab up; that
   session's Files takes it now if it's on screen, or as it mounts, for a few seconds (reveal.ts).
 */
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { FileDiff, Item, Thread, TreeEntry } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
+import type { Lang, Token } from "@liner/components/code-block/tokenize";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { bridge } from "./bridge";
 import { browseTo } from "./agentBrowser";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
 import { agentOf, checkpointsOf } from "./model";
-import { baseOf, langOf, linesOf, marksOf, tokensOf, Toks } from "./code";
+import { baseOf, langOf, linesOf, marksOf, Toks } from "./code";
+import { matchesIn, offsetsOf, OVERSCAN, painter, ROW, rowsInView, rowsInViewOf, widthOf, wrappedRows, type Span } from "./file-lines";
+import { FindBar, type FindSearch } from "./Find";
+import { is } from "./keymap";
 import { FileTree } from "./FileTree";
 import type { TreeNode } from "./treeRows";
 import { SurfaceNote, useCwd } from "./Surfaces";
@@ -45,22 +49,227 @@ const hangOf = (line: string) => {
   return Math.min(32, n);
 };
 
+type Pos = { line: number; col: number };
+
+/** One line of an open file, drawn again only when it, its tokens, its mark, its light or wrapping change. */
+const Line = memo(function Line({ i, line, toks, mark, lit, wrap }: { i: number; line: string; toks?: Token[]; mark?: "added" | "changed"; lit: boolean; wrap: boolean }) {
+  return (
+    <div className="lc-cl" data-i={i} data-mark={mark} data-hl={lit || undefined}>
+      <span className="lc-cl-n">{i + 1}</span>
+      <span className="lc-cl-t" style={wrap ? ({ "--hang": `${hangOf(line)}ch` } as CSSProperties) : undefined}>
+        {toks ? <Toks line={toks} /> : line}
+        {"\n"}
+      </span>
+    </div>
+  );
+});
+
 /**
-  An open file's lines, drawn again only when they, their marks, the lit line or wrapping change: a 10,000-line file is that
-  many rows. Wrapped (Changes' switch, Pane.tsx useWrap), a long line goes on under its own indent, as it does in Changes.
+  An open file's lines: only the rows in view and some either side are drawn (file-lines.ts), between two spacers as tall as
+  the rest, so a 50,000-line log opens as fast as a short file. Unwrapped every row is 20px. Wrapped (Changes' switch,
+  Pane.tsx useWrap), a long line goes on under its own indent, as it does in Changes, and takes rows of its own: a line not yet
+  drawn counts as tall as its characters fill the width, and one drawn as tall as it measured. Colours come a block of lines
+  at a time, from a walk over the file in idle moments. A line asked for (a link, :line, Find) is scrolled to the middle.
 */
-const Code = memo(function Code({ at, lines, toks, marks, hl, wrap }: { at: RefObject<HTMLPreElement | null>; lines: string[]; toks: ReturnType<typeof tokensOf>; marks: Map<number, "added" | "changed">; hl?: number; wrap: boolean }) {
+const Code = memo(function Code({ at, scroller, lines, lang, marks, lit, go, wrap }: { at: RefObject<HTMLPreElement | null>; scroller: RefObject<HTMLDivElement | null>; lines: string[]; lang?: Lang; marks: Map<number, "added" | "changed">; lit?: number; go?: { line: number; col?: number; key: string }; wrap: boolean }) {
+  const n = lines.length;
+  const [span, setSpan] = useState<Span>(() => ({ first: 0, last: Math.min(n, 2 * OVERSCAN + 60) }));
+  const paint = useMemo(() => (lang && n ? painter(lines, lang) : null), [lines, lang]);
+  const [, setPainted] = useState(0);
+  // Characters to a wrapped row, from the panel's width.
+  const [cols, setCols] = useState(0);
+  // Wrapped, each line's height: guessed from its characters, then as it measured once drawn (`measured` counts the changes).
+  const [measured, setMeasured] = useState(0);
+  const heights = useMemo(() => {
+    if (!wrap || !cols) return null;
+    const h = new Float64Array(n);
+    for (let i = 0; i < n; i++) h[i] = wrappedRows(widthOf(lines[i]), cols, hangOf(lines[i])) * ROW;
+    return h;
+  }, [lines, wrap, cols]);
+  const offsets = useMemo(() => (heights ? offsetsOf(heights) : null), [heights, measured]);
+  // Unwrapped, the view is as wide as the longest line, drawn or not, so the sideways scroll doesn't change as you go down.
+  const widest = useMemo(() => (wrap ? 0 : lines.reduce((w, l) => (l.length * 8 <= w ? w : Math.max(w, widthOf(l))), 0)), [lines, wrap]);
+
+  const offsetsRef = useRef(offsets);
+  offsetsRef.current = offsets;
+  const spanRef = useRef(span);
+  spanRef.current = span;
+  const measure = () => {
+    const sc = scroller.current;
+    if (!sc) return;
+    const o = offsetsRef.current;
+    const next = o ? rowsInViewOf(o, sc.scrollTop, sc.clientHeight) : rowsInView(sc.scrollTop, sc.clientHeight, n);
+    setSpan((s) => (s.first === next.first && s.last === next.last ? s : next));
+  };
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
+  const chRef = useRef(7.2);
+
+  // The rows to draw as you scroll, and the characters to a row as the panel changes width.
+  useLayoutEffect(() => {
+    const sc = scroller.current;
+    const pre = at.current;
+    if (!sc || !pre) return;
+    const onScroll = () => measureRef.current();
+    const fit = () => {
+      const font = getComputedStyle(pre).font;
+      const ctx = document.createElement("canvas").getContext("2d");
+      if (ctx) ctx.font = font;
+      const ch = (ctx?.measureText("0".repeat(64)).width ?? 0) / 64 || 7.2;
+      chRef.current = ch;
+      const num = pre.querySelector<HTMLElement>(".lc-cl-n")?.offsetWidth ?? 64;
+      setCols(Math.max(8, Math.floor((sc.clientWidth - num - 16) / ch)));
+      measureRef.current();
+    };
+    fit();
+    sc.addEventListener("scroll", onScroll, { passive: true });
+    const ro = new ResizeObserver(fit);
+    ro.observe(sc);
+    return () => {
+      sc.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    };
+  }, []);
+  useLayoutEffect(() => measure(), [offsets, n]);
+
+  // A line asked for: scrolled to where it would be, and once drawn (in this commit or the next), to the middle.
+  const pending = useRef<{ line: number; col?: number } | null>(null);
+  // Each ask once: a find with no match falls back to the line a link asked for, which mustn't scroll you back there.
+  const gone = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const sc = scroller.current;
+    if (!go || !sc || !n || gone.current.has(go.key)) return;
+    gone.current.add(go.key);
+    const line = Math.min(go.line, n) - 1;
+    const o = offsetsRef.current;
+    sc.scrollTop = (o ? o[line] : line * ROW) - sc.clientHeight / 2 + ROW / 2;
+    pending.current = { line, col: go.col };
+    measure();
+  }, [go?.key, n]);
+
+  // Wrapped, the drawn rows' real heights replace the guesses.
+  useLayoutEffect(() => {
+    const pre = at.current;
+    if (!pre) return;
+    if (heights) {
+      let changed = false;
+      for (const row of pre.querySelectorAll<HTMLElement>(":scope > .lc-cl")) {
+        const i = Number(row.dataset.i);
+        const h = row.offsetHeight;
+        if (h && heights[i] !== h) ((heights[i] = h), (changed = true));
+      }
+      if (changed) setMeasured((m) => m + 1);
+    }
+    const p = pending.current;
+    const row = p && pre.querySelector<HTMLElement>(`:scope > .lc-cl[data-i="${p.line}"]`);
+    if (p && row) {
+      pending.current = null;
+      row.scrollIntoView({ block: "center", inline: "nearest" });
+      // A match far along a long unwrapped line: across to it as well.
+      const sc = scroller.current;
+      if (sc && !wrap && p.col !== undefined) {
+        const x = 64 + widthOf(lines[p.line].slice(0, p.col)) * chRef.current;
+        if (x < sc.scrollLeft + 64 || x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = Math.max(0, x - sc.clientWidth / 2);
+      }
+    }
+  });
+
+  // The colours, walked on in idle moments; the rows in view are drawn again as their blocks come within reach.
+  useEffect(() => {
+    if (!paint) return;
+    let stop = false;
+    let id = 0;
+    const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const later = (f: () => void) => void (id = idle ? idle(f, { timeout: 200 }) : window.setTimeout(f, 16));
+    const run = () => {
+      if (stop) return;
+      const before = paint.reach();
+      const done = paint.advance(8);
+      const s = spanRef.current;
+      if (before < s.last && paint.reach() > Math.max(before, s.first)) setPainted((x) => x + 1);
+      if (!done) later(run);
+    };
+    later(run);
+    return () => {
+      stop = true;
+      if (idle) (globalThis as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+      else window.clearTimeout(id);
+    };
+  }, [paint]);
+
+  /*
+    Copy takes the lines from the file, not from the page: a selection longer than the rows drawn has its ends scrolled off the
+    page. Where each end lies is kept as it moves, and an end on a row no longer drawn keeps where it was. ⌘A in the file
+    selects the whole file.
+  */
+  const picked = useRef<{ a?: Pos; f?: Pos }>({});
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  useEffect(() => {
+    const pre = at.current;
+    const sc = scroller.current;
+    if (!pre || !sc) return;
+    const posOf = (node: Node | null, off: number): Pos | undefined => {
+      const el = node instanceof Element ? node : node?.parentElement;
+      const row = el?.closest<HTMLElement>(".lc-cl[data-i]");
+      if (!node || !row || !pre.contains(row)) return undefined;
+      const i = Number(row.dataset.i);
+      const t = row.querySelector(".lc-cl-t");
+      if (!t || !t.contains(node)) return node === row && off >= row.childNodes.length ? { line: i + 1, col: 0 } : { line: i, col: 0 };
+      const r = document.createRange();
+      r.setStart(t, 0);
+      r.setEnd(node, off);
+      const c = r.toString().length;
+      return c > linesRef.current[i].length ? { line: i + 1, col: 0 } : { line: i, col: c };
+    };
+    const onSel = () => {
+      const s = document.getSelection();
+      if (!s || s.isCollapsed || !s.anchorNode || !s.focusNode || !pre.contains(s.anchorNode) || !pre.contains(s.focusNode)) return void (picked.current = {});
+      picked.current = { a: posOf(s.anchorNode, s.anchorOffset) ?? picked.current.a, f: posOf(s.focusNode, s.focusOffset) ?? picked.current.f };
+    };
+    const onDown = () => void (picked.current = {});
+    const onCopy = (e: ClipboardEvent) => {
+      const { a, f } = picked.current;
+      const s = document.getSelection();
+      if (!a || !f || !s || s.isCollapsed || !e.clipboardData) return;
+      const [x, y] = a.line < f.line || (a.line === f.line && a.col <= f.col) ? [a, f] : [f, a];
+      const ls = linesRef.current;
+      const text = x.line === y.line ? (ls[x.line] ?? "").slice(x.col, y.col) : [(ls[x.line] ?? "").slice(x.col), ...ls.slice(x.line + 1, y.line), ...(y.line < ls.length ? [ls[y.line].slice(0, y.col)] : [""])].join("\n");
+      e.clipboardData.setData("text/plain", text);
+      e.preventDefault();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "a" || e.target !== sc) return;
+      const ls = linesRef.current;
+      if (!ls.length) return;
+      e.preventDefault();
+      document.getSelection()?.selectAllChildren(pre);
+      picked.current = { a: { line: 0, col: 0 }, f: { line: ls.length - 1, col: ls[ls.length - 1].length } };
+    };
+    document.addEventListener("selectionchange", onSel);
+    pre.addEventListener("mousedown", onDown);
+    pre.addEventListener("copy", onCopy);
+    sc.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("selectionchange", onSel);
+      pre.removeEventListener("mousedown", onDown);
+      pre.removeEventListener("copy", onCopy);
+      sc.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  const first = Math.min(span.first, n);
+  const last = Math.min(span.last, n);
+  const above = offsets ? offsets[first] : first * ROW;
+  const below = offsets ? offsets[n] - offsets[last] : (n - last) * ROW;
+  const rows: ReactNode[] = [];
+  for (let i = first; i < last; i++) rows.push(<Line key={i} i={i} line={lines[i]} toks={paint?.line(i)} mark={marks.get(i + 1)} lit={lit === i + 1} wrap={wrap} />);
   return (
     <pre ref={at} className="lc-code-view" data-wrap={wrap || undefined}>
-      {lines.map((line, i) => (
-        <div key={i} className="lc-cl" data-mark={marks.get(i + 1)} data-hl={hl === i + 1 || undefined}>
-          <span className="lc-cl-n">{i + 1}</span>
-          <span className="lc-cl-t" style={wrap ? ({ "--hang": `${hangOf(line)}ch` } as CSSProperties) : undefined}>
-            <Toks line={toks[i]} />
-            {"\n"}
-          </span>
-        </div>
-      ))}
+      {/* Unwrapped, the top spacer also holds the view as wide as the longest line: the number column and the padding past it. */}
+      <div aria-hidden style={{ height: above, width: wrap ? undefined : `calc(${widest}ch + 80px)` }} />
+      {rows}
+      <div aria-hidden style={{ height: below }} />
     </pre>
   );
 });
@@ -124,6 +333,8 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
   // The line a link asked for: scrolled to and lit once the file is open.
   const [goto, setGoto] = useState<{ path: string; line: number; n: number } | null>(null);
   const code = useRef<HTMLPreElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const fsv = useRef<HTMLDivElement>(null);
 
   // What changed, newest turn first: the latest status of each path, and which turn it was.
   const cps = useMemo(() => checkpointsOf(items).filter((c) => !c.reverted), [items]);
@@ -232,7 +443,6 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
   }, [nodes, sel, query, filter]);
 
   const lines = useMemo(() => (file && !file.binary ? linesOf(file.text) : []), [file]);
-  const toks = useMemo(() => (file ? tokensOf(lines, langOf(file.path)) : []), [lines]);
   const marks = useMemo(() => (diff && file ? marksOf(diff.before, diff.after) : new Map<number, "added" | "changed">()), [diff, file]);
   const c = sel ? changed.get(sel) : undefined;
   const turnItem = c ? items.find((x): x is Extract<Item, { kind: "turn" }> => x.kind === "turn" && x.turn === c.turn && !x.planning) : undefined;
@@ -245,12 +455,40 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
   const showRendered = rendered && !hl;
   const asSource = kind === "text" || kind === "html" || (twoWays && !showRendered);
 
-  // The asked-for line scrolls to the middle once its file's lines are there.
+  /*
+    ⌘F in a file. Only the rows in view are on the page, so the source hands the find bar a search of its own, over the file's
+    lines, as the terminal does over its scrollback: the match's line is lit and scrolled to the middle (Code). Rendered
+    Markdown is the page's own text, and the bar paints it as it does a thread.
+  */
+  const [finding, setFinding] = useState(0);
+  const [found, setFound] = useState<{ line: number; col: number; n: number } | null>(null);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  const hits = useRef<{ line: number; col: number }[]>([]);
+  const [search] = useState<FindSearch>(() => ({
+    count: (query) => {
+      hits.current = matchesIn(linesRef.current, query);
+      if (!hits.current.length) setFound(null);
+      return hits.current.length;
+    },
+    show: (i) => {
+      const h = hits.current[i];
+      if (h) setFound((f) => ({ ...h, n: (f?.n ?? 0) + 1 }));
+    },
+  }));
+  useEffect(() => setFound(null), [sel]);
+  const hasFile = Boolean(sel && file && !file.binary);
   useEffect(() => {
-    if (!hl || !asSource || !lines.length) return;
-    const row = code.current?.children[Math.min(hl, lines.length) - 1] as HTMLElement | undefined;
-    row?.scrollIntoView({ block: "center" });
-  }, [hl, goto?.n, asSource, lines.length]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !hasFile || !(e.target instanceof Node) || !fsv.current?.contains(e.target) || !is(e, "find")) return;
+      e.preventDefault();
+      setFinding((n) => n + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hasFile]);
+  // The line to bring into view: Find's match, or the line a link or :line asked for.
+  const go = useMemo(() => (found ? { line: found.line + 1, col: found.col, key: `f${found.n}` } : hl ? { line: hl, key: `g${goto?.n}` } : undefined), [found, hl, goto?.n]);
 
   const openInBrowser = () => {
     if (!sel) return;
@@ -301,7 +539,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
   return (
     <>
       {head}
-      <div className="lc-fsv">
+      <div ref={fsv} className="lc-fsv">
         <div className="lc-files-side">
           <div className="lc-files-tree">
             {tree === null ? (
@@ -353,7 +591,10 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                   )}
                 </Pop>
               </PaneFile>
-              <div className="lc-files-code">
+              {/* Placed, so the find bar sits at the code's own top right, over the lines and not the file's strip. */}
+              <div style={{ position: "relative", display: "flex", flex: 1, flexDirection: "column", minHeight: 0 }}>
+              {finding > 0 && hasFile && (kind !== "image" || asSource) && <FindBar search={asSource ? search : undefined} root={asSource ? undefined : scroller} asked={finding} label="Find in this file" onClose={() => (setFinding(0), setFound(null))} />}
+              <div ref={scroller} className="lc-files-code" tabIndex={-1}>
                 {kind === "image" && !asSource ? (
                   // An image, on a checkerboard so a transparent one still reads.
                   !image ? (
@@ -376,8 +617,9 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                     <StreamedMarkdown className="lc-md" text={file.text} streaming={false} animate={false} />
                   </div>
                 ) : (
-                  <Code key={file.path} at={code} lines={lines} toks={toks} marks={marks} hl={hl} wrap={wrap} />
+                  <Code key={file.path} at={code} scroller={scroller} lines={lines} lang={langOf(file.path)} marks={marks} lit={found ? found.line + 1 : hl} go={go} wrap={wrap} />
                 )}
+              </div>
               </div>
               {/* Where it stands, then what to do with it: the turn that changed it (its lines are tinted as Changes tints what it added), Show changes, your editor. */}
               <PaneFoot say={c ? <span title={`${turnAgent}, turn ${c.turn}`}>Changed in turn {c.turn}</span> : undefined}>

@@ -165,7 +165,7 @@ export class Outside {
       return named === "mac" ? {} : { on: named };
     }
     // A fixed place: this Mac (also "ask" with no computer paired, and a computer since forgotten), or one computer.
-    if (named && (named === "mac" ? fixed !== undefined : named.id !== fixed?.id)) return { say: `The person set apps' sessions to run on ${nameOf(fixed)}; ask them to change it in Settings › Computers.`, error: true };
+    if (named && (named === "mac" ? fixed !== undefined : named.id !== fixed?.id)) return { say: `The person set apps' sessions to run on ${nameOf(fixed)}; ask them to change it in Settings › Environments.`, error: true };
     return fixed ? { on: fixed } : {};
   }
 

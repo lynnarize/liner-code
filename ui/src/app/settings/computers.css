@@ -1,4 +1,4 @@
-/* Settings › Computers (Computers.tsx). The rows are parts.tsx's (.lc-st-*) and the card's message and warning are Liner
+/* Settings › Environments (Computers.tsx). The rows are parts.tsx's (.lc-st-*) and the card's message and warning are Liner
    MCP's (.lc-mcp-*); only what neither has is here. Colours are the app's tokens. */
 
 /* A sub-row's name over one quiet line, for a switch that needs a word on what it does. */
@@ -16,29 +16,6 @@
 /* Your endpoints sit a step in, under the line that names them. */
 .lc-cmp-eps .lc-st-sub {
   padding-left: 14px;
-}
-
-/* Add a computer: a card of its own in the list, with the message to send and the code's time left. */
-.lc-cmp-add {
-  display: grid;
-  gap: 10px;
-  padding: 14px 0 16px;
-}
-.lc-cmp-add-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-}
-.lc-cmp-add .lc-mcp-fix {
-  margin: 0;
-}
-.lc-cmp-wait {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--l-ink-4);
-  font-size: 12px;
 }
 
 /* OpenCode Go: a quiet "· your Go plan" after its name, and, with no Go key yet, the field to paste one under it. */
@@ -77,12 +54,6 @@
   justify-content: space-between;
 }
 
-/* The section's end: Map | List, then Add a computer. */
-.lc-cmp-end {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 /* In the list, each computer is one block, its rows and the question or amber line under it together. */
 .lc-cmp-one {
   scroll-margin-top: 16px;

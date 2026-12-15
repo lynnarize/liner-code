@@ -282,6 +282,17 @@ export function knobAt(drag: number | null, sent: { to: number; from: number } |
   if (drag !== null) return drag;
   return sent && at === sent.from ? sent.to : at;
 }
+/**
+  What ⌃⇧, (down) and ⌃⇧. (up) ask for: the model's level beside the one it runs at, on its own track, as Left and Right on the
+  slider (stopKey) would pick it. At either end, nothing: it doesn't go round to the other end. From the tool's own default with
+  no level known, up starts at the lowest and down does nothing; a model with no levels has none to step to.
+*/
+export function stepEffort(list: { id: string; extra?: boolean }[], value: string | undefined, fallback: string | undefined, up: boolean): string | undefined {
+  const levels = effortTrack(list);
+  const { at } = effortShown(list, value, fallback);
+  const to = stopKey(up ? "ArrowRight" : "ArrowLeft", at, levels.length);
+  return typeof to === "number" && to !== at ? levels[to].id : undefined;
+}
 /** The stop a pick lands on, as the place will show it (effortShown): a level's own stop, and for the tool's own default ("") the default's stop, or none. */
 export const pickedStop = (levels: { id: string }[], id: string, fallback: string | undefined) => effortShown(levels, id, fallback).at;
 /**

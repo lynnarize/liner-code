@@ -104,7 +104,9 @@ test("A session that waits on your answer is amber until you have seen it, then 
   // Its words are grey once seen, amber before, in the shared line (the sidebar, The Wall) and in Security's and Design's.
   assert.match(read("SideList.tsx"), /if \(t\.status === "waiting"\) return \{ text: askWords\(t\), tone: o\.seenQ \? undefined : "warn", asks: true \};/);
   assert.match(read("Sidebar.tsx"), /rowWords\(t, \{ busy, agents: agentsNow, seenQ, snoozed/);
-  assert.match(read("Wall.tsx"), /rowWords\(t, \{[^}]*seenQ: seenAsk\(t\)/);
+  assert.match(read("Wall.tsx"), /const seen = seenAsk\(t\);/);
+  assert.match(read("Wall.tsx"), /<div className="lc-wt-ask" data-seen=\{seen \|\| undefined\}>/);
+  assert.match(read("wall.css"), /\.lc-wt-ask\[data-seen\] \.lc-wt-lead \{\s*color: var\(--l-ink-3\);/, "a seen ask on The Wall stays amber");
   assert.match(read("security/Side.tsx"), /tone: seenAsk\(t, looking\(t\.id\)\) \? undefined : "warn"/);
   // Liner Design's cards say Code's words (Drawer.tsx, since 2026-12-02), a seen question among them.
   assert.match(read("design/Drawer.tsx"), /rowWords\(s, \{ busy: busyNow, seenQ: mark === "seen", now \}\)/);
@@ -163,11 +165,12 @@ test("Needs you means one thing: The Wall's filter, its pill and the sidebar's s
   assert.equal(statusKind(t({ status: "done", unread: true, agentsAtWork: 1 })), "working");
   // A tile's own buttons still go by wallKind: a finished unread tile keeps its finished foot.
   assert.equal(wallKind(unread), "done");
-  // Both lists take the one test: The Wall's filter and counts read statusKind, the sidebar's Working reads worksNow and Needs you needsYou.
+  // Both lists take the one test: The Wall's columns and counts read statusKind, the sidebar's Working reads worksNow and Needs you needsYou.
   const wall = readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8");
-  assert.match(wall, /wallFilter = \(all: Thread\[\], filter: Filter, now = Date\.now\(\)\) => \(filter === "all" \? all : filter === "review" \? all\.filter\(needsReview\) : all\.filter\(\(t\) => statusKind\(t, now\) === filter\)\)/);
-  assert.match(wall, /const count = \(k: WallKind \| "review"\) => wallFilter\(all, k, now\)\.length;/);
-  assert.doesNotMatch(wall, /wallKind\(t\) === filter|wallKind\(t\) === k/);
+  const board = readFileSync(new URL("../../ui/src/app/wall-board.ts", import.meta.url), "utf8");
+  assert.match(board, /for \(const t of shown\) cols\[statusKind\(t, now\)\]\.push\(t\);/);
+  assert.match(wall, /const cols = useMemo\(\(\) => wallColumns\(shown, now\), \[shown, now\]\);/);
+  assert.doesNotMatch(wall + board, /cols\[wallKind\(t\)\]|wallKind\(t\) === filter|wallKind\(t\) === k/);
   const side = readFileSync(new URL("../../ui/src/app/Sidebar.tsx", import.meta.url), "utf8");
   assert.match(side, /const needs = \(t: Thread\) => needsYou\(t, now\);/);
   assert.match(side, /const works = worksNow;/);

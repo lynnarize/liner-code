@@ -8,7 +8,7 @@
   tool is its row, named after its model, with the files it changed as Liner Code measured them;
   and it's named as the pair's even before its first brief. Shown four ways: the header's crew chip and its popover, the fan-out under
   a turn's work, a line on the composer while the work waits on agents, and the Agents surface
-  (the tree, a timeline of who worked when, the tasks with who took them, what runs in the
+  (the model list, a timeline of who worked when, the tasks with who took them, what runs in the
   background), where one agent opens on its own. An agent in the background (Claude Code's by
   default, Codex's past its turn) outlives the turn that sent it and ends on its own row, turns
   later: until then it counts wherever agents at work do, whichever message is the latest.
@@ -23,8 +23,9 @@ import { agentOf, compact, duration, isModelAgent, markOf, modelLabel, planEnd, 
 import { ModelPop } from "./Models";
 import { openSurface } from "./TopBar";
 import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep } from "./ui";
-import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn, PaneWords } from "./Pane";
+import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn, PaneTool, PaneWords } from "./Pane";
 import { agentsReach, crewCounts, teamCounts, teamLine, teamTree, type TeamLevel } from "./chat-cards";
+import { crewMessages } from "./crew-messages.ts";
 import type { AgentRow, RowState } from "./agent-rows";
 import { SendBox } from "./Composer";
 import "./crew.css";
@@ -165,7 +166,7 @@ export function crewOf(items: Item[], thread: Thread, profiles: AgentProfile[], 
     else if (it.kind === "plan") plan = it.entries;
   }
   if (!members.length) return null;
-  const mode = pair ? "Fusion" : "One model";
+  const mode = pair || agents.some(isSidekick) ? "Fusion" : "One model";
   return { turn, mode, members, reviews, agents, earlier, plan, planEnd: planEnd(planStatus(items, turn)), start: members[0].at, lead: members.findLast((m) => m.status === "running") ?? members.at(-1), pair };
 }
 
@@ -406,7 +407,7 @@ export function CrewChip({ thread }: { thread: Thread }) {
           ) : (
             <span className="lc-crew-t">
               {lead.name}
-              {crew.agents.length + crew.earlier.length > 0 && <span className="lc-quiet"> · {plural(crew.agents.length + crew.earlier.length, "agent")}</span>}
+              {sentOf(crew) > 0 && <span className="lc-quiet"> · {plural(sentOf(crew), "agent")}</span>}
             </span>
           )}
           <I.chevD size={12} />
@@ -764,13 +765,9 @@ function AgentsCard({ thread, crew, working }: { thread: Thread; crew: Crew; wor
 /** "88%": a share (0 to 1) as a whole percent, never 0% for a part that used something. */
 const pct = (share: number) => `${share > 0 && share < 0.01 ? "<1" : Math.round(share * 100)}%`;
 
-/**
-  A pair's use so far, by model: each one's tokens, and its share of the session's cost (of its
-  tokens when no cost is known for it), with the token share quietly beside a cost share; then how
-  the lead's briefs went, through the last finished turn. An answer with no models (a pair's first
-  turn, before any has ended), or an engine that can't say (it fails), leaves the list as it was, with no word.
-*/
-function PairShares({ thread }: { thread: Thread }) {
+/** A pair's token breakdown only opens when the engine has per-model figures. */
+function PairTokens({ thread, total }: { thread: Thread; total: ReactNode }) {
+  const [open, setOpen] = useState(false);
   const providers = useEngine((s) => s.providers);
   const [shares, setShares] = useState<PairShare | null>(null);
   // The engine counts finished turns only (a lead's use is recorded at its turn's end), so a turn at work isn't in yet.
@@ -786,43 +783,36 @@ function PairShares({ thread }: { thread: Thread }) {
       gone = true;
     };
   }, [thread.id, thread.turns, thread.status]);
-  if (!shares?.models.length) return null;
+  if (!shares?.models.length) return <PaneRow icon={<I.usage size={14} />} value={total}>Tokens</PaneRow>;
   const { sent, kept, tookBack } = shares.briefs;
   return (
     <>
-      {shares.models.map((m) => {
-        const ref = m.ref.replace(/^@/, "");
-        // Tokens only: this panel says no money (the owner's ruling, line and dot); the Usage and cost page (⌘⇧U) has it.
-        const share = m.tokenShare;
-        const role = m.role === "lead" ? "Lead" : "Sidekick";
-        return (
-          <div key={`${m.role}:${m.ref}`} className="lc-crp-m">
-            <ModelMark kind={markOf(ref)} size={12} />
-            <b>
-              {modelLabel(ref, providers)}
-              <span className="lc-crp-role">{role}</span>
-            </b>
-            <span className="lc-crp-n">{compact(m.tokens)} tokens</span>
-            <span className="lc-crp-share" role="img" aria-label={`${role}: ${pct(share)} of tokens`}>
-              <i style={{ "--w": `${Math.max(0, Math.min(1, share)) * 100}%` } as CSSProperties} />
-              <span>{pct(share)} of tokens</span>
-            </span>
-          </div>
-        );
-      })}
-      <div className="lc-crp-sep" />
-      {sent > 0 && <div className="lc-crp-l">{`${plural(sent, "brief")} · ${kept} kept · ${tookBack} taken back`}</div>}
-      {thread.spendLimit !== undefined && thread.spendLimit > 0 && (
-        <div className="lc-crp-l">
-          Spend cap: ${thread.spendLimit.toFixed(2)}
-          {thread.usage?.costUsd ? ` ($${thread.usage.costUsd.toFixed(2)} used)` : ""}
+      <button type="button" className="lc-pane-row l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <PaneRowIn icon={<I.usage size={14} />} value={<>{total}{open ? <I.chevD size={12} /> : <I.chevR size={12} />}</>}>Tokens</PaneRowIn>
+      </button>
+      {open && (
+        <div className="lc-crp">
+          {shares.models.map((m) => {
+            const name = modelLabel(m.ref.replace(/^@/, ""), providers);
+            const role = m.role === "lead" ? "Lead" : "Sidekick";
+            return (
+              <div key={`${m.role}:${m.ref}`} className="lc-cr-line">
+                <span title={`${name} · ${role}`}>{name} <span className="lc-cr-role">{role}</span></span>
+                <span className="lc-cr-n">{pct(m.tokenShare)} · {compact(m.tokens)}</span>
+              </div>
+            );
+          })}
+          {sent > 0 && <div>{`${plural(sent, "brief")} · ${kept} kept · ${tookBack} taken back`}</div>}
+          {thread.spendLimit !== undefined && thread.spendLimit > 0 && (
+            <div>
+              Spend cap: ${thread.spendLimit.toFixed(2)}
+              {thread.usage?.costUsd ? ` ($${thread.usage.costUsd.toFixed(2)} used)` : ""}
+            </div>
+          )}
+          {live && <div>Through the last finished turn.</div>}
+          {shares.estimated && <div>Includes estimates for unreported tokens.</div>}
         </div>
       )}
-      <div className="lc-crp-l lc-quiet">
-        {live ? "Through the last finished turn. " : ""}
-        {shares.estimated ? "Tokens are counted where a tool doesn't report them." : "Tokens are as each tool reported them."}
-      </div>
-      <div className="lc-crp-sep" />
     </>
   );
 }
@@ -832,15 +822,14 @@ function PairShares({ thread }: { thread: Thread }) {
   work under it, not only those it sent itself, those it waits on apart from those in the background.
   The lead's count takes in an earlier message's still at work too (`earlier`): it's the one that hears when they end.
 */
-function memberWord(m: Member, now: number, earlier = 0) {
+function memberWord(m: Member, earlier = 0) {
   const all = everyAgent(m.agents);
   const back = all.filter(behind).length + earlier;
   const also = back ? ` · ${back} in the background` : "";
   const waited = all.filter(holding);
   if (m.status === "running") return waited.length ? waitWords(waited, back) : `${m.role === "Planner" ? "planning" : "working"}${also}`;
   if (m.status === "stopped") return `stopped${also}`;
-  if (m.status === "error") return `stopped with a problem${also}`;
-  void now;
+  if (m.status === "error") return `stopped with an error${also}`;
   return (m.role === "Planner" ? "planned it" : m.agents.length ? `worked with ${onWhom(m.agents.map((n) => n.it))}` : "done") + also;
 }
 /** Stop for what's at work: a pair's sidekick alone is "Stop the sidekick". */
@@ -1029,15 +1018,20 @@ export function LoneStop({ thread }: { thread: Thread }) {
 
 /* ---------- the Agents surface ---------- */
 
-/**
-  The Agents surface, in the panel's frame (board Agent): one agent when one was opened (from the agents popup, a card in
-  the chat or the list), a team's list, board or worktrees, or the whole crew with its timeline lanes, its tasks, what
-  runs in the background and what the session used.
-*/
+/** The message picker follows new messages until you pick an older one. Keep that choice while inspecting an agent. */
 export function AgentsSurface({ thread }: { thread: Thread }) {
-  // The crew's own items (turns, agents, reviews, the plan): a streamed word of a reply changes none of them.
-  const crew = useCrew(thread);
+  return <AgentsPanel key={thread.id} thread={thread} />;
+}
+
+function AgentsPanel({ thread }: { thread: Thread }) {
   const items = useItemsWhere(thread.id, isCrewItem);
+  const profiles = useEngine((s) => s.agents);
+  const providers = useEngine((s) => s.providers);
+  const [selected, select] = useState<number | null>(null);
+  const [timeline, setTimeline] = useState(false);
+  const { messages, latest, historical, items: visible } = useMemo(() => crewMessages(items, selected), [items, selected]);
+  // A previous message only records agents that actually ran. Today's sidekick might not have been paired then.
+  const crew = useMemo(() => crewOf(visible, historical ? { ...thread, sidekick: undefined } : thread, profiles, providers), [visible, historical, thread.sidekick, thread.sideOf, thread.agent, thread.model, profiles, providers]);
   const picked = useShownAgent(thread.id);
   const swarmOn = isSwarm(thread);
   const swarm = useSwarm(thread.id, swarmOn);
@@ -1045,172 +1039,148 @@ export function AgentsSurface({ thread }: { thread: Thread }) {
   const agent = picked ? items.find((x): x is Tool => x.id === picked && isAgent(x)) : undefined;
   if (agent) return <AgentView key={agent.id} thread={thread} crew={crew} it={agent} items={items} />;
   if (swarmOn && swarm) return <SwarmSurface thread={thread} swarm={swarm} view={view} onView={setView} />;
+  const pair = crew ? crew.pair : pairOf(thread, profiles, providers);
+  const message = crew && `Message ${crew.turn}`;
   return (
     <>
-      <PaneHead name="Agents" shows={crew && sentOf(crew) > 0 ? <PaneWords>{`${plural(sentOf(crew), "agent")} ${crew.members.some((m) => m.status === "running") || atWork(crew).length ? "on it" : "worked on it"}`}</PaneWords> : undefined} />
-      <div className="lc-agents-panel lc-cr">
-        <CrewView thread={thread} crew={crew} />
+      <PaneHead
+        name="Agents"
+        shows={crew ? (
+          <>
+            {messages.length > 1 ? (
+              <Pop menu triggerClass={PANE_PICK} label="Choose message" width={230} trigger={<><span className="lc-cr-pick">{message}</span><I.chevD size={12} /></>}>
+                {(close) => messages.map((m) => (
+                  <Row key={m.turn} title={`Message ${m.turn}`} end={<RunStatus state={turnState(m.status)} />} on={m.turn === crew.turn} onPick={() => (close(), select(m.turn === latest ? null : m.turn))} />
+                ))}
+              </Pop>
+            ) : <PaneWords>{message}</PaneWords>}
+            {crew.mode === "Fusion" && <span className="lc-cr-mode">·&ensp;{crew.mode}</span>}
+          </>
+        ) : pair ? <PaneWords>Fusion</PaneWords> : undefined}
+        tools={crew && (
+          <div className="lc-pane-seg">
+            <PaneTool label="Model list" icon={<I.list size={16} />} pressed={!timeline} onClick={() => setTimeline(false)} />
+            <PaneTool label="Timeline" icon={<I.timeline size={16} />} pressed={timeline} onClick={() => setTimeline(true)} />
+          </div>
+        )}
+      />
+      <div className="lc-agents-panel lc-cr lc-cr-overview">
+        <CrewView key={crew?.turn} thread={thread} crew={crew} pair={pair} timeline={timeline} />
+        <SessionUse thread={thread} />
       </div>
     </>
   );
 }
 
-function CrewView({ thread, crew }: { thread: Thread; crew: Crew | null }) {
+type RunState = State | "idle";
+const runWord: Record<RunState, string> = { running: "Working", done: "Done", failed: "Failed", stopped: "Stopped", idle: "Idle" };
+const turnState = (status: Turn["status"]): State => status === "error" ? "failed" : status;
+
+function RunStatus({ state }: { state: RunState }) {
+  return (
+    <span className="lc-cr-state">
+      <span aria-hidden><StepMark size={14} state={state === "idle" ? "waiting" : STEP_OF[state]} live={state === "running"} tone={state === "done" ? "ok" : undefined} /></span>
+      {runWord[state]}
+    </span>
+  );
+}
+
+type Run = {
+  key: string;
+  name: string;
+  role?: string;
+  icon: ReactNode;
+  state: RunState;
+  at?: number;
+  seconds?: number;
+  detail: string;
+  tool?: Tool;
+  sender?: string;
+  agents?: AgentNode[];
+};
+
+const elapsed = (seconds?: number) => seconds === 0 ? "0s" : duration(seconds);
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Keep the sender in the details instead of indenting the name again for every level of delegation. */
+function runsOf(crew: Crew | null, pair: PairNames | null, providers: ProviderInfo[], now: number) {
+  const runs: Run[] = [];
+  const addAgents = (nodes: AgentNode[], sender: string) => {
+    for (const { it, kids } of nodes) {
+      const name = whoIs(it, providers);
+      const role = isSidekick(it) ? "Sidekick" : it.agent?.model ? modelLabel(it.agent.model, providers) : undefined;
+      runs.push({ key: it.id, name, role, icon: <Face t={it} size={14} />, state: stateOf(it), at: it.at, seconds: secsOf(it, now), detail: agentNow(it), tool: it, sender });
+      addAgents(kids, name);
+    }
+  };
+  if (!crew && pair) runs.push({ key: "lead", name: pair.lead, role: "Lead", icon: <ModelMark kind={markOf(pair.leadRef)} size={14} />, state: "idle", detail: "Waiting for your first message" });
+  for (const m of crew?.members ?? []) {
+    const role = [m.role ?? (crew?.mode === "Fusion" && m === crew.lead ? "Lead" : undefined), m.tag].filter(Boolean).join(" · ");
+    const seconds = m.status === "running" ? Math.max(0, (now - m.at) / 1000) : m.seconds;
+    const detail = capital(memberWord(m, m === crew?.lead ? crew.earlier.length : 0));
+    runs.push({ key: m.key, name: m.name, role, icon: <ModelMark kind={markOf(m.model)} size={14} />, state: turnState(m.status), at: m.at, seconds, detail, agents: m.agents });
+    addAgents(m.agents, m.name);
+  }
+  if (pair && !crew?.agents.some(isSidekick)) {
+    const waiting = !crew || crew.lead?.status === "running";
+    runs.push({ key: "sidekick", name: pair.side, role: "Sidekick", icon: <ModelMark kind={markOf(pair.sideRef)} size={14} />, state: "idle", detail: waiting ? "Waiting for a brief" : "No brief received" });
+  }
+  const r = crew?.reviews.at(-1);
+  if (r) {
+    const seconds = r.status === "running" ? Math.max(0, (now - r.at) / 1000) : r.seconds;
+    runs.push({ key: r.id, name: modelLabel(r.reviewer, providers), role: "Reviewer", icon: <I.shield size={14} />, state: r.status === "running" ? "running" : r.status === "passed" ? "done" : "failed", at: r.at, seconds, detail: capital(reviewWord(r)) });
+  }
+  return runs;
+}
+
+function ModelRow({ run, threadId }: { run: Run; threadId: string }) {
+  const { name, role, state, icon, detail, tool, sender } = run;
+  const [open, setOpen] = useState(!tool || state === "running" || state === "failed");
+  const title = [name, role].filter(Boolean).join(" · ");
+  return (
+    <>
+      <button type="button" className="lc-pane-row lc-cr-model l-focus" title={title} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <PaneRowIn icon={icon} value={<><RunStatus state={state} />{open ? <I.chevD size={12} /> : <I.chevR size={12} />}</>}>
+          {name} {role && <span className="lc-cr-role">{role}</span>}
+        </PaneRowIn>
+      </button>
+      {open && (
+        <div className="lc-cr-trace">
+          {run.at !== undefined && (!tool || !unstarted(tool)) && (
+            <div className="lc-cr-line"><span>{sender ? `Sent by ${sender}` : "Started work"}</span><span className="lc-cr-n">0s</span></div>
+          )}
+          <div className="lc-cr-line"><span title={detail}>{detail}</span><span className="lc-cr-n">{elapsed(run.seconds)}</span></div>
+          {tool && (
+            <button type="button" className="lc-cr-inspect l-focus" onClick={() => showAgent(threadId, tool.id)}>
+              <span title={agentTask(tool)}>{agentTask(tool) || "View agent details"}</span><I.chevR size={12} />
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function CrewView({ thread, crew, pair, timeline }: { thread: Thread; crew: Crew | null; pair: PairNames | null; timeline: boolean }) {
   const providers = useEngine((s) => s.providers);
-  const profiles = useEngine((s) => s.agents);
-  const live = Boolean(crew && (crew.members.some((m) => m.status === "running") || atWork(crew).length));
+  const live = Boolean(crew && (crew.members.some((m) => m.status === "running") || atWork(crew).length || crew.reviews.some((r) => r.status === "running")));
   const now = useNow(live);
   const [launch, again] = useLaunch(thread.id);
   const servers = launch?.servers.filter((s) => s.status !== "stopped") ?? [];
-  const pair = crew?.pair ?? pairOf(thread, profiles, providers);
-  /** A pair's sidekick with no brief in this message: it's the pair's all the same, and waits for one. */
-  const idle = (p: PairNames, last: boolean, working: boolean) => (
-    <div className="lc-cr-kid" data-last={last || undefined}>
-      <div className="lc-cr-row">
-        <span className="lc-cr-disc">
-          <ModelMark kind={markOf(p.sideRef)} size={12} />
-        </span>
-        <span className="lc-cr-t">
-          <b>
-            {p.side} <span>· Sidekick</span>
-          </b>
-          <small>
-            <Mark state="running" waiting />
-            {working ? `Waits for a brief from ${p.lead}` : `No brief from ${p.lead} this message`}
-          </small>
-        </span>
-      </div>
-    </div>
-  );
-  if (!crew)
-    return (
-      <>
-        {pair ? (
-          <>
-            <div className="lc-cr-h">
-              Fusion<span className="lc-cr-rule" />
-              <span>nothing asked yet</span>
-            </div>
-            <div className="lc-cr-tree">
-              <div className="lc-cr-row" data-root>
-                <span className="lc-cr-disc">
-                  <ModelMark kind={markOf(pair.leadRef)} size={12} />
-                </span>
-                <span className="lc-cr-t">
-                  <b>
-                    {pair.lead} <span>· Lead</span>
-                  </b>
-                  <small>Takes your message, plans, and reviews what its sidekick does</small>
-                </span>
-              </div>
-              <div className="lc-cr-kids">{idle(pair, true, true)}</div>
-            </div>
-          </>
-        ) : (
-          <PaneNote icon={<I.agents size={20} />} title="No agents yet">
-            When a model takes your message and sends agents off, they show here with who sent whom. Start Teamwork or Swarm with /teamwork or /swarm in the message box.
-          </PaneNote>
-        )}
-        <SessionUse thread={thread} />
-      </>
-    );
-  const working = crew.members.filter((m) => m.status === "running").length + atWork(crew).length;
-  // At work and not waited on, this message's and earlier ones': each opens on its own, with Stop it.
-  const background = atWork(crew).filter(behind);
-  // `more`: a row follows these under the same branch (a pair's sidekick that has no brief yet).
-  const tree = (nodes: AgentNode[], more = false): ReactNode =>
-    nodes.map((n, i) => (
-      <div key={n.it.id} className="lc-cr-kid" data-last={(i === nodes.length - 1 && !more) || undefined}>
-        <button type="button" className="lc-cr-row l-focus" onClick={() => showAgent(thread.id, n.it.id)}>
-          <span className="lc-cr-tile">
-            <Face t={n.it} size={14} />
-          </span>
-          <span className="lc-cr-t">
-            <b>
-              {whoIs(n.it, providers)}
-              {isSidekick(n.it) ? <span> · Sidekick</span> : n.it.agent?.model && <span> · {modelLabel(n.it.agent.model, providers)}</span>}
-            </b>
-            <small>
-              <Mark state={stateOf(n.it)} />
-              <span>{agentNow(n.it)}</span>
-            </small>
-          </span>
-          <span className="lc-cr-n l-num">{duration(secsOf(n.it, now))}</span>
-        </button>
-        {n.kids.length > 0 && <div className="lc-cr-kids">{tree(n.kids)}</div>}
-      </div>
-    ));
-  const review = crew.reviews.at(-1);
-  const plan = crew.plan ?? [];
+  const runs = runsOf(crew, pair, providers, now);
+  if (!runs.length) return <PaneNote icon={<I.agents size={20} />} title="No agents yet">Send a message to see which models and agents work on it.</PaneNote>;
+  const background = crew ? atWork(crew).filter(behind) : [];
+  const plan = crew?.plan ?? [];
   return (
     <>
-      <div className="lc-cr-h">
-        {working ? "Who's on it" : "Who worked on it"}
-        <span className="lc-cr-rule" />
-        <span>{working ? `${working} working` : "finished"}</span>
-      </div>
-      <div className="lc-cr-tree">
-        <div className="lc-cr-row" data-root>
-          <span className="lc-cr-av">Y</span>
-          <span className="lc-cr-t">
-            <b>
-              You <span>· {crew.mode}</span>
-            </b>
-            <small>Message {crew.turn}</small>
-          </span>
+      {timeline && crew ? (
+        <RunTimeline crew={crew} runs={runs} now={now} threadId={thread.id} />
+      ) : (
+        <div className="lc-cr-models">
+          {runs.map((run) => <ModelRow key={run.key} run={run} threadId={thread.id} />)}
         </div>
-        <div className="lc-cr-kids">
-          {crew.members.map((m, i) => (
-            <div key={m.key} className="lc-cr-kid" data-last={(i === crew.members.length - 1 && !review) || undefined}>
-              <div className="lc-cr-row">
-                <span className="lc-cr-disc">
-                  <ModelMark kind={markOf(m.model)} size={12} />
-                </span>
-                <span className="lc-cr-t">
-                  <b>
-                    {m.name}
-                    {(m.role || m.tag) && <span> · {[m.role, m.tag].filter(Boolean).join(", ")}</span>}
-                  </b>
-                  <small>
-                    <Mark state={m.status === "running" ? "running" : m.status === "error" ? "failed" : m.status === "stopped" ? "stopped" : "done"} />
-                    {memberWord(m, now, m === crew.lead ? crew.earlier.length : 0).replace(/^./, (c) => c.toUpperCase())}
-                  </small>
-                </span>
-                <span className="lc-cr-n l-num">{duration(m.status === "running" ? (now - m.at) / 1000 : m.seconds)}</span>
-              </div>
-              {(m.agents.length > 0 || (pair && m === crew.lead && !crew.agents.some(isSidekick))) && (
-                <div className="lc-cr-kids">
-                  {tree(m.agents, Boolean(pair && m === crew.lead && !crew.agents.some(isSidekick)))}
-                  {pair && m === crew.lead && !crew.agents.some(isSidekick) && idle(pair, true, m.status === "running")}
-                </div>
-              )}
-            </div>
-          ))}
-          {review && (
-            <div className="lc-cr-kid" data-last>
-              <div className="lc-cr-row">
-                <span className="lc-cr-disc">
-                  <I.shield size={12} />
-                </span>
-                <span className="lc-cr-t">
-                  <b>
-                    {modelLabel(review.reviewer, providers)} <span>· Reviewer</span>
-                  </b>
-                  <small>
-                    <Mark state={review.status === "running" ? "running" : review.status === "passed" ? "done" : "failed"} />
-                    {reviewWord(review).replace(/^./, (c) => c.toUpperCase())}
-                  </small>
-                </span>
-                <span className="lc-cr-n l-num">{duration(review.status === "running" ? (now - review.at) / 1000 : review.seconds)}</span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <Lanes crew={crew} now={now} />
-
-      {plan.length > 0 && (
+      )}
+      {crew && plan.length > 0 && (
         <>
           <div className="lc-cr-h">
             Tasks<span className="lc-cr-rule" />
@@ -1258,18 +1228,32 @@ function CrewView({ thread, crew }: { thread: Thread; crew: Crew | null }) {
           ))}
         </>
       )}
+    </>
+  );
+}
 
-      {crew.pair && (
-        <>
-          <div className="lc-cr-h">
-            Use by model<span className="lc-cr-rule" />
-          </div>
-          <div className="lc-crp">
-            <PairShares thread={thread} />
-          </div>
-        </>
-      )}
-      <SessionUse thread={thread} />
+/** The list shows each run's own clock. The timeline puts all starts and outcomes on the same clock. */
+function RunTimeline({ crew, runs, now, threadId }: { crew: Crew; runs: Run[]; now: number; threadId: string }) {
+  const timed = runs.filter((run): run is Run & { at: number } => run.at !== undefined);
+  const events: { run: Run; at: number; started: boolean; text: string }[] = [];
+  for (const run of timed) {
+    if (!run.tool || !unstarted(run.tool)) events.push({ run, at: run.at, started: true, text: run.sender ? `Sent by ${run.sender}` : "Started work" });
+    events.push({ run, at: run.at + (run.seconds ?? 0) * 1000, started: false, text: run.detail });
+  }
+  events.sort((a, b) => a.at - b.at);
+  return (
+    <>
+      {timed.length > 1 && <Lanes runs={timed} now={now} />}
+      <div className="lc-cr-events">
+        {events.map(({ run, at, started, text }) => (
+          <PaneRow key={run.key + (started ? "-start" : "-end")} icon={started ? <I.play size={14} /> : <Mark state={run.state === "idle" ? "stopped" : run.state} />}
+            value={<span className="lc-cr-n">{started || run.seconds !== undefined ? elapsed(Math.max(0, at - crew.start) / 1000) : ""}</span>}
+            title={`${run.name} · ${text}`} onClick={run.tool ? () => showAgent(threadId, run.key) : undefined}>
+            {run.name} {run.role && <span className="lc-cr-role">{run.role}</span>}
+            <span className="lc-cr-event-text">{text}</span>
+          </PaneRow>
+        ))}
+      </div>
     </>
   );
 }
@@ -1278,29 +1262,12 @@ function CrewView({ thread, crew }: { thread: Thread; crew: Crew | null }) {
   Who worked when, in lanes: each model's part, each agent's run (agents of agents under them),
   the Reviewer's reading. Where a model waits on its agents, its lane is hatched.
 */
-function Lanes({ crew, now }: { crew: Crew; now: number }) {
-  const providers = useEngine((s) => s.providers);
-  type Lane = { key: string; label: string; from: number; to: number; live: boolean; wait?: [number, number]; next?: boolean };
-  const lanes: Lane[] = [];
-  const endOf = (at: number, live: boolean, seconds?: number) => (live ? now : at + (seconds ?? 0) * 1000);
-  const walk = (nodes: AgentNode[]) => {
-    for (const n of nodes) {
-      // Live while it works, in the background too: the engine keeps its seconds as it goes and at its end.
-      const live = running(n.it);
-      lanes.push({ key: n.it.id, label: whoIs(n.it, providers), from: n.it.at, to: Math.max(n.it.at + 500, endOf(n.it.at, live, n.it.seconds)), live });
-      walk(n.kids);
-    }
-  };
-  for (const m of crew.members) {
-    const live = m.status === "running";
-    const to = endOf(m.at, live, m.seconds);
-    const held = m.agents.map((n) => n.it).filter((t) => !t.agent?.background);
-    const wait: [number, number] | undefined = held.length ? [Math.min(...held.map((t) => t.at)), Math.max(...held.map((t) => endOf(t.at, holding(t), t.seconds)))] : undefined;
-    lanes.push({ key: m.key, label: m.name, from: m.at, to: Math.max(m.at + 500, to), live, wait });
-    walk(m.agents);
-  }
-  for (const r of crew.reviews.slice(-1)) lanes.push({ key: r.id, label: modelLabel(r.reviewer, providers), from: r.at, to: Math.max(r.at + 500, endOf(r.at, r.status === "running", r.seconds)), live: r.status === "running" });
-  if (!lanes.length) return null;
+function Lanes({ runs, now }: { runs: (Run & { at: number })[]; now: number }) {
+  const lanes = runs.map((run) => {
+    const held = run.agents?.map((n) => n.it).filter((t) => !t.agent?.background);
+    const wait = held?.length ? [Math.min(...held.map((t) => t.at)), Math.max(...held.map((t) => holding(t) ? now : t.at + (t.seconds ?? 0) * 1000))] : undefined;
+    return { key: run.key, label: run.name, from: run.at, to: run.at + Math.max(500, (run.seconds ?? 0) * 1000), live: run.state === "running", wait };
+  });
   const start = Math.min(...lanes.map((l) => l.from));
   const end = Math.max(...lanes.map((l) => l.to), start + 1000);
   const span = end - start;
@@ -1309,7 +1276,7 @@ function Lanes({ crew, now }: { crew: Crew; now: number }) {
   // Marks at a round step: 15 seconds, a minute, five, ten.
   const step = [5, 15, 30, 60, 120, 300, 600, 1800].find((s) => span / 1000 / s <= 4) ?? 3600;
   const ticks = Array.from({ length: Math.floor(span / 1000 / step) + 1 }, (_, i) => i * step);
-  const tokens = crew.agents.reduce((n, t) => n + (t.agent?.tokens ?? 0), 0);
+  const tokens = runs.reduce((n, r) => n + (r.tool?.agent?.tokens ?? 0), 0);
   return (
     <>
       <div className="lc-cr-h">
@@ -1600,18 +1567,19 @@ function SessionUse({ thread }: { thread: Thread }) {
   const items = useItemsWhere(thread.id, isToolOrTurn);
   const u = thread.usage;
   const tools = items.filter((x) => x.kind === "tool").length;
+  const total = <Num as="compact" value={u.inputTokens + u.cacheReadTokens + u.outputTokens} />;
   return (
     <>
       <div className="lc-cr-h">
-        This session<span className="lc-cr-rule" />
+        Session usage<span className="lc-cr-rule" />
       </div>
       {/* Rows of the frame (PaneRow), not a table: the pane's body has no boxes or wells (SPEC rule 3). */}
-      <PaneRow icon={<I.usage size={14} />} value={<Num as="compact" value={u.inputTokens + u.cacheReadTokens + u.outputTokens} />}>Tokens</PaneRow>
+      {isPair(thread) ? <PairTokens key={thread.id} thread={thread} total={total} /> : <PaneRow icon={<I.usage size={14} />} value={total}>Tokens</PaneRow>}
       {/* No Cost and no From cache (line and dot, the owner's ruling on this panel): the Usage and cost page (⌘⇧U) says what a session spent. */}
       {u.contextWindow ? (
         <PaneRow icon={<I.chip size={14} />} value={<>{compact(u.contextTokens ?? 0)} of {compact(u.contextWindow)}</>}>Context</PaneRow>
       ) : null}
-      <PaneRow icon={<I.tool size={14} />} value={<Num value={tools} />}>Tools used</PaneRow>
+      <PaneRow icon={<I.tool size={14} />} value={<Num value={tools} />}>Tool calls</PaneRow>
     </>
   );
 }

@@ -46,15 +46,15 @@ test("Session is no surface of the panel anywhere: not in the surfaces, +, More,
 
 test("Every old way into the Session surface opens the card, wherever the panel stands", () => {
   const session = read("Session.tsx");
-  // A surface asked for as "session" (openSurface, an agent), the title's menu, the toggle and the key.
-  assert.match(session, /tab === "session" \? showDetails\(\)/, "asking for the Session surface opens a tab");
-  assert.match(session, /<Row title="Session details" icon=\{<I\.details size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), showDetails\(\)\)\} \/>/, "the title's Session details doesn't show the card");
-  assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/);
+  // A surface asked for as "session" (openSurface, an agent), the toggle and the key. The title's menu has no row for it: the toggle is in view.
+  assert.match(session, /tab === "session" \? showDetails\(\{ session: thread\.id \}\)/, "asking for the Session surface opens a tab");
+  assert.doesNotMatch(session, /<Row title="Session details"/, "the title's menu repeats the toggle beside it");
+  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/);
   assert.match(session, /if \(is\(e, "surface\.session"\)\) return void \(e\.preventDefault\(\), !e\.repeat && toggleDetails\(\)\);/, "⇧⌘I is not the card's toggle");
   assert.doesNotMatch(session, /openTab\(d, "session"\)|onScreen\(d(?:ock)?, "session"\)/, "something still opens the Session tab");
   // ⌘K, notifications and deep links that asked for the Session tab (App.tsx openSession).
   const app = read("App.tsx");
-  assert.match(app, /if \(tab === "session"\) showDetails\(\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
+  assert.match(app, /if \(tab === "session"\) showDetails\(\{ session: id \}\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
   assert.match(app, /\{ id: "surface-session", label: "Show session details",[^\n]*shortcut: shortcutOf\("surface\.session"\), onSelect: \(\) => openSession\(here\.id, "session"\) \}/, "⌘K's Show session details doesn't show the card");
   // The message box's ring and its share, shown once the context is nearly full, open the card's own Context part as a pop-up
   // over the meter (board 3 topic 6), unfolded, so the chat never moves; the card itself stays in the header.
@@ -77,11 +77,11 @@ test("showDetails shows the card, and with Context asked for unfolds it and asks
   assert.deepEqual([detailsNow().context.open, detailsNow().context.shown], [true, before + 1], "the ring doesn't unfold Context and bring it into view");
 });
 
-test("The card shows with the panel open, over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
+test("The card shows over the thread under its top row, and the chat steps left of it by the thread's own word", () => {
   const session = read("Session.tsx");
   // A mirror (Thread.remote) never shows it: its details are on its own computer.
-  assert.match(session, /const cardShown = sessionOpen(?: && !thread\.remote)?;/, "the card hides while the panel is open");
-  assert.match(session, /const detailsOn = sessionOpen;/, "the toggle is lit for something other than the card");
+  assert.match(session, /const cardShown = cardShows\(\{ pinned: sessionOpen, panel: dock\.open, over: cardOver \}\) && !thread\.remote;/, "the card shows on another rule than the shared one (pinned.ts cardShows)");
+  assert.match(session, /const detailsOn = cardShown;/, "the toggle is lit for something other than the card");
   // The card is in the thread, not the panel: a child of the thread itself, so over the whole window it still floats under
   // its toggle (board 4 topics 1 and 2); the chat makes room for it by the thread's data-card (polish-b-session-card.test.ts).
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
@@ -91,7 +91,7 @@ test("The card shows with the panel open, over the thread under its top row, and
   assert.match(thread, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
 });
 
-test("The Context row's Compact is the surface's own action, a button of its own that never folds the row, shown only where the tool compacts", () => {
+test("The Context row's Compact is the surface's own action, a button of its own that never folds the row, shown only where the tool compacts and the context holds something", () => {
   const parts = read("DetailsParts.tsx");
   const hook = span(parts, "export function useCompact(", "\n}\n");
   assert.match(hook, /rpc\("thread\.send", \{ id: thread\.id, text: "\/compact" \}\)/, "Compact sends something other than /compact");
@@ -101,7 +101,7 @@ test("The Context row's Compact is the surface's own action, a button of its own
   const fold = span(row, '<button type="button" className="lc-dr-main', "</button>");
   assert.doesNotMatch(fold, /Compact|compactNow/, "Compact sits inside the button that folds the row");
   // Every tool but the Demo compacts (composer-rules.ts compactsOn), as Compact under the message box says.
-  assert.match(row, /\{info && compactsOn\(info\.provider\) && \(\s*<button type="button" className="lc-dc-compact l-focus" title=\{compactNote\} disabled=\{running \|\| !ctx \|\| compacting\} onClick=\{compactNow\}>\s*Compact\s*<\/button>/, "Compact is not its own button with the surface's states");
+  assert.match(row, /\{info && ctx && compactsOn\(info\.provider\) && \(\s*<button type="button" className="lc-dc-compact l-focus" title=\{compactNote\} disabled=\{running \|\| compacting\} onClick=\{compactNow\}>\s*Compact\s*<\/button>/, "Compact is not its own button with the surface's states");
   const css = read("app.css");
   const b = rule(css, ".lc-dc-compact");
   assert.match(b, /height: 22px;/);
@@ -114,7 +114,7 @@ test("Pressed, the Context row unfolds in place: X of Y, a row per source with i
   // One choice for every session while the app is open (pinned.ts), not the card's own state, which a session switch drops.
   assert.match(card, /const \{ open, shown \} = useContextOpen\(\);/, "the fold is the card's own state");
   assert.match(card, /const fold = \(\) => setContextOpen\(!open\);/);
-  assert.match(card, /<em>\{!ctx \? "Empty" : open \? `\$\{compact\(ctx\.used\)\} of \$\{compact\(ctx\.max\)\}` : `\$\{share\}% used`\}<\/em>/, "the row doesn't say X of Y unfolded");
+  assert.match(card, /<em>\{!ctx \? "Not used yet" : open \? `\$\{compact\(ctx\.used\)\} of \$\{compact\(ctx\.max\)\}` : `\$\{share\}% used`\}<\/em>/, "the row doesn't say X of Y unfolded");
   assert.match(card, /const life = usePresence\(open, MOTION\.fold\);/, "the fold doesn't keep its rows while it shuts");
   assert.match(card, /<div ref=\{box\} className="lc-dc-ctxw" data-open=\{open \|\| undefined\}>/);
   const inside = span(card, '<div className="lc-fold">', "\n  );\n}");
@@ -148,7 +148,7 @@ test("Setup is one row unfolding in the card into the Session surface's six, eac
   assert.match(setup, /<button type="button" className="lc-dr-main l-focus" aria-expanded=\{open\} onClick=\{\(\) => setOpen\(\(o\) => !o\)\}>/, "Setup's row doesn't fold its list open");
   assert.match(setup, /<CardFold open=\{open\}>/, "Setup's six don't unfold in the card");
   assert.doesNotMatch(setup, /<Pop\b/, "Setup still opens a pop-up");
-  assert.match(setup, /<em>\{thread\.toolPreset === "lean" \? "Lean" : "Standard"\} preset<\/em>/, "the row doesn't say the preset");
+  assert.match(setup, /<em>\{thread\.toolPreset === "lean" \? "Lean" : "Standard"\}<\/em>/, "the row doesn't say the preset");
   assert.match(setup, /<Setup thread=\{thread\} \/>/);
   assert.match(setup, /rpc\("settings\.save", \{ keepAwake: on \}\)/, "Keep this Mac awake doesn't save the setting");
   const rows = span(parts, "function Setup(", "function Connections(");
@@ -207,13 +207,13 @@ test("A row's list in the session card unfolds in the card under its row, one at
   const card = span(env, "export function DetailsCard(", "/** A row's state mark");
   assert.doesNotMatch(card, /<Pop\b/, "a list in the card still opens in a pop-up");
   // The chevron folds its own list, and opening one shuts any other.
-  assert.match(card, /const flip = \(more: Exclude<More, null>\) => setUnfold\(\(u\) => \(u === more \? null : more\)\);/);
+  assert.match(card, /const flip = \(more: More\) => setUnfold\(\(u\) => \(u === more \? null : more\)\);/);
   assert.match(card, /<button type="button" className="lc-dr-end lc-dr-fold l-focus" aria-expanded=\{unfold === more\}/);
   assert.match(card, /<CardFold open=\{unfold === more\}>/);
-  for (const more of ["mac", "branch", "script", "commit"]) assert.ok(card.includes(`list("${more}")`), `${more}'s list isn't in the card`);
+  for (const more of ["mac", "branch", "script", "editor"]) assert.ok(card.includes(`list("${more}")`), `${more}'s list isn't in the card`);
   // The row above names the list, so it has no way back of its own there.
   const panel = span(env, "function EnvPanel(", "export function DetailsCard(");
-  assert.equal((panel.match(/<BackRow /g) ?? []).length, (panel.match(/\{!only && <BackRow /g) ?? []).length, "a list in the card still has a way back");
+  assert.doesNotMatch(panel, /<BackRow /, "a list in the card still has a way back");
 });
 
 test("Context unfolded keeps no box of its own round its row", () => {

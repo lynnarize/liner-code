@@ -13,13 +13,14 @@ import { freemem } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { PACKAGE_FILE, PACKAGE_PATH } from "../../../contracts/src/computers.ts";
 import { setTimeout as wait } from "node:timers/promises";
-import { Door, DoorError } from "./door.ts";
+import { Door, DoorError, doorFetch } from "./door.ts";
 import { factsOf, gb, maxAgentsFor } from "./facts.ts";
 import { eachOf, stepsOf, type JobSummary } from "./jobs.ts";
 import { prepareRepo } from "./repo.ts";
 import { addLauncher, launcherThere, onPath, removeLauncher, whereLiner, whereLines } from "./desktop.ts";
 import { took, watchLines, WRAP_TEXT, type WatchSession, type WatchStatus } from "./watch.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type DaemonFile, type Pairing } from "./home.ts";
+import { installService, removeService, type ServiceIo } from "./service.ts";
 
 export const OK = 0;
 export const FAILED = 1;
@@ -49,6 +50,9 @@ export type Io = {
   npm?: (args: string[]) => Promise<{ code: number; stderr: string }>;
   /** How often the view redraws; 2 s unless a test says. */
   everyMs?: number;
+  /** For `liner service`: the system it takes this for, and how systemctl and loginctl run; a test stands them in. */
+  platform?: NodeJS.Platform;
+  run?: ServiceIo["run"];
 };
 const realIo = (): Io => ({ out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`), env: process.env, cwd: process.cwd(), self: process.argv[1], tty: Boolean(process.stdout.isTTY && process.stdin.isTTY), input: process.stdin, write: (t) => void process.stdout.write(t) });
 
@@ -148,8 +152,8 @@ Rules:
   - Exit 2 means an agent asks before acting. If the Mac answers asks, wait and run liner follow ID again.
   - Sessions start at the access the Mac set; --access may lower it, never raise it. Teamwork, Swarm and sidekicks are off.
   - With --repo, when the work is done push it as a branch yourself (git push origin NAME): the person reviews it as a PR.
-  - Endpoints, keys and which ones you may use are set on the Mac (Settings > Computers), never here.
-  - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Computers where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
+  - Endpoints, keys and which ones you may use are set on the Mac (Settings > Environments), never here.
+  - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Environments where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
 
 export const RUN_HELP = `liner run: start a session on this computer, and land a long run.
   liner run [--provider ENDPOINT] [--model ID] [--folder PATH] [--title T] [--access LEVEL] [--wait] "PROMPT"
@@ -185,7 +189,8 @@ liner job wait ID --for MIN (under your command time limit) again and again unti
 stopped, run liner start: running jobs carry on by themselves.`;
 
 const PLAIN_HELP = `liner: Liner Code without a screen, reporting to Liner Code on your Mac.
-Commands: start, status, run, follow, sessions, send, answer, stop, handback, job, quit, help.
+Commands: start, status, run, follow, sessions, send, answer, stop, handback, job, service, quit, help.
+liner service install|remove: start Liner headless again after this computer restarts (a user service), or stop that.
 Run "liner help --bot" for every command, its flags and exit codes.`;
 
 export async function main(argv: string[], io: Io = realIo()): Promise<number> {
@@ -307,6 +312,14 @@ export async function main(argv: string[], io: Io = realIo()): Promise<number> {
         return await job(home, args, flags, json, io, say);
       case "update":
         return await update(home, io, say);
+      case "service": {
+        const sub = args[0];
+        if (sub !== "install" && sub !== "remove") throw new Failure("liner service install|remove");
+        const sio: ServiceIo = { env: io.env, self: io.self ?? process.argv[1], ...(io.platform ? { platform: io.platform } : {}), ...(io.run ? { run: io.run } : {}) };
+        const r = sub === "install" ? await installService(home, sio) : await removeService(sio);
+        say({ ok: true, ...r }, r.said);
+        return OK;
+      }
       case "quit": {
         const d = await daemonOf(home);
         if (!d) {
@@ -372,29 +385,38 @@ function statusLines(s: Status): string[] {
       out.push(`  ${e.label} (${e.id}): ${!e.runner ? "needs Codex, not offered here" : r?.state === "ready" ? (p?.available ? "ready" : "found, not ready") : r?.state === "failed" ? `couldn't fetch ${e.runner}: ${r.error}` : `fetching ${e.runner}`}`);
     }
     if (s.opencodeGo) out.push(`  OpenCode Go: ${s.opencodeGo.note ?? (s.opencodeGo.models ? `ready, ${s.opencodeGo.models.length} models (${s.opencodeGo.models.slice(0, 4).join(", ")}${s.opencodeGo.models.length > 4 ? ", …" : ""})` : s.runners.opencode?.state === "failed" ? `couldn't fetch opencode: ${s.runners.opencode.error}` : "fetching opencode")}`);
-    if (!s.config.endpoints.length && !s.opencodeGo) out.push("No endpoints yet: turn one on for this computer on the Mac (Settings › Computers).");
+    if (!s.config.endpoints.length && !s.opencodeGo) out.push("No endpoints yet: turn one on for this computer on the Mac (Settings › Environments).");
   } else out.push(`No config from the Mac yet${s.configError ? ` (${s.configError})` : ""}.`);
   return out;
 }
+
+/** The environment without the pairing code: it is used up, and the daemon has no use for it. */
+const withoutCode = (env: NodeJS.ProcessEnv) => {
+  const { LINER_PAIR_CODE: _code, ...rest } = env;
+  return rest;
+};
 
 /** Pairs when asked to, then starts the daemon (unless it runs) and prints what this computer has. */
 async function start(home: string, flags: Record<string, string | true>, io: Io, say: (o: Record<string, unknown>, ...l: string[]) => void): Promise<number> {
   const f = filesOf(home);
   const running = await daemonOf(home);
-  if (running && typeof flags.pair !== "string") {
+  // The code from --pair, or from LINER_PAIR_CODE, which Liner Code sets when it pairs over SSH: an environment variable
+  // isn't on the process list for other accounts to read, as a command line is.
+  const pairCode = typeof flags.pair === "string" ? flags.pair : io.env.LINER_PAIR_CODE?.trim() || undefined;
+  if (running && pairCode === undefined) {
     say({ ok: true, already: true, pid: running.pid }, `Liner headless is already running (pid ${running.pid}).`);
     return OK;
   }
-  if (typeof flags.pair === "string") {
+  if (pairCode !== undefined) {
     if (typeof flags.to !== "string") throw new Failure("Pairing needs the Mac's address too: liner start --pair CODE --to URL");
-    const door = new Door(flags.to);
+    const door = new Door(flags.to, undefined, undefined, home);
     const name = typeof flags.name === "string" && flags.name.trim() ? flags.name.trim().slice(0, 60) : "Bot's computer";
     const facts = await factsOf({ maxAgents: maxAgentsFor(freemem()), runners: [] });
     let r: { computerId: string; key: string };
     try {
-      r = await door.pair({ code: flags.pair.trim().toUpperCase(), name, facts });
+      r = await door.pair({ code: pairCode.trim().toUpperCase(), name, facts });
     } catch (e) {
-      if (e instanceof DoorError && e.status >= 400 && e.status < 500) throw new Failure(`Your Mac refused the code: ${e.message} Ask for a new one in Liner Code (Settings › Computers).`, REFUSED);
+      if (e instanceof DoorError && e.status >= 400 && e.status < 500) throw new Failure(`Your Mac refused the code: ${e.message} Ask for a new one in Liner Code (Settings › Environments).`, REFUSED);
       throw e;
     }
     if (!r?.computerId || !r?.key) throw new Failure("Your Mac's answer to the pairing had no key.");
@@ -407,7 +429,7 @@ async function start(home: string, flags: Record<string, string | true>, io: Io,
     writeJson(f.pairing, { to: door.to, computerId: r.computerId, key: r.key, name, pairedAt: Date.now() } satisfies Pairing);
   }
   const p = readPairing(home);
-  if (!p) throw new Failure("This computer isn't paired with a Mac. Run: liner start --pair CODE --to URL (the code and address come from Liner Code on your Mac, Settings › Computers).", REFUSED);
+  if (!p) throw new Failure("This computer isn't paired with a Mac. Run: liner start --pair CODE --to URL (the code and address come from Liner Code on your Mac, Settings › Environments).", REFUSED);
   if (p.unpaired) throw new Failure(`Your Mac turned this computer's key away (${p.unpaired}). Pair again with a new code: liner start --pair CODE --to URL`, REFUSED);
 
   privateHome(home);
@@ -421,7 +443,7 @@ async function start(home: string, flags: Record<string, string | true>, io: Io,
   else {
     const log = openSync(f.log, "a", 0o600);
     // Detached in a session of its own, its output in daemon.log: closing this terminal doesn't stop it.
-    const child = spawn(process.execPath, [...process.execArgv, io.self ?? process.argv[1], "__daemon"], { detached: true, stdio: ["ignore", log, log], env: { ...io.env, LINER_HOME: home, ...(stallMinutes !== undefined ? { LINER_STALL_MINUTES: String(stallMinutes) } : {}) } });
+    const child = spawn(process.execPath, [...process.execArgv, io.self ?? process.argv[1], "__daemon"], { detached: true, stdio: ["ignore", log, log], env: { ...withoutCode(io.env), LINER_HOME: home, ...(stallMinutes !== undefined ? { LINER_STALL_MINUTES: String(stallMinutes) } : {}) } });
     child.unref();
     closeSync(log);
   }
@@ -834,6 +856,16 @@ function npmOf(env: NodeJS.ProcessEnv) {
 }
 
 /**
+  The folder a `liner` was installed into with `npm install --prefix <it>` (its <it>/node_modules/.bin/liner, or the package's
+  own liner.js under <it>/node_modules), or undefined for any other install. A global one (<prefix>/lib/node_modules) isn't.
+*/
+export function localPrefix(self: string): string | undefined {
+  const m = /^(.*)[\\/]node_modules[\\/](?:\.bin[\\/]liner|@liner-code[\\/]headless[\\/]engine[\\/]src[\\/]liner\.(?:js|ts))$/.exec(self);
+  if (!m || !m[1] || basename(m[1]) === "lib") return undefined;
+  return m[1];
+}
+
+/**
   `liner update`: the package your Mac's Liner Code carries, fetched from its door with this computer's key, checked against
   the SHA-256 the door names and the one its config names, installed with npm over this one, and Liner started again on it.
 */
@@ -844,7 +876,7 @@ async function update(home: string, io: Io, say: (o: Record<string, unknown>, ..
   const want = readJson<{ packageSha256?: string }>(filesOf(home).config)?.packageSha256;
   let r: Response;
   try {
-    r = await fetch(`${p.to}${PACKAGE_PATH}/${PACKAGE_FILE}`, { headers: { authorization: `Bearer ${p.key}` }, redirect: "error", signal: AbortSignal.timeout(10 * 60_000) });
+    r = await doorFetch(p.to, `${PACKAGE_PATH}/${PACKAGE_FILE}`, { headers: { authorization: `Bearer ${p.key}` }, redirect: "error", signal: AbortSignal.timeout(10 * 60_000) });
   } catch (e) {
     throw new Failure(`Your Mac didn't answer (${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)}).`);
   }
@@ -872,7 +904,10 @@ async function update(home: string, io: Io, say: (o: Record<string, unknown>, ..
     const self = io.self ?? process.argv[1];
     const prefix = dirname(dirname(self));
     const here = existsSync(join(prefix, "lib", "node_modules", "@liner-code", "headless")) && basename(dirname(self)) === "bin";
-    const args = ["install", "-g", "--omit=optional", "--no-audit", "--no-fund", ...(here ? ["--prefix", prefix] : []), file];
+    // Or into a folder of its own, as Liner Code installs it over SSH (npm install --prefix ~/.liner-headless/app): there
+    // again, not as a global install beside it.
+    const own = here ? undefined : localPrefix(self);
+    const args = own ? ["install", "--prefix", own, "--omit=optional", "--no-audit", "--no-fund", file] : ["install", "-g", "--omit=optional", "--no-audit", "--no-fund", ...(here ? ["--prefix", prefix] : []), file];
     const npm = io.npm ?? ((a: string[]) => new Promise<{ code: number; stderr: string }>((resolve) => execFile(npmOf(io.env), a, { env: io.env, timeout: 10 * 60_000 }, (err, _o, stderr) => resolve({ code: err ? 1 : 0, stderr: String(stderr) }))));
     const done = await npm(args);
     if (done.code !== 0) throw new Failure(`npm didn't install it: ${done.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`);

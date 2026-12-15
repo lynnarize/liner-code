@@ -150,3 +150,70 @@ test("opencode-server: a lost message waits for your next message, not a turn Li
   assert.equal(reviewer, "The Reviewer found these to fix: …");
   assert.match(third, EARLIER);
 });
+
+test("opencode-server: a message sent while the turn ran that Stop took off OpenCode's inbox goes in front of the next message", async () => {
+  const { mock, s, done } = await setup();
+  try {
+    // The first prompt is delivered and runs; the message sent meanwhile waits in the inbox for the agent's next step.
+    mock.hooks.prompt = (sid, _body, res) => {
+      if (mock.prompts().length > 1) return false;
+      mock.json(res, 200, { data: { id: "msg_first" } });
+      mock.emit("session.inbox.enqueued", { sessionID: sid, inboxID: "msg_first", item: { id: "msg_first" } });
+      mock.emit("session.inbox.delivered", { sessionID: sid, inboxID: "msg_first" });
+      mock.emit("session.execution.started", { sessionID: sid });
+      return true;
+    };
+    mock.hooks.steer = (sid, _body, res) => {
+      mock.state.inbox[sid] = [{ id: "msg_steer" }];
+      mock.json(res, 200, { data: { id: "msg_steer" } });
+      mock.emit("session.inbox.enqueued", { sessionID: sid, inboxID: "msg_steer", item: { id: "msg_steer" } });
+      return true;
+    };
+    const stop = new AbortController();
+    const first = s.turn("Fix the tide chart", recorder().sink, stop.signal, [], { own: "Fix the tide chart" });
+    await until(() => mock.prompts().length === 1, "the prompt was sent");
+    await tick(30);
+    assert.equal(await s.steer("and the tests too"), true);
+    stop.abort();
+    assert.equal(await settled(first), "ok");
+    await until(() => mock.requests.some((r) => r.method === "DELETE" && r.path.endsWith("/inbox/msg_steer")), "Stop cancelled the queued message");
+    await tick(30);
+    assert.equal(await settled(s.turn("thanks", recorder().sink, new AbortController().signal, [], { own: "thanks" })), "ok");
+    assert.equal(await settled(s.turn("bye", recorder().sink, new AbortController().signal, [], { own: "bye" })), "ok");
+    const [, second, third] = mock.prompts();
+    assert.match(second, /Stop came before it reached you[\s\S]*<earlier>\nand the tests too\n<\/earlier>\n\nthanks$/);
+    assert.equal(third, "bye", "carried once");
+  } finally {
+    await done();
+  }
+});
+
+test("opencode-server: a message sent while the turn ran that OpenCode delivered isn't sent again", async () => {
+  const { mock, s, done } = await setup();
+  try {
+    mock.hooks.prompt = (sid, _body, res) => {
+      if (mock.prompts().length > 1) return false;
+      mock.json(res, 200, { data: { id: "msg_first" } });
+      mock.emit("session.inbox.delivered", { sessionID: sid, inboxID: "msg_first" });
+      mock.emit("session.execution.started", { sessionID: sid });
+      return true;
+    };
+    mock.hooks.steer = (sid, _body, res) => {
+      mock.json(res, 200, { data: { id: "msg_steer" } });
+      mock.emit("session.inbox.delivered", { sessionID: sid, inboxID: "msg_steer" });
+      return true;
+    };
+    const stop = new AbortController();
+    const first = s.turn("Fix the tide chart", recorder().sink, stop.signal, [], { own: "Fix the tide chart" });
+    await until(() => mock.prompts().length === 1, "the prompt was sent");
+    await tick(30);
+    assert.equal(await s.steer("and the tests too"), true);
+    await tick(30);
+    stop.abort();
+    assert.equal(await settled(first), "ok");
+    assert.equal(await settled(s.turn("thanks", recorder().sink, new AbortController().signal, [], { own: "thanks" })), "ok");
+    assert.deepEqual(mock.prompts(), ["Fix the tide chart", "thanks"]);
+  } finally {
+    await done();
+  }
+});

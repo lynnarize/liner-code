@@ -564,7 +564,7 @@ export function App() {
   };
   const openSession = (id: string, tab?: Tab) => {
     // Session is no tab since 2026-11-27: a notification or a link that asks for it opens the session with its details card.
-    if (tab === "session") showDetails();
+    if (tab === "session") showDetails({ session: id });
     else if (tab) keepDock(id, openTab(keptDock(id), tab));
     go({ kind: "session", id });
   };

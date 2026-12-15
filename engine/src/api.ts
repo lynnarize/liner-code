@@ -27,7 +27,8 @@ import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
 import type { Routines } from "./routines.ts";
 import { MIRROR, providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
-import { fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
+import { accountEnv, fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
+import { turnWindows, undoMemory } from "./memory-rewind.ts";
 import { picture } from "./prflow.ts";
 import { uid, type Store } from "./store.ts";
 import { draftCheck, tasksOf } from "./precheck.ts";
@@ -58,6 +59,7 @@ import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTempla
 import { useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
+import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoad } from "./machine.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
@@ -263,13 +265,40 @@ const isInfo = (d: unknown): d is ProviderInfo => {
 */
 const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits"]);
 
+/** An output longer than this is sent cut when a session opens (loadedCopy). */
+export const LOAD_OUTPUT_MAX = 4096;
+/** How much of a cut output's end is sent: its last lines, whole, and never less than the whole last line's start. */
+const LOAD_OUTPUT_TAIL = 1000;
+/**
+  Kinds of call whose shut row reads nothing of what they printed, or only its last line (the trail's steps, Timeline.tsx
+  trailSteps): a read, an edit, a fetch, another tool's call. A command (its test count, its exit and the line that says
+  why), a search (its count of matches), an agent's brief (Crew's report) and Liner Code's own tools (the Browser's page,
+  a server's address, the PR card's test run) read the whole, and are sent whole.
+*/
+const TAIL_ONLY = new Set(["read", "edit", "write", "fetch", "think", "web", "other"]);
+const LINERS = /^(?:mcp__liner__|liner[._])/;
+/** A long output's end as the shut row reads it: the last line kept from its start (cut after LOAD_OUTPUT_TAIL), whole lines before it. */
+export function outputTail(out: string, keep = LOAD_OUTPUT_TAIL) {
+  const end = out.replace(/\s+$/, "");
+  const last = end.slice(end.lastIndexOf("\n") + 1);
+  if (last.length >= keep) return last.slice(0, keep);
+  const from = Math.max(0, end.length - keep);
+  return end.slice(from && end.indexOf("\n", from - 1) + 1);
+}
+/** An item as a session opening gets it: a finished call's long output cut to its end (outputCut), where its row reads no more of it shut. */
+export function loadedCopy(it: Item): Item {
+  if (it.kind !== "tool" || it.status === "running" || it.agent || !it.output || it.output.length <= LOAD_OUTPUT_MAX || !TAIL_ONLY.has(it.toolKind) || LINERS.test(it.tool)) return it;
+  const tail = outputTail(it.output);
+  return tail.trim() ? { ...it, output: tail, outputCut: true } : it;
+}
+
 /** What you do to another computer's mirror that goes to that computer's inbox (computers.ts command). */
 const MIRROR_SENDS = new Set(["thread.send", "thread.stop", "approval.answer", "question.answer", "proposal.answer"]);
 /**
   What only reads a mirror from the store (its timeline, its usage, what it waits on): passed to the handler as for any session.
   Nothing here touches a file, git, a process or a tool on this Mac.
 */
-const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.shares", "thread.info", "question.partial", "approval.rules"]);
+const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.output", "thread.shares", "thread.info", "question.partial", "approval.rules"]);
 /**
   What the app asks as a session opens or as you type, answered for a mirror as for a session with nothing there, without
   looking: its folder, ports, servers, terminals, team and designs are that computer's, and no tool is opened or asked.
@@ -280,7 +309,7 @@ const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived
 /** What starts a session of this Mac's, refused in a computer's project or from its mirror. */
 const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start", "precheck.split"]);
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers };
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers; environments?: SshEnv };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -978,6 +1007,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (!x.computers) throw new Error("Other computers can't report to this Liner Code.");
     return x.computers;
   };
+  const envsOf = () => {
+    if (!x.environments) throw new Error("Environments over SSH aren't set up in this Liner Code.");
+    return x.environments;
+  };
   const handlers: Handlers = {
     "state.get": async () => {
       // With last launch's list on disk the snapshot answers at once; the look's answer follows as a providers event.
@@ -1438,7 +1471,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return store.patchThread(id, moved ? { ...next, usage: { ...t.usage, contextWindow: undefined } } : next);
     },
     "thread.items": ({ id }) => store.timeline(store.thread(id).id),
-    "thread.load": ({ id }) => ({ items: store.timeline(store.thread(id).id), seq: store.seq }),
+    // Opening a session sends each long output only as far as its row shows it shut; the row asks for the rest as it opens
+    // (thread.output). What's saved stays whole, and so does every event of a turn under way.
+    "thread.load": ({ id }) => ({ items: store.timeline(store.thread(id).id).map(loadedCopy), seq: store.seq }),
+    "thread.output": ({ threadId, itemId }) => {
+      const it = store.item(store.thread(threadId).id, itemId);
+      return { output: it.kind === "tool" ? it.output : undefined };
+    },
     "thread.export": async ({ id, format }) => {
       const cwd = cwdOf(id);
       const diff = async (from: string, to: string) => (await git(cwd, ["diff", "--relative", ...PATCH, "-M", from, to])).stdout;
@@ -1514,7 +1553,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "computers.pair": ({ name }) => computersOf().pair(typeof name === "string" ? name : undefined),
     "computers.update": ({ id, name, endpoints, botAnswers, keepKeys, access, opencodeGo }) => computersOf().update(String(id ?? ""), { name, endpoints, botAnswers, keepKeys, access, opencodeGo }),
     "computers.goSource": () => computersOf().goSource(),
-    "computers.forget": ({ id }) => (computersOf().forget(String(id ?? "")), null),
+    // One added over SSH keeps its tunnel a moment after, so it hears it was forgotten (ssh-env.ts forgotten).
+    // How an SSH environment was reached is read before it is forgotten: what Liner Code started there is removed over that ssh.
+    "computers.forget": ({ id }) => {
+      const via = computersOf().list().find((c) => c.id === String(id ?? ""))?.ssh;
+      computersOf().forget(String(id ?? ""));
+      x.environments?.forgotten(String(id ?? ""), via);
+      return null;
+    },
+    "environments.hosts": () => envsOf().hosts(),
+    "environments.add": ({ target, fetchNode }) => envsOf().add(target, fetchNode === true),
+    "environments.run": ({ runId }) => envsOf().run(runId),
+    "environments.cancel": ({ runId }) => envsOf().cancel(runId),
+    "environments.links": () => envsOf().linkStates(),
+    // Refuses an environment's own project itself: the mirror guard below looks only at what starts a session of this Mac's.
+    "environments.start": (p) => startOn(computersOf(), store, p),
+    "environments.agents": () => computersOf().agents(),
     "memory.list": ({ projectId }) => factsOf(store.home, store.project(projectId).id),
     "memory.add": ({ projectId, fact }) => remember(store.home, store.project(projectId).id, fact).facts,
     "memory.forget": ({ projectId, fact }) => forgetFact(store.home, store.project(projectId).id, fact),
@@ -1643,6 +1697,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           await undo(cwdOf(threadId), `${threadId}/undo-${Date.now().toString(36)}`, turns, force);
           undone = new Set(later.flatMap((x) => x.files.map((f) => f.path))).size;
         }
+        // Claude's memory notes those turns wrote go back too: they live outside the project, where the undo above never
+        // reaches, and the next session would read them again (memory-rewind.ts). A fork's copied turns are its parent's.
+        const t = store.thread(threadId);
+        const since = turnWindows(store.timeline(threadId), from, t.forkOf ? t.createdAt : 0);
+        // Files you keep stay, in the project under either spelling of its path (Claude names it as the disk has it).
+        const cwd = cwdOf(threadId);
+        const here = [cwd, onDisk(cwd)];
+        const memory = undoMemory(claudeSessions(t), cwd, since, files ? undefined : (p) => here.some((d) => p === d || p.startsWith(d + sep)));
         // A side chat that holds turns coming off answers from a conversation that no longer is: the next one starts fresh.
         for (const s of store.threads.filter((x) => x.sideOf === threadId && (x.sideFrom ?? from) >= from)) dropSide(s.id);
         runtime.closeThread(threadId);
@@ -1652,9 +1714,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // Taken back to before a turn, the conversation starts again: how full the old one was no longer holds.
         // What waits in the queue stays, held for your next message: going back is no reason to lose it.
         // Its row says how the turn it is back to ended (Thread.stopped), not how the last of those taken off did.
+        // What the tool suggested you send next answered a turn that came off, so it goes too.
         const mark = left.findLast((x) => x.kind === "turn");
-        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
-        return { turn: from, files: undone };
+        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, suggestion: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
+        return { turn: from, files: undone, ...(memory ? { memory } : {}) };
       });
     },
     "thread.stop": ({ id, app }) => {
@@ -2592,6 +2655,16 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   async function diffOf(cwd: string, from: string, to: string, files: FileChange[]) {
     return { files: await diffFiles(cwd, from, to, files), total: files.length };
   }
+  /** The Claude sessions a thread holds (its lead's and a sidekick's), each with its account's environment. */
+  function claudeSessions(t: Thread) {
+    return [t.providerSession, ...Object.values(t.sessions ?? {})].flatMap((ref) => {
+      const at = ref?.indexOf(":") ?? -1;
+      const provider = at > 0 ? ref!.slice(0, at) : "";
+      if (!provider || familyOf(provider as ProviderId) !== "claude") return [];
+      const account = (store.settings.accounts ?? []).find((a) => `${a.provider}.${a.id}` === provider);
+      return [{ env: { ...runtime.envFor("claude"), ...(account ? accountEnv(account) : {}) }, id: ref!.slice(at + 1) }];
+    });
+  }
   function cwdOf(threadId: string) {
     const t = store.thread(threadId);
     return t.worktree?.path ?? store.project(t.projectId).path;
@@ -2686,7 +2759,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (method === "thread.warmNew") return null;
         throw new Error(`${x.computers?.ofProject(q.projectId ?? fork?.projectId)?.name ?? "Another computer"}'s sessions start there: from its terminal, with liner run.`);
       }
-      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Computers to take it away.");
+      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Environments to take it away.");
       return h(p);
     };
   }

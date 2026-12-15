@@ -29,7 +29,7 @@ test("Compact is disabled from its own press, not only the turn's status", () =>
   assert.ok(/setCompacting\(false\)/.test(press), "the settle does not clear the mark");
   const card = span(parts, "export function CardContext(", "export function CardSetup(");
   assert.ok(/const \{ compacting, compactNow \} = useCompact\(thread\);/.test(card), "the compacting state does not reach the card whose button reads it");
-  assert.ok(/disabled=\{running \|\| !ctx \|\| compacting\}/.test(card), "the Compact button does not read the compacting state");
+  assert.ok(/disabled=\{running \|\| compacting\}/.test(card), "the Compact button does not read the compacting state");
 });
 
 test("a held Send-now shortcut sends one message", () => {

@@ -161,6 +161,8 @@ test("Codex runs each level below Full under Liner Code's profile with the key p
     assert.equal(start.sandbox, undefined, `${access}: no legacy sandbox beside it, which Codex refuses`);
     const config = start.config as Record<string, { filesystem: Record<string, unknown> }>;
     assert.equal(config[`permissions.${codexProfile(access)}`].filesystem[join(h, ".ssh")], "deny", `${access}: ~/.ssh is closed`);
+    // Codex ends every turn of a thread given profiles and no default with "failed to load workspace requirements" (0.177).
+    assert.equal((start.config as Record<string, unknown>).default_permissions, codexProfile(access), `${access}: the profiles go with a default, the level's own`);
     assert.equal(began.permissions, codexProfile(access), `${access}: the turn's profile`);
     assert.equal(began.sandboxPolicy, undefined, `${access}: no legacy sandbox on the turn`);
     assert.deepEqual(notices, [], `${access}: nothing to tell`);
@@ -169,6 +171,7 @@ test("Codex runs each level below Full under Liner Code's profile with the key p
   assert.equal((full.began.sandboxPolicy as { type: string }).type, "dangerFullAccess", "Full reads everything, as before");
   assert.equal(full.began.permissions, undefined);
   assert.ok((full.start.config as Record<string, unknown>)[`permissions.${CODEX_WRITES}`], "the profiles go with a Full thread too, for a level lowered later");
+  assert.equal((full.start.config as Record<string, unknown>).default_permissions, ":danger-full-access", "a Full thread's default is Codex's own full access");
 });
 
 test("A Codex that doesn't know profiles runs under its old sandbox, so a lowered level still holds", { skip: !keepsKeys() && "Codex's sandbox closes places to reading only on a Mac" }, async () => {
@@ -182,6 +185,7 @@ test("A Codex whose settings refuse the profile opens the thread under its old s
   const { start, began, notices } = await opened("auto", false, true);
   assert.equal(start.sandbox, "workspace-write", "the thread opened again under the old sandbox");
   assert.equal(start.permissions, undefined);
+  assert.equal((start.config as Record<string, unknown>).default_permissions, undefined, "no default names a profile that didn't go");
   assert.equal((began.sandboxPolicy as { type: string }).type, "workspaceWrite");
   assert.equal(notices.length, 1);
   assert.match(notices[0], /keys/);

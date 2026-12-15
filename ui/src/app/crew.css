@@ -65,12 +65,17 @@
   font-weight: 400;
 }
 
-/* Its list. One column no wider than the panel: a long line ellipsizes rather than widening the list past its edge. */
+/* Token shares unfold under the count, aligned to its label. */
 .lc-crp {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
-  padding: 2px 0 0;
+  padding: 0 0 5px 24px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-crp .lc-cr-line {
+  color: var(--l-ink-2);
 }
 .lc-crp-role {
   flex: none;
@@ -80,83 +85,6 @@
   font-size: 11px;
   font-weight: 500;
   color: var(--l-ink-2);
-}
-.lc-crp-n {
-  flex: none;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-3);
-}
-.lc-crp-sep {
-  height: 1px;
-  margin: 5px 6px;
-  background: var(--lc-hair);
-}
-/*
-  A pair's use, by model: its mark, name and role, its tokens at the end, and under them a flat bar
-  of its share of the cost (of its tokens when no cost is known). Then how the briefs went, and a
-  quiet line on where the figures come from.
-*/
-.lc-crp-m {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 9px;
-  row-gap: 5px;
-  padding: 6px 8px;
-  font-size: 13px;
-}
-.lc-crp-m > svg {
-  justify-self: center;
-  color: var(--l-ink-2);
-}
-.lc-crp-m b {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-weight: 600;
-  color: var(--l-ink);
-}
-.lc-crp-share {
-  display: grid;
-  grid-column: 2 / 4;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-2);
-}
-.lc-crp-share > i {
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--lc-plate);
-}
-.lc-crp-share > i::after {
-  content: "";
-  display: block;
-  width: var(--w);
-  height: 100%;
-  border-radius: 2px;
-  background: var(--l-ink-2);
-}
-.lc-crp-share .lc-quiet {
-  color: var(--l-ink-3);
-}
-.lc-crp-l {
-  padding: 4px 8px;
-  font-size: var(--lc-t-meta);
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-2);
-}
-.lc-crp-l.lc-quiet {
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--l-ink-3);
 }
 
 /* ---------- the fan-out under a turn's work ---------- */
@@ -449,21 +377,106 @@ button.lc-cr-bg:hover {
   flex: none;
   color: var(--l-ink-3);
 }
-/* You, as a letter on a disc. */
-.lc-cr-av {
-  display: grid;
+/* Model names keep the same left edge as the session figures. Only the details step in. */
+.lc-cr-pick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--l-ink);
+  font-weight: 500;
+}
+.lc-cr-mode {
   flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--lc-plate);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--l-ink-3);
+}
+.lc-cr-overview > .lc-cr-h:not(:first-child) {
+  margin-inline: -16px;
+  padding-inline: 16px;
+}
+.lc-cr-models {
+  padding: 5px 0 3px;
+}
+.lc-cr .lc-cr-model,
+.lc-cr-events .lc-pane-row {
+  height: 38px;
+  color: var(--l-ink);
+  font-weight: 500;
+}
+.lc-cr-role {
+  margin-left: 4px;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-cr-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
   color: var(--l-ink-2);
 }
+.lc-cr-state > span {
+  display: inline-flex;
+}
+.lc-cr-model .lc-pane-rv {
+  gap: 9px;
+  padding-left: 0;
+}
+.lc-cr-trace {
+  margin: 0 0 6px 7px;
+  padding: 0 22px 0 17px;
+  box-shadow: inset 0.5px 0 0 var(--lc-line2);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+  animation: lc-row-in var(--lc-fold-show) var(--lc-ease-out);
+}
+.lc-cr-line,
+.lc-cr-inspect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  gap: 8px;
+}
+.lc-cr-line > span:first-child,
+.lc-cr-inspect > span,
+.lc-cr-event-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lc-cr-inspect {
+  width: calc(100% + 16px);
+  padding: 0 8px;
+  margin: 0 -8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-cr-inspect > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-cr-inspect:hover {
+  background: var(--l-wash);
+}
+.lc-cr-events {
+  padding-top: 8px;
+}
+.lc-cr-events .lc-pane-row {
+  height: 46px;
+}
+.lc-cr-event-text {
+  display: block;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
 /* A model's or an agent's mark in its place in a row: bare, as every model's and tool's mark is, with no plate round it. */
-.lc-cr-disc,
 .lc-cr-tile {
   display: grid;
   flex: none;

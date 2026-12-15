@@ -144,8 +144,8 @@ test("A project's folder is its label: its 16px tile in the project's colour on 
   assert.match(side, /tile: <ProjectTile id=\{x\.id \|\| undefined\} name=\{x\.name\} neutral=\{x\.id === DESIGNS\} \/>,/);
   assert.match(folderRow, /onKeyDown=\{listArrows\}>\s*<span className="lc-sb-fd-tile">\{tile\}<\/span>\s*<span className="lc-sb-fd-n">\{name\}<\/span>\s*\{!open && mark && <span className="lc-sb-fd-mk">\{mark\}<\/span>\}\s*\{\/\*[^\n]*\*\/\}\s*<span className="lc-sb-fd-at" aria-hidden \/>\s*<I\.chevR size=\{14\} \/>\s*<\/button>/, "the label isn't the tile, the name, the folded mark, the buttons' room, then the chevron");
   // A screen reader hears how many it holds and what waits in it, in words.
-  // Its count is spoken, not drawn; its settled sessions are said apart (2026-12-12), so a folder of settled ones alone doesn't read as empty.
-  assert.match(side, /label=\{`\$\{f\.name\}, \$\{\[f\.all\.length \|\| !f\.settled\?\.list\.length \? plural\(f\.all\.length, "session"\) : "", f\.settled\?\.list\.length \? `\$\{f\.settled\.list\.length\} settled` : ""\]\.filter\(Boolean\)\.join\(", "\)\}\$\{m \? `, \$\{MARK_WORD\[m\.state\]\.toLowerCase\(\)\}` : ""\}`\}/);
+  // Its count is spoken, not drawn; settled sessions are not under a folder (2026-12-15), so it counts only what it lists.
+  assert.match(side, /label=\{`\$\{f\.name\}, \$\{plural\(f\.all\.length, "session"\)\}\$\{m \? `, \$\{MARK_WORD\[m\.state\]\.toLowerCase\(\)\}` : ""\}`\}/);
   assert.match(block(".lc-sb-fd-b"), /height: 30px;/);
   assert.match(block(".lc-sb-fd-b"), /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;\s*height: 16px;/);
@@ -273,7 +273,7 @@ test("The Sessions header holds the view switcher on the left and ··· options
   assert.doesNotMatch(side, /lc-sb-view|VIEW_WORDS|"By status"|"By folder"/, "the old view menu or By status is still in the sidebar");
   assert.equal(css.includes(".lc-sb-view"), false, "the old view menu's styles are still in the stylesheet");
   const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("<CarryOn "));
-  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Folder", "Status", "Needs you first", "Last activity", "Date started", "Initials", "None", "Line down each folder", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
+  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Folder", "Status", "Needs you first", "Last activity", "Date started", "Initials", "None", "Line down each folder", "State mark on the line", "Group by", "Sort by", "Look", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
   assert.doesNotMatch(lrow, /Filter the list/);
   assert.match(lrow, /\{putAwayAll\.snoozed > 0 && <Row title="Snoozed"/);
   assert.doesNotMatch(side, /lc-sb-ladd|lc-sb-lmore|lc-sb-filter/);

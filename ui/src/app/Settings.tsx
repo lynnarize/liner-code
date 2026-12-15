@@ -100,7 +100,7 @@ const PAGE_LINES: Record<SettingsPage, string> = {
   source: "Where your code lives, its pull requests and issues, and how commits are written.",
   worktrees: "A branch and folder of its own for each session, so sessions never edit the same files.",
   mcp: "Let other apps and agents work with Liner Code: list and read your sessions, start one, message it and wait for its answer, and read pull requests, issues and scans. What a session asks still comes to you.",
-  computers: "Other computers that run Liner Code without a window, such as a bot's own, and report their sessions here.",
+  computers: "The computers your sessions can run on: this one, your own servers over SSH, and a bot's computer paired with a code.",
   addons: "Connections, panels and apps added to Liner Code.",
   maintenance: "Keeps your tools up to date and clears what sessions leave behind.",
   archive: "Sessions you put away. Find one, look inside it, bring it back.",

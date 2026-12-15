@@ -348,6 +348,8 @@ let fromRow = false;
 export function ChatPanel() {
   const hosts = useContext(DockHosts);
   const bound = useDesign((s) => Boolean(s.threadId));
+  // While a kept copy is shown nothing may change the file: this dock is drawn after the Versions keeper made the others inert.
+  const old = useDesign((s) => s.scrub !== undefined);
   const here = hosts?.size === "open";
   useEffect(() => {
     if (!here || !fromRow) return;
@@ -359,7 +361,7 @@ export function ChatPanel() {
     <div className="ldc-tab" role="region" aria-label="Chat">
       {bound ? <Slot host={hosts.body} className="ldc-slot ldc-grow" /> : <p className="ldc-empty ldc-grow">Nothing said yet. Say what to draw below.</p>}
       <div className="ldc-foot">
-        <div className="ld-dock" data-place="panel">
+        <div className="ld-dock" data-place="panel" inert={old || undefined}>
           <Slot host={hosts.composer} className="ldc-slot" />
         </div>
       </div>
@@ -413,9 +415,11 @@ export function DockFloat() {
 }
 function DockOnCanvas({ host }: { host: HTMLDivElement }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Drawn anew as the Chat tab closes, so it says itself that a kept copy shown leaves it out of reach (Versions.tsx).
+  const old = useDesign((s) => s.scrub !== undefined);
   useDockFit(ref);
   return (
-    <div ref={ref} className="ld-dock" data-chat="min">
+    <div ref={ref} className="ld-dock" data-chat="min" inert={old || undefined}>
       <div className="ld-dock-in">
         <Slot host={host} className="ldc-slot" />
       </div>

@@ -13,16 +13,16 @@ export async function until(ok: () => boolean, what: string) {
   if (!ok()) throw new Error(`Timed out: ${what}`);
 }
 
-export type Stand = { sent: SDKUserMessage[]; emit: (m: unknown) => void; modes: string[]; options: Record<string, unknown> };
-/** Replaces the SDK's query() until `restore`. */
-export function standIn() {
+export type Stand = { sent: SDKUserMessage[]; emit: (m: unknown) => void; modes: string[]; options: Record<string, unknown>; moves: string[]; interrupts: number; stops: string[] };
+/** Replaces the SDK's query() until `restore`. `move` answers its backgroundTasks(), as Claude Code would (true by default). */
+export function standIn(move: (toolUseId: string, tries: number) => Promise<boolean> = async () => true) {
   const made: Stand[] = [];
   const saved = sdk.query;
   sdk.query = (({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Record<string, unknown> }) => {
     const out: unknown[] = [];
     let wake: (() => void) | null = null;
     let ended = false;
-    const s: Stand = { sent: [], emit: (m) => (out.push(m), wake?.()), modes: [], options };
+    const s: Stand = { sent: [], emit: (m) => (out.push(m), wake?.()), modes: [], options, moves: [], interrupts: 0, stops: [] };
     made.push(s);
     void (async () => {
       for await (const m of prompt) s.sent.push(m);
@@ -35,9 +35,9 @@ export function standIn() {
         }
       },
       initializationResult: async () => ({}),
-      interrupt: async () => {},
-      stopTask: async () => {},
-      backgroundTasks: async () => true,
+      interrupt: async () => void s.interrupts++,
+      stopTask: async (id: string) => void s.stops.push(id),
+      backgroundTasks: async (id: string) => (s.moves.push(id), move(id, s.moves.filter((x) => x === id).length)),
       setModel: async () => {},
       setPermissionMode: async (mode: string) => void s.modes.push(mode),
       return: async () => ((ended = true), wake?.(), { done: true, value: undefined }),

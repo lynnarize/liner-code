@@ -18,7 +18,7 @@ import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanC
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
-import type { AppSessionsOn, Computer, ComputerPairing, GoKeySource, RemoteOf } from "./computers.ts";
+import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -464,6 +464,8 @@ export type Thread = {
   effort?: Effort;
   /** The thinking level the tool really runs the model at, when it isn't `effort` (a tool with no such level). */
   effortNow?: string;
+  /** A message the tool suggests you send next, shown in the empty message box till a turn starts (TurnSink.suggest). */
+  suggestion?: string;
   forkOf?: string;
   archived?: boolean;
   /** When it was archived (store.ts patchThread sets it, whatever archives it), so Archive's times don't move as it's read; unset once brought back, and in sessions archived before it was kept. */
@@ -1054,6 +1056,8 @@ export type Item =
       title: string;
       input?: string;
       output?: string;
+      /** `output` is only its end, as a session opening sends a long one (thread.load); thread.output has the whole. */
+      outputCut?: true;
       /** stopped: you stopped the turn (or it was ended for you) before the call finished. */
       status: "running" | "done" | "failed" | "stopped";
       seconds?: number;
@@ -1799,7 +1803,7 @@ export type EngineEvent =
   | { type: "security.scan"; scan: ScanRecord }
   /** Liner Swarm: a session's message board, roster, plan or RAM pool changed. */
   | { type: "swarm.changed"; threadId: string; snapshot: SwarmSnapshot }
-  /** Settings › Computers: a computer paired, renamed, heard from, changed or forgotten. The whole list as it is now. */
+  /** Settings › Environments: a computer paired, renamed, heard from, changed or forgotten. The whole list as it is now. */
   | { type: "computers"; computers: Computer[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
@@ -1901,6 +1905,8 @@ export type Rpc = {
     a higher number came after it.
   */
   "thread.load": [{ id: string }, { items: Item[]; seq: number }];
+  /** One call's whole output, for a row that was sent only its end (outputCut). */
+  "thread.output": [{ threadId: string; itemId: string }, { output?: string }];
   /** Agents outside Liner Code: whether they may in, and the commands that add its MCP server to Claude Code and Codex. */
   "outside.info": [Record<string, never>, { on: boolean; claude: string; codex: string }];
   /**
@@ -1924,7 +1930,7 @@ export type Rpc = {
   "mcp.rename": [{ id: string; name: string }, McpApp];
   "mcp.expectSignIn": [{ kind: McpAppKind }, null];
   /**
-    Settings › Computers (contracts/src/computers.ts): the computers that report here; a pairing code and the message for the bot
+    Settings › Environments (contracts/src/computers.ts): the computers that report here; a pairing code and the message for the bot
     (refused while Liner MCP's listener is off); what one may use, changed (sent to it as a config command); one forgotten (its
     key stops working at once and its mirrored sessions go).
   */
@@ -1934,6 +1940,25 @@ export type Rpc = {
   /** Where the OpenCode Go key a computer would get comes from now (computers.ts goKey): asked as the page opens and after keys or settings change. */
   "computers.goSource": [Record<string, never>, GoKeySource];
   "computers.forget": [{ id: string }, null];
+  /**
+    Environments added over SSH (contracts/src/computers.ts SshRun; engine/src/ssh-env.ts). `hosts` lists the person's SSH
+    config. `add` starts a run for a host and answers at once with its id; `run` reads how it stands (the dialog asks a few
+    times a second); `cancel` stops one. `add` again with `fetchNode` carries on a run that stopped for want of Node, fetching
+    Node into Liner Code's own folder there. `links` says how each SSH environment's tunnel stands, by computer id.
+  */
+  "environments.hosts": [Record<string, never>, SshHost[]];
+  "environments.add": [{ target: string; fetchNode?: boolean }, { runId: string }];
+  "environments.run": [{ runId: string }, SshRun];
+  "environments.cancel": [{ runId: string }, null];
+  "environments.links": [Record<string, never>, Record<string, SshLink>];
+  /**
+    A session of the person's own started on one of their environments from Home (the place chip): its mirror shows at once
+    and the computer starts it from the project's git origin (cloned there), or a folder of the project's name without one.
+    Nothing runs on this Mac. Words only: files picked on this Mac don't travel.
+  */
+  "environments.start": [{ computerId: string; projectId: string; text: string }, Thread];
+  /** By computer id, what a session started there with no agent named would run on (EnvAgent); a computer missing has nothing it may use. */
+  "environments.agents": [Record<string, never>, Record<string, EnvAgent>];
   /** What agents remember about a project (memory_add), oldest first; add, and forget by place. */
   "memory.list": [{ projectId: string }, string[]];
   "memory.add": [{ projectId: string; fact: string }, string[]];
@@ -1961,7 +1986,7 @@ export type Rpc = {
   "thread.unwarmNew": [{ id: string }, null];
   "thread.queue": [{ id: string; queue: QueuedMessage[] }, Thread];
   /** Rewinds to just before a message you sent: the turns from there come off, and with `files`, so do their changes. */
-  "thread.rewind": [{ threadId: string; itemId: string; files: boolean; force?: boolean }, { turn: number; files: number }];
+  "thread.rewind": [{ threadId: string; itemId: string; files: boolean; force?: boolean }, { turn: number; files: number; /** Claude's memory notes from the removed turns, put back or deleted. */ memory?: number }];
   /** `kept`: why the session's worktree stayed (another session works there, or it holds changes), to say so. */
   "thread.remove": [{ id: string }, { kept?: string } | null];
   /** The session's side chat, started now if it has none; `fresh` starts it again from where the session is. */

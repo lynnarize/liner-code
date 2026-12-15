@@ -22,10 +22,10 @@ test("The session details card floats from the top row's first toggle, one choic
   const session = read("Session.tsx");
   assert.match(session, /const sessionOpen = useSessionPinned\(\);/, "the card's state isn't the shared choice (pinned.ts)");
   assert.match(session, /<aside className="lc-pin"[\s\S]*?\{cardShown && project && \([\s\S]*?<DetailsCard[\s\S]*?<\/aside>/, "the card isn't in the column under the top row");
-  // Since the Session surface went (2026-11-27) the card shows with the panel open too, and its toggle is the card's alone.
+  // Since 2026-12-15 the card steps aside while the panel is open (card-steps-aside.test.ts); its toggle is the card's alone.
   // A mirror (Thread.remote) never shows it: its details are on its own computer.
-  assert.match(session, /const cardShown = sessionOpen(?: && !thread\.remote)?;/, "the card hides while the panel is open");
-  assert.match(session, /const toggleDetails = \(\) => setSessionOpen\(\(o\) => !o\);/, "the toggle opens something other than the card");
+  assert.match(session, /const cardShown = cardShows\(\{ pinned: sessionOpen, panel: dock\.open, over: cardOver \}\) && !thread\.remote;/, "the card shows on another rule than the shared one (pinned.ts cardShows)");
+  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/, "the toggle opens something other than the card");
   assert.match(session, /if \(is\(e, "surface\.session"\)\) return void \(e\.preventDefault\(\), !e\.repeat && toggleDetails\(\)\);/, "the Session key isn't the details toggle");
   assert.match(read("pinned.ts"), /localStorage\.setItem\(KEY, v \? "1" : "0"\)/, "the toggle's state isn't kept across launches");
 });
@@ -75,7 +75,7 @@ test("The details card is as lean as a menu: 30px rows at 13 regular on the menu
   const env = read("Env.tsx");
   const card = env.slice(env.indexOf("export function DetailsCard("));
   assert.doesNotMatch(card, /money\(|costUsd|\$\{?\s*[\d.]|"\$/, "the details card says what the session costs");
-  for (const words of ["Open in", "Add a project script", "Commit", "Changes", "Context", "Fusion"]) assert.ok(card.includes(words), `the card has no ${words} row`);
+  for (const words of ["Open in", "Add a script", "Commit", "Changes", "Context", "Fusion"]) assert.ok(card.includes(words), `the card has no ${words} row`);
 });
 
 test("Teamwork and a Swarm are not pinned over the chat: their chip opens the team in the Agents panel, the right tab that lists it", () => {
@@ -135,7 +135,7 @@ test("The card's agents show only for a session with agents: Fusion, a tool's su
 test("The card's agent tree is the app's own: crewOf through crewRows for a message's crew, teamTree for a Swarm or a Teamwork, and it asks for nothing", () => {
   const env = read("Env.tsx");
   const section = env.slice(env.indexOf("function CardAgents("));
-  assert.match(section, /swarmRows\(swarm\.members, swarm\.mode === "swarm", Boolean\(swarm\.paused\)\) : crew \? crewRows\(crew, providers, asking\)/, "the card builds its tree some other way");
+  assert.match(section, /swarmRows\(swarm\.members, swarm\.mode === "swarm", Boolean\(swarm\.paused\)\) : \[\];\s*const sent = !swarmOn && crew \? crewRows\(crew, providers, asking\) : \[\];/, "the card builds its tree some other way");
   assert.match(section, /const crew = useCrew\(thread\);/, "the crew isn't the Agents surface's");
   assert.doesNotMatch(section, /rpc\(|setInterval|setTimeout/, "the section asks or polls on its own");
   assert.doesNotMatch(read("agent-rows.ts"), /\.parent\b|rpc\(/, "agent-rows works out who is whose child itself");

@@ -182,40 +182,18 @@ export function folderOrder<T extends FolderFacts>(fs: T[]): T[] {
 
 /**
   Which projects get a folder in the list, in the order given: only one with something to show there, a session that is not
-  put away and not shown under Pinned or one of your groups, or a settled session (which sits on the folder's settled line,
-  2026-12-12: settling a project's last session must not take its folder away), or the one holding the open session. A
-  project with nothing else (only snoozed or archived sessions, or none) is not listed: it is still a project, on Home and
-  in Settings (the owner, 2026-11-29, on sixteen folders the old setup page had ticked, most hidden behind a row that counted
-  the rest). No cap: every one listed shows.
+  put away and not shown under Pinned or one of your groups, or the one holding the open session. A project with nothing
+  else (only settled, snoozed or archived sessions, or none) is not listed: it is still a project, on Home and in Settings
+  (the owner, 2026-11-29, on sixteen folders the old setup page had ticked, most hidden behind a row that counted the rest).
+  Settled sessions are in the Settled place alone, from the Sessions menu (the owner, 2026-12-15: "just remove the settled",
+  taking away the folder's settled line). No cap: every one listed shows.
 */
 export function listedProjects(ids: readonly string[], ts: Thread[], o: { now?: number; current?: string | null; groups?: ReadonlySet<string> } = {}): string[] {
   const now = o.now ?? Date.now();
-  const shows = (t: Thread) => (!putAway(t, now) && !t.pinned && !(t.group && o.groups?.has(t.group))) || (!t.archived && bucketOf(t, now) === "settled");
+  const shows = (t: Thread) => !putAway(t, now) && !t.pinned && !(t.group && o.groups?.has(t.group));
   const has = new Set(ts.filter(shows).map((t) => t.projectId));
   const holds = o.current ? ts.find((t) => t.id === o.current)?.projectId : undefined;
   return ids.filter((id) => has.has(id) || id === holds);
-}
-
-/**
-  The settled sessions under each folder's last line ("4 settled", which unfolds them in place under it), by the folder they
-  belong to: their project's id, or "" (No project) for a project the app no longer knows (`known` holds every project's id).
-  Settled is bucketOf's, so this counts what the Sessions menu's Settled lists; archived is not settled. Each list keeps the
-  order given (the list's own sort).
-*/
-export function settledByFolder(ts: Thread[], known: ReadonlySet<string>, now = Date.now()): Map<string, Thread[]> {
-  const by = new Map<string, Thread[]>();
-  for (const t of ts) {
-    if (t.archived || bucketOf(t, now) !== "settled") continue;
-    const id = known.has(t.projectId) ? t.projectId : "";
-    by.set(id, [...(by.get(id) ?? []), t]);
-  }
-  return by;
-}
-
-/** What a folder's settled line says, "4 settled", and what its button does, said whole for a screen reader. */
-export function settledWords(n: number, folder: string, open: boolean): { text: string; label: string } {
-  const what = `${n} settled ${n === 1 ? "session" : "sessions"} ${folder ? `in ${folder}` : "with no project"}`;
-  return { text: `${n} settled`, label: open ? `Fold the ${what}` : `Show ${what}` };
 }
 
 /** "Step k of n" for a working card's plan: the running step, or the next one to do when none runs, never past the last. */

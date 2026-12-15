@@ -45,7 +45,8 @@ const KEPT: [file: string, mark: string][] = [
   ["design/Layers.tsx", "ld-ly-tw"],
   ["DetailsParts.tsx", "lc-dc-chev"],
   ["Env.tsx", 'className="lc-dr-end lc-dr-fold l-focus"'],
-  ["Env.tsx", 'className="lc-dr-end l-focus" aria-label={`Show the folder in ${os.fileManager}`}'],
+  // The › after the Changes row's Commit, a chevron as the card's rows draw theirs at 14.
+  ["Env.tsx", "lc-dr-go"],
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],
@@ -55,10 +56,8 @@ const KEPT: [file: string, mark: string][] = [
   // Add a tool at the foot of the picker's rail: 14 as the tools' marks above it are (polish-composer's rail rule).
   ["Models.tsx", "lc-pk-add"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
-  // The Pull requests and Issues search's × in its 20px button, and the title menu's › beside Open in, a disclosure chevron
-  // as the menu's rows draw theirs at 14 (polish SHELL-07 and SHELL-12, 2026-12-04).
+  // The Pull requests and Issues search's × in its 20px button (polish SHELL-07, 2026-12-04).
   ["worklists-parts.tsx", "lc-wl-clear"],
-  ["Env.tsx", "lc-envp-more"],
   // Buttons in a card are 24 with 14px icons (board 3 topic 5, 2026-12-05): a queued message's own and an error's Copy.
   ["Composer.tsx", 'aria-label="Move up" onClick={() => setQueue('],
   ["Composer.tsx", 'aria-label="Move down" onClick={() => setQueue('],

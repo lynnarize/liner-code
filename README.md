@@ -289,7 +289,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   you made, or a computer you paired (with its key), can download it from your Liner MCP listener
   under `/computers/v1/package/`: the app's own code, the same version as yours, and nothing else.
 - **Another computer reports here only if you pair it.** A computer that runs Liner Code headless
-  (a bot's own computer, Settings › Computers) pairs once with a code made here, which works once
+  (a bot's own computer, Settings › Environments) pairs once with a code made here, which works once
   for 10 minutes, through Liner MCP's listener and the way in you picked (under `/computers/v1`).
   From then on it starts every call; this Mac never connects to it. It sends here its sessions as
   they stand, their timelines (its agents' words, steps, asks and changes), what it says of itself
@@ -302,11 +302,26 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
   is off. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
-  Computers set to run apps' sessions on that computer (or to ask you each time, in the app's own
+  Environments set to run apps' sessions on that computer (or to ask you each time, in the app's own
   chat, and you say that computer), an app's new session is sent there, never
   run on this Mac, as a start that carries its message, the project's repository address (an https
   or ssh origin, with any password in it taken out; never a folder on this Mac), the project
   folder's name and the model the app named.
+- **Liner Code runs `ssh` to a server only when you add it as an environment.** Add an environment ›
+  Over SSH lists the `Host` names in your `~/.ssh/config` (it reads that file and the files it
+  Includes, never a key or `known_hosts`) and runs your own `ssh` to the one you pick, signing in
+  with what your SSH already uses: never a password, and never a host key accepted for you (an
+  unknown one stops it with the line to run yourself). Over it go: a few commands that read the
+  server's system, cores, free memory and Node; the headless package this Liner Code carries,
+  checked there by its SHA-256; a one-time pairing code; and later, through a tunnel that this Mac
+  keeps open to that server (`ssh -R`, from a socket in a folder only your account there can open,
+  to a listener of its own on this Mac's 127.0.0.1), everything
+  a paired computer sends and gets, as above, with the keys of the API endpoints it may use (all of
+  yours by default, for a server you add by hand; change it on its page). Only if you press Fetch
+  Node does that server download Node from nodejs.org, checked against a SHA-256 Liner Code pins.
+  A session you start there from Home sends its words, the project's repository address (passwords
+  taken out) and its folder's name, never its files. Forgetting that server runs one more `ssh`
+  there, which removes what Liner Code set up to start it and stops it.
 - **Ping an app, if you set it up.** Give an https address under Settings › Liner MCP › Ping an
   app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
   needs you, its title, and "Liner Code", with your secret as a bearer token if you gave one (kept in

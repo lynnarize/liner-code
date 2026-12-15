@@ -1,9 +1,9 @@
 /*
-  The Wall (Wall.tsx): every session as a tile on the paper, in as many columns as fit. A tile is
-  a card on a faint fill with a 0.5px edge, the session's live line inside it, and, once keys are used on the
-  Wall, a line and a wash on the tile you've picked. Each rule is written once (the line-and-dot look merged in). Nothing animated sits under a blur, a mask or a rounded clip: the steps scroll
-  under a square cut, and the fade at its top is paint over them, so a wall of working sessions
-  costs a frame what their steps do.
+  The Wall (Wall.tsx): three columns of equal width, 12 apart, each headed by its state mark, its name and its count, and
+  each scrolling by itself under the top row and its head. A card is white with the half-pixel ring, the card corner,
+  10 by 12 inside and 8 from the next, and only as tall as what it says. Under about 900 of width the columns stack in
+  the same order and the board scrolls as one, never sideways. Nothing animated sits under a blur, a mask or a rounded
+  clip, so a board of working sessions costs a frame what their live lines do.
 */
 .lc-wall {
   display: flex;
@@ -13,71 +13,108 @@
   container: lc-wall / inline-size;
   animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
 }
-/* The filter: the one chip as tabs (system.tsx Chip, board 2 topic 5), right after the title, 16 from it, 2 apart; the
-   header's drag region comes after them. */
+/* The project filter sits at the top row's right end, after the header's drag region. */
 .lc-wall-top > .lc-phead-end {
   min-width: 0;
-  margin-left: 8px;
-}
-.lc-wall-top > .lc-grow {
-  order: 1;
-}
-.lc-wall-tabs {
-  display: flex;
-  flex: none;
-  gap: 2px;
 }
 
-.lc-wall-grid {
+.lc-wall-board {
+  display: grid;
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  grid-auto-rows: var(--lc-wall-row, 264px);
-  align-content: start;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  padding: 4px 20px 20px;
+  min-height: 0;
+  padding: 4px 16px 0;
 }
-/* The empty Wall: the app's one empty state (system.tsx Empty), across the grid's whole row. */
-.lc-wall-empty {
-  grid-column: 1 / -1;
-  display: grid;
-  min-height: 360px;
-}
-
-/* A tile: a card, a faint fill and a 0.5px edge, its head (the title, the mark, one grey line) over a hairline, the body that
-   depends on its state, and its foot. */
-.lc-wt {
-  --lc-wt-bg: color-mix(in oklab, var(--lc-well) 60%, var(--lc-paper));
-  position: relative;
+.lc-wall-col {
   display: flex;
   flex-direction: column;
-  gap: 0;
   min-width: 0;
   min-height: 0;
-  padding: 0;
-  overflow: hidden;
+}
+.lc-wall-ch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--lc-t-ui);
+  font-weight: 400;
+  color: var(--l-ink);
+}
+.lc-wall-ch > b {
+  font-weight: 500;
+}
+.lc-wall-ch > span:last-child {
+  color: var(--l-ink-4);
+}
+/* The cards: their own scroll, 2px wider than the column each side so the rings aren't cut by it. */
+.lc-wall-cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  margin: 0 -2px;
+  padding: 1px 2px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lc-wall-none {
+  margin: 0;
+  padding: 18px 4px;
+  font-size: 12px;
+  color: var(--l-ink-4);
+}
+/* The empty Wall: the app's one empty state (system.tsx Empty), in the page's middle. */
+.lc-wall-empty {
+  display: grid;
+  flex: 1;
+  min-height: 360px;
+}
+@container lc-wall (max-width: 900px) {
+  .lc-wall-board {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 16px;
+  }
+  .lc-wall-cards {
+    flex: none;
+    overflow: visible;
+    padding-bottom: 8px;
+  }
+}
+
+/* A card: its head (the title and the time), its project line, then what its column says. */
+.lc-wt {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 12px;
   border-radius: var(--lc-r-card);
-  background: var(--lc-wt-bg);
+  background: var(--lc-card);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
   cursor: pointer;
   transition: box-shadow 160ms var(--l-ease-out);
   animation: lc-wt-in 200ms var(--l-ease-out) backwards;
 }
 /* Its words stay readable and selectable: the text cursor where there's text to select. */
-.lc-wt :is(.lc-wt-brief, .lc-wt-cmd, .lc-wt-q, .lc-wt-why, .lc-wt-error, .lc-wt-field) {
+.lc-wt :is(.lc-wt-lead-line, .lc-wt-cmd, .lc-wt-q, .lc-wt-what, .lc-wt-field) {
   cursor: auto;
 }
 .lc-wt-head {
-  position: relative;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 11px 12px 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
@@ -85,34 +122,6 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-.lc-wt-n {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--lc-r-tag);
-  background: var(--lc-plate);
-  color: var(--l-ink-2);
-  font: 500 11px/1 var(--l-font-mono);
-  transition:
-    background 160ms ease,
-    color 160ms ease;
-}
-/* The picked tile is marked only once keys are in use on the Wall (data-keys, Wall.tsx), as a focus ring is: a 1px line
-   and a wash, its key's number filled. A press of the pointer takes the mark away again. */
-.lc-wall[data-keys] .lc-wt[data-picked] .lc-wt-n {
-  background: var(--l-ink);
-  color: var(--lc-paper);
-}
-/* The head is a sidebar row's first line (app.css, lc-sl-): the mark in its place, the title, the time in the fourth ink; then the key that opens it. */
-.lc-wt-mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
 }
 .lc-wt-title {
   flex: 1;
@@ -123,187 +132,121 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-wt-ago {
+.lc-wt-ago,
+.lc-wt-n {
   flex: none;
   font-size: 12px;
   color: var(--l-ink-4);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Under it the row's second line: the project and its words, which give way, then the row's facts (lc-sl-facts), which never
-   wrap; the head's hairline under it. */
-.lc-wt-sub {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px 12px 10px 38px;
-  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+/* The key that opens it shows only while the keyboard drives the Wall (data-keys, Wall.tsx), as a focus ring does. */
+.lc-wt-n {
+  display: none;
 }
-.lc-wt-said {
+.lc-wall[data-keys] .lc-wt-n {
+  display: inline;
+}
+/* The project's tile and name, and the model's mark at the far right, as the sidebar's rows end. */
+.lc-wt-sub {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
+  margin-top: 3px;
   font-size: 12px;
   line-height: 17px;
   color: var(--l-ink-3);
 }
-.lc-wt-said > svg {
-  flex: none;
+.lc-wt-sub > .lc-crumb-tile {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  font-size: 7.5px; /* The tile is a 14px picture here; its letters are drawn to fit it, off the type scale. */
 }
-.lc-wt-said > span {
+.lc-wt-pj {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-wt-said[data-tone="warn"] {
-  color: var(--l-warn-text);
-}
-.lc-wt-said[data-tone="danger"] {
-  color: var(--l-danger-text);
-}
-.lc-wt-said[data-tone="strong"] {
-  color: var(--l-ink-2);
-}
-
-/* What it's doing: the latest at the bottom, older steps going under the top edge. */
-.lc-wt-body {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 10px;
-  min-height: 0;
-  padding: 10px 12px 0;
-  overflow: hidden;
-}
-.lc-wt-body::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
-  height: 22px;
-  background: linear-gradient(var(--lc-wt-bg), transparent);
-  pointer-events: none;
-}
-.lc-wt[data-kind="done"] .lc-wt-body {
-  justify-content: flex-start;
-}
-.lc-wt[data-kind="done"] .lc-wt-body::before {
-  content: none;
-}
-/*
-  A tile that waits on you has no live line (Wall.tsx): nothing scrolls under its top edge, so it has no fade there, and
-  on a short tile the card's note on what the step does gives way, so the Plan line over the card stays in sight under
-  the head's rule rather than going under it.
-*/
-.lc-wt-body[data-waits] {
-  container: lc-wt-wait / size;
-}
-.lc-wt-body[data-waits]::before {
-  content: none;
-}
-@container lc-wt-wait (max-height: 180px) {
-  .lc-wt-card .lc-wt-why {
-    display: none;
-  }
+.lc-wt-who {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
 }
 .lc-wt-wait {
   align-self: flex-start;
-  font-size: 13px;
-}
-/* The session's live line (timeline.css .lc-ll), a size down for the tile, held at the foot of its body. */
-.lc-wt-ll {
-  flex: none;
-  font-size: 13px;
-}
-/* On a tile the live line opens nothing of its own: a press on it is the tile's (pick it, or open the session), so its › goes. */
-.lc-wt-ll .lc-ll-head {
-  pointer-events: none;
-}
-.lc-wt-ll .lc-sum-chev {
-  display: none;
-}
-.lc-wt-error {
-  display: -webkit-box;
-  flex: none;
-  margin: 0;
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--l-danger-text);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.lc-wt-error[data-tone="warn"] {
-  color: var(--l-warn-text);
+  margin-top: 10px;
+  font-size: 12px;
 }
 
-/* What it waits on: a card on the paper with the 0.5px line, at the field's corner. */
-.lc-wt-card {
-  display: grid;
-  flex: none;
-  gap: 5px;
-  padding: 10px 12px;
+/* What it asks: one amber-tinted row, its lead in the warning ink, then the command in mono or the question in its words. */
+.lc-wt-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 7px 10px;
   border-radius: var(--lc-r-field);
-  background: var(--lc-paper);
-  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  background: color-mix(in oklab, var(--l-warn) 9%, transparent);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--l-ink);
+}
+/* Seen and not answered yet: grey, as the sidebar's words go once you have looked. */
+.lc-wt-ask[data-seen] {
+  background: color-mix(in oklab, var(--l-ink) 4%, transparent);
+}
+.lc-wt-ask[data-seen] .lc-wt-lead {
+  color: var(--l-ink-3);
+}
+.lc-wt-ask[data-tone="danger"] {
+  background: color-mix(in oklab, var(--l-danger) 8%, transparent);
+  color: var(--l-danger-text);
 }
 .lc-wt-lead {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  flex: none;
   font-size: 12px;
   font-weight: 500;
   color: var(--l-warn-text);
 }
 .lc-wt-cmd,
-.lc-wt-why,
 .lc-wt-q,
 .lc-wt-what {
   display: -webkit-box;
-  margin: 0;
+  min-width: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 .lc-wt-cmd {
-  padding: 8px 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash);
   font: 400 12px/1.45 var(--l-font-mono);
-  color: var(--l-ink);
   overflow-wrap: anywhere;
 }
-.lc-wt-what {
-  font-size: 13px;
-  font-weight: 500;
-}
-.lc-wt-why {
+.lc-wt-more {
   font-size: 12px;
-  line-height: 1.45;
-  color: var(--l-ink-3);
+  color: var(--l-ink-4);
 }
-.lc-wt-q {
-  font-size: 13px;
-  line-height: 1.5;
-}
+/* Its buttons, right-aligned under it; a finished card's foot has its files at the left. */
 .lc-wt-acts {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  margin-top: 2px;
+  min-width: 0;
+  margin-top: 10px;
 }
-.lc-wt-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 3px;
+.lc-wt-note {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* An answer: a chip 24 high at the row corner, a 0.5px line inside it and no fill, washed as you point at it. */
 .lc-wt-chip {
@@ -335,148 +278,100 @@
   opacity: 0.5;
   cursor: default;
 }
-/* A done tile's brief: the lead, its points one line each, then the files it changed. */
-.lc-wt-brief {
-  display: grid;
+
+/* The session's live line (timeline.css .lc-ll), a size down for the card: the mark, the newest step, its plan's count at the right. */
+.lc-wt-ll {
   flex: none;
-  gap: 10px;
-  min-width: 0;
-  margin-top: 2px;
+  margin-top: 10px;
+  font-size: 12px;
 }
-.lc-wt-brief code {
+.lc-wt-ll .lc-ll-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* On a card the live line opens nothing of its own: a press on it is the card's (pick it, or open the session), so its › and its clock go. */
+.lc-wt-ll .lc-ll-head {
+  flex: 1;
+  min-width: 0;
+  pointer-events: none;
+}
+.lc-wt-ll :is(.lc-sum-chev, .lc-ll-clock) {
+  display: none;
+}
+.lc-wt-ll .lc-ll-end {
+  flex: none;
+}
+/* Agents it sent still at work after its turn: the working mark and how many, in the live line's place. */
+.lc-wt-bg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--l-ink-2);
+}
+.lc-wt-bg-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-wt-step {
+  flex: none;
+  color: var(--l-ink-4);
+  white-space: nowrap;
+}
+/* Its plan as a plain 2px line, filled in the working blue to the steps done. */
+.lc-wt-bar {
+  display: block;
+  height: 2px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--l-ink) 7%, transparent);
+}
+.lc-wt-bar > i {
+  display: block;
+  height: 2px;
+  background: var(--lc-blue);
+}
+
+/* A finished card: the lead of its answer, two lines at most, then its files, Review and Settle. */
+.lc-wt-lead-line {
+  display: -webkit-box;
+  margin: 8px 0 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--l-ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lc-wt-lead-line code {
   padding: 0 3px;
   border-radius: 4px;
   background: var(--lc-plate);
   font: 400 0.92em/1 var(--l-font-mono);
 }
-.lc-wt-lead-line {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--l-ink);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.lc-wt-points,
 .lc-wt-files {
-  display: grid;
-  gap: 5px;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lc-wt-points > li {
-  position: relative;
-  min-width: 0;
-  padding-left: 14px;
   overflow: hidden;
-  font-size: var(--lc-t-meta);
-  line-height: 1.5;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-wt-points > li::before {
-  content: "";
-  position: absolute;
-  top: 0.68em;
-  left: 3px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--l-ink-4);
-}
-.lc-wt-points b {
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-wt-points > li.lc-wt-more::before {
-  content: none;
-}
-.lc-wt-files {
-  gap: 2px;
-  padding-top: 8px;
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
-}
-.lc-wt-files > li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 22px;
   font-size: 12px;
   color: var(--l-ink-3);
+  text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lc-wt-fst {
-  display: inline-flex;
-  flex: none;
-}
-.lc-wt-fname {
-  flex: none;
-  max-width: 60%;
-  overflow: hidden;
-  font: 400 12px/1 var(--l-font-mono);
-  color: var(--l-ink);
-  text-overflow: ellipsis;
-}
-.lc-wt-fdir {
-  min-width: 0;
-  overflow: hidden;
-  direction: rtl;
-  text-align: left;
-  text-overflow: ellipsis;
-}
-.lc-wt-files > li[data-status="deleted"] .lc-wt-fname {
-  text-decoration: line-through;
-  color: var(--l-ink-3);
 }
 .lc-wt-files .lc-lines {
-  flex: none;
-  font-size: 12px;
+  font-family: inherit;
+  font-weight: 500;
 }
-.lc-wt-more {
-  font-size: 12px;
-  color: var(--l-ink-4);
-}
-.lc-wt-files > li.lc-wt-more {
-  padding-left: 19px;
-}
-
-/* Its foot: what changed and Settle, Retry, a line of how it goes, or your words to it. */
-.lc-wt-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 12px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-.lc-wt-note {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-wt-vf {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.lc-wt-vf[data-tone="danger"] {
-  color: var(--l-danger-text);
-}
-/* The reply: the shared box (app.css, lc-sbox), taking the foot's width. */
+/* The reply: the shared box (app.css, lc-sbox), the card's width, on the picked card only. */
 .lc-wt-field {
-  flex: 1;
-  min-width: 0;
+  margin-top: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -486,11 +381,6 @@
   }
 }
 
-/* ---------- 2026-11-27 "line and dot": The Wall (board Wall) ---------- */
-/*
-  The tile's look is in the rules above. Here the tile's fade in and its hover, and the pick: the dots
-  sit in its top right corner in its state's colour; the picked tile is marked only while keys are in use.
-*/
 @keyframes lc-wt-in {
   from {
     opacity: 0;
@@ -501,10 +391,7 @@
     box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--l-ink) 22%, transparent);
   }
 }
+/* The picked card's ring a step stronger, drawn only once keys are in use on the Wall; a press of the pointer takes it away again. */
 .lc-wall[data-keys] .lc-wt[data-picked] {
-  background-image: linear-gradient(var(--l-wash), var(--l-wash));
-  box-shadow: 0 0 0 1px var(--lc-line2);
-}
-.lc-wall[data-keys] .lc-wt[data-picked] .lc-wt-body::before {
-  background: linear-gradient(var(--l-wash), transparent), linear-gradient(var(--lc-wt-bg), transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-ink) 28%, transparent);
 }

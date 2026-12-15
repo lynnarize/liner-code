@@ -33,7 +33,7 @@ import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
 import { askEndpoint, PLAIN_SOUL } from "./providers/plain.ts";
-import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
+import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
 import { attachNote } from "./providers/attachments.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import { fingerprint, type Addons, type Connection } from "./addons.ts";
@@ -1000,6 +1000,9 @@ export class Runtime {
       // Its context said with no turn open (an ACP agent's usage after its answer): the thread's meter only, never a turn's state,
       // so a stopped thread doesn't read as working again. Only while it is this thread's live session.
       onUsage: (u) => void (!sidekick && this.live.get(liveKey)?.session === session && this.store.threads.some((x) => x.id === t.id) && this.addUsage(t.id, u, false, {}, emptyUsage(), { context: true })),
+      // A suggested next message that comes after the turn's answer (Claude Code's comes after its result): the lead's, and not
+      // once a later turn of yours has begun, which it would only be wrong for.
+      onSuggest: (text) => void (!sidekick && this.live.get(liveKey)?.session === session && !this.turns.has(t.id) && this.store.threads.find((x) => x.id === t.id)?.agent === agentId && this.suggested(t.id, text)),
     });
     const live: Live = { session, provider: r.provider, key, links, kit };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
@@ -1800,8 +1803,12 @@ export class Runtime {
     this.turns.set(threadId, live);
     // A session named by its first message is named by what the person read of it, not by the words Liner wrote for the agent.
     const title = t.title === "New session" || t.title === "New thread" ? titleFrom(o.shown?.text || text) : t.title;
-    t = store.patchThread(threadId, { status: "running", turns: turn, title, archived: false, done: false, snoozedUntil: undefined, turnBy: agentId, held: undefined, stopped: undefined });
+    // What the tool suggested you send next answered the turn before: any turn that starts leaves it behind.
+    t = store.patchThread(threadId, { status: "running", turns: turn, title, archived: false, done: false, snoozedUntil: undefined, turnBy: agentId, held: undefined, stopped: undefined, suggestion: undefined });
     const r = this.resolve(t, agentId);
+    // What Liner Code writes around your words (the conversation so far, the Reviewer's notes), as Antigravity is to get it: agy
+    // runs a slash command found anywhere in a prompt (inertSlashes). Your own message goes as you wrote it.
+    const ours = (words: string) => (familyOf(r.provider) === "antigravity" ? inertSlashes(words) : words);
     const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}) };
     const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}) } : null;
     if (asked) store.putItem(threadId, asked);
@@ -1908,7 +1915,7 @@ export class Runtime {
         store.putItem(threadId, { ...asked, edits });
         const retold = fresh && earlier.some((x) => x.kind === "user" || x.kind === "text");
         const note = r.provider === "demo" ? "" : editsNote(edits, { skipUndo: retold });
-        if (note) prompt = `${note}\n\n${prompt}`;
+        if (note) prompt = `${ours(note)}\n\n${prompt}`;
       }
       // A /compact said before is no conversation: a session where nothing else was said still has nothing to compact.
       const talked = earlier.some((x) => (x.kind === "user" && !COMPACT.test(x.text)) || x.kind === "text");
@@ -1923,7 +1930,7 @@ export class Runtime {
           // over from is the model on the tool it moves off, not the newest turn, which may be its own that failed (switchedFrom).
           const from = switched ? switchedFrom(earlier, r.provider, t.providerSession) : undefined;
           const note = handoff(earlier, switched ? "switch" : t.forkSession !== undefined ? "fork" : "restart", undefined, switched ? (ref) => this.labelOf(ref) : undefined, from);
-          prompt = `${note}\n\n${prompt}`;
+          prompt = `${ours(note)}\n\n${prompt}`;
           // Said when you moved the session to another tool: from which model to which, and the note it was sent, to read. A switch
           // whose first turn on the new tool kept no session is still the same switch, made again: its row takes the newer note
           // instead of a second row, unless a turn ran on another tool since.
@@ -1958,7 +1965,7 @@ export class Runtime {
       if (show && !o.wake && !compact && r.provider !== "demo") {
         const word = reviewerWord(earlier, (ref) => this.labelOf(ref));
         if (word) {
-          prompt = `${word.text}\n\n${prompt}`;
+          prompt = `${ours(word.text)}\n\n${prompt}`;
           for (const it of word.reviews) store.putItem(threadId, { ...it, heard: true });
         }
       }
@@ -1968,13 +1975,13 @@ export class Runtime {
         const hasWorkers = Boolean(snap?.members.some((m) => m.name !== "coordinator" && m.state !== "killed"));
         if (!hasWorkers && !text.startsWith("[Swarm board")) {
           const directive = swarmCoordinatorDirective(snap?.mode ?? t.swarm?.mode ?? "teamwork", linerName(familyOf(r.provider)));
-          prompt = `${directive}\n\n${prompt}`;
+          prompt = `${ours(directive)}\n\n${prompt}`;
         }
         // A turn the swarm did not start (the person's message, Carry on, Try again) is given the reports the coordinator was
         // holding for the joined wake, so none is skipped; the person's message stays what the session shows.
         if (!text.startsWith("[Swarm board")) {
           const held = this.swarm.heldDigest(threadId);
-          if (held) prompt = `${held}\n\n${prompt}`;
+          if (held) prompt = `${ours(held)}\n\n${prompt}`;
         }
       }
       // A tool that hasn't ended its turn stopGraceMs after Stop is given up (untilStopped): its live session closes, and the turn ends as stopped.
@@ -1990,7 +1997,7 @@ export class Runtime {
         const tool = this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider;
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `${tool} couldn't pick up its own session any more, so it starts a new one with the conversation so far.` });
         const talk = earlier.some((x) => x.kind === "user" || x.kind === "text");
-        await go(talk ? `${handoff(earlier, t.forkSession !== undefined ? "fork" : "restart")}\n\n${prompt}` : prompt);
+        await go(talk ? `${ours(handoff(earlier, t.forkSession !== undefined ? "fork" : "restart"))}\n\n${prompt}` : prompt);
       }
     } catch (e) {
       if (!abort.signal.aborted) {
@@ -3058,7 +3065,9 @@ export class Runtime {
       const patch = loadLayeredPatch(store.home, store.projects.find((p) => p.id === t.projectId)?.path);
       const ctxMode = t.sidekickContext ?? patch.sidekickContext ?? "isolated";
       const parentItems = ctxMode === "fork" ? store.timeline(threadId) : [];
-      const prompt = ctxMode === "fork" && parentItems.some((x) => x.kind === "user" || x.kind === "text") ? `${handoff(parentItems, "fork", 12000)}\n\n${basePrompt}` : basePrompt;
+      // The conversation so far goes to an Antigravity sidekick with its slash commands made inert, as to a lead (runTurn's ours).
+      const told = ctxMode === "fork" && parentItems.some((x) => x.kind === "user" || x.kind === "text") ? handoff(parentItems, "fork", 12000) : "";
+      const prompt = told ? `${familyOf(provider) === "antigravity" ? inertSlashes(told) : told}\n\n${basePrompt}` : basePrompt;
       began = true;
       // A tool that doesn't hear Stop or its cap is given up as a turn's is (untilStopped), or the brief would hold this session's
       // line of briefs for good. No notice: the brief's row and what the lead is told say how it ended.
@@ -3898,6 +3907,8 @@ export class Runtime {
     t = this.store.threads.find((x) => x.id === threadId);
     if (!t) return;
     const lead = this.resolve(t);
+    // What the last tool suggested you send next was its own: another tool takes the conversation over as text, and suggests its own.
+    if (t.suggestion && t.providerSession && !t.providerSession.startsWith(`${lead.provider}:`)) this.store.patchThread(threadId, { suggestion: undefined });
     const leadKey = liveKeyOf(threadId, t.agent);
     const sideRef = this.pairOf(t) ? t.sidekick : undefined;
     const sideKey = sideRef ? `${liveKeyOf(threadId, `@${sideRef}`)}#sidekick` : undefined;
@@ -4185,6 +4196,14 @@ export class Runtime {
     return Promise.allSettled([...closing, workers, ...this.closing.values(), shutdownOpenCodeDaemons()]).then(() => undefined);
   }
 
+  /** The message the session's tool suggests you send next (Thread.suggestion), shown in its empty message box: the latest wins, "" takes it back. */
+  private suggested(threadId: string, text: string) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    const next = text.trim() || undefined;
+    if (!t || t.suggestion === next) return;
+    this.store.patchThread(threadId, { suggestion: next });
+  }
+
   /**
     The sink a provider writes one turn into, and what it built. `cards`: only a brief's, to put its asks through the lead's cards
     (runBrief): the lead's turn still runs when it ends, so what the lead is doing stays said. `apart`: the folder a swarm worker
@@ -4202,6 +4221,8 @@ export class Runtime {
     const spent = emptyUsage();
     let lastKind: "text" | "reasoning" | null = null;
     let lastBlock = "";
+    /** The tool named the block of what it said last, so it says itself where a paragraph ends. */
+    let lastNamed = false;
     /** What this turn asked you that may still be waiting, and whether the turn has ended. */
     const pending = new Set<string>();
     let over = false;
@@ -4294,6 +4315,7 @@ export class Runtime {
       }
       lastKind = kind;
       lastBlock = key.slice(kind.length + 1);
+      lastNamed = Boolean(block);
       store.appendText(threadId, id, delta);
     };
     /** Holds the turn until you answer, or until it is stopped. */
@@ -4339,6 +4361,21 @@ export class Runtime {
       // Once the turn has ended, a late word from the tool (a timer it left running) changes nothing.
       text: (d, b) => void (!over && (heard(), wrote(d), flow("text", d, b))),
       reasoning: (d, b) => void (!over && (heard(), wrote(d), flow("reasoning", d, b))),
+      withdraw: (key) => {
+        if (over) return;
+        const id = blocks.get(`text:${key}`);
+        if (!id) return;
+        blocks.delete(`text:${key}`);
+        streaming = streaming.filter((x) => x !== id);
+        if (lastKind === "text" && lastBlock === key) lastKind = null;
+        const list = store.timeline(threadId);
+        const at = list.findIndex((x) => x.id === id);
+        if (at < 0) return;
+        list.splice(at, 1);
+        // The saved thread is kept line by line by id, so an item taken out means writing it again whole. Cutting from past the
+        // last turn does that with nothing else cut, and sends the app the timeline as it now stands, as a rewind does.
+        store.truncate(threadId, Number.POSITIVE_INFINITY);
+      },
       tool: (u: ToolUpdate) => {
         let rec = tools.get(u.key);
         // Once the turn has ended, a late word from the tool changes nothing, except on the row of an agent it
@@ -4346,8 +4383,19 @@ export class Runtime {
         if (over && !(u.agent && rec && store.threads.some((t) => t.id === threadId))) return;
         if (!over) {
           heard();
-          settle();
-          lastKind = null;
+          // A new call ends the paragraph before it, for a tool that names no block: what it says next is a new one, and so does a
+          // call shown before that ends now ("Running the tests." then "All pass." are two). A later word on a call that changes
+          // nothing of how it stands (its output so far, Liner's own late one) doesn't, and neither does anything in the middle of
+          // a code block or span, which split there would show as broken Markdown on both sides. A tool that names its blocks
+          // says itself where a paragraph ends.
+          const open = lastKind && !lastNamed ? store.timeline(threadId).findLast((x) => x.id === blocks.get(`${lastKind}:${lastBlock}`)) : undefined;
+          const unnamed = open?.kind === "text" || open?.kind === "reasoning" ? open.text : undefined;
+          const shown = rec ? store.timeline(threadId).findLast((x) => x.id === rec!.id) : undefined;
+          const ends = shown?.kind === "tool" && shown.status === "running" && u.status !== "running";
+          if (unnamed === undefined || ((!rec || ends) && !endsInCode(unnamed))) {
+            settle();
+            lastKind = null;
+          }
         }
         if (!rec) {
           rec = { id: uid("it"), started: Date.now() };
@@ -4665,6 +4713,8 @@ export class Runtime {
         store.putItem(threadId, { kind: "notice", id, turn, at: prev?.at ?? Date.now(), text, ...(o?.stop ? { stop: true } : {}) });
       },
       heard: () => void (!over && heard()),
+      // The lead's own turn's alone (not a brief's cards, a worker apart, or the Reviewer), and not once a later turn has begun.
+      suggest: (text) => void (!cards && !apart && (this.turns.get(threadId)?.turn ?? turn) === turn && agentId === store.thread(threadId).agent && this.suggested(threadId, text)),
       effortNow: (level) => {
         // The lead's alone: it's the thread's model.
         if (agentId !== store.thread(threadId).agent || store.thread(threadId).effortNow === level) return;
@@ -4838,6 +4888,52 @@ export function shownOf(x: unknown): UserShown | undefined {
 
 // The first words of a first message, as a session's name: memory.ts has it, beside the name agents read.
 export { titleFrom };
+
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+/**
+  Markdown that stops inside a code block or a code span: a paragraph split there shows both halves broken (sink's tool).
+  A fence closes on a line of the same mark at least as long; a span closes on a run of as many backticks, and never
+  outlives a blank line.
+*/
+export function endsInCode(text: string) {
+  let fence = "";
+  let ticks = 0;
+  for (const line of text.split(/\r?\n/)) {
+    if (fence) {
+      const close = FENCE_CLOSE.exec(line);
+      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = "";
+      continue;
+    }
+    const open = FENCE_OPEN.exec(line);
+    // A backtick fence's info string can't hold a backtick; a line that does is a code span instead.
+    if (open && (open[1][0] === "~" || !open[2].includes("`"))) {
+      fence = open[1];
+      ticks = 0;
+      continue;
+    }
+    if (!line.trim()) {
+      ticks = 0;
+      continue;
+    }
+    for (let i = 0; i < line.length; ) {
+      if (!ticks && line[i] === "\\") {
+        i += 2;
+        continue;
+      }
+      if (line[i] !== "`") {
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (line[end] === "`") end++;
+      if (!ticks) ticks = end - i;
+      else if (end - i === ticks) ticks = 0;
+      i = end;
+    }
+  }
+  return Boolean(fence) || ticks > 0;
+}
 
 /**
   The conversation so far, for a session that starts fresh: a handoff note. What you asked stays whole and the newest work

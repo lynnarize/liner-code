@@ -12,13 +12,14 @@
   Below Full, on a Mac, each sandbox is a permission profile of Liner Code's that also closes the places that hold keys to reading
   (codex-keys.ts): Codex runs a read it judges safe without asking, and its own sandbox read the whole disk.
 */
-import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
-import { closesOnExit, jsonLines, killTree, marking, spawn, THREAD_ENV, threadMark, which, withCodexPath } from "../exec.ts";
+import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { argvLine, commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
@@ -49,6 +50,17 @@ export function withExit(out: string | undefined, code: unknown) {
   if (typeof code !== "number" || code === 0) return out;
   const why = code === 127 ? ": a command in it isn't installed here" : code === 126 ? ": a command in it can't run" : code > 128 ? `: stopped by signal ${code - 128}` : "";
   return `${out?.trimEnd() ? `${out.trimEnd()}\n` : ""}[exit ${code}${why}]`;
+}
+
+/**
+  A command's or a change's row status from Codex's item. One that was declined (you said no on its card, or the level refused
+  it) never ran: it reads as not done, as a step stopped before it finished does, not as failed, and your no on its card says
+  why. Liner Code's rows have no word of their own for it.
+*/
+export function itemStatus(it: { status?: unknown; exitCode?: unknown }, done: boolean): "running" | "done" | "failed" | "stopped" {
+  if (!done) return "running";
+  if (it.status === "declined") return "stopped";
+  return it.status === "failed" || (typeof it.exitCode === "number" && it.exitCode !== 0) ? "failed" : "done";
 }
 
 const short = (s: unknown, n = 80) => {
@@ -99,6 +111,30 @@ const IN_USE_TEXT = "This conversation is open in another Codex client, such as 
 
 /** How long a closed app server gets to end by itself. */
 const KILL_AFTER_MS = 2000;
+/** How long a close looks for what the app server started before ending it: a slow look never holds the close. */
+const CLOSE_LOOK_MS = 1500;
+
+/** A process as one `ps` lists it, with when it started (ms, to the second), which tells it from another given its pid since. */
+type Started = Proc & { start?: number };
+
+/** This user's processes with their parents and starts, in one `ps` (read in UTC, as exec.ts startedAt reads one). Windows: none. */
+async function listed(): Promise<Started[]> {
+  if (process.platform === "win32") return [];
+  const uid = process.getuid?.();
+  const r = await run("ps", ["-A", "-ww", "-o", "pid=", "-o", "ppid=", "-o", "uid=", "-o", "lstart=", "-o", "command="], { env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, timeout: 5000, maxBuffer: 64 * 1024 * 1024 }).catch(() => null);
+  if (!r || r.code !== 0) return [];
+  return r.stdout.split("\n").flatMap((l): Started[] => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4})\s(.*)$/.exec(l);
+    return m && (uid === undefined || Number(m[3]) === uid) ? [{ pid: Number(m[1]), ppid: Number(m[2]), start: lstartUtc(m[4]), command: m[5].trim() }] : [];
+  });
+}
+
+/**
+  How the app server's processes are looked at, here so a test can stand in for a program whose environment can't be read:
+  `marked`, by its marker (exec.ts markedPids); `list`, the listing with starts; `every`, how often its tree is looked at while
+  Codex runs a command.
+*/
+export const codexLooks = { marked: markedPids, list: listed, every: 2000 };
 /** When to look for a stopped command on Codex's list of what's running: at once, then twice more. */
 const LISTED_AFTER_MS = [0, 300, 1000];
 
@@ -118,8 +154,29 @@ function input(text: string, files: string[] = []) {
   return [{ type: "text", text: text.toWellFormed(), text_elements: [] }, ...images];
 }
 
-/** A Codex failure is a usage limit when Codex says so, by code or in words. */
-export const isLimit = (e: { codexErrorInfo?: unknown; message?: string }) => e.codexErrorInfo === "usageLimitExceeded" || /usage limit|rate limit|hit your limit/i.test(e.message ?? "");
+/**
+  A Codex failure is the plan's usage limit when Codex says so, by code or in words, or when it was turned away for too many
+  requests while one of the plan's windows (as Codex last pushed them) stands used up and not yet reopened. A plain rate limit
+  is not: an API key's tokens-a-minute 429 passes in seconds, and taking it for a used-up plan held Codex out of the fallback
+  picks for an hour. That one is an error.
+*/
+export const isLimit = (e: { codexErrorInfo?: unknown; message?: string }, windows: LimitWindow[] = [], now = Date.now()) => {
+  if (e.codexErrorInfo === "usageLimitExceeded" || /usage limit|hit your limit/i.test(e.message ?? "")) return true;
+  const info = e.codexErrorInfo && typeof e.codexErrorInfo === "object" ? (Object.values(e.codexErrorInfo)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
+  const turnedAway = info?.httpStatusCode === 429 || /rate.?limit|\b429\b|too many requests/i.test(e.message ?? "");
+  return turnedAway && windows.some((w) => w.usedPercent >= 100 && !(w.resetsAt && w.resetsAt <= now));
+};
+
+/** Codex's effort levels from least to most, to tell an effort raised from one lowered. */
+const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/** A hook's output entries of one kind (hook/completed), as plain text: hooks print colour codes, which would show as `[33m`. */
+const hookSaid = (entries: unknown, kind: string) =>
+  (Array.isArray(entries) ? (entries as { kind?: unknown; text?: unknown }[]) : [])
+    .filter((x) => x?.kind === kind && typeof x.text === "string")
+    .map((x) => noEscapes(String(x.text)).replace(/\r/g, "").trim())
+    .filter(Boolean)
+    .join("\n");
 
 /**
   A top-level key of the person's ~/.codex/config.toml, as a string: only what comes before the first table, since a profile's or an
@@ -254,6 +311,21 @@ export class CodexServer {
   private pending = new Map<number | string, { resolve: (v: Json) => void; reject: (e: Error) => void; child: ChildProcessWithoutNullStreams }>();
   private booting: Promise<void> | null = null;
   private stderr = "";
+  /**
+    The running process's own marker (RUN_ENV, with its file), which everything it starts inherits and keeps once it has left the
+    tree (a command sent off with `nohup … &` or setsid, a dev server say), so its close ends that too, as an ACP agent's close
+    and OpenCode's server's do. New for each process, so one started after a close is never taken for the one before.
+  */
+  private mark: Mark | undefined;
+  /** Every process's marker since the last close, one whose process ended by itself included: the close ends what carries each. */
+  private marks: Mark[] = [];
+  /**
+    Every process seen below the app server while it ran a command, by pid, with its start. Codex hands its commands neither the
+    marker file nor, for Apple's own programs, an environment `ps -E` can read (codex 0.177.4: a setsid'd /bin/sleep carries the
+    marker unseen), so one that leaves the tree is known by having been seen in it, and by its start, never by its pid alone.
+  */
+  private seen = new Map<number, number>();
+  private watch: NodeJS.Timeout | undefined;
   onNotify: (method: string, params: Json) => void = () => {};
   onExit: (message: string) => void = () => {};
   onRequest: (method: string, params: Json) => Promise<Json> = async () => {
@@ -274,12 +346,18 @@ export class CodexServer {
     const bin = which("codex", this.env);
     if (!bin) return Promise.reject(new Error("Codex isn't installed."));
     const args = ["app-server", ...Object.entries(this.config).flatMap(([k, v]) => ["-c", `${k}=${toml(v)}`])];
-    // Its session's marker, for the Browser to know a dev server Codex starts as the session's (surfaces.ts).
+    // Its session's marker, for the Browser to know a dev server Codex starts as the session's (surfaces.ts), and its own, which
+    // its close ends what carries. Its file is named for the same value, as Claude Code's is, so a dead engine's sweep finds by
+    // its environment too what let the file go (exec.ts sweepMarks).
     const thread = this.env[THREAD_ENV];
-    const { stdio, done } = marking(["pipe", "pipe", "pipe"], thread ? [threadMark(thread)] : []);
+    const value = randomUUID();
+    const mark: Mark = { name: RUN_ENV, value, file: process.platform === "win32" ? undefined : markFile("run", value) };
+    this.mark = mark;
+    this.marks.push(mark);
+    const { stdio, done } = marking(["pipe", "pipe", "pipe"], [mark, ...(thread ? [threadMark(thread)] : [])]);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(bin, args, { cwd: this.cwd, env: withCodexPath(bin, this.env), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
+      child = spawn(bin, args, { cwd: this.cwd, env: withCodexPath(bin, { ...this.env, [RUN_ENV]: value }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
     } finally {
       done();
     }
@@ -380,29 +458,115 @@ export class CodexServer {
   }
 
   /**
-    Ends the app server; settles once its process has exited, so whoever waits (Runtime.ending) opens the next one on this thread
-    only then: one that resumes the thread beside the old process still holding it is refused as in use (IN_USE). Bounded: if it
-    hasn't gone a second after the SIGKILL, it settles anyway, rather than holding the next turn for good.
+    What this process started that has left its tree and still runs: marked as its own, but no longer below it (a command sent off
+    with `nohup … &`, setsid or a double fork, a dev server say). Its close would end those, so an idle close and a reopen wait.
+    A listing that doesn't answer leaves the app server's own children among them too: kept rather than ended, never the reverse.
+  */
+  async detached(): Promise<number[]> {
+    const c = this.child;
+    const mark = this.mark;
+    if (!c?.pid || !mark) return [];
+    const [all, pids] = await Promise.all([codexLooks.list().catch(() => [] as Started[]), codexLooks.marked(mark).catch(() => new Set<number>())]);
+    const tree = new Set([c.pid, ...below(all, c.pid).map((p) => p.pid)]);
+    // And what was seen in its tree and has left it: by its pid and its start together, so a pid given out since is never taken for it.
+    const left = this.left(all).filter((p) => !tree.has(p.pid));
+    return [...new Set([...[...pids].filter((pid) => !tree.has(pid)), ...left.map((p) => p.pid)])];
+  }
+
+  /** Looks at its tree now and every few seconds while `on` (a command of its runs), and once more as that ends. */
+  watching(on: boolean) {
+    if (on && !this.watch) {
+      void this.look();
+      this.watch = setInterval(() => void this.look(), codexLooks.every);
+      this.watch.unref();
+    } else if (!on && this.watch) {
+      clearInterval(this.watch);
+      this.watch = undefined;
+      void this.look();
+    }
+  }
+
+  /** Remembers what is below the app server now, with each one's start. */
+  private async look() {
+    const pid = this.child?.pid;
+    if (!pid) return;
+    const all = await codexLooks.list().catch(() => [] as Started[]);
+    // below() keeps the listing's own rows, starts and all.
+    for (const p of below(all, pid) as Started[])
+      if (p.start !== undefined) {
+        this.seen.delete(p.pid);
+        this.seen.set(p.pid, p.start);
+      }
+    // The oldest go first: a session that runs many commands keeps a bounded list.
+    for (const pid of this.seen.keys()) {
+      if (this.seen.size <= 2000) break;
+      this.seen.delete(pid);
+    }
+  }
+
+  /** Of the processes seen in its tree, those that still run as the same process: the same pid with the same start, in `all`. */
+  private left(all: Started[], seen = this.seen) {
+    return all.filter((p) => p.start !== undefined && seen.get(p.pid) === p.start);
+  }
+
+  /**
+    Ends the app server and everything marked as its own, as an ACP agent's close does (acp.ts close): its tree, read first (once
+    it goes, what it started is pid 1's), then whatever still carries the marker of any process it ran since the last close, a
+    command sent to the background with nohup or setsid among them, children first, and checked gone (exec.ts endAll). Settles once
+    all of it has gone, so whoever waits (Runtime.ending) opens the next one on this thread only then: one that resumes the thread
+    beside the old process still holding it is refused as in use (IN_USE). Bounded: an app server that hasn't gone a second after
+    its SIGKILL is let go, rather than holding the next turn for good.
   */
   close(): Promise<void> {
     const c = this.child;
     this.child = null;
     // Asked again after this, it starts a process of its own rather than standing on this one's start.
     this.booting = null;
-    if (!c || c.exitCode !== null || c.signalCode !== null) return Promise.resolve();
-    const gone = new Promise<void>((resolve) => {
-      const cap = setTimeout(resolve, KILL_AFTER_MS + 1000);
-      cap.unref();
-      c.once("exit", () => (clearTimeout(cap), resolve()));
+    const marks = this.marks.splice(0);
+    this.mark = undefined;
+    clearInterval(this.watch);
+    this.watch = undefined;
+    const seen = new Map(this.seen);
+    this.seen.clear();
+    const up = Boolean(c && c.exitCode === null && c.signalCode === null);
+    let timer: NodeJS.Timeout | undefined;
+    const tree = up && c!.pid && process.platform !== "win32" ? Promise.race([codexLooks.list().then((all) => below(all, c!.pid!), () => [] as Proc[]), new Promise<Proc[]>((r) => (timer = setTimeout(() => r([]), CLOSE_LOOK_MS)))]).finally(() => clearTimeout(timer)) : Promise.resolve([] as Proc[]);
+    // What carries a marker, by its environment where that can be read, listed for endAll.
+    const carrying = async (mark: Mark) => {
+      const pids = await codexLooks.marked(mark);
+      return pids.size ? (await codexLooks.list()).filter((p) => pids.has(p.pid)) : [];
+    };
+    // What was seen in its tree and left it, each listed again just before it's ended: the same start, or it's another process.
+    const strays = async () => this.left(await codexLooks.list(), seen);
+    const ended = tree.then((left) => {
+      if (!c || !up) return endAll(left).then(() => undefined, () => undefined);
+      const gone = new Promise<void>((resolve) => {
+        const cap = setTimeout(resolve, KILL_AFTER_MS + 1000);
+        cap.unref();
+        c.once("exit", () => (clearTimeout(cap), resolve()));
+      });
+      // On Windows, with the commands it started (they leave its job by themselves).
+      if (process.platform === "win32") killTree(c);
+      else {
+        c.kill();
+        // One that ignores it would stay for good, unseen.
+        setTimeout(() => c.exitCode === null && c.signalCode === null && c.kill("SIGKILL"), KILL_AFTER_MS).unref();
+      }
+      // What was below it, though it left its group: ended with it, and asked again harmlessly if it went with it.
+      return Promise.all([gone, endAll(left).then(() => undefined, () => undefined)]).then(() => undefined);
     });
-    // On Windows, with the commands it started (they leave its job by themselves).
-    if (process.platform === "win32") killTree(c);
-    else {
-      c.kill();
-      // One that ignores it would stay for good, unseen.
-      setTimeout(() => c.exitCode === null && c.signalCode === null && c.kill("SIGKILL"), KILL_AFTER_MS).unref();
-    }
-    return gone;
+    return Promise.all([
+      ended,
+      ...marks.map((mark) =>
+        tree
+          .then(() => carrying(mark))
+          .then((left) => endAll(left, () => carrying(mark)))
+          .then(() => undefined, () => undefined)
+          // The marker goes with the process that held it, once nothing holds it.
+          .finally(() => mark.file && rmSync(mark.file, { force: true })),
+      ),
+      ...(seen.size ? [tree.then(strays).then((left) => endAll(left, strays)).then(() => undefined, () => undefined)] : []),
+    ]).then(() => undefined);
   }
 }
 
@@ -451,6 +615,17 @@ export class CodexServerSession implements ProviderSession {
   private compacting = false;
   /** A retry's line on the timeline, while Codex retries. */
   private retry: string | null = null;
+  /** This turn's answers that have streamed and not yet completed, by item. */
+  private drafts = new Set<string>();
+  /**
+    Answers a stream error cut off (an `error` with willRetry): Codex starts the answer again as a new item and never completes
+    these, so each is taken back once a replacement completes, rather than left half-written above the whole answer.
+  */
+  private cutOff = new Set<string>();
+  /** What a hook that stopped this turn's run said (hook/completed), for the turn's error. */
+  private hookStop: string | null = null;
+  /** The thinking level the thread was opened with: Codex keeps a loaded thread at it and ignores a higher one a turn asks for. */
+  private loadedEffort: string | null = null;
   /** The main allowance's windows as Codex last pushed them (account/rateLimits/updated): a usage limit says from them when it reopens. */
   private windows: LimitWindow[] = [];
   /** Subagents' turns running, by thread (each thread on this connection is this session's: it has its own process). */
@@ -533,13 +708,18 @@ export class CodexServerSession implements ProviderSession {
     const inside = this.o.scan ? { web_search: "disabled" } : {};
     // Codex's own goals off: Codex starts a goal's next turn by itself once a turn ends, where no turn of Liner Code's shows it, asks
     // in it or stops it. Liner Code's /goal runs its own turns. An endpoint's config may still set it.
-    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config };
+    // The thinking level goes with the thread too, not only with each turn: Codex runs a loaded thread at the level it was opened
+    // with and ignores a higher one turn/start asks for, so a thread opened without one ran at config.toml's. The one you picked wins.
+    const effort = codexEffort(this.o.effort);
+    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...(effort ? { model_reasoning_effort: effort } : {}) };
     // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
     // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), ...config } : config });
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
+    // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
+    // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
     const refused = (e: Error) => Boolean(profile) && /permission|profile/i.test(e.message);
     let keys = Boolean(profile);
@@ -568,6 +748,7 @@ export class CodexServerSession implements ProviderSession {
     if (profile) this.profiled = keys && (r.activePermissionProfile as Json | null | undefined)?.id === profile;
     this.thread = String((r.thread as Json).id);
     this.sink?.session(this.thread);
+    this.loadedEffort = effort;
     this.opened = true;
   }
 
@@ -584,6 +765,9 @@ export class CodexServerSession implements ProviderSession {
     this.sink = sink;
     this.signal = signal;
     this.streamed.clear();
+    this.drafts.clear();
+    this.cutOff.clear();
+    this.hookStop = null;
     this.failure = null;
     this.stopping = false;
     const stop = () => {
@@ -783,9 +967,49 @@ export class CodexServerSession implements ProviderSession {
   }
 
   async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
-    // Model, effort and access go with each turn, so they change in place.
+    // Model, effort and access go with each turn, so they change in place; but Codex ignores a turn's effort above the one its
+    // loaded thread was opened with, and a thread/resume with new settings while it's loaded. A higher effort is reopened instead:
+    // a new app server resumes the thread with it (open). A lower one is taken from the turn.
+    // Not while an agent or a command of its still works: closing the app server would end it. The turn carries the effort as
+    // before, and the raise is owed (owes), so the next update reopens once nothing runs; loadedEffort still holds the old level.
+    // Nor while something it left in the background runs (lingers), as Claude Code keeps its effort while a task of its runs.
+    const raised = this.opened && this.raises(codexEffort(o.effort));
     Object.assign(this.o, o);
-    return true;
+    this.owed = raised && (this.busy() || (await this.lingers()));
+    return !raised || this.owed;
+  }
+
+  /**
+    Whether something an earlier turn left running would end with the app server: a command on Codex's own list of what runs in
+    the background (a dev server it started), or one that left its tree (exec.ts Mark: `nohup … &`, setsid), which its close now
+    ends. A list that doesn't come, or a Codex without one, says nothing here: an effort you raised isn't held for good on it.
+  */
+  private async lingers() {
+    if (!this.thread || !this.server.child) return false;
+    for (const threadId of [this.thread, ...this.kids.keys()]) {
+      const page = (await this.server.request("thread/backgroundTerminals/list", { threadId }, Math.min(this.listWait, 3000)).catch(() => null)) as { data?: unknown[] } | null;
+      if (Array.isArray(page?.data) && page.data.length) return true;
+    }
+    return (await this.server.detached()).length > 0;
+  }
+
+  /** A higher effort update() took and couldn't reopen for yet: the runtime asks again next turn. */
+  private owed = false;
+  owes() {
+    return this.owed;
+  }
+
+  /** Whether something of this session's works between turns that closing its app server would end: an agent, a command, a wake. */
+  private busy() {
+    return Boolean(this.running.size || this.others.size || this.waking?.pending || [...this.agents.values()].some((a) => (a.agent.state ?? a.status) === "running"));
+  }
+
+  /** Whether an effort is above the one the thread was opened with: with none, above the one config.toml or an endpoint sets, if it says. */
+  private raises(effort: string | null) {
+    const at = EFFORTS.indexOf(effort ?? "");
+    if (at < 0) return false;
+    const base = this.loadedEffort ?? String(this.o.config?.model_reasoning_effort ?? codexConfigKey(this.o.env, "model_reasoning_effort") ?? "");
+    return at > EFFORTS.indexOf(base);
   }
 
   /**
@@ -816,6 +1040,9 @@ export class CodexServerSession implements ProviderSession {
       const page = (await this.server.request("thread/backgroundTerminals/list", { threadId }, this.listWait).catch(() => null)) as { data?: unknown[] } | null;
       if (!Array.isArray(page?.data) || page.data.length) return false;
     }
+    // Nor one that left its tree (`nohup … &`, setsid), which its close would end: kept, as Claude Code's are, and an
+    // agent's whose marked work is still running (acp.ts settled).
+    if ((await this.server.detached()).length) return false;
     return !this.sink && !this.running.size && !this.others.size;
   }
 
@@ -859,6 +1086,7 @@ export class CodexServerSession implements ProviderSession {
     const c = this.running.get(item);
     if (!c) return;
     this.running.delete(item);
+    this.server.watching(this.running.size > 0);
     const processId = c.processId ?? (await this.processOf(c.threadId, item).catch(() => null));
     if (processId) await this.server.request("thread/backgroundTerminals/terminate", { threadId: c.threadId, processId }).catch(() => {});
   }
@@ -912,9 +1140,12 @@ export class CodexServerSession implements ProviderSession {
       }
     } else if (method === "item/started" && item?.type === "commandExecution") {
       this.running.set(String(item.id), { threadId: threadId ?? this.thread ?? "", turnId: String(p.turnId ?? ""), processId: typeof item.processId === "string" ? item.processId : null });
+      // What a command sends off (setsid) is told as its own only by having been seen below the app server (CodexServer.seen).
+      this.server.watching(true);
       if (this.stopping) void this.endCommand(String(item.id));
     } else if (method === "item/completed" && item?.type === "commandExecution") {
       this.running.delete(String(item.id));
+      this.server.watching(this.running.size > 0);
     }
     // An approval for a subagent's edit comes through this session, so its files are needed here too.
     // Kept only until the item ends: its approval comes before that, never after.
@@ -1015,6 +1246,7 @@ export class CodexServerSession implements ProviderSession {
     switch (method) {
       case "item/agentMessage/delta":
         this.streamed.add(String(p.itemId));
+        this.drafts.add(String(p.itemId));
         sink.text(String(p.delta ?? ""), String(p.itemId));
         return;
       case "item/commandExecution/outputDelta": {
@@ -1080,6 +1312,9 @@ export class CodexServerSession implements ProviderSession {
       case "error": {
         const e = (p.error ?? {}) as { message?: string; codexErrorInfo?: unknown };
         if (p.willRetry) {
+          // The answers streaming now were cut off with the stream: Codex writes the answer again as a new item.
+          for (const id of this.drafts) this.cutOff.add(id);
+          this.drafts.clear();
           // One line for a run of retries, counting up (as claude.ts does).
           this.retry ??= `retry-${this.turnId ?? ""}`;
           return sink.notice(`${e.message ?? "Codex hit a problem"}; it's trying again.`, this.retry);
@@ -1094,6 +1329,18 @@ export class CodexServerSession implements ProviderSession {
         }
         return;
       }
+      // A hook of your Codex config ran (codex-cli 0.17x): what it warns of is a line on the timeline, and why it stopped the run
+      // is the turn's error, as it ends. Codex shows neither by itself to a client.
+      case "hook/completed": {
+        const run = (p.run ?? {}) as { entries?: unknown; eventName?: unknown; source?: unknown; status?: unknown };
+        if (typeof p.turnId !== "string" || (this.turnId && p.turnId !== this.turnId)) return;
+        const hook = `Codex's ${typeof run.eventName === "string" && run.eventName ? `${run.eventName} hook` : "hook"}${typeof run.source === "string" && run.source && run.source !== "unknown" ? ` (${run.source})` : ""}`;
+        const warning = hookSaid(run.entries, "warning");
+        if (warning) sink.notice(`${hook} warns: ${warning}`);
+        const stop = run.status === "stopped" ? hookSaid(run.entries, "stop") : "";
+        if (stop) this.hookStop = `${hook} stopped the run: ${stop}`;
+        return;
+      }
       case "turn/completed": {
         const turn = p.turn as { id?: string; status?: string; error?: { message?: string; codexErrorInfo?: unknown } | null } | undefined;
         // A turn you stopped ending late, or one that isn't this one: the turn running now goes on.
@@ -1102,8 +1349,17 @@ export class CodexServerSession implements ProviderSession {
         if (turn?.id && this.early) return void this.early.set(turn.id, p);
         const failed = turn?.status === "interrupted" ? null : ((turn?.status === "failed" ? turn.error : null) ?? this.failure);
         this.failure = null;
+        // A hook stopped the run, not you (your Stop ends the turn as stopped): its reason is why the turn ended, said with
+        // Codex's own error when there's one.
+        const hookStop = this.stopping ? null : this.hookStop;
+        this.hookStop = null;
+        if (hookStop && !(failed && isLimit(failed, this.windows))) {
+          sink.error(failed?.message ? `${hookStop}\n\n${failed.message}` : hookStop);
+          this.done?.();
+          return;
+        }
         if (failed) {
-          if (isLimit(failed)) {
+          if (isLimit(failed, this.windows)) {
             // It reopens once every full window has.
             const full = this.windows.filter((w) => w.usedPercent >= 100);
             const until = full.length && full.every((w) => w.resetsAt) ? Math.max(...full.map((w) => w.resetsAt!)) : undefined;
@@ -1134,6 +1390,15 @@ export class CodexServerSession implements ProviderSession {
     switch (it.type) {
       case "agentMessage":
         if (done && !this.streamed.has(id) && it.text) sink.text(String(it.text), id);
+        if (done) {
+          this.drafts.delete(id);
+          // One that was cut off completed after all: it's no draft. A replacement that came whole takes back the ones cut off.
+          if (this.cutOff.delete(id)) return;
+          if (String(it.text ?? "").trim() && this.cutOff.size) {
+            for (const key of this.cutOff) sink.withdraw?.(key);
+            this.cutOff.clear();
+          }
+        }
         return;
       case "reasoning": {
         const summary = ((it.summary as string[] | undefined) ?? []).join("\n");
@@ -1141,8 +1406,8 @@ export class CodexServerSession implements ProviderSession {
         return;
       }
       case "commandExecution": {
-        const status = String(it.status);
-        const failed = status === "failed" || status === "declined" || (done && typeof it.exitCode === "number" && it.exitCode !== 0);
+        const status = itemStatus(it, done);
+        const failed = status === "failed";
         const input = unwrap(String(it.command ?? ""));
         const title = `Run ${short(input, 60)}`;
         // Its output streams in while it runs (outputDelta); the finished item brings all of it.
@@ -1150,12 +1415,12 @@ export class CodexServerSession implements ProviderSession {
         else if (!this.outputs.has(id)) this.outputs.set(id, { text: "", title, input });
         // All of a long command's output is kept to the row's own limit, its end, as while it ran (outputDelta).
         const out = ((it.aggregatedOutput as string | null) ?? undefined)?.slice(-20000);
-        sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(out, it.exitCode) : out, status: !done ? "running" : failed ? "failed" : "done" });
+        sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(out, it.exitCode) : out, status });
         return;
       }
       case "fileChange": {
         const paths = this.pathsOf(it);
-        sink.tool({ key: id, tool: "apply_patch", toolKind: "edit", title: editTitle(paths), path: paths[0], status: !done ? "running" : it.status === "failed" || it.status === "declined" ? "failed" : "done" });
+        sink.tool({ key: id, tool: "apply_patch", toolKind: "edit", title: editTitle(paths), path: paths[0], status: itemStatus(it, done) });
         return;
       }
       case "mcpToolCall": {

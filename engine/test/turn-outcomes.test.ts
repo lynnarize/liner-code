@@ -231,14 +231,18 @@ test("A failure's kind is read from its words: a key refused, a rate limit, a cl
 
 test("The quiet watch doesn't count time this computer was paused: a turn fine when it paused isn't called stuck on waking", async () => {
   let release = () => {};
+  let started = () => {};
+  const going = new Promise<void>((r) => (started = r));
   const restore = tool(async (_text, sink, signal) => {
     sink.text("Starting.");
-    await new Promise<void>((r) => ((release = r), signal.addEventListener("abort", () => r(), { once: true })));
+    await new Promise<void>((r) => ((release = r), started(), signal.addEventListener("abort", () => r(), { once: true })));
   });
   try {
     const { store, runtime } = session();
     const sent = runtime.send("t", "build it");
-    await new Promise((r) => setTimeout(r, 50));
+    // Waits for the turn to be under way rather than a fixed time: on a busy machine the tool can start later than that, and
+    // a release before it starts would leave the turn waiting for good.
+    await going;
     const t0 = Date.now();
     // Paused for an hour: the watchdog's next beat comes an hour late.
     runtime.beat(t0 + 3_600_000, 30_000);

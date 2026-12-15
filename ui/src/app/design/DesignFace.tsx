@@ -505,7 +505,7 @@ function EmptyHint() {
   if (!empty) return null;
   return (
     <p className="ld-hint" aria-live="polite">
-      <b>Nothing here yet.</b> Say what to make, or draw with the tools in the top row.
+      <b>Nothing here yet.</b> Say what to make, or draw with the tools at the canvas's side.
     </p>
   );
 }

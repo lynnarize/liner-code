@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introducing Liner Code</title>
+<link rel="stylesheet" href="ad.css">
+</head>
+<body>
+<div id="stage">
+  <div id="left"></div>
+  <div id="card"><canvas id="band"></canvas></div>
+  <div id="win"><canvas width="1472" height="920"></canvas><canvas width="1472" height="920"></canvas></div>
+  <div id="text"></div>
+  <div id="black"></div>
+</div>
+<!-- The slow song is 87.96 beats a minute (a beat is 0.68212 s); song.wav is four bars of its build, the second drop and two quiet bars, with one beat before them. -->
+<script>window.AD = { bpm: 60 / 0.68212, beats: 112, lead: 5, fade: 3 };</script>
+<script src="icons.js"></script>
+<script src="brands.js"></script>
+<script src="takes.js"></script>
+<script src="spec.js"></script>
+<script src="engine.js"></script>
+<script src="ad.js"></script>
+</body>
+</html>

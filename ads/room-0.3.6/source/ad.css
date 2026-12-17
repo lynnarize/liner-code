@@ -1,0 +1,37 @@
+/* The words over the film. The room itself is drawn in scene.js; here are only the captions, the small labels that
+   follow things in the room, and the end card. */
+@font-face { font-family: "Inter"; src: url("fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-400.woff2") format("woff2"); font-weight: 400; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+#stage {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #000; color: #f2f2f3;
+  font-family: "Inter", sans-serif; font-optical-sizing: auto; font-feature-settings: "ss01", "cv11"; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+}
+#gl { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: block; }
+
+/* A feature's word and its one line, low on the left where the lens leaves the desk dark. */
+#words { position: absolute; left: 112px; bottom: 104px; width: 1100px; }
+/* A soft patch of dark under the words, so they read over the app's own text; it has no edge to see. */
+#shade { position: absolute; left: -420px; bottom: -380px; width: 1900px; height: 1100px; background: radial-gradient(closest-side, rgba(2, 2, 4, 0.9) 0%, rgba(2, 2, 4, 0.72) 42%, rgba(2, 2, 4, 0) 100%); opacity: 0; }
+#words .w { font-size: 124px; font-weight: 620; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; text-shadow: 0 2px 40px rgba(0, 0, 0, 0.55); }
+#words .l { margin-top: 22px; font-size: 35px; font-weight: 440; letter-spacing: -0.018em; line-height: 1.28; color: rgba(242, 242, 243, 0.78); text-shadow: 0 1px 24px rgba(0, 0, 0, 0.7); }
+
+/* The quiet line before the drop. */
+#hook { position: absolute; left: 0; right: 0; bottom: 60px; text-align: center; font-size: 40px; font-weight: 450; letter-spacing: -0.02em; color: rgba(242, 242, 243, 0.86); text-shadow: 0 1px 30px rgba(0, 0, 0, 0.8); }
+
+/* Labels that follow a thing in the room, in the mono the app's sea captions use. */
+#tags { position: absolute; inset: 0; pointer-events: none; }
+.tag { position: absolute; left: 0; top: 0; font-family: "Geist Mono", monospace; font-size: 21px; letter-spacing: 0.02em; line-height: 1.5; color: rgba(214, 224, 255, 0.92); white-space: nowrap; text-shadow: 0 0 18px rgba(0, 0, 0, 0.9); }
+.tag b { font-weight: 400; color: rgba(214, 224, 255, 0.5); }
+.tag i { font-style: normal; display: inline-block; width: 9px; height: 9px; margin-right: 12px; background: #6f9bff; vertical-align: 2px; }
+.tag.sleep i { background: rgba(214, 224, 255, 0.35); }
+
+/* The end card. */
+#end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; }
+#mark { width: 150px; height: 150px; margin-bottom: 26px; }
+#name { font-size: 132px; font-weight: 640; letter-spacing: -0.05em; line-height: 1; }
+#now { margin-top: 34px; font-size: 46px; font-weight: 480; letter-spacing: -0.025em; color: rgba(242, 242, 243, 0.92); }
+#free { margin-top: 18px; font-size: 30px; font-weight: 430; letter-spacing: -0.012em; color: rgba(242, 242, 243, 0.6); }
+#url { margin-top: 44px; font-family: "Geist Mono", monospace; font-size: 30px; letter-spacing: 0.01em; color: #8fb0ff; }

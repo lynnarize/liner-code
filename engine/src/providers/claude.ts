@@ -161,11 +161,13 @@ const LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
 const sdkEffort = (e: string) => (e === "ultracode" ? "xhigh" : LEVELS.has(e) ? (e as "low") : undefined);
 
 /** Liner Code's own server and the connections you added, as Claude Code takes MCP servers. */
-export function claudeMcp(o: Pick<OpenOptions, "mcp">, connections: Connection[] = []): Record<string, McpServerConfig> {
+export function claudeMcp(o: Pick<OpenOptions, "mcp" | "chat">, connections: Connection[] = []): Record<string, McpServerConfig> {
   const out: Record<string, McpServerConfig> = {};
   // Its own wait, in ms: Claude Code waits on a call for good unless MCP_TOOL_TIMEOUT says otherwise, and a low one in your
   // shell would cut a sidekick's brief short. Progress notifications don't extend it.
-  if (o.mcp) out.liner = { type: "stdio", command: o.mcp.command, args: o.mcp.args, env: o.mcp.env, timeout: LINER_WAIT_SEC * 1000 };
+  // In a bot's chat its few tools are in the first prompt, never behind Claude Code's tool search: they are all it works with, and
+  // a model that has to look for bot_work first may say it can't start work (seen on the real tool, 2.1.351).
+  if (o.mcp) out.liner = { type: "stdio", command: o.mcp.command, args: o.mcp.args, env: o.mcp.env, timeout: LINER_WAIT_SEC * 1000, ...(o.chat ? { alwaysLoad: true } : {}) };
   // `liner` is ours, and its tools go without a card: a connection of that name is any other server.
   for (const c of connections) out[c.name === "liner" ? "liner-addon" : c.name] = c.http ? { type: "http", url: c.http.url, headers: c.http.headers } : { type: "stdio", command: c.stdio!.command, args: c.stdio!.args, env: c.stdio!.env };
   return out;
@@ -646,6 +648,12 @@ const AUTO_OFF_BY: Record<AutoOffBy, string> = {
 export const autoOffNote = (by: AutoOffBy) => (by === "managed" ? `Unavailable: ${AUTO_OFF_BY.managed}, so a session at Auto asks before Claude Code acts.` : `Off here: ${AUTO_OFF_BY[by]}.`);
 /** A side chat reads and answers: editing, and plan mode's way in and out, stay with the session. */
 const SIDE_DENIED = ["Edit", "MultiEdit", "Write", "NotebookEdit", "EnterPlanMode", "ExitPlanMode"];
+/**
+  A bot's chat only talks (OpenOptions.chat): no edits, plan mode, shell, agents, schedules or worktrees of Claude Code's own, no
+  search of the disk and no web, and it asks the person through bot_ask, whose card waits for days, rather than AskUserQuestion,
+  which holds its turn. Read stays, for the files the person attaches only (canUseTool).
+*/
+export const CHAT_DENIED = [...SIDE_DENIED, "Bash", "Task", "Agent", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger", "AskUserQuestion", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"];
 /** What a Liner Security scan doesn't get of Claude Code's own (OpenOptions.scan): what reaches past the project, or spawns. */
 export const SCAN_DENIED = ["WebFetch", "WebSearch", "Agent", "Task", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger"];
 /** Just a model, for an app (plain): every built-in that reaches this Mac, denied by rule as well as left out. */
@@ -1138,7 +1146,7 @@ class ClaudeSession implements ProviderSession {
     // Sealed (a Specialist scan): Liner's own server alone, and none of your settings files (so no hooks, plugins or CLAUDE.md),
     // skills, MCP servers or subagents; the Skill tool refused too.
     // What a side chat, a sidekick or a scan may not use, said once for both lists below.
-    const denied = [...new Set([...(o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : [])])];
+    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : [])])];
     const sealed: Partial<Options> = o.sealed && !o.plain ? { settingSources: [], skills: [], plugins: [], strictMcpConfig: true, agents: undefined, disallowedTools: [...new Set([...denied, "Skill"])] } : {};
     const plain: Partial<Options> = o.plain ? { tools: [], settingSources: [], settings: { permissions: { deny: PLAIN_DENIED } }, mcpServers: undefined, agents: undefined, permissionMode: "default", disallowedTools: ["mcp__*"], systemPrompt: o.soul, thinking: { type: "disabled" } } : {};
     // Below Full, the project's own hooks and .mcp.json servers wait for you to trust the folder (claude-trust.ts). Sealed and
@@ -1160,7 +1168,7 @@ class ClaudeSession implements ProviderSession {
       // project's allow rules as ask rules while they're held back (claude-trust.ts).
       settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...held, permissions: { ask: [...LINER_ASKS, ...(held.permissions?.ask ?? [])] } },
       thinking: { type: "adaptive", display: "summarized" },
-      permissionMode: o.side ? "default" : modeOf(this.access, this.noAuto),
+      permissionMode: o.side || o.chat ? "default" : modeOf(this.access, this.noAuto),
       // A sidekick sends no agents of its own: the lead waits on it, and nobody would see theirs. Workflow runs a script of agents
       // (Claude Code 2.1.322 offers it beside Agent), so it goes too.
       disallowedTools: denied.length ? denied : undefined,
@@ -1174,7 +1182,7 @@ class ClaudeSession implements ProviderSession {
       systemPrompt: { type: "preset", preset: "claude_code", append: o.soul || undefined },
       // A message you might send next, after each turn, for the empty message box: Claude Code's own switches still turn it off
       // (CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION, promptSuggestionEnabled in its settings). Not where no message box waits for it.
-      promptSuggestions: o.plain || o.side || o.sidekick || o.swarm || o.scan || o.ephemeral || o.sealed ? undefined : true,
+      promptSuggestions: o.plain || o.side || o.chat || o.sidekick || o.swarm || o.scan || o.ephemeral || o.sealed ? undefined : true,
       env,
       permissionPrompts: "host",
       pathToClaudeCodeExecutable: sdkPath(this.path) ?? undefined,
@@ -1190,6 +1198,11 @@ class ClaudeSession implements ProviderSession {
         const forced = await this.ruleCaught(name, input, ask);
         // Liner Code's own tools are allowed here without a card. Most only reach this session's Browser, the Simulator, its timeline, or read Liner Design's canvas. Those that write (design_frame, design_node with html, design_built) only write inside .liner/designs/ of this folder, on a canvas the person is watching, with a copy kept each turn to go back to; the engine refuses them in a session that only reads (Read only, a side chat: plan mode and Codex's read-only sandbox are how those run), whatever the tool. design_picture, which spends money, asks on its own card.
         if (name.startsWith("mcp__liner__") && !forced && handedOver(mcpServer?.source)) return { behavior: "allow", updatedInput: input };
+        // A bot's chat only talks: the files the person attached are all it reads, whatever its level would let by.
+        if (o.chat) {
+          if (name === "Read" && !forced && this.isAttached(input.file_path)) return { behavior: "allow", updatedInput: input };
+          return { behavior: "deny", message: "This chat only talks: it reads only the files the person attached here. To look at a project, start work there with bot_work." };
+        }
         // The agent asks you to choose: shown as a question card, answered in its input.
         if (name === "AskUserQuestion" && Array.isArray(input.questions)) {
           const questions = (input.questions as { question: string; header?: string; options?: { label: string; description?: string }[]; multiSelect?: boolean }[]).map((q) => ({
@@ -2048,7 +2061,7 @@ class ClaudeSession implements ProviderSession {
     const { what, own } = heldWords(holds);
     const folder = resolve(this.o.cwd);
     // A side chat, a sidekick, a team member or a scan isn't where you decide about the project: they only say so.
-    const aside = this.o.side || this.o.sidekick || this.o.swarm || this.o.scan;
+    const aside = this.o.side || this.o.chat || this.o.sidekick || this.o.swarm || this.o.scan;
     if (!aside && !declined.has(folder)) {
       const question = `This project's Claude settings run things on their own: ${what}. Below Full access Liner Code holds them back until you trust this project.${own}`;
       const answers = await sink.ask([{ question, header: "Claude settings", options: [{ label: TRUST_PROJECT, description: "They run in every Claude Code session in this folder from now on." }, { label: "Not now", description: "Claude Code works here without them." }] }], signal, { optional: true }).catch(() => null);

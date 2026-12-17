@@ -703,9 +703,11 @@ export class CodexServerSession implements ProviderSession {
     // An API endpoint's model provider, when this Codex runs one.
     // A sidekick sends no agents of its own. Both keys are booleans codex-cli 0.167.0 takes (its config load
     // rejects any other type for either): agents.enabled is the one OpenAI documents, features.multi_agent the feature flag.
-    const alone = this.o.sidekick || this.o.scan ? { "agents.enabled": false, "features.multi_agent": false } : {};
-    // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting).
-    const inside = this.o.scan ? { web_search: "disabled" } : {};
+    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell nor a picture opened from the disk, as on Claude Code.
+    const alone = { ...(this.o.sidekick || this.o.scan || this.o.chat ? { "agents.enabled": false, "features.multi_agent": false } : {}), ...(this.o.chat ? { "features.shell_tool": false, "features.unified_exec": false, "features.view_image": false } : {}) };
+    // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting). Nor
+    // does a bot's chat, which only talks.
+    const inside = this.o.scan || this.o.chat ? { web_search: "disabled" } : {};
     // Codex's own goals off: Codex starts a goal's next turn by itself once a turn ends, where no turn of Liner Code's shows it, asks
     // in it or stops it. Liner Code's /goal runs its own turns. An endpoint's config may still set it.
     // The thinking level goes with the thread too, not only with each turn: Codex runs a loaded thread at the level it was opened

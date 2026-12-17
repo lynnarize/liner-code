@@ -94,8 +94,8 @@ test("The sidebar's held order settles when another face's body takes the list's
 
 test("The Dock badge and the menu bar item count what the sidebar's pill counts: a finished session you haven't read is news, not a need", () => {
   const app = code("App.tsx");
-  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length;/);
-  assert.match(app, /needs: live\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.map\(/);
+  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length \+ askingBots\.length;/);
+  assert.match(app, /needs: \[\.\.\.live\.filter\(\(t\) => statusKind\(t\) === "needs"\), \.\.\.askingBots\]\.map\(/);
   assert.doesNotMatch(between(app, "const needs = threads", "useEffect(() => bridge.status("), /needsYou\(/, "the Dock or the tray still counts news as a need");
   // What the two tests say of one finished session not yet read: the Dock now follows the pill's.
   const news = thread({ status: "done", unread: true });
@@ -112,7 +112,7 @@ test("The details card shows Commit and Push only when they can act", () => {
   const env = code("Env.tsx");
   assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
   const card = fn(env, "export function DetailsCard(");
-  assert.match(card, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "the card offers a Push with nothing to push, or a Commit with nothing to commit");
+  assert.match(card, /const step = !lands && files === 0 && project\.git && commitShows\(files, then, ahead\);/, "the card offers a Push with nothing to push, or a Commit with nothing to commit");
   assert.doesNotMatch(card, /then === "commit"\}/, "the card still draws a Commit it can't press");
   // What the card knows of the branch, asked again as it can change.
   assert.match(card, /rpc\("git\.status", \{ projectId: project\.id, threadId: thread\.id \}\)\.then\(\(g\) => live && setAhead\(g\.ahead\)/);

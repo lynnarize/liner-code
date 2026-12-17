@@ -5,7 +5,7 @@
 */
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
-import type { AddonInfo, AgentProfile, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
+import type { AddonInfo, AgentProfile, Bot, BotTask, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
 
 declare global {
   interface Window {
@@ -23,6 +23,15 @@ export type EngineState = {
   /** Your sessions. Side chats are kept apart (`sides`), so no list of sessions shows them. */
   threads: Thread[];
   sides: Thread[];
+  /**
+    Bots' own chats (Thread.bot), kept apart as side chats are, so no list of sessions, count or search of them holds one: the
+    Bots list opens them. threadOf finds them.
+  */
+  chats: Thread[];
+  /** Your bots, the deleted ones included (Bot.retired: their name and face stay on the work they did; liveBots leaves them out). */
+  bots: Bot[];
+  /** The work bots were asked for, going, in line and ended. */
+  botTasks: BotTask[];
   agents: AgentProfile[];
   providers: ProviderInfo[];
   settings: Settings;
@@ -67,6 +76,9 @@ let state: EngineState = {
   projects: [],
   threads: [],
   sides: [],
+  chats: [],
+  bots: [],
+  botTasks: [],
   agents: [],
   providers: [],
   settings: { onboarded: true, claudeBilling: "plan", settleDays: 0, notify: true, guardDestructive: true, defaultAccess: "ask", worktrees: false, branchPrefix: "liner/", badge: true },
@@ -268,7 +280,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf), sides: s.threads.filter((t) => t.sideOf), agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => t.bot && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -288,20 +300,22 @@ function apply(e: Numbered) {
     case "project":
       return set({ projects: upsert(state.projects, e.project) });
     case "project.removed":
-      return set({ projects: state.projects.filter((p) => p.id !== e.id), threads: state.threads.filter((t) => t.projectId !== e.id), sides: state.sides.filter((t) => t.projectId !== e.id) });
+      return set({ projects: state.projects.filter((p) => p.id !== e.id), threads: state.threads.filter((t) => t.projectId !== e.id), sides: state.sides.filter((t) => t.projectId !== e.id), chats: state.chats.filter((t) => t.projectId !== e.id) });
     case "thread":
       // A side chat comes out of the session list if it was ever there.
       if (e.thread.sideOf) {
         const sides = upsert(state.sides, e.thread);
         return set(state.threads.some((t) => t.id === e.thread.id) ? { sides, threads: state.threads.filter((t) => t.id !== e.thread.id) } : { sides });
       }
+      // A bot's chat is never in the session list.
+      if (e.thread.bot) return set({ chats: upsert(state.chats, e.thread) });
       return set({ threads: upsert(state.threads, e.thread) });
     case "thread.removed": {
       // A session deleted for good (or a side chat let go) goes, with its timeline; an archived one comes as "thread".
       forgetTimeline(e.id);
       const { [e.id]: _gone, ...items } = state.items;
       const { [e.id]: _swGone, ...swarms } = state.swarms;
-      return set({ threads: state.threads.filter((t) => t.id !== e.id), sides: state.sides.filter((t) => t.id !== e.id && t.sideOf !== e.id), items, swarms });
+      return set({ threads: state.threads.filter((t) => t.id !== e.id), sides: state.sides.filter((t) => t.id !== e.id && t.sideOf !== e.id), chats: state.chats.filter((t) => t.id !== e.id), items, swarms });
     }
     case "item": {
       if (e.item.kind === "design") for (const fn of streamListeners) fn(e);
@@ -368,6 +382,12 @@ function apply(e: Numbered) {
       return;
     case "library":
       return readLibrary();
+    case "bot":
+      return set({ bots: upsert(state.bots, e.bot) });
+    case "bot.removed":
+      return set({ bots: state.bots.filter((b) => b.id !== e.id), botTasks: state.botTasks.filter((t) => t.botId !== e.id) });
+    case "bot.task":
+      return set({ botTasks: upsert(state.botTasks, e.task) });
     case "computers":
       computersAt++;
       set({ computers: e.computers });
@@ -529,8 +549,8 @@ export function useEngine<T>(pick: (s: EngineState) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));
 }
 
-/** A session or a side chat, by id. */
-export const threadOf = (s: EngineState, id: string) => s.threads.find((t) => t.id === id) ?? s.sides.find((t) => t.id === id);
+/** A session, a side chat or a bot's chat, by id. */
+export const threadOf = (s: EngineState, id: string) => s.threads.find((t) => t.id === id) ?? s.sides.find((t) => t.id === id) ?? s.chats.find((t) => t.id === id);
 
 const EMPTY: Item[] = [];
 /** Counts the reader as holding the timeline while it's mounted (`held`, above). */

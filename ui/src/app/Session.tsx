@@ -27,8 +27,7 @@ import { ShipCard } from "./Ship";
 import { I, ModelMark } from "./icons";
 import { computerOf, MirrorNote } from "./mirror";
 import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
-import { tileLetters } from "./letters";
-import { projectTint } from "./project-tint";
+import { ProjectMark } from "./ProjectMark";
 import { ModelPicker } from "./Models";
 import { myPicks, reviewerFor, savePick } from "./Agentic";
 import { Panel } from "./Panel";
@@ -56,6 +55,8 @@ import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
 import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { LandRow, readsLock, TalkChip } from "./bots/BotWork";
+import { botById } from "./bots/words";
 
 type Props = {
   thread: Thread;
@@ -635,6 +636,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // An ask waiting on you sits at the composer, over the rest of the tray's head (Ask.tsx).
   const asking = useDockAsk(thread, pair?.lead ?? coder.name);
   const empty = loaded && count === 0;
+  // Work a bot started (Thread.work): its bot, for the chip back to its chat and the words on a lock it holds.
+  const workBot = useEngine((s) => botById(s.bots, thread.work?.botId));
 
   // ⌥↑ and ⌥↓ go to the prompt before or after the one you're reading (in the composer, only while it's empty).
   useEffect(() => {
@@ -732,7 +735,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               // A mirror's title opens nothing: its branch, folder, details and agents are on its own computer, not here.
               <>
                 <span className="lc-crumb" aria-hidden>
-                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
+                  <ProjectMark id={project.id} name={project.name} className="lc-crumb-tile" open />
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
@@ -743,7 +746,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               // tile and name come before it, in grey, as where you are.
               <>
                 <span className="lc-crumb" aria-hidden>
-                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
+                  <ProjectMark id={project.id} name={project.name} className="lc-crumb-tile" open />
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
@@ -783,6 +786,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             {/* Over the whole window: the panel's tabs and + after the title (board 4 topic 1). */}
             {wide && <span ref={setTabsAt} className="lc-top-tabs" />}
             <span className="lc-grow" data-drag />
+            {thread.work && <TalkChip thread={thread} />}
             {/* A mirror keeps none of these: the Reviewer, the details card, the terminal and the panel would all act on this Mac. */}
             {!thread.remote && <ReviewerSwitch thread={thread} />}
             {/* The branch, before the toggles; the details card has its own branch row, so the chip steps aside while it shows. */}
@@ -920,10 +924,12 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   placeholder={busy ? `Write while it works: it goes when the turn ends` : (slot?.placeholder ?? placeholder)}
                   autoFocus
                   ask={asking ?? undefined}
+                  // A bot's work that only reads stays at Read only, whatever asks for more: its page changes that.
+                  accessLock={thread.work?.reads ? readsLock(workBot?.name ?? "This bot") : undefined}
                   // The tray's head: an ask waiting on you. Who the work waits on is the card at the chat's end now (Crew.tsx
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
                   // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
-                  top={asking ? <AskDock dock={asking} /> : undefined}
+                  top={asking ? <AskDock dock={asking} /> : thread.work ? <LandRow thread={thread} /> : undefined}
                   // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
                   facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
                 />

@@ -24,6 +24,7 @@ import { Security } from "./security.ts";
 import { Watcher } from "./security-watch.ts";
 import { Addons } from "./addons.ts";
 import { Offers } from "./offers.ts";
+import { Bots } from "./bots.ts";
 import { Sources } from "./sources.ts";
 import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
@@ -162,7 +163,10 @@ const outside: { now?: Outside } = {};
 // Ported DeepSeek Harness plugins' own programs: each in a process of its own, never in the engine.
 const dsh = new DshHosts(addons, env, store.home);
 dsh.projects = () => [...store.projects.map((p) => p.path), ...store.threads.flatMap((t) => (t.worktree?.path ? [t.worktree.path] : []))];
-const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, outside: { apply: () => outside.now?.apply() } };
+// Bots: their work is made through the api's handlers (bound as it is made), and their chats call their tools through the agent tools.
+const bots = new Bots(store, runtime, env);
+tools.bots = bots;
+const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, outside: { apply: () => outside.now?.apply() } };
 const api = createApi(store, runtime, env, extras);
 // "Make it an app": the card's Create starts a session of its own, through the same door the app uses.
 const offers = new Offers({
@@ -259,6 +263,8 @@ const swept = sweepMarks().then(
 void Promise.all([api.ready, swept]).then(() => {
   // Sessions stopped mid-turn when Liner Code last quit or crashed carry on, now that the tools are known.
   offers.resume(runtime.continueAfterRestart());
+  // Then the bots: work cut off is briefed or ended, what came back is given, the lines move (bots.ts start).
+  bots.start();
   // Switched off, no schedule ticks and no GitHub watch polls; what's saved stays as it is.
   if (ROUTINES_ON) routines.start();
   watch.start();

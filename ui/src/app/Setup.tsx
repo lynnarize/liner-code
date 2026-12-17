@@ -82,7 +82,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const providers = useEngine((s) => s.providers);
   const keys = useEngine((s) => s.keys);
   const tool = TOOLS.some((t) => toolState(providers.find((x) => x.id === t.id), t.id, keys) === "ready");
-  const have = useEngine((s) => s.projects.some((p) => p.kind !== "design"));
+  const have = useEngine((s) => s.projects.some((p) => !p.kind));
   const project = adds.count > 0 || have;
   const looking = !providers.length;
   const found = looking || !adds.looked

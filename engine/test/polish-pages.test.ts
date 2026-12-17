@@ -103,7 +103,7 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
 
 test("Home asks for a folder only when there is none, and its chips start on the edge of the words in the box", () => {
   const head = span(src("Home.tsx"), '<h1 className="lc-home-h">', "</h1>");
-  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
+  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && !botsOn && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
   const css = sheet("app.css");
   // Under the box since 2026-12-14 (motion-arrive.test.ts): in by 8, so with the chip's own 8 the first tile is 16 from the box's edge.
   assert.ok(has(css, ".lc-home-compose > .lc-home-top", "margin", "6px 0 0"), "the chip row isn't 6 under the box");
@@ -185,7 +185,7 @@ test("The session's title menu holds only the session's own rows, touching; Push
   assert.doesNotMatch(main, /EnvPanel|This Mac|Open in|commit/i, "where it works is in the title menu again");
   // One test for what follows a commit: commitShows.
   assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  assert.match(env, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "Push shows with nothing to push");
+  assert.match(env, /const step = !lands && files === 0 && project\.git && commitShows\(files, then, ahead\);/, "Push shows with nothing to push");
   assert.doesNotMatch(env, /Nothing to commit/);
   assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
 });

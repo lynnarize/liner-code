@@ -83,7 +83,7 @@ test("Home has one h1: the page header's title is plain words there", () => {
   assert.match(head, /plain\?: boolean/);
   assert.match(head, /\{plain \? <span className="lc-phead-t">\{title\}<\/span> : <h1 className="lc-phead-t">\{title\}<\/h1>\}/, "the page header's title is always a heading");
   const home = code("Home.tsx");
-  assert.match(home, /<PageHead plain title="New chat"/, "Home's header still draws a second h1");
+  assert.match(home, /<PageHead plain title="New"/, "Home's header still draws a second h1");
   assert.equal(home.match(/<h1\b/g)?.length, 1, "Home doesn't have its one h1 of its own");
 });
 
@@ -113,9 +113,11 @@ test("With the sidebar hidden, its dot and its \"N need you\" count what the Ses
   assert.match(app, /const pillNeeds = threads\.filter\(\(t\) => openWork\(t\) && statusKind\(t\) === "needs"\)\.length;/);
   assert.match(app, /needs: pillNeeds, onNew: hiddenNew, onSearch: hiddenSearch \}\), \[face, pillNeeds, hiddenNew, hiddenSearch\]\)/, "the hidden sidebar counts Security's sessions and settled ones");
   // The Dock badge and the menu bar item count every session that needs you, Liner Security's included.
-  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length;\s+useEffect\(\(\) => bridge\.badge\(badgeOn \? needs : 0\), \[needs, badgeOn\]\);/);
+  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length \+ askingBots\.length;\s+useEffect\(\(\) => bridge\.badge\(badgeOn \? needs : 0\), \[needs, badgeOn\]\);/);
   // The Sessions heading's pill reads the same test.
-  assert.match(code("Sidebar.tsx"), /const openNow = everyThread\.filter\(\(t\) => openWork\(t, now\)\);[\s\S]*const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);/);
+  // It reads the sidebar's own list, which leaves out only Liner Security's sessions (openWork leaves those out besides) and bot chats.
+  assert.match(code("Sidebar.tsx"), /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
+  assert.match(code("Sidebar.tsx"), /const openNow = threads\.filter\(\(t\) => openWork\(t, now\)\);[\s\S]*const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);/);
 });
 
 test("The details card's Escape skips an input method's and closes the card first, open at mount or not", () => {

@@ -234,13 +234,14 @@ test("a finding's panel folds by its page's width, not the window's", () => {
   assert.equal(css.includes("@container lf-page (max-width: 1228px)"), true, "the finding panel does not fold by its page's own width");
 });
 
-test("a session's forks are no longer spaced as flat rows: they sit on their folder's line, 1 apart like its rows", () => {
+test("a session's forks are no longer spaced as flat rows: they sit under their session, touching as its folder's rows do", () => {
   // Since lines with live sessions (2026-11-29) forks are only drawn under a session on a folder's line (.lc-sb-kids holds .lc-sb-ln rows), so the flat rows' fork spacing went.
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-sb-kids > .lc-sl-row:first-child").length, 0, "the flat rows' fork spacing is left over");
   assert.equal(css.includes(".lc-sb-kids + .lc-sl-row"), false, "the flat rows' fork spacing is left over");
-  // The lit sheets mockup (2026-12-12): a folder's rows stand 1 apart, and its forks with them.
-  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), "1px");
+  // Sidebar B (2026-12-17): a folder's rows touch, 44 apart, and its forks with them.
+  assert.equal(value(blocks(css, ".lc-sb-kids")[0], "gap"), undefined);
+  assert.equal(value(blocks(css, ".lc-sb-rows")[0], "gap"), undefined);
 });
 
 test("the Limits card keeps the grid's single gap under it", () => {

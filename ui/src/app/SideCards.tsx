@@ -1,8 +1,8 @@
 /*
   The Code face's own parts of its left tab since lines with live sessions (2026-11-29, the owner's "ok this are good. build
-  it"): a folder's label, which folds and, folded, shows one mark for what waits inside; a session on its folder's line, as a
-  card while it is live (answered and watched in place) or as a quiet row, its stop on the line in the gutter; and a working
-  card's plan as one small square a step. Liner Security keeps the shared rows (SideList.tsx); Liner Design's list of designs
+  it"): a folder's label, which folds and, folded, shows one mark for what waits inside; a session under its folder, as a
+  card while it is live (answered and watched in place) or as a quiet row, its stop on the sidebar's icon axis with no line
+  since sidebar B (2026-12-17); and a working card's plan as one small square a step. Liner Security keeps the shared rows (SideList.tsx); Liner Design's list of designs
   (design/Drawer.tsx, since 2026-12-02) is drawn with these same parts. Which sessions and folders show, in what order, open or folded, and what a row's stop is, is side-folders.ts;
   what a session's row says is SessionRow's (Sidebar.tsx), which hands its words, stop and buttons to these.
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
@@ -138,6 +138,8 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   steps?: ReactNode;
   /** A card's third line (CardLive), when there is one. */
   third?: ReactNode;
+  /** Who works in it, at the row's end and level with its two lines (Sidebar.tsx Who): a bot's face or the tool's logo. The ··· takes its place while you point at the row. */
+  end?: ReactNode;
   current?: boolean;
   /** The ··· that takes the title's end while you point at the row or the keyboard is on it. */
   acts?: ReactNode;
@@ -147,16 +149,17 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
 };
 
 /**
-  A session on its folder's line, in one of two shapes that share one part, so a session that turns from live to quiet keeps
-  its row and the keyboard on it. Its stop sits on the 24 axis level with the title (inside the pick, so a press on it opens
-  the session); the line is drawn round the stop by the stop's own column (app.css), so rows can be any height. A card's
-  third line sits outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its
-  padding or beside its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
+  A session under its folder, in one of two shapes that share one part, so a session that turns from live to quiet keeps
+  its row and the keyboard on it. Its stop sits on the sidebar's icon axis, where the bots' faces and the folders' icons sit,
+  level with the middle of its two lines (inside the pick, so a press on it opens the session); no line runs down a folder
+  since sidebar B (2026-12-17), so nothing is indented and every title starts on one text column. A card's third line sits
+  outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its padding or beside
+  its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, steps, third, current, acts, pick, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, steps, third, end, current, acts, pick, children, className, ...rest }, ref) {
   const two = facts !== undefined || words !== undefined;
   return (
-    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
+    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-end={end !== undefined || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
         <span className="lc-sb-nd">
           <span className="lc-sb-nd-s">{stop === "mark" ? mark : <i className="lc-sb-st" data-k={stop} />}</span>
@@ -178,6 +181,7 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
         )}
       </div>
       {third}
+      {end !== undefined && <span className="lc-sb-ln-end">{end}</span>}
       {acts && <span className="lc-sb-ln-acts">{acts}</span>}
       {children}
     </div>
@@ -185,8 +189,9 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
 });
 
 /**
-  A folder's label: its 16px tile on the 24 axis, its name, and folded, the one mark for what waits inside (side-folders.ts
-  foldedMark); a chevron at its end that shows while you point at it or the keyboard is on it, and always while it is folded.
+  A folder's label: its mark on the sidebar's icon axis (the folder icon in the project's colour, open or shut as the folder is,
+  or its initials), its name on the rows' text column, and folded, the one mark for what waits inside (side-folders.ts
+  foldedMark); a small chevron at its end, down while open, right while folded (sidebar B, 2026-12-17).
   Pointed at or focused, its buttons (··· and +, a group's remove) take the room before the chevron, and they stay in the tab
   order while hidden. Open, its sessions follow on the line (`children`); `what` names them in its tip (Liner Design's are designs).
 */
@@ -213,7 +218,7 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
           {!open && mark && <span className="lc-sb-fd-mk">{mark}</span>}
           {/* The room its buttons take while you point at the label; nothing is written in it. */}
           <span className="lc-sb-fd-at" aria-hidden />
-          <I.chevR size={14} />
+          <I.chevR size={10} />
         </button>
         {actions && <span className="lc-sb-fd-acts">{actions}</span>}
       </div>
@@ -225,14 +230,16 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
 /**
   A project's tile in the sidebar and its hover card, as the session's header and Home draw it (.lc-crumb-tile): its letters
   (letters.ts tileLetters) in white on the project's own colour (project-tint.ts projectTint, from its id), so one project
-  never shows two colours; a grey one with its letters for a design, and with a dash for no project.
+  never shows two colours; a grey one with its letters for a design, and with a dash for no project. Where the sidebar asks for
+  the folder icon instead (its default since sidebar B), the icon takes the project's colour, and an open folder's label shows it open.
 */
 export function ProjectTile({ id, name, neutral }: { id?: string; name: string; neutral?: boolean }) {
   return (
     <span className="lc-crumb-tile" data-neutral={neutral || !id || undefined} style={id && !neutral ? ({ "--lc-tile": projectTint(id) } as CSSProperties) : undefined} aria-hidden>
       <span className="lc-tile-l">{id ? tileLetters(name) : "–"}</span>
-      {/* The usual folder icon, shown in the letters' place where the sidebar asks for it (app.css, .lc-sb[data-tile="folder"]). */}
+      {/* The usual folder icon, shown in the letters' place where the sidebar asks for it (app.css, .lc-sb[data-tile="folder"]), and open on an open folder's label. */}
       <I.folder size={16} className="lc-tile-f" />
+      <I.folderOpen size={16} className="lc-tile-fo" />
     </span>
   );
 }

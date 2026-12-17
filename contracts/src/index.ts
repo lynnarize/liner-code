@@ -20,6 +20,7 @@ import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReac
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
+import type { Bot, BotFace, BotLimit, BotMemory, BotMemoryChange, BotTask, Sender } from "./bots.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -330,8 +331,10 @@ export type Project = {
     "design": a design on its own (design.new with no project), its folder in the designs home
     (~/Liner Designs/<slug>/, see design.ts DESIGNS_HOME). Never Scratch, never one of the Code
     face's projects or its chooser: the app leaves these out of its project lists. Unset: a project.
+    "bot": a bot's hidden home (bots.ts), where its chat works and nothing else does: an empty folder in Liner Code's own,
+    in no list, picker, search or clean-up of projects, and it goes only with its bot (bots.remove).
   */
-  kind?: "design";
+  kind?: "design" | "bot";
   /** Where worktrees for this project go: "sibling" (Liner home / worktreeRoot) or "inside" (<repo>/.worktrees/). */
   worktreePlace?: "sibling" | "inside";
   /**
@@ -538,6 +541,18 @@ export type Thread = {
     plugins, hooks or add-ons (OpenOptions.sealed). Such sessions show in Security's sidebar, not Code's.
   */
   security?: SecurityTag;
+  /**
+    A bot's own chat (contracts/src/bots.ts), by the bot's id: it never ends, only talks (held at Read only), and shows in the
+    Bots list, never under Sessions or in Archive. It goes only with its bot.
+  */
+  bot?: string;
+  /**
+    Work a bot started: an ordinary session in a project, whose rows show the bot's face. `reads`: the bot only reads, so the
+    session is held at Read only whatever asks for more.
+  */
+  work?: { botId: string; taskId: string; reads?: true };
+  /** Which of the bot's `version`s its context was opened with; another one opens a fresh context on the next turn. */
+  botVersion?: number;
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
   startedBy?: { appId: string; name: string; kind: McpAppKind; /** It waits for your Allow before its first message goes (an app at Asks first). */ asks?: boolean };
   /**
@@ -637,9 +652,9 @@ export const REPORT_SHOWN_MAX = 4000;
 /**
   files: what you attached, saved on disk, which go with the message when it's sent. `shown`: what the person reads of it (UserShown).
   `unsteered`: sent to steer the running turn, which its tool couldn't take mid-turn, so it waits here instead and its row says
-  so; dropped once that turn has ended, when it only waits like any other.
+  so; dropped once that turn has ended, when it only waits like any other. `from`: who sent it, when it isn't the person (Sender).
 */
-export type QueuedMessage = { id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean };
+export type QueuedMessage = { from?: Sender; id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean };
 /**
   `guess`: why the asker guessed this answer (Liner Security's security_ask: the first option is the scan's own guess, and
   this is its reason, "every alert is saved with its owner"); the card marks it "My guess". Set on one option at most.
@@ -1035,7 +1050,19 @@ export type Item =
       shown?: UserShown;
       /** The files that changed since the last turn, named to the agent ahead of `text` (Settings.shareEdits, engine/src/edits.ts). */
       edits?: EditedFile[];
+      /** Who sent it, when it isn't the person (contracts/src/bots.ts Sender). */
+      from?: Sender;
     })
+  /** In a bot's chat: a piece of work it started (or that waits in line), as a row that opens its session. The task itself is live in the bots' state. */
+  | (Base & { kind: "work"; taskId: string; title: string; projectId: string })
+  /**
+    In a bot's chat: what came back from work it started, put once (its id is the task's) and marked as not from the person.
+    `heard`: the bot's model was given it, in the turn that began then, so it is never given it twice.
+  */
+  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean })
+  /** In a bot's chat: the bot changed its own job or memory, shown with Undo. `before`: what the job said. `change`: the memory change it undoes. */
+  | (Base & { kind: "botchange"; what: "job"; before: string; after: string; undone?: boolean })
+  | (Base & { kind: "botchange"; what: "memory"; op: "add" | "forget"; text: string; change: string; undone?: boolean })
   | (Base & {
       kind: "review";
       /** Who reviewed, as "<provider>:<model>". */
@@ -1751,6 +1778,9 @@ export type Snapshot = {
   /** Your add-ons, and whether this run started without them (Settings › Add-ons, Start without add-ons). */
   addons?: AddonInfo[];
   addonsOff?: boolean;
+  /** Your bots, the deleted ones' names and faces included (Bot.retired), and the work they were asked for. */
+  bots?: Bot[];
+  botTasks?: BotTask[];
 };
 
 /** Engine → app, over the event stream. */
@@ -1810,6 +1840,10 @@ export type EngineEvent =
   | { type: "swarm.changed"; threadId: string; snapshot: SwarmSnapshot }
   /** Settings › Environments: a computer paired, renamed, heard from, changed or forgotten. The whole list as it is now. */
   | { type: "computers"; computers: Computer[] }
+  /** A bot was made, changed, paused or deleted (Bot.retired); one deleted with no work left to name comes as bot.removed. */
+  | { type: "bot"; bot: Bot }
+  | { type: "bot.removed"; id: string }
+  | { type: "bot.task"; task: BotTask }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
 
@@ -2458,6 +2492,26 @@ export type Rpc = {
   "swarm.land": [{ threadId: string; name: string }, { snapshot: SwarmSnapshot; summary: string }];
   "swarm.stopAll": [{ threadId: string }, SwarmSnapshot];
   "swarm.resume": [{ threadId: string }, SwarmSnapshot | null];
+  /** Bots (contracts/src/bots.ts). With no job the new bot asks for one in its first message, which is one short turn of its model. */
+  "bots.create": [{ name: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit }, Bot];
+  /** Its name, face, model, limit, pause or job, as you changed it. A job you change here has Undo (bots.undoJob). */
+  "bots.update": [{ id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean }, Bot];
+  /** The job as it was before its last change; `item`: the row in its chat the change was shown on. */
+  "bots.undoJob": [{ id: string; item?: string }, Bot];
+  /** Deletes a bot: its chat, job and memory go for good, work still going stops, and the work it did stays under Sessions with its name. */
+  "bots.remove": [{ id: string }, null];
+  "bots.memory": [{ id: string }, { lines: BotMemory[]; changes: BotMemoryChange[] }];
+  "bots.forget": [{ id: string; line: string }, { lines: BotMemory[]; changes: BotMemoryChange[] }];
+  "bots.undoMemory": [{ id: string; change: string }, { lines: BotMemory[]; changes: BotMemoryChange[] }];
+  /** Takes work that waits in line out of it, or stops work that is going. */
+  "bots.stopTask": [{ taskId: string }, BotTask];
+  /**
+    What landing a bot's work would put in your folder: how many files, onto which branch; `can` false says `why` not now
+    (nothing to land, its session still works, your folder is busy). Asked as its session is opened and after each turn.
+  */
+  "bots.landing": [{ taskId: string }, { files: number; added: number; removed: number; onto?: string; can: boolean; why?: string }];
+  /** You pressed Land: the work's copy is committed on its own branch and merged into your folder. No agent can call this. */
+  "bots.land": [{ taskId: string }, { files: number; onto?: string }];
 };
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
@@ -2517,3 +2571,4 @@ export * from "./worklists.ts";
 export * from "./library.ts";
 export * from "./sourcecontrol.ts";
 export * from "./computers.ts";
+export * from "./bots.ts";

@@ -13,7 +13,7 @@ The app as built also contains the software below, each under its own terms.
 | [Geist Mono](https://github.com/vercel/geist-font) (via Fontsource) | 5.x | SIL Open Font License 1.1, © Vercel | Code and numbers |
 | [Inter](https://github.com/rsms/inter) (via Fontsource) | 5.x | SIL Open Font License 1.1 | Text in the app |
 | [Phosphor Icons](https://github.com/phosphor-icons/react) (@phosphor-icons/react) | 2.1.10 | MIT, © 2023 Phosphor Icons | Every icon in the app, set in `ui/src/app/icons.tsx` and Liner Design's tool row |
-| [Lobe Icons](https://github.com/lobehub/lobe-icons) (@lobehub/icons-static-svg) | 1.101.0 | MIT, © LobeHub | The drawings of the makers' and tools' logos, one colour, in `ui/src/app/brands.ts` |
+| [Lobe Icons](https://github.com/lobehub/lobe-icons) (@lobehub/icons-static-svg) | 1.101.0 | MIT, © LobeHub | The drawings of the makers' and tools' logos, one colour, in `ui/src/app/brands.ts`, and their colours in `ui/src/app/colour-logos.tsx` |
 | [OpenCode](https://github.com/anomalyco/opencode) | – | MIT, © 2025 opencode | The OpenCode Zen and OpenCode Go marks in `ui/src/app/brands.ts`, drawn from OpenCode's own. Its licence is below |
 
 DeepSeek Harness plugins run under a loader, a set of design tokens and a host shaped after

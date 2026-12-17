@@ -97,7 +97,7 @@ test("The picker draws no price: no row, no search result, no source, no foot an
   const models = code("Models.tsx");
   assert.doesNotMatch(models, /price|isFree|lc-pk-from|FromSaid|fromWords/, "the picker still draws a price or a row's sources");
   const row = body(models, "export function ModelRow(");
-  assert.match(row, /<ModelMark kind=\{markOf\(id\)\} size=\{14\} \/>\s*<span className="lc-who-row-t">\{label\}<\/span>/, "a row isn't the mark and the name");
+  assert.match(row, /<Mark kind=\{markOf\(id\)\} size=\{14\} \/>\s*<span className="lc-who-row-t">\{label\}<\/span>/, "a row isn't the mark and the name");
   const picker = read("picker.ts");
   assert.doesNotMatch(picker, /priceSaid|isFree|sourcesInOrder/, "a price's words are left with nothing using them");
   const composer = code("Composer.tsx");

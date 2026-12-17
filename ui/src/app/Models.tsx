@@ -8,16 +8,24 @@
   (your agents). In a menu or a dialog the same parts are drawn flat, with no foot. The models are the ones each tool on
   this Mac said it runs, not a list kept in the app; one model a tool offers from several sources is one row.
 */
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import type { EffortInfo, ProviderInfo, Settings as EngineSettings } from "@contracts";
-import { castOf, ENDPOINT_TOOL, familyOf, VOUCHER } from "@contracts";
+import { castOf, ENDPOINT_TOOL, familyOf, splitModel, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
 import { ADD_TOOL_PLACE, clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fillOf, footOf, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelTag, Pop } from "./ui";
+import { ColourMark } from "./colour-logos";
 import "./models.css";
+
+/**
+  The bots' screens show the makers' marks in their own colours, as the sidebar does (colour-logos.tsx): a picker opened from
+  them is drawn inside this, and every other picker keeps the one-colour marks.
+*/
+export const ColourMarks = createContext(false);
+const Mark = ({ kind, size }: { kind: MarkKind; size: number }) => (useContext(ColourMarks) ? <ColourMark kind={kind} size={size} /> : <ModelMark kind={kind} size={size} />);
 
 /** A tool with two sources or more shows them as a switch (OpenCode's Zen and Go); one with a source and models of no source does past this many. */
 const SOURCES_FROM = 14;
@@ -270,7 +278,7 @@ export function ModelRow({ model: id, label, on, also, old, favNo, star, title, 
       // Enter or Space on the row comes as a click of detail 0, a key's pick; a double click's second press as detail 2 (picker.ts clickHow).
       onClick={(e) => pressPicks(Boolean(refused), e.detail === 0) && onPick(id, clickHow(e.detail, e.shiftKey))}
     >
-      <ModelMark kind={markOf(id)} size={14} />
+      <Mark kind={markOf(id)} size={14} />
       <span className="lc-who-row-t">{label}</span>
       {/* A row the place won't pick says why, in grey at its end. */}
       {refused && <span className="lc-pk-eff lc-pk-end">{refused}</span>}
@@ -368,13 +376,13 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onCl
         const say = p.signedIn === false ? `${name}, not signed in` : name;
         return (
           <button key={p.id} type="button" className="lc-pk-tool l-focus" data-off={p.signedIn === false || undefined} aria-pressed={p.id === on} aria-label={say} title={say} onClick={() => onPick(p.id)}>
-            <ModelMark kind={railMarkOf(p.id)} size={14} />
+            <Mark kind={railMarkOf(p.id)} size={14} />
           </button>
         );
       })}
       {extras.map((x) => (
         <button key={x.id} type="button" className="lc-pk-tool l-focus" aria-pressed={x.id === on} aria-label={x.label} title={x.title ?? x.label} onClick={() => onPick(x.id)}>
-          <ModelMark kind={x.mark} size={14} />
+          <Mark kind={x.mark} size={14} />
         </button>
       ))}
       {places.length > 0 && <span className="lc-pk-rail-rule" role="presentation" />}
@@ -667,7 +675,7 @@ function ModelFoot({ row, effort, onSource, onSources }: { row: Offered<ModelCho
   return (
     <>
       <div className="lc-pk-sh">
-        <ModelMark kind={markOf(m.ref)} size={14} />
+        <Mark kind={markOf(m.ref)} size={14} />
         <span className="lc-pk-sh-t" title={m.description || undefined}>
           {modelLabel(m.ref, providers)}
         </span>
@@ -680,7 +688,7 @@ function ModelFoot({ row, effort, onSource, onSources }: { row: Offered<ModelCho
           <span className="lc-pk-seg" role="group" aria-label="Where it runs from">
             {row.offers.map((x) => (
               <button key={x.ref} type="button" className="lc-pk-segb l-focus" data-rove aria-pressed={x.ref === m.ref} title={sourceOf(x) || "Other"} onClick={() => onSource(x.ref)}>
-                <ModelMark kind={sourceMarkOf(sourceOf(x))} size={12} />
+                <Mark kind={sourceMarkOf(sourceOf(x))} size={12} />
                 {where(x)}
               </button>
             ))}
@@ -922,7 +930,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
             <div role="radiogroup" aria-label="Where it runs from">
               {shownRow.offers.map((x) => (
                 <button key={x.ref} type="button" role="radio" aria-checked={x.ref === shownRow.pick.ref} className="lc-who-row l-focus" data-rove data-on={x.ref === shownRow.pick.ref || undefined} onClick={() => (pickSource(x.ref), leave())}>
-                  <ModelMark kind={sourceMarkOf(sourceOf(x))} size={14} />
+                  <Mark kind={sourceMarkOf(sourceOf(x))} size={14} />
                   <span className="lc-who-row-t">{sourceOf(x) || "Other"}</span>
                   {x.ref === shownRow.pick.ref && <I.check size={14} className="lc-who-tick" />}
                 </button>
@@ -942,7 +950,7 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
         <div role="radiogroup" aria-label="Where a model comes from">
           {[null, ...sources].map((s) => (
             <button key={s ?? "\u0000all"} type="button" role="radio" aria-checked={source === s} className="lc-who-row l-focus" data-rove data-on={source === s || undefined} onClick={() => (setSource(s), leave())}>
-              {s === null ? <I.layers size={14} /> : <ModelMark kind={sourceMarkOf(s)} size={14} />}
+              {s === null ? <I.layers size={14} /> : <Mark kind={sourceMarkOf(s)} size={14} />}
               <span className="lc-who-row-t">{s === null ? `Every source ${tool.label} has` : sourceName(s)}</span>
               {source === s && <I.check size={14} className="lc-who-tick" />}
             </button>
@@ -1096,6 +1104,9 @@ export function ModelPop({ label, value, onPick, only, choices = [], align = "en
   const model = !choice && value ? everyModel(providers).find((m) => m.ref === value) : undefined;
   // Named with what it holds, as the composer's chips are ("Effort: High. Change it"): its own name alone would hide the pick.
   const now = choice ? [choice.title, choice.note].filter(Boolean).join(", ") : value ? (model?.label ?? value.slice(value.indexOf(":") + 1)) : "none picked";
+  // On the bots' screens the chip shows the tool that runs it (Claude Code, Codex) in its colours, as the sidebar's rows do.
+  const colour = useContext(ColourMarks);
+  const tool = value && colour ? (/\.api-/.test(splitModel(value).provider) ? markOf(value) : toolMarkOf(splitModel(value).provider)) : undefined;
   return (
     <Pop
       label={`${label}: ${now}. Change it`}
@@ -1106,7 +1117,18 @@ export function ModelPop({ label, value, onPick, only, choices = [], align = "en
       triggerClass="lc-mpop"
       trigger={
         <>
-          {choice ? (choice.show ?? <span>{choice.title}</span>) : value ? <ModelTag kind={markOf(value)} label={model?.label ?? value.slice(value.indexOf(":") + 1)} size={12} /> : <span className="lc-quiet">Pick a model</span>}
+          {choice ? (
+            (choice.show ?? <span>{choice.title}</span>)
+          ) : value && tool ? (
+            <span className="lc-model">
+              <ColourMark kind={tool} size={14} />
+              {model?.label ?? value.slice(value.indexOf(":") + 1)}
+            </span>
+          ) : value ? (
+            <ModelTag kind={markOf(value)} label={model?.label ?? value.slice(value.indexOf(":") + 1)} size={12} />
+          ) : (
+            <span className="lc-quiet">Pick a model</span>
+          )}
           <I.chevD size={12} />
         </>
       }

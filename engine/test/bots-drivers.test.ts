@@ -1,0 +1,188 @@
+/*
+  A bot's chat on the two tools it runs on: Claude Code opens it in its default mode with no edits, plan mode, shell, agents,
+  schedules, worktrees or question tool of its own and no suggested next message; Codex opens it in its read-only sandbox
+  with no agents of its own. Both are given the job as their instructions on a new conversation and on a resumed one. Stand-in
+  tools record what they were started with. Run with `node --test engine/test/bots-drivers.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { claude, CHAT_DENIED, sdk } from "../src/providers/claude.ts";
+import { codex } from "../src/providers/codex.ts";
+import { CodexServerSession } from "../src/providers/codex-server.ts";
+import type { OpenOptions, TurnSink } from "../src/providers/types.ts";
+import { opts, recorder, result, standIn, until } from "./claude-sdk-stand-in.ts";
+import { noLeaks } from "./leaks.ts";
+
+noLeaks();
+
+const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
+const SOUL = "You are Keel, a bot in Liner Code.\n\n## Your job\n\nWatch the tests.";
+const sink = { text() {}, reasoning() {}, tool() {}, plan() {}, approve: async () => ({ allow: false }), ask: async () => null, propose: async () => ({ approve: false }), usage() {}, session() {}, notice() {}, error() {}, limited() {} } as unknown as TurnSink;
+
+test("Claude Code opens a bot's chat in its default mode, with no edits, plan mode, shell, agents, schedules, worktrees or question tool, and the job as its instructions on a new and a resumed conversation", async () => {
+  const saved = sdk.query;
+  let options: Record<string, unknown> = {};
+  sdk.query = (({ options: o }: { options: Record<string, unknown> }) => {
+    options = o;
+    return { async *[Symbol.asyncIterator]() {}, initializationResult: async () => ({}), interrupt: async () => {}, setPermissionMode: async () => {}, setMcpServers: async () => ({ errors: {} }), return: async () => ({ done: true, value: undefined }) };
+  }) as unknown as typeof sdk.query;
+  const open = async (more: Partial<OpenOptions>) => {
+    options = {};
+    const s = claude.open({ cwd: tmpdir(), model: "claude-opus-5-5", effort: "", access: "read", soul: SOUL, guard: true, env: { PATH: "" }, ...more } as OpenOptions);
+    void s.turn("hello", sink, new AbortController().signal).catch(() => {});
+    for (let i = 0; i < 100 && !options.cwd; i++) await tick();
+    s.close();
+    return options;
+  };
+  try {
+    for (const resume of [undefined, "s-1"]) {
+      const chat = await open({ chat: true, resume });
+      assert.equal(chat.permissionMode, "default", "not plan mode, which Read only otherwise is");
+      for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit", "EnterPlanMode", "ExitPlanMode", "Bash", "Task", "Agent", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger", "AskUserQuestion"]) assert.ok((chat.disallowedTools as string[]).includes(tool), tool);
+      assert.equal(chat.promptSuggestions, undefined);
+      assert.deepEqual(chat.systemPrompt, { type: "preset", preset: "claude_code", append: SOUL }, "the job, on a new and a resumed conversation");
+      assert.equal(chat.resume, resume);
+    }
+    const mcp = { command: "node", args: ["mcp.ts"], env: {} };
+    const tools = async (more: Partial<OpenOptions>) => ((await open({ mcp, ...more })).mcpServers as Record<string, { alwaysLoad?: boolean }>).liner;
+    assert.equal((await tools({ chat: true })).alwaysLoad, true, "its tools are in the first prompt, not behind Claude Code's tool search");
+    assert.equal((await tools({})).alwaysLoad, undefined, "any other session's stay as Claude Code has them");
+    assert.ok(CHAT_DENIED.includes("Bash"));
+    // A session at Read only that isn't a chat is as it was.
+    const read = await open({});
+    assert.notEqual(read.permissionMode, "default");
+    assert.equal(read.disallowedTools, undefined);
+    assert.equal(read.promptSuggestions, true);
+  } finally {
+    sdk.query = saved;
+  }
+});
+
+test("In a bot's chat Claude Code may not search the disk or the web, and reads only the files the person attached, whatever its level would let by", async () => {
+  for (const tool of ["Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"]) assert.ok(CHAT_DENIED.includes(tool), tool);
+  assert.ok(!CHAT_DENIED.includes("Read"), "Read stays, for the person's attachments");
+  const { made, restore } = standIn();
+  try {
+    const attached = mkdtempSync(join(tmpdir(), "lc-bots-attached-"));
+    const home = mkdtempSync(join(tmpdir(), "lc-bots-home-"));
+    const s = claude.open(opts({ cwd: home, access: "read", chat: true, dirs: [attached], env: { PATH: "", CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), "lc-cfg-")) } }));
+    // The recorder allows every card it is shown: a step that reached one would go.
+    const { sink } = recorder();
+    const going = s.turn("go", sink, new AbortController().signal);
+    await until(() => made[0]?.sent.length === 1, "the message went");
+    const ask = made[0].options.canUseTool as (n: string, i: Record<string, unknown>, o: Record<string, unknown>) => Promise<{ behavior: string; message?: string }>;
+    const o = () => ({ signal: new AbortController().signal, toolUseID: "u" });
+    assert.equal((await ask("Read", { file_path: join(attached, "notes.txt") }, o())).behavior, "allow", "an attached file reads");
+    for (const [name, input] of [["Read", { file_path: "/etc/hosts" }], ["Read", { file_path: join(home, "..", "memory.json") }], ["WebFetch", { url: "https://example.com" }], ["Glob", { pattern: "**" }], ["mcp__other__read", {}]] as const) {
+      const r = await ask(name, input, o());
+      assert.equal(r.behavior, "deny", name);
+      assert.match(r.message ?? "", /only talks/, name);
+    }
+    made[0].emit(result({ user_message_uuids: [made[0].sent[0].uuid] }));
+    await going;
+    s.close();
+  } finally {
+    restore();
+  }
+});
+
+test("Codex has no web search in a bot's chat, through its app server and through exec", async () => {
+  const fake = fakeServer();
+  const s = new CodexServerSession({ cwd: tmpdir(), model: "default", effort: "", access: "read", soul: SOUL, guard: true, chat: true, env: { ...process.env, LINER_BIN_CODEX: fake.file } } as OpenOptions);
+  await s.turn("hello", sink, new AbortController().signal);
+  await s.close();
+  const opened = fake.read().find((m) => m.method === "thread/start")!;
+  assert.equal((opened.params!.config as Record<string, unknown>).web_search, "disabled");
+  const dir = mkdtempSync(join(tmpdir(), "lc-bots-exec-"));
+  const file = join(dir, "codex");
+  const log = join(dir, "args");
+  writeFileSync(file, `#!/usr/bin/env node
+require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)));
+process.stdin.resume();
+process.stdin.on("end", () => process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "t" }) + "\\n"));
+`, { mode: 0o755 });
+  const e = codex.open({ cwd: tmpdir(), model: "default", effort: "", access: "read", soul: SOUL, guard: true, chat: true, env: { ...process.env, LINER_BIN_CODEX: file } } as OpenOptions);
+  await e.turn("hello", sink, new AbortController().signal);
+  e.close();
+  assert.ok((JSON.parse(readFileSync(log, "utf8")) as string[]).includes(`web_search="disabled"`));
+});
+
+/** A stand-in Codex app server that logs what it is sent and ends each turn at once. */
+function fakeServer() {
+  const dir = mkdtempSync(join(tmpdir(), "lc-bots-codex-"));
+  const file = join(dir, "codex");
+  const log = join(dir, "log.jsonl");
+  writeFileSync(log, "");
+  writeFileSync(file, `#!/usr/bin/env node
+const fs = require("fs");
+const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+let buf = "";
+process.stdin.on("data", (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf("\\n")) >= 0) {
+    const line = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    const m = JSON.parse(line);
+    fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(m) + "\\n");
+    switch (m.method) {
+      case "initialize": send({ id: m.id, result: {} }); break;
+      case "thread/start": send({ id: m.id, result: { thread: { id: "t-1" } } }); break;
+      case "thread/resume": send({ id: m.id, result: { thread: { id: m.params.threadId } } }); break;
+      case "turn/start":
+        send({ id: m.id, result: { turn: { id: "turn-1" } } });
+        setTimeout(() => send({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "turn-1", status: "completed" } } }), 20);
+        break;
+      default: if (m.id !== undefined) send({ id: m.id, result: {} });
+    }
+  }
+});
+`, { mode: 0o755 });
+  return { file, read: () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { method?: string; params?: Record<string, unknown> }) };
+}
+
+test("Codex's app server opens a bot's chat read-only with no agents of its own, and gives it the job on a new and a resumed thread", async () => {
+  for (const resume of [undefined, "t-9"]) {
+    const fake = fakeServer();
+    const s = new CodexServerSession({ cwd: tmpdir(), model: "default", effort: "", access: "read", soul: SOUL, guard: true, chat: true, resume, env: { ...process.env, LINER_BIN_CODEX: fake.file } } as OpenOptions);
+    await s.turn("hello", sink, new AbortController().signal);
+    await s.close();
+    const opened = fake.read().find((m) => m.method === "thread/start" || m.method === "thread/resume")!;
+    assert.equal(opened.method, resume ? "thread/resume" : "thread/start");
+    assert.equal(opened.params!.developerInstructions, SOUL);
+    const config = opened.params!.config as Record<string, unknown>;
+    assert.equal(config["agents.enabled"], false);
+    assert.equal(config["features.multi_agent"], false);
+    assert.equal(config["features.shell_tool"], false, "no shell either, as on Claude Code");
+    assert.equal(config["features.unified_exec"], false);
+    assert.equal(config["features.view_image"], false, "nor a picture it opens from the disk by itself");
+    assert.equal(opened.params!.approvalPolicy, "never");
+    assert.ok(opened.params!.sandbox === "read-only" || /read/i.test(String(opened.params!.permissions)), JSON.stringify(opened.params));
+  }
+});
+
+test("Codex through exec gives a bot's chat the job and no agents of its own, on a new and a resumed thread", async () => {
+  for (const resume of [undefined, "t-9"]) {
+    const dir = mkdtempSync(join(tmpdir(), "lc-bots-exec-"));
+    const file = join(dir, "codex");
+    const log = join(dir, "args");
+    writeFileSync(file, `#!/usr/bin/env node
+require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)));
+process.stdin.resume();
+process.stdin.on("end", () => process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "t" }) + "\\n"));
+`, { mode: 0o755 });
+    const s = codex.open({ cwd: tmpdir(), model: "default", effort: "", access: "read", soul: SOUL, guard: true, chat: true, resume, env: { ...process.env, LINER_BIN_CODEX: file } } as OpenOptions);
+    await s.turn("hello", sink, new AbortController().signal);
+    s.close();
+    const args = JSON.parse(readFileSync(log, "utf8")) as string[];
+    if (resume) assert.deepEqual(args.slice(0, 2), ["exec", "resume"]);
+    assert.ok(args.includes(`developer_instructions=${JSON.stringify(SOUL)}`), args.join(" "));
+    assert.ok(args.includes("agents.enabled=false") && args.includes("features.multi_agent=false"));
+    assert.ok(args.includes("features.shell_tool=false") && args.includes("features.unified_exec=false") && args.includes("features.view_image=false"));
+    assert.ok(args.includes(`sandbox_mode="read-only"`));
+  }
+});

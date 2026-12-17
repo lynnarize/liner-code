@@ -1077,7 +1077,8 @@ test("acp: Liner Code's own tools go by themselves by name, from the list that d
   const said = JSON.parse(opencodeAsks()) as Record<string, unknown>;
   assert.equal(said["liner_*"], undefined, "a wildcard would take in any server called liner_something");
   assert.ok(TOOLS.length > 10);
-  for (const { name } of TOOLS) assert.equal(said[`liner_${name}`], "allow", name);
+  // A bot's own tools never go by themselves here: only a bot's chat is given them, and it runs on Claude Code or Codex.
+  for (const { name } of TOOLS) assert.equal(said[`liner_${name}`], name.startsWith("bot_") ? undefined : "allow", name);
   assert.equal(said.liner_notes_ping, undefined);
   const none = JSON.parse(opencodeAsks({}, false)) as Record<string, unknown>;
   assert.ok(!Object.keys(none).some((k) => k.startsWith("liner_")), "without it the name could be anyone's");
@@ -1104,8 +1105,8 @@ test("acp: Liner Code's own tools go by themselves by name, from the list that d
   child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
   const listed = JSON.parse(await reply) as { result: { tools: { name: string }[] } };
   child.kill();
-  // All of them but sidekick (a pair's lead: sidekick.test.ts), subagent (providers without native subagents: subagent.test.ts), the swarm_* board (Swarm sessions: swarm.test.ts) and Liner Security's (its sessions: security-scan.test.ts).
-  assert.deepEqual(listed.result.tools.map((t) => t.name), TOOLS.map((t) => t.name).filter((n) => n !== "sidekick" && n !== "subagent" && !n.startsWith("swarm_") && !n.startsWith("security_")));
+  // All of them but sidekick (a pair's lead: sidekick.test.ts), subagent (providers without native subagents: subagent.test.ts), the swarm_* board (Swarm sessions: swarm.test.ts), Liner Security's (its sessions: security-scan.test.ts) and a bot's (its chat: bots-tools.test.ts).
+  assert.deepEqual(listed.result.tools.map((t) => t.name), TOOLS.map((t) => t.name).filter((n) => n !== "sidekick" && n !== "subagent" && !n.startsWith("swarm_") && !n.startsWith("security_") && !n.startsWith("bot_")));
 });
 
 test("acp: a name that only looks like Liner Code's isn't titled as one", async () => {

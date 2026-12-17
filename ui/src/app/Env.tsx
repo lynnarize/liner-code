@@ -327,7 +327,9 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
   const still = <span className="lc-dr-v lc-dr-still" aria-hidden />;
   const pr = thread.pr && prEnd(thread.pr);
   const changed = files > 0 || lines.added > 0 || lines.removed > 0;
-  const step = files === 0 && project.git && commitShows(files, then, ahead);
+  // A bot's work in its own copy reaches your folder by Land, at its box (bots/BotWork.tsx): the card offers no second way.
+  const lands = Boolean(thread.work && thread.worktree);
+  const step = !lands && files === 0 && project.git && commitShows(files, then, ahead);
   return (
     <div className="lc-dcard" role="group" aria-label="Session details">
       <div className="lc-dr">
@@ -412,7 +414,7 @@ export function DetailsCard({ thread, project, files, lines, onChanges, onPr, on
           )}
           {!changed && still}
         </button>
-        {project.git && files > 0 && (
+        {project.git && files > 0 && !lands && (
           <button type="button" className="lc-dc-compact l-focus" disabled={running} title={running ? "Once the turn ends" : `Commit ${plural(files, "file")}`} onClick={commit}>
             Commit
           </button>

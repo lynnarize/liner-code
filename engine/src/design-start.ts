@@ -217,6 +217,8 @@ export function allDesigns(h: StartHost, peek = false, only?: DesignScope): { pr
   const withFacts = (cwd: string) => filesAt(cwd).map((f) => (f.unreadable ? f : { ...f, ...picturesOf(cwd, f.id) }));
   const out: { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[]; at: number }[] = [];
   for (const project of h.store.projects) {
+    // A bot's home holds no designs: it is no place for one.
+    if (project.kind === "bot") continue;
     let files: DesignFileInfo[] = [];
     if (only && !only.projects?.has(project.id) && !code.has(project.id)) continue;
     try {

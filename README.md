@@ -156,7 +156,10 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
       <b>Workshop</b><br>
       <sub>Ask for what Liner Code doesn't have; an agent makes it as an add-on.</sub>
     </td>
-    <td width="33%" valign="top"></td>
+    <td width="33%" valign="top">
+      <b>Bots</b><br>
+      <sub>A name, one job, a memory and a chat that never ends. Ask it for work; it starts the session and tells you how it went.</sub>
+    </td>
     <td width="33%" valign="top"></td>
   </tr>
 </table>
@@ -350,6 +353,22 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   pair's sidekick can be another maker's model too, and then its briefs and what it reads go to
   that maker. Turn the Reviewer off in Settings › Fusion and review, or for one session from its
   word in the session's bar.
+- **Bots run on your own Claude Code or Codex, on your plan.** A bot's chat and the work it starts are
+  ordinary turns of the tool you picked for it, billed as any session is, and no new request goes
+  anywhere. A bot starts sessions by itself when you ask it for work: one at a time, each in a copy of
+  the project of its own (a git worktree). A project with no commits can't have a copy: a bot set to
+  Only reads works in the folder as it is, as it changes nothing, and one that may change files asks
+  you first and waits while another session works there. Its job and its memory are kept by Liner
+  Code, outside the folders it works in, and nothing writes there without your yes (a work session you
+  set to Auto can write outside its copy once you allow it); its model is told them on every turn. Its
+  chat only talks: it is held at Read only, offered only the bot's own tools, reads only the files you
+  attach, and can't search your disk or the web. With Only reads its sessions are held at Read only
+  too. Nothing it does reaches your folder until you press Land, which commits its copy on its own
+  branch and merges it into your checkout, with no hooks and never forced. Land refuses rather than
+  replace a file of yours that git doesn't track (an ignored `.env`, say), and refuses work that
+  changed a submodule. A bot can't change its own job or forget a line unless you asked in its chat,
+  it never keeps a line that looks like a key or a password, and apps outside Liner Code can't see or
+  reach its chat; they can read and stop its work, but not write to it or answer it.
 - **Everything else is on this Mac**: sessions, snapshots and settings in `~/.liner-code` (see
   Where things live).
 
@@ -588,6 +607,8 @@ docs/BACKEND.md            what the backend needs, now and later
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
+| Bots and the work they were asked for (a bot's job is here) | `~/.liner-code/state.json` |
+| A bot's memory, and the empty folder its chat runs in | `~/.liner-code/bots/<id>/memory.json`, `~/.liner-code/bots/<id>/home/` |
 | Tokens and cost per turn | `~/.liner-code/usage.jsonl` |
 | The anonymous usage count's install id, last ping day and what was counted since | `~/.liner-code/usage.json` |
 | Which engine holds the folder (one at a time) | `~/.liner-code/engine.lock` |

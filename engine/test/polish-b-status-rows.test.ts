@@ -46,11 +46,12 @@ test("Grouped by status, a row is the put-away row's three-line part, not a row 
   assert.match(block(".lc-sl-row[data-shape] .lc-sl-pick"), /grid-template-rows: 20px 22px 20px;/);
 });
 
-test("Line one is its project's tile and name as a put-away row has them, and the model's mark at its end", () => {
+test("Line one is its project's tile and name as a put-away row has them, and who works in it at its end", () => {
   // The put-away row's own place: the tile (the folder icon where the list draws folders) and the project's name.
   assert.match(row, /const place = loose \? \(\s*<>\s*<ProjectTile id=\{whereId \|\| undefined\} name=\{loose\} neutral=\{whereNeutral\} \/>\s*<span className="lc-sl-place-n">\{loose\}<\/span>/);
-  assert.match(loose, /end=\{<ModelWho mark=\{markOf\(on\.ref\)\} model=\{modelLabel\(on\.ref, providers\)\} tool=\{providerLabel\(on\.ref, providers\)\} \/>\}/);
-  assert.match(span(side, "function ModelWho(", "\n}\n"), /<span className="lc-sl-who" role="img" aria-label=\{model\}[^\n]*>\s*<ModelMark kind=\{mark\} size=\{12\} \/>/);
+  // Sidebar B (2026-12-17): the same mark a row under a folder ends with, a bot's face for its work, else the tool's logo in its colours.
+  assert.match(loose, /end=\{who\}/);
+  assert.match(span(side, "function Who(", "\n}\n"), /<span className="lc-sb-who"[^\n]*role="img" aria-label=\{words\} title=\{words\}>\s*\{bot \? <BotFace face=\{bot\.face\} size=\{14\} \/> : <ColourMark kind=\{mark\} size=\{12\} \/>\}/);
   // No time on it, and its project named where a put-away row names it.
   assert.doesNotMatch(loose, /\bago=/);
   assert.match(block(".lc-sl-place-i"), /width: 16px;/);

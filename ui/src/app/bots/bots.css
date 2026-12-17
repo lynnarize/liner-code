@@ -1,0 +1,1077 @@
+/* Bots: their faces, their chat, their page, New bot and the work they start. Tokens and the one card look come from app.css. */
+
+/* The face: a body in its tint, white eyes that say how it stands (faces.ts). */
+.lc-face {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.lc-face-ey {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Working: it looks left and right, slowly. Nothing moves under reduced motion. */
+.lc-face[data-s="working"] .lc-face-ey {
+  animation: lc-face-look 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+@keyframes lc-face-look {
+  0%,
+  18% {
+    transform: translateX(-3.4px);
+  }
+  50%,
+  68% {
+    transform: translateX(3.4px);
+  }
+  100% {
+    transform: translateX(-3.4px);
+  }
+}
+/* Paused: asleep, its body faded. */
+.lc-face[data-s="asleep"] .lc-face-bd {
+  opacity: 0.42;
+}
+[data-theme="dark"] .lc-face[data-s="asleep"] .lc-face-bd {
+  opacity: 0.62;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-face .lc-face-ey {
+    animation: none !important;
+  }
+}
+
+/* ---------- The chat (BotChat.tsx) ---------- */
+
+/* The chat and its page: the page is a column of 328 beside the chat while both fit, else a sheet over the chat's right side
+   (below), never a horizontal scroll. */
+.lc-botchat .lc-bc-body {
+  grid-template-columns: minmax(0px, 1fr) 0px;
+}
+.lc-botchat[data-page] .lc-bc-body {
+  grid-template-columns: minmax(0px, 1fr) 328px;
+}
+.lc-botchat .lc-bc-body > .lc-botpage {
+  grid-area: 1 / 2;
+}
+@container lc-session (max-width: 760px) {
+  .lc-botchat[data-page] .lc-bc-body {
+    position: relative;
+    grid-template-columns: minmax(0px, 1fr) 0px;
+  }
+  /* Out of the grid's 0-wide column, which an absolute grid child would take as its box. */
+  .lc-botchat .lc-bc-body > .lc-botpage {
+    grid-area: auto;
+    position: absolute;
+    z-index: 8;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(328px, 100%);
+    background: var(--lc-float);
+    box-shadow: var(--lc-float-shadow);
+  }
+}
+/* The top row: the pill in the middle, with the face and the name, that shows or hides the page. */
+.lc-bc-top {
+  justify-content: center;
+}
+.lc-bc-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  max-width: 260px;
+  margin-top: 6px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lc-pill);
+  box-shadow:
+    0 0 0 0.5px var(--lc-pill-ring),
+    0 4px 14px -4px rgb(0 0 0 / 0.14);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bc-pn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bc-pc {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: rotate 200ms var(--lc-ease-out);
+}
+.lc-bc-pill[aria-expanded="true"] .lc-bc-pc {
+  rotate: 180deg;
+}
+/* An empty chat: its face, its name and its job, in the middle. */
+.lc-bc-fresh {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18vh;
+  text-align: center;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+}
+.lc-bc-fresh > b {
+  margin-top: 6px;
+  font-size: var(--lc-t-title);
+  font-weight: 600;
+  color: var(--l-ink);
+}
+/* Your messages: bubbles at the right in the bot's own tint, white words. */
+.lc-bc-you {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.lc-bc-yb {
+  max-width: 76%;
+  margin: 0;
+  padding: 9px 14px;
+  /* A drawn shape: the small corner at the speaker's foot says who speaks. */
+  border-radius: 18px 18px 5px 18px;
+  background: var(--lc-bot-tint, var(--lc-bubble));
+  color: #fff;
+  font-size: var(--lc-text-chat);
+  line-height: var(--lc-line-chat);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Its words: bubbles at the left in the stronger wash, which still reads in the dark look, the markdown inside as in any
+   session. Copy sits beside each one and shows on hover or focus, taking no room. */
+.lc-bc-say {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.lc-bc-b1 {
+  width: fit-content;
+  max-width: 82%;
+  box-sizing: border-box;
+  padding: 9px 14px;
+  /* A drawn shape: the small corner at the speaker's foot says who speaks. */
+  border-radius: 18px 18px 18px 5px;
+  background: var(--lc-bot-b1);
+}
+.lc-botchat {
+  --lc-bot-b1: rgba(24, 24, 27, 0.075);
+}
+[data-theme="dark"] .lc-botchat {
+  --lc-bot-b1: rgba(255, 255, 255, 0.09);
+}
+.lc-bc-b1 > :first-child {
+  margin-top: 0;
+}
+.lc-bc-b1 > :last-child {
+  margin-bottom: 0;
+}
+.lc-bc-copy {
+  flex: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.lc-bc-say:hover .lc-bc-copy,
+.lc-bc-copy:focus-visible {
+  opacity: 1;
+}
+/* One rhythm for the whole chat: the turns step aside so every message, row and card is a sibling, 6 apart, and 14 where the
+   speaker changes (you, the bot, or a card or row). */
+.lc-botchat .lc-tl {
+  gap: 6px;
+}
+.lc-botchat .lc-turn {
+  display: contents;
+}
+.lc-botchat .lc-blk:has(> .lc-bc-you) + .lc-blk:not(:has(> .lc-bc-you)),
+.lc-botchat .lc-blk:not(:has(> .lc-bc-you)) + .lc-blk:has(> .lc-bc-you),
+.lc-botchat .lc-blk:has(> .lc-bc-say) + .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)),
+.lc-botchat .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)) + .lc-blk:has(> .lc-bc-say) {
+  margin-top: 8px;
+}
+/* A turn's steps, when it had any besides its own rows: one quiet line, without the session's rule under it. */
+.lc-botchat .lc-trail {
+  padding-bottom: 0;
+  box-shadow: none;
+}
+/* A day line between days, quiet and centred. */
+.lc-bc-day {
+  margin: 12px 0 6px;
+  text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* A piece of work: one row in the one card look, its mark, the bot's face, its title and project, how it stands. */
+.lc-bc-work {
+  margin: 0;
+  max-width: 520px;
+}
+.lc-bc-wrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--lc-r-box);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-bc-wrow {
+  cursor: pointer;
+}
+button.lc-bc-wrow:hover {
+  background: var(--l-wash);
+}
+.lc-bc-wt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bc-wn {
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bc-wp,
+.lc-bc-ws {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-ws {
+  flex: none;
+}
+.lc-bc-wc {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bc-wfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px 0 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-wnote {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* What came back: a card whose head says it came from the work, the words cut until Show all, its files and Open. */
+.lc-bc-res {
+  margin: 0;
+  max-width: 560px;
+}
+.lc-bc-rh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+}
+.lc-bc-rk,
+.lc-bc-rsep {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bc-rt {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+}
+.lc-bc-rs {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ok-text, var(--l-ink-3));
+}
+.lc-bc-rs:is([data-state="failed"], [data-state="gone"]) {
+  color: var(--l-danger-text, var(--l-ink-3));
+}
+.lc-bc-rs[data-state="stopped"] {
+  color: var(--l-ink-3);
+}
+.lc-bc-rb {
+  padding: 10px 14px 4px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-rx {
+  font-size: var(--lc-t-read);
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+.lc-bc-rx > .lc-md > :first-child {
+  margin-top: 0;
+}
+.lc-bc-rx > .lc-md > :last-child {
+  margin-bottom: 0;
+}
+/* Cut by height, its last lines fading out, until Show all. */
+.lc-bc-rx[data-cut] {
+  max-height: var(--lc-cut);
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
+}
+.lc-bc-more {
+  margin: 4px 0 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bc-more:hover {
+  color: var(--l-ink);
+}
+.lc-bc-rf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 8px 0 14px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-rfiles {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The bot changed its own job or memory: one quiet line with the new words and Undo. */
+.lc-bc-chg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bc-ci {
+  flex: none;
+  margin-top: 4px;
+  color: var(--l-ink-3);
+}
+.lc-bc-ct {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0 0;
+  line-height: 20px;
+}
+.lc-bc-ck {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bc-chg[data-undone] .lc-bc-ct {
+  color: var(--l-ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--l-ink-4);
+}
+.lc-bc-cu {
+  flex: none;
+  margin-top: 2px;
+  font-size: var(--lc-t-meta);
+  line-height: 20px;
+  color: var(--l-ink-3);
+}
+/* The box of a paused bot: one row that says so, with Turn on. */
+.lc-bot-paused {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 16px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bot-paused-t {
+  flex: 1;
+}
+/* The send button in the bot's tint while it has something to send, or is Stop. */
+.lc-botchat .lc-send:is([data-ready], [data-stop]),
+.lc-wb-start .lc-send:is([data-ready], [data-stop]) {
+  background: var(--lc-bot-tint, var(--lc-act));
+  color: #fff;
+}
+.lc-botchat .lc-send:is([data-ready], [data-stop]) svg,
+.lc-wb-start .lc-send:is([data-ready], [data-stop]) svg {
+  color: #fff;
+}
+/* Its question docked over the box: the box takes the ask's amber edge, the question, its answers as pills, a small Skip. */
+.lc-tray:has(> .lc-tray-head > .lc-bc-ask) {
+  --lc-tray-ring: 0 0 0 1px color-mix(in oklab, var(--l-warn) 55%, transparent);
+}
+.lc-bc-ask {
+  padding: 13px 14px 12px 16px;
+  background: linear-gradient(var(--lc-hair) 0 0) center bottom / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-aq {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lc-bc-aq > h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--lc-text-chat);
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--l-ink);
+}
+.lc-bc-skip {
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bc-skip:hover {
+  color: var(--l-ink);
+}
+.lc-bc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+.lc-bc-pick {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lc-pill);
+  box-shadow: 0 0 0 0.5px var(--lc-pill-ring);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bc-pick:hover {
+  background: var(--l-wash);
+}
+/* Its line says why it can't land and what to do, so it is read whole: an ask's own line is cut to one (surfaces.css). */
+.lc-bw-land .lc-dask-who {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+/* Landed is said once, in its row, which is the box again: no amber edge. */
+.lc-tray:has(> .lc-tray-head > .lc-bw-land[data-done]) {
+  --lc-tray-ring: var(--lc-card-ring);
+}
+
+/* ---------- Its page (BotPage.tsx) ---------- */
+
+.lc-botpage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: linear-gradient(var(--lc-hair) 0 0) left top / 0.5px 100% no-repeat;
+}
+.lc-bp-x {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 10px;
+}
+.lc-bp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 40px 14px 24px;
+  scrollbar-width: thin;
+}
+.lc-bp-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.lc-bp-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  margin-left: 30px;
+}
+.lc-bp-name > h2 {
+  margin: 0;
+  font-size: var(--lc-t-page);
+  font-weight: 600;
+  line-height: var(--lc-lh-page);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-bp-job {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bp-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-seg {
+  margin: 0 auto 12px;
+}
+.lc-bp-card {
+  margin: 0 0 10px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bp-ch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 8px 0 14px;
+}
+.lc-bp-ch > h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bp-text {
+  margin: 0;
+  padding: 2px 14px 10px;
+  font-size: var(--lc-t-read);
+  line-height: 1.5;
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-bp-none {
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+}
+.lc-bp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 8px 6px 14px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-foot > span {
+  flex: 1;
+}
+.lc-bp-hold {
+  display: block;
+  padding: 8px 14px 12px;
+  line-height: 1.45;
+}
+.lc-bp-edit {
+  padding: 0 10px 10px;
+}
+.lc-bp-field {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-field);
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-read);
+  line-height: 1.5;
+  color: var(--l-ink);
+  resize: vertical;
+}
+.lc-bp-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.lc-bp-rows {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+.lc-bp-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-bp-task {
+  cursor: pointer;
+}
+button.lc-bp-task:hover {
+  background: var(--l-wash);
+}
+.lc-bp-tw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bp-tn,
+.lc-bp-mt {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-bp-tn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bp-ts {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-tc {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bp-mem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+}
+.lc-bp-mem[data-undone] .lc-bp-mt {
+  color: var(--l-ink-3);
+}
+.lc-bp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px 4px 14px;
+}
+.lc-bp-row + .lc-bp-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bp-rw {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bp-rk {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-bp-rn {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-radios {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+}
+.lc-bp-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--lc-r-row);
+  cursor: pointer;
+}
+.lc-bp-radio:hover {
+  background: var(--l-wash);
+}
+.lc-bp-radio > input {
+  margin: 2px 0 0;
+  accent-color: var(--lc-bot-tint, var(--lc-act));
+}
+/* Delete: the card's last row, left aligned in the danger ink. */
+.lc-bp-del {
+  width: 100%;
+  border: 0;
+  border-radius: 0 0 var(--lc-r-box) var(--lc-r-box);
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-danger-text, var(--l-danger));
+  text-align: left;
+  cursor: pointer;
+}
+.lc-bp-del:hover {
+  background-color: var(--l-wash);
+}
+.lc-bp-empty {
+  min-height: 60px;
+  padding: 12px 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- New bot (NewBot.tsx) ---------- */
+
+.lc-nb {
+  display: flex;
+  flex-direction: column;
+}
+.lc-nb-big {
+  display: grid;
+  place-items: center;
+  margin: 0 0 12px;
+}
+.lc-nb-l {
+  margin: 10px 0 6px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-nb-in {
+  width: 100%;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-field);
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-nb-job {
+  height: auto;
+  padding: 8px 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.lc-nb-hint {
+  margin: 6px 0 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-nb-hint[data-k="warn"] {
+  color: color-mix(in oklab, var(--l-warn) 62%, var(--l-ink));
+}
+.lc-nb-faces {
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  padding: 8px;
+}
+.lc-nb-shapes {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  padding-bottom: 8px;
+}
+.lc-nb-shape,
+.lc-nb-tint {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: var(--lc-r-row);
+  cursor: pointer;
+}
+.lc-nb-shape:hover,
+.lc-nb-tint:hover {
+  background: var(--l-wash);
+}
+.lc-nb-shape[data-on] {
+  background: var(--l-wash-2);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-nb-shape:has(:focus-visible),
+.lc-nb-tint:has(:focus-visible),
+.lc-wb-face:has(:focus-visible) {
+  outline: 2px solid var(--l-accent);
+  outline-offset: 1px;
+}
+.lc-nb-tints {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  padding-top: 8px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
+}
+.lc-nb-tint {
+  height: 32px;
+}
+.lc-nb-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.lc-nb-tint[data-on] .lc-nb-dot {
+  box-shadow: 0 0 0 2px var(--lc-card), 0 0 0 3.5px var(--l-ink-2);
+}
+.lc-nb-box {
+  margin-top: 12px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-nb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 10px 0 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.lc-nb-row + .lc-nb-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-nb-adv {
+  cursor: pointer;
+  border-radius: 0 0 var(--lc-r-box) var(--lc-r-box);
+}
+.lc-nb-rk {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-nb-chev {
+  color: var(--l-ink-3);
+  transition: rotate 200ms var(--lc-ease-out);
+}
+.lc-nb-adv[aria-expanded="true"] .lc-nb-chev {
+  rotate: 180deg;
+}
+.lc-nb-more {
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 12px;
+}
+.lc-nb-lims {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lc-nb-lim {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-nb-lim > input {
+  margin: 2px 0 0;
+}
+.lc-nb-lw {
+  display: flex;
+  flex-direction: column;
+}
+.lc-nb-ln {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-nb-none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-nb-none > p {
+  flex: 1;
+  margin: 0;
+}
+
+/* ---------- New, With bots (StartBots.tsx, Home.tsx) ---------- */
+
+/* With a bot, the headline's line holds the switch at its end. */
+.lc-home-head[data-kinds] {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lc-home-kind {
+  flex: none;
+  margin-top: 2px;
+}
+.lc-wb-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 18px 0 0;
+  padding: 0 4px;
+}
+.lc-wb-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 72px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.lc-wb-face:hover {
+  background: var(--l-wash);
+}
+.lc-wb-fc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.lc-wb-tick {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--l-ink);
+  box-shadow: 0 0 0 2px var(--lc-paper);
+  color: var(--lc-paper);
+}
+.lc-wb-plus {
+  border-radius: 50%;
+  background: var(--l-wash-2);
+  color: var(--l-ink-2);
+}
+.lc-wb-fn {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-wb-face[data-on] .lc-wb-fn {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-wb-paused {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--l-ink-2);
+}
+.lc-wb-goes {
+  margin: 14px 0 0;
+  padding: 0 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- Its work's session (BotWork.tsx, Session.tsx) ---------- */
+
+/* The chip back to its chat: the Reviewer chip's look beside it (lc-pick lc-verdict), its own colour only. */
+.lc-bw-chip {
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
+  font: inherit;
+  font-size: 13px;
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+@media (hover: hover) {
+  .lc-bw-chip:not([data-still]):hover {
+    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
+  }
+}
+.lc-bw-chip[data-still] {
+  cursor: default;
+}
+/* A bot's brief at the start of its work: marked as the bot's, over the bubble. */
+.lc-you-asker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* The job changed while you edited it: the new words, shown before Save anyway. */
+.lc-bp-meanwhile {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--lc-r-field);
+  background: color-mix(in oklab, var(--l-warn) 10%, transparent);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+.lc-bp-meanwhile > b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bp-meanwhile > p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.lc-bc-wait {
+  margin: 18vh 0 0;
+  text-align: center;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}

@@ -1,34 +1,40 @@
 /*
-  The sidebar, in Liner 2.0, since 2026-11-26 in its own layout and since 2026-11-27 in line and dot,
-  since 2026-11-28 in three-line shapes, 256 wide (224 to 420 by its edge), and since 2026-11-29 in lines with live sessions
-  (the owner's "ok this are good. build it" on the fused mockup): no colour but a session's state and a project's own, space
-  between its parts. Its top row has nothing but the traffic lights, then Hide and Search (⌘K, said in its title) beside them,
-  the window's drag area, and Back and Forward at its end (every face has this row). Under it, in every face, the face's new
-  thing as a row (Code's New chat, Design's New design, Security's Start a scan). Under that, in Code and in Liner Design,
-  the places: the Library (with "2 new" in grey while things are new to you) and Add-ons, in Liner Design its own Library
-  of designs (with their count) in the Library's place. Liner Design's list is its recent designs
-  (design/Drawer.tsx, two-line rows with a picture since 2026-12-13), drawn with Code's own parts; Liner Security's body is all there is under its field. The name is at the foot,
-  "Liner Code", "Liner Design" or "Liner Security", and it is the switch between the three, with Settings at the foot's end.
-  The list, in Code: one menu button, "Folders" (or "Sessions" while grouped by status), which opens what the list shows
-  (Snoozed, Archived, Carry on, Group by, the sort with Needs you first, the Project mark, the line down each folder, a new group, a new project).
-  Under it, grouped by folder (the default): Pinned and your groups, then a folder for each project with a session to show
-  (or the open session), live ones first and then by when you last used them, every one (side-folders.ts). A folder's label is its
-  tile on the 24 axis and its name; open, its sessions follow on one line drawn down that axis, each with its stop on it: a
-  live session is a card where it stands (answered and watched in place, SideCards.tsx), any other a quiet row. Folded, the
-  label shows one mark for what waits inside. A folder you never toggled is open while it holds a live session or the open
-  session. Grouped by status there are no folders and no line: one flat list of every open session under the status headings
-  (Needs you, Working, Done), each naming its project. Rows hold still under the pointer, and settle once it leaves.
+  The sidebar, in Liner 2.0, since 2026-11-26 in its own layout, 256 wide (224 to 420 by its edge), and since 2026-12-17 in
+  sidebar B (the person's "create a new session to build it using sidebar B"): no colour but a session's state, a project's
+  own and the tools' logos, space between its parts. Its top row has nothing but the traffic lights, then Hide and Search (⌘K,
+  said in its title) beside them, the window's drag area, and Back and Forward at its end (every face has this row). Under it,
+  in every face, one row: the face's new thing as a wide pill (Code's New with ⌘N in its tip, Design's New design, Security's
+  Start a scan) and round buttons for its places beside it, the Library (a small dot while things are new to you, said in its
+  label) and Add-ons, in Liner Design its own Library of designs. Liner Design's list is its recent designs (design/Drawer.tsx,
+  two-line rows with a picture since 2026-12-13), drawn with Code's own parts; Liner Security's body is all there is under the
+  top row. The name is at the foot, "Liner Code", "Liner Design" or "Liner Security", and it is the switch between the three,
+  with Settings at the foot's end.
+  The list, in Code, scrolls as one under the top row while the foot stays: Bots, then Sessions, each under a heading that
+  scrolls with it. Bots (bots/BotList.tsx) folds from its heading and is kept so (folded, it says how many ask), its + makes a
+  bot, and each bot is a row with its face, its name and one line of what it is doing, with Asks while it waits on you;
+  deleted bots are not listed, and with none one quiet row offers to make the first. A bot's own chat is never a session here.
+  The Sessions heading opens what the list shows (Snoozed, Archived, Carry on), its ··· holds Group by, Sort by with Needs you
+  first, Look with the Project mark, and a new group, and its + adds a project. Under it, grouped by folder (the default):
+  Pinned and your groups, then a folder for each project with a session to show (or the open session), live ones first and
+  then by when you last used them, every one (side-folders.ts). One icon column 26 wide holds the bots' faces, the folders'
+  icons (an open or closed folder in the project's colour by default) and the sessions' 3x3 state marks, and every name starts
+  on one text column after it, so a folder's sessions are not indented. A live session is a card where it stands (answered
+  and watched in place, SideCards.tsx), any other a quiet row, and each ends with who works in it: the bot's face for a bot's
+  work, else the tool's logo in its own colours (colour-logos.tsx). Folded, a folder's label shows one mark for what waits
+  inside. A folder you never toggled is open while it holds a live session or the open session. Grouped by status there are
+  no folders: one flat list of every open session under the status headings (Needs you, Working, Done), each naming its
+  project. Rows hold still under the pointer, and settle once it leaves.
   Snoozed, Settled and Archive take the folders' place as one flat list under "‹ Settled 12", each row three lines
   (SideList.tsx, shape "flat"): the project's tile and name with the time, the title, the state line; your add-ons under
   "‹ Add-ons". Carry on opens a panel beside the sidebar with the work begun elsewhere (changes not committed in the project
-  you were last in, sessions in your other agent tools not brought in yet). The list takes all the room down to the foot and
-  dissolves where it runs on past an edge, so nothing draws a line.
-  Pointing at a row shows its ··· alone at its title's end (Pin and Settle are in that menu, and on P and D); on a folder's
+  you were last in, sessions in your other agent tools not brought in yet). The list dissolves where it runs on past an edge,
+  so nothing draws a line.
+  Pointing at a row shows its ··· in place of its end mark (Pin and Settle are in that menu, and on P and D); on a folder's
   label, its ··· and + before the chevron. The ··· opens the row's menu (the right-click's: pin, settle, the snoozes and the
   groups as lists in its place, rename, archive; P, S, D and F2 from the keyboard); resting on a row brings a card beside the
-  sidebar with the rest of its story. The open session is a raised card where it stands; in a flat list one plate marks it.
-  ⌘-click picks rows and ⇧-click a run of them; with more than one picked, a bar settles, snoozes,
-  archives or moves them all at once. Esc lets them go.
+  sidebar with the rest of its story. The arrows walk the bots and the sessions as one list. The open session or bot stands on
+  one plate. ⌘-click picks rows and ⇧-click a run of them; with more than one picked, a bar settles, snoozes, archives or
+  moves them all at once. Esc lets them go.
 */
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { prefersReducedMotion } from "@liner/lib/spring";
@@ -52,7 +58,7 @@ import { CardLive, FolderLabel, LineRow, ProjectTile, RowSteps, takeAnswered } f
 import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, rowPlace, rowShape, listedProjects, saysPlace, seedFromBefore, stopOf } from "./side-folders.ts";
 import { appNotice, updates } from "./Updates";
 import { pairOf } from "./Crew";
-import { agentState, carryOnOn, ROUTINES_ON, splitModel, updateModes } from "@contracts";
+import { agentState, carryOnOn, isOwnProject, ROUTINES_ON, splitModel, updateModes, type Bot } from "@contracts";
 import { FACE_NAME, type Face } from "./face";
 import { openLibrary, useDesignCount } from "./design/library-nav";
 import { freshCount, newWords, placesOf, type Place as PlaceRow } from "./library-ui";
@@ -63,13 +69,19 @@ import { appAskWords } from "./worklists-logic";
 import { MOTION } from "./motion";
 import { useInboxDot, useInboxWatch } from "./worklists-store";
 import { FootUsage } from "./UsageRing";
+import { look } from "./project-mark";
+import { useProjectLook } from "./ProjectMark";
 import "./sidebar-foot.css";
-import "./side-guide.css";
 import { toast } from "@liner/components/toast/toast";
 // Stop drawn in outline, as the menu's other icons are (I.stop is the message box's filled square).
 import { StopIcon } from "@phosphor-icons/react";
 // Carry on's panel (CarryOn.tsx): nothing of it is mounted while Settings has it off.
 import { CarryOn } from "./CarryOn";
+// Sidebar B (2026-12-17): the Bots list over Sessions, the face of the bot that does a piece of work, and the tools' logos in their makers' own colours at a row's end.
+import { BotList, useListedBots } from "./bots/BotList";
+import { BotFace } from "./bots/Face";
+import { botById } from "./bots/words";
+import { ColourMark } from "./colour-logos";
 
 type Props = {
   current: string | null;
@@ -83,7 +95,7 @@ type Props = {
   libraryOn?: boolean;
   onSearch: () => void;
   onHide: () => void;
-  /** Home is on screen: New chat is the lit row. */
+  /** Home is on screen: New is the lit button. */
   homeOn?: boolean;
   /** Back and Forward through where you have been in this window; absent when there is nowhere to go. */
   onBack?: () => void;
@@ -103,6 +115,11 @@ type Props = {
   inboxOn?: boolean;
   /** A session was archived from here: if it's on screen, the window moves off it. */
   onPutAway?: (id: string) => void;
+  /** The bot whose chat is on screen: its row in Bots stands on the plate. */
+  currentBot?: string | null;
+  /** Opens a bot's chat, and New bot (the Bots heading's +, and the row that makes the first one). */
+  onBot?: (id: string) => void;
+  onNewBot?: () => void;
   /** Liner Code, Liner Design or Liner Security: the switch under the name, the same in each. */
   face?: Face;
   onFace?: (face: Face) => void;
@@ -180,14 +197,15 @@ function useIds(key: string) {
   return [ids, set, toggle] as const;
 }
 
-export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onInbox, inboxOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn }: Props) {
+export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onInbox, inboxOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn, currentBot, onBot, onNewBot }: Props) {
   const addons = useEngine((s) => s.addons);
   const pages = addons.filter((a) => a.panel?.place === "page" && a.enabled && !a.removed);
   const update = useEngine((s) => s.updates);
   const updateMode = useEngine((s) => updateModes(s.settings).app);
   // Liner Security's scans, fixes and questions about a finding are listed in its own sidebar (security/Side.tsx), not among Code's sessions.
+  // A bot's own chat is in Bots, never under Sessions nor in a count of them (engine.ts keeps them apart already; this holds if one slips in).
   const everyThread = useEngine((s) => s.threads);
-  const threads = useMemo(() => everyThread.filter((t) => !t.security), [everyThread]);
+  const threads = useMemo(() => everyThread.filter((t) => !t.security && !t.bot), [everyThread]);
   const groups = useEngine((s) => s.groups);
   const routines = useEngine((s) => s.routines);
   const runs = useEngine((s) => s.runs);
@@ -230,15 +248,17 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
   const [order, setOrder] = useStored<Order>("lc:sb-order", "activity", ["activity", "started"]);
   // By folder (the default) or by status: every open session in one flat list with no folders and no line, live ones first (the owner, 2026-11-29).
   const [groupBy, setGroupBy] = useStored<"folder" | "status">("lc:sb-group", "folder", ["folder", "status"]);
-  // A folder's tile: its initials on its own colour (the default), the usual folder icon, or nothing before its name (the owner, 2026-11-29). Drawn by app.css from the nav's data-tile.
-  const [tiles, setTiles] = useStored<"letters" | "folder" | "none">("lc:sb-tile", "letters", ["letters", "folder", "none"]);
-  // The line down a folder's sessions (the guide), on by default; off, the rows keep their marks where they are and lose the line (app.css and side-guide.css, the nav's data-line).
-  const [line, setLine] = useStored<"on" | "off">("lc:sb-line", "on", ["on", "off"]);
-  // Where a row's state mark stands (the owner, 2026-12-12: "give the option 3x3 inside the rail or outside"): beside the line,
-  // which then runs unbroken past the marks (the lit sheets mockup, the default), or on the line, which parts round each mark
-  // (Look's "State mark on the line", one tick since 2026-12-15).
-  // Drawn by side-guide.css from the nav's data-mark, so Code's list, Liner Design's and Liner Security's take it alike.
-  const [markAt, setMarkAt] = useStored<"beside" | "line">("lc:sb-mark", "beside", ["beside", "line"]);
+  // A folder's mark before its name: the folder icon in the project's own colour, open or shut as the folder is (sidebar B, the
+  // default since 2026-12-17), its initials on its colour, or nothing (the owner, 2026-11-29). Drawn by app.css from the nav's data-tile.
+  // There is no line down a folder any more, so lc:sb-line and lc:sb-mark are no longer read.
+  // Home's chip and the session's header follow the same choice (project-mark.ts).
+  const tiles = useProjectLook();
+  const setTiles = look.set;
+  // The Bots list folded from its heading, kept as you left it; folded, the heading says how many ask.
+  const [botsFold, setBotsFold] = useStored<"open" | "folded">("lc:sb-bots", "open", ["open", "folded"]);
+  // Past six bots, the rest behind "N more", kept as the fold is.
+  const [botsAll, setBotsAll] = useStored<"some" | "all">("lc:sb-bots-all", "some", ["some", "all"]);
+  const listedBots = useListedBots();
   // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
   // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
   // status its headings are that order. Sort by's side list ticks it under the time order, so it says the order it draws.
@@ -350,7 +370,7 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
   const works = worksNow;
   // The Sessions heading's pill: open work that needs you. Read from every session, but Liner Security's are left out
   // (openWork); the Dock and the menu bar item count those too, by the pill's test (statusKind).
-  const openNow = everyThread.filter((t) => openWork(t, now));
+  const openNow = threads.filter((t) => openWork(t, now));
   // The open session in a focused window is being looked at: never news, so its row and its folder show no amber for it (seenAsk).
   const focused = useWindowFocused();
   const looking = (t: Thread) => focused && t.id === current;
@@ -444,7 +464,8 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
     ones too), all of them. While the Filter has words only those with a match show.
   */
   const folders = useMemo(() => {
-    const own = projects.filter((p) => p.kind !== "design" && !p.demoFor);
+    // Your own projects: not a design on its own, not a bot's hidden home, not the Demo's stand-in.
+    const own = projects.filter(isOwnProject);
     const facts = own.map((p) => {
       const x = tree.section(p.id);
       return { id: p.id, name: p.name, createdAt: p.createdAt, last: tree.last.get(p.id) ?? null, live: Boolean(x?.sum.live), section: x };
@@ -1013,16 +1034,16 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
           : view === "archive"
             ? none(<I.box size={16} />, "Nothing archived", "Archive a session from its right-click menu. It waits here until you bring it back.")
             : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. Settled at the foot still counts what was put away.
-              none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.", { label: "New chat", onClick: () => onNew() });
+              none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.", { label: "New", onClick: () => onNew() });
   // Carry on's count, for its row in the menu (CarryOn knows it before its panel opens), and the way to open that panel.
   const [carryCount, setCarryCount] = useState(0);
   // Carry on switched off in Settings: no row in either menu names it or opens its panel (its count from before may be left over).
   const carryOn = useEngine((s) => carryOnOn(s.settings));
-  // The New row under the lights: Code's New chat, or what Design's or Security's body says is its own new thing (SideList.tsx useFieldNew).
+  // The New button under the lights: Code's New, or what Design's or Security's body says is its own new thing (SideList.tsx useFieldNew).
   const faceNew = useFieldNewNow();
-  // Every New in Code says New chat (2026-12-03, at the person's ask); a session is still a session everywhere else.
   // Liner Design's New design and Library open the same page, the Library (2026-12-13): the Library row is the one lit while it shows.
-  const fresh: FieldNew | null = faceBody ? (face === "design" && faceNew ? { ...faceNew, on: false } : faceNew) : { label: "New chat", on: homeOn, onClick: () => onNew() };
+  // Code's says New since sidebar B (2026-12-17, the person accepted it): Home then offers a code session or one with bots.
+  const fresh: FieldNew | null = faceBody ? (face === "design" && faceNew ? { ...faceNew, on: false } : faceNew) : { label: "New", title: `New (${os.keys(shortcutOf("new") ?? "mod+n")})`, on: homeOn, onClick: () => onNew() };
   const designCount = useDesignCount();
   const carryOpen = useRef<(() => void) | null>(null);
   // A put-away place, or your add-ons, shown in the folders' place with its back row over it.
@@ -1034,57 +1055,56 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
   const openAddons = () => (!ownApps ? onAddons?.() : view === "addons" ? backToFolders() : ((focusNext.current = ".lc-sb-backb"), setView("addons")));
 
   /*
-    The places, under the face's first row (library-ui.ts placesOf): the Library, Add-ons and Routines (while switched on).
+    The places, round icon buttons at the end of the top row (sidebar B, 2026-12-17; library-ui.ts placesOf): the Library,
+    Add-ons and Routines (while switched on), each named for a screen reader and in its tooltip, lit while its page shows.
     Liner Design shows its own Library of designs in the Library's place (⌘⇧O still opens the whole Library from there), and
-    Liner Security the Library alone, over its own pages.
+    Liner Security the Library alone, over its own pages. What was a count beside a name is a small dot on the button now, and
+    stays in its spoken name ("Library, 2 new").
   */
+  const round = (key: string, icon: ReactNode, label: string, title: string, on: boolean | undefined, onClick: (() => void) | undefined, dot?: boolean, cls = "") =>
+    onClick && (
+      <button key={key} type="button" className={`lc-btn lc-sb-rb l-focus${cls}`} aria-current={on ? "page" : undefined} aria-label={label} title={title} onClick={onClick}>
+        {icon}
+        {dot && <span className="lc-sb-rb-dot" aria-hidden />}
+      </button>
+    );
   const placeRow: Record<PlaceRow, ReactNode> = {
     // Liner Design's Library, the face's first page with every design on it.
-    designs: (
-      <button key="designs" type="button" className="lc-sb-place l-focus" aria-current={faceHomeOn ? "page" : undefined} aria-label={`Library${designCount !== null ? `, ${designCount === 1 ? "1 design" : `${designCount} designs`}` : ""}`} title="Library: every design" onClick={() => openLibrary("list")}>
-        <N.library size={14} />
-        <span>Library</span>
-        {designCount !== null && designCount > 0 && <span className="lc-sb-pcount">{designCount}</span>}
-      </button>
-    ),
-    library: onLibrary && (
-      <button key="library" type="button" className="lc-sb-place lc-sb-lib l-focus" aria-current={libraryOn ? "page" : undefined} aria-label={`Library${libraryNew ? `, ${newWords(libraryNew)}` : ""}`} title={`Library: what your agents made (${os.keys(shortcutOf("library") ?? [])})`} onClick={onLibrary}>
-        <N.library size={14} />
-        <span>Library</span>
-        {libraryNew > 0 && <span className="lc-sb-pcount">{newWords(libraryNew)}</span>}
-      </button>
-    ),
-    addons: onAddons && (
-      <button key="addons" type="button" className="lc-sb-place l-focus" aria-current={view === "addons" || addonsOn ? "page" : undefined} title="Add-ons: connections, panels and apps" onClick={openAddons}>
-        <N.puzzle size={14} />
-        <span>Add-ons</span>
-      </button>
-    ),
-    routines: (
-      <button key="routines" type="button" className="lc-sb-place l-focus" aria-current={routinesOn ? "page" : undefined} aria-label={`Routines${routinesNote ? `, ${routinesNote}` : ""}`} title={`Routines${routinesNote ? ` · ${routinesNote}` : ""}`} onClick={onRoutines}>
-        <N.routines size={14} />
-        <span>Routines</span>
-        {handed > 0 ? <span className="lc-sb-pill" data-k="warn">{handed} waiting</span> : routines.some((r) => r.on) && <span className="lc-sb-pcount">{routinesNote}</span>}
-      </button>
-    ),
+    designs: round("designs", <N.library size={16} />, `Library${designCount !== null ? `, ${designCount === 1 ? "1 design" : `${designCount} designs`}` : ""}`, "Library: every design", faceHomeOn, () => openLibrary("list")),
+    library: round("library", <N.library size={16} />, `Library${libraryNew ? `, ${newWords(libraryNew)}` : ""}`, `Library: what your agents made (${os.keys(shortcutOf("library") ?? [])})`, libraryOn, onLibrary, libraryNew > 0, " lc-sb-lib"),
+    addons: round("addons", <N.puzzle size={16} />, "Add-ons", "Add-ons: connections, panels and apps", view === "addons" || addonsOn, onAddons && openAddons),
+    routines: round("routines", <N.routines size={16} />, `Routines${routinesNote ? `, ${routinesNote}` : ""}`, `Routines${routinesNote ? ` · ${routinesNote}` : ""}`, routinesOn, onRoutines, handed > 0),
   };
   /*
-    How many need you, said once: on the Sessions heading while it shows (the pill), else as a quiet row under the places, in
+    How many need you, said once: on the Sessions heading while it shows (the pill), else as a quiet row under the top row, in
     Liner Design, Liner Security and a put-away place, where the heading isn't drawn. Pressed, either opens the first of them,
     in the Code face (App.tsx go).
   */
   const headingShown = !faceBody && !away;
   const needsWords = `${waits} ${waits === 1 ? "needs" : "need"} you`;
   const needsRow = waits > 0 && !headingShown && (
-    <button type="button" className="lc-sb-place lc-sb-needrow l-focus" aria-label={`${needsWords}: open the first`} title="Open the first session that needs you" onClick={firstNeeds}>
-      <StateMark state="needs" size={14} />
-      <span>{needsWords}</span>
-    </button>
-  );
-  const places = (
     <div className="lc-sb-places">
+      <button type="button" className="lc-sb-place lc-sb-needrow l-focus" aria-label={`${needsWords}: open the first`} title="Open the first session that needs you" onClick={firstNeeds}>
+        <StateMark state="needs" size={14} />
+        <span>{needsWords}</span>
+      </button>
+    </div>
+  );
+  /*
+    The top row under the lights, the same shape in every face (sidebar B): the face's new thing as one wide pill (Code's New,
+    Design's New design, Security's Start a scan, their bodies say theirs with useFieldNew), under the same key (⌘N, App.tsx's
+    "new" goes by the face), then the face's places as round buttons.
+  */
+  const topRow = (
+    <div className="lc-sb-tops">
+      {fresh && (
+        <button type="button" className="lc-btn lc-sb-new l-focus" aria-current={fresh.on ? "page" : undefined} title={fresh.title ?? fresh.label} onClick={fresh.onClick}>
+          {/* Each face's own: compose for New, the pen for New design, the shield for Start a scan, as that action shows elsewhere. */}
+          {fresh.icon ?? NEW_ICON[face]}
+          <span>{fresh.label}</span>
+        </button>
+      )}
       {placesOf(face, ROUTINES_ON).map((p) => placeRow[p])}
-      {needsRow}
     </div>
   );
 
@@ -1093,11 +1113,8 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
       ref={nav}
       className="lc-sb"
       aria-label={face === "design" ? "Designs" : face === "security" ? "Security" : "Sessions"}
-      // A folder's tile as the usual folder icon in place of its initials, or none at all (the list menu's Project mark).
+      // A folder's mark as the folder icon in its project's colour (the default), or none at all, in place of its initials (the list menu's Project mark).
       data-tile={tiles === "letters" ? undefined : tiles}
-      // The line down each folder switched off in the list's menu: no line (app.css, side-guide.css).
-      data-line={line === "off" ? "off" : undefined}
-      data-mark={markAt}
     >
       {/*
         The traffic lights, then Hide and Search beside them, the window's drag area, and Back and Forward at the row's end
@@ -1120,35 +1137,56 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
         </button>
       </div>
 
-      {/*
-        The face's new thing as the first row under the lights, in the places' shape: Code's New chat, Design's New design,
-        Security's Start a scan (their bodies say theirs with useFieldNew), under the same key (⌘N, App.tsx's "new" goes by the face).
-      */}
-      {fresh && (
-        <div className="lc-sb-tools">
-          <button type="button" className="lc-sb-place l-focus" aria-current={fresh.on ? "page" : undefined} title={fresh.title ?? fresh.label} onClick={fresh.onClick}>
-            {/* Each face's own: compose for New chat, the pen for New design, the shield for Start a scan, as that action shows elsewhere. */}
-            {fresh.icon ?? NEW_ICON[face]}
-            <span>{fresh.label}</span>
-          </button>
-        </div>
-      )}
+      {topRow}
 
       {faceBody ? (
         <>
-        {/* Liner Design shows its places over its designs; Liner Security the Library over its own pages. */}
-        {places}
+        {/* Liner Design and Liner Security: how many need you under the top row, then the face's own body. */}
+        {needsRow}
         <div className="lc-sb-design" data-face={face}>{faceBody}</div>
         </>
       ) : (
       <>
-      {places}
+      {needsRow}
       {/*
-        The list header: "Sessions" switches what the list shows (Active, Settled, Snoozed, Archive, Carry on) and ··· at
-        its end holds layout and organization options (Group by ›, Sort by ›, Look ›, New group, Add a project).
-        In a put-away place or your add-ons it is that place's back row, "‹ Settled 12", "‹ Add-ons".
+        Bots and Sessions scroll as one list under the top row (sidebar B), and the foot stays. Each has its heading inside the
+        list: Bots folds and its + is New bot; "Sessions" switches what the list shows (Active, Settled, Snoozed, Archive, Carry
+        on), the ··· at its end holds how it is laid out (Group by ›, Sort by ›, Look ›, New group), and its + adds a project.
+        In a put-away place or your add-ons the Sessions heading is that place's back row, "‹ Settled 12", "‹ Add-ons". The list
+        dissolves where it runs on past an edge.
       */}
-      <div className="lc-sb-lrow">
+      <div
+        ref={scroller}
+        className="lc-sb-scroll"
+        data-up={edges.up || undefined}
+        data-down={edges.down || undefined}
+        // The order holds while the pointer is over the list, and a moment after a press or a key acts on a row in it.
+        onPointerEnter={() => ((over.current = true), settle())}
+        onPointerLeave={() => ((over.current = false), settle())}
+        onClickCapture={acted}
+        onKeyDownCapture={(e) => (e.key === "Enter" || e.key === " ") && acted()}
+      >
+        <div className="lc-sb-inner lc-sl-list">
+          <span className="lc-sb-plate" aria-hidden style={plate ? { transform: `translate(${plate.x}px, ${plate.y}px)`, width: plate.w, height: plate.h, opacity: 1 } : { opacity: 0 }} />
+      {/* Bots stand over the folders only: a put-away place (Archived, Snoozed, Settled, Add-ons) shows its own list alone. */}
+      {onBot && onNewBot && view === "folder" && (
+        <section className="lc-sb-botsec" aria-label="Bots">
+          <div className="lc-sb-lrow" data-k="bots">
+            <button type="button" className="lc-sb-vw lc-sb-vfold l-focus" aria-expanded={botsFold === "open"} title={botsFold === "open" ? "Fold the bots" : "Show the bots"} onClick={() => setBotsFold(botsFold === "open" ? "folded" : "open")}>
+              <span>Bots</span>
+              {/* Folded, how many ask you something, so a question is never out of sight. */}
+              {botsFold === "folded" && listedBots.asks > 0 && <span className="lc-sb-vw-note">· {listedBots.asks} {listedBots.asks === 1 ? "asks" : "ask"}</span>}
+              <I.chevD size={12} />
+            </button>
+            <span className="lc-grow" />
+            <button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="New bot" title="New bot" onClick={onNewBot}>
+              <N.plus size={16} />
+            </button>
+          </div>
+          {botsFold === "open" && drawn.push(`bots:${listedBots.live.map((b) => b.id).join(",")}`) > 0 && <BotList current={currentBot} onBot={onBot} onNewBot={onNewBot} now={now} all={botsAll === "all"} onAll={(on) => setBotsAll(on ? "all" : "some")} />}
+        </section>
+      )}
+      <div className="lc-sb-lrow" data-k="sessions">
         {away ? (
           <div className="lc-sb-lab lc-sb-back">
             <button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to sessions" title="Back to sessions" onClick={backToFolders}>
@@ -1209,16 +1247,18 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
             {waits > 0 && headingShown && (
               <button type="button" className="lc-sb-needs l-focus" aria-label={`${needsWords}: open the first`} title="Open the first session that needs you" onClick={firstNeeds}>
                 <Tag tone="warn">
-                  {waits} {waits === 1 ? "needs" : "need"} you
+                  {/* Narrow, the tag says the number alone (app.css), so "Sessions" stays whole; its label keeps the words. */}
+                  {waits}
+                  <span className="lc-sb-needs-w"> {waits === 1 ? "needs" : "need"} you</span>
                 </Tag>
               </button>
             )}
             {/*
               The list's ··· (the owner, 2026-12-15: "the 3 dot option session are too long"): five rows, each choice opening
               beside its row (ui.tsx SubMenu, as a row's Snooze until does), the one in use said at the row's end. A pick in a
-              side list applies at once and leaves the menus open, so several can be set in one visit; New group and Add a
-              project close them. The stored choices keep their keys (lc:sb-group, lc:sb-order, lc:sb-bands, lc:sb-tile,
-              lc:sb-line, lc:sb-mark).
+              side list applies at once and leaves the menus open, so several can be set in one visit; New group closes them.
+              The stored choices keep their keys (lc:sb-group, lc:sb-order, lc:sb-bands, lc:sb-tile). Add a project is the
+              heading's own + beside it (sidebar B: one purpose, one control).
             */}
             <Pop
               label="List display and organization options"
@@ -1226,7 +1266,7 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
               align="end"
               width={228}
               triggerClass="lc-ib lc-sb-lopt"
-              triggerAttrs={{ title: "Group, sort, look and projects" }}
+              triggerAttrs={{ title: "Group, sort and look" }}
               trigger={<N.more size={16} />}
             >
               {(close) => (
@@ -1265,21 +1305,22 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
                         <Row title="Initials" keepIcon on={tiles === "letters"} onPick={() => setTiles("letters")} />
                         <Row title="Folder" keepIcon on={tiles === "folder"} onPick={() => setTiles("folder")} />
                         <Row title="None" keepIcon on={tiles === "none"} onPick={() => setTiles("none")} />
-                        <Sep />
-                        {/* The line down a folder's sessions, on or off; its marks stay where they are either way. */}
-                        <Row title="Line down each folder" keepIcon on={line === "on"} onPick={() => setLine(line === "on" ? "off" : "on")} />
-                        {/* Where each row's 3x3 state mark stands: on the line when ticked, else beside it (the default). */}
-                        <Row title="State mark on the line" keepIcon on={markAt === "line"} onPick={() => setMarkAt(markAt === "line" ? "beside" : "line")} />
                       </div>
                     )}
                   </SubMenu>
-                  <Sep />
-                  {/* Your groups are folders: by status nothing would show a new one. */}
-                  {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
-                  <Row title="Add a project" icon={<I.folder size={16} />} onPick={() => (close(), addProject())} />
+                  {/* Your groups are folders: by status nothing would show a new one, so grouped by status the menu ends at Look. */}
+                  {groupBy === "folder" && (
+                    <>
+                      <Sep />
+                      <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />
+                    </>
+                  )}
                 </div>
               )}
             </Pop>
+            <button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="Add a project" title="Add a project" onClick={addProject}>
+              <N.plus size={16} />
+            </button>
           </>
         )}
         <CarryOn projectId={recentProject} now={now} onOpen={onOpen} onCarryOn={onCarryOn} side={() => nav.current} onCount={setCarryCount} opener={carryOpen} />
@@ -1299,20 +1340,6 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
         </form>
       )}
 
-      {/* One list, scrolling as one: the folders and their lines, the flat list by status, your add-ons or one put-away place. Its end dissolves at the foot. */}
-      <div
-        ref={scroller}
-        className="lc-sb-scroll"
-        data-up={edges.up || undefined}
-        data-down={edges.down || undefined}
-        // The order holds while the pointer is over the list, and a moment after a press or a key acts on a row in it.
-        onPointerEnter={() => ((over.current = true), settle())}
-        onPointerLeave={() => ((over.current = false), settle())}
-        onClickCapture={acted}
-        onKeyDownCapture={(e) => (e.key === "Enter" || e.key === " ") && acted()}
-      >
-        <div className="lc-sb-inner lc-sl-list">
-          <span className="lc-sb-plate" aria-hidden style={plate ? { transform: `translate(${plate.x}px, ${plate.y}px)`, width: plate.w, height: plate.h, opacity: 1 } : { opacity: 0 }} />
           {/* By status: no folders and no line, every open session under its heading (Needs you, Working, Done), live ones first, each naming its project. */}
           {view === "folder" &&
             groupBy === "status" &&
@@ -1968,6 +1995,9 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   const leadMark = appAsk ? <SideMark state="needs" size={12} label={appAskWords(appAsk.appName, appAsk.tool)} /> : !said.pr && (mark === "working" || mark === "needs" || mark === "limit" || mark === "problem" || mark === "fresh" || mark === "stopped") ? <SideMark state={mark} size={12} brand={markOf(on.ref)} label={markLabelOf(t, mark)} /> : undefined;
   // Pointing at a row or the keyboard on it, the state line's end says who runs it and where (this Mac, or a worktree of its own); its pull request is in the words or the card.
   const runs = toolOn(on.ref, providers);
+  // Who works in it, at the row's end (sidebar B): the bot's face for a bot's work, a deleted bot's too, else the tool's logo in its maker's colours.
+  const workBot = useEngine((s) => (t.work ? botById(s.bots, t.work.botId) : undefined));
+  const who = <Who bot={workBot} mark={runs.mark} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} />;
   const facts = here ? <SideFacts model={runs.mark} modelName={runs.name} /> : <SideFacts model={runs.mark} modelName={runs.name} branch={t.worktree?.branch} local={!t.worktree} />;
   // A flat row's first line: the project's tile, in its own colour as in By folder, and its name.
   const place = loose ? (
@@ -2070,7 +2100,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
     // where it runs with its icon, its pull request's number and its model's mark (side-folders.ts saysPlace), in every list alike.
     const where = !card && saysPlace(t, said, { busy });
     const second = card ? words : where ? undefined : said.pr && t.pr ? prLine(t.pr) : said.text;
-    const facts = where ? <RowFacts t={t} mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} /> : undefined;
+    const facts = where ? <RowFacts t={t} /> : undefined;
     // A working card's plan at its second line's end, so the card keeps its two lines as it works (no line of steps under them).
     const steps = card && busy && !appAsk && t.steps && t.steps.total > 0 ? <RowSteps steps={t.steps} /> : undefined;
     /*
@@ -2107,7 +2137,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
               place
             )
           }
-          end={<ModelWho mark={markOf(on.ref)} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} />}
+          end={who}
           current={current}
           quiet={!live}
           loud={live}
@@ -2148,6 +2178,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
         tone={card ? tone : undefined}
         steps={steps}
         third={card ? <CardLive t={t} appAsk={appAsk} working={busy} title={t.title || "New session"} plan={false} /> : undefined}
+        end={who}
         acts={renaming ? undefined : acts}
         pick={pick}
       >
@@ -2212,13 +2243,12 @@ function PlaceIcon({ place }: { place: Place }) {
 }
 
 /**
-  A row's place line (side-folders.ts saysPlace): where it runs, its pull request's number, and at the
-  row's end the mark of its model's maker alone, a step dimmer than the words, with the model's name ("Opus 5.5", "DeepSeek V4") and the tool only in its tip; where it runs as its icon and name (PlaceIcon: this computer by its own name, its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot; the owner, 2026-12-05);
-  and its pull request's number, in the pull request's colour. The place's icon is in the words' ink and the model's mark a step
-  dimmer, never side by side (the owner, 2026-12-02: three icons of different weights side by side were not beautiful, and the
-  mark says the model without its name). Small and grey; each says the rest in its tip.
+  A row's place line (side-folders.ts saysPlace): where it runs as its icon and name (PlaceIcon: this computer by its own name,
+  its worktree's branch, or the app that started it through Liner MCP, such as Grok Bot; the owner, 2026-12-05), and its pull
+  request's number in the pull request's colour. Who works in it is no longer here: since sidebar B (2026-12-17) its mark stands
+  at the row's end on every row (Who). Small and grey; each says the rest in its tip.
 */
-function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: string; tool: string }) {
+function RowFacts({ t }: { t: Thread }) {
   const place = placeOf(t);
   const pr = t.pr && prSaid(t.pr);
   return (
@@ -2234,19 +2264,20 @@ function RowFacts({ t, mark, model, tool }: { t: Thread; mark: MarkKind; model: 
           <span>{t.pr.number}</span>
         </span>
       )}
-      {/* The model's mark last, at the row's very end (the owner, 2026-12-04), after the pull request's number when it has one. */}
-      <span className="lc-sb-ln-fact lc-sb-ln-who" role="img" aria-label={model} title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
-        <ModelMark kind={mark} size={12} />
-      </span>
     </>
   );
 }
 
-/** A row's model at line one's end grouped by status: the mark of its model's maker alone, a step dimmer than the words, its model and tool in its tip, as RowFacts ends a row on a folder's line. */
-function ModelWho({ mark, model, tool }: { mark: MarkKind; model: string; tool: string }) {
+/**
+  Who works in a session, at its row's end (sidebar B, 2026-12-17): the face of the bot whose work it is (from the store, a
+  deleted bot's too, whose name and face stay on its old work), else the logo of the tool that runs it in its maker's own
+  colours (colour-logos.tsx; an API endpoint shows its service's, toolOn). Its name and the model are in its spoken name and tip.
+*/
+function Who({ bot, mark, model, tool }: { bot?: Bot; mark: MarkKind; model: string; tool: string }) {
+  const words = bot ? `${bot.name}'s work${bot.retired ? " (deleted bot)" : ""}, on ${model}` : model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`;
   return (
-    <span className="lc-sl-who" role="img" aria-label={model} title={model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`}>
-      <ModelMark kind={mark} size={12} />
+    <span className="lc-sb-who" data-bot={bot ? "" : undefined} role="img" aria-label={words} title={words}>
+      {bot ? <BotFace face={bot.face} size={14} /> : <ColourMark kind={mark} size={12} />}
     </span>
   );
 }

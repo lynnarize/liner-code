@@ -847,7 +847,7 @@ export function ShowSidebar({ onShow }: { onShow: () => void }) {
   if (!bar) return show;
   /*
     With the sidebar hidden, the two things reached for most stay in the header beside it (board 2, SHELL-14): the face's New
-    (New chat, New design, Start a scan, as ⌘N) and Search (⌘K). Back and Forward stay in the sidebar's top row only.
+    (New, New design, Start a scan, as ⌘N) and Search (⌘K). Back and Forward stay in the sidebar's top row only.
   */
   const fresh = NEW_THING[bar.face];
   const newKey = os.keys(shortcutOf("new") ?? []);
@@ -869,7 +869,7 @@ export type SidebarHiddenBar = { face: "code" | "design" | "security"; needs: nu
 export const SidebarHidden = createContext<SidebarHiddenBar | null>(null);
 /** Each face's new thing with the icon its row in the sidebar has (Sidebar.tsx NEW_ICON), at the header's 16. */
 const NEW_THING: Record<SidebarHiddenBar["face"], { label: string; icon: ReactNode }> = {
-  code: { label: "New chat", icon: <I.compose size={16} /> },
+  code: { label: "New", icon: <I.compose size={16} /> },
   design: { label: "New design", icon: <I.design size={16} /> },
   security: { label: "Start a scan", icon: <N.shieldPlus size={16} /> },
 };

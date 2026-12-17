@@ -119,10 +119,13 @@ class CodexSession implements ProviderSession {
     common.push(...execMcp(o));
     // A sidekick sends no agents of its own, as on the app server; a Liner Security scan reads the project and nothing else: no
     // agents of its own, no web search either (OpenOptions.scan).
-    if (o.sidekick || o.scan) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
+    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell, as on Claude Code.
+    if (o.sidekick || o.scan || o.chat) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
+    if (o.chat) common.push("-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false");
     // Codex's own goals off, as on the app server: an active goal would keep exec working past the turn's end, where nothing shows it.
     common.push("-c", "features.goals=false");
-    if (o.scan) common.push("-c", `web_search="disabled"`);
+    // Nor in a bot's chat, which only talks.
+    if (o.scan || o.chat) common.push("-c", `web_search="disabled"`);
     for (const [k, v] of Object.entries(o.config ?? {})) common.push("-c", `${k}=${toml(v)}`);
     const args = this.thread ? ["exec", "resume", ...common, this.thread, "-"] : ["exec", ...common, ...(o.ephemeral ? ["--ephemeral"] : []), "-C", o.cwd, "-"];
     return new Promise<void>((resolve, reject) => {

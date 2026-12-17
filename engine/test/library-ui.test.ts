@@ -200,17 +200,17 @@ test("Nothing of the Wall is left in the app or the desktop shell but the two li
   for (const gone of ["Wall.tsx", "wall.css", "wall-board.ts"]) assert.throws(() => statSync(new URL(`../../ui/src/app/${gone}`, import.meta.url)), `${gone} is still there`);
 });
 
-test("Where the Sessions heading isn't drawn, a quiet row under the places says how many need you and opens the first, and never beside the pill", () => {
+test("Where the Sessions heading isn't drawn, a quiet row under the top row says how many need you and opens the first, and never beside the pill", () => {
   const side = app("Sidebar.tsx");
   // The heading shows in Code's own list only: not under Liner Design's or Liner Security's body, nor in a put-away place.
   assert.match(side, /const headingShown = !faceBody && !away;/);
   assert.match(side, /const needsRow = waits > 0 && !headingShown && \(/, "the row shows beside the pill, or with nothing waiting");
   assert.match(side, /\{waits > 0 && headingShown && \(\s*<button type="button" className="lc-sb-needs l-focus"/, "the pill shows where the heading isn't");
-  const row = side.slice(side.indexOf("const needsRow = "), side.indexOf("const places = ("));
+  const row = side.slice(side.indexOf("const needsRow = "), side.indexOf("const topRow = ("));
   assert.match(row, /className="lc-sb-place lc-sb-needrow l-focus" aria-label=\{`\$\{needsWords\}: open the first`\}[^\n]*onClick=\{firstNeeds\}>\s*<StateMark state="needs" size=\{14\} \/>\s*<span>\{needsWords\}<\/span>/);
   assert.match(side, /const needsWords = `\$\{waits\} \$\{waits === 1 \? "needs" : "need"\} you`;/);
-  // Drawn in every face's places, which Liner Design's and Liner Security's sidebars show too.
-  assert.match(side, /\{placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)\}\s*\{needsRow\}/);
+  // Drawn under the top row in every face: over Liner Design's and Liner Security's bodies, and over Code's list.
+  assert.equal((side.match(/\n\s*\{needsRow\}\n/g) ?? []).length, 2, "the row isn't under the top row in both branches");
   // The mark is a span, and the places' first span takes the row's room: the row keeps its mark at its size, the words after it.
   const css = readFileSync(new URL("../../ui/src/app/app.css", import.meta.url), "utf8");
   assert.match(css, /\n\.lc-sb-needrow > span\.lc-mk \{\s*flex: none;\s*\}/, "the needs mark is stretched across the row");

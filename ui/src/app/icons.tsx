@@ -18,7 +18,7 @@ import {
   AppWindowIcon, ArchiveIcon, ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUUpLeftIcon, ArrowsDownUpIcon, ArrowsInIcon, ArrowsOutIcon, ArticleIcon,
   BellIcon, BrowserIcon, CalendarBlankIcon, CameraIcon, CaretDoubleRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CaretUpIcon, CardsThreeIcon, ChartBarHorizontalIcon, ChartBarIcon, ChatCircleDotsIcon, ChatCircleTextIcon, ChatIcon,
   CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
-  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GlobeIcon, GridFourIcon,
+  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
   NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, ParagraphIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PushPinIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
   ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
@@ -63,6 +63,8 @@ export const I = {
   sort: ph(ArrowsDownUpIcon),
   routines: ph(ClockCounterClockwiseIcon),
   folder: ph(FolderIcon),
+  /** An open folder: a project in the sidebar whose sessions show. */
+  folderOpen: ph(FolderOpenIcon),
   folderPlus: ph(FolderPlusIcon),
   pin: ph(PushPinIcon),
   snooze: ph(MoonIcon),

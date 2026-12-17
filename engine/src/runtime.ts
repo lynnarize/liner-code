@@ -14,12 +14,12 @@
   steer reaches the agent at its next step instead. A change whose check the queue went ahead of
   is read with the next check (Thread.reviewSince).
 */
-import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Effort, FileChange, Finding, Item, ModelInfo, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, Risk, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
+import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, Effort, FileChange, Finding, Item, ModelInfo, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, isRemote, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, isRemote, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -34,7 +34,7 @@ import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
 import { askEndpoint, PLAIN_SOUL } from "./providers/plain.ts";
 import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
-import { attachNote } from "./providers/attachments.ts";
+import { attachedText, attachNote } from "./providers/attachments.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import { fingerprint, type Addons, type Connection } from "./addons.ts";
 import { briefOf } from "./agents.ts";
@@ -44,7 +44,9 @@ import { frameRevs, framesChanged, lookFile } from "./canvas.ts";
 import { memoryNote, titleFrom } from "./memory.ts";
 import { loadLayeredPatch, permissionFor } from "./patches.ts";
 import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer } from "./risk.ts";
-import { uid, type Store } from "./store.ts";
+import { heldRead, uid, type Store } from "./store.ts";
+import { botMemory } from "./bot-memory.ts";
+import { botMemoryNote, chatSoul, workSoul } from "./bot-words.ts";
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
 import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, knownWays, leadRules, NOBODY, SIDEKICK_MS, sidekickResult, sidekickRules, sidekickTitle, taskOf, tookBackOf, UNSTARTED, type BriefMark, type BriefOutcome } from "./sidekick.ts";
@@ -129,8 +131,9 @@ const aboutLines = (a: NonNullable<QueuedMessage["anchor"]>, text: string) => `A
   files: your attachments, saved on disk. wake: a turn the tool began by itself, run on the session that began it instead of sending a message.
   part: a turn that carries on yours (a fix the Reviewer sent back), shown as part of it. why: why it went, said when you ask.
   review: false when nothing it changes goes to the Reviewer (a side chat, a goal's turns, a fix, which its round reads).
+  from: who the message is from when it isn't the person (contracts/src/bots.ts Sender): a bot's brief, or Liner Code waking a bot.
 */
-type TurnOptions = { design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string };
+type TurnOptions = { from?: Sender; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string };
 /**
   How a turn ended, from runTurn: done, stopped (by you, or by the spending cap), error, waiting
   (something asks you), limited (out of usage); and whether it left a checkpoint.
@@ -585,7 +588,22 @@ export class Runtime {
           if (this.released.delete(threadId)) this.drain(threadId);
           else this.kept.add(threadId);
         }
+        this.idleNowFor(threadId);
       }
+    }
+  }
+
+  /**
+    Called when the last hold on a thread ends and nothing followed it (onIdle): the bots look at it then. A thread that is
+    busy again (its queue went, a goal took another turn) isn't idle. Whatever it throws stays out of the hold that ended.
+  */
+  onIdle?: (threadId: string) => void;
+  private idleNowFor(threadId: string) {
+    if (!this.onIdle || this.isRunning(threadId)) return;
+    try {
+      this.onIdle(threadId);
+    } catch (e) {
+      console.error("[runtime] onIdle", e);
     }
   }
 
@@ -607,6 +625,11 @@ export class Runtime {
     const who = this.finished.get(threadId);
     this.finished.delete(threadId);
     const t = this.store.threads.find((x) => x.id === threadId);
+    // A bot's work that ended well is said by its bot, in its chat: while the bot is there and not paused, and its task hasn't
+    // ended, it isn't said twice. A turn the person starts there after the result went is told as any session's is.
+    const bot = t?.work ? this.store.bots.find((b) => b.id === t.work!.botId && !b.retired) : undefined;
+    const working = t?.work && this.store.botTasks.some((x) => x.id === t.work!.taskId && x.state === "working");
+    if (bot && !bot.paused && working) return;
     if (who && t && t.status === "done" && !this.halted.has(threadId)) this.store.emit({ type: "notify", threadId, kind: "done", title: `${who} is done`, body: t.title });
   }
 
@@ -633,10 +656,48 @@ export class Runtime {
     const queued = t?.queue ?? [];
     if (!t || !queued.length || t.status === "limited" || t.archived) return;
     if (this.asking(threadId, { side: true })) return;
+    // Messages from someone other than the person (a bot's brief, contracts/src/bots.ts Sender) never go joined with another
+    // sender's: the first run of one sender's goes, the rest next time. One from a bot waits while the session is past its
+    // spending cap, which only the person lifts; then the person's own waiting messages go first.
+    if (queued.some((q) => q.from)) {
+      const capped = this.pastCap(t);
+      // Asked of the whole timeline, an ask put before the first turn too.
+      const held = capped || this.asking(threadId);
+      let start = 0;
+      if (queued[0].from && held) {
+        start = queued.findIndex((q) => !q.from);
+        if (start < 0) return;
+      }
+      let end = start + 1;
+      while (end < queued.length && sameSender(queued[end].from, queued[start].from)) end++;
+      const run = queued.slice(start, end);
+      // A sender's words are words: no command of the person's is read in them.
+      if (run[0].from) {
+        const one = run.length === 1 ? run[0] : undefined;
+        const text = one ? one.text : run.map((q) => q.text).join("\n\n");
+        const files = run.flatMap((q) => q.files ?? []);
+        this.store.patchThread(threadId, { queue: [...queued.slice(0, start), ...queued.slice(end)] });
+        for (const [id, at] of this.drained) if (Date.now() - at > DRAINED_MS) this.drained.delete(id);
+        for (const q of run) this.drained.set(q.id, Date.now());
+        for (const q of run) this.queuedDesign.delete(q.id);
+        const from = run[0].from;
+        void this.hold(threadId, () => this.dispatch(threadId, text, undefined, files.length ? files : undefined, undefined, one?.shown, undefined, from)).catch(() => {});
+        return;
+      }
+      // The person's run, up to the next sender's message: from here on as it always went.
+      return this.drainOwn(threadId, queued, start, end);
+    }
+    this.drainOwn(threadId, queued, 0, queued.length);
+  }
+
+  /** The person's waiting messages queued[from, to) go, as one message, a command on its own in its place. The rest stay. */
+  private drainOwn(threadId: string, all: QueuedMessage[], from: number, to: number) {
+    const t = this.store.thread(threadId);
+    const queued = all.slice(from, to);
     // A command goes on its own, in its place: what came before it first, what came after once it's done.
     const at = queued.findIndex((q) => commandOf(q));
     const going = at > 0 ? queued.slice(0, at) : at === 0 ? queued.slice(0, 1) : queued;
-    this.store.patchThread(threadId, { queue: queued.slice(going.length) });
+    this.store.patchThread(threadId, { queue: [...all.slice(0, from), ...all.slice(from + going.length)] });
     for (const [id, at] of this.drained) if (Date.now() - at > DRAINED_MS) this.drained.delete(id);
     for (const q of going) this.drained.set(q.id, Date.now());
     // The newest design mark among what goes: it rides with them only if they become a turn (a command drops it).
@@ -656,11 +717,11 @@ export class Runtime {
   }
 
   /** `unsteered`: it was sent to steer the running turn and its tool couldn't take it, so its row says why it waits. */
-  private enqueue(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], design?: DesignMark, shown?: UserShown, unsteered = false) {
+  private enqueue(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], design?: DesignMark, shown?: UserShown, unsteered = false, from?: Sender) {
     const t = this.store.thread(threadId);
     const id = uid("q");
     if (design) this.queuedDesign.set(id, design);
-    this.store.patchThread(threadId, { queue: [...(t.queue ?? []), { id, text, at: Date.now(), ...(files?.length ? { files } : {}), ...(anchor ? { anchor } : {}), ...(shown ? { shown } : {}), ...(unsteered ? { unsteered: true } : {}) }] });
+    this.store.patchThread(threadId, { queue: [...(t.queue ?? []), { ...(from ? { from } : {}), id, text, at: Date.now(), ...(files?.length ? { files } : {}), ...(anchor ? { anchor } : {}), ...(shown ? { shown } : {}), ...(unsteered ? { unsteered: true } : {}) }] });
   }
 
   /** A message that didn't start waits in the queue, where you can edit, send or drop it, like one Stop kept. */
@@ -683,9 +744,10 @@ export class Runtime {
     const t = this.store.patchThread(threadId, {
       queue: queue
         .filter((q) => !this.drained.has(q.id))
-        .map(({ shown: _, ...q }) => {
+        .map(({ shown: _, from: _from, ...q }) => {
           const old = was.get(q.id);
-          return { ...q, ...(old?.shown && old.text === q.text ? { shown: old.shown } : {}) };
+          // Who sent it is the engine's own too (a bot's brief stays a bot's): the app's copy can't make one the person's or a bot's.
+          return { ...(old?.from ? { from: old.from } : {}), ...q, ...(old?.shown && old.text === q.text ? { shown: old.shown } : {}) };
         }),
     });
     // What this edit took out, kept a short while for a put-back; what is in the queue again is no longer "taken out".
@@ -786,6 +848,25 @@ export class Runtime {
     return models.find((m) => m.id === model) ?? (!model || model === "default" ? models.find((m) => m.isDefault) : undefined);
   }
 
+  /** The bot a session is of: its chat's, or the one whose work it is, while that bot isn't deleted. A deleted bot's work is an ordinary session. */
+  private botOf(t: Pick<Thread, "bot" | "work">): Bot | undefined {
+    const id = t.bot ?? t.work?.botId;
+    return id === undefined ? undefined : this.store.bots?.find((b) => b.id === id && !b.retired);
+  }
+
+  /**
+    A bot's session whose context was opened with another of the bot's versions (Thread.botVersion: its job, or its memory as the
+    person changed it) lets that context go: its live sessions end and what it would resume is cleared, so the next opening is
+    fresh and is given the conversation so far (handoff, "restart"), with the job as it is now. The first turn only notes the version.
+  */
+  private botFresh(t: Thread): Thread {
+    const bot = this.botOf(t);
+    if (!bot || t.botVersion === bot.version) return t;
+    if (t.botVersion === undefined) return this.store.patchThread(t.id, { botVersion: bot.version });
+    for (const key of [...this.live.keys()]) if (key.startsWith(`${t.id}:`)) this.drop(key);
+    return this.store.patchThread(t.id, { botVersion: bot.version, providerSession: undefined, sessions: undefined, forkSession: undefined });
+  }
+
   /** What an agent runs on in a thread: the thread's own model if set, else the agent's. */
   resolve(t: Thread, agentId = t.agent) {
     const agent = this.store.agent(agentId);
@@ -797,7 +878,9 @@ export class Runtime {
     const effort = this.effortFor(provider, model, asked);
     // A bare model goes by its label ("Sonnet 5.5"), in what the timeline and notifications say.
     const named = agent.id.startsWith("@") || !this.store.agents.some((a) => a.id === agent.id) ? { ...agent, name: this.labelOf(`${provider}:${model}`) } : agent;
-    return { agent: named, provider, model, effort, access: t.access };
+    // In a bot's chat the one who speaks is the bot: "Keel needs you", not its model's name. Its work keeps the model's.
+    const bot = t.bot !== undefined && agentId === t.agent ? this.botOf(t) : undefined;
+    return { agent: bot ? { ...named, name: bot.name } : named, provider, model, effort, access: t.access };
   }
 
   /** What the open session says about itself for the Session surface: what fills its context. */
@@ -878,20 +961,24 @@ export class Runtime {
     // A Claude Code writer (an agent or a bare model) brings its subagents. A side chat or a sidekick brings none.
     // A sealed session (a Specialist scan) loads none of your skills, plugins, hooks, servers or add-ons, and brings no subagents.
     const sealed = Boolean(t.security?.sealed);
+    // A bot's chat (Thread.bot) only talks: its job and memory are all it is told, it gets the bot's tools and none of Liner
+    // Code's others, and no subagents, team, pair or connections. A bot's work (Thread.work) is an ordinary session, told who it works for first.
+    const chat = t.bot !== undefined;
+    const bot = this.botOf(t);
     // Liner-native Swarm coordinator tools and rules when Teamwork / Swarm is enabled on this thread.
-    const swarmOn = !sidekick && !sealed && !readsOnlyTag(t) && agentId === t.agent && isSwarm(t);
-    const team = familyOf(r.provider) === "claude" && !t.sideOf && !sidekick && !sealed && !swarmOn ? claudeTeam(r.agent, r.model) : { model: r.model, agents: {} };
+    const swarmOn = !sidekick && !sealed && !chat && !readsOnlyTag(t) && agentId === t.agent && isSwarm(t);
+    const team = familyOf(r.provider) === "claude" && !t.sideOf && !sidekick && !sealed && !chat && !swarmOn ? claudeTeam(r.agent, r.model) : { model: r.model, agents: {} };
     const liveKey = sidekick ? `${liveKeyOf(t.id, agentId)}#sidekick` : liveKeyOf(t.id, agentId);
     // A scan (and its side chats), and a question about a finding, read the project and nothing else: the tool's own outreach
     // is off (OpenOptions.scan). Both read a repository that may be hostile, beside what a scan or a report wrote.
     const scan = readsOnlyTag(t);
-    const key = `${r.provider}|${team.model}|${r.effort}|${access}|${Object.keys(team.agents).join(",")}${sealed ? "|sealed" : ""}${scan ? "|scan" : ""}${swarmOn ? "|swarm" : ""}`;
+    const key = `${r.provider}|${team.model}|${r.effort}|${access}|${Object.keys(team.agents).join(",")}${sealed ? "|sealed" : ""}${scan ? "|scan" : ""}${swarmOn ? "|swarm" : ""}${chat ? "|chat" : ""}`;
     const connections = this.connectionsOf(t);
     const links = fingerprint(connections);
     // The lead of a pair gets the sidekick tool and its words; the sidekick gets its own words and no such tool.
-    const pair = !sidekick && agentId === t.agent && this.pairOf(t);
+    const pair = !sidekick && !chat && agentId === t.agent && this.pairOf(t);
     // Providers without working native subagents get Liner Code's `subagent` tool, except side chats, sidekicks, sealed scans and Swarm sessions.
-    const subagent = !swarmOn && agentId === t.agent && this.subagentOn(t, r.provider, sidekick);
+    const subagent = !swarmOn && !chat && agentId === t.agent && this.subagentOn(t, r.provider, sidekick);
     const swarmCap = clampSwarmMax(t.swarm?.maxActive ?? this.store.settings.swarmMaxActive);
     // How the pair works, for both sides' words: in the kit, so a change to it (the session's own, a class or hand-over in
     // Settings, another lead) reopens the session, resuming, by its next turn, as another sidekick does.
@@ -917,7 +1004,13 @@ export class Runtime {
       subagents: team.agents,
       effort: r.effort,
       access,
-      soul: [
+      soul: chat
+        ? bot
+          ? chatSoul(bot, { name: n, memory: botMemory(this.store.home, bot.id).lines })
+          : ""
+        : [
+        // Who a bot's work is for comes first, before its tool's words (and none for a bot that was deleted: its work is an ordinary session's).
+        bot && t.work && !sidekick ? workSoul(bot, { task: this.store.botTasks.find((x) => x.id === t.work!.taskId) }) : "",
         t.sideOf
           ? [briefOf(r.agent, cwd), SIDE_RULES].filter(Boolean).join("\n\n")
           : sidekick
@@ -930,10 +1023,12 @@ export class Runtime {
         // A session's mode (Workshop, a custom one) is the lead's way of working, not the sidekick's.
         sidekick || sealed ? "" : modeNote(t, this.store.agents, cwd, n, Boolean(this.tools)),
         memoryNote(this.store.home, t.projectId, cwd),
+        bot && t.work ? botMemoryNote(bot, botMemory(this.store.home, bot.id).lines) : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
       side: Boolean(t.sideOf),
+      ...(chat ? { chat: true } : {}),
       ...(sidekick ? { sidekick: true } : {}),
       ...(swarmOn ? { swarm: true } : {}),
       ...(sealed ? { sealed: true } : {}),
@@ -947,7 +1042,7 @@ export class Runtime {
       // Tagged with the session, so a dev server the agent starts shows in this session's Browser.
       env: { ...this.envFor(r.provider), [THREAD_ENV]: t.id },
       // The session's Browser and Device, and pages shown in it, as tools.
-      mcp: this.tools?.serverFor(t.id, { pair, sidekick, subagent, ...(swarmOn ? { swarm: "coordinator" as const } : {}) }) ?? undefined,
+      mcp: this.tools?.serverFor(t.id, chat ? { bot: true } : { pair, sidekick, subagent, ...(swarmOn ? { swarm: "coordinator" as const } : {}) }) ?? undefined,
       connections,
       ...(t.hermesCounted ? { hermesCounted: t.hermesCounted } : {}),
       onHermesCounted: (c) => void (this.store.threads.some((x) => x.id === t.id) && this.store.patchThread(t.id, { hermesCounted: c })),
@@ -1033,8 +1128,10 @@ export class Runtime {
       return t && !this.quitting && !t.archived && !t.sideOf && t.forkSession === undefined && !this.isRunning(threadId) && !this.settingUp?.(threadId) ? t : null;
     };
     try {
-      const first = idle();
-      if (!first) return;
+      const ready = idle();
+      if (!ready) return;
+      // A bot's context that is out of date goes now, so what opens here opens fresh, as the turn would.
+      const first = this.botFresh(ready);
       // You're writing in it, which is something happening: a session already up isn't closed for idleness under your hands.
       this.touch(threadId);
       // Asked of the tool before anything opens: one with nothing to start ahead (an ACP tool, Codex through exec, the Demo) is
@@ -1287,8 +1384,8 @@ export class Runtime {
     A fork is a session of its own, with its own switches: it starts with its parent's (draftThread) and goes its own way.
   */
   private connectionsOf(t: Thread): Connection[] {
-    // A sealed session (a Specialist scan) or a Lean tool preset omits external MCP add-ons.
-    if (t.security?.sealed) return [];
+    // A sealed session (a Specialist scan) or a Lean tool preset omits external MCP add-ons. A bot's chat has none: it only talks.
+    if (t.security?.sealed || t.bot !== undefined) return [];
     const projPath = this.store.projects.find((p) => p.id === t.projectId)?.path;
     const preset = t.toolPreset ?? loadLayeredPatch(this.store.home, projPath).toolPreset;
     if (preset === "lean") return [];
@@ -1502,9 +1599,21 @@ export class Runtime {
     return familyOf(provider) === "claude" && Boolean(t.forkSession?.startsWith(`${provider}:`));
   }
 
-  /** You sent a message. While a turn runs it waits in the queue, or steers the running turn. */
-  async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string) {
+  /**
+    You sent a message. While a turn runs it waits in the queue, or steers the running turn. `from`: it isn't yours but a bot's
+    or Liner Code's (sendAs), which only ever waits in the queue, and waits there too while something asks you or the session is
+    past its spending cap, or while a queue Stop kept waits for you.
+  */
+  async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string, from?: Sender) {
     if (this.mirror(threadId)) throw new Error(MIRROR);
+    if (from) {
+      if (this.isRunning(threadId) || this.asking(threadId) || this.pastCap(this.store.thread(threadId)) || this.store.thread(threadId).queue?.length) {
+        this.enqueue(threadId, text, files, undefined, undefined, shown, false, from);
+        if (!this.isRunning(threadId) && !this.kept.has(threadId)) this.drain(threadId);
+        return;
+      }
+      return this.hold(threadId, () => this.dispatch(threadId, text, undefined, files, undefined, shown, undefined, from));
+    }
     const store = this.store;
     const running = this.turns.get(threadId);
     // A message taken out of the queue goes now (Send now): what was kept for putting it back goes with it.
@@ -1517,8 +1626,9 @@ export class Runtime {
       // next, from the queue.
       // After Stop nothing is left of that turn to read a steer: it goes next, like any message. So does a command, which is no word to the agent.
       const steering = mode === "steer" && !this.halted.has(threadId) && !commandOf({ text, files, anchor });
-      if (steering && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), anchor ? aboutLines(anchor, text) : text, attachNote(files ?? [])].filter(Boolean).join("\n\n"), files))) {
+      if (steering && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), anchor ? aboutLines(anchor, text) : text, this.attached(this.store.thread(threadId), running.agentId, files ?? [])].filter(Boolean).join("\n\n"), files))) {
         store.putItem(threadId, { kind: "user", id: uid("it"), turn: running.turn, at: Date.now(), text, steer: true, ...(anchor ? { anchor } : {}), ...(files?.length ? { files } : {}), ...(shown ? { shown } : {}) });
+        if (this.turns.get(threadId) === running) this.spoke.add(threadId);
         return;
       }
       // A steer the open tool didn't take (it has no way to, or its request failed) says so on its row: it only waits. Not
@@ -1532,6 +1642,75 @@ export class Runtime {
     }
     // A message queued behind a turn goes on the session's own model: the prompt check offers its fast model only when nothing runs.
     return this.hold(threadId, () => this.dispatch(threadId, text, anchor, files, design, shown, once));
+  }
+
+  /** What a message says of its attachments: their paths, for an agent that can open them; a bot's chat on Codex has no shell to open one with, so their text goes in the message. */
+  private attached(t: Thread, agentId: string | undefined, files: string[]) {
+    return t.bot !== undefined && familyOf(this.resolve(t, agentId ?? t.agent).provider) === "codex" ? attachedText(files) : attachNote(files);
+  }
+
+  /** A message from a bot or from Liner Code (contracts/src/bots.ts Sender), not the person: the same way in as send, never a steer. */
+  sendAs(threadId: string, text: string, from: Sender, shown?: UserShown) {
+    return this.send(threadId, text, "queue", undefined, undefined, undefined, shown, undefined, from);
+  }
+
+  /** Whether a session has spent its spending cap (Settings › General), which only the person's next message lifts (dispatch). */
+  private pastCap(t: Thread) {
+    const cap = this.store.settings.capUsd ?? 0;
+    return cap > 0 && t.usage.costUsd >= (t.spendLimit ?? cap);
+  }
+
+  /**
+    Starts a turn in a bot's session with no message shown (a wake: it was just made, or work it started came back), when it
+    may: the session isn't running or held, nothing in it asks the person, no message waits in its queue, it isn't put away,
+    it's within its spending cap, and the engine isn't quitting. False, and nothing done, otherwise. `begins` runs right before
+    the turn starts: what it gives the model is marked as given there, so it is given once. `ended` is told how the turn ended
+    (null: it never started), so what a turn that got nowhere carried can be given again.
+  */
+  wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: TurnEnd | null) => void }): boolean {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    if (!t || this.quitting || this.mirror(threadId) || this.isRunning(threadId) || t.archived || t.status === "limited" || t.queue?.length || this.asking(threadId) || this.pastCap(t)) return false;
+    try {
+      o.begins?.();
+    } catch (e) {
+      console.error("[runtime] wakeBot", e);
+      return false;
+    }
+    void this.turn(threadId, "", t.agent, { show: false, prompt: o.prompt, from: o.from, review: false })
+      .catch(() => null)
+      .then((end) => o.ended?.(end))
+      .catch((e) => console.error("[runtime] wakeBot", e));
+    return true;
+  }
+
+  /**
+    A question the agent leaves for the person without waiting on it (a bot's bot_ask): the card is put with nothing holding a
+    turn, and the answer goes as the person's next message (answerQuestion), so it may wait for days and across restarts.
+    Refused while another question there still asks.
+  */
+  leaveQuestion(threadId: string, questions: Question[]) {
+    const store = this.store;
+    const t = store.thread(threadId);
+    if (store.timeline(threadId).some((x) => x.kind === "question" && x.state === "asking")) throw new Error("A question is open already: wait for the person's answer.");
+    const id = uid("it");
+    const turn = this.turns.get(threadId)?.turn ?? t.turns;
+    store.putItem(threadId, { kind: "question", id, turn, at: Date.now(), questions, state: "asking" });
+    // A turn that runs says it waits on the person as it ends (runTurn); with none running it waits now.
+    if (!this.turns.has(threadId)) {
+      store.patchThread(threadId, { status: "waiting", held: undefined });
+      store.emit({ type: "notify", threadId, kind: "waiting", title: `${this.whoIs(threadId)} needs you`, body: questions[0]?.question ?? "A question" });
+    }
+    return id;
+  }
+
+  /** Threads whose running turn carries the person's own words (personSpoke). */
+  private spoke = new Set<string>();
+  /**
+    Whether the turn running now in a thread carries the person's own words: their message started it or steered it, or they
+    answered a question card in it. A turn from a bot, a wake, or Liner Code carrying on doesn't.
+  */
+  personSpoke(threadId: string) {
+    return this.turns.has(threadId) && this.spoke.has(threadId);
   }
 
   /**
@@ -1550,9 +1729,18 @@ export class Runtime {
     }
   }
 
-  /** A message to a thread with nothing in flight: a side chat answers it, a pull request ask opens the PR card, and anything else is one turn of the session's lead. */
-  private async dispatch(threadId: string, text: string, anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string): Promise<void> {
+  /**
+    A message to a thread with nothing in flight: a side chat answers it, a pull request ask opens the PR card, and anything else is one turn of the session's lead.
+    `from`: not the person's (sendAs). It settles no question and lifts no spending cap, and is one turn whatever its words say.
+  */
+  private async dispatch(threadId: string, text: string, anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string, from?: Sender): Promise<void> {
     const store = this.store;
+    if (from) {
+      const t = store.thread(threadId);
+      // What asks the person, or a cap only they lift, came while it waited to start: it waits in the queue again.
+      if (this.asking(threadId) || this.pastCap(t)) return this.enqueue(threadId, text, files, undefined, undefined, shown, false, from);
+      return void (await this.turn(threadId, text, t.agent, { review: !t.bot, files, from, ...(shown ? { shown } : {}) }));
+    }
     // A "Use <fast model>" left behind (the engine stopped during that message) is put back before anything else goes.
     if (!this.onceLive.has(threadId)) this.putBackOnce(threadId);
     const t = store.thread(threadId);
@@ -1579,6 +1767,8 @@ export class Runtime {
     }
     // A side chat only answers: no pull request, nothing for the Reviewer, and no design note (it changes nothing).
     if (t.sideOf) return void (await this.turn(threadId, text, t.agent, { review: false, files, ...(shown ? { shown } : {}) }));
+    // A bot's chat only talks: no pull request is opened from it, and nothing in it goes to the Reviewer.
+    if (t.bot !== undefined) return void (await this.turn(threadId, text, t.agent, { review: false, files, ...(shown ? { shown } : {}) }));
     if (!anchor && !files?.length && isPrAsk(text)) return this.openPr(threadId, text, shown);
     await this.turn(threadId, text, t.agent, { anchor, review: !anchor, files, ...(design ? { design } : {}), ...(shown ? { shown } : {}) });
   }
@@ -1775,6 +1965,7 @@ export class Runtime {
       // A save that fails anywhere around the turn (a full disk) can't leave it looking at work for good,
       // or with every message after it queued behind a turn nobody is running.
       this.turns.delete(threadId);
+      this.spoke.delete(threadId);
       this.turnGrants.delete(threadId);
       this.setSteers(threadId, false);
       this.doneDoing(threadId);
@@ -1794,13 +1985,17 @@ export class Runtime {
   private async runTurn(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
     const show = o.show ?? true;
     const store = this.store;
-    let t = store.thread(threadId);
+    // A bot whose job or memory changed since its context opened: that context goes, and this turn opens fresh with the conversation so far.
+    let t = this.botFresh(store.thread(threadId));
     const project = store.project(t.projectId);
     const cwd = t.worktree?.path ?? project.path;
     const turn = t.turns + 1;
     const abort = new AbortController();
     const live: Turn = { abort, started: Date.now(), turn, agentId, liveKey: liveKeyOf(threadId, agentId) };
     this.turns.set(threadId, live);
+    // The person's own words start it: not a bot's, a wake's, a fix round's, or Liner Code's carrying on (personSpoke).
+    if (show && !o.from && !o.wake && !o.part && !o.prompt && text !== CONTINUE) this.spoke.add(threadId);
+    else this.spoke.delete(threadId);
     // A session named by its first message is named by what the person read of it, not by the words Liner wrote for the agent.
     const title = t.title === "New session" || t.title === "New thread" ? titleFrom(o.shown?.text || text) : t.title;
     // What the tool suggested you send next answered the turn before: any turn that starts leaves it behind.
@@ -1810,7 +2005,7 @@ export class Runtime {
     // runs a slash command found anywhere in a prompt (inertSlashes). Your own message goes as you wrote it.
     const ours = (words: string) => (familyOf(r.provider) === "antigravity" ? inertSlashes(words) : words);
     const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}) };
-    const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}) } : null;
+    const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.from ? { from: o.from } : {}) } : null;
     if (asked) store.putItem(threadId, asked);
     if (o.note) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: o.note });
     store.putItem(threadId, marker);
@@ -1824,7 +2019,7 @@ export class Runtime {
     const designed = o.design && show && !o.wake && !o.prompt && !t.sideOf && !COMPACT.test(text) ? this.designOf(threadId, o.design, cwd, agentId) : "";
     if (designed) prompt = `${designed}\n\n${prompt}`;
     // Your attachments are named only in what the agent is sent; the timeline shows them as files.
-    if (o.files?.length) prompt = `${prompt}\n\n${attachNote(o.files)}`;
+    if (o.files?.length) prompt = [prompt, this.attached(t, agentId, o.files)].filter(Boolean).join("\n\n");
 
     // The tool opens while the snapshot is taken, both waited on before the prompt goes: opening doesn't prompt the agent, so
     // the folder is still as it was. A turn the tool began by itself runs on the session that began it, and a folder that's gone opens nothing.
@@ -1839,7 +2034,8 @@ export class Runtime {
       // A side chat shares its session's folder and changes nothing, so it takes no snapshot: what
       // the session edits meanwhile would read as the side chat's change. Nor does a Liner Security scan or a question about a
       // finding: they change nothing, so they leave nothing (no refs/liner/…) in the repository they read.
-      const git = !t.sideOf && !readsOnlyTag(t) && (await isRepo(cwd));
+      // Nor does a bot's chat, which only talks.
+      const git = !t.sideOf && !readsOnlyTag(t) && t.bot === undefined && (await isRepo(cwd));
       const from = git ? await capture(cwd, `${threadId}/${turn}-before`) : null;
       if (git && !from) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: unsnapped });
       return { git, from, sink: this.sink(threadId, turn, abort.signal, agentId) };
@@ -1851,7 +2047,7 @@ export class Runtime {
     // while the tool opens, for a message of yours to the session's own lead only, not a fix round, a goal's next turn or a compaction.
     // Its git calls stop with the turn's Stop, or once the turn has waited editsMs for them (the note is left out then).
     const editsStop = new AbortController();
-    const edited = asked && from && !o.wake && !o.prompt && !o.part && agentId === t.agent && store.settings.shareEdits !== false && !COMPACT.test(text) ? this.editsOf(threadId, cwd, turn, from, editsStop.signal).catch(() => null) : null;
+    const edited = asked && from && !o.wake && !o.prompt && !o.part && !o.from && agentId === t.agent && store.settings.shareEdits !== false && !COMPACT.test(text) ? this.editsOf(threadId, cwd, turn, from, editsStop.signal).catch(() => null) : null;
     let failed = false;
     /** What the turn threw, for why it failed (Thread.problem): a tool that exited says how (RunnerExited). */
     let failure: unknown;
@@ -2032,6 +2228,7 @@ export class Runtime {
       this.sideRows.delete(threadId);
       this.subagentRows.delete(threadId);
       this.turns.delete(threadId);
+      this.spoke.delete(threadId);
       this.setSteers(threadId, false);
       // A steer its tool couldn't take only waits now, like any queued message, whether the queue goes next or Stop keeps it.
       this.unsteer(threadId);
@@ -2302,6 +2499,8 @@ export class Runtime {
 
   /** Who an id is, as you'd say it: one of your agents by name, a model by its label ("GPT-6-Luna"). */
   nameOf(t: Thread, id: string) {
+    const bot = t.bot !== undefined && id === t.agent ? this.botOf(t) : undefined;
+    if (bot) return bot.name;
     if (!id.startsWith("@") && this.store.agents.some((a) => a.id === id)) return this.store.agent(id).name;
     const r = this.resolve(t, id);
     return this.labelOf(`${r.provider}:${r.model}`);
@@ -2336,7 +2535,7 @@ export class Runtime {
     Null where the check never runs: a side chat, a routine's run, Workshop, a design's session, or one that waits on you.
   */
   private factsOf(t: Thread, text: string): DraftFacts | null {
-    if (t.sideOf || t.routine || t.mode === "creator" || t.design || this.store.projects.find((p) => p.id === t.projectId)?.kind === "design") return null;
+    if (t.sideOf || t.routine || t.bot !== undefined || t.mode === "creator" || t.design || this.store.projects.find((p) => p.id === t.projectId)?.kind === "design") return null;
     if (t.status === "waiting" || this.asking(t.id)) return null;
     const r = this.resolve(t);
     const ref = `${r.provider}:${r.model}`;
@@ -3544,6 +3743,8 @@ export class Runtime {
     this.questions.delete(itemId);
     this.store.putItem(threadId, { ...item, state: answers ? "answered" : "skipped", answers, answeredAt: Date.now() });
     this.settleWaiting(threadId);
+    // Answered in the turn that asked: the person's words are in that turn now.
+    if (waiter && answers && this.turns.has(threadId)) this.spoke.add(threadId);
     if (waiter) waiter.resolve(answers ?? null);
     // Asked after its turn ended (an agent that can't wait): the answer goes as your next message.
     else if (answers) void this.send(threadId, Object.entries(answers).map(([q, a]) => `${q}\n${a}`).join("\n\n"));
@@ -3552,6 +3753,8 @@ export class Runtime {
       if (this.store.thread(threadId).status === "waiting") this.store.patchThread(threadId, { status: "done" });
       // What you queued waited on this question.
       this.afterOutsideAsk(threadId);
+      // Nothing holds the thread to end, so nothing else says it is free.
+      this.idleNowFor(threadId);
     }
   }
 
@@ -3571,7 +3774,8 @@ export class Runtime {
     const item = edited?.trim() ? { ...original, plan: edited.trim() } : original;
     this.store.putItem(threadId, { ...item, state: approve ? "approved" : "changed", note, answeredAt: Date.now() });
     // It carries on in its turn: from Read only, now on Auto; a plan the agent made on its own at another level keeps that level.
-    if (approve && this.store.thread(threadId).access === "read") this.store.patchThread(threadId, { access: "auto" });
+    // Not a session held at Read only (a scan, a bot's chat, a bot's work that only reads): no plan raises it.
+    if (approve && this.store.thread(threadId).access === "read" && !heldRead(this.store.thread(threadId))) this.store.patchThread(threadId, { access: "auto" });
     this.settleWaiting(threadId);
     waiter.resolve({ approve, note, plan: approve && edited?.trim() ? edited.trim() : undefined });
   }
@@ -4066,12 +4270,30 @@ export class Runtime {
       if (t.status !== "limited" || !until || t.remote || now < until + 60_000 || now - until > LIMIT_STALE_MS || t.archived || t.sideOf || (t.snoozedUntil ?? 0) > now || this.isRunning(t.id)) continue;
       const key = `${t.id}:${until}`;
       if (this.reopened.has(key)) continue;
+      // A paused bot's chat runs nothing: it carries on once the bot is on again, if its window is still fresh then.
+      if (t.bot !== undefined && this.botOf(t)?.paused) continue;
       this.reopened.add(key);
       const said = this.store.timeline(t.id).findLast((x) => x.kind === "limit");
       if (said && said.at >= until) continue;
       const tool = this.providerInfo.find((p) => p.id === t.limit?.provider)?.label ?? t.limit?.provider ?? "The tool";
+      // A bot's session with a question open: carrying on would settle it, which only the person's message may do. It waits for them.
+      if ((t.bot !== undefined || t.work) && this.asking(t.id)) {
+        this.store.patchThread(t.id, { status: "waiting", limit: undefined });
+        continue;
+      }
+      // Nor does a bot's session past its spending cap, which only the person's own message lifts: it stays as it is.
+      if ((t.bot !== undefined || t.work) && this.pastCap(t)) continue;
       this.store.patchThread(t.id, { status: "idle", limit: undefined });
       this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: t.turns, at: now, text: `${tool}'s usage window reopened, so this session carries on by itself.` });
+      // A bot's chat or work carries on with no message shown, which would read as the person's, and as no message of theirs:
+      // nothing settles, no cap is lifted, and only work goes to the Reviewer. A chat hears what came back once this turn ends (onIdle).
+      if ((t.bot !== undefined || t.work) && !t.queue?.length) {
+        void this.hold(t.id, async () => {
+          await this.worktreeBack?.(t.id).catch(() => {});
+          await this.turn(t.id, CONTINUE, t.agent, { prompt: CONTINUE, show: false, review: Boolean(t.work) && t.bot === undefined });
+        }).catch(() => {});
+        continue;
+      }
       // If queued messages are waiting, drain them; otherwise carry on where the turn paused. Either way a worktree
       // session's folder comes back first, and the queue goes when that hold ends, so it doesn't start in a missing folder.
       if (t.queue?.length) {
@@ -4108,6 +4330,8 @@ export class Runtime {
       // Cut off before its "after" snapshot, so its changes have no checkpoint yet: taken before anything else runs.
       const cut = yours || of.some((x) => x.kind === "checkpoint") ? null : this.checkpointCut(t.id, last.turn).catch(() => {});
       if (!on || t.status !== "idle" || t.archived || t.routine || (t.snoozedUntil ?? 0) > now) continue;
+      // A paused bot's chat runs nothing: it waits for the person to turn the bot on and write.
+      if (t.bot !== undefined && this.botOf(t)?.paused) continue;
       if (yours || of.some((x) => (x.kind === "notice" && x.text.startsWith(GAVE_UP)) || ((x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "expired"))) continue;
       const note = (text: string) => this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: last.turn, at: now, text });
       if (items.filter((x) => x.kind === "notice" && x.text === CARRIED && now - x.at < 5 * 60_000).length >= 3) {
@@ -4121,7 +4345,8 @@ export class Runtime {
         await cut;
         // One that can't come back fails its turn, which names the folder.
         await this.worktreeBack?.(t.id).catch(() => {});
-        await this.turn(t.id, CONTINUE, t.agent, { prompt });
+        // In a bot's chat no message is shown for it: it would read as the person's.
+        await this.turn(t.id, CONTINUE, t.agent, { prompt, ...(t.bot !== undefined ? { show: false } : {}) });
       }).catch(() => {});
       went.push(t.id);
     }
@@ -4657,8 +4882,11 @@ export class Runtime {
         if (over) return Promise.resolve({ approve: false });
         // A security scan (or a question about a finding) has no plan to approve: approving one would take it off Read only
         // (answerProposal), so it reads on.
-        const tag = store.thread(threadId).security;
+        const here = store.thread(threadId);
+        const tag = here.security;
         if (tag?.kind === "scan" || tag?.kind === "ask") return Promise.resolve({ approve: false, note: "This is a security scan: it only reads, and nothing is approved to change. Carry on reading, and report what you find with Liner's security tools." });
+        // Nor has a bot's chat, or the work of a bot that only reads: they stay at Read only whatever is approved.
+        if (heldRead(here)) return Promise.resolve({ approve: false, note: here.bot !== undefined ? "This chat only talks: there is no plan to approve here. Say what should be done, or start the work with bot_work." : "This work only reads: no plan is approved to change files. Carry on reading, and say in your report what should change." });
         settle();
         const id = uid("it");
         store.putItem(threadId, { kind: "proposal", id, turn, at: Date.now(), title, plan: text, state: "asking" });
@@ -4951,6 +5179,8 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
   for (const it of items) if (it.kind === "turn" && !model.has(it.turn)) model.set(it.turn, it.model);
   const answerer = (turn: number) => (!switching ? "You" : (label && model.has(turn) ? label(model.get(turn)!) : "") || "The agent before you");
   const askedWord = switching ? "The person asked" : "You were asked";
+  // A message from a bot (the brief of its work) isn't the person's, and is said so.
+  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.from?.kind === "bot" ? "The brief" : askedWord}: ${it.text}`;
   const turns = new Map<number, string[]>();
   const add = (turn: number, line: string) => turns.set(turn, [...(turns.get(turn) ?? []), line]);
   /** What each turn asked, whole, however many lines it runs to. */
@@ -4959,9 +5189,15 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     // A /compact was a command to the tool, not a question left open for the next model.
     if (it.kind === "user" && COMPACT.test(it.text)) continue;
     if (it.kind === "user") {
-      add(it.turn, `${askedWord}: ${it.text}`);
-      asked.set(it.turn, [...(asked.get(it.turn) ?? []), `${askedWord}: ${it.text}`]);
-    } else if (it.kind === "text" && it.text.trim()) add(it.turn, `${answerer(it.turn)} answered: ${it.text.length > 2400 ? `${it.text.slice(0, 2400)}…` : it.text}`);
+      add(it.turn, askLine(it));
+      asked.set(it.turn, [...(asked.get(it.turn) ?? []), askLine(it)]);
+    }
+    // In a bot's chat: work that came back, which is a report and not the person's words; the work it started; its job as it was changed.
+    else if (it.kind === "result") add(it.turn, `(Work came back, not from the person: "${it.title}", ${it.state}. Its last words: ${it.text.length > 1200 ? `${it.text.slice(0, 1200)}…` : it.text})`);
+    else if (it.kind === "work") add(it.turn, `(Started the work "${it.title}".)`);
+    else if (it.kind === "botchange" && it.what === "job") add(it.turn, it.undone ? "(A change to the job was undone.)" : `(The job was changed to: ${it.after})`);
+    else if (it.kind === "botchange" && it.what === "memory" && !it.undone) add(it.turn, `(${it.op === "add" ? "Remembered" : "Forgot"}: ${it.text})`);
+    else if (it.kind === "text" && it.text.trim()) add(it.turn, `${answerer(it.turn)} answered: ${it.text.length > 2400 ? `${it.text.slice(0, 2400)}…` : it.text}`);
     else if (it.kind === "proposal" && it.state === "approved") add(it.turn, `The plan that was approved: ${it.title}\n${it.plan}`);
     else if (it.kind === "checkpoint" && it.files.length) add(it.turn, `Files changed${it.reverted ? " (since undone)" : it.committed ? ` (committed ${it.committed})` : ""}: ${it.files.map((f) => f.path).join(", ")}`);
     // A command that failed says how, in its last lines: what the next model would otherwise run again to find out.
@@ -4992,7 +5228,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     const raw = `${prefix}${shown.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
     filesNote = raw.length > 1600 ? `${raw.slice(0, 1599)}…` : raw;
   }
-  let firstNote = firstAsk?.kind === "user" ? `The first ask, which started it: ${firstAsk.text.length > 1600 ? `${firstAsk.text.slice(0, 1600)}…` : firstAsk.text}` : "";
+  let firstNote = firstAsk?.kind === "user" ? `${firstAsk.from?.kind === "bot" ? "The brief, which started it" : "The first ask, which started it"}: ${firstAsk.text.length > 1600 ? `${firstAsk.text.slice(0, 1600)}…` : firstAsk.text}` : "";
   const blocks = [...turns.entries()].sort((a, b) => a[0] - b[0]).map(([turn, lines]) => ({ turn, whole: lines.join("\n"), asks: (asked.get(turn) ?? []).join("\n") }));
   const cutLine = "\n(cut here: it was too long to carry over)";
   // Reserve room for at least a truncated newest turn when turns exist, so stand-apart notes cannot push room below usable space.

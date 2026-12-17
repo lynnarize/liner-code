@@ -144,9 +144,9 @@ test("Security's sidebar is drawn as Code's and Design's are: its places in Code
   // No time, no count on a row: the row is handed neither.
   const row = tsx.slice(tsx.indexOf("<LineRow"), tsx.indexOf("/>", tsx.indexOf("<LineRow")));
   assert.doesNotMatch(row, /ago=|count=/, "a row in Security's sidebar says a time or a count");
-  // Its body takes the sidebar's height, its list scrolls as Code's, and its places sit 1 under Start a scan.
+  // Its body takes the sidebar's height, its list scrolls as Code's, and its places sit 8 under the top row (sidebar B).
   assert.match(tsx, /<div ref=\{scroll\} className="lc-sb-scroll"/);
   const css = sheet("security/side.css");
   assert.equal(value(blocks(css, ".ls-side")[0], "flex"), "1");
-  assert.equal(value(blocks(css, ".ls-side > .lc-sb-places")[0], "margin-top"), "1px");
+  assert.equal(value(blocks(css, ".ls-side > .lc-sb-places")[0], "margin-top"), "8px");
 });

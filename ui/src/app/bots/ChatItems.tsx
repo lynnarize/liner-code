@@ -1,0 +1,240 @@
+/*
+  What a bot's chat draws its own way, in the timeline's place (Timeline's `draw`): your messages as bubbles in the bot's tint,
+  a day line between days, the work it started as a row that opens its session, what came back from that work as a card that
+  says it isn't from you, and the changes it made to its own job or memory, each with Undo. The bot's own words are the
+  timeline's answers, drawn as grey bubbles by bots.css.
+*/
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
+import type { Bot, Item } from "@contracts";
+import { toast } from "@liner/components/toast/toast";
+import { rpc, threadOf, useEngine } from "../engine";
+import { I, StateMark } from "../icons";
+import { Lines } from "../ui";
+import { Attachments } from "../Timeline";
+import { BotFace } from "./Face";
+import { botById, copyNote, taskMark, taskWords } from "./words";
+
+const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
+
+/** A day line, between messages of different days. */
+export const DayLine = ({ words }: { words: string }) => (
+  <p className="lc-bc-day" role="separator">
+    {words}
+  </p>
+);
+
+/** Your message, at the right in the bot's tint. Liner Code's own wake words are never shown, nor a brief another bot sent. */
+export function YouBubble({ it, answer }: { it: Extract<Item, { kind: "user" }>; /** Your answer to its question, said alone: never the question over it. */ answer?: string }) {
+  const typed = it.files?.length ? it.text.replace(/\n*I attached: [^\n]*$/, "") : it.text;
+  const words = answer ?? it.shown?.text ?? typed;
+  return (
+    <div className="lc-bc-you">
+      {it.files && it.files.length > 0 && <Attachments files={it.files} />}
+      {words.trim() && <p className="lc-bc-yb">{words}</p>}
+    </div>
+  );
+}
+
+/** A piece of work the bot started, or that waits in line: its mark, the bot's face, its title, how it stands, opening its session. */
+export function WorkRow({ it, bot }: { it: Extract<Item, { kind: "work" }>; bot: Bot | undefined }) {
+  const task = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId));
+  const thread = useEngine((s) => (task?.threadId ? threadOf(s, task.threadId) : undefined));
+  const project = useEngine((s) => s.projects.find((p) => p.id === it.projectId)?.name);
+  const [taking, setTaking] = useState(false);
+  const words = task ? taskWords(task, thread) : "Gone";
+  const note = task && (task.state === "line" || task.state === "working") ? copyNote(task) : undefined;
+  const body = (
+    <>
+      <StateMark state={task ? taskMark(task, thread) : "stopped"} size={14} />
+      <BotFace face={bot?.face} size={20} />
+      <span className="lc-bc-wt">
+        <span className="lc-bc-wn">{task?.title ?? it.title}</span>
+        {project && <span className="lc-bc-wp">{project}</span>}
+      </span>
+      <span className="lc-bc-ws">{words}</span>
+      {thread && <I.chevR size={12} className="lc-bc-wc" />}
+    </>
+  );
+  return (
+    <div className="lc-ccard lc-bc-work">
+      {thread ? (
+        <button type="button" className="lc-bc-wrow l-focus" aria-label={`${task?.title ?? it.title}: ${words}. Open its session`} onClick={() => open(thread.id)}>
+          {body}
+        </button>
+      ) : (
+        <div className="lc-bc-wrow">{body}</div>
+      )}
+      {(note || task?.state === "line") && (
+        <div className="lc-bc-wfoot">
+          {note && <span className="lc-bc-wnote">{note}</span>}
+          <span className="lc-grow" />
+          {task?.state === "line" && (
+            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={taking} onClick={() => (setTaking(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setTaking(false)))}>
+              Take it out
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const RESULT_WORDS: Record<Extract<Item, { kind: "result" }>["state"], string> = { done: "Done", failed: "Failed", stopped: "Stopped", gone: "Its session was deleted" };
+/** How tall what came back shows before Show all: about eight lines. */
+const CUT_PX = 184;
+
+/** What came back from the work, put in the chat once: its head says it came from the work, never a message of yours. */
+export function ResultCard({ it }: { it: Extract<Item, { kind: "result" }> }) {
+  const threadId = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId)?.threadId);
+  const there = useEngine((s) => Boolean(threadId && threadOf(s, threadId)));
+  const [all, setAll] = useState(false);
+  // Cut by height with a fade, never through the words: Show all appears only when the words run past the cut.
+  const body = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => setLong(el.scrollHeight > CUT_PX + 2);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [it.text]);
+  return (
+    <section className="lc-ccard lc-bc-res" aria-label={`From the work: ${it.title}`} data-state={it.state}>
+      <div className="lc-bc-rh">
+        <I.carry size={14} className="lc-ccard-ic" />
+        <span className="lc-bc-rk">From the work</span>
+        <span className="lc-bc-rsep" aria-hidden>
+          ·
+        </span>
+        <b className="lc-bc-rt">{it.title}</b>
+        <span className="lc-grow" />
+        <span className="lc-bc-rs" data-state={it.state}>
+          {RESULT_WORDS[it.state]}
+        </span>
+      </div>
+      {it.text.trim() && (
+        <div className="lc-bc-rb">
+          <div ref={body} className="lc-bc-rx" data-cut={(long && !all) || undefined} style={{ "--lc-cut": `${CUT_PX}px` } as CSSProperties}>
+            <StreamedMarkdown className="lc-md" text={it.text} streaming={false} animate={false} />
+          </div>
+          {long && (
+            <button type="button" className="lc-bc-more l-focus" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "Show less" : "Show all"}
+            </button>
+          )}
+        </div>
+      )}
+      {(it.files || there) && (
+        <div className="lc-bc-rf">
+          {it.files && it.files.count > 0 && (
+            <span className="lc-bc-rfiles">
+              <I.changes size={14} />
+              {it.files.count} {it.files.count === 1 ? "file" : "files"}
+              <Lines added={it.files.added} removed={it.files.removed} />
+            </span>
+          )}
+          <span className="lc-grow" />
+          {there && threadId && (
+            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => open(threadId)}>
+              Open
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The bot changed its own job, or what it remembers: the new words, and Undo; one undone says so. */
+export function BotChange({ it, botId, newestJob }: { it: Extract<Item, { kind: "botchange" }>; botId: string; /** The chat's newest change to its job, worked out once by the chat, not by each row on every update. */ newestJob?: string }) {
+  const bot = useEngine((s) => botById(s.bots, botId));
+  const [busy, setBusy] = useState(false);
+  // The job's Undo stands while the bot still has what it said before, and this is its newest change.
+  const lastJob = newestJob;
+  const canUndo = !it.undone && Boolean(bot) && !bot?.retired && (it.what === "memory" || (Boolean(bot?.jobBefore !== undefined) && lastJob === it.id));
+  const undo = () => {
+    if (!bot) return;
+    setBusy(true);
+    const call = it.what === "job" ? rpc("bots.undoJob", { id: bot.id, item: it.id }) : rpc("bots.undoMemory", { id: bot.id, change: it.change });
+    void call.catch(fail).finally(() => setBusy(false));
+  };
+  const head = it.what === "job" ? (it.before.trim() ? "Changed its job" : "Its job now") : it.op === "add" ? "Will remember" : "Forgot";
+  const words = it.what === "job" ? it.after : it.text;
+  return (
+    <div className="lc-bc-chg" data-undone={it.undone || undefined}>
+      <I.edit size={14} className="lc-bc-ci" />
+      <p className="lc-bc-ct">
+        <span className="lc-bc-ck">{head}:</span> {words}
+      </p>
+      {it.undone ? (
+        <span className="lc-bc-cu">Undone</span>
+      ) : (
+        canUndo && (
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={undo}>
+            Undo
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
+/** A question it asks, as its own bubble; once answered while no turn waited, your answer follows as yours (BotChat's draw). */
+export function AskBubble({ it, echo }: { it: Extract<Item, { kind: "question" }>; /** Your answer, when no message of yours carries it already. */ echo?: string }) {
+  const q = it.questions[0];
+  return (
+    <>
+      <div className="lc-bc-say">
+        <div className="lc-md lc-bc-b1">
+          <p>{q.question}</p>
+        </div>
+      </div>
+      {echo && (
+        <div className="lc-bc-you">
+          <p className="lc-bc-yb">{echo}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Whether a question shows the chat's way: one question with one answer to pick. More, or several to pick, keep the app's card. */
+export const plainAsk = (it: Item): it is Extract<Item, { kind: "question" }> => it.kind === "question" && it.questions.length === 1 && !it.questions[0].multiSelect;
+
+/**
+  The question it asks, docked over the box: the question, its answers as pills (one press answers), and a small Skip; the box
+  under it says "Or say it your way", and what you send there answers it in your words (BotChat). Esc skips from the pills.
+*/
+export function ChatAsk({ threadId, it }: { threadId: string; it: Extract<Item, { kind: "question" }> }) {
+  const q = it.questions[0];
+  const [busy, setBusy] = useState(false);
+  const answer = (answers?: Record<string, string>) => {
+    setBusy(true);
+    void rpc("question.answer", { threadId, itemId: it.id, ...(answers ? { answers } : {}) })
+      .catch((e: Error) => toast.error(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section className="lc-bc-ask" aria-label={q.question} onKeyDown={(e) => e.key === "Escape" && !busy && (e.preventDefault(), answer())}>
+      <div className="lc-bc-aq">
+        <h3>{q.question}</h3>
+        <button type="button" className="lc-bc-skip l-focus" disabled={busy} onClick={() => answer()}>
+          Skip
+        </button>
+      </div>
+      {q.options.length > 0 && (
+        <div className="lc-bc-pills" role="group" aria-label="Answers">
+          {q.options.map((o) => (
+            <button key={o.label} type="button" className="lc-bc-pick l-focus" disabled={busy} title={o.description} onClick={() => answer({ [q.question]: o.label })}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -140,10 +140,10 @@ test("What the board A change left untrue is gone: the old lists' rules, the ins
   assert.doesNotMatch(ui("design/ChecksTab.tsx"), /title="Checks are off"/);
   assert.match(ui("design/build-foot.ts"), /What the foot of the panel's Build tab offers/);
   assert.doesNotMatch(ui("design/Compare.tsx"), /the Build tab's button/);
-  // Liner Design's drawer sits under the places as Code's list does, its own header 8 under them: no 8 added on top.
+  // Liner Design's drawer sits under the top row as Code's list does, its own header under it: no space added on top (sidebar B's top row).
   const app = ui("app.css");
-  assert.equal(blocks(app, ".lc-sb > .lc-sb-tools + .lc-sb-design").length, 0, "the drawer still gets the Security body's margin");
-  assert.equal(blocks(app, '.lc-sb > .lc-sb-tools + .lc-sb-design:not([data-face="design"])').length, 1);
+  assert.equal(blocks(app, ".lc-sb > .lc-sb-tops + .lc-sb-design").length, 0, "the drawer still gets the Security body's margin");
+  assert.equal(blocks(app, '.lc-sb > .lc-sb-tops + .lc-sb-design:not([data-face="design"])').length, 1);
 });
 
 test("Liner Design's top row fits a 1000 and a 900 wide window with the sidebar open: the title keeps its first letters and words give way, never the buttons", () => {

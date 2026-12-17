@@ -4,6 +4,7 @@
   React and no alias imports, so plain Node can test it (engine/test/move-and-relocate.test.ts).
 */
 import type { Project, Thread } from "../../../contracts/src/index.ts";
+import { isOwnProject } from "../../../contracts/src/bots.ts";
 
 /**
   Why a session can't move now, in words for the row's note, or null when it can. A side chat goes with its session; a mirror
@@ -23,5 +24,5 @@ export function cantMove(t: Thread, busy: boolean): string | null {
 */
 export function moveTargets(t: Pick<Thread, "projectId">, projects: Project[], threads: Pick<Thread, "projectId" | "remote">[] = []): Project[] {
   const theirs = new Set(threads.flatMap((x) => (x.remote ? [x.projectId] : [])));
-  return projects.filter((p) => p.id !== t.projectId && p.kind !== "design" && !p.demoFor && !theirs.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  return projects.filter((p) => p.id !== t.projectId && isOwnProject(p) && !theirs.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
 }

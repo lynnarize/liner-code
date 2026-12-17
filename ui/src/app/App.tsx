@@ -4,7 +4,7 @@
 */
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentProfile, PanelPlace, RoutineRun, SessionMode, Thread } from "@contracts";
-import { CREATE_ADDON_ASK, ROUTINES_ON } from "@contracts";
+import { CREATE_ADDON_ASK, isOwnProject, ROUTINES_ON } from "@contracts";
 import { CommandMenu, type CommandItem } from "@liner/pro/command-menu/command-menu";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { Tips } from "./Tips";
@@ -83,11 +83,17 @@ import { markUnread, stopShows, unreadRow } from "./row-menu";
 import { anyModal, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
 import { DeleteSession } from "./DeleteSession";
+import { BotFace } from "./bots/Face";
+import { botAsks, liveBots } from "./bots/words";
+// A bot's chat and New bot load the first time one is opened, never for someone with no bot.
+const BotChat = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotChat));
+const BotWaits = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotWaits));
+const NewBot = lazyAgain(() => import("./bots/NewBot").then((m) => m.NewBot));
 
 /** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
 const DELETE_ASK = "Delete this session";
 
-type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string } | { kind: "library"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" };
+type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string } | { kind: "library"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" } | { kind: "bot"; id: string };
 
 /** The same place: the same kind of screen, and the same session, app or comparison on it. */
 const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id : undefined) === ("id" in b ? b.id : undefined);
@@ -95,7 +101,7 @@ const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id :
 const trailed = (v: View): View => (v.kind === "home" ? { kind: "home", projectId: v.projectId } : { ...v });
 
 /** A kept place is trusted only for its outer kind, the words the View type names: a corrupted value starts at Home instead of passing its cast into the code. */
-const VIEW_KINDS = ["home", "addons", "session", "library", "usage", "routines", "routine", "compare", "app", "inbox"];
+const VIEW_KINDS = ["home", "addons", "session", "library", "usage", "routines", "routine", "compare", "app", "inbox", "bot"];
 /**
   Pull requests and Issues became one Inbox (2026-12-11): a place kept from before opens Inbox on that kind, the pull request it
   showed picked. The board of sessions that stood where the Library is went on 2026-12-15: a place kept from it opens Home.
@@ -228,6 +234,8 @@ export function App() {
   const projects = useEngine((s) => s.projects);
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
+  const bots = useEngine((s) => s.bots);
+  const chats = useEngine((s) => s.chats);
   const [view, setViewNow] = useState<View>(readView);
   /*
     Where you have been in this window, for Back and Forward (the sidebar's head). Going to another place, or another session, leaves the one you were on behind
@@ -252,6 +260,8 @@ export function App() {
   const stillThere = (v: View) => {
     const s = getState();
     if (v.kind === "session") return s.threads.some((t) => t.id === v.id);
+    // A bot you deleted is no place to go back to.
+    if (v.kind === "bot") return s.bots.some((b) => b.id === v.id && !b.retired);
     if (v.kind === "app") return s.addons.some((a) => a.id === v.id && a.panel);
     if (v.kind === "compare") return s.threads.some((t) => t.compare?.id === v.id && !t.archived);
     if (v.kind === "routines") return ROUTINES_ON;
@@ -401,6 +411,23 @@ export function App() {
     const i = [...box.children].findIndex((c) => c.contains(target as Node));
     if (i >= 0) setSideFocus(i);
   };
+  // The bot on screen, and its chat; a bot deleted (here or in another window) hands back to Home, in its place.
+  const shownBot = view.kind === "bot" ? bots.find((b) => b.id === view.id && !b.retired) : undefined;
+  const shownChat = shownBot ? chats.find((c) => c.id === shownBot.threadId) : undefined;
+  // A bot just made opens before its own event reaches this window: wait for that one rather than send it to Home.
+  const madeBot = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || view.kind !== "bot" || shownBot) return;
+    if (view.id === madeBot.current && !bots.some((b) => b.id === view.id)) return;
+    setViewNow({ kind: "home" });
+  }, [ready, view, shownBot, bots]);
+  // New bot, and Change on a bot's page, from anywhere (the sidebar's Bots +, Home, ⌘K, the page's Edit).
+  const [botDialog, setBotDialog] = useState<{ edit?: string } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setBotDialog({ edit: (e as CustomEvent<{ edit?: string } | undefined>).detail?.edit });
+    window.addEventListener("lc:new-bot", on);
+    return () => window.removeEventListener("lc:new-bot", on);
+  }, []);
   // A session that went away (removed elsewhere) hands back to the one beside it, or to Home, in its place: Back doesn't lead to it.
   useEffect(() => {
     if (!ready || view.kind !== "session" || current) return;
@@ -462,7 +489,7 @@ export function App() {
         if (existing) go({ kind: "session", id: existing.id });
         else {
           const proj = getState().projects.find((p) => p.id === tab.projectId);
-          go({ kind: "home", projectId: proj && proj.kind !== "design" && !proj.demoFor ? proj.id : undefined });
+          go({ kind: "home", projectId: proj && isOwnProject(proj) ? proj.id : undefined });
         }
       })
       .catch((e: Error) => toast.error(e.message));
@@ -487,7 +514,9 @@ export function App() {
   // The Dock says how many sessions need you, as the sidebar's pill counts them (statusKind: asking you something;
   // a finished one you haven't read is news, not a need); notifications say which, while you're elsewhere. Pinned ones too,
   // and Liner Security's, which the pill leaves out.
-  const needs = threads.filter((t) => statusKind(t) === "needs").length;
+  // A bot whose chat asks you counts once, as a session that asks does.
+  const askingBots = chats.filter((c) => botAsks(c) && bots.some((b) => b.threadId === c.id && !b.retired));
+  const needs = threads.filter((t) => statusKind(t) === "needs").length + askingBots.length;
   useEffect(() => bridge.badge(badgeOn ? needs : 0), [needs, badgeOn]);
   // The hidden sidebar's dot and its "N need you" stand in for the sidebar's pill, so they count what it counts: open work that needs you.
   const pillNeeds = threads.filter((t) => openWork(t) && statusKind(t) === "needs").length;
@@ -497,25 +526,25 @@ export function App() {
   const traySay = JSON.stringify({
     show: menuBar,
     working: live.filter((t) => t.status === "running" || t.agentsAtWork).map((t) => ({ id: t.id, title: t.title })),
-    needs: live.filter((t) => statusKind(t) === "needs").map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
+    needs: [...live.filter((t) => statusKind(t) === "needs"), ...askingBots].map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
     // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
     // Agents in the background count: quitting ends them.
     // Another computer's sessions (mirrors) aren't: quitting here ends nothing of theirs.
-    running: [...threads, ...sides].filter((t) => !t.archived && !t.remote && (t.status === "running" || t.agentsAtWork)).length,
+    running: [...threads, ...sides, ...chats].filter((t) => !t.archived && !t.remote && (t.status === "running" || t.agentsAtWork)).length,
     // Every session waiting on you, the same ones: ⌘Q asks first for those whose request still holds a turn open (the shell looks).
-    asking: [...threads, ...sides].filter((t) => !t.archived && !t.remote && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
+    asking: [...threads, ...sides, ...chats].filter((t) => !t.archived && !t.remote && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
   });
   useEffect(() => bridge.status(JSON.parse(traySay)), [traySay]);
   useEffect(() => {
     const off = onNotify((e) => {
       // A session counts as on screen only in the face that draws it: either side of Open beside in Code, the tab's in Design, the scan's in Security (face-pages.ts).
-      const open = shownSessions(face, view, { besideId: besideThread?.id, designThreadId: designTab?.threadId, secThreadId }).includes(e.threadId) && document.hasFocus();
+      const open = shownSessions(face, view, { besideId: besideThread?.id, designThreadId: designTab?.threadId, secThreadId, botChatId: shownChat?.id }).includes(e.threadId) && document.hasFocus();
       if (open) return;
       if (notifyOn) bridge.notify(e.title, e.body, e.threadId);
       if (e.kind === "error" && document.hasFocus()) toast.error(e.title, { description: e.body });
     });
     return () => void off();
-  }, [view, notifyOn, besideThread?.id, face, designTab?.threadId, secThreadId]);
+  }, [view, notifyOn, besideThread?.id, face, designTab?.threadId, secThreadId, shownChat?.id]);
 
   // A session a rule settled says so, with an Undo. Its name is read as it comes, so the listener stays put.
   useEffect(
@@ -555,6 +584,12 @@ export function App() {
     // every time: a scan, fix or question about a finding (Thread.security) to Liner Security's own session page, with its
     // lock; any other session, asked for while Security shows, to Code.
     if (v.kind === "session") {
+      // A bot's chat (a notification, ⌘K, the tray, the next that needs you) opens its bot.
+      const chat = getState().chats.find((x) => x.id === v.id);
+      if (chat?.bot) {
+        if (getFace() !== "code") setFace("code");
+        return setView({ kind: "bot", id: chat.bot });
+      }
       const t = getState().threads.find((x) => x.id === v.id);
       if (t?.security) {
         if (getFace() !== "security") setFace("security");
@@ -563,6 +598,8 @@ export function App() {
       }
       if (t && getFace() !== "code") setFace("code");
     }
+    // A bot lives in Code: opened from Design or Security (⌘K, the tray, a notification), it switches there as a session does.
+    if (v.kind === "bot" && getFace() !== "code") setFace("code");
     setView(v);
   };
   const openSession = (id: string, tab?: Tab) => {
@@ -642,8 +679,8 @@ export function App() {
   // box and not sent, so you go on to say what it should be.
   const createAddon = async () => {
     try {
-      const have = (id?: string) => (id && projects.some((p) => p.id === id && p.kind !== "design" && !p.demoFor) ? id : undefined);
-      const projectId = have(here?.projectId) ?? have(lastProject) ?? projects.find((p) => p.agent !== "demo" && p.kind !== "design" && !p.demoFor)?.id ?? (await rpc("project.scratch", {})).id;
+      const have = (id?: string) => (id && projects.some((p) => p.id === id && isOwnProject(p)) ? id : undefined);
+      const projectId = have(here?.projectId) ?? have(lastProject) ?? projects.find((p) => p.agent !== "demo" && isOwnProject(p))?.id ?? (await rpc("project.scratch", {})).id;
       setView({ kind: "home", projectId, mode: "creator", prompt: { text: CREATE_ADDON_ASK, at: Date.now() } });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -659,7 +696,7 @@ export function App() {
     const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
     // From the side your keys are in, beside another session.
     const from = here ? rank(here.id) : -1;
-    const needs = threads.filter((t) => t.id !== here?.id && needsYou(t)).sort((a, b) => rank(a.id) - rank(b.id));
+    const needs = [...threads.filter((t) => t.id !== here?.id && needsYou(t)), ...askingBots.filter((c) => c.id !== shownChat?.id)].sort((a, b) => rank(a.id) - rank(b.id));
     const next = needs.find((t) => rank(t.id) > from) ?? needs[0];
     if (next) {
       setSettings(false);
@@ -777,6 +814,8 @@ export function App() {
       e.preventDefault();
       const row = sidebarRows()[n - 1];
       if (!row) return;
+      // Many bots over the list can push the row out of sight: it comes into view as it opens.
+      row.scrollIntoView({ block: "nearest" });
       // A design's row opens it as a press on it does: one with no tab yet gets one (design/Drawer.tsx).
       if (row.dataset.designTab) (row.querySelector<HTMLElement>(".lc-sb-ln-p") ?? row).click();
       else if (row.dataset.row) runRef.current(`open:${row.dataset.row}`);
@@ -891,7 +930,8 @@ export function App() {
   const commands = useMemo<CommandItem[]>(() => {
     if (!menu) return lastCommands.current;
     const items: CommandItem[] = [
-      { id: "new", label: "New chat", group: "Actions", icon: <I.compose size={16} />, shortcut: shortcutOf("new"), onSelect: () => newSession() },
+      // "New", as the sidebar's button and the page it opens are named; a project's own row below keeps "New chat in …".
+      { id: "new", label: "New", group: "Actions", icon: <I.compose size={16} />, keywords: ["new chat", "new session", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
       { id: "next-needs", label: "Next session that needs you", group: "Actions", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
       { id: "library", label: "Library", group: "Actions", icon: <I.library size={16} />, keywords: ["made", "apps", "pages", "designs", "documents", "pictures", "files"], shortcut: shortcutOf("library"), onSelect: showLibrary },
       { id: "usage", label: "Usage and cost", group: "Actions", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
@@ -910,6 +950,8 @@ export function App() {
       { id: "sidebar", label: sidebar ? "Hide the sidebar" : "Show the sidebar", group: "Actions", icon: <I.sidebar size={16} />, shortcut: shortcutOf("sidebar"), onSelect: () => setSidebar((s) => !s) },
       { id: "agent", label: "New agent", group: "Actions", icon: <I.plus size={16} />, onSelect: () => setAgentDialog({ open: true }) },
       { id: "project", label: "Add a project", group: "Actions", icon: <I.folder size={16} />, onSelect: addProject },
+      // Last in Actions, so nothing moves for someone with no bot.
+      { id: "new-bot", label: "New bot", group: "Actions", icon: <I.robot size={16} />, keywords: ["bot", "make a bot"], onSelect: () => setBotDialog({}) },
     ];
     if (here) {
       const branch = here.worktree?.branch ?? projects.find((p) => p.id === here.projectId)?.branch;
@@ -997,12 +1039,14 @@ export function App() {
     }
     // Words inside messages: the query itself is a keyword, so a hit stays listed while you type on.
     for (const h of found) items.push({ id: `m-${h.threadId}`, label: h.snippet, group: "In messages", hint: h.title, icon: <I.comment size={16} />, keywords: [asked.toLowerCase()], onSelect: () => openSession(h.threadId) });
-    for (const p of projects) if (p.kind !== "design" && !p.demoFor) items.push({ id: `p-${p.id}`, label: `New chat in ${p.name}`, group: "Projects", icon: <I.folder size={16} />, onSelect: () => go({ kind: "home", projectId: p.id }) });
+    // Your bots by name: a press opens its chat.
+    for (const b of liveBots(bots)) items.push({ id: `bot-${b.id}`, label: b.name, group: "Bots", icon: <BotFace face={b.face} size={16} />, hint: b.paused ? "Paused" : undefined, keywords: ["bot", b.job.slice(0, 80)], onSelect: () => go({ kind: "bot", id: b.id }) });
+    for (const p of projects) if (isOwnProject(p)) items.push({ id: `p-${p.id}`, label: `New chat in ${p.name}`, group: "Projects", icon: <I.folder size={16} />, onSelect: () => go({ kind: "home", projectId: p.id }) });
     for (const a of agents) items.push({ id: `a-${a.id}`, label: `Edit ${a.name}`, group: "Team", icon: <I.edit size={16} />, onSelect: () => setAgentDialog({ open: true, agent: a }) });
     lastCommands.current = items;
     return items;
     // New session and New routine read where you are and your last project, so they're here too.
-  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, found, asked, keysSeen, face, sideFocus].map(whileOpen)]);
+  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, found, asked, keysSeen, face, sideFocus, bots].map(whileOpen)]);
   const besidePicks = useMemo<CommandItem[]>(
     () =>
       besideOf === null
@@ -1063,16 +1107,16 @@ export function App() {
                 )
               }
               faceHomeOn={face === "design" && (view.kind === "home" || view.kind === "session") && !settings && designTabs.at === HOME_TAB}
-              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onLibrary={() => (view.kind === "library" && !settings ? setView({ kind: "library", at: Date.now() }) : showLibrary())} libraryOn={view.kind === "library" && !settings} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onInbox={() => go({ kind: "inbox" })} inboxOn={view.kind === "inbox" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
+              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onLibrary={() => (view.kind === "library" && !settings ? setView({ kind: "library", at: Date.now() }) : showLibrary())} libraryOn={view.kind === "library" && !settings} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onInbox={() => go({ kind: "inbox" })} inboxOn={view.kind === "inbox" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} currentBot={view.kind === "bot" && !settings ? view.id : null} onBot={(id) => go({ kind: "bot", id })} onNewBot={() => setBotDialog({})} />
           </div>
           {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
           {/* With the sidebar hidden, every page's Show the sidebar keeps New and Search beside it, and an amber dot while something needs you (ui.tsx ShowSidebar). */}
           <SidebarHidden.Provider value={sidebar ? null : hiddenBar}>
-          <main ref={paper} className="lc-paper" key={view.kind === "session" ? "s" : view.kind} inert={settings || undefined}>
+          <main ref={paper} className="lc-paper" key={view.kind === "session" || view.kind === "bot" ? "s" : view.kind} inert={settings || undefined}>
             {still.backdrop}
             {/* A page or session whose code didn't load (or that broke) says so in its place, and the sidebar goes on; another page tries again. */}
-            <Boundary label={view.kind === "session" ? "This session" : "This page"} quiet place="page" resetKey={`${face}:${view.kind}:${view.kind === "session" ? view.id : ""}`}>
+            <Boundary label={view.kind === "session" ? "This session" : view.kind === "bot" ? "This chat" : "This page"} quiet place="page" resetKey={`${face}:${view.kind}:${view.kind === "session" || view.kind === "bot" ? view.id : ""}`}>
             <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening</span></div>}>
             {face === "security" && (view.kind === "home" || view.kind === "session") ? (
               // Liner Security: its Overview, Findings, Projects, Start a scan, or a scan's session. A fault in it stays in it.
@@ -1097,6 +1141,14 @@ export function App() {
               ) : (
               <Session key={current.id} thread={current} sidebar={sidebar} onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} />
               )
+            ) : view.kind === "bot" ? (
+              // A bot's chat, its page beside it. Gone (deleted), it hands back to Home (above).
+              shownBot && shownChat ? (
+                <BotChat key={shownBot.id} bot={shownBot} chat={shownChat} sidebar={sidebar} onSidebar={showSidebar} />
+              ) : shownBot ? (
+                // Its chat not in yet (the engine still sending it): the pill and a quiet line, never a blank page.
+                <BotWaits bot={shownBot} />
+              ) : null
             ) : view.kind === "library" ? (
               // Drawn anew from the sidebar's Library row, so a press there from a thing opened comes back to the list.
               <LibraryPage key={view.at} sidebar={sidebar} onSidebar={showSidebar} onAsk={(text) => go({ kind: "home", prompt: { text, at: Date.now() } })} onOpenSession={steadyOpen} />
@@ -1143,6 +1195,7 @@ export function App() {
                 sidebar={sidebar}
                 onSidebar={() => setSidebar(true)}
                 onNewAgent={() => setAgentDialog({ open: true })}
+                onBot={(id) => go({ kind: "bot", id })}
               />
             )}
             </Suspense>
@@ -1183,6 +1236,13 @@ export function App() {
         </Boundary>
       )}
       {deleting && <DeleteSession thread={deleting} onClose={deleteAsked} onGone={() => leave(deleting.id)} />}
+      {botDialog && (
+        <Boundary label="New bot" quiet place="float" onClose={() => setBotDialog(null)}>
+          <Suspense fallback={null}>
+            <NewBot edit={botDialog.edit ? bots.find((b) => b.id === botDialog.edit) : undefined} onClose={() => setBotDialog(null)} onMade={(id) => !botDialog.edit && ((madeBot.current = id), go({ kind: "bot", id }))} />
+          </Suspense>
+        </Boundary>
+      )}
       {still.host}
       <Boundary label="The scans in the background" quiet place="float">
         <Suspense fallback={null}>

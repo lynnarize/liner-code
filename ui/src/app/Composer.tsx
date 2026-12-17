@@ -132,6 +132,12 @@ type Props = {
     in place of the picker, the access menu, the + and the mode, none of which travel there (only the words go).
   */
   remoteWho?: string;
+  /**
+    A bot's chat (bots/BotChat.tsx): the same box, with what belongs to a session left out (who works, the permissions, the
+    commands, skills and files lists, the line under it and the prompt check), as the chat only talks and runs on the bot's own
+    model. `paused`: it starts nothing until you turn it on, so the box says so and doesn't send.
+  */
+  bot?: { name: string; paused?: { onTurnOn: () => void; /** Said under the box by its caller (New, With bots), not in a row over it. */ under?: boolean } };
 };
 export type SlashRow = { name: string; hint?: string; note?: string; tag?: string; onPick: () => void };
 /**
@@ -413,7 +419,7 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho, bot }: Props) {
   // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
   const mirrored = variant === "session" && Boolean(thread?.remote);
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
@@ -490,6 +496,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => clearTimeout(t);
   }, [text, draftKey, editing]);
   useEffect(() => flushDraft, [draftKey]);
+  // Asked to before a box is swapped for another on the same key (Home's Code session | With bots): the new box reads the
+  // draft as it mounts, before this one's cleanup would keep it.
+  useEffect(() => {
+    window.addEventListener("lc:flush-draft", flushDraft);
+    return () => window.removeEventListener("lc:flush-draft", flushDraft);
+  }, []);
   // The key can change under a box that stays (a design's dock gets its session's id): words seeded for the new key are taken
   // into an empty box, caret at their end, and the empty text never goes over them.
   const keyWas = useRef(draftKey);
@@ -734,7 +746,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     // Changed by hand, it's yours: ↑ on the first line no longer swaps it for an older message.
     recall.current = -1;
     // A command only at the very start; a file, skill, or #PR anywhere after a space; never a price or $PATH (composer-rules.ts mentionAt).
-    setMention(mentionAt(v.slice(0, caret)));
+    // A bot's chat has no project files, commands or skills to offer.
+    setMention(bot ? null : mentionAt(v.slice(0, caret)));
   };
   // The message the tool suggests you send next, in the empty box's grey words: Tab or → takes it (composer-rules.ts suggestionShown).
   const suggested = suggestionShown({ suggestion: variant === "session" ? thread?.suggestion : undefined, text, running: Boolean(busy), ask: Boolean(ask), editing: Boolean(editing), aside });
@@ -762,7 +775,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   };
 
   // The prompt check (Precheck.tsx): its row in the tray's head, and its say before a session's message goes.
-  const check = usePrecheck({ variant, project, thread, settings, mode: sessionMode, off: Boolean(canvas || checkOff || editing || compare.length || ask), busy, files: files.length, text, send: (how) => void send(mode, how), keep: (t) => setText((cur) => (cur.trim() ? cur : t)) });
+  const check = usePrecheck({ variant, project, thread, settings, mode: sessionMode, off: Boolean(canvas || checkOff || bot || editing || compare.length || ask), busy, files: files.length, text, send: (how) => void send(mode, how), keep: (t) => setText((cur) => (cur.trim() ? cur : t)) });
 
   // One send at a time: a second Enter while the files are read, or while the first is on its way, does nothing.
   const sending = useRef(false);
@@ -771,6 +784,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   box.current = { text, files };
   const send = async (how = mode, way: SendHow = {}) => {
     if ((!text.trim() && !files.length) || sending.current) return;
+    // A paused bot starts nothing: its row over the box says so, with Turn on.
+    if (bot?.paused) return;
     // A plan docked over the box takes its words as your changes to it, not as a message.
     if (ask?.kind === "plan" && ask.takeSend()) return;
     // OpenClaw-style `/steer <message>` forces mid-turn steering without switching the sticky mode.
@@ -1185,7 +1200,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const working = thread?.agentsAtWork ?? 0;
   const shown = look.underFacts !== false && !mirrored && facts;
   const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
-  const under = variant === "session" && thread && !canvas && !aside && (
+  const under = variant === "session" && thread && !canvas && !aside && !bot && (
     <div className="lc-under">
       {thread.remote ? (
         // A mirrored session runs on the computer it came from (mirror.tsx), never in a folder here.
@@ -1248,7 +1263,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
   const sendTitle = editing || comparing || !turning ? `${sendSay} (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
-  const sendButton = <SendButton ready={ready} disabled={Boolean(editing) && !ready} stop={turning && !editing ? { title: "Stop (Esc)", from: turnFrom, onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
+  const sendButton = <SendButton ready={ready && !bot?.paused} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused)} stop={turning && !editing ? { title: "Stop (Esc)", from: turnFrom, onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
   const steerNote = !editing && canSteer && (
     <span className="lc-seg" role="group" aria-label="Mid-turn delivery">
@@ -1288,13 +1303,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     });
   };
   const slashOff = Boolean(text.trim()) && !text.startsWith("/");
-  const plusRows: PlusRow[] = [
+  const plusRows: PlusRow[] = bot ? [{ key: "attach", label: "Attach files…", icon: <I.attach size={14} />, onPick: () => clip.current?.click() }] : [
     { key: "attach", label: "Attach files…", icon: <I.attach size={14} />, onPick: () => clip.current?.click() },
     { key: "/", label: "Commands", icon: <I.slash size={14} />, disabled: slashOff, title: slashOff ? "Commands start a message: clear the box first" : undefined, onPick: () => typeKey("/") },
     { key: "$", label: "Skills", icon: <I.notes size={14} />, onPick: () => typeKey("$") },
     { key: "@", label: "A file in the project", icon: <I.file size={14} />, onPick: () => typeKey("@") },
   ];
-  const plus = (
+  const plus = bot ? (
+    // A bot's box adds files and nothing else: the + is that, named for it, with no menu of one row.
+    <button type="button" className="lc-plus-b l-focus" aria-label="Attach files" title="Attach files" onClick={() => clip.current?.click()}>
+      <I.plus size={16} />
+    </button>
+  ) : (
     // out: the + stands 8 in from the box's edge (its row reaches 8 past the box's 16 padding), and the menu starts on the
     // box's edge, where the / and @ lists start.
     <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} width={272} out={8} triggerClass="lc-plus-b" tip="Add files, commands and skills" trigger={<I.plus size={16} />}>
@@ -1432,8 +1452,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         {(variant === "session" || check.row || top) && (
           <div className="lc-tray-head" data-ask={ask ? "" : undefined}>
             {top}
+            {bot?.paused && !bot.paused.under && (
+              <div className="lc-bot-paused" role="status">
+                <span className="lc-bot-paused-t">{bot.name} is paused</span>
+                <button type="button" className="lc-btn l-focus" data-size="sm" onClick={bot.paused.onTurnOn}>
+                  Turn on
+                </button>
+              </div>
+            )}
             {/* An agent drawing on a design file of this session's folder: the canvas is a press away. */}
-            {thread && !canvas && <WatchCanvas thread={thread} />}
+            {thread && !canvas && !bot && <WatchCanvas thread={thread} />}
             {check.row}
           </div>
         )}
@@ -1677,6 +1705,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                 <I.server size={14} />
                 <span className="lc-mirror-chip-m">{remoteWho}</span>
               </span>
+            ) : bot ? (
+              plus
             ) : (
               <>
                 {plus}

@@ -222,6 +222,11 @@ export type OpenOptions = {
   scan?: boolean;
   /** A side chat beside a session: read only, and it answers rather than plans. */
   side?: boolean;
+  /**
+    A bot's own chat (Thread.bot): it only talks, at Read only, with Liner Code's bot tools. No edits, plan mode, shell, agents of
+    its own, schedules or worktrees, and it asks through bot_ask rather than its tool's own question (Claude Code, Codex).
+  */
+  chat?: boolean;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */

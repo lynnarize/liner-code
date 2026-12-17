@@ -1,0 +1,131 @@
+/*
+  Bots: a name, a face, one job, a memory of its own and one chat that never ends. A bot isn't a model and has no agent loop:
+  each of its turns is an ordinary turn of Claude Code or Codex. Its job and its memory are Liner Code's own records, outside any
+  folder a bot works in, so it can change model and stay the same bot, and nothing it runs can rewrite them.
+
+  A bot's chat is a session of its own kind (Thread.bot) in a hidden home of its own (Project.kind "bot"), and only talks. Work
+  is done in ordinary sessions (Thread.work) in your projects, which it starts one at a time.
+*/
+import type { Access, Project, ProviderId, Thread } from "./index.ts";
+
+/** The bodies a face can have, on a 32-unit box (ui/src/app/bots/faces.ts draws them). */
+export const BOT_SHAPES = ["round", "block", "arch", "leaf", "hex", "bean", "drop", "pill", "kite", "sail", "gem", "clover", "bloom", "shell"] as const;
+export type BotShape = (typeof BOT_SHAPES)[number];
+export const BOT_TINTS = ["ink", "red", "rust", "amber", "olive", "green", "teal", "navy", "violet", "plum", "slate"] as const;
+export type BotTint = (typeof BOT_TINTS)[number];
+export type BotFace = { shape: BotShape; tint: BotTint };
+
+/**
+  What a bot may do, only what Liner Code can keep:
+  `reads`: Only reads. Its sessions are held at Read only, and no plan you approve and no picker raises them.
+  `shows`: Shows you first. It may change files, in a copy of the project of its own, which only you can land.
+*/
+export type BotLimit = "reads" | "shows";
+export const BOT_LIMITS: Record<BotLimit, { name: string; note: string }> = {
+  reads: { name: "Only reads", note: "It reads and answers. It can't change files." },
+  shows: { name: "Shows you first", note: "It works in its own copy. Nothing reaches your folder until you press Land. Where no copy can be made, it asks you first." },
+};
+/** The level a bot's session starts at (Thread.access). */
+export const accessOfLimit = (l: BotLimit): Access => (l === "reads" ? "read" : "auto");
+
+export const BOT_NAME_MAX = 40;
+export const BOT_JOB_MAX = 2000;
+/** A bot's name as it is kept: no spaces round it, one between its words. */
+export const botNameOf = (name: string) => name.normalize("NFC").replace(/\s+/g, " ").trim();
+/** The bot of yours that has this name already, whatever its capitals; a deleted one's name is free again. `except`: the bot being renamed. */
+export const botNamed = (bots: readonly Pick<Bot, "id" | "name" | "retired">[], name: string, except?: string) => {
+  const key = botNameOf(name).toLowerCase();
+  return key ? bots.find((b) => !b.retired && b.id !== except && botNameOf(b.name).toLowerCase() === key) : undefined;
+};
+export const BOT_NAME_TAKEN = "You already have a bot with this name.";
+
+export type Bot = {
+  id: string;
+  name: string;
+  face: BotFace;
+  /** Its one job, in the person's words or agreed with them in its chat; "" until it has one. Never read from a folder. */
+  job: string;
+  /** Who changed the job last, and when. */
+  jobBy?: "you" | "bot";
+  jobAt?: number;
+  /** What the job said before its last change, for Undo; unset when there is nothing to go back to. */
+  jobBefore?: string;
+  /**
+    The number of what it is told (its job, and its memory as you last changed it). A session of the bot remembers the number it
+    opened with (Thread.botVersion); another number opens a fresh context on its next turn, with the conversation so far.
+  */
+  version: number;
+  /** The model it runs on, a bare one: "@claude:claude-opus-5-5". Claude Code and Codex only (botRuns). */
+  agent: string;
+  effort?: string;
+  limit: BotLimit;
+  /** Its hidden home (Project.kind "bot") and its chat (Thread.bot) there. */
+  projectId: string;
+  threadId: string;
+  /** You paused it: it starts nothing, and what comes back for it is shown but not read until you turn it on again. */
+  paused?: boolean;
+  /**
+    You deleted it: its chat, its job and its memory are gone, and it is in no list. Its name and face stay, for the work it did
+    under Sessions.
+  */
+  retired?: number;
+  /** When its memory last changed, so a page showing it reads it again (bots.memory). */
+  memoryAt?: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+/**
+  Where one piece of work stands. `line`: waits in line behind the bot's work before it, or behind another session in a folder that
+  can't have copies. `working`: its session is at it, waiting on you or on its plan's limit included (read the session itself for
+  those). The rest are ends, each with a name: `done`, `failed`, `stopped` (by you, or with Liner Code), `gone` (its session was
+  deleted before it ended).
+*/
+export type BotTaskState = "line" | "working" | "done" | "failed" | "stopped" | "gone";
+/** One piece of work a bot was asked for. The same id is the same work: asking twice gives this one, never a second. */
+export type BotTask = {
+  id: string;
+  botId: string;
+  /** The short name the bot gave it ("fix-login"), one per bot: what makes asking twice the same task. */
+  key: string;
+  title: string;
+  /** What the session is asked, in the bot's words. */
+  brief: string;
+  projectId: string;
+  /** Its session, once it has started. */
+  threadId?: string;
+  state: BotTaskState;
+  /** Works in the project's own folder, as it has no commits to copy from: you said yes to that before it started. */
+  inFolder?: boolean;
+  /** Files with changes you hadn't committed as its copy was made, so they aren't in the copy. */
+  left?: number;
+  /** What it waits for while in line, in a few words: "After Read pull request 43". */
+  after?: string;
+  /** The last you landed of it in your folder. */
+  landed?: { at: number; files: number; onto?: string };
+  createdAt: number;
+  startedAt?: number;
+  endedAt?: number;
+};
+
+/**
+  Who a message is from when it isn't the person's: a bot (the brief of its own work), or Liner Code waking a bot (`hello`: it was
+  just made, `result`: work it started has ended). Only the person's message, which has none, settles an open question or lets a
+  session go on past its spending cap, and messages from different senders are never joined into one.
+*/
+export type Sender = { kind: "bot"; botId: string } | { kind: "wake"; botId: string; why: "hello" | "result"; taskId?: string };
+/** Whether two messages are from the same sender, so waiting ones may go as one. */
+export const sameSender = (a?: Sender, b?: Sender) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** One line of a bot's memory. `by`: you wrote or confirmed it in your own words, or it learned it from work (`from`, the work's title). */
+export type BotMemory = { id: string; text: string; at: number; by: "you" | "work"; from?: string };
+/** A change to a bot's memory, kept so it can be taken back (bots.undoMemory); the last 50. */
+export type BotMemoryChange = { id: string; at: number; op: "add" | "forget"; line: BotMemory; who: "you" | "bot"; undone?: boolean };
+
+/** Whether a bot may run on a tool: Claude Code or Codex, an account of either included, never an API endpoint run through them. */
+export const botRuns = (provider: ProviderId) => /^(?:claude|codex)(?:\.(?!api-)[\w-]+)?$/.test(provider);
+
+/** A project of the person's own, as the lists, pickers and tools mean it: not a design on its own, not a bot's home, not the Demo's stand-in. */
+export const isOwnProject = (p: Pick<Project, "kind" | "demoFor">) => !p.kind && !p.demoFor;
+/** A bot's own chat, which no list of sessions holds: the Bots list opens it. */
+export const isBotChat = (t: Pick<Thread, "bot">) => t.bot !== undefined;

@@ -297,7 +297,7 @@ export class Security {
 
   /** The projects Security looks at: every folder Liner Code knows, not the designs on their own, not the Demo's Sample project, and the Demo's stand-ins (Project.demoFor) only while the Demo is shown. */
   projects(): Project[] {
-    return this.store.projects.filter((p) => p.kind !== "design" && !sample(p, this.store.settings) && (!p.demoFor || this.store.settings.showDemo === true));
+    return this.store.projects.filter((p) => p.kind !== "design" && p.kind !== "bot" && !sample(p, this.store.settings) && (!p.demoFor || this.store.settings.showDemo === true));
   }
   project(projectId: string): Project {
     const p = this.store.project(projectId);

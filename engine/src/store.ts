@@ -9,14 +9,20 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSy
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { NO_PROJECT } from "../../contracts/src/index.ts";
-import type { Access, AgentProfile, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
+import type { Access, AgentProfile, Bot, BotTask, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[] };
+
+/**
+  Whether a session is held at Read only, whatever asks for more (a plan approved, the picker, a patch): a security scan and a
+  question about a finding, a bot's own chat (it only talks), and the work of a bot that only reads.
+*/
+export const heldRead = (t: Pick<Thread, "security" | "bot" | "work">) => t.security?.kind === "scan" || t.security?.kind === "ask" || t.bot !== undefined || Boolean(t.work?.reads);
 
 /** How many timelines stay in memory once they have sat unused for TIMELINE_IDLE_MS (letGoTimelines): the rest are read from their logs again when next asked for. */
 export const TIMELINES_KEPT = 30;
@@ -344,6 +350,9 @@ export class Store {
       // that (the moves above it) mustn't mark it moved. A fresh install has nothing to move, so it's on pairs at once.
       settings: { ...defaultSettings, ...(!saved.settings ? { pairVersion: 1 } : beforeModes ? fromWorkStyle(saved.settings) : saved.settings) } as Settings,
       groups: saved.groups ?? [],
+      // A state.json from before bots has none.
+      bots: Array.isArray(saved.bots) ? saved.bots : [],
+      botTasks: Array.isArray(saved.botTasks) ? saved.botTasks : [],
     };
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
@@ -445,6 +454,44 @@ export class Store {
     this.save();
     this.emit({ type: "groups", groups });
     return groups;
+  }
+
+  get bots() {
+    return this.state.bots;
+  }
+  get botTasks() {
+    return this.state.botTasks;
+  }
+  bot(id: string) {
+    const b = this.state.bots.find((x) => x.id === id);
+    if (!b) throw new Error(`No bot ${id}`);
+    return b;
+  }
+  putBot(b: Bot) {
+    const i = this.state.bots.findIndex((x) => x.id === b.id);
+    if (i < 0) this.state.bots.push(b);
+    else this.state.bots[i] = b;
+    this.save();
+    this.emit({ type: "bot", bot: b });
+    return b;
+  }
+  removeBot(id: string) {
+    this.state.bots = this.state.bots.filter((b) => b.id !== id);
+    this.save();
+    this.emit({ type: "bot.removed", id });
+  }
+  putTask(task: BotTask) {
+    const i = this.state.botTasks.findIndex((x) => x.id === task.id);
+    if (i < 0) this.state.botTasks.push(task);
+    else this.state.botTasks[i] = task;
+    this.save();
+    this.emit({ type: "bot.task", task });
+    return task;
+  }
+  /** Takes a task out of the list. The app learns it with the bot's other news (bot or bot.removed), as no task is shown on its own. */
+  removeTask(id: string) {
+    this.state.botTasks = this.state.botTasks.filter((x) => x.id !== id);
+    this.save();
   }
 
   project(id: string) {
@@ -568,7 +615,13 @@ export class Store {
 
   putThread(t: Thread) {
     // A security scan (and a question about a finding) only reads: whatever asks for more (a plan approved, a patch) leaves it at Read only.
-    if ((t.security?.kind === "scan" || t.security?.kind === "ask") && t.access !== "read") t = { ...t, access: "read" };
+    // So does a bot's chat (it only talks) and the work of a bot that only reads.
+    if (heldRead(t) && t.access !== "read") t = { ...t, access: "read" };
+    // A bot's chat never ends and is in no list of sessions: nothing puts it away, settles, snoozes, pins or groups it.
+    if (t.bot !== undefined && (t.archived || t.archivedAt !== undefined || t.done || t.snoozedUntil !== undefined || t.pinned || t.group !== undefined || t.wake)) {
+      t = { ...t };
+      for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "pinned", "group", "wake"] as const) delete t[k];
+    }
     t.updatedAt = Date.now();
     this.removed.delete(t.id);
     // Only a running turn is doing anything: a session that stops, ends, fails or waits on you says so at once.

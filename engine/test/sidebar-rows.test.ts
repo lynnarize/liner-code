@@ -138,27 +138,28 @@ test("The state line carries the state alone: not the app that started the sessi
   assert.match(row, /!said\.pr && \(mark === "working" \|\| mark === "needs" \|\| mark === "limit" \|\| mark === "problem" \|\| mark === "fresh" \|\| mark === "stopped"\)/);
 });
 
-test("A project's folder is its label: its 16px tile in the project's colour on the 24 axis, its name at 13/500, no date and no count, folded one mark, and a chevron at 14 that turns when it opens and shows only where you point or focus", () => {
+test("A project's folder is its label: its mark in the icon column on the sidebar's axis, its name at 12/600 on the text column, no date and no count, folded one mark, and a small chevron at 10 that turns when it opens", () => {
   // Every folder, Pinned, your groups, Designs and No project too, is drawn by FolderLabel with a tile before its name (Pinned's, the groups', Designs' and No project's grey).
   assert.doesNotMatch(side, /<SideFolder\b/, "a folder in Code's sidebar is still the shared section label");
   assert.match(side, /tile: <ProjectTile id=\{x\.id \|\| undefined\} name=\{x\.name\} neutral=\{x\.id === DESIGNS\} \/>,/);
-  assert.match(folderRow, /onKeyDown=\{listArrows\}>\s*<span className="lc-sb-fd-tile">\{tile\}<\/span>\s*<span className="lc-sb-fd-n">\{name\}<\/span>\s*\{!open && mark && <span className="lc-sb-fd-mk">\{mark\}<\/span>\}\s*\{\/\*[^\n]*\*\/\}\s*<span className="lc-sb-fd-at" aria-hidden \/>\s*<I\.chevR size=\{14\} \/>\s*<\/button>/, "the label isn't the tile, the name, the folded mark, the buttons' room, then the chevron");
+  assert.match(folderRow, /onKeyDown=\{listArrows\}>\s*<span className="lc-sb-fd-tile">\{tile\}<\/span>\s*<span className="lc-sb-fd-n">\{name\}<\/span>\s*\{!open && mark && <span className="lc-sb-fd-mk">\{mark\}<\/span>\}\s*\{\/\*[^\n]*\*\/\}\s*<span className="lc-sb-fd-at" aria-hidden \/>\s*<I\.chevR size=\{10\} \/>\s*<\/button>/, "the label isn't the tile, the name, the folded mark, the buttons' room, then the chevron");
   // A screen reader hears how many it holds and what waits in it, in words.
   // Its count is spoken, not drawn; settled sessions are not under a folder (2026-12-15), so it counts only what it lists.
   assert.match(side, /label=\{`\$\{f\.name\}, \$\{plural\(f\.all\.length, "session"\)\}\$\{m \? `, \$\{MARK_WORD\[m\.state\]\.toLowerCase\(\)\}` : ""\}`\}/);
-  assert.match(block(".lc-sb-fd-b"), /height: 30px;/);
-  assert.match(block(".lc-sb-fd-b"), /padding: 0 8px 0 calc\(var\(--lc-sb-axis\) - 8px\);/);
-  assert.match(block(".lc-sb-fd-tile"), /width: 16px;\s*height: 16px;/);
-  // A row, not a heading (board 2): 13/500 in the third ink, a size above the Sessions heading's 12.
+  // Sidebar B (2026-12-17): 28 high, its mark in the 26 wide icon column 5 in, its name 10 after it on the text column.
+  assert.match(block(".lc-sb-fd-b"), /height: 28px;/);
+  assert.match(block(".lc-sb-fd-b"), /padding: 0 10px 0 calc\(var\(--lc-sb-axis\) - var\(--lc-sb-slot\) \/ 2\);/);
+  assert.match(block(".lc-sb-fd-b"), /gap: calc\(var\(--lc-sb-words\) - var\(--lc-sb-axis\) - var\(--lc-sb-slot\) \/ 2\);/);
+  assert.match(block(".lc-sb-fd-tile"), /width: var\(--lc-sb-slot\);\s*height: 16px;/);
+  // The drawing's label: 12/600 in the third ink, a grey heading over its sessions.
   const name = block(".lc-sb-fd-n");
-  assert.match(name, /font-size: var\(--lc-t-ui\);/);
-  assert.match(name, /font-weight: 500;/);
-  // The name in full ink (lit sheets, 2026-12-12).
-  assert.match(name, /color: var\(--l-ink\);/);
-  // The chevron turns down while open; it shows on the label you point at or the one the keyboard is in, folded or not (lit sheets, 2026-12-12), and is never taken out of the label's layout.
-  for (const r of rulesFor(".lc-sb-fd-b")) if (/> svg/.test(r.sel)) assert.doesNotMatch(r.body, /visibility: hidden|display: none/, `"${r.sel}" takes the chevron out`);
+  assert.match(name, /font-size: var\(--lc-t-meta\);/);
+  assert.match(name, /font-weight: 600;/);
+  assert.match(name, /color: var\(--l-ink-3\);/);
+  // The chevron turns down while open and is always there, as the drawing has it (sidebar B): never hidden or taken out of the label's layout.
+  for (const r of rulesFor(".lc-sb-fd-b")) if (/> svg/.test(r.sel)) assert.doesNotMatch(r.body, /visibility: hidden|display: none|opacity: 0;/, `"${r.sel}" hides the chevron`);
   // ··· and + come just left of the chevron, and the folded mark leaves them its room.
-  assert.match(block(".lc-sb-fd-acts"), /right: 30px;/);
+  assert.match(block(".lc-sb-fd-acts"), /right: 24px;/);
   assert.match(css, /\.lc-sb-fd-h:has\(> \.lc-sb-fd-acts > :nth-child\(2\)\) \{\s*--lc-sb-acts-w: 48px;/);
 });
 
@@ -254,20 +255,24 @@ test("The top row is the lights, then Hide and Search beside them and Back and F
   assert.doesNotMatch(head, /<Pop/, "a menu is in the top row");
 });
 
-test("The Library and Add-ons live in the top nav strip under New, 30 high with no hairline under them, and the waiting pill is on the Sessions heading's row", () => {
-  const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
-  assert.doesNotMatch(tools, /lc-sb-lib|puzzle/, "the Library or Add-ons is in the New row");
-  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const places = "));
-  assert.match(places, /className="lc-sb-place lc-sb-lib l-focus"/);
-  assert.match(places, /<N\.library size=\{14\} \/>\s*<span>Library<\/span>/);
-  assert.match(places, /onClick=\{onLibrary\}/);
-  assert.doesNotMatch(places, /tone="warn"/, "the count of what needs you is still in a place's row");
-  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("The list's ··· (the owner", side.indexOf('<div className="lc-sb-lrow">')));
+test("The Library and Add-ons are round buttons in the top row beside the New pill, named and lit on their page, and the waiting pill is on the Sessions heading's row", () => {
+  const top = side.slice(side.indexOf("const topRow = ("), side.indexOf("const out = ("));
+  // Sidebar B (2026-12-17): one row, the face's New as the app's pill, then its places as round pills 32 across.
+  assert.match(top, /<button type="button" className="lc-btn lc-sb-new l-focus" aria-current=\{fresh\.on \? "page" : undefined\}/);
+  assert.match(top, /\{placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)\}/);
+  const places = side.slice(side.indexOf("const round = "), side.indexOf("const topRow = ("));
+  assert.match(places, /className=\{`lc-btn lc-sb-rb l-focus\$\{cls\}`\} aria-current=\{on \? "page" : undefined\} aria-label=\{label\} title=\{title\} onClick=\{onClick\}>/, "a round button has no name, tip or lit state");
+  // The Library's count of new things is a dot on it and stays in its spoken name.
+  assert.match(places, /library: round\("library", <N\.library size=\{16\} \/>, `Library\$\{libraryNew \? `, \$\{newWords\(libraryNew\)\}` : ""\}`[^\n]*libraryOn, onLibrary, libraryNew > 0, " lc-sb-lib"\)/);
+  assert.match(places, /\{dot && <span className="lc-sb-rb-dot" aria-hidden \/>\}/);
+  assert.match(places, /addons: round\("addons", <N\.puzzle size=\{16\} \/>, "Add-ons", "Add-ons: connections, panels and apps", view === "addons" \|\| addonsOn, onAddons && openAddons\)/);
+  assert.doesNotMatch(places, /tone="warn"/, "the count of what needs you is still among the places");
+  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow" data-k="sessions">'), side.indexOf("The list's ··· (the owner", side.indexOf('<div className="lc-sb-lrow" data-k="sessions">')));
   assert.match(lrow, /className="lc-sb-needs l-focus"[^\n]*onClick=\{firstNeeds\}>\s*<Tag tone="warn">/);
-  assert.match(places, /<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
-  // The lit sheets mockup (2026-12-12): rows 30 high, and no hairline under the strip.
-  assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
-  assert.match(block(".lc-sb-place"), /height: 30px;/);
+  // The pill and the round buttons are the app's pill, 32 high, with no shadow of their own.
+  assert.match(block(".lc-sb-new"), /height: 32px;/);
+  assert.match(block(".lc-sb-rb"), /width: 32px;\s*height: 32px;/);
+  for (const r of rulesFor(".lc-sb-rb").concat(rulesFor(".lc-sb-new")).filter((r) => !r.sel.includes("-dot"))) assert.doesNotMatch(r.body, /box-shadow/, `"${r.sel}" draws a shadow of its own`);
   assert.doesNotMatch(side, /<span>More<\/span>/);
 });
 
@@ -275,8 +280,14 @@ test("The Sessions header holds the view switcher on the left and ··· options
   assert.doesNotMatch(side, /<SideHead|title="Sessions"/, "the old SideHead is still drawn");
   assert.doesNotMatch(side, /lc-sb-view|VIEW_WORDS|"By status"|"By folder"/, "the old view menu or By status is still in the sidebar");
   assert.equal(css.includes(".lc-sb-view"), false, "the old view menu's styles are still in the stylesheet");
-  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("<CarryOn "));
-  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Folder", "Status", "Needs you first", "Last activity", "Date started", "Initials", "None", "Line down each folder", "State mark on the line", "Group by", "Sort by", "Look", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
+  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow" data-k="sessions">'), side.indexOf("<CarryOn "));
+  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Folder", "Status", "Needs you first", "Last activity", "Date started", "Initials", "None", "Group by", "Sort by", "Look", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
+  // No line runs down a folder since sidebar B, so its two choices left the Look menu, and their keys are no longer read.
+  for (const r of ["Line down each folder", "State mark on the line"]) assert.ok(!side.includes(r), `the Look menu still offers ${r}`);
+  assert.doesNotMatch(side, /"lc:sb-line"|"lc:sb-mark"/);
+  // Add a project is the heading's own +, not a row of the ··· menu (one purpose, one control).
+  assert.match(lrow, /<button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="Add a project" title="Add a project" onClick=\{addProject\}>/);
+  assert.doesNotMatch(lrow, /<Row title="Add a project"/);
   assert.doesNotMatch(lrow, /Filter the list/);
   assert.match(lrow, /\{putAwayAll\.snoozed > 0 && <Row title="Snoozed"/);
   assert.doesNotMatch(side, /lc-sb-ladd|lc-sb-lmore|lc-sb-filter/);
@@ -303,29 +314,31 @@ test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or th
   // No counter of news is made up for an app.
   assert.doesNotMatch(apps, /new<\/|\bnew\b`/);
   assert.match(block(".lc-sb-app"), /height: 32px;/);
-  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const places = "));
-  assert.match(places, /<span>Add-ons<\/span>/);
+  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const topRow = ("));
+  assert.match(places, /"Add-ons"/);
   // Routines only while switched on, and never in Liner Security (library-ui.ts placesOf).
-  assert.match(places, /routines: \(\s*<button key="routines" type="button" className="lc-sb-place l-focus"/);
+  assert.match(places, /routines: round\("routines", <N\.routines size=\{16\} \/>/);
   assert.match(side, /placesOf\(face, ROUTINES_ON\)/);
   // Settled left the foot (2026-12-03) and opens from the Sessions menu; the foot row's style stays for Liner Design's own.
   assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Code's list still has a foot row");
   const frow = block(".lc-sb-frow");
   assert.match(frow, /height: 28px;/);
-  // At 13 with 8 between icon and words, as the place rows over the list (.lc-sb-place).
+  // At 13, its icon on the icon axis and its name on the text column, as the place rows (.lc-sb-place, sidebar B).
   assert.match(frow, /font-size: 13px;/);
-  assert.match(frow, /gap: 8px;/);
+  assert.match(frow, /gap: calc\(var\(--lc-sb-words\) - var\(--lc-sb-axis\) - 8px\);/);
   assert.match(frow, /color: var\(--l-ink-3\);/);
   assert.match(block(".lc-sb-feet"), /flex: none;/);
 });
 
 test("Everything the old sidebar did is still reachable from the new one", () => {
   const reach: [string, RegExp][] = [
-    ["New chat", /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/],
+    ["New", /\{ label: "New", title: `New \(\$\{os\.keys\(shortcutOf\("new"\) \?\? "mod\+n"\)\}\)`, on: homeOn, onClick: \(\) => onNew\(\) \}/],
     ["Search", /aria-label="Search"[^\n]*onClick=\{onSearch\}/],
-    ["the Library", /onClick=\{onLibrary\}/],
+    ["the Library", /libraryOn, onLibrary,/],
     ["the first session that needs you", /onClick=\{firstNeeds\}/],
     ["the Add-ons page", /onClick=\{onAddons\}/],
+    ["a bot's chat, and New bot", /<BotList current=\{currentBot\} onBot=\{onBot\} onNewBot=\{onNewBot\} now=\{now\} all=\{botsAll === "all"\} onAll=\{[^}]*\} \/>/],
+    ["New bot from the Bots heading", /aria-label="New bot" title="New bot" onClick=\{onNewBot\}/],
     ["each app", /onClick=\{\(\) => onApp\(a\.id\)\}/],
     ["Carry on", /carryOpen\.current\?\.\(\)/],
     ["Settled, from the Sessions menu", /pick\("settled"\)/],
@@ -333,9 +346,8 @@ test("Everything the old sidebar did is still reachable from the new one", () =>
     ["Snoozed", /pick\("snoozed"\)/],
     ["Archive", /pick\("archive"\)/],
     ["the sort", /setOrder\("started"\)/],
-    ["a new project", /onPick=\{\(\) => \(close\(\), addProject\(\)\)\}/],
-    ["the Session line", /setLine\(line === "on" \? "off" : "on"\)/],
-    ["the Add-ons list or page, from the foot", /onClick=\{openAddons\}/],
+    ["a new project", /aria-label="Add a project" title="Add a project" onClick=\{addProject\}/],
+    ["the Add-ons list or page, from the top row", /onAddons && openAddons/],
     ["a new group", /setNaming\(\{\}\)/],
     ["renaming in place", /onDoubleClick: \(e\) => !\(e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey\) && ctl\.current\.rename\(t\.id\)/],
     ["drag", /draggable: !renaming && !t\.archived,/],

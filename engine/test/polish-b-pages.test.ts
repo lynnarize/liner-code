@@ -43,7 +43,7 @@ test("The header title is one style in every face: 13 at 500 in the ink, the ses
 
 test("Home, the Library, Inbox and Add-ons each start with the one page header", () => {
   // Home's header title is plain words (polish-b-review-ui.test.ts): the question over the box is its one h1.
-  assert.match(src("Home.tsx"), /<PageHead plain title="New chat"/);
+  assert.match(src("Home.tsx"), /<PageHead plain title="New"/);
   assert.doesNotMatch(src("Home.tsx"), /lc-home-crumb/);
   // The Library has the shelf's head (shelf.tsx Shelf): the large title in the page, its top row empty.
   assert.match(src("LibraryPage.tsx"), /<Shelf title="Library"/);

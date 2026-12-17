@@ -1,13 +1,14 @@
 /*
   Liner Security's sidebar body, in place of Code's sessions, drawn with Code's own parts since 2026-12-04 (the owner: "make
-  the whole left tab design consistent ... in case of security default are per session not folder"). Under Start a scan (the
-  New row, as Code's New chat) its places in Code's place rows: Overview, Problems (how many are open) and Projects. Then
+  the whole left tab design consistent ... in case of security default are per session not folder"). Under the sidebar's top
+  row (Start a scan as its pill and the Library as a round button, sidebar B) its places in Code's place rows: Overview,
+  Problems (how many are open) and Projects. Then
   "Scans and fixes ⌄" over the list, in the shape of Code's "Sessions ⌄" and Design's "Designs ⌄": what the list shows
   (active, or Archived under its back row) and the filter; ··· holds Group by: Session (the default, one flat list, those
   needing you first, then those working, then the newest, each naming its project by its tile at its second line's end),
   Folder (each project a folder on a line, as Code's), or Kind (Scans, Fixes and Questions, each a flat list under its name).
   Each scan, fix and question is a row as Code's sessions are (SideCards.tsx LineRow): its title, then its state in plain
-  words, its stop on the line; no time and no count on a row, as Code's have none. A row is named by what it is, never by
+  words, its stop on the sidebar's icon column; no time and no count on a row, as Code's have none. A row is named by what it is, never by
   its project again: "Full scan", "Branch scan · fix/tide-midnight", "Quick checks", "Scan of #128" (contracts scanName),
   "Fix: admin role check", "Ask: admin role check" (fixName, askName, from its problem when the row can find it). Under the
   name, its state: "2 new problems", "Nothing new", "Scanning", "Waiting for your answer", "Fix ready, review it" in amber.
@@ -455,7 +456,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
 
   return (
     <div className="ls-side">
-      {/* Security's places in Code's place rows, under Start a scan (the New row, useFieldNew above), lit for the page you're on. */}
+      {/* Security's places in Code's place rows, under the top row (Start a scan is its pill, useFieldNew above), lit for the page you're on. */}
       <div className="lc-sb-places">
         <button type="button" className="lc-sb-place l-focus" aria-current={on("overview")} onClick={() => goSecurity({ kind: "overview" })}>
           <N.shield size={14} />

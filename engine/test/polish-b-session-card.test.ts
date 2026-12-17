@@ -46,7 +46,8 @@ const place = (w: number, m: number, p: number) => {
 test("No commit card stands over the message box: the row, its component and the code only it used are gone", () => {
   const session = src("Session.tsx");
   assert.doesNotMatch(session, /ToCommit|to commit<|lc-trow-open|lc-trow-dim|heldMessage|askCommit/, "the always-on commit card is still in the session");
-  assert.match(session, /top=\{asking \? <AskDock dock=\{asking\} \/> : undefined\}/, "the tab over the box carries something besides the docked ask");
+  // Only a bot's own work adds its Land row there (bots/BotWork.tsx); an ordinary session's tab holds the docked ask alone.
+  assert.match(session, /top=\{asking \? <AskDock dock=\{asking\} \/> : thread\.work \? <LandRow thread=\{thread\} \/> : undefined\}/, "the tab over the box carries something besides the docked ask");
   const css = sheet("app.css");
   for (const gone of ["button.lc-trow-open", ".lc-trow-dim", ".lc-trow .lc-lines"]) assert.equal(blocks(css, gone).length, 0, `${gone} is left behind`);
   assert.doesNotMatch(src("commit-held.ts"), /export function heldMessage/, "the tab's reader of the held message is left behind");

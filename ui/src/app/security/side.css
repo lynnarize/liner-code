@@ -11,9 +11,9 @@
   flex-direction: column;
   min-height: 0;
 }
-/* The places follow Start a scan 1 under, as Code's and Design's follow their New row (app.css .lc-sb-places). */
+/* The places stand 8 under the top row (Start a scan and the Library, sidebar B), their icons on the sidebar's icon column (app.css .lc-sb-place). */
 .ls-side > .lc-sb-places {
-  margin-top: 1px;
+  margin-top: 8px;
 }
 .ls-side .lc-sb-ln :is(.lc-sb-ln-t, .lc-sb-ln-w) {
   text-overflow: clip;

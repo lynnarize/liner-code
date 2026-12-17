@@ -672,7 +672,7 @@ export function DesignDrawer({ shown }: { shown: boolean }) {
   const [q, setQ] = useState("");
   const [filtering, setFiltering] = useState(false);
   const menu = useDesignMenu(sessions);
-  // New design sits in the sidebar's field, where Code's New chat is (SideList.tsx useFieldNew), under the same ⌘N: it opens the
+  // New design sits in the sidebar's field, where Code's New is (SideList.tsx useFieldNew), under the same ⌘N: it opens the
   // Library at its top with the box focused, where you say what to draw; nothing is made until you send (board 6, FACES-20).
   useFieldNew({ label: "New design", title: "New design: say what to draw", onClick: () => openLibrary("top") });
   const focused = useWindowFocused();

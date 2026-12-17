@@ -18,9 +18,10 @@ export const designOnScreen = (face: string, view: { kind: string }, o: { settin
   draws its own (Liner Security its scan or none, Liner Design its tab's session or Design Home), so a Code session counts as
   on screen only in Code, either side of Open beside.
 */
-export function shownSessions(face: string, view: { kind: string; id?: string }, o: { besideId?: string; designThreadId?: string; secThreadId?: string }): string[] {
+export function shownSessions(face: string, view: { kind: string; id?: string }, o: { besideId?: string; designThreadId?: string; secThreadId?: string; botChatId?: string }): string[] {
   // Under Security and Design only Home and a session are the face's own pages (App.tsx); any other page shows no session.
   const own = view.kind === "home" || view.kind === "session";
-  const ids = face === "security" && own ? [o.secThreadId] : face === "design" && own ? [o.designThreadId] : view.kind === "session" ? [view.id, o.besideId] : [];
+  // A bot's page in Code shows its chat (`botChatId`, the chat of the bot it shows).
+  const ids = face === "security" && own ? [o.secThreadId] : face === "design" && own ? [o.designThreadId] : view.kind === "session" ? [view.id, o.besideId] : view.kind === "bot" ? [o.botChatId] : [];
   return ids.filter((x): x is string => Boolean(x));
 }

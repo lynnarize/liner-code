@@ -60,7 +60,7 @@ test("Enter in the $ list sends the message unless an arrow moved in the list or
 
 test("The message box asks the rules which $ row Enter picks, and lets a $ word it never moved in go with the send", () => {
   const box = source("Composer.tsx");
-  assert.match(box, /setMention\(mentionAt\(v\.slice\(0, caret\)\)\)/);
+  assert.match(box, /setMention\(bot \? null : mentionAt\(v\.slice\(0, caret\)\)\)/);
   assert.match(box, /skillsFor\(tools\.skills, mention\.query\)/);
   assert.match(box, /e\.key === "Enter" && at >= 0/);
   assert.match(box, /aria-selected=\{i === lit\}/);

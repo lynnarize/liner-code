@@ -18,7 +18,8 @@ const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, 
 const side = read("Sidebar.tsx");
 const ui = read("ui.tsx");
 const folders = read("side-folders.ts");
-const guide = read("side-guide.css");
+// side-guide.css held the line down a folder, which went with sidebar B (2026-12-17); app.css holds what is left.
+const guide = read("app.css");
 const t = (id: string, more: Partial<Thread> = {}): Thread => ({ id, projectId: "p", title: id, agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...more });
 const now = 1_000_000;
 // The list menu's own body, from its Pop to the end of that Pop.
@@ -32,9 +33,11 @@ const sub = (title: string) => {
   return menu.slice(from, menu.indexOf("</SubMenu>", from));
 };
 
-test("The list's ··· menu is five rows: Group by, Sort by and Look opening beside them, a rule, then New group and Add a project", () => {
+test("The list's ··· menu is Group by, Sort by and Look opening beside them, then a rule and New group, and Add a project is the heading's + beside it", () => {
   const rows = [...top.matchAll(/<(SubMenu|Row) title="([^"]+)"|<(Sep) \/>/g)].map((m) => m[2] ?? m[3]);
-  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group", "Add a project"]);
+  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group"]);
+  // Sidebar B: one purpose, one control. Add a project left the menu for the Sessions heading's own +, right after it.
+  assert.match(side.slice(at), /^[\s\S]*?<\/Pop>\s*<button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="Add a project" title="Add a project" onClick=\{addProject\}>/);
   // No head and no choice left at the top: every choice is in a side list.
   assert.doesNotMatch(top, /<PanelHead>/);
   // The menu keeps its own size: 228 wide, in the list menu's wrapper.
@@ -58,26 +61,25 @@ test("Each side list holds the choices the old menu's group did, ticking the one
   assert.match(sort, /<Row title="Last activity" keepIcon on=\{order === "activity"\} onPick=\{\(\) => setOrder\("activity"\)\} \/>\s*<Row title="Date started" keepIcon on=\{order === "started"\} onPick=\{\(\) => setOrder\("started"\)\} \/>/);
   assert.match(sort, /\{groupBy === "folder" && \(\s*<>\s*<Sep \/>\s*<Row title="Needs you first" keepIcon on=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
   const look = sub("Look");
-  const order = ["<PanelHead>Project mark</PanelHead>", 'title="Initials"', 'title="Folder"', 'title="None"', "<Sep />", 'title="Line down each folder"', 'title="State mark on the line"'];
+  const order = ["<PanelHead>Project mark</PanelHead>", 'title="Initials"', 'title="Folder"', 'title="None"'];
   for (let i = 1; i < order.length; i++) assert.ok(look.indexOf(order[i - 1]) >= 0 && look.indexOf(order[i - 1]) < look.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
-  // Two rows under a State mark head became one tick: ticked is on the line, off is beside it.
-  assert.match(look, /<Row title="State mark on the line" keepIcon on=\{markAt === "line"\} onPick=\{\(\) => setMarkAt\(markAt === "line" \? "beside" : "line"\)\} \/>/);
+  // No line runs down a folder since sidebar B, so the line's two choices left Look.
+  assert.doesNotMatch(look, /Line down each folder|State mark on the line|<Sep \/>/);
   // Each side list is in the list menu's own wrapper, so its padding, corner and rows are the menu's.
   for (const s of [group, sort, look]) assert.match(s, /\{\(\) => \(\s*\/\/[^\n]*\n\s*<div className="lc-sb-menu lc-sl-menu">/);
 });
 
-test("A pick in a side list applies and leaves the menus open, while New group and Add a project close them as before", () => {
+test("A pick in a side list applies and leaves the menus open, while New group closes them as before", () => {
   for (const s of ["Group by", "Sort by", "Look"]) assert.doesNotMatch(sub(s), /close\(\)/, `a pick in ${s} closes the menu`);
-  assert.match(top, /\{groupBy === "folder" && <Row title="New group" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setNaming\(\{\}\)\)\} \/>\}/);
-  assert.match(top, /<Row title="Add a project" icon=\{<I\.folder size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
+  assert.match(top, /\{groupBy === "folder" && \(\s*<>\s*<Sep \/>\s*<Row title="New group" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setNaming\(\{\}\)\)\} \/>/);
 });
 
-test("Every choice keeps its stored key and its values, so nobody's setting is lost", () => {
+test("Every choice keeps its stored key and its values, so nobody's setting is lost, and the line's two keys are no longer read", () => {
   assert.match(side, /useStored<Order>\("lc:sb-order", "activity", \["activity", "started"\]\)/);
   assert.match(side, /useStored<"folder" \| "status">\("lc:sb-group", "folder", \["folder", "status"\]\)/);
-  assert.match(side, /useStored<"letters" \| "folder" \| "none">\("lc:sb-tile", "letters", \["letters", "folder", "none"\]\)/);
-  assert.match(side, /useStored<"on" \| "off">\("lc:sb-line", "on", \["on", "off"\]\)/);
-  assert.match(side, /useStored<"beside" \| "line">\("lc:sb-mark", "beside", \["beside", "line"\]\)/);
+  // The Project mark keeps its key and values; Folder is the default since sidebar B for who never chose, and a kept choice stands.
+  assert.match(side, /const tiles = useProjectLook\(\);\s*const setTiles = look\.set;/); // its key, values and default: project-mark.test.ts
+  assert.doesNotMatch(side, /"lc:sb-line"|"lc:sb-mark"/);
   assert.match(side, /useStored<"on" \| "off">\("lc:sb-bands", "on", \["on", "off"\]\)/);
 });
 

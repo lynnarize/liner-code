@@ -53,6 +53,8 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
             "",
             ...it.text.split("\n").map((l) => `> ${l}`.trimEnd()),
           );
+        // A bot's brief of its work, or Liner Code waking a bot: not the person's words, and said so.
+        else if (it.from) para(`## ${it.from.kind === "bot" ? "The brief" : "From Liner Code"}`, "", it.text);
         else para(`## You${it.anchor ? `, on ${it.anchor.file}:${it.anchor.line}${it.anchor.endLine ? `–${it.anchor.endLine}` : ""}` : ""}${it.steer ? " (mid-turn)" : ""}`, "", it.text);
         break;
       case "turn":
@@ -98,6 +100,15 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
         break;
       case "design":
         bullet(`- Showed the design ${it.title}, version ${it.version} (\`${it.path}\`${it.note ? `: ${it.note}` : ""})`);
+        break;
+      case "work":
+        bullet(`- Started the work: ${it.title}`);
+        break;
+      case "result":
+        para(`### Work came back: ${it.title} (${it.state})`, ...(it.files?.count ? ["", `${it.files.count} ${it.files.count === 1 ? "file" : "files"} changed (+${it.files.added} −${it.files.removed})`] : []), ...(it.text.trim() ? ["", ...it.text.trim().split("\n").map((l) => `> ${l}`.trimEnd())] : []));
+        break;
+      case "botchange":
+        bullet(it.what === "job" ? `- Changed its job${it.undone ? " (undone)" : ""}: ${it.after}` : `- ${it.op === "add" ? "Remembered" : "Forgot"}${it.undone ? " (undone)" : ""}: ${it.text}`);
         break;
       case "notice":
       case "error":

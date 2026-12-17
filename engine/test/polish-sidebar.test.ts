@@ -46,7 +46,7 @@ test("The Sessions heading's pill and its spoken label count the sessions that a
   // The pill and its label count statusKind's needs, and say what they count.
   assert.match(side, /const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);\s*const waits = waiting\.length;/);
   // Drawn as the app's one tag in amber since board 2 (SHELL-29), not a pill of its own.
-  assert.match(side, /<Tag tone="warn">\s*\{waits\} \{waits === 1 \? "needs" : "need"\} you\s*<\/Tag>/);
+  assert.match(side, /<Tag tone="warn">\s*\{\/\*[^*]*\*\/\}\s*\{waits\}\s*<span className="lc-sb-needs-w"> \{waits === 1 \? "needs" : "need"\} you<\/span>\s*<\/Tag>/);
   assert.match(side, /const needsWords = `\$\{waits\} \$\{waits === 1 \? "needs" : "need"\} you`;/);
   assert.match(side, /className="lc-sb-needs l-focus" aria-label=\{`\$\{needsWords\}: open the first`\}[^\n]*onClick=\{firstNeeds\}/);
   assert.doesNotMatch(side, /\{waits\} waiting/, "the pill still says waiting");
@@ -179,7 +179,7 @@ test("⌘K opened with nothing typed lists five recent sessions above the action
 
 test("The list's menus say what each row does, a folder's menu holds only what its buttons don't, and every row of a menu with icons keeps the icon column", () => {
   assert.match(side, /<PanelHead>Project mark<\/PanelHead>/);
-  for (const r of ["Initials", "Folder", "None", "Line down each folder"]) assert.ok(side.includes(`<Row title="${r}" keepIcon`), `no ${r}`);
+  for (const r of ["Initials", "Folder", "None"]) assert.ok(side.includes(`<Row title="${r}" keepIcon`), `no ${r}`);
   assert.doesNotMatch(side, /<PanelHead>Folder icon<\/PanelHead>|title="No icon"|title="Session line"/);
   // A folder's ··· has Settle the project; the + and the label itself start a chat and fold it.
   const proj = side.slice(side.indexOf("<ContextMenu at={projMenu}"), side.indexOf("</ContextMenu>", side.indexOf("<ContextMenu at={projMenu}")));
@@ -260,7 +260,8 @@ test("The sidebar's one rule is the foot's hairline 8 in, a row's menu hangs rig
   assert.ok(at.left >= EDGE && at.left + w <= 256, "the menu runs past the sidebar");
   const frow = block(".lc-sb-frow");
   assert.equal(value(frow, "font-size"), value(block(".lc-sb-place"), "font-size"));
-  assert.equal(value(frow, "gap"), "8px");
+  // Sidebar B: the foot rows' icon on the icon axis and their name on the text column, as the place rows'.
+  assert.equal(value(frow, "gap"), "calc(var(--lc-sb-words) - var(--lc-sb-axis) - 8px)");
   assert.match(side, /const NEW_ICON: Record<Face, ReactNode> = \{ code: <I\.compose size=\{14\} \/>, design: <I\.design size=\{14\} \/>, security: <N\.shieldPlus size=\{14\} \/> \};/, "Start a scan doesn't wear the shield with a plus (board 6, FACES-20)");
   assert.match(side, /\{fresh\.icon \?\? NEW_ICON\[face\]\}/);
   assert.match(src("SideList.tsx"), /export type FieldNew = \{ label: string; title\?: string; on\?: boolean; icon\?: ReactNode; onClick: \(\) => void \};/);

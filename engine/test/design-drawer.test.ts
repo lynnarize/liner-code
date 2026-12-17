@@ -28,17 +28,16 @@ const css = read("design/drawer.css");
 const lib = read("design/Library.tsx");
 const home = read("design/DesignHome.tsx");
 
-test("The Design sidebar shows Code's places with the Library first, its count at its end and lit on its page, under New design, which opens the Library at its top", () => {
-  // One group, defined once and drawn in both faces: Code's list and Liner Design's body each put it under the field.
-  assert.equal((side.match(/<div className="lc-sb-places">/g) ?? []).length, 1, "the places are drawn twice");
-  assert.match(side, /const places = \(\s*<div className="lc-sb-places">\s*\{placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)\}\s*\{needsRow\}\s*<\/div>\s*\);/);
+test("The Design sidebar shows Code's places with the Library first, its count in its name and lit on its page, beside New design, which opens the Library at its top", () => {
+  // One top row, defined once and drawn in every face (sidebar B): the face's New as a pill, then its places as round buttons.
+  assert.equal((side.match(/<div className="lc-sb-tops">/g) ?? []).length, 1, "the top row is drawn twice");
+  assert.match(side, /const topRow = \(\s*<div className="lc-sb-tops">[\s\S]*?\{placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)\}\s*<\/div>\s*\);/);
   const branch = span(side, "{faceBody ? (", ") : (");
-  assert.match(code(branch), /\{places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
+  assert.match(code(branch), /\{needsRow\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the top row");
   // No Home row: the face's own Library of designs is its first page, first among the places, in the Library's place.
   const places = span(side, "const placeRow: ", "const out = (");
   assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row");
-  assert.match(places, /aria-current=\{faceHomeOn \? "page" : undefined\}[^\n]*onClick=\{\(\) => openLibrary\("list"\)\}/, "the Library row isn't lit on its page, or doesn't open it at its list");
-  assert.match(places, /<span>Library<\/span>\s*\{designCount !== null && designCount > 0 && <span className="lc-sb-pcount">\{designCount\}<\/span>\}/, "the Library row has no count");
+  assert.match(places, /designs: round\("designs", <N\.library size=\{16\} \/>, `Library\$\{designCount !== null \? `, \$\{designCount === 1 \? "1 design" : `\$\{designCount\} designs`\}` : ""\}`, "Library: every design", faceHomeOn, \(\) => openLibrary\("list"\)\)/, "the Library button isn't lit on its page, doesn't open it at its list, or doesn't say its count");
   assert.match(side, /import \{ openLibrary, useDesignCount \} from "\.\/design\/library-nav";/);
   // New design opens the Library at its top, the box focused; the Library row is the one lit there.
   assert.match(side, /face === "design" && faceNew \? \{ \.\.\.faceNew, on: false \} : faceNew/);
@@ -145,7 +144,7 @@ test("The open design's row says what its checks found in quiet words, only whil
   assert.doesNotMatch(code(drawer) + code(css), /ld-dr-warn/, "the amber warn dot is still drawn");
   // The Library is its own icon in the sidebar, not a grid or a stand-in.
   assert.match(read("icons.tsx"), /library: n\(CardsThreeIcon\),/);
-  assert.match(side, /<N\.library size=\{14\} \/>/);
+  assert.match(side, /<N\.library size=\{16\} \/>/);
 });
 
 test("Every action a design had stays on its ··· and right-click, in the sidebar and on the Library's cards alike", () => {

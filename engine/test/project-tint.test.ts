@@ -57,9 +57,13 @@ test("Every project tile in the Code face takes its colour from the project, nev
   for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) if (/lc-crumb-tile|lc-home-tile/.test(m[1])) assert.doesNotMatch(m[2], /--lc-act\b/, `"${m[1].trim()}" paints a project's tile in the accent`);
   // Each drawn tile is handed the project's colour, or is the grey one.
   const session = read("Session.tsx");
-  assert.match(session, /<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileLetters\(project\.name\)\}<\/span>/);
+  // Both draw the one ProjectMark (2026-12-18), as the sidebar's Look has it, in the project's colour as a folder and as letters.
+  assert.equal(session.match(/<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-crumb-tile" open \/>/g)?.length, 2);
+  const mark = read("ProjectMark.tsx");
+  assert.match(mark, /const tint = \{ "--lc-tile": projectTint\(id\) \} as CSSProperties;/);
+  assert.equal(mark.match(/style=\{tint\}/g)?.length, 2);
   const home = read("Home.tsx");
-  assert.match(home, /<span className="lc-home-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\} aria-hidden>/);
+  assert.match(home, /<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-home-tile" \/>/);
   const side = read("Sidebar.tsx");
   // The tile is one shared part since 2026-12-04 (SideCards.tsx), so Code's sidebar and Security's draw the same one.
   assert.match(read("SideCards.tsx"), /function ProjectTile\(\{ id, name, neutral \}[^\n]*\{\n\s*return \(\n\s*<span className="lc-crumb-tile" data-neutral=\{neutral \|\| !id \|\| undefined\} style=\{id && !neutral \? \(\{ "--lc-tile": projectTint\(id\) \} as CSSProperties\) : undefined\}/);

@@ -138,7 +138,7 @@ test("While an environment is picked, Home's box offers none of this Mac's picks
   assert.equal(env.envAgentLabel({ label: "OpenRouter", model: "glm-5", ready: false }), "OpenRouter · glm-5");
   assert.equal(env.envAgentLabel(undefined), undefined);
   const composer = ui("Composer.tsx");
-  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
+  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : bot \? \(\s*plus\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
   const home = ui("Home.tsx");
   assert.match(home, /remoteWho=\{env \? envWho\(env\.name, envAgent\?\.id === env\.id \? envAgent\.label : undefined\) : undefined\}/);
   assert.match(home, /void rpc\("environments\.agents", \{\}\)/);

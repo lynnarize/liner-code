@@ -7,8 +7,10 @@
   and the mode in its + menu (a chip after the + while it isn't Standard). In the corner, what's new.
   With environments of your own (Settings › Environments), the place chip runs the session on one of them instead: only the
   words go there (environments.start), and what can't go is said under the box before anything is sent.
+  With a bot of yours, a switch at the end of the headline's line: Code session (this page, as it is without bots, and where it
+  opens every time) or With bots (bots/StartBots.tsx), whose words go into one bot's chat. Without a bot there is no trace of it.
 */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Computer, Project, RpcResult, SessionMode, SshLink, Thread } from "@contracts";
 import { carryOnOn, modeName, NO_PROJECT, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -17,8 +19,7 @@ import { ChoiceChip, Composer, type PlusChoice, type RunSettings } from "./Compo
 import { getState, rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { listedProjects, pairEffortFor, since, startEffort } from "./model";
-import { tileLetters } from "./letters";
-import { projectTint } from "./project-tint";
+import { ProjectMark } from "./ProjectMark";
 import { PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
 import { ChipFace, PageHead } from "./system";
 import { ProjectQuickPick } from "./Projects";
@@ -32,10 +33,13 @@ import { useEvery } from "./mirror";
 import { useLinks } from "./settings/env-links";
 import { ADD_ENV_KEY, envAgentLabel, envFact, envStart, envWho, homeRefusal, workingOn } from "./settings/environments.ts";
 import "./settings/environments.css";
+import { Segmented } from "@liner/components/segmented/segmented";
+import { liveBots } from "./bots/words";
+import { StartBots } from "./bots/StartBots";
 
-type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number } };
+type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number }; /** Opens a bot's chat, after New's With bots sent it your words. */ onBot?: (id: string) => void };
 
-export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSidebar, onNewAgent, startMode, startPrompt }: Props) {
+export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSidebar, onNewAgent, startMode, startPrompt, onBot }: Props) {
   // A design on its own (Project.kind "design") is never a project Home starts a session in.
   const all = useEngine((s) => s.projects);
   const projects = useMemo(() => listedProjects(all), [all]);
@@ -49,6 +53,11 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const carryOn = useEngine((s) => carryOnOn(s.settings));
   // The ask the sidebar's Carry on panel writes into the box (the work not committed here) comes through App.
   const seed = startPrompt;
+  // Code session or With bots: offered only with a bot of yours, and Code session each time Home opens.
+  const allBots = useEngine((s) => s.bots);
+  const bots = useMemo(() => liveBots(allBots), [allBots]);
+  const [withBots, setWithBots] = useState(false);
+  const botsOn = withBots && bots.length > 0 && Boolean(onBot);
 
   // What's ready, as a key that changes only when a tool or its models come or go, so your picks here aren't reset by a refresh.
   const readyKey = providers.map((p) => `${p.id}:${p.available && p.adapter ? p.models.length : 0}`).join();
@@ -280,12 +289,17 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
     <div className="lc-home-in" data-mid={project ? "" : undefined} data-sending={sending || undefined}>
       {project ? (
         <>
-          <div className="lc-home-head">
+          <div className="lc-home-head" data-kinds={(bots.length > 0 && Boolean(onBot)) || undefined}>
             {/* No mark above it (the owner's ruling): the headline alone, ink then grey. It asks for a folder only while there is none (No project): the chip under it already names one. */}
             <h1 className="lc-home-h">
-              What are we making?{project.name === NO_PROJECT && <> <span>Pick a folder, say it plainly.</span></>}
+              What are we making?{project.name === NO_PROJECT && !botsOn && <> <span>Pick a folder, say it plainly.</span></>}
             </h1>
+            {bots.length > 0 && onBot && <Segmented<"code" | "bots"> size="sm" className="lc-home-kind" aria-label="What to start" value={botsOn ? "bots" : "code"} onValueChange={(v) => (window.dispatchEvent(new Event("lc:flush-draft")), setWithBots(v === "bots"))} options={[{ value: "code", label: "Code session" }, { value: "bots", label: "With bots" }]} />}
           </div>
+          {botsOn && onBot ? (
+            <StartBots bots={bots} onBot={onBot} />
+          ) : (
+          <>
           <div
             ref={box}
             className="lc-home-compose"
@@ -332,6 +346,8 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
             )}
           </div>
           <div className="lc-home-foot">{carryOn && <HomeImport projectId={project.id} onOpen={onStarted} />}</div>
+          </>
+          )}
         </>
       ) : (
         <div className="lc-noproj">
@@ -365,7 +381,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       <Sea />
       {/* What this page is, in the one page header every page has; the rest of the row is the window's drag region. Its title
           is plain words: the question over the box is the page's one h1. */}
-      <PageHead plain title="New chat" lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />
+      <PageHead plain title="New" lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />
       {ask}
       <HomeUpdates sidebar={sidebar} />
     </div>
@@ -373,7 +389,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
 }
 
 
-/** The project as the first chip under the box, its tile before its name: press it for your other projects, another folder or No project. */
+/** The project as the first chip under the box, its mark before its name: press it for your other projects, another folder or No project. */
 function ProjectName({ project, projects, onPick, onSample, onScratch }: { project: Project; projects: Project[]; onPick: (id: string) => void; onSample: () => void; onScratch: () => void }) {
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   return (
@@ -384,9 +400,7 @@ function ProjectName({ project, projects, onPick, onSample, onScratch }: { proje
       trigger={
         <ChipFace
           icon={
-            <span className="lc-home-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties} aria-hidden>
-              {tileLetters(project.name)}
-            </span>
+            <ProjectMark id={project.id} name={project.name} className="lc-home-tile" />
           }
           caret
         >

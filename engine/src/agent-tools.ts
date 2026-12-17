@@ -31,7 +31,9 @@ import { devices, pagePath, readFile, screenshot } from "./surfaces.ts";
 import { remember, searchSessions } from "./memory.ts";
 import { uid, type Store } from "./store.ts";
 import { script } from "./paths.ts";
-import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV } from "./liner-tools.ts";
+import { BOT_ENV, PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV } from "./liner-tools.ts";
+import { BOT_TOOL_NAMES } from "./bot-tools.ts";
+import type { Bots } from "./bots.ts";
 import { AS_SIDEKICK, sidekickTitle } from "./sidekick.ts";
 import { subagentTitle } from "./subagent.ts";
 import { AS_SWARM, parseSwarmTarget } from "./swarm.ts";
@@ -121,6 +123,18 @@ export function linerTitle(tool: string, input: unknown): string {
       return raw.channel ? `Post to #${s(raw.channel)}` : "Post to the swarm board";
     case "swarm_read":
       return raw.status ? "Check swarm status" : "Read the swarm board";
+    case "bot_work":
+      return `Start work: ${s(raw.title) || s(raw.id) || "a piece of work"}`;
+    case "bot_status":
+      return "Look at its work";
+    case "bot_job":
+      return "Save its job";
+    case "bot_remember":
+      return `Remember: ${s(raw.fact)}`;
+    case "bot_forget":
+      return `Forget: ${s(raw.fact)}`;
+    case "bot_ask":
+      return `Ask: ${s(raw.question)}`;
     default:
       for (const m of DESIGN) {
         const title = m.titleOf(tool, raw);
@@ -301,6 +315,8 @@ export class AgentTools {
   host?: AddonHost;
   /** "Make it an app" cards, and the background sessions that make them. */
   offers?: Offers;
+  /** Bots (bots.ts): a bot's chat calls its own tools (bot-tools.ts) through them. */
+  bots?: Pick<Bots, "call">;
   /** The dev servers of the sessions' launch.json files. */
   launch?: Launcher;
   /** Panels whose card is up: the draft exactly as asked about, which the preview draws and Add it installs. */
@@ -322,7 +338,7 @@ export class AgentTools {
     `pair`: it's a pair's lead, offered `sidekick` too. `sidekick`: it's that pair's sidekick, with
     a key of its own, so a call it makes is told apart from the lead's (it may not hand work on).
   */
-  serverFor(threadId: string, o: { pair?: boolean; sidekick?: boolean; subagent?: boolean; swarm?: "coordinator" | "orchestrator" | "worker"; swarmWorker?: string } = {}): { command: string; args: string[]; env: Record<string, string>; key: string } | null {
+  serverFor(threadId: string, o: { pair?: boolean; sidekick?: boolean; subagent?: boolean; swarm?: "coordinator" | "orchestrator" | "worker"; swarmWorker?: string; bot?: boolean } = {}): { command: string; args: string[]; env: Record<string, string>; key: string } | null {
     if (!this.url) return null;
     const isSubSwarm = o.swarm === "worker" || o.swarm === "orchestrator";
     const who = isSubSwarm && o.swarmWorker ? `${threadId}${AS_SWARM}${o.swarmWorker}` : o.sidekick ? `${threadId}${AS_SIDEKICK}` : threadId;
@@ -350,6 +366,9 @@ export class AgentTools {
     const held = this.store.threads?.find((t) => t.id === threadId);
     const tag = held?.security;
     const level = !tag ? undefined : tag.kind !== "scan" ? "read" : tag.scan && !held?.sideOf ? "scan" : "scan-read";
+    // A bot's own chat is offered its tools and nothing else of Liner's, told by the thread too, so a caller that forgot to say
+    // so can't hand it the rest.
+    if (o.bot || held?.bot !== undefined) return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, [BOT_ENV]: "1" }, key };
     return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, ...(o.pair && !o.sidekick && !isSubSwarm ? { [PAIR_ENV]: "1" } : {}), ...(o.subagent && !o.sidekick && !isSubSwarm ? { [SUBAGENT_ENV]: "1" } : {}), ...(o.swarm ? { [SWARM_ENV]: o.swarm } : {}), ...(level && !isSubSwarm ? { [SECURITY_ENV]: level } : {}) }, key };
   }
 
@@ -447,6 +466,16 @@ export class AgentTools {
     }
     // A security scan (its side chats and forks too) only reads: Liner's tools that run or reach things aren't for it.
     if (this.store.threads?.find((t) => t.id === own)?.security?.kind === "scan" && !tool.startsWith("security_") && tool !== "sidekick") return { content: [{ type: "text", text: `${tool} isn't used in a security scan: it only reads, with your own reading tools and Liner's security tools.` }], isError: true };
+    // A bot's own chat only talks: its own tools and none of Liner's others. Its tools are for its chat alone: a session it
+    // started (or any other) can't start work, change a job or keep a memory through them.
+    const chat = this.store.threads?.find((t) => t.id === own)?.bot !== undefined;
+    const botTool = BOT_TOOL_NAMES.includes(tool);
+    if (chat && !botTool) return fail(`${tool} isn't used in a bot's chat: it only talks, and starts work in a project with bot_work.`);
+    if (botTool && (!chat || sidekick || parsed.worker)) return fail(`${tool} is only for a bot, in its own chat.`);
+    if (botTool) {
+      if (!this.bots) return fail("Bots aren't available here.");
+      return await this.bots.call(own, tool, args);
+    }
     const r = await this.answer(threadId, tool, args, gone, sees);
     return sees ? r : wordsOnly(r);
   }

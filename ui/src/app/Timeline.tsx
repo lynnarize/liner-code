@@ -39,6 +39,8 @@ import { levelName } from "./picker";
 import { answerOf as answerIn, OTHER, seedOf, selectedOf as selectedIn } from "./question-seed";
 import "./timeline.css";
 import { Dialog } from "./system";
+import { BotFace } from "./bots/Face";
+import { botById } from "./bots/words";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -137,11 +139,16 @@ type Props = {
     One identity for the session's life (useCallback), so the turns don't redraw for a new one.
   */
   draw?: (it: Item) => ReactNode | null | undefined;
+  /**
+    A bot's chat (bots/BotChat.tsx): its words are bubbles with Copy beside them on hover, taking no room; a turn that ended
+    well and had no step of its own draws no time line, and no Copy row ends a turn. One that stopped or failed still says so.
+  */
+  chat?: boolean;
 };
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "in Changes", teamCard = true, reviewing, onGrow, docked, draw }: Props) {
+export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "in Changes", teamCard = true, reviewing, onGrow, docked, draw, chat }: Props) {
   const own = useItems(given ? undefined : threadId);
   const items = given ?? own;
   const agents = useEngine((s) => s.agents);
@@ -165,7 +172,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
         <Boundary key={turn} label="This turn" quiet>
-          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} />
+          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} />
         </Boundary>
       ))}
       <Ahead threadId={threadId} items={items} providers={providers} />
@@ -253,7 +260,22 @@ const Answer = memo(function Answer({ it, planning, animate, onGrow }: { it: Ext
   return <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} animate={animate} onGrow={onGrow} />;
 });
 
-const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
+/** A bot's words in its chat: one bubble, with Copy beside it that shows on hover or focus and takes no room. */
+const ChatSay = memo(function ChatSay({ it, animate, onGrow }: { it: Extract<Item, { kind: "text" }>; animate: boolean; onGrow?: () => void }) {
+  const text = untag(useWords(it));
+  return (
+    <div className="lc-bc-say">
+      <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} animate={animate} onGrow={onGrow} />
+      {!it.streaming && (
+        <button type="button" className="lc-ib lc-bc-copy l-focus" aria-label="Copy" title="Copy" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}>
+          <I.copy size={16} />
+        </button>
+      )}
+    </div>
+  );
+});
+
+const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
   // Why the session's last turn failed (Thread.problem), for this turn's own error only while the session is in error from it.
   const problem = useEngine((s) => {
@@ -384,7 +406,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
         const planning = Boolean((at ?? marker)?.planning);
         const draft = planning && unplanned(i) ? draftOf(it.text) : null;
         // A lead's tag still arriving ("<pl") isn't shown: the words before it stay as they were when the plan starts.
-        if (!draft) blocks.push({ key: it.id, node: <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
+        if (!draft) blocks.push({ key: it.id, node: chat ? <ChatSay it={it} animate={fresh(it.id)} onGrow={onGrow} /> : <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
         else {
           // What the lead says around its plan reads in order around this line, and the card and
           // those words take the same keys when the turn ends (the engine's ids), so they settle
@@ -495,7 +517,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   for (const [part, all] of gathered) if (part !== busyPart) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
   // A turn that ended with no step at all still has its line, how long it worked and what it cost, in the same row: the
   // answer ends with Copy alone. Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
-  if (!running && marker && !gathered.size && (leadWords || cost > 0)) {
+  if (!running && marker && !gathered.size && (leadWords || cost > 0) && !(chat && ended === "done")) {
     const part = partOf.get(marker.id) ?? "";
     blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: marker.id, part, still: true, trail: { entries: [], rows: [], sent: [], who: whoOf(marker, agents, providers) } });
   }
@@ -507,7 +529,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   const lastTrail = blocks.findLastIndex((b) => b.trail);
   // Over, a turn one agent answered ends with Copy alone: who answered is the composer's, how long and what it cost the folded line.
   const words = !running && marker && parts.size <= 1 && end && end.status !== "running" ? items.flatMap((x) => (x.kind === "text" ? [untag(x.text)] : [])).join("\n\n") : "";
-  if (words && marker)
+  if (words && marker && !chat)
     blocks.push({
       key: `end-${marker.id}`,
       still: true,
@@ -2648,6 +2670,8 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
   // selecting the whole of it redrew every message you sent each time.
   const running = useEngine((s) => threadOf(s, threadId)?.status === "running");
   const projectId = useEngine((s) => threadOf(s, threadId)?.projectId);
+  // A bot's brief to the work it started (Sender "bot"): marked as the bot's, never as words of yours.
+  const asker = useEngine((s) => (it.from?.kind === "bot" ? botById(s.bots, it.from.botId) : undefined));
   // Only the checkpoints: the whole timeline would redraw every message you sent with each streamed word.
   const cps = useItemsWhere(threadId, isCheckpoint) as Checkpoint[];
   const [edit, setEdit] = useState<string | null>(null);
@@ -2758,7 +2782,13 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       </div>
     );
   return (
-    <div className="lc-you" data-fresh={fresh || undefined}>
+    <div className="lc-you" data-fresh={fresh || undefined} data-from={asker ? "bot" : undefined}>
+      {asker && (
+        <span className="lc-you-asker">
+          <BotFace face={asker.face} size={16} />
+          {asker.name} asked
+        </span>
+      )}
       {it.steer && <span className="lc-you-tag">Steered</span>}
       {it.anchor && (
         <button type="button" className="lc-you-anchor l-focus" disabled={!onReview} onClick={() => onReview?.("all", it.anchor!.file)} title={onReview ? "Show these lines" : undefined}>
@@ -2879,7 +2909,7 @@ function usePicture(path: string) {
   return state;
 }
 
-function Attachments({ files }: { files: string[] }) {
+export function Attachments({ files }: { files: string[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const shown = files.filter((f) => PICTURE.test(f));
   return (

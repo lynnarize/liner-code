@@ -248,6 +248,26 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   60-second timer that looks every five minutes at the least while a window is open, and scans a pull request that opens or
   gets new commits: one at a time, never a draft, at most ten a day, resting one whose scan keeps failing to start
   (`security/watch.json`).
+- **Bots** (`bots.ts`, `bot-tools.ts`, `bot-memory.ts`, `bot-words.ts`, types in `contracts/src/bots.ts`). A bot is a
+  name, a face, one job with a version, a model of Claude Code or Codex, a limit and a pause, kept in `state.json` with
+  the work it was asked for (`botTasks`). Its chat is a session of its own (`Thread.bot`) in a hidden project
+  (`Project.kind "bot"`, an empty folder at `<home>/bots/<id>/home`) that no list, picker, search or clean-up holds; it only
+  talks, at Read only, with the bot's own tools (`bot_work`, `bot_status`, `bot_job`, `bot_remember`, `bot_forget`,
+  `bot_ask`). Its memory is `<home>/bots/<id>/memory.json`. `bot_work` makes a task (the same short name is the same task,
+  never a second), and the engine starts one at a time a bot: an ordinary session (`Thread.work`) in the project, in a
+  worktree of its own made through `thread.create`, sent the brief as the bot's message once the worktree is set up. When
+  that session's turn ends (done, failed or stopped; waiting on you isn't an end) its last words go into the chat once as a
+  `result` (id `res_<task>`), and the bot's model hears them in one turn when its chat is free (`Runtime.wakeBot`; `heard`
+  is put as that turn begins). The task is marked working with its session's id before the session is made, and a result
+  is logged before its task ends, so as the engine starts (`Bots.start`, after sessions cut off have carried on) work is
+  briefed, ended or said gone exactly once. Deleting a work session before it ended says gone; deleting a bot keeps its
+  name and face while its work is there, and stops what it has going. Archiving a work session before it ended ends the work
+  as stopped. A wake turn that fails or runs out of plan before the bot says a word gives back what it carried (no longer
+  `heard`); it goes after the chat's next turn that ends well, as the engine starts, or as the bot is turned on again.
+  `bots.land` is the person's: it commits what the worktree has on its branch with the work's title and merges it into the
+  project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
+  in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
+  a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
 - **Worktrees.** A session can run in a worktree of its own; a project's setup command (like
   `npm install`) runs there before the first turn.
 - **Turns.** For each message: snapshot the tree, open or reuse the provider session, map its

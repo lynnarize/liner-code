@@ -51,8 +51,9 @@ export class Watch {
   private pulled = new Map<string, number>();
   private async pull() {
     if (!this.store.settings.autoPull) return;
+    // A bot's home is no repository of yours: it is never pulled.
     for (const p of this.store.projects) {
-      if (!p.git || this.busy(p.path) || Date.now() - (this.pulled.get(p.id) ?? 0) < 15 * 60_000) continue;
+      if (!p.git || p.kind === "bot" || this.busy(p.path) || Date.now() - (this.pulled.get(p.id) ?? 0) < 15 * 60_000) continue;
       this.pulled.set(p.id, Date.now());
       const opts = { cwd: p.path, env: this.env, timeout: 60000 };
       const [status, branch, head] = await Promise.all([run("git", ["status", "--porcelain"], opts), run("git", ["rev-parse", "--abbrev-ref", "HEAD"], opts), run("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], opts)]);

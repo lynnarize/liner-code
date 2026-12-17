@@ -142,6 +142,8 @@ export function sourceMarkOf(name: string): MarkKind {
 /** The tool itself (Claude Code, Codex, OpenCode), by its provider: for the tool picker, apart from the model's maker. */
 export const toolMarkOf = (provider: string): MarkKind => TOOL_MARK[familyOf(provider as Parameters<typeof familyOf>[0])] ?? "other";
 
+/** The tool a model runs through, by its mark (Claude Code, Codex); an API endpoint shows its service's logo, as the picker's rail does. */
+export const toolMarkOn = (ref: string): MarkKind => (/\.api-/.test(splitModel(ref).provider) ? markOf(ref) : toolMarkOf(splitModel(ref).provider));
 export function markOf(ref: string): MarkKind {
   const { provider, model } = splitModel(ref);
   const family = familyOf(provider);
@@ -368,8 +370,11 @@ export function checkpointsOf(items: Item[]) {
 
 export const sumLines = (files: { added: number; removed: number }[]) => files.reduce((s, f) => ({ added: s.added + f.added, removed: s.removed + f.removed }), { added: 0, removed: 0 });
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only. */
-export const codeProjects = (ps: Project[]) => ps.filter((p) => p.kind !== "design");
+/**
+  The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only, and a
+  bot's hidden home (Project.kind "bot"), which no list shows.
+*/
+export const codeProjects = (ps: Project[]) => ps.filter((p) => !p.kind);
 /** The projects Code lists and starts sessions in: codeProjects without the folders Liner Security's Demo made for its sample (Project.demoFor). */
 export const listedProjects = (ps: Project[]) => codeProjects(ps).filter((p) => !p.demoFor);
 /**

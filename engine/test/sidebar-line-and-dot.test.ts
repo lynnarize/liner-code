@@ -19,7 +19,7 @@ const side = read("Sidebar.tsx");
 const list = read("SideList.tsx");
 const css = read("app.css");
 
-test("Search is an icon beside Hide in the lights' row, Back and Forward at its end, and New is a row of its own under it", () => {
+test("Search is an icon beside Hide in the lights' row, Back and Forward at its end, and New is a wide pill in the top row under it", () => {
   // A cleaner top (2026-12-03): no Search field. The head row reads Hide, Search, the drag area, then Back and Forward,
   // and the face's New is the first row under it in the places' shape, its icon and its name.
   const head = side.slice(side.indexOf('<div className="lc-sb-head" data-drag>'), side.indexOf("</div>", side.indexOf('<div className="lc-sb-head" data-drag>')));
@@ -27,12 +27,13 @@ test("Search is an icon beside Hide in the lights' row, Back and Forward at its 
   for (const kept of ['aria-label="Hide the sidebar"', 'aria-label="Search"', 'aria-label="Back"', 'aria-label="Forward"']) assert.ok(at(kept) >= 0, `${kept} isn't in the lights' row`);
   assert.ok(at('aria-label="Hide the sidebar"') < at('aria-label="Search"') && at('aria-label="Search"') < at('<span className="lc-grow" data-drag />') && at('<span className="lc-grow" data-drag />') < at('aria-label="Back"') && at('aria-label="Back"') < at('aria-label="Forward"'), "the row isn't Hide, Search, the drag area, Back, Forward");
   assert.match(head, /aria-label="Search" title=\{`Search sessions, projects and commands \(\$\{os\.keys\("mod\+k"\)\}\)`\} onClick=\{onSearch\}>\s*<N\.search size=\{16\} \/>/, "Search doesn't open the palette or doesn't name ⌘K");
-  const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
-  assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/, "New isn't a row with its icon and name");
-  assert.match(side, /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/, "Code's New row doesn't say New chat");
+  const tools = side.slice(side.indexOf("const topRow = ("), side.indexOf("const out = ("));
+  assert.match(tools, /<button type="button" className="lc-btn lc-sb-new l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/, "New isn't a pill with its icon and name");
+  // Sidebar B: Code's says New (the person accepted "New chat" becoming "New"), with ⌘N in its tip.
+  assert.match(side, /\{ label: "New", title: `New \(\$\{os\.keys\(shortcutOf\("new"\) \?\? "mod\+n"\)\}\)`, on: homeOn, onClick: \(\) => onNew\(\) \}/, "Code's New doesn't say New");
   assert.doesNotMatch(side, /<span>New (session|chat)<\/span>/, "New chat is still a place row written out of its own");
-  // The places follow New right under it, as their own rows stand (lit sheets, 2026-12-12: places 30, one under another); the field's parts are gone from the stylesheet.
-  assert.match(css, /\.lc-sb > \.lc-sb-tools \+ \.lc-sb-places \{\s*margin-top: 0;/);
+  // The top row sits 10 under the lights' row; the field's parts are gone from the stylesheet.
+  assert.match(css, /\.lc-sb > \.lc-sb-head \+ \* \{\s*margin-top: 10px;/);
   assert.equal(/\.lc-sb-field\b|\.lc-sb-fs\b|\.lc-sb-fnew\b|\.lc-sb-kcap/.test(css), false, "the old field's parts are still in the stylesheet");
 });
 
@@ -91,7 +92,7 @@ test("Settled is in the Sessions menu alone, with no row at the list's foot; the
   // Since 2026-12-03 Code's foot has no Settled row: the Sessions scope menu is where Settled opens.
   assert.doesNotMatch(side, /lc-sb-fset/, "Settled still has a row at the foot");
   assert.match(side, /<Row title="Settled" icon=\{<I\.settle size=\{16\} \/>\} keepIcon end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>/);
-  assert.match(side, /aria-label=\{`Library\$\{libraryNew \? `, \$\{newWords\(libraryNew\)\}` : ""\}`\}/);
+  assert.match(side, /`Library\$\{libraryNew \? `, \$\{newWords\(libraryNew\)\}` : ""\}`/);
 });
 
 test("A project's header in the list is the fold arrow, the name, and folded, its count at the end", () => {
@@ -129,12 +130,12 @@ test("With Carry on switched off in Settings the sidebar names it nowhere: the S
   assert.equal((side.match(/title="Carry on"/g) ?? []).length, 1, "Carry on is named somewhere else in the sidebar");
 });
 
-test("Design and Security put their own new thing in the New row under the lights as Code does, New design and Start a scan, and keep no separate row for it", () => {
+test("Design and Security put their own new thing in the top row's pill as Code does, New design and Start a scan, and keep no separate row for it", () => {
   // The New row is Code's New chat, or the face body's own (SideList.tsx useFieldNew), named and lit as the face says. In
   // Liner Design (2026-12-13) New design and the Library row open one page, and the Library row is the one lit on it.
-  assert.match(side, /const fresh: FieldNew \| null = faceBody \? \(face === "design" && faceNew \? \{ \.\.\.faceNew, on: false \} : faceNew\) : \{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \};/);
-  assert.match(side, /aria-current=\{faceHomeOn \? "page" : undefined\} aria-label=\{`Library\$\{/, "the Library row isn't lit on its page");
-  assert.match(side, /\{fresh && \(\s*<div className="lc-sb-tools">\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the New row");
+  assert.match(side, /const fresh: FieldNew \| null = faceBody \? \(face === "design" && faceNew \? \{ \.\.\.faceNew, on: false \} : faceNew\) : \{ label: "New", /);
+  assert.match(side, /"Library: every design", faceHomeOn, \(\) => openLibrary\("list"\)\)/, "the Library button isn't lit on its page");
+  assert.match(side, /<div className="lc-sb-tops">\s*\{fresh && \(\s*<button type="button" className="lc-btn lc-sb-new l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\}/, "a face's own new thing isn't the top row's pill");
   const security = read("security/Side.tsx");
   assert.match(security, /useFieldNew\(\{ label: "Start a scan", on: !away && page\.kind === "start", onClick: \(\) => goSecurity\(\{ kind: "start" \}\) \}\);/, "Security doesn't put Start a scan in the field, lit on its page");
   assert.doesNotMatch(security, /<span>Start a scan<\/span>/, "Security still has a Start a scan row of its own");
@@ -182,7 +183,7 @@ test("A project's tile letters follow one rule wherever they are drawn: two word
   assert.equal(tileLetters(""), "?");
   assert.equal(tileLetters(" - "), "?");
   // Home's chip, the session's top row and the sidebar's card all take it, and none keeps a rule of its own.
-  for (const file of ["Home.tsx", "Session.tsx", "SideCards.tsx"]) {
+  for (const file of ["ProjectMark.tsx", "SideCards.tsx"]) {
     const src = read(file);
     assert.match(src, /import \{ tileLetters \} from "\.\/letters";/, `${file} doesn't use the shared letters`);
     assert.doesNotMatch(src, /function (tileOf|badgeLetters)\(|const tileLetters = /, `${file} keeps letters of its own`);
@@ -210,7 +211,7 @@ test("The empty list is the one empty state at the left: its own small icon, wha
   const none = side.slice(side.indexOf("const none = ("), side.indexOf(";\n", side.indexOf("const none = (")));
   assert.match(none, /<Empty className="lc-sb-none" align="left" icon=\{icon\} title=\{what\} line=\{how\} action=\{next\} \/>/);
   assert.doesNotMatch(none, /<button|data-kind="ink"/, "the empty list draws a button of its own");
-  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New chat"/);
+  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\.", \{ label: "New"/);
   assert.doesNotMatch(side, /none\(<I\.[a-z]+ size=\{20\}/, "an empty list's icon is still the big one");
 });
 

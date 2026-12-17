@@ -356,8 +356,8 @@ export class Library {
     if (!t) return;
     const mine = new Map<string, Kept>();
     const touched: { cwd: string; path: string; at: number }[] = [];
-    // Side chats, Liner Security's sessions and a project of another computer's make nothing here.
-    if (!t.sideOf && !t.security && store.projects.some((p) => p.id === t.projectId)) {
+    // Side chats, Liner Security's sessions, a bot's own chat (it only talks) and a project of another computer's make nothing here.
+    if (!t.sideOf && !t.security && t.bot === undefined && store.projects.some((p) => p.id === t.projectId)) {
       const items = store.peek(threadId, ["page", "checkpoint"]).sort((a, b) => a.at - b.at || a.turn - b.turn);
       const from = { thread: t.id, title: t.title, projectId: t.projectId };
       for (const it of items)

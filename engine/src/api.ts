@@ -63,6 +63,7 @@ import type { Computers } from "./computers.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoad } from "./machine.ts";
 import { Library } from "./library.ts";
+import type { Bots } from "./bots.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
 
@@ -247,7 +248,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -293,7 +294,7 @@ const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived
 /** What starts a session of this Mac's, refused in a computer's project or from its mirror. */
 const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start", "precheck.split"]);
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false };
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -731,7 +732,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -824,7 +825,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const doctor = new Doctor({ store, runtime, env, look: () => detect(), mcp: x.tools });
 
   /** A design on its own's design file, for a session made there without one named: the one named like its folder, else the first. */
-  const designOf = (p: { kind?: "design"; path: string }) => {
+  const designOf = (p: { kind?: Project["kind"]; path: string }) => {
     if (p.kind !== "design") return undefined;
     try {
       const dir = join(p.path, ".liner", "designs");
@@ -891,7 +892,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   */
   const dropThread = async (id: string, quiet = false) => {
     store.thread(id);
-    return runtime.exclusive(id, () => letGo(id, quiet));
+    // A bot's work going this way is gone, not ended as stopped while it winds down (bots.ts dropping).
+    x.bots?.dropping(id);
+    try {
+      return await runtime.exclusive(id, () => letGo(id, quiet));
+    } finally {
+      x.bots?.dropped(id);
+    }
   };
   /**
     All it kept goes: its turn stopped and wound down, its snapshots, its worktree when nothing in it
@@ -1014,6 +1021,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (!x.computers) throw new Error("Other computers can't report to this Liner Code.");
     return x.computers;
   };
+  const botsOf = () => {
+    if (!x.bots) throw new Error("Bots aren't available here.");
+    return x.bots;
+  };
   const envsOf = () => {
     if (!x.environments) throw new Error("Environments over SSH aren't set up in this Liner Code.");
     return x.environments;
@@ -1099,10 +1110,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const abs = resolve(path.replace(/^~(?=\/|$)/, homedir()));
       // A design on its own is the Design face's, never one of the Code face's projects.
       if (store.projects.some((p) => p.kind === "design" && resolve(p.path) === abs)) throw new Error("That folder is a design on its own. Open it in Design, or use Build in a project there to move it into a project.");
+      // A bot's home is Liner Code's own, never a project of yours.
+      if (store.projects.some((p) => p.kind === "bot" && resolve(p.path) === abs)) throw new Error("That folder is a bot's own, kept by Liner Code: it can't be a project.");
       return addProject(abs, undefined, agent);
     },
     // An empty agent clears it: new sessions there start with whoever Home would pick.
-    "sessions.recent": ({ limit, each }) => recentSessions(store.projects.filter((p) => p.kind !== "design"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6)), each),
+    "sessions.recent": ({ limit, each }) => recentSessions(store.projects.filter((p) => p.kind !== "design" && p.kind !== "bot"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6)), each),
     "sessions.import": async ({ projectId, tool, id }) => {
       const project = store.project(projectId);
       const taken = store.threads.find((t) => t.providerSession === `${tool}:${id}`);
@@ -1259,16 +1272,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Each of its sessions goes as one deleted by itself would (its side chats with it), so its logs,
       // snapshots, designs and the worktrees Liner made don't stay behind. Its folder, and what you keep
       // about it in memory, are yours and stay.
-      const sessions = store.threads.filter((x) => x.projectId === id && !x.sideOf);
-      const folders = [...store.projects.flatMap((p) => (p.id === id ? [p.path] : [])), ...store.threads.flatMap((t) => (t.projectId === id && t.worktree?.path ? [t.worktree.path] : []))];
-      for (const t of sessions) x.terms.closeThread?.(t.id);
-      for (const t of sessions) await dropThread(t.id).catch((e) => console.error("[project.remove]", e));
-      for (const t of store.threads.filter((x) => x.projectId === id)) await dropThread(t.id).catch(() => {});
-      // Its routines go with it: they'd only fail on every schedule, with no project to run in.
-      for (const r of x.routines.routines.filter((r) => r.projectId === id)) x.routines.remove(r.id);
-      store.removeProject(id);
-      closeFoldersOf(folders);
-      return null;
+      // A bot's work waiting in line for it doesn't start while it goes (bots.ts projectGoing).
+      x.bots?.projectGoing(id);
+      try {
+        const sessions = store.threads.filter((x) => x.projectId === id && !x.sideOf);
+        const folders = [...store.projects.flatMap((p) => (p.id === id ? [p.path] : [])), ...store.threads.flatMap((t) => (t.projectId === id && t.worktree?.path ? [t.worktree.path] : []))];
+        for (const t of sessions) x.terms.closeThread?.(t.id);
+        for (const t of sessions) await dropThread(t.id).catch((e) => console.error("[project.remove]", e));
+        for (const t of store.threads.filter((x) => x.projectId === id)) await dropThread(t.id).catch(() => {});
+        // Its routines go with it: they'd only fail on every schedule, with no project to run in.
+        for (const r of x.routines.routines.filter((r) => r.projectId === id)) x.routines.remove(r.id);
+        store.removeProject(id);
+        closeFoldersOf(folders);
+        return null;
+      } finally {
+        x.bots?.projectKept(id);
+      }
     },
     "projects.scan": async ({ roots }) => {
       const home = homedir();
@@ -1447,6 +1466,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // A security scan only reads: no level above Read only, from the composer or anywhere else; nor does a question about a finding.
       if (t.security?.kind === "scan" && clean.access !== undefined && clean.access !== "read") throw new Error("A security scan stays at Read only.");
       if (t.security?.kind === "ask" && clean.access !== undefined && clean.access !== "read") throw new Error("A question about a finding stays at Read only.");
+      // A bot's work that only reads stays there: the bot's limit is changed on its page, never in one of its sessions.
+      if (t.work?.reads && clean.access !== undefined && clean.access !== "read") throw new Error(`${store.bots.find((b) => b.id === t.work!.botId)?.name ?? "This bot"} only reads. Change it on its page.`);
       // A sealed scan stays on a tool that can seal it.
       if (t.security?.sealed) {
         const off = unsealable(clean.agent as string | undefined, clean.sidekick as string | undefined, (a) => store.agents.find((x) => x.id === a)?.model);
@@ -1591,20 +1612,27 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const t = store.thread(id);
       // What the person reads of it (Liner Design's asks): kept on the item and in the queue, never in what the agent is sent.
       const shown = shownOf(said);
+      // A bot's chat: words go as they are (no /goal, /teamwork, /swarm or /reviewer there), and not to a bot that is paused.
+      const bot = t.bot !== undefined ? store.bots.find((b) => b.id === t.bot) : undefined;
+      if (t.bot !== undefined) {
+        if (!bot || bot.retired) throw new Error("This bot was deleted.");
+        if (bot.paused) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
+      }
+      const chat = Boolean(bot);
       // Liner Code's own commands, whichever tool the session runs on.
-      const goal = /^\/goal(?:\s+([\s\S]*))?$/.exec(text.trim());
+      const goal = chat ? null : /^\/goal(?:\s+([\s\S]*))?$/.exec(text.trim());
       const what = (goal?.[1] ?? "").trim();
       if (goal && (!what || /^(stop|clear|off)$/i.test(what))) {
         store.patchThread(id, { goal: t.goal ? { ...t.goal, status: "stopped" } : undefined });
         store.putItem(id, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: t.goal ? "You stopped the goal." : "There's no goal to stop. Give one: /goal all tests in packages/api pass" });
         return null;
       }
-      if (/^\/reviewer\s*$/.test(text.trim()) && !runtime.isRunning(id)) {
+      if (!chat && /^\/reviewer\s*$/.test(text.trim()) && !runtime.isRunning(id)) {
         void runtime.review(id, t.turns, 1);
         return null;
       }
       // Universal /teamwork or /swarm trigger: works from Home, Session, or any external caller across every CLI and API.
-      const tw = !t.sideOf && !t.security ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(text.trim()) : null;
+      const tw = !t.sideOf && !t.security && !chat ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(text.trim()) : null;
       let twSwitched = false;
       if (tw) {
         const wantMode = tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork";
@@ -2629,6 +2657,17 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "routine.run": ({ id }) => (ROUTINES_ON ? x.routines.fire(id, "You ran it by hand") : routinesOff()),
     "routine.test": ({ id, number }) => (ROUTINES_ON ? x.routines.test(id, number) : routinesOff()),
     "routine.stop": ({ runId }) => (x.routines.stopRun(runId), null),
+    // Bots (bots.ts): none where the engine runs without them (headless).
+    "bots.create": (p) => botsOf().create(p),
+    "bots.update": (p) => botsOf().update(p),
+    "bots.undoJob": (p) => botsOf().undoJob(p),
+    "bots.remove": (p) => botsOf().remove(p),
+    "bots.memory": (p) => botsOf().memory(p),
+    "bots.forget": (p) => botsOf().forget(p),
+    "bots.undoMemory": (p) => botsOf().undoMemory(p),
+    "bots.stopTask": (p) => botsOf().stopTask(p),
+    "bots.landing": (p) => botsOf().landing(p),
+    "bots.land": (p) => botsOf().land(p),
   };
 
   /** The branch pull requests go into: origin's default, else main or master. */
@@ -2751,6 +2790,41 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   };
 
   /*
+    A bot's chat (Thread.bot) and its home (Project.kind "bot") are the bot's: they go only with it (bots.remove), and the
+    chat only talks. What would put the chat away, move it, branch it, rewind it, team it or change what it runs on is
+    refused, as is anything that would make a session, a routine or a scan in its home, move or bring one in there, or change
+    that home. Its unread mark and its spending cap stay the person's. A paused bot's chat runs nothing: an answer to its
+    question waits, and its card stays, until the bot is on again.
+  */
+  const BOT_CHAT_REFUSED = new Set(["thread.remove", "thread.move", "thread.side", "thread.rewind", "compare.keep", "precheck.split"]);
+  const BOT_CHAT_OWN = new Set(["id", "unread", "spendLimit"]);
+  const BOT_CHAT_RUNS = new Set(["question.answer", "thread.carryOn", "thread.tryAgain"]);
+  const BOT_HOME_REFUSED = new Set(["project.remove", "project.update", "project.relocate", "project.rules.save", "thread.create", "thread.move", "sessions.import", "compare.start", "precheck.split", "routine.save", "memory.add", "memory.forget", "memory.file.write", "worktrees.clean", "git.sync", "git.stash"]);
+  for (const method of Object.keys(own)) {
+    const h = own[method];
+    own[method] = (p: unknown) => {
+      const q = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+      const tid = typeof q.threadId === "string" ? q.threadId : method.startsWith("thread.") && typeof q.id === "string" ? q.id : undefined;
+      const chat = tid ? store.threads.find((y) => y.id === tid && y.bot !== undefined) : undefined;
+      const fork = typeof q.forkOf === "string" ? store.threads.find((y) => y.id === q.forkOf && y.bot !== undefined) : undefined;
+      const pid = typeof q.projectId === "string" ? q.projectId : method.startsWith("project.") && typeof q.id === "string" ? q.id : undefined;
+      const home = pid ? store.projects.find((y) => y.id === pid && y.kind === "bot") : undefined;
+      if (chat || fork) {
+        const words = "A bot's chat goes only with its bot: change the bot on its page.";
+        if (fork || BOT_CHAT_REFUSED.has(method) || method.startsWith("swarm.")) throw new Error(words);
+        if (method === "thread.update" && Object.entries(q).some(([k, v]) => v !== undefined && !BOT_CHAT_OWN.has(k))) throw new Error(words);
+        const bot = chat ? store.bots.find((b) => b.id === chat.bot) : undefined;
+        if (bot?.paused && !bot.retired && BOT_CHAT_RUNS.has(method)) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
+      }
+      if (home) {
+        if (method === "thread.warmNew") return null;
+        if (BOT_HOME_REFUSED.has(method) || method.startsWith("security.") || method.startsWith("routine.")) throw new Error("That is a bot's own home, kept by Liner Code: it isn't a project of yours.");
+      }
+      return h(p);
+    };
+  }
+
+  /*
     Another computer's mirror (Thread.remote, computers.ts) runs nothing here. A message, a stop or an answer goes to that
     computer's inbox; deleting it removes only the mirror; reading its timeline from the store and your own sorting of it
     (pin, snooze, settle, group, archive, read) work as for any session; a few calls the app makes as a session opens answer
@@ -2800,6 +2874,24 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     throw new Error(`“${t.title}” runs on ${x.computers?.nameOf(t.remote!.computerId) ?? "another computer"}. Liner Code here only shows it, and sends that computer your messages, stops and answers.`);
   }
 
+  // The bots make their work's sessions through the same handlers (and waits) the app's calls go through, and wait for a copy's
+  // setup as a message does.
+  x.bots?.bind({
+    call: (method, params) => Promise.resolve(own[method](params)),
+    dropThread: (id) => dropThread(id),
+    setup: (id) => setups.get(id),
+    busyIn: (folder, except, copies) => {
+      const cwd = realOf(folder);
+      const near = (a: string, b: string) => {
+        const r = relative(a, b);
+        return r === "" || !outside(r);
+      };
+      // A side chat raised above Read only may change files where its session works, so it counts; one that only reads doesn't.
+      return store.threads.find((o) => o.id !== except && !(o.sideOf && o.access === "read") && (copies || !o.worktree) && !o.bot && working(o.id) && store.projects.some((p) => p.id === o.projectId) && (near(cwd, realOf(cwdOf(o.id))) || near(realOf(cwdOf(o.id)), cwd)));
+    },
+    working: (id) => working(id),
+    elsewhere: (id) => Boolean(x.computers?.ofProject(id)),
+  });
   // Liner Security makes its sessions and asks for its tools through the same handlers (and waits) the app's calls go through.
   x.security?.bind({ call: (method, params) => Promise.resolve(own[method](params)) as never, runtime, providers: () => shown(), refreshProviders: async () => (await detect(true), shown()) });
   // It watches its scans from here: one whose turn ended is finished, one an earlier engine left running is closed (security-scan.ts).

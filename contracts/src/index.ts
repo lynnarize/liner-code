@@ -19,6 +19,9 @@ import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
+import type { LibraryContent, LibraryItem } from "./library.ts";
+import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
+export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -484,7 +487,7 @@ export type Thread = {
     Liner Security) is. Cleared as the next turn starts.
   */
   stopped?: boolean;
-  /** Agents it sent that still work, also in the background after the turn that sent them: the Wall, the sidebar and quitting read it here, not from the timeline. None once the engine stops. */
+  /** Agents it sent that still work, also in the background after the turn that sent them: the sidebar and quitting read it here, not from the timeline. None once the engine stops. */
   agentsAtWork?: number;
   /** What it is doing right now, in a few plain words, while a turn runs: the sidebar's second line. Unset when no turn runs. */
   doing?: { text: string };
@@ -1779,6 +1782,8 @@ export type EngineEvent =
   | { type: "devlog"; udid: string; lines: string[] }
   /** A launch.json server in `root` started, became ready, stopped or ended: Browsers list theirs again. */
   | { type: "launch"; root: string }
+  /** Something in the Library came, changed, was opened or went: the page and the sidebar's count read the list again. */
+  | { type: "library" }
   | { type: "settled"; threadId: string; reason: string }
   | { type: "updates"; updates: Updates }
   /** Every tool's plan windows, after one was asked again (a turn on it ended, you pressed Look again). */
@@ -2231,6 +2236,12 @@ export type Rpc = {
   "canvas.open": [{ cwd: string; file: string; /** A look only (the Code face's small view): read as it is, nothing adopted, written or marked as heard, and not taken as the one the person has open, which a design tool naming none would draw on. */ peek?: boolean }, { file: DesignFile; base: string; /** Each drawn frame's revision, by id. */ revs: Record<string, string> }];
   /** A new design file; with `size`, it starts with one empty frame of that size. */
   "canvas.create": [{ cwd: string; title: string; size?: DesignSize }, DesignFile];
+  "icons.list": [IconLocation, IconSummary[]];
+  "icons.read": [IconLocation & { id: string }, IconSource];
+  "icons.save": [IconLocation & { previous?: { id: string; rev: string }; set: IconSet }, IconSource];
+  "icons.draw": [IconLocation & { model: string; call: string; brief: IconBrief }, IconDrawing[]];
+  "icons.stop": [{ call: string }, null];
+  "icons.preview": [IconLocation & { frame: string; node?: string; base: string; drawing: IconDrawing; style: IconSet["style"]; size: number }, { html: string; op: FrameOp; layer: string }];
   "canvas.save": [{ cwd: string; file: string; patch: DesignPatch }, DesignFile];
   /** A new frame, never on top of another: `placed` says where it went (FramePlaced). */
   "canvas.frame.add": [{ cwd: string; file: string; frame: NewFrame; html?: string }, DesignFile & { placed: FramePlaced }];
@@ -2308,6 +2319,20 @@ export type Rpc = {
     Otherwise refused with a plain sentence ("“X” is kept: …"), nothing changed.
   */
   "design.discard": [{ projectId: string }, { ok: true }];
+  /** The Library (library.ts), newest first. It answers with what is known so far: `counting` while older sessions are still being read the first time. */
+  "library.list": [Record<string, never>, { items: LibraryItem[]; counting?: true }];
+  "library.read": [{ id: string }, LibraryContent];
+  /** You opened it: it is no longer new until it changes again. */
+  "library.seen": [{ id: string }, null];
+  /** Runs an app, as the Browser's Run does: an entry nobody said yes to comes back with `ask` (LaunchServer), and `allow` is the yes to it. */
+  "library.start": [{ id: string; allow?: string }, LaunchServer];
+  "library.stop": [{ id: string }, null];
+  /** Keeps an app's picture (a PNG in base64, 1280 by 800), which only the desktop app can take. */
+  "library.shot": [{ id: string; png: string }, null];
+  /** Opens a file of it in the app this computer has for it (an .html page in the browser). */
+  "library.open": [{ id: string }, null];
+  /** Sends what to change to the session that made it, or to a new session in its project when that one is gone; answers with which. */
+  "library.change": [{ id: string; text: string }, { threadId: string }];
   /** The lean a design file follows (the folder's, without `file`). */
   "lean.read": [{ cwd: string; file?: string }, Lean];
   /** Writes the project's DESIGN.md. */
@@ -2489,5 +2514,6 @@ export * from "./doing.ts";
 export * from "./swarm.ts";
 export * from "./mcp.ts";
 export * from "./worklists.ts";
+export * from "./library.ts";
 export * from "./sourcecontrol.ts";
 export * from "./computers.ts";

@@ -13,6 +13,7 @@ import { Pop, Row } from "../ui";
 import { editText } from "./bridge";
 import { openLivePicker } from "./Live";
 import { PictureTool } from "./Pictures";
+import { openPanelTab } from "./panel/tabs";
 import { parentIn } from "./Canvas";
 import { design, getDesign, useDesign, type Tool } from "./store";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
@@ -111,6 +112,9 @@ export function Rail() {
         <D.text />
       </button>
       <PictureTool />
+      <button type="button" className="lc-tb l-focus" aria-label="Icon sets" title="Icon sets" onClick={() => openPanelTab("icons")}>
+        <I.blocks size={16} />
+      </button>
     </div>
   );
 }

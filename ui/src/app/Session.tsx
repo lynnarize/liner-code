@@ -70,14 +70,6 @@ type Props = {
   onCloseSide?: () => void;
   /** Whether the window's keys are this session's (false for the side you aren't in). */
   keys?: boolean;
-  /**
-    Opened from the Wall: the way back at the start of the header, where it is among the Wall's
-    tiles (`at` of `of`, 0 when it's no longer among them) and the tiles either side. The composer
-    waits for a click, so Esc goes back to the Wall; in the composer Esc is the composer's first
-    (it stops a turn that's running, else lets go of the field), and the way back's hint says so
-    while a turn runs (App.tsx).
-  */
-  wall?: { at: number; of: number; onBack: () => void; onPrev?: () => void; onNext?: () => void };
   /** Liner Security's fix (security/ScanSession.tsx): what it adds to this view. Left out (every Code session), nothing changes. */
   slot?: SessionSlot;
 };
@@ -124,7 +116,7 @@ const openedPreviews = new Set<string>();
   Memoised: App hands it callbacks that keep one identity, so another session's news (its doing
   line, its status) redraws that session's row and not this one.
 */
-export const Session = memo(function Session({ thread, sidebar, onSidebar, onNewAgent, onOpenSession, onRoutine, onBeside, onCloseSide, keys = true, wall, slot }: Props) {
+export const Session = memo(function Session({ thread, sidebar, onSidebar, onNewAgent, onOpenSession, onRoutine, onBeside, onCloseSide, keys = true, slot }: Props) {
   // Beside another session only the side you're in takes the window's keys.
   const keysOn = useRef(keys);
   keysOn.current = keys;
@@ -719,28 +711,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
             )}
-            {wall && (
-              <div className="lc-wallback" role="group" aria-label="The Wall">
-                <button type="button" className="lc-wallback-b l-focus" title="Back to the Wall" onClick={wall.onBack}>
-                  <I.chevL size={14} />
-                  The Wall
-                </button>
-                {wall.at > 0 && (
-                  <>
-                    <span className="lc-wallback-n l-num">
-                      {wall.at} of {wall.of}
-                    </span>
-                    <button type="button" className="lc-tb l-focus" aria-label="The tile before it on the Wall" title="The tile before it" disabled={!wall.onPrev} onClick={wall.onPrev}>
-                      <I.chevU size={16} />
-                    </button>
-                    <button type="button" className="lc-tb l-focus" aria-label="The tile after it on the Wall" title="The tile after it" disabled={!wall.onNext} onClick={wall.onNext}>
-                      <I.chevD size={16} />
-                    </button>
-                  </>
-                )}
-                <span className="lc-sbar-sep" aria-hidden />
-              </div>
-            )}
             {renaming ? (
               <input
                 className="lc-title-edit"
@@ -948,7 +918,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   onNewAgent={onNewAgent}
                   busy={busy}
                   placeholder={busy ? `Write while it works: it goes when the turn ends` : (slot?.placeholder ?? placeholder)}
-                  autoFocus={!wall}
+                  autoFocus
                   ask={asking ?? undefined}
                   // The tray's head: an ask waiting on you. Who the work waits on is the card at the chat's end now (Crew.tsx
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,

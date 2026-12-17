@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type { ProviderInfo, RpcMethod, RpcParams, RpcResult } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";
@@ -43,14 +43,14 @@ function setup() {
   const runtime = new Runtime(store, e);
   const design = designCtx(store, { env: e });
   const raw = createApi(store, runtime, e, { routines: { routines: [], recent: [], put: () => undefined, remove: () => undefined }, terms: {}, logs: {}, proxies: {}, design } as never);
-  opened.push({ stop: () => (raw.updates.stop(), runtime.shutdown()) });
+  opened.push({ stop: () => (raw.library?.close(), raw.updates.stop(), runtime.shutdown()) });
   // Typed by the RPC map, as the app calls it.
   const api = { call: <M extends RpcMethod>(m: M, p: RpcParams<M>) => raw.call(m, p) as Promise<RpcResult<M>> };
   const project = (name: string) => {
     const dir = tmp(`lc-start-${name}-`);
     return store.putProject({ id: `pr_${name}`, name, path: dir, git: false, createdAt: Date.now() });
   };
-  return { home, store, runtime, design, api, project, e };
+  return { home, store, runtime, design, api, project, e, library: raw.library! };
 }
 
 test("the designs home: LINER_DESIGNS_HOME first, else under a home that isn't the default, else ~/Liner Designs", () => {
@@ -395,6 +395,38 @@ test("design.remove and design.unremove: one design file of a project to the tra
   assert.ok(existsSync(join(own.project.path, ".liner/designs/harbour/design.json")));
 });
 
+test("a deleted design that a Code session drew stays deleted: it isn't listed from Code again until the session draws it anew", async () => {
+  const { api, store, home, project } = setup();
+  const site = project("site");
+  const t = await api.call("thread.create", { projectId: site.id, agent: "@demo:demo" });
+  mkdirSync(join(home, "designs", t.id), { recursive: true });
+  const drawn = (version: number, at: number) => store.putItem(t.id, { kind: "design", id: `it_${version}`, turn: version, at, design: "dz_1", title: "Tide screen", path: ".liner/designs/tide-screen.html", version, size: "desktop" });
+  const listed = async () => {
+    const x = (await api.call("design.all", {})).find((p) => p.project.id === site.id);
+    return { files: x?.files.map((f) => f.title) ?? [], code: x?.code?.map((c) => c.title) ?? [] };
+  };
+  drawn(1, Date.now() - 1000);
+  assert.deepEqual(await listed(), { files: [], code: ["Tide screen"] });
+  // Opened in Liner Design: a design file of its name.
+  const { file } = await api.call("design.new", { title: "Tide screen", projectId: site.id });
+  assert.deepEqual(await listed(), { files: ["Tide screen"], code: [] });
+  await api.call("design.remove", { projectId: site.id, file: file.id });
+  assert.deepEqual(await listed(), { files: [], code: [] }, "the deleted design came back as a row from Code");
+  // One removed before the trash kept titles is known by its own design.json.
+  const entry = join(home, "canvas-trash", readdirSync(join(home, "canvas-trash"))[0], ".files", file.id, "entry.json");
+  const { title: _title, ...old } = JSON.parse(readFileSync(entry, "utf8"));
+  writeFileSync(entry, JSON.stringify(old));
+  assert.deepEqual(await listed(), { files: [], code: [] });
+  // Undo puts it back, and deleting it again takes it away again.
+  await api.call("design.unremove", { projectId: site.id, file: file.id });
+  assert.deepEqual(await listed(), { files: ["Tide screen"], code: [] });
+  await api.call("design.remove", { projectId: site.id, file: file.id });
+  assert.deepEqual(await listed(), { files: [], code: [] });
+  // A newer version from the session is new work: listed.
+  drawn(2, Date.now() + 1000);
+  assert.deepEqual(await listed(), { files: [], code: ["Tide screen"] });
+});
+
 test("design.discard: an untouched design on its own goes whole; one worked on, renamed, with a session or a stray file, or a project, is refused and untouched", async () => {
   const { api, store, project, home } = setup();
   const fresh = await api.call("design.new", { size: "desktop+phone" });
@@ -560,6 +592,39 @@ test("a watched design file removed on disk is told once (canvas.changed, gone: 
   } finally {
     await api.call("canvas.watch", { cwd, file: own.file.id, on: false });
   }
+});
+
+test("a design made, renamed or removed shows so in the Library at once, not at its next look a minute later", async () => {
+  const { api, project, library } = setup();
+  const site = project("site");
+  const names = async () => {
+    library.settle();
+    return (await api.call("library.list", {})).items.filter((x) => x.kind === "design").map((x) => x.name);
+  };
+  assert.deepEqual(await names(), []);
+  const made = await api.call("design.new", { title: "Landing", size: "phone", projectId: site.id });
+  assert.deepEqual(await names(), [], "an empty canvas is nothing made yet");
+  const frame = join(site.path, ".liner/designs", made.file.id, "frames", `${made.file.frames[0].id}.html`);
+  writeFileSync(frame, readFileSync(frame, "utf8").replace("</body>", "<h1>Tides</h1></body>"));
+  await api.call("design.rename", { projectId: site.id, file: made.file.id, title: "Front page" });
+  assert.deepEqual(await names(), ["Front page"]);
+  await api.call("design.remove", { projectId: site.id, file: made.file.id });
+  assert.deepEqual(await names(), []);
+});
+
+test("the Library's look at the designs lists them and never makes a removed design.json again", async () => {
+  const { api, store, library } = setup();
+  const own = await api.call("design.new", { size: "phone" });
+  const index = join(own.project.path, ".liner/designs", own.file.id, "design.json");
+  const frame = join(dirname(index), "frames", `${own.file.frames[0].id}.html`);
+  writeFileSync(frame, readFileSync(frame, "utf8").replace("</body>", "<h1>Tides</h1></body>"));
+  const listed = async () => (await api.call("library.list", {})).items.filter((x) => x.kind === "design").length;
+  library.settle();
+  assert.equal(await listed(), 1);
+  rmSync(index);
+  store.emit({ type: "canvas.changed", cwd: own.project.path, file: own.file.id, by: "agent", at: Date.now() });
+  library.settle();
+  assert.equal(existsSync(index), false, "looking writes nothing");
 });
 
 test("a move checks the copy's bytes, not its size and time: a copy spoilt to the same size leaves the original where it is, and says so", async () => {

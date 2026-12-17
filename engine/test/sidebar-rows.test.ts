@@ -3,7 +3,7 @@
   folders' lines (sidebar-lines-live.test.ts has the line, the cards and the rows on it): a flat row of three lines in a
   put-away list, a finished row told apart by colour alone; a folder is its label, the project's tile in its own colour, its
   name and a chevron; only the ··· on a row (Pin and Settle are in its menu); the state line carries the state alone; the
-  Folders menu over the list holds what the view menu did; The Wall and Add-ons are places under New; Settled opens from
+  Folders menu over the list holds what the view menu did; the Library and Add-ons are places under New; Settled opens from
   the Sessions menu. Read from the source and from session-state.ts, which plain Node runs. Run with
   `node --test engine/test/sidebar-rows.test.ts`.
 */
@@ -254,13 +254,16 @@ test("The top row is the lights, then Hide and Search beside them and Back and F
   assert.doesNotMatch(head, /<Pop/, "a menu is in the top row");
 });
 
-test("The Wall and Add-ons live in the top nav strip under New, 30 high with no hairline under them, with a waiting pill while a session needs you", () => {
+test("The Library and Add-ons live in the top nav strip under New, 30 high with no hairline under them, and the waiting pill is on the Sessions heading's row", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? (", side.indexOf('<div className="lc-sb-tools">')));
-  assert.doesNotMatch(tools, /lc-sb-wall|puzzle/, "The Wall or Add-ons is in the New row");
-  const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
-  assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"/);
-  assert.match(places, /<N\.wall size=\{14\} \/>\s*<span>The Wall<\/span>/);
-  assert.match(places, /onClick=\{onWall\}/);
+  assert.doesNotMatch(tools, /lc-sb-lib|puzzle/, "the Library or Add-ons is in the New row");
+  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const places = "));
+  assert.match(places, /className="lc-sb-place lc-sb-lib l-focus"/);
+  assert.match(places, /<N\.library size=\{14\} \/>\s*<span>Library<\/span>/);
+  assert.match(places, /onClick=\{onLibrary\}/);
+  assert.doesNotMatch(places, /tone="warn"/, "the count of what needs you is still in a place's row");
+  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow">'), side.indexOf("The list's ··· (the owner", side.indexOf('<div className="lc-sb-lrow">')));
+  assert.match(lrow, /className="lc-sb-needs l-focus"[^\n]*onClick=\{firstNeeds\}>\s*<Tag tone="warn">/);
   assert.match(places, /<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   // The lit sheets mockup (2026-12-12): rows 30 high, and no hairline under the strip.
   assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
@@ -300,9 +303,11 @@ test("Add-ons is in the top nav strip (opening your apps under ‹ Add-ons or th
   // No counter of news is made up for an app.
   assert.doesNotMatch(apps, /new<\/|\bnew\b`/);
   assert.match(block(".lc-sb-app"), /height: 32px;/);
-  const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
+  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const places = "));
   assert.match(places, /<span>Add-ons<\/span>/);
-  assert.match(places, /\{ROUTINES_ON && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus"/);
+  // Routines only while switched on, and never in Liner Security (library-ui.ts placesOf).
+  assert.match(places, /routines: \(\s*<button key="routines" type="button" className="lc-sb-place l-focus"/);
+  assert.match(side, /placesOf\(face, ROUTINES_ON\)/);
   // Settled left the foot (2026-12-03) and opens from the Sessions menu; the foot row's style stays for Liner Design's own.
   assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Code's list still has a foot row");
   const frow = block(".lc-sb-frow");
@@ -318,7 +323,8 @@ test("Everything the old sidebar did is still reachable from the new one", () =>
   const reach: [string, RegExp][] = [
     ["New chat", /\{ label: "New chat", on: homeOn, onClick: \(\) => onNew\(\) \}/],
     ["Search", /aria-label="Search"[^\n]*onClick=\{onSearch\}/],
-    ["The Wall", /onClick=\{onWall\}/],
+    ["the Library", /onClick=\{onLibrary\}/],
+    ["the first session that needs you", /onClick=\{firstNeeds\}/],
     ["the Add-ons page", /onClick=\{onAddons\}/],
     ["each app", /onClick=\{\(\) => onApp\(a\.id\)\}/],
     ["Carry on", /carryOpen\.current\?\.\(\)/],

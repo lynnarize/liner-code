@@ -1,6 +1,6 @@
 /*
   The UI logic a fresh review of the polish pass found wanting (2026-12-04): Behind Home's preview and its pictures, the
-  sidebar's held order, The Wall's ask words and pick ring, one count for Needs you, the commit row, the Reviewer's switch,
+  sidebar's held order, one count for Needs you, the commit row, the Reviewer's switch,
   the design canvas's measuring, ⌘K, and the words and sizes the lead ruled on. Read from the source as written, and by
   what the pure parts do. Run with `node --test engine/test/polish-review-ui.test.ts`.
 */
@@ -85,30 +85,11 @@ test("Behind Home says that a drawn picture is kept even without Done", () => {
   assert.doesNotMatch(panel, /Then it's a picture like any other\./);
 });
 
-/* ---------- The sidebar, The Wall, the counts ---------- */
+/* ---------- The sidebar and the counts ---------- */
 
 test("The sidebar's held order settles when another face's body takes the list's place, as its pointerleave never comes", () => {
   const side = code("Sidebar.tsx");
   assert.match(side, /useEffect\(\(\) => \{\s*over\.current = false;\s*settle\(\);\s*\}, \[Boolean\(faceBody\)\]\);/);
-});
-
-test("The Wall's approval says Run it, Allow and Not this by the chat's and the sidebar cards' own rule, not by a list of tool names", () => {
-  const wall = code("Wall.tsx");
-  assert.match(wall, /import \{ isCommandAsk, NO_WORD, yesWord \} from "\.\/ask-words";/);
-  assert.match(wall, /const shell = ask \? isCommandAsk\(ask\) : false;/);
-  assert.doesNotMatch(wall, /ask\.tool === "Bash"/, "The Wall still decides from tool names");
-  assert.match(wall, /\{yesWord\(shell\)\}/);
-  assert.match(wall, /\{NO_WORD\}/);
-  assert.doesNotMatch(wall, /\{shell \? "Run it" : "Allow"\}/);
-});
-
-test("The Wall shows its pick ring for keys the Wall itself takes, not for typing in a field or pressing a shortcut", () => {
-  const wall = code("Wall.tsx");
-  const onKey = between(wall, "const onKey = (e: KeyboardEvent) => {", 'if (e.key === "Escape") return void');
-  const ring = onKey.indexOf("setKeys(true)");
-  assert.ok(ring >= 0, "the pick ring is never shown");
-  assert.ok(ring > onKey.indexOf('t?.closest("input, textarea, select'), "typing in a field shows the pick ring");
-  assert.ok(ring > onKey.indexOf("if (e.metaKey || e.ctrlKey || e.altKey) return;"), "a shortcut shows the pick ring");
 });
 
 test("The Dock badge and the menu bar item count what the sidebar's pill counts: a finished session you haven't read is news, not a need", () => {
@@ -201,9 +182,8 @@ test("Agents at work are counted in one wording everywhere: N agents working, an
   assert.match(code("Composer.tsx"), /\{plural\(working, "agent"\)\} working\n/);
   assert.doesNotMatch(code("Composer.tsx"), /"works" : "work"/);
   assert.match(code("SideList.tsx"), /return \{ text: `\$\{plural\(agents, "agent"\)\} working` \};/);
-  assert.match(code("Wall.tsx"), /`\$\{plural\(t\.agentsAtWork \?\? 0, "agent"\)\} working in the background`/);
   assert.match(code("Crew.tsx"), /\(working \? `\$\{plural\(working, "agent"\)\} working` : "Nobody works now"\)/);
-  for (const file of ["Composer.tsx", "SideList.tsx", "Wall.tsx", "Crew.tsx", "Sidebar.tsx", "Timeline.tsx", "Env.tsx"]) assert.doesNotMatch(code(file), /"agent"\)\}( still)? at work/, `${file} says "at work"`);
+  for (const file of ["Composer.tsx", "SideList.tsx", "Crew.tsx", "Sidebar.tsx", "Timeline.tsx", "Env.tsx"]) assert.doesNotMatch(code(file), /"agent"\)\}( still)? at work/, `${file} says "at work"`);
 });
 
 test("Home's and Liner Design's choices in the + menu hand it 14px icons, the size its rows draw", () => {

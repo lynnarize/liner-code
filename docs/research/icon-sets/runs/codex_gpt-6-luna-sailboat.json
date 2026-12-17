@@ -1,0 +1,36 @@
+{
+  "model": "codex:gpt-6-luna",
+  "ms": 10171,
+  "brief": {
+    "subjects": [
+      "sailboat",
+      "lighthouse",
+      "anchor"
+    ],
+    "description": "Nautical wayfinding for a tide guide. Bold simple silhouettes. Use a small sky blue accent in every icon.",
+    "style": {
+      "weight": 1.5,
+      "cap": "round",
+      "ink": "#132e54",
+      "color": "#87c4ff"
+    },
+    "references": []
+  },
+  "drawings": [
+    {
+      "id": "sailboat",
+      "ink": "M12 3L12 15L20 15L12 3ZM10 7L4 15L10 15L10 7ZM3 18Q5 21 8 18Q11 21 14 18Q17 21 21 18",
+      "accent": "M12 5L18 14L12 14Z"
+    },
+    {
+      "id": "lighthouse",
+      "ink": "M9 20L11 5L13 5L15 20M8 20L16 20M10 9L14 9M9 13L15 13M7 5L17 5M9 3L7 5M15 3L17 5M12 2L12 5",
+      "accent": "M11 6L13 6L14 8L10 8Z"
+    },
+    {
+      "id": "anchor",
+      "ink": "M12 4L12 16M9 7Q9 4 12 4Q15 4 15 7Q15 10 12 10Q9 10 9 7M4 13Q4 19 9 20Q11 20 12 16Q13 20 15 20Q20 19 20 13M4 13L7 13M4 13L5 16M20 13L17 13M20 13L19 16",
+      "accent": "M11 5Q12 3 13 5L13 8Q12 9 11 8Z"
+    }
+  ]
+}

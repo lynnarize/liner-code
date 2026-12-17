@@ -355,7 +355,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
-      // Settings open over the full canvas has the keys, as it does over a session, Design and the Wall (menu-keys.ts).
+      // Settings open over the full canvas has the keys, as it does over a session, Design and the Library (menu-keys.ts).
       if (!keys || e.defaultPrevented || settingsOver(e.target, document)) return;
       const t = e.target as HTMLElement;
       if (!wide && !root.current?.contains(t)) return;

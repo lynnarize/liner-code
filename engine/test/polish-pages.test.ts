@@ -1,7 +1,7 @@
 /*
-  The polish build of 2026-12-04, Home, The Wall, Pull requests, Issues, Add-ons and the session's header (the audit's
+  The polish build of 2026-12-04, Home, Pull requests, Issues, Add-ons and the session's header (the audit's
   SHELL findings): what Behind Home and the first-time card do, what keeps the sea and the dots off Home's words, the
-  lists' counts and words, the title menu's rows, the Reviewer's word, and the Wall's pick. Read from the source as
+  lists' counts and words, the title menu's rows, and the Reviewer's word. Read from the source as
   written, as the other UI tests are, and the small logic run as it is. Run with
   `node --test engine/test/polish-pages.test.ts`.
 */
@@ -164,15 +164,15 @@ test("Inbox says Check for pull requests and issues alike, and its split half as
   assert.match(chip, /<div className="lst-mlab">\{who\}<\/div>/);
 });
 
-test("Add-ons' two actions sit centred on one line, and Add one is the app's 28px main button", () => {
+test("Add-ons' one action sits centred on the head's line, and Add one is the app's 28px main button", () => {
   const page = src("AddonsPage.tsx");
-  // In the one page header's row since board 2 topic 3, which centres them; Add one in the action colour (board 1).
-  const acts = span(page, '<PageHead title="Add-ons"', "</PageHead>");
-  assert.match(acts, /<LookAgain size="md" looking=\{looking\} onLook=\{refresh\} \/>/);
+  // At the Library head's right since 2026-12-15 (shelf.css .lc-shelf-head centres them); Add one in the action colour (board 1).
+  // Look again went into its menu, so the split is the one action left on the line.
+  const acts = span(page, "<Shelf", "<ShelfTabs");
   assert.match(acts, /<button type="button" className="lc-btn l-focus" data-kind="accent" onClick=\{\(\) => setAdding\("source"\)\}>/, "Add one is not an .lc-btn main button");
   assert.match(acts, /triggerClass="lc-btn lc-ao-split-more" triggerAttrs=\{\{ "data-kind": "accent" \}\}/);
   const css = sheet("addons-page.css");
-  assert.ok(has(sheet("system.css"), ".lc-phead-end", "align-items", "center"), "the actions aren't centred on one line");
+  assert.ok(has(sheet("shelf.css"), ".lc-shelf-head", "align-items", "center"), "the actions aren't centred on one line");
   assert.ok(has(css, ".lc-ao-split > button:first-child", "border-radius", "var(--lc-r-pill) 0 0 var(--lc-r-pill)"));
   assert.ok(has(css, ".lc-btn.lc-ao-split-more", "border-radius", "0 var(--lc-r-pill) var(--lc-r-pill) 0"));
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
@@ -208,29 +208,4 @@ test("In a narrow header the project keeps its width, up to 160, and the title t
   const css = sheet("app.css");
   assert.ok(has(css, ".lc-crumb", "flex", "none"), "the project gives way before the title");
   assert.ok(has(css, ".lc-crumb", "max-width", "160px"));
-});
-
-test("The Wall rings its pick a step stronger only once keys are used on it, and its rules are each written once", () => {
-  const css = sheet("wall.css");
-  for (const sel of [".lc-wt:hover", ".lc-wt-head", ".lc-wt-ask"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
-  assert.equal(blocks(css, ".lc-wt[data-picked]").length, 0, "the pick is drawn whether or not keys were used");
-  const picked = blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked]");
-  assert.equal(picked.length, 1);
-  assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px color-mix(in oklab, var(--l-ink) 28%, transparent)", "the pick's ring is not a step stronger than a card's");
-  // The card's number shows only while the keyboard drives the Wall.
-  assert.ok(has(css, ".lc-wt-n", "display", "none"));
-  assert.ok(has(css, ".lc-wall[data-keys] .lc-wt-n", "display", "inline"), "the card's number never shows for the keyboard");
-  assert.equal(blocks(css, ".lc-wall-tab").length, 0);
-  const wall = src("Wall.tsx");
-  assert.match(wall, /<div className="lc-wall" data-keys=\{keys \|\| undefined\} onPointerDown=\{\(\) => setKeys\(false\)\}>/, "a press of the pointer doesn't put the pick's ring away");
-  // Only for keys the Wall itself takes: after a field's keys and a shortcut have gone their way (review round, 2026-12-04).
-  assert.match(span(wall, "if (e.metaKey || e.ctrlKey || e.altKey) return;", 'if (e.key === "Escape") return void'), /setKeys\(true\)/, "a key on the Wall doesn't bring the pick's ring");
-});
-
-test("A Wall card that waits shows what it waits on and no live line, and one the Reviewer holds is a finished card with Review", () => {
-  const wall = src("Wall.tsx");
-  assert.match(wall, /const waits = Boolean\(ask \|\| question \|\| plan\) \|\| \(t\.status === "waiting" && !reviewHeld\(t\)\);/);
-  assert.match(wall, /\{col === "working" && !waits && \(/, "a waiting card still has a live line");
-  assert.match(wall, /\{col === "done" && !waits && t\.status !== "error" && t\.status !== "limited" && \(/);
-  assert.match(wall, /\{t\.status === "waiting" && !reviewHeld\(t\) && !ask && !question && !plan && \(/, "a session the Reviewer holds is drawn as if it asked you something");
 });

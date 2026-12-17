@@ -3552,8 +3552,7 @@
 /* ---------- The trail: a turn's work, compact ---------- */
 /* A part's steps once it is over: one grey line that says how long
    it worked, how many steps and the kinds it used, open for every step in the same quiet style, each
-   with its kind's mark. While it works they are the live line at the chat's foot (timeline.css). The
-   Wall's tiles draw their steps the same way (wall.css). */
+   with its kind's mark. While it works they are the live line at the chat's foot (timeline.css). */
 /* Folded, one line with a hairline under it (board Main): the arrow, "Worked for 1m 12s", and what was done as small tags at its end. */
 /* A part's one line, live or folded (Timeline.tsx TurnLive, Summary): the same frame in both, its hairline an inset 0.5px
    shadow, never a 0.5px border, which a newer Chromium draws a whole pixel wide (CHAT-55). */

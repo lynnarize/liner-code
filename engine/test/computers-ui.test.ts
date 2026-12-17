@@ -82,7 +82,7 @@ test("With OpenCode Go on and no endpoints, the computer's row says none were gi
   assert.match(page, /c\.opencodeGo \? <Said t="No API endpoints given to it"/);
 });
 
-test("A mirror whose computer sleeps is not live anywhere: it doesn't work, the Wall doesn't count it as working, and its row says Asleep.", async () => {
+test("A mirror whose computer sleeps is not live anywhere: it doesn't work, By status doesn't count it as working, and its row says Asleep.", async () => {
   const s = await import("../../ui/src/app/session-state.ts");
   const base = { id: "r", projectId: "p", title: "r", agent: "@opencode:opencode-go/hy4-flash-free", status: "running", access: "ask", turns: 1, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 }, createdAt: 1, updatedAt: 1 } as never as import("../../contracts/src/index.ts").Thread;
   const mirror = { ...base, remote: { computerId: "c1", threadId: "t1" } };
@@ -90,11 +90,10 @@ test("A mirror whose computer sleeps is not live anywhere: it doesn't work, the 
   s.whenAsleep(() => sleeping);
   assert.equal(s.worksNow(mirror), false);
   assert.equal(s.statusKind(mirror), "done");
-  assert.notEqual(s.wallKind(mirror), "working");
   assert.equal(s.worksNow(base), true, "a session of this Mac's is never asleep");
   sleeping = false;
   assert.equal(s.worksNow(mirror), true, "awake, its running turn is live again");
-  assert.equal(s.wallKind(mirror), "working");
+  assert.equal(s.statusKind(mirror), "working");
   s.whenAsleep(() => false);
   assert.match(ui("SideList.tsx"), /if \(t\.status === "running" && asleepNow\(t\)\) return \{ text: "Asleep" \};/);
   // The store answers it from the computers it holds; one not known yet is left as it says.

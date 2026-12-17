@@ -249,7 +249,7 @@ test("A tip waits 500ms, then none while one shows or within 300ms of the last o
 test("A button's title gives the tip its words and its key, and a key in words a screen reader knows", () => {
   assert.deepEqual(splitTip("Show the panel (⇧⌘D)"), { words: "Show the panel", keys: "⇧⌘D" });
   assert.deepEqual(splitTip("Pin (P)"), { words: "Pin", keys: "P" });
-  assert.deepEqual(splitTip("Back to the Wall (Esc)"), { words: "Back to the Wall", keys: "Esc" });
+  assert.deepEqual(splitTip("Back to the list (Esc)"), { words: "Back to the list", keys: "Esc" });
   assert.deepEqual(splitTip("Send (⌘Enter)"), { words: "Send", keys: "⌘Enter" });
   assert.deepEqual(splitTip("Show session details (Ctrl+Shift+I)"), { words: "Show session details", keys: "Ctrl+Shift+I" });
   assert.deepEqual(splitTip("A secret (set, not shown)"), { words: "A secret (set, not shown)" }, "words in brackets were taken for a key");

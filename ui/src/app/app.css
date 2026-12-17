@@ -1469,7 +1469,7 @@ svg.lc-mark {
 .lc-sb > .lc-sb-tools + .lc-sb-places {
   margin-top: 0;
 }
-/* Top workspace destinations (The Wall, Add-ons, and Routines while on): 30px rows, one under another, with no hairline under
+/* Top workspace destinations (the Library, Add-ons, and Routines while on): 30px rows, one under another, with no hairline under
    them (lit sheets, 2026-12-12): the Sessions heading 10 under them says where the list starts. */
 .lc-sb-places {
   display: flex;
@@ -1638,7 +1638,7 @@ html[data-native="mac"] .lc-sb-head {
   flex: none;
 }
 /*
-  One row for every place in Design's and Security's sidebars (Code's are the Wall's icon and the foot's groups since quiet
+  One row for every place in Design's and Security's sidebars (Code's are the places' rows and the foot's groups since quiet
   rows, .lc-sb-frow). 28px with the row corner, the icon in ink-3 at 14, the name at 13 medium in the
   second ink; the place you're on sits on the selected wash in full ink. (Settings' places: settings.css.)
 */
@@ -1859,7 +1859,7 @@ html[data-native="mac"] .lc-sb-head {
   border-radius: 8px;
 }
 /*
-  A face's places as short rows, 1px apart (Design's and Security's bodies; Code's are the Wall's icon beside the field and
+  A face's places as short rows, 1px apart (Design's and Security's bodies; Code's are the places' rows under the field and
   the foot's groups since 2026-11-28, the blocks "Code's rows in three-line shapes" and "The foot's groups" at the end of this sheet).
 */
 .lc-sb-top {
@@ -7099,7 +7099,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   }
 }
 /* Background: None, Desktop and the pictures as tiles a picker's size (about 100px wide), so the
-   photos don't make a wall of the page. Each tile's edge, and the accent ring of the chosen one,
+   photos don't fill the page edge to edge. Each tile's edge, and the accent ring of the chosen one,
    is drawn inside the tile on a layer over the picture (an inset shadow on the tile itself is
    painted under its image): a ring outside made the picked tile bigger than the rest and broke
    the grid's edges. */
@@ -8589,7 +8589,7 @@ html[data-motion="quick"] .lc-session[data-panel] .lc-body {
 /*
   The head is the name with Back, Forward and Hide at its right end, so the sidebar is 20 wider
   than it was (264). Under it your places are plain rows (New session lit while Home is up,
-  Search, The Wall, Add-ons), the session rows carry no project tile, and the foot holds Code or
+  Search, the Library, Add-ons), the session rows carry no project tile, and the foot holds Code or
   Design as one option where your name was. Navigation icons are the 20px drawings (icons.tsx, N).
   Since 0.2.8 the name has gone to the foot as that option, and the head is only the window's
   controls (the block at the end of this sheet).
@@ -10579,6 +10579,47 @@ span.lc-sb-name {
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
+/*
+  The Sessions heading's "2 need you", the amber tag, before its ···. It keeps its width and the heading's words give way
+  first, so at the sidebar's narrowest (224) the ··· and the tag never move off the row.
+*/
+.lc-sb-lrow > .lc-sb-vw {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.lc-sb-vw-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-sb-needs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+/* The same count where the Sessions heading isn't drawn: a place row in the quiet ink, its words never in amber, the mark says it. */
+.lc-sb-needrow {
+  color: var(--l-ink-3);
+}
+/* The mark is a span, so the places' "first span takes the room" rule would stretch it: the words take it instead. */
+.lc-sb-needrow > span.lc-mk {
+  flex: none;
+}
+.lc-sb-needrow > span:last-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Inline ··· display & organization button at the Sessions header's end. */
 .lc-sb-lopt {
   flex: none;
@@ -10755,7 +10796,7 @@ span.lc-sb-name {
 .lc-sb-rows > .lc-sb-hint {
   margin: 2px 6px 4px var(--lc-sb-words);
 }
-/* Grouped by status, The Wall's headings over their rows ("Needs you", "Working", "Done"), drawn as the Sessions heading is (.lc-sb-vw): 12 at 500 in the third ink, its words on that heading's edge. No counts. */
+/* Grouped by status, the status headings over their rows ("Needs you", "Working", "Done"), drawn as the Sessions heading is (.lc-sb-vw): 12 at 500 in the third ink, its words on that heading's edge. No counts. */
 .lc-sb-bh {
   display: flex;
   align-items: center;
@@ -11078,7 +11119,7 @@ span.lc-sb-name {
   margin-top: 0;
 }
 /* An ask is answered where it sits: the first answer solid in the ink. */
-/* A card's answers are the app's small buttons (.lc-btn, 24 high, the row corner), drawn as The Wall's; here only how they fit: a long one is cut short. */
+/* A card's answers are the app's small buttons (.lc-btn, 24 high, the row corner), as everywhere; here only how they fit: a long one is cut short. */
 .lc-sb-bt {
   display: block;
   flex: 0 1 auto;
@@ -11318,7 +11359,7 @@ span.lc-sb-name {
 }
 
 /*
-  The chat's cards folded to a line each (CardLines.tsx), where the cards themselves don't fit: a Wall tile, Liner
+  The chat's cards folded to a line each (CardLines.tsx), where the cards themselves don't fit: Liner
   Design's small chat. As the board Tray's folded card: the name in ink, its counts grey, then the line, cut to fit.
 */
 .lc-cardl {

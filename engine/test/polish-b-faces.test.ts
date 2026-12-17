@@ -178,16 +178,17 @@ test("Problems has three tabs, Open, Fixed and Not a problem, and a Fixing chip 
 
 /* ---------- Topic 4: Security's sidebar and search sit where the other faces put them (FACES-20, 31, 32) ---------- */
 
-test("Row 1 starts something in every face and The Wall is row 2 in all three; Start a scan wears the shield with a plus", () => {
+test("Row 1 starts something in every face and a Library is row 2 in all three; Start a scan wears the shield with a plus", () => {
   const side = read("Sidebar.tsx");
   const branch = span(side, "{faceBody ? (", ") : (");
-  assert.doesNotMatch(code(branch), /face === "design" && places/, "Liner Security still has no Wall");
-  assert.match(side, /\{onAddons && face !== "security" && \(/, "Add-ons shows in Liner Security, which the board leaves out");
+  assert.doesNotMatch(code(branch), /face === "design" && places/, "Liner Security still has no Library");
+  // The places by face (library-ui.ts placesOf): Liner Design's own Library of designs stands in the Library's place, Security has the Library alone.
+  assert.match(side, /placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)/);
   assert.match(side, /security: <N\.shieldPlus size=\{14\} \/>/, "Start a scan still wears Overview's shield");
   assert.match(read("icons.tsx"), /shieldPlus: n\(ShieldPlusIcon\)/);
   // ⌘N in Liner Design opens Design Home, as New design does: nothing is made until you send.
   assert.match(read("App.tsx"), /getFace\(\) === "design" \? \(setSettings\(false\), openLibrary\("top"\)\)/);
-  // While the Wall shows in Liner Security, its list lights nothing.
+  // While the Library shows in Liner Security, its list lights nothing.
   assert.match(read("App.tsx"), /<SecuritySide away=\{view\.kind !== "home" && view\.kind !== "session"\} \/>/);
   assert.match(read("security/Side.tsx"), /const on = \(kind: SecurityPage\["kind"\]\) => \(!away && page\.kind === kind \? "page" : undefined\);/);
 });

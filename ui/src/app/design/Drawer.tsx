@@ -1,6 +1,6 @@
 /*
   Liner Design's sidebar body since the redraw of 2026-12-13 (the owner's "build it as shown"): its recent designs as Code
-  lists its sessions, one design a row. Code's places sit over it (New design, Library with the count, The Wall, Add-ons:
+  lists its sessions, one design a row. Code's places sit over it (New design, Library with the count, Add-ons:
   Sidebar.tsx draws them for this face); every design is in the Library (DesignHome.tsx, Library.tsx), which this file also
   feeds: the list from design.all, a design's facts, its picture and its menu are read here once for both.
 

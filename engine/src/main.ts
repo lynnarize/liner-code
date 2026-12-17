@@ -239,6 +239,8 @@ runtime.promo.url = tools.url;
 outside.now.url = tools.url;
 // Where a ported plugin's tools bring your agents' calls (dsh-mcp.ts).
 dsh.url = tools.url;
+// The engine's own ports, which an app's picture is never taken of, whatever a dev server printed (library.ts).
+if (api.library) api.library.enginePorts = () => [server.port, mcp.port].filter((p) => p > 0);
 outside.now.apply();
 // Its own listener (and the tunnel you picked) only while apps are let in.
 void mcp.apply().catch((e) => console.error("[mcp]", e));
@@ -282,7 +284,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

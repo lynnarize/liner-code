@@ -1,7 +1,7 @@
 /*
-  What a live session's card in the sidebar and its tile on the Wall read from its timeline (ui/src/app/card-live-logic.ts,
+  What a live session's card in the sidebar reads from its timeline (ui/src/app/card-live-logic.ts,
   the rules under card-live.ts): which item it waits on, the one gate for answering it in one press, the buttons and the
-  calls they send, and its plan counted as steps. Then that the Wall reads its asks through the same rules.
+  calls they send, and its plan counted as steps.
   Run with `node --test engine/test/card-live.test.ts`.
 */
 import assert from "node:assert/strict";
@@ -48,7 +48,7 @@ test("One press answers a step that isn't high risk and isn't an add-on's, and a
   assert.equal(aloneQuestion(undefined), undefined);
 });
 
-test("An approval's card says the chat's words, Run it for a command or Allow for another step, first and solid, then Not this, and each sends the Wall's own approval.answer", () => {
+test("An approval's card says the chat's words, Run it for a command or Allow for another step, first and solid, then Not this, and each sends the chat's own approval.answer", () => {
   const card = cardAskOf(thread(), [approval("a1")]);
   assert.equal(card?.kind, "approval");
   assert.equal(card?.itemId, "a1");
@@ -74,7 +74,7 @@ test("A card answers nothing it would have to read in the session: four options,
   assert.equal(cardAskOf(thread(), [approval("a", { addon: { name: "x" } })]), null);
   assert.equal(cardAskOf(thread(), [approval("a")], { id: "m", appId: "x", appName: "App", appKind: "other", tool: "t", summary: "s", at: 1 } as never), null, "an add-on's ask was answered as the session's own");
   assert.equal(cardAskOf(thread("running"), [approval("a")]), null);
-  // A high-risk step goes first: the question behind it waits its turn, as on the Wall.
+  // A high-risk step goes first: the question behind it waits its turn, as in the chat.
   assert.equal(cardAskOf(thread(), [approval("a", { risk: "high" }), question("q", [{ question: "Which?", options: options("A") }])]), null);
 });
 
@@ -88,7 +88,7 @@ test("A plan waiting on you gives the docked plan's pair, Approve and start firs
   assert.deepEqual(card?.choices[0].call, { method: "proposal.answer", params: { threadId: "s1", itemId: "p1", approve: true } });
   assert.deepEqual(card?.choices[1].call, { method: "proposal.answer", params: { threadId: "s1", itemId: "p1", approve: false } });
   assert.deepEqual(card?.choices[0].call, planCall("s1", "p1", true));
-  // A step to allow or a question still goes before a plan, as on the Wall; a plan already answered or a session that doesn't wait gives nothing.
+  // A step to allow or a question still goes before a plan, as in the chat; a plan already answered or a session that doesn't wait gives nothing.
   assert.equal(cardAskOf(thread(), [proposal("p1"), approval("a1")])?.kind, "approval");
   assert.equal(cardAskOf(thread(), [proposal("p1"), question("q1", [{ question: "Which?", options: options("A") }])])?.kind, "question");
   assert.equal(cardAskOf(thread(), [{ ...(proposal("p1") as object), state: "approved" } as Item]), null);
@@ -112,18 +112,6 @@ test("A card's plan answer goes the way the docked plan's own Approve and start 
   assert.match(live, /ledger\.send\(call\.params\.itemId, \(\) =>\s*sendCall\(call\)\.then\(/);
   // Its Not this is words alone, as an approval's.
   assert.match(src("SideCards.tsx"), /data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
-});
-
-test("A plan's tile on the Wall answers it in place with the same pair and call, Not this then Approve and start, and no Open it", () => {
-  const wall = readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8");
-  assert.match(wall, /const decide = \(approve: boolean\) => act\(\(\) => rpc\("proposal\.answer", \{ threadId: t\.id, itemId: plan!\.id, approve \}\)\);/);
-  const card = wall.slice(wall.indexOf("{plan && ("), wall.indexOf("{t.status === \"waiting\" && !ask && !question && !plan && ("));
-  assert.ok(card.length > 0, "the plan's tile card was not found");
-  assert.match(card, /data-kind="ghost" data-size="sm" disabled=\{busy\} onClick=\{\(e\) => !keyPressTooSoon\(e\.detail, Date\.now\(\), came\.current\.at\) && decide\(false\)\}>\s*\{NO_WORD\}/);
-  assert.match(card, /data-kind="accent" data-size="sm" disabled=\{busy\} onClick=\{\(e\) => !keyPressTooSoon\(e\.detail, Date\.now\(\), came\.current\.at\) && decide\(true\)\}>\s*\{PLAN_YES\}/);
-  assert.doesNotMatch(card, /Open it/, "a plan's tile still sends you into the session to approve it");
-  // A key pressed as the plan came was meant for what came before it.
-  assert.match(wall, /const asking = ask\?\.id \?\? question\?\.id \?\? plan\?\.id;/);
 });
 
 test("A plan is counted as its finished steps, the running one's place from 0, and how many there are", () => {
@@ -152,23 +140,12 @@ test("A card reads only the items it needs, so a streamed word doesn't redraw it
   assert.equal(isPlanItem(turn(1)) && isPlanItem(plan(1, [])), true);
 });
 
-test("The Wall reads its asks and its gate through the cards' rules, and the cards load a timeline only while asked", () => {
-  const wall = readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8");
-  assert.match(wall, /const \{ ask, question, plan \} = asksOf\(last\);/);
-  // One rule for the last turn: the Wall takes the cards' (card-live-logic.ts lastTurnOf) and keeps none of its own.
-  assert.match(wall, /const last = lastTurnOf\(items\);/);
-  assert.doesNotMatch(wall, /function lastTurnOf\(/, "the Wall keeps a last turn of its own beside the cards'");
-  assert.match(wall, /const \{ ask, question, plan \} = waitingOn\(t, info\);/);
-  assert.match(wall, /const askHere = ask && answersHere\(ask\);/);
-  assert.match(wall, /const q = aloneQuestion\(question\);/);
-  assert.doesNotMatch(wall, /ask\.risk !== "high"/, "the Wall keeps a gate of its own beside the shared one");
+test("The cards load a timeline only while asked, and a refused answer is said in a toast", () => {
   const live = readFileSync(new URL("../../ui/src/app/card-live.ts", import.meta.url), "utf8");
   assert.match(live, /const id = t\.status === "waiting" && !appAsk \? t\.id : undefined;\n  const items = useItemsWhere\(id, isAskItem\);/, "a card holds a timeline it has no ask from");
   // A working card's steps come on its thread (Thread.steps): it holds no timeline for them.
   assert.doesNotMatch(live, /useItemsWhere\(id, isPlanItem\)/, "a working card holds its timeline for a count of steps");
   assert.match(live, /\(e: unknown\) => \(toast\.error\(e instanceof Error \? e\.message : String\(e\)\), false\),/, "a refused answer is thrown into the card");
-  // The comment says what the dedupe covers: the cards' own presses, not the Wall's.
-  assert.doesNotMatch(live, /Wall's copy of the card/);
 });
 
 test("A card offers only what the last turn asks: an older turn's question left asking is never answered over the plan the session waits on now", () => {

@@ -798,7 +798,7 @@ export const design = {
     for (const [k, h] of [...held]) if (key === undefined || h.key === key) writeHeld(k);
   },
   /** Applies changes to a frame through the bridge and writes it, with undo. Live frames hold them in `pending`. */
-  async apply(frame: string, ops: FrameOp[], opts?: { coalesce?: string; own?: boolean }): Promise<{ ok: boolean; error?: string } | undefined> {
+  async apply(frame: string, ops: FrameOp[], opts?: { coalesce?: string; own?: boolean; base?: string }): Promise<{ ok: boolean; error?: string } | undefined> {
     if (state.scrub !== undefined) return;
     const f = frameOf(state, frame);
     if (!f || !ops.length) return;
@@ -813,7 +813,7 @@ export const design = {
     // browser may take apart and put back otherwise: it goes to the engine exactly as written, and the
     // frame is drawn from the file once the engine has taken it (or nothing is drawn when it refuses).
     const before = state.html[frame] ?? "";
-    const eye = state.mock || !ops.some((o) => "html" in o);
+    const eye = state.mock || (opts?.base === undefined && !ops.some((o) => "html" in o));
     const shown = eye ? await frames.apply(frame, ops).catch(() => undefined) : undefined;
     const drop = (ids: string[]) => {
       // A node that went away takes its selection with it.
@@ -838,7 +838,8 @@ export const design = {
     try {
       // The revision this window believed the frame was at when the call went out.
       let believed: string | undefined;
-      const r = await inOrder(frame, () => ((believed = state.revs[frame]), rpc("canvas.frame.apply", { cwd, file, frame, ops, threadId: s.threadId })));
+      const r = await inOrder(frame, () => ((believed = state.revs[frame]), rpc("canvas.frame.apply", { cwd, file, frame, ops, threadId: s.threadId, ...(opts?.base === undefined ? {} : { base: opts.base }) })));
+      if (opts?.base !== undefined && (state.cwd !== cwd || state.file?.id !== file)) return;
       ownRev(r.rev);
       setNow({ revs: { ...state.revs, [frame]: r.rev } });
       // N2: the source had moved on (an agent's write the watcher hadn't told of yet): the file holds

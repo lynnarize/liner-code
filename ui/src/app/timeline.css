@@ -460,7 +460,7 @@ button.lc-ledger-r {
    One line under the cards (SPEC rule 6, 2026-11-25): the working mark, the newest step, which slides
    up into place as the next one starts (Timeline.tsx, Slide), its time and a ›. Pressed, the steps so
    far open over it. It sits over the message box in every place a turn is shown (Session.tsx,
-   design/Chat.tsx, security/ScanSession.tsx, SideChat.tsx) and on the Wall's tiles. */
+   design/Chat.tsx, security/ScanSession.tsx, SideChat.tsx). */
 /* Line and dot (board Main): the one moving mark, the step's words in the second ink at 13px, the seconds dim, the arrow. */
 .lc-ll {
   display: grid;
@@ -542,16 +542,12 @@ button.lc-ledger-r {
   gap: 2px;
   margin-left: auto;
 }
-/* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. A Wall tile has
-   no room for them. */
+/* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. */
 .lc-ll-tags {
   margin-left: auto;
 }
 .lc-ll-tags ~ .lc-ll-end {
   margin-left: 0;
-}
-.lc-ll.lc-wt-ll .lc-ll-tags {
-  display: none;
 }
 /* In the turn (Timeline.tsx TurnLive) the steps so far open under the row, as the folded line's do. */
 .lc-ll[data-in-turn] > .lc-steps {

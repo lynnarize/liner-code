@@ -43,7 +43,8 @@ import { Canvas, fit, parentIn } from "./Canvas";
 import { Dock } from "./Dock";
 import { DockFloat, DockHosts, useHosts, useShownSize } from "./Chat";
 import { DesignPanel } from "./panel/Panel";
-import { setPanelShown, usePanel, usePanelTab } from "./panel/tabs";
+import { iconStart } from "./icon-start";
+import { getPanel, setPanelShown, showPanelTab, usePanel, usePanelTab } from "./panel/tabs";
 import { TopBuild } from "./BuildTab";
 import { compareOn, openCompare } from "./Compare";
 import { useBuilds } from "./BuildTab";
@@ -576,6 +577,12 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
     return () => (window.removeEventListener("ld:insp-tab", hear), window.removeEventListener("ld:panel-toggle", toggle));
   }, []);
   // The chat: open (the panel's Chat tab) or closed, and the hosts its one composer and conversation go in.
+  useEffect(() => {
+    if (mine && iconStart({ cwd, file: tab.file })) {
+      keepInsp(true);
+      showPanelTab("icons");
+    }
+  }, [mine, cwd, tab.file]);
   const row = useRef<HTMLDivElement>(null);
   const { size, minimise } = useShownSize(row, thread?.id);
   const made = useHosts();
@@ -613,6 +620,10 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
       if (e.isComposing || typing(e.target) || isLeanOpen() || document.querySelector("dialog[open], .lc-pop-panel") || settingsOver(e.target, document)) return;
       const s = getDesign();
       const done = () => (e.preventDefault(), e.stopPropagation());
+      if (getPanel().open && getPanel().at === "icons") {
+        if (e.key === "Escape") return done(), showPanelTab("design");
+        if (!matches(e, "mod+z") && !matches(e, "mod+shift+z") && !matches(e, "mod+y")) return;
+      }
       if (matches(e, "mod+z")) return done(), design.undo();
       if (matches(e, "mod+shift+z") || matches(e, "mod+y")) return done(), design.redo();
       if (matches(e, "mod+0")) return done(), fit(cv.current, "actual");
@@ -665,7 +676,7 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
           <div className="ld-sheet">
             {/* The chat is the panel's Chat tab (panel/Chat.tsx); the split stays, so the canvas is never drawn anew around it. */}
             <div ref={row} className="ldc-split">
-              <div className="ld-cv">
+              <div className="ld-cv" inert={inspShown && tabAt === "icons"}>
                 {fileId && mine ? (
                   <FaceBoundary what="canvas">
                     <Canvas root={cv} />
@@ -700,6 +711,7 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
                 {fileId && mine && <ZoomChip cv={cv} />}
                 <DockFloat />
               </div>
+              <div id="ld-icons-host" hidden={!inspShown || tabAt !== "icons"} />
             </div>
           </div>
           </div>

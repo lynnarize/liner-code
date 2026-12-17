@@ -186,6 +186,10 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Your accounts and your data
 
+- **Icon sets** in Liner Design use the model you select in the Icons tab. Draw icons and Redraw send
+  the names, guidance, palette, stroke settings and paths of up to three pinned examples, plus the
+  current drawing for a redraw. Normal model usage applies. Liner leaves the frame and chat out of
+  that prompt. Reviewing, changing style, exporting and placing an icon need no model call.
 - **Sign-ins stay with each tool.** Liner Code runs the tools you installed, unmodified, and asks
   them only whether they're signed in (`claude auth status`, `codex login status`); "Sign in"
   opens the tool's own login in Terminal. It never sees, stores or forwards a sign-in.
@@ -474,6 +478,15 @@ useful line. One of your agents can run alone instead.
   `~/.liner-code/usage.jsonl`, and the Usage page adds them up.
 
 ## Designs
+
+On Design Home choose **Start from an idea → Icon set**, then describe the set and press Send.
+For example, try “12 weather icons, 2px stroke, rounded corners”. The selected lead model draws
+the set for review. To give explicit names, open **Icon sets** on the canvas toolbar or choose
+**+ → Icons** in the panel. Enter up to twelve names separated by commas and press **Draw icons**. Check the
+16 px previews and keep the ones you like. Liner pins up to three drawings from your first batch
+as examples. Redraw adds a version without changing pinned references. To place an icon, pick a
+drawn frame, container or SVG on the canvas, open Icons and choose **Preview in frame**. Placed
+icons are independent copies. You can also copy SVG or JSX and export selected SVGs as a ZIP.
 
 Ask any agent for a screen, a page or a prototype and it draws it in the **Design** surface
 beside the session (⌘⇧E), the same with Claude Code, Codex, OpenCode, Hermes, any ACP agent or a

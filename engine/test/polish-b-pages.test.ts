@@ -1,7 +1,7 @@
 /*
-  Board 2, "Shell and Home" (Phase B of the 2026-12-04 polish build), its pages: one page header on Home, The Wall, Pull
-  requests, Issues, Add-ons and a session; one empty state on The Wall, Add-ons, the lists, the sidebar and ⌘K; one chip
-  for Home's pickers, the list filters and The Wall's tabs; Home's branch as a quiet caption; the whale's corner caption
+  Board 2, "Shell and Home" (Phase B of the 2026-12-04 polish build), its pages: one page header on Home, the Library, Pull
+  requests, Issues, Add-ons and a session; one empty state on the Library, Add-ons, the lists, the sidebar and ⌘K; one chip
+  for Home's pickers and the list filters; Home's branch as a quiet caption; the whale's corner caption
   held still at 11 with no label pointing at the whale; and the area's smaller lines (one list heading, one badge, no
   inverted ink button). Read from the stylesheets and the pages' source as written, and what an empty list says from its
   logic itself. Run with `node --test engine/test/polish-b-pages.test.ts`.
@@ -39,31 +39,31 @@ test("The header title is one style in every face: 13 at 500 in the ink, the ses
   // Renaming in place writes at the title's size, not at a 15/600 of its own.
   assert.equal(one(css, ".lc-title-edit", "font-size"), "var(--lc-t-ui)");
   assert.equal(one(css, ".lc-title-edit", "font-weight"), "500");
-  assert.equal(blocks(sheet("wall.css"), ".lc-wall .lc-top .lc-title").length, 0, "The Wall still sizes its title on its own");
 });
 
-test("Home, The Wall, Inbox and Add-ons each start with the one page header", () => {
+test("Home, the Library, Inbox and Add-ons each start with the one page header", () => {
   // Home's header title is plain words (polish-b-review-ui.test.ts): the question over the box is its one h1.
   assert.match(src("Home.tsx"), /<PageHead plain title="New chat"/);
   assert.doesNotMatch(src("Home.tsx"), /lc-home-crumb/);
-  assert.match(src("Wall.tsx"), /<PageHead[\s\S]{0,200}The Wall/);
-  assert.doesNotMatch(src("Wall.tsx"), /className="lc-title"/);
+  // The Library has the shelf's head (shelf.tsx Shelf): the large title in the page, its top row empty.
+  assert.match(src("LibraryPage.tsx"), /<Shelf title="Library"/);
+  assert.doesNotMatch(src("LibraryPage.tsx"), /className="lc-title"/);
   // Inbox (Pull requests and Issues in one since 2026-12-11) draws the page header's own row, its kinds and filters in it.
   assert.match(src("Inbox.tsx"), /<header className="lc-top lc-phead lc-ibx-head" data-drag>[\s\S]{0,200}<h1 className="lc-phead-t">Inbox<\/h1>/);
   assert.doesNotMatch(sheet("worklists.css"), /\.lc-wl-title|\.lc-wl-count/);
-  assert.match(src("AddonsPage.tsx"), /<PageHead title="Add-ons"/);
+  // Add-ons takes the Library's head since 2026-12-15 (shelf.tsx Shelf): the large title in the page, its top row empty.
+  assert.match(src("AddonsPage.tsx"), /<Shelf\s+title="Add-ons"/);
 });
 
-test("Add-ons has a top row with its actions in it at 28, and no 24px title or subtitle in the page", () => {
+test("Add-ons has the Library's head: the large title, the search, and Add one at its right at 28, with Look again in its menu", () => {
   const page = src("AddonsPage.tsx");
-  const head = span(page, '<PageHead title="Add-ons"', "</PageHead>");
-  // Look again at the row's 28, and Add one as the page's one main button in the action colour.
-  assert.match(head, /<LookAgain size="md"/);
+  const head = span(page, "<Shelf", "<ShelfTabs");
+  // Add one as the page's one main button in the action colour, its other ways in the split's menu, Look again among them.
+  assert.match(head, /end=\{/);
   assert.match(head, /data-kind="accent" onClick=\{\(\) => setAdding\("source"\)\}/);
   assert.match(head, /triggerAttrs=\{\{ "data-kind": "accent" \}\}/);
-  // What it counts shows only when something is added.
-  assert.match(head, /count=\{shown\.length \? `\$\{shown\.length\} added` : undefined\}/);
-  assert.doesNotMatch(page, /lc-ao-head|lc-ao-acts|Turn on and set up what you've added/);
+  assert.match(head, /<Row title=\{looking \? "Looking" : "Look again"\} [^\n]*onPick=\{\(\) => \(close\(\), refresh\(\)\)\} \/>/);
+  assert.doesNotMatch(page, /<PageHead|<LookAgain|lc-ao-head|lc-ao-acts|Turn on and set up what you've added/);
   const css = sheet("addons-page.css");
   assert.equal(blocks(css, ".lc-ao-head h1").length, 0, "the in-page 24px title is still drawn");
   // LookAgain gives a 28 button when asked, its small 24 everywhere else.
@@ -72,20 +72,15 @@ test("Add-ons has a top row with its actions in it at 28, and no 24px title or s
   assert.match(look, /data-size=\{size === "sm" \? "sm" : undefined\}/);
 });
 
-test("The Wall says it is empty with the one empty state, its icon at 16, and Add-ons with its first cover", () => {
-  const wall = src("Wall.tsx");
-  assert.doesNotMatch(wall, /<PaneNote/);
-  assert.match(wall, /<Empty icon=\{<I\.wall size=\{16\} \/>\} title="Nothing on the Wall yet" line="Sessions come here/);
-  // An empty column says one quiet line (wall-board.ts COLUMNS), not the empty state: the board around it says the rest.
-  assert.match(src("wall-board.ts"), /\{ kind: "working", name: "Working", none: "Nothing is working\." \}/);
-  assert.match(wall, /<p className="lc-wall-none">\{c\.none\}<\/p>/);
-  assert.doesNotMatch(wall, /Show them all/, "an empty column still offers the way back to a filter that is gone");
+test("The Library says it is empty in one line with its ideas under it, and Add-ons with its first cover", () => {
+  const lib = src("LibraryPage.tsx");
+  assert.doesNotMatch(lib, /<PaneNote/);
+  assert.match(lib, /<p className="lc-shelf-none lc-lib-lead">\{counting \? "Looking through your sessions for what your agents made\." : NONE_YET\}<\/p>/);
   const addons = src("AddonsPage.tsx");
   assert.doesNotMatch(addons, /<PaneNote/);
-  // Nothing added (the magazine build, 2026-12-06): the cover says what an add-on is, with Make one with an agent, and no shelf heading over nothing.
-  assert.match(addons, /\{cover \? \(\s*<CoverStory [^\n]*\/>\s*\) : \(\s*<FirstCover onMake=\{onMake\} /);
-  assert.match(addons, /data-kind="accent" onClick=\{onMake\}>\s*<I\.mark size=\{14\} \/>\s*Make one with an agent/);
-  assert.match(addons, /\{\(shown\.length > 0 \|\| removed\.length > 0\) && \(\s*<section className="lc-ao-sec" aria-labelledby="lc-ao-shelf">/);
+  // Nothing added (the Library's look, 2026-12-15): one line where the tabs would be, then the ideas; no tabs over nothing.
+  assert.match(addons, /\{shown\.length > 0 \|\| removed\.length > 0 \? \(\s*<ShelfTabs/);
+  assert.match(addons, /<p className="lc-ao-lede">Say what you'd like and an agent makes it\./);
 });
 
 test("A list hidden by a search says so at the list's left with no icon, how many it hides, and Clear the search", () => {
@@ -123,7 +118,7 @@ test("The sidebar's empty lists and ⌘K with nothing found take the one empty s
   assert.equal(one(css, ".l-root .l-cmd__empty", "color"), "var(--l-ink)");
 });
 
-test("Home's pickers, the list filters and The Wall's project filter are the one 28 chip, with no fill or ring of their own", () => {
+test("Home's pickers and the list filters are the one 28 chip, with no fill or ring of their own", () => {
   const home = src("Home.tsx");
   assert.equal((home.match(/triggerClass="lc-chip lc-home-chip"/g) ?? []).length, 3, "a Home picker isn't the one chip");
   assert.match(home, /<span className="lc-chip lc-home-chip" data-still/);
@@ -139,9 +134,6 @@ test("Home's pickers, the list filters and The Wall's project filter are the one
   // The toolbar's field and icon buttons stand at the chips' 28.
   assert.equal(one(wl, ".lc-wl-field", "height"), "28px");
   assert.equal(one(wl, ".lc-wl-ib", "height"), "28px");
-  assert.match(src("Wall.tsx"), /<Pop menu align="end" label=\{`Show: \$\{named \?\? "All projects"\}\. Change it`\} width=\{240\} triggerClass="lc-chip lc-wall-proj" trigger=\{<ChipFace caret>\{named \?\? "All projects"\}<\/ChipFace>\}>/);
-  assert.equal(blocks(sheet("wall.css"), ".lc-wall-tab").length, 0, "The Wall's 12.5 tab is still drawn");
-  assert.equal(blocks(sheet("wall.css"), ".lc-wall-proj").length, 0, "The Wall's project filter draws a chip of its own");
 });
 
 test("Home's branch is a quiet caption after the place chip, not a chip that does nothing", () => {
@@ -184,15 +176,14 @@ test("Lists take the one heading and the one badge: 12/500 in the third ink, a f
   assert.equal(one(wl, ".lc-wl-tag", "height"), "18px");
   assert.equal(one(wl, ".lc-wl-tag", "font-weight"), "500");
   assert.match(src("worklists-logic.ts"), /if \(p\.state === "draft"\) out\.push\(\{ text: "Draft", tone: "muted" \}\);/);
-  // Add-ons is a magazine since 2026-12-06, not a list: its sections take a magazine's heads, and the old list's are gone.
+  // Add-ons takes the Library's section heads since 2026-12-15 (shelf.css .lc-shelf-sec): the magazine's and the old list's are gone.
   const ao = sheet("addons-page.css");
-  assert.equal(one(ao, ".lc-ao-sh h2", "font-size"), "20px");
+  assert.equal(blocks(ao, ".lc-ao-sh h2").length, 0, "the magazine's section head is still drawn");
   assert.equal(blocks(ao, ".lc-ao-list .lc-ao-h").length, 0, "the old list heading is still drawn");
 });
 
 test("No page of board 2 draws the inverted ink button: its one main action is the action colour", () => {
-  for (const file of ["Home.tsx", "Wall.tsx", "Inbox.tsx", "worklists-parts.tsx", "AddonsPage.tsx"]) {
+  for (const file of ["Home.tsx", "LibraryPage.tsx", "Inbox.tsx", "worklists-parts.tsx", "AddonsPage.tsx"]) {
     assert.doesNotMatch(src(file), /data-kind="(ink|primary|outline)"|"data-kind": "primary"/, `${file} still draws an ink button`);
   }
-  assert.match(src("Wall.tsx"), /data-kind="accent" data-size="sm" disabled=\{busy\}/);
 });

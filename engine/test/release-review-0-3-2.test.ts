@@ -1,7 +1,7 @@
 /*
-  Faults found in the review of the app before 0.3.2: the inspector looping on a frame, the Wall's Review queue missing
-  open pull requests, a team turned off by one press, a bulk Dismiss reaching findings out of sight, a question's own words
-  coming back twice, split view's Previous, Next and line asks finding nothing, a Browser ask card holding the app's keys,
+  Faults found in the review of the app before 0.3.2: the inspector looping on a frame, a team turned off by one press,
+  a bulk Dismiss reaching findings out of sight, a question's own words coming back twice, split view's Previous, Next
+  and line asks finding nothing, a Browser ask card holding the app's keys,
   Mark unread undone at once, a dragged queued message dropping its id in the box, and pages Liner Design's keyboard
   couldn't reach. The deciding part is run as a pure function where one could be pulled out; the wiring in the
   components is read from the source as written (precedent: reviewed-faults.test.ts).
@@ -12,8 +12,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import type { Thread } from "../../contracts/src/index.ts";
-import { needsReview } from "../../ui/src/app/session-state.ts";
 import { answerOf, OTHER, seedOf } from "../../ui/src/app/question-seed.ts";
 import { pickedToAct } from "../../ui/src/app/security/picks.ts";
 import { anyModal } from "../../ui/src/app/menu-keys.ts";
@@ -58,13 +56,6 @@ test("Every Liner Design selector hands back the same value while nothing change
     }
   }
   assert.deepEqual(fresh, [], "a selector builds a fresh array or object on every read");
-});
-
-test("The Wall's Review queue counts a session whose pull request is open, as gh says it", () => {
-  const t = { archived: false, done: false, status: "idle", toReview: 0, pr: { number: 4, url: "u", state: "OPEN" } } as unknown as Thread;
-  assert.equal(needsReview(t), true, "an open pull request is not in the Review queue");
-  assert.equal(needsReview({ ...t, pr: { ...t.pr!, state: "MERGED" } }), false);
-  assert.equal(needsReview({ ...t, pr: undefined }), false);
 });
 
 test("Nothing in the details card (which took the Session surface's rows) turns a running team off on one press: the Multi-agent row went, and the team card's Turn it off asks first", () => {

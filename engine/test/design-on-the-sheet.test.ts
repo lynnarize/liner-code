@@ -83,7 +83,7 @@ test("Build is said once, as the top row's quiet pill that opens the panel's Bui
   // Since the redraw (2026-12-13, board Build) Build is a tab of the right panel (from + or the top row's pill), with its foot in the panel's foot slot.
   const tabs = app("design/panel/tabs.ts");
   const ids = [...tabs.matchAll(/\{ id: "(\w+)", label: "([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`);
-  assert.deepEqual(ids, ["design:Design", "chat:Chat", "pictures:Pictures", "build:Build", "checks:Checks", "code:HTML", "lean:Lean", "versions:Versions"], "the panel's tabs are not the board's");
+  assert.deepEqual(ids, ["design:Design", "chat:Chat", "pictures:Pictures", "icons:Icons", "build:Build", "checks:Checks", "code:HTML", "lean:Lean", "versions:Versions"], "the panel's tabs are not the board's");
   const panelBuild = app("design/panel/Build.tsx");
   assert.match(panelBuild, /render: \(tab: string\) => \(tab === "build" \? createElement\(BuildFoot\) : null\)/, "the Build tab's foot is not the panel's, or shows beside another tab");
   const tsx = app("design/BuildTab.tsx");
@@ -112,4 +112,15 @@ test("The checks have no chip in the top row, the Checks tab is offered only whi
   assert.match(panel, /setChecksOn\(true\), showPanelTab\(t\.id\)/, "+ can't turn the checks on");
   const more = span(app("design/DesignFace.tsx"), "function useMore(", "function TopRow(");
   assert.match(more, /\{!checksOn && <Row title="Turn checks on"[^\n]*setChecksOn\(true\)/, "with the checks off there is no way to turn them on in the title's menu");
+});
+
+test("Icon sets keep the inspector reachable when the normal panel would cover the drawing board", () => {
+  const css = sheet("design/icon-sets.css");
+  const icons = app("design/IconSets.tsx");
+  assert.match(app("design/Rail.tsx"), /openPanelTab\("icons"\)/);
+  assert.match(css, /@container ld-face \(max-width: 960px\)[\s\S]*?\.ld-insp-col:has\(> \.ld-panel\[data-tab=icons\]\)\s*\{\s*position: relative/);
+  assert.match(css, /@container ld-face \(max-width: 700px\)[\s\S]*?\.ld-is button\.is-narrow \{ display: inline-flex/);
+  assert.match(icons, /setInspecting\(true\)\}>Inspector/);
+  assert.match(icons, /openPanelTab\("design"\)\}><I.back \/>Canvas/);
+  assert.match(icons, /x.id === last.get\(key\)\?\.set/);
 });

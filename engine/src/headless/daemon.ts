@@ -244,7 +244,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   // every agent tool on PATH would start them (Hermes left its gateway running) and write their folders into this computer's
   // home, and one looked at before then would be whatever is on PATH, an OpenCode the runner logic refuses included.
   onlyTools([]);
-  const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
+  // No Library here: nothing on headless can reach its calls (PASSED), so it would only read logs and write its index.
+  const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, library: false } as never);
   const call = (method: string, params: unknown) => api.call(method, params);
   const runners = new Runners(home, env, o.npm, { warm: o.warm, major: o.major });
   let reporterNow: Reporter | undefined;

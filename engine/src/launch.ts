@@ -22,7 +22,7 @@
 */
 import { execFile, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, Socket } from "node:net";
 import { basename, join, resolve } from "node:path";
 import type { EngineEvent, LaunchAsk, LaunchServer, Risk } from "../../contracts/src/index.ts";
@@ -105,6 +105,8 @@ export function plainJson(text: string) {
 export function readLaunch(root: string): { entries: LaunchEntry[]; file: boolean; error?: string } {
   const path = join(root, ".claude", "launch.json");
   if (!existsSync(path)) return { entries: [], file: false };
+  // A pipe or a device named launch.json would hold the read for good: only a file is read.
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return { entries: [], file: true, error: ".claude/launch.json isn't a file." };
   let doc: unknown;
   try {
     doc = JSON.parse(plainJson(readFileSync(path, "utf8")));
@@ -316,6 +318,8 @@ type Run = {
   root: string;
   entry: LaunchEntry;
   port: number;
+  /** The port it was started on: its entry's, or a free one picked here. `port` moves off it only to one it printed. */
+  given: number;
   child: ChildProcess;
   status: "starting" | "running";
   startedAt: number;
@@ -533,6 +537,18 @@ export class Launcher {
     return which.length;
   }
 
+  /**
+    What has run in `root` since this engine started, for the Library (library.ts): each server starting or running, with the
+    port it really answers on and the session that started it, and each that ended, with why when it ended badly.
+  */
+  ran(root: string): { name: string; status: LaunchServer["status"]; port: number; threadId?: string; failed?: string; own?: true }[] {
+    const out: { name: string; status: LaunchServer["status"]; port: number; threadId?: string; failed?: string; own?: true }[] = [];
+    // `own`: it answers on the port its entry names or the one it was given here, not one it only printed.
+    for (const r of this.runs.values()) if (r.root === root) out.push({ name: r.entry.name, status: r.status, port: r.port, threadId: r.threadId, ...(r.port === r.given ? { own: true as const } : {}) });
+    for (const [k, x] of this.ended) if (k.startsWith(`${root}\0`) && !this.runs.has(k)) out.push({ name: k.slice(root.length + 1), status: "stopped", port: x.port, ...(x.failed ? { failed: x.reason } : {}) });
+    return out;
+  }
+
   /** The app shows this session: its folder counts as looked at, and what stopped while no one looked starts again. */
   seen(threadId: string) {
     this.seenAt.set(threadId, this.now());
@@ -718,7 +734,7 @@ export class Launcher {
     }
     closesOnExit(child);
     let gone!: () => void;
-    const r: Run = { key, root, entry: e, port, child, status: "starting", startedAt: this.now(), threadId, tail: [], done: false, gone: new Promise<void>((ok) => (gone = ok)), ready: Promise.resolve(), spawnedAt: Date.now() };
+    const r: Run = { key, root, entry: e, port, given: port, child, status: "starting", startedAt: this.now(), threadId, tail: [], done: false, gone: new Promise<void>((ok) => (gone = ok)), ready: Promise.resolve(), spawnedAt: Date.now() };
     this.runs.set(key, r);
     this.ended.delete(key);
     // Spawned: from here a stop finds it among the runs.

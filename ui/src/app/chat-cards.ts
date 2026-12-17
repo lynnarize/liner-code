@@ -49,7 +49,7 @@ export function teamLine(members: Pick<SwarmMember, "name" | "state" | "now">[])
 
 /**
   A plain crew (agents a model sent, not a Teamwork or a Swarm) in a few words, as its card's head says them and the
-  folded lines on a Wall tile and in Liner Design's small chat repeat them: "2 working, 1 finished". Nothing while none
+  folded lines in Liner Design's small chat repeat them: "2 working, 1 finished". Nothing while none
   is at work: the card shows only then.
 */
 export const crewCounts = (working: number, finished: number) => (working ? [`${working} working`, finished && `${finished} finished`].filter(Boolean).join(", ") : "");

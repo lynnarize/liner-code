@@ -124,10 +124,13 @@ export function newDesign(h: StartHost, a: { title?: string; size?: DesignSize |
   home are read, and each of those only for its design cards (Store.peek), so listing neither parses nor keeps a whole
   timeline. A side chat, a session of Liner Security's, an archived one and a design's own session (it draws on the canvas)
   are left out. Titles are compared with their spaces made single, as a design file's title is made (createFile), and two
-  sessions of one project with a design of the same title list it once, as the one changed last.
+  sessions of one project with a design of the same title list it once, as the one changed last. One whose design file you
+  deleted is left out too (removedTitles): listed again in the deleted one's place, under its name, it read as a Delete that
+  did nothing, and a press on it made the file again. A version its session shows after that is new work, and is listed.
 */
-function codeDesigns(h: StartHost, filesAt: (cwd: string) => DesignFileInfo[]): Map<string, CodeDesignInfo[]> {
+function codeDesigns(h: StartHost, filesAt: (cwd: string) => DesignFileInfo[], only?: DesignScope): Map<string, CodeDesignInfo[]> {
   const out = new Map<string, CodeDesignInfo[]>();
+  const gone = new Map<string, Map<string, number>>();
   let kept: Set<string>;
   try {
     kept = new Set(readdirSync(join(h.store.home, "designs")));
@@ -136,6 +139,7 @@ function codeDesigns(h: StartHost, filesAt: (cwd: string) => DesignFileInfo[]): 
   }
   for (const t of h.store.threads) {
     if (!kept.has(t.id) || t.archived || t.sideOf || t.security || t.design || t.routine) continue;
+    if (only && !only.threads?.has(t.id) && !only.projects?.has(t.projectId)) continue;
     // Peeked in the log's order, which designsOf goes by: a timeline let go of stays out of memory.
     const shown = designsOf(h.store.peek(t.id, ["design"]));
     if (!shown.length) continue;
@@ -156,10 +160,12 @@ function codeDesigns(h: StartHost, filesAt: (cwd: string) => DesignFileInfo[]): 
     } catch {
       continue;
     }
+    let removed = gone.get(project.id);
+    if (!removed) gone.set(project.id, (removed = removedTitles(h, project)));
     const list = out.get(project.id) ?? [];
     for (const { item } of shown) {
       const title = named(item.title);
-      if (titles.has(title)) continue;
+      if (titles.has(title) || item.at <= (removed.get(title) ?? -1)) continue;
       const row = { threadId: t.id, design: item.design, title, size: item.size, updated: item.at };
       const same = list.findIndex((x) => x.title === title);
       if (same < 0) list.push(row);
@@ -190,24 +196,31 @@ export function picturesOf(cwd: string, slug: string): Pick<DesignFileInfo, "pic
   return names.length ? { pictures: names.length, shots: names.slice(0, 4).map((n) => `assets/${n}`) } : {};
 }
 
-/** design.all: designs on their own first (always), then each project that has design files or designs its Code sessions showed; newest first inside each. */
-export function allDesigns(h: StartHost): { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] }[] {
+/** design.all: designs on their own first (always), then each project that has design files or designs its Code sessions showed; newest first inside each. `peek`: read only, nothing on disk made or mended (the Library, which looks on its own, unasked). */
+/**
+  Part of what allDesigns lists, for the Library as one folder or one session changes: the design files of these projects,
+  and the designs these sessions (and every session of these projects) showed. A project outside it lists no files.
+*/
+export type DesignScope = { projects?: Set<string>; threads?: Set<string> };
+
+export function allDesigns(h: StartHost, peek = false, only?: DesignScope): { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] }[] {
   const ctx = h.ctx();
   // Each folder's files read once, for the projects and for the Code sessions' designs alike.
   const read = new Map<string, DesignFileInfo[]>();
   const filesAt = (cwd: string) => {
     let files = read.get(cwd);
-    if (!files) read.set(cwd, (files = listFiles(ctx, cwd)));
+    if (!files) read.set(cwd, (files = listFiles(ctx, cwd, peek)));
     return files;
   };
-  const code = codeDesigns(h, filesAt);
+  const code = codeDesigns(h, filesAt, only);
   // The Library's pictures, counted only for the projects listed here (codeDesigns reads names alone).
   const withFacts = (cwd: string) => filesAt(cwd).map((f) => (f.unreadable ? f : { ...f, ...picturesOf(cwd, f.id) }));
   const out: { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[]; at: number }[] = [];
   for (const project of h.store.projects) {
     let files: DesignFileInfo[] = [];
+    if (only && !only.projects?.has(project.id) && !code.has(project.id)) continue;
     try {
-      if (existsSync(project.path)) files = withFacts(project.path);
+      if ((!only || only.projects?.has(project.id)) && existsSync(project.path)) files = withFacts(project.path);
     } catch {
       // .liner or .liner/designs is a link: no design files there to list.
     }
@@ -672,6 +685,31 @@ function drawer(h: StartHost, ctx: DesignCtx, project: Project, cwd: string, slu
   return id ? h.store.threads.find((t) => t.id === id) : undefined;
 }
 
+/** The titles of a project's design files in the trash, and when each was removed. One put back (design.unremove) has left it. */
+function removedTitles(h: StartHost, project: Project): Map<string, number> {
+  const out = new Map<string, number>();
+  let dir: string;
+  let slugs: string[];
+  try {
+    dir = dirname(fileTrash(h.store.home, resolve(h.ctx().folder(project.path)), "x"));
+    slugs = readdirSync(dir);
+  } catch {
+    // Nothing of this project was removed.
+    return out;
+  }
+  for (const slug of slugs) {
+    try {
+      const entry = JSON.parse(readFileSync(join(dir, slug, "entry.json"), "utf8")) as { at: number; title?: string };
+      // One removed before the entry kept its title is known by its own index.
+      const title = named(entry.title ?? (JSON.parse(readFileSync(join(dir, slug, "design", "design.json"), "utf8")) as { title?: string }).title);
+      out.set(title, Math.max(entry.at, out.get(title) ?? 0));
+    } catch {
+      // A copy half made, or an index that can't be read: no title to go by.
+    }
+  }
+  return out;
+}
+
 /**
   design.remove. In a project: the design file's folder (checked as it's copied), its build copies
   and its picture setting go to the trash, then from the folder and the engine's keys. A design on
@@ -695,6 +733,8 @@ export async function removeDesignFile(h: StartHost, a: { projectId: string; fil
   }
   const home = store.home;
   const into = fileTrash(home, cwd, slug);
+  // Its title, so the same design isn't listed again from the Code session that drew it (codeDesigns).
+  const title = listFiles(ctx, cwd, true).find((f) => f.id === slug && !f.unreadable)?.title;
   const next = `${into}.${uid("rm")}`;
   try {
     mkdirSync(next, { recursive: true });
@@ -702,7 +742,7 @@ export async function removeDesignFile(h: StartHost, a: { projectId: string; fil
     const built = builtOf(home, cwd, slug);
     if (existsSync(built)) cpSync(built, join(next, "built"), { recursive: true });
     const pref = picturesPref(home, cwd, slug);
-    writeFileSync(join(next, "entry.json"), JSON.stringify({ at: Date.now(), slug, ...(pref ? { pictures: pref } : {}) }));
+    writeFileSync(join(next, "entry.json"), JSON.stringify({ at: Date.now(), slug, ...(title ? { title } : {}), ...(pref ? { pictures: pref } : {}) }));
     rmSync(into, { recursive: true, force: true });
     renameSync(next, into);
   } catch (e) {

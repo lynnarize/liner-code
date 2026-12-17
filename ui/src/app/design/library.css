@@ -50,45 +50,134 @@
   width: 100%;
   max-width: none;
 }
-/* The ways to start, centred under the box. */
-.ld-lib-starts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  /* A little wider than the box, so the five fit on one line under it as the board has them. */
-  margin: 14px -48px 0;
+/* The idea label and examples sit on the first line, leaving the real field editable and the draft untouched. */
+.ld-lib-ask .lc-chips:has(.ld-idea-prompt) {
+  position: relative;
+  height: 0;
+  margin: 0;
 }
-.ld-lib-start {
+.ld-idea-prompt {
+  position: absolute;
+  display: flex;
+  align-items: start;
+  inset: 0 8px auto 0;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--l-ink-3);
+  pointer-events: none;
+}
+.ld-idea-mode {
+  pointer-events: auto;
   display: inline-flex;
-  flex: none;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  flex: none;
+  width: 78px;
   height: 22px;
-  padding: 0 8px 0 7px;
-  border: 0;
-  border-radius: 999px;
   background: var(--l-wash-2);
-  font: inherit;
-  font-size: 12px;
   color: var(--l-ink-2);
-  white-space: nowrap;
+  border: 0;
+  border-radius: 5px;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  font: 500 13px/1 var(--lc-font-name);
+}
+.ld-idea-mode:hover { background: var(--l-wash-3); }
+.ld-lib-ask .lc-card:has(.ld-idea-mode) .lc-field-box { margin-left: 86px; }
+.ld-lib-ask .lc-card:has(.ld-idea-prompt) textarea::placeholder { color: transparent; }
+.ld-lib-ask .lc-card:has(textarea:not(:placeholder-shown)) .ld-idea-examples { display: none; }
+.ld-idea-examples {
+  display: grid;
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+}
+.ld-idea-examples > span { grid-area: 1 / 1; min-width: 0; }
+.ld-idea-examples > span:not(:first-child) { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ld-idea-mode { animation: ld-idea-in 200ms var(--l-ease-enter); }
+  .ld-idea-examples > span { animation: ld-idea-cycle 12s ease-in-out infinite; }
+  .ld-idea-examples > span:nth-child(2) { animation-delay: 4s; }
+  .ld-idea-examples > span:nth-child(3) { animation-delay: 8s; }
+}
+@keyframes ld-idea-in {
+  from { opacity: 0; transform: translateY(3px); }
+}
+@keyframes ld-idea-cycle {
+  0% { opacity: 0; transform: translateY(7px); }
+  2%, 31% { opacity: 1; transform: translateY(0); }
+  33.33%, 100% { opacity: 0; transform: translateY(-7px); }
+}
+
+/* The six starting points share a row, or two rows on a narrow sheet. */
+.ld-lib-starts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
+  justify-items: center;
+  max-width: 580px;
+  margin: 17px auto 0;
+  row-gap: 15px;
+}
+.ld-idea-title {
+  grid-column: 1 / -1;
+  color: var(--l-ink-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.ld-lib-starts .ld-lib-start {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 14px;
+  color: var(--l-ink);
+  background: transparent;
+  cursor: pointer;
+  font: 500 13px/18px var(--lc-font-name);
+  white-space: nowrap;
 }
 .ld-lib-start > svg {
-  flex: none;
-  color: var(--l-ink-3);
+  width: clamp(62px, 7vw, 76px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 21%;
+  color: var(--l-ink);
+  background: var(--l-wash-2);
+  box-shadow: inset 0 0 0 1px var(--lc-line);
+}
+.ld-lib-starts > .ld-lib-start:last-child > svg { padding: 26px; box-sizing: border-box; }
+.ld-lib-start[aria-pressed="true"] > svg, .ld-lib-start[aria-expanded="true"] > svg {
+  background: var(--l-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--l-accent);
+}
+.ld-idea-new {
+  margin-top: -4px;
+  font-size: 11px;
+  line-height: 15px;
+  border-radius: 5px;
+  padding: 0 5px;
+  color: var(--l-ink-2);
+  box-shadow: inset 0 0 0 1px var(--lc-line);
 }
 @media (hover: hover) {
-  .ld-lib-start:hover {
-    background: var(--l-wash-3);
-    color: var(--l-ink);
-  }
+  .ld-lib-start:hover > svg { background-color: var(--l-wash-3); }
 }
-.ld-lib-start[aria-expanded="true"] {
-  background: var(--l-wash-3);
-  color: var(--l-ink);
+@media (prefers-reduced-motion: no-preference) {
+  .ld-lib-start > svg { transition: background-color 160ms ease, transform 160ms var(--l-ease-out); }
+  .ld-lib-start:hover > svg { transform: translateY(-2px); }
+  .ld-lib-start:active > svg { transform: scale(.96); }
+}
+.ld-lib-ask { container-type: inline-size; padding-bottom: clamp(44px, 8vh, 88px); }
+@container (max-width: 540px) {
+  .ld-lib-starts { grid-template-columns: repeat(3, 1fr); max-width: 316px; }
+  .ld-lib-starts .ld-lib-start { font-size: 12px; }
+  .ld-lib-start > svg { width: 62px; }
+  .ld-lib-starts > .ld-lib-start:last-child > svg { padding: 21px; }
 }
 /* No designs yet: one quiet line under the chips. */
 .ld-lib-first {

@@ -1,6 +1,6 @@
 /*
   The words that answer an agent's ask, the same wherever it is answered: the chat's ask at the composer (Ask.tsx), the
-  sidebar's live cards (card-live-logic.ts) and, by the same rule, The Wall's tiles. "Run it" for a command, "Allow" for any
+  sidebar's live cards (card-live-logic.ts). "Run it" for a command, "Allow" for any
   other step, and "Not this" to say no: one question never reads as "Allow / Deny" in one place and "Run it / Not this" in
   another. No React and no alias imports, so plain Node can test it (engine/test/polish-sidebar.test.ts).
 */

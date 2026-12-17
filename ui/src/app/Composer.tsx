@@ -339,7 +339,7 @@ function keepDraft(key: string, text: string) {
   }
 }
 
-/** Words written to a session elsewhere (its tile on the Wall), put after its draft for its composer to find when it opens. */
+/** Words written to a session elsewhere, put after its draft for its composer to find when it opens. */
 export function addToDraft(key: string, text: string) {
   const was = draftOf(key);
   keepDraft(key, was.trim() ? `${was.trimEnd()}\n\n${text}` : text);
@@ -1608,7 +1608,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                 e.preventDefault();
                 void send(busy && (e.metaKey || e.ctrlKey) ? "steer" : busy ? enterMode : "queue");
               } else if (e.key === "Escape" && busy) {
-                // Taken: a session opened from the Wall goes back to it on an Escape nothing here used (App.tsx).
+                // Taken: Escape stops the turn that runs.
                 e.preventDefault();
                 onStop?.();
               } else if (e.key === "ArrowUp" && !e.altKey && !text && queue.length) {

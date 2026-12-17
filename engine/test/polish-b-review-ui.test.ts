@@ -108,14 +108,14 @@ test("After âŒ˜K's Delete ask closes, the focus goes back where it was before âŒ
   assert.match(app, /<DeleteSession thread=\{deleting\} onClose=\{deleteAsked\}/, "the Delete ask's close leaves the focus on the page");
 });
 
-test("With the sidebar hidden, its dot and its \"N need you\" count what the pill and The Wall count; the Dock keeps its own", () => {
+test("With the sidebar hidden, its dot and its \"N need you\" count what the Sessions heading's pill counts; the Dock keeps its own", () => {
   const app = code("App.tsx");
-  assert.match(app, /const wallNeeds = threads\.filter\(\(t\) => onTheWall\(t\) && statusKind\(t\) === "needs"\)\.length;/);
-  assert.match(app, /needs: wallNeeds, onNew: hiddenNew, onSearch: hiddenSearch \}\), \[face, wallNeeds, hiddenNew, hiddenSearch\]\)/, "the hidden sidebar counts Security's sessions and those off the Wall");
+  assert.match(app, /const pillNeeds = threads\.filter\(\(t\) => openWork\(t\) && statusKind\(t\) === "needs"\)\.length;/);
+  assert.match(app, /needs: pillNeeds, onNew: hiddenNew, onSearch: hiddenSearch \}\), \[face, pillNeeds, hiddenNew, hiddenSearch\]\)/, "the hidden sidebar counts Security's sessions and settled ones");
   // The Dock badge and the menu bar item count every session that needs you, Liner Security's included.
   assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length;\s+useEffect\(\(\) => bridge\.badge\(badgeOn \? needs : 0\), \[needs, badgeOn\]\);/);
-  // The Wall's own pill reads the same test.
-  assert.match(code("Sidebar.tsx"), /const onWallNow = everyThread\.filter\(\(t\) => onTheWall\(t, now\)\);[\s\S]*const wallWaits = onWallNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\)\.length;/);
+  // The Sessions heading's pill reads the same test.
+  assert.match(code("Sidebar.tsx"), /const openNow = everyThread\.filter\(\(t\) => openWork\(t, now\)\);[\s\S]*const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);/);
 });
 
 test("The details card's Escape skips an input method's and closes the card first, open at mount or not", () => {

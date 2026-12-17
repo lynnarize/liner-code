@@ -199,12 +199,11 @@ test("The picture viewer is the one dialog, and Done is its way out", () => {
 });
 
 test("Words a person reads say message box, not composer", () => {
-  assert.match(src("Wall.tsx"), /Your words wait in its message box\./);
   assert.match(src("AddonsPage.tsx"), /"The message box, to put text in for you"/);
   assert.match(src("AddonsPage.tsx"), /"Put text in the message box, for you to send"/);
   assert.match(src("Addon.tsx"), /"can put text in the message box"/);
   assert.match(src("Addon.tsx"), /"put text in the message box for you"/);
-  for (const old of ["Your words wait in its composer.", "The composer, to put text in for you", "Put text in the composer, for you to send", "can put text in the composer", "put text in the composer for you"]) assert.ok(!["Wall.tsx", "AddonsPage.tsx", "Addon.tsx"].some((f) => src(f).includes(old)), `"${old}" is still shown`);
+  for (const old of ["The composer, to put text in for you", "Put text in the composer, for you to send", "can put text in the composer", "put text in the composer for you"]) assert.ok(!["AddonsPage.tsx", "Addon.tsx"].some((f) => src(f).includes(old)), `"${old}" is still shown`);
 });
 
 test("The crew card counts with crewCounts, and Surfaces holds no dead Viewed", () => {

@@ -652,8 +652,8 @@ const ticked = (s: number) => (s < 60 ? `${Math.floor(Math.max(0, s))}s` : durat
 
 /**
   A running turn's state for a status line: whether it waits on you, its one word, and its clock (time spent waiting on you
-  left out): `clock` in whole seconds, `fine` as the folded line will say it (tenths under ten seconds). The live line here,
-  the Wall's tiles and the session's details all read it.
+  left out): `clock` in whole seconds, `fine` as the folded line will say it (tenths under ten seconds). The live line here
+  and the session's details both read it.
 */
 export function liveOf(marks: Mark[], items: Item[]) {
   const first = marks[0];
@@ -1147,7 +1147,7 @@ const tailOf = (s: string, n = 6000) => {
 /*
   Plain names for steps. A tool may title a call with nothing but its kind ("edit", "execute": OpenCode's before it says
   more), and Liner Design's own tools name frames by their ids; neither is words for a person. trailSteps names every step
-  (the trail, the Wall, the Design face's chat row all read it), so the plain names are made there, from what the call
+  (the trail and the Design face's chat row both read it), so the plain names are made there, from what the call
   holds: its path, its command, the frame it touches. The words themselves are contracts/doing.ts's, which the engine's
   doing line (the sidebar's second line) says too.
 */

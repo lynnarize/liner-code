@@ -84,10 +84,10 @@ export const I = {
   split: ph(SquareSplitHorizontalIcon),
   /** A diff in one column, the mirror of `split`. */
   unified: ph(SquareSplitVerticalIcon),
-  /** The Wall: every session at once, four tiles. */
-  wall: ph(SquaresFourIcon),
+  /** The Library: what your agents made, a stack of cards. */
+  library: ph(CardsThreeIcon),
   shrink: ph(ArrowsInIcon),
-  /** The New tab guide: a grid, apart from the Wall's four tiles. */
+  /** The New tab guide: a grid. */
   guide: ph(GridFourIcon),
   /** A small app: a window with its title bar. */
   app: ph(AppWindowIcon),
@@ -282,8 +282,9 @@ export const N = {
   forward: n(ArrowRightIcon),
   plus: n(PlusIcon),
   search: n(MagnifyingGlassIcon),
-  wall: n(SquaresFourIcon),
-  /** Liner Design's Library: a stack of cards, every design you have, so it never reads as The Wall's grid. */
+  /** Cards laid out as tiles (Liner Design's Library, as cards). */
+  tiles: n(SquaresFourIcon),
+  /** The Library, and Liner Design's own of every design you have: a stack of cards. */
   library: n(CardsThreeIcon),
   puzzle: n(PuzzlePieceIcon),
   routines: n(ClockCounterClockwiseIcon),
@@ -386,7 +387,7 @@ const markGrid = (size: number): [number, number] => {
   live blue, the rest of the box at rest: the one mark that moves. Needs you and every warning light all nine
   in amber; Failed is an × in red; finished and not opened is a cross in ink; Stopped is the middle row in
   grey; Finished is the box at rest, all nine faint in grey (2026-12-12, in place of the green tick: a step that
-  passed is StepMark's tick, not this). Every state keeps all nine pixels: the ones a shape leaves out stay faint. The sidebar's rows, ⌘K, The Wall and the turn's live line all
+  passed is StepMark's tick, not this). Every state keeps all nine pixels: the ones a shape leaves out stay faint. The sidebar's rows, ⌘K, the Library and the turn's live line all
   draw this one part, so a state reads the same wherever it is. No tint by model. `brand` is still taken (the places that pass a model's mark need no change)
   but no longer colours it, and nor does `tint`: a Working mark is the same blue wherever it is. Only a mark on a coloured chip (a Design frame's lead or sidekick tag)
   takes the chip's own white, from app.css, so a dark dot never sits on the lead's colour. Checks is a light

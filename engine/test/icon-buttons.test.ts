@@ -1,7 +1,7 @@
 /*
   Icon buttons draw their icon at 16px across the app (the owner's ask, 2026-11-28): a button whose only
   content is an icon asks for `size={16}`, in every face, Settings, the panel, the session header, the message box, the
-  details card, the Wall and pop-ups. The size is asked for in the source, never shrunk by CSS, because the icon wrappers
+  details card, the Library and pop-ups. The size is asked for in the source, never shrunk by CSS, because the icon wrappers
   set the stroke from it (icons.tsx). A stylesheet can't say what a button holds, so this reads the .tsx sources.
   Run with `node --test engine/test/icon-buttons.test.ts`.
 */

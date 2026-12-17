@@ -28,7 +28,7 @@ export function ChipFace({ icon, count, caret, children }: { icon?: ReactNode; c
 }
 
 /**
-  The one chip (board 2 topic 5): a small choice about what you see, Home's pickers, a list's filters, The Wall's tabs.
+  The one chip (board 2 topic 5): a small choice about what you see, Home's pickers, a list's filters.
   28 high, 13 at 400 in the second ink, 8 at its sides, the row corner; no fill at rest, the wash under the pointer, the
   second wash when it is open or picked (`on`, or the aria-selected a tab sets). `icon` 14, `caret` 12, `count` in the
   fourth ink after the words. Every other button attribute passes through (role="tab" and aria-selected for a tab).

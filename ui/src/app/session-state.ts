@@ -1,6 +1,6 @@
 /*
   How a session stands, read from the session alone: where it sits in the sidebar, whether it needs you, and the mark its row
-  shows. One place for every face (Code's sidebar and Wall, Liner Design's rows, Liner Security's, the Dock and the menu bar), so
+  shows. One place for every face (Code's sidebar, Liner Design's rows, Liner Security's, the Dock and the menu bar), so
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
@@ -61,7 +61,7 @@ export const newsForYou = (t: Thread, now = Date.now(), looking = false) => need
 /** How a row stands, as its mark shows it. */
 export type SideState = "working" | "needs" | "limited" | "error" | "done" | "new";
 
-export type WallKind = "needs" | "working" | "done";
+export type StatusKind = "needs" | "working" | "done";
 
 /** Heard from within this long, another computer that reports here is awake (contracts/src/computers.ts): it pushes or asks for its inbox well inside it. */
 export const AWAKE_MS = 2 * 60_000;
@@ -79,16 +79,11 @@ export const worksNow = (t: Thread) => !asleepNow(t) && (t.status === "running" 
 /**
   Which of By status's three a session sits under: Needs you (needsYou and it asks you something: a question, an approval,
   a problem or its plan's limit), else Working (worksNow), else Finished, where a finished session you haven't read leads
-  (its fresh mark says it is new). The sidebar's status headings, The Wall row's pill ("2 need you"), The Wall's filter
-  and its counts, the Dock's count and the menu bar item all take this, so the same sessions are counted the same everywhere: news is not a need (the owner,
-  2026-12-04, after the pill said "7 waiting" over two questions). A tile's own buttons still follow wallKind.
+  (its fresh mark says it is new). The sidebar's status headings, the Sessions heading's pill ("2 need you"), the Dock's count
+  and the menu bar item all take this, so the same sessions are counted the same everywhere: news is not a need (the owner,
+  2026-12-04, after the pill said "7 waiting" over two questions).
 */
-export const statusKind = (t: Thread, now = Date.now()): WallKind => (needsYou(t, now) && asksYou(t) ? "needs" : worksNow(t) ? "working" : "done");
-
-/** Where a session stands on the Wall, from the session alone: the order and the counts need no timelines. One whose turn is over while agents it sent still work is working, not done. */
-export const wallKind = (t: Thread): WallKind => (t.status === "running" && !asleepNow(t) ? "working" : (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited" ? "needs" : t.agentsAtWork ? "working" : "done");
-/** Sessions waiting for review, the Wall's Review queue: Reviewer-blocked, finished with unreviewed files, or with an open pull request (gh says "OPEN", as markStateOf reads it). */
-export const needsReview = (t: Thread) => !t.archived && !t.routine && !t.security && !t.done && (reviewHeld(t) || (t.toReview ?? 0) > 0 || t.pr?.state.toUpperCase() === "OPEN");
+export const statusKind = (t: Thread, now = Date.now()): StatusKind => (needsYou(t, now) && asksYou(t) ? "needs" : worksNow(t) ? "working" : "done");
 
 /** The mark a session's row shows. `busy`: it works now (its turn runs, or agents it sent still do). A session not started yet is "new". */
 export const sideStateOf = (t: Thread, busy = t.status === "running"): SideState =>

@@ -1,6 +1,6 @@
 /*
   The cards at the end of a chat (Timeline.tsx PlanCard, Crew.tsx CrewCard) folded to one line each, as the board Tray
-  draws them folded, for the places too small for the cards themselves: a Wall tile, under its live line, and Liner
+  draws them folded, for the places too small for the cards themselves: Liner
   Design's chat at its smallest, over its live line. Read-only: the words are the cards' own folded heads
   (chat-cards.ts), and the cards show when these do. `onOpen` makes each line a button that opens where the cards are.
 */

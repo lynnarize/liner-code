@@ -15,7 +15,7 @@ import { EngineAway, getState, onNotify, onStream, RpcError, rpc, startEngine, u
 import { useLoadWatch } from "./LoadWatch";
 import { Home } from "./Home";
 import { I } from "./icons";
-import { ACCESS_LEVELS, agentOf, ago, markOf, onTheWall, threadModel, wallShown } from "./model";
+import { ACCESS_LEVELS, agentOf, ago, markOf, openWork, threadModel } from "./model";
 import { SessionMark } from "./SideList";
 import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
@@ -27,10 +27,10 @@ import { reviewHeld, statusKind } from "./session-state";
 import { early, lazyAgain } from "./early";
 // The builder brings Liner's workflow canvas; it loads when you first edit a routine.
 const RoutineBuilder = lazyAgain(() => import("./RoutineBuilder").then((m) => m.RoutineBuilder));
-// Settings, Usage and the Wall load once the app has started and is idle (App, below): early.ts.
+// Settings, Usage and the Library load once the app has started and is idle (App, below): early.ts.
 const SettingsScreen = early(() => import("./Settings").then((m) => m.Settings));
 const UsageScreen = early(() => import("./Usage").then((m) => m.Usage));
-const WallScreen = early(() => import("./Wall").then((m) => m.Wall));
+const LibraryScreen = early(() => import("./LibraryPage").then((m) => m.LibraryPage));
 const Settings = SettingsScreen.View;
 // The Add-ons page and the agent dialog open now and then: they load at idle too, never with launch.
 const AddonsScreen = early(() => import("./AddonsPage").then((m) => m.AddonsPage));
@@ -40,7 +40,7 @@ const AgentDialog = AgentScreen.View;
 // The Add-ons page shows Settings › Add-ons' own list.
 const Setup = lazyAgain(() => import("./Setup").then((m) => m.Setup));
 const Usage = UsageScreen.View;
-const Wall = WallScreen.View;
+const LibraryPage = LibraryScreen.View;
 const RoutinesPage = lazyAgain(() => import("./Routines").then((m) => m.RoutinesPage));
 const Compare = lazyAgain(() => import("./Compare").then((m) => m.Compare));
 // Inbox, from the sidebar's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on it.
@@ -87,8 +87,7 @@ import { DeleteSession } from "./DeleteSession";
 /** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
 const DELETE_ASK = "Delete this session";
 
-/** `wall` on a session: opened from the Wall, so its header has the way back and Esc goes there. */
-type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string; wall?: true } | { kind: "wall" } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" };
+type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number } } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string } | { kind: "library"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" };
 
 /** The same place: the same kind of screen, and the same session, app or comparison on it. */
 const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id : undefined) === ("id" in b ? b.id : undefined);
@@ -96,9 +95,12 @@ const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id :
 const trailed = (v: View): View => (v.kind === "home" ? { kind: "home", projectId: v.projectId } : { ...v });
 
 /** A kept place is trusted only for its outer kind, the words the View type names: a corrupted value starts at Home instead of passing its cast into the code. */
-const VIEW_KINDS = ["home", "addons", "session", "wall", "usage", "routines", "routine", "compare", "app", "inbox"];
-/** Pull requests and Issues became one Inbox (2026-12-11): a place kept from before opens Inbox on that kind, the pull request it showed picked. */
-const OLD_KINDS = ["prs", "issues"];
+const VIEW_KINDS = ["home", "addons", "session", "library", "usage", "routines", "routine", "compare", "app", "inbox"];
+/**
+  Pull requests and Issues became one Inbox (2026-12-11): a place kept from before opens Inbox on that kind, the pull request it
+  showed picked. The board of sessions that stood where the Library is went on 2026-12-15: a place kept from it opens Home.
+*/
+const OLD_KINDS = ["prs", "issues", "wall"];
 const isView = (v: unknown): v is View => {
   const kind = typeof v === "object" && v !== null ? (v as { kind?: unknown }).kind : undefined;
   return typeof kind === "string" && (VIEW_KINDS.includes(kind) || OLD_KINDS.includes(kind));
@@ -107,6 +109,7 @@ const inboxOf = (v: View): View => {
   const old = v as unknown as { kind: string; pick?: unknown };
   if (old.kind === "prs") return { kind: "inbox", tab: "pr", ...(typeof old.pick === "string" && old.pick ? { pick: `pr:${old.pick}` } : {}) };
   if (old.kind === "issues") return { kind: "inbox", tab: "issue" };
+  if (old.kind === "wall") return { kind: "home" };
   return v;
 };
 const readView = (): View => inboxOf(keptRead<View>(sessionStorage, "lc:view", { kind: "home" }, isView));
@@ -268,7 +271,7 @@ export function App() {
   /** A session put away or gone: no longer a place Back or Forward goes; beside another, the other stays. */
   const forget = (id: string) => {
     const t = trail.current;
-    const keep = (list: View[]) => list.filter((v) => !(v.kind === "session" && v.id === id)).map((v) => (v.kind === "session" && v.beside === id ? { kind: "session" as const, id: v.id, wall: v.wall } : v));
+    const keep = (list: View[]) => list.filter((v) => !(v.kind === "session" && v.id === id)).map((v) => (v.kind === "session" && v.beside === id ? { kind: "session" as const, id: v.id } : v));
     t.back = keep(t.back);
     t.forward = keep(t.forward);
   };
@@ -313,11 +316,11 @@ export function App() {
       window.removeEventListener("drop", none);
     };
   }, []);
-  // Settings, Usage, the Wall and the pages from the sidebar's foot, fetched while nothing else is going on, a moment after the app is up.
+  // Settings, Usage, the Library and the pages from the sidebar's foot, fetched while nothing else is going on, a moment after the app is up.
   useEffect(() => {
     if (!ready || !onboarded) return;
     const idle = (fn: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 4000 }) : window.setTimeout(fn, 0));
-    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), WallScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
+    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), LibraryScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
   }, [ready, onboarded]);
   useEffect(() => startDesigns(), []);
@@ -385,7 +388,7 @@ export function App() {
   // The two sides' boxes: F6 moves through the areas of the side you're in.
   const besides = useRef<HTMLDivElement>(null);
   // At Quick motion a view you open shows as it is, in its first frame (look.ts, entering): another
-  // session, Home, the Wall, Usage, a page. Settings opens over them as a pop-up, so they stay as they are under it.
+  // session, Home, the Library, Usage, a page. Settings opens over them as a pop-up, so they stay as they are under it.
   const paper = useRef<HTMLElement>(null);
   const side = useRef<HTMLDivElement>(null);
   const opened = `${face}:${view.kind}:${current?.id ?? ("id" in view ? view.id : "")}:${besideThread?.id ?? ""}`;
@@ -422,14 +425,14 @@ export function App() {
   */
   const lastFace = useRef(face);
   // While a design shows in Liner Design, File › Close Design takes ⌘W (Close Window moves to ⇧⌘W); anywhere else ⌘W closes the window as ever.
-  // Not while the Wall, Add-ons or Settings is over it: the design is out of sight there (face-pages.ts designOnScreen).
+  // Not while the Library, Add-ons or Settings is over it: the design is out of sight there (face-pages.ts designOnScreen).
   const designShown = designOnScreen(face, view, { settings, tab: designTabs.at, home: HOME_TAB });
   useEffect(() => bridge.setMenuFace(face, designShown), [face, designShown]);
   useEffect(() => {
     const was = lastFace.current;
     lastFace.current = face;
     if (was === face || !ready) return;
-    // A page that belongs to no face (Add-ons, Usage, the Wall, an app) is left behind with the face it was opened from.
+    // A page that belongs to no face (Add-ons, Usage, the Library, an app) is left behind with the face it was opened from.
     if (!keptOnFaceChange(view.kind)) setView({ kind: "home" });
     // Liner Security has its own pages and sessions: going to it or leaving it makes nothing and opens nothing of Design's.
     if (face === "security" || was === "security") return;
@@ -481,13 +484,13 @@ export function App() {
     } else if (!faceKept() && openIn === "security") setFace("security");
   }, [ready]);
 
-  // The Dock says how many sessions need you, as the sidebar's pill and The Wall count them (statusKind: asking you something;
+  // The Dock says how many sessions need you, as the sidebar's pill counts them (statusKind: asking you something;
   // a finished one you haven't read is news, not a need); notifications say which, while you're elsewhere. Pinned ones too,
-  // and Liner Security's, which The Wall leaves out.
+  // and Liner Security's, which the pill leaves out.
   const needs = threads.filter((t) => statusKind(t) === "needs").length;
   useEffect(() => bridge.badge(badgeOn ? needs : 0), [needs, badgeOn]);
-  // The hidden sidebar's dot and its "N need you" stand in for the sidebar's pill, so they count what it counts: The Wall's sessions that need you.
-  const wallNeeds = threads.filter((t) => onTheWall(t) && statusKind(t) === "needs").length;
+  // The hidden sidebar's dot and its "N need you" stand in for the sidebar's pill, so they count what it counts: open work that needs you.
+  const pillNeeds = threads.filter((t) => openWork(t) && statusKind(t) === "needs").length;
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);
   const live = threads.filter((t) => !t.archived && !t.routine);
@@ -609,27 +612,15 @@ export function App() {
     };
   }, []);
   /*
-    The Wall, and back. Back is where you were before it: a session you opened from the Wall
-    doesn't count, so stepping in and out of tiles still comes back to where you started.
+    The Library, and back (⌘⇧O again, or its row in the sidebar while it shows): back is where you were before it.
   */
-  const wallBack = useRef<View>({ kind: "home" });
-  const showWall = () => {
-    if (view.kind === "wall") return setSettings(false);
-    if (!(view.kind === "session" && view.wall)) wallBack.current = view;
-    go({ kind: "wall" });
+  const libraryBack = useRef<View>({ kind: "home" });
+  const showLibrary = () => {
+    if (view.kind === "library") return setSettings(false);
+    libraryBack.current = view;
+    go({ kind: "library", at: Date.now() });
   };
-  const leaveWall = () => go(wallBack.current);
-  const openFromWall = (id: string) => {
-    wallShown.picked = id;
-    go({ kind: "session", id, wall: true });
-  };
-  const wallRef = useRef(showWall);
-  wallRef.current = showWall;
-  useEffect(() => {
-    const on = () => wallRef.current();
-    window.addEventListener("lc:wall", on);
-    return () => window.removeEventListener("lc:wall", on);
-  }, []);
+  const leaveLibrary = () => go(libraryBack.current);
   // The usage ring's pop-up at the sidebar's foot opens Usage and cost (UsageRing.tsx).
   const goRef = useRef(go);
   goRef.current = go;
@@ -638,37 +629,6 @@ export function App() {
     window.addEventListener("lc:usage", on);
     return () => window.removeEventListener("lc:usage", on);
   }, []);
-  // A session opened from the Wall: where it stands among the tiles the Wall showed, and the way back.
-  const wallIds = wallShown.ids.filter((id) => threads.some((t) => t.id === id && !t.archived));
-  const fromWall = view.kind === "session" && Boolean(view.wall) && !besideThread;
-  const wallAt = fromWall && view.kind === "session" ? wallIds.indexOf(view.id) : -1;
-  // One object while where it stands doesn't change, with callbacks that keep their identity: the session (memo) isn't redrawn for a new one.
-  const wallBackTo = useSteady(() => go({ kind: "wall" }));
-  const wallPrev = useSteady(() => openFromWall(wallIds[wallAt - 1]));
-  const wallNext = useSteady(() => openFromWall(wallIds[wallAt + 1]));
-  const hasPrev = wallAt > 0;
-  const hasNext = wallAt >= 0 && wallAt < wallIds.length - 1;
-  const wallStrip = useMemo(() => (fromWall ? { at: wallAt + 1, of: wallIds.length, onBack: wallBackTo, onPrev: hasPrev ? wallPrev : undefined, onNext: hasNext ? wallNext : undefined } : undefined), [fromWall, wallAt, wallIds.length, hasPrev, hasNext]);
-  /*
-    There, Esc goes back to the Wall, unless something it was pressed in has a use for it (a field, a
-    menu, a terminal). The composer is a field as the Wall's tiles have them: Esc stops a turn that's
-    running (its Stop says so, and the way back's hint while one runs), else lets go of the field, and
-    the next one goes back.
-  */
-  useEffect(() => {
-    if (!fromWall) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      if (document.querySelector("dialog[open], .lc-st-side")) return;
-      const t = e.target instanceof Element ? e.target : null;
-      if (t instanceof HTMLTextAreaElement && t.closest(".lc-compose")) return void (e.preventDefault(), t.blur());
-      if (t?.closest("input, textarea, select, [contenteditable='true'], [contenteditable=''], .xterm, [role='menu'], [role='listbox'], [role='dialog'], .lst-card")) return;
-      e.preventDefault();
-      setView({ kind: "wall" });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [fromWall]);
   // Routines switched off (contracts, ROUTINES_ON): a run's session still opens, to read, without the run's tab.
   const openRun = (run: RoutineRun) => (!ROUTINES_ON ? run.threadId && openSession(run.threadId) : run.threadId ? openSession(run.threadId, `run:${run.id}`) : go({ kind: "routines" }));
   const editRoutine = (id?: string, projectId?: string) => go({ kind: "routine", id, projectId: projectId ?? (here?.projectId || lastProject), back: view.kind === "routine" ? undefined : view });
@@ -739,7 +699,7 @@ export function App() {
   // What the header keeps while the sidebar is hidden: the face's New as ⌘N makes it, Search as ⌘K opens it, and the pill's count of what needs you.
   const hiddenNew = useSteady(() => run("new"));
   const hiddenSearch = useSteady(() => (setBesideOf(null), setMenu(true)));
-  const hiddenBar = useMemo<SidebarHiddenBar>(() => ({ face, needs: wallNeeds, onNew: hiddenNew, onSearch: hiddenSearch }), [face, wallNeeds, hiddenNew, hiddenSearch]);
+  const hiddenBar = useMemo<SidebarHiddenBar>(() => ({ face, needs: pillNeeds, onNew: hiddenNew, onSearch: hiddenSearch }), [face, pillNeeds, hiddenNew, hiddenSearch]);
   const newAgent = useCallback(() => setAgentDialog({ open: true }), []);
   const closeSettings = useCallback(() => setSettings(false), []);
   const settingsLife = usePresence(settings, MOTION.sheetOut);
@@ -783,7 +743,7 @@ export function App() {
     }
     else if (name === "sidebar") setSidebar((s) => !s);
     else if (name === "usage") go({ kind: "usage" });
-    else if (name === "wall") view.kind === "wall" && !settings ? leaveWall() : showWall();
+    else if (name === "library") view.kind === "library" && !settings ? leaveLibrary() : showLibrary();
     else if (name === "open-project") addProject();
     else if (name === "next-needs") nextNeeds();
     else if (name === "focus.next") moveFocus(1, sideEl());
@@ -933,7 +893,7 @@ export function App() {
     const items: CommandItem[] = [
       { id: "new", label: "New chat", group: "Actions", icon: <I.compose size={16} />, shortcut: shortcutOf("new"), onSelect: () => newSession() },
       { id: "next-needs", label: "Next session that needs you", group: "Actions", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
-      { id: "wall", label: "The Wall", group: "Actions", icon: <I.wall size={16} />, keywords: ["every session", "all sessions", "grid", "overview"], shortcut: shortcutOf("wall"), onSelect: showWall },
+      { id: "library", label: "Library", group: "Actions", icon: <I.library size={16} />, keywords: ["made", "apps", "pages", "designs", "documents", "pictures", "files"], shortcut: shortcutOf("library"), onSelect: showLibrary },
       { id: "usage", label: "Usage and cost", group: "Actions", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
       { id: "inbox", label: "Inbox", group: "Actions", icon: <I.inbox size={16} />, keywords: ["pr", "pull request", "issue", "review", "github", "linear", "merge", "bug"], onSelect: () => go({ kind: "inbox" }) },
       // Direct face switch commands, with ⌥⌘E shown on the next face in cycle.
@@ -1088,7 +1048,7 @@ export function App() {
                 face === "security" ? (
                   <Boundary label="Liner Security" quiet>
                     <Suspense fallback={null}>
-                      {/* The Wall shows in Liner Security too (board 6): its list lights nothing while the Wall or another page of the app's is up. */}
+                      {/* The Library shows in Liner Security too: its list lights nothing while the Library or another page of the app's is up. */}
                       <SecuritySide away={view.kind !== "home" && view.kind !== "session"} />
                     </Suspense>
                   </Boundary>
@@ -1103,7 +1063,7 @@ export function App() {
                 )
               }
               faceHomeOn={face === "design" && (view.kind === "home" || view.kind === "session") && !settings && designTabs.at === HOME_TAB}
-              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onWall={showWall} wallOn={view.kind === "wall"} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onInbox={() => go({ kind: "inbox" })} inboxOn={view.kind === "inbox" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
+              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onLibrary={() => (view.kind === "library" && !settings ? setView({ kind: "library", at: Date.now() }) : showLibrary())} libraryOn={view.kind === "library" && !settings} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onInbox={() => go({ kind: "inbox" })} inboxOn={view.kind === "inbox" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} />
           </div>
           {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
@@ -1135,10 +1095,11 @@ export function App() {
                   ))}
                 </div>
               ) : (
-              <Session key={current.id} thread={current} sidebar={sidebar} onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} wall={wallStrip} />
+              <Session key={current.id} thread={current} sidebar={sidebar} onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} />
               )
-            ) : view.kind === "wall" ? (
-              <Wall sidebar={sidebar} onSidebar={() => setSidebar(true)} onOpen={openFromWall} onBack={leaveWall} onNew={() => newSession()} />
+            ) : view.kind === "library" ? (
+              // Drawn anew from the sidebar's Library row, so a press there from a thing opened comes back to the list.
+              <LibraryPage key={view.at} sidebar={sidebar} onSidebar={showSidebar} onAsk={(text) => go({ kind: "home", prompt: { text, at: Date.now() } })} onOpenSession={steadyOpen} />
             ) : ROUTINES_ON && view.kind === "routines" ? (
               <RoutinesPage sidebar={sidebar} onSidebar={() => setSidebar(true)} onNew={() => editRoutine()} onEdit={(id) => editRoutine(id)} onOpenRun={openRun} />
             ) : ROUTINES_ON && view.kind === "routine" ? (
@@ -1158,7 +1119,7 @@ export function App() {
               <AppPage
                 key={view.id}
                 id={view.id}
-                back={view.back?.kind === "session" ? (threads.find((t) => t.id === (view.back as { id: string }).id)?.title ?? "Back") : view.back?.kind === "wall" ? "The Wall" : view.back?.kind === "compare" ? "Comparison" : view.back?.kind === "usage" ? "Usage" : view.back?.kind === "routines" ? "Routines" : view.back?.kind === "addons" ? "Add-ons" : "Home"}
+                back={view.back?.kind === "session" ? (threads.find((t) => t.id === (view.back as { id: string }).id)?.title ?? "Back") : view.back?.kind === "library" ? "Library" : view.back?.kind === "compare" ? "Comparison" : view.back?.kind === "usage" ? "Usage" : view.back?.kind === "routines" ? "Routines" : view.back?.kind === "addons" ? "Add-ons" : "Home"}
                 onBack={() => setView(view.back ?? { kind: "home" })}
                 sidebar={sidebar}
                 onSidebar={() => setSidebar(true)}

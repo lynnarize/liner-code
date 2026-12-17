@@ -199,9 +199,3 @@ test("A session's own keys wait while a dialog such as ⌘K holds the keys, as t
   assert.match(ctx, /session: !over && !modal && /);
   assert.match(ctx, /review: !over && !modal && /);
 });
-
-test("A Wall tile's answer buttons don't take a key press that came as its ask swapped in, as the session's and the sidebar's don't", () => {
-  const wall = source("Wall.tsx");
-  assert.match(wall, /import \{[^}]*keyPressTooSoon[^}]*\} from "\.\/ask-text";/);
-  for (const press of ["answer(false)", "answer(true)", "choose(o.label)"]) assert.ok(wall.includes(`onClick={(e) => !keyPressTooSoon(e.detail, Date.now(), came.current.at) && ${press}}`), press);
-});

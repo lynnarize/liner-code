@@ -22,6 +22,7 @@ import { VersionsTab } from "../Versions";
 import { DesignTab } from "../Inspector";
 import { ChatTab } from "./Chat";
 import { PicturesTab } from "./Pictures";
+import { IconSets } from "../IconSets";
 import { BuildTab } from "./Build";
 import { LeanTab } from "./Lean";
 
@@ -43,6 +44,7 @@ export const PANEL_TABS: PanelTabDef[] = [
   { id: "design", label: "Design", icon: I.layers, fixed: true, render: () => createElement(DesignTab) },
   { id: "chat", label: "Chat", icon: I.comment, fixed: true, render: () => createElement(ChatTab) },
   { id: "pictures", label: "Pictures", icon: (p) => createElement(D.picture, p), fixed: true, render: () => createElement(PicturesTab) },
+  { id: "icons", label: "Icons", icon: I.blocks, note: "Draw matching SVGs and place them in a frame", render: () => createElement(IconSets) },
   { id: "build", label: "Build", icon: I.tool, note: "Frames against the project's files", render: () => createElement(BuildTab) },
   { id: "checks", label: "Checks", icon: I.shield, note: "Fit, contrast and touch, on this Mac", count: () => checksCount(), shown: "checks", render: () => createElement(ChecksTab) },
   { id: "code", label: "HTML", icon: I.code, note: "The picked layer as HTML, JSX or Tailwind", render: () => createElement(CodeTab) },

@@ -55,7 +55,7 @@ test("The name at the foot stays: Liner in ink and the face in grey, the small a
 });
 
 test("A session's row has a rich state line: what it does on the left, blue while it works and amber when it wants you; while you point at it, the tool and where it runs at its end, and a pull request in its state's colour", () => {
-  // The order of the facts: who runs it, where (a laptop for this Mac, a branch for a worktree), then the pull request with its mark (the Wall's and Settings' rows still pass one).
+  // The order of the facts: who runs it, where (a laptop for this Mac, a branch for a worktree), then the pull request with its mark (Settings' rows still pass one).
   const facts = list.slice(list.indexOf("export function SideFacts("), list.indexOf("\n}\n", list.indexOf("export function SideFacts(")));
   const who = facts.indexOf("<ModelMark kind={model}");
   const branch = facts.indexOf("<I.branch size={12} />");
@@ -87,12 +87,11 @@ test("The open session's row is a flat tint of the ink in both looks, with no ri
   assert.doesNotMatch(css, /\[data-theme="dark"\] \.lc-sb-plate/, "the dark look still paints the open row its own colour");
 });
 
-test("Settled is in the Sessions menu alone, with no row at the list's foot; The Wall's label says how many on it need you and work", () => {
+test("Settled is in the Sessions menu alone, with no row at the list's foot; the Library's label says how many things are new", () => {
   // Since 2026-12-03 Code's foot has no Settled row: the Sessions scope menu is where Settled opens.
   assert.doesNotMatch(side, /lc-sb-fset/, "Settled still has a row at the foot");
   assert.match(side, /<Row title="Settled" icon=\{<I\.settle size=\{16\} \/>\} keepIcon end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>/);
-  assert.match(side, /const wallLive = onWallNow\.filter\(worksNow\)\.length;/);
-  assert.match(side, /aria-label=\{`The Wall\$\{wallWaits \? `, \$\{wallWaits\} \$\{wallWaits === 1 \? "needs" : "need"\} you` : ""\}\$\{wallLive \? `, \$\{wallLive\} working` : ""\}`\}/);
+  assert.match(side, /aria-label=\{`Library\$\{libraryNew \? `, \$\{newWords\(libraryNew\)\}` : ""\}`\}/);
 });
 
 test("A project's header in the list is the fold arrow, the name, and folded, its count at the end", () => {

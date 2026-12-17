@@ -31,13 +31,12 @@ const home = read("design/DesignHome.tsx");
 test("The Design sidebar shows Code's places with the Library first, its count at its end and lit on its page, under New design, which opens the Library at its top", () => {
   // One group, defined once and drawn in both faces: Code's list and Liner Design's body each put it under the field.
   assert.equal((side.match(/<div className="lc-sb-places">/g) ?? []).length, 1, "the places are drawn twice");
-  assert.match(side, /const places = \(onWall \|\| onAddons \|\| ROUTINES_ON\) && \(/);
+  assert.match(side, /const places = \(\s*<div className="lc-sb-places">\s*\{placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)\}\s*\{needsRow\}\s*<\/div>\s*\);/);
   const branch = span(side, "{faceBody ? (", ") : (");
   assert.match(code(branch), /\{places\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the places");
-  // No Home row: the Library is the face's first page, first among the places, before The Wall.
-  const places = span(side, "const places = ", "const out = (");
+  // No Home row: the face's own Library of designs is its first page, first among the places, in the Library's place.
+  const places = span(side, "const placeRow: ", "const out = (");
   assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row");
-  assert.ok(places.indexOf('face === "design" && (') < places.indexOf("{onWall && ("), "the Library isn't before The Wall");
   assert.match(places, /aria-current=\{faceHomeOn \? "page" : undefined\}[^\n]*onClick=\{\(\) => openLibrary\("list"\)\}/, "the Library row isn't lit on its page, or doesn't open it at its list");
   assert.match(places, /<span>Library<\/span>\s*\{designCount !== null && designCount > 0 && <span className="lc-sb-pcount">\{designCount\}<\/span>\}/, "the Library row has no count");
   assert.match(side, /import \{ openLibrary, useDesignCount \} from "\.\/design\/library-nav";/);
@@ -144,7 +143,7 @@ test("The open design's row says what its checks found in quiet words, only whil
   assert.match(drawer, /fix=\{e\.k === at && checksOn && checksFile === e\.f\.id \? toFixNow : 0\}/, "the row says checks with the checks off, or on a design they didn't run for");
   assert.match(drawer, /fix > 0 \? `\$\{factsOf\(e, build\)\} · \$\{fix\} to fix` : factsOf\(e, build\)/, "the facts line doesn't say what is to fix");
   assert.doesNotMatch(code(drawer) + code(css), /ld-dr-warn/, "the amber warn dot is still drawn");
-  // The Library is its own icon in the sidebar, not The Wall's grid or a stand-in.
+  // The Library is its own icon in the sidebar, not a grid or a stand-in.
   assert.match(read("icons.tsx"), /library: n\(CardsThreeIcon\),/);
   assert.match(side, /<N\.library size=\{14\} \/>/);
 });

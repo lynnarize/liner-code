@@ -257,7 +257,7 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
           )}
         </Pop>
         <button type="button" className="lc-ib l-focus" aria-label={look === "cards" ? "Show as rows" : "Show as cards"} title={look === "cards" ? "Show as rows" : "Show as cards"} onClick={() => setLook(look === "cards" ? "rows" : "cards")}>
-          {look === "cards" ? <I.list size={16} /> : <N.wall size={16} />}
+          {look === "cards" ? <I.list size={16} /> : <N.tiles size={16} />}
         </button>
       </div>
       {!items.length ? (

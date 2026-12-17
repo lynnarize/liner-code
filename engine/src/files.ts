@@ -2,12 +2,37 @@
   The project's files, for @ mentions and the Files panel. In a folder git keeps (checkpoints.isRepo) it is what git sees
   (tracked plus new, minus ignored); elsewhere a shallow walk that skips the usual heavy folders.
 */
-import { statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import type { FileChange, TreeEntry } from "../../contracts/src/index.ts";
-import { run } from "./exec.ts";
+import { outside, run } from "./exec.ts";
 import { numstat } from "./checkpoints.ts";
+
+/**
+  A file inside a folder (`root`, its real path), found the guarded way: links followed first and the real file checked
+  inside, never a folder, at most `cap` MB. Each refusal in its caller's own words. `from`: the folder as named, when the path
+  is read from there (the attachments'). The real path and its size, for a caller that reads only part of it (the Library).
+*/
+export function insideReal(root: string, path: string, say: { gone: string; out: string; cap: number; big: string }, from = root) {
+  const abs = resolve(from, path);
+  if (!existsSync(abs)) throw new Error(say.gone);
+  const real = realpathSync(abs);
+  const rel = relative(root, real);
+  if (!rel || outside(rel) || resolve(root, rel) !== real) throw new Error(say.out);
+  const st = statSync(real);
+  if (!st.isFile()) throw new Error("That isn't a file.");
+  if (st.size > say.cap * 1024 * 1024) throw new Error(say.big);
+  return { real, size: st.size, mode: st.mode, ino: st.ino, dev: st.dev };
+}
+
+/** A file inside a folder read whole as base64 for the app to show (files.raw, attachment.read), as insideReal finds it, its type by its name. */
+export function readInside(root: string, path: string, say: { gone: string; out: string; cap: number; big: string; ico?: boolean }, from = root) {
+  const { real, size } = insideReal(root, path, say, from);
+  const ext = /\.([a-z0-9]+)$/i.exec(real)?.[1]?.toLowerCase() ?? "";
+  const types: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml", ...(say.ico ? { ico: "image/x-icon" } : {}), bmp: "image/bmp", pdf: "application/pdf" };
+  return { data: readFileSync(real).toString("base64"), mime: types[ext] ?? "application/octet-stream", size };
+}
 
 const SKIP = new Set([".git", "node_modules", ".next", "dist", "build", ".venv", "venv", "__pycache__", ".cache", "target", ".DS_Store", ".turbo", "coverage"]);
 

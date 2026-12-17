@@ -37,7 +37,7 @@ export const COMMANDS: Command[] = [
   { id: "settings", label: "Settings", group: "Anywhere", keys: ["mod+,"] },
   { id: "sidebar", label: "Show or hide the sidebar", group: "Anywhere", keys: ["mod+\\"] },
   { id: "usage", label: "Usage and cost", group: "Anywhere", keys: ["mod+shift+u"] },
-  { id: "wall", label: "The Wall: every session at once, and back", group: "Anywhere", keys: ["mod+shift+o"] },
+  { id: "library", label: "Library: what your agents made, and back", group: "Anywhere", keys: ["mod+shift+o"] },
   { id: "open-project", label: "Add a project", group: "Anywhere", keys: ["mod+o"] },
   { id: "next-needs", label: "Next session that needs you", group: "Anywhere", keys: ["mod+alt+down"] },
   // ⌥⌘E: ⌥⌘D is macOS's own (Dock hiding), ⌘⇧D is Changes; E is the Design surface's letter too.
@@ -79,19 +79,15 @@ export const FIXED: { group: string; label: string; keys: string[] }[] = [
   { group: "In Settings", label: "Back to sessions", keys: ["Esc"] },
   // The Mac app's File › Close Design, only while a design shows (desktop main.ts); Close Window is ⇧⌘W there.
   { group: "In Liner Design", label: "Close the design that shows: it stays in the sidebar", keys: [MOD, "W"] },
-  { group: "On the Wall", label: "Open the session on that tile", keys: ["1–9"] },
-  { group: "On the Wall", label: "Pick a tile", keys: ["←", "↑", "→", "↓"] },
-  { group: "On the Wall", label: "Open the picked tile", keys: ["Enter"] },
-  { group: "On the Wall", label: "Write to the picked tile: start typing", keys: ["A–Z"] },
-  { group: "On the Wall", label: "Back to where you were, and from a session opened on it, back to the Wall", keys: ["Esc"] },
+  { group: "In the Library", label: "Back to the list from a thing you opened", keys: ["Esc"] },
 ];
 
 let mine: KeyBinding[] = [];
 const listeners = new Set<() => void>();
 
-/** Your bindings, from the engine's settings. */
+/** Your bindings, from the engine's settings. A key you gave the old board of sessions (2026-12-15) goes to the Library, which has its key now. */
 export function setBindings(list: KeyBinding[] | undefined) {
-  mine = Array.isArray(list) ? list : [];
+  mine = Array.isArray(list) ? list.map((b) => (b && typeof b.command === "string" && /^-?wall$/.test(b.command) ? { ...b, command: b.command.replace("wall", "library") } : b)) : [];
   for (const f of listeners) f();
 }
 export const onBindings = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));
@@ -249,5 +245,5 @@ export function readBindings(text: string): { list?: KeyBinding[]; error?: strin
 }
 
 /** Commands whose keys the Mac app's menu also holds, with their keys now (empty: none). */
-export const MENU_COMMANDS = ["new", "commands", "settings", "sidebar", "usage", "wall", "open-project", "next-needs", "focus.next", "focus.prev"];
+export const MENU_COMMANDS = ["new", "commands", "settings", "sidebar", "usage", "library", "open-project", "next-needs", "focus.next", "focus.prev"];
 export const menuKeys = () => Object.fromEntries(MENU_COMMANDS.map((id) => [id, bindingsOf(id)[0]?.key ?? ""]));

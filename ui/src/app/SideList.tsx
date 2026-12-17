@@ -6,7 +6,7 @@
   Design and Security a row reads left to right (Rows.dc.html): the mark in a 24px column, the title
   and the time since it last did something; under it what it does, how it ended or what it wants,
   and its facts at the line's end (SideFacts: its own worktree, who works on it, its pull request's
-  number). The Wall's tiles take the same words (rowWords) and facts.
+  number).
   Since 2026-11-26 every face's folders are `compact`, and since line and dot
   (2026-11-27, board Main) a group's header is the fold arrow, the name and, folded, its count at the
   end. Compact rows: the title with the mark or the time at its end, and under it the words on the
@@ -405,7 +405,7 @@ export function SideFacts({ branch, local, model, modelName, pr }: { branch?: st
 }
 
 /**
-  A session's second line, the same in every list and on The Wall: what it is doing while it works
+  A session's second line, the same in every list: what it is doing while it works
   (the engine's Thread.doing, the agents it sent after it), else how it stands or ended, the first
   that applies: the Reviewer's block, what it waits on you for in its own words (askWords: amber
   until you open it, then plain grey: `seenQ`), a problem, its plan's limit or a turn that came back empty (endWords), a snooze, not started, its pull request

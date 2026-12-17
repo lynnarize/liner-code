@@ -45,7 +45,7 @@ export function RowSteps({ steps }: { steps: NonNullable<CardSteps> }) {
 /*
   An answer pressed from the keyboard, or with the keyboard on the button: once its buttons go (the session moves on and its
   card has nothing more to answer), the sidebar gives the keyboard a home (Sidebar.tsx): that session's own row, which stays
-  where it is, else the next row, else The Wall. Kept here because the buttons that pressed it are gone by then.
+  where it is, else the next row, else the Library's. Kept here because the buttons that pressed it are gone by then.
 */
 let answered: { el: HTMLButtonElement; threadId: string; after: string[] } | null = null;
 /** The press to find the keyboard a home for, once its button has gone or come back after a refusal; null while it's still waiting on the stream. */
@@ -57,7 +57,7 @@ export function takeAnswered() {
 }
 
 /**
-  A card's third line, only when there is something for it: the buttons that answer what it asks, by the Wall's gate
+  A card's third line, only when there is something for it: the buttons that answer what it asks, by the cards' gate
   (card-live.ts: a step, a question asked alone, or a plan's Approve and start and Not this), the first the solid one; or, while it works with a plan, its steps (`plan`: Code's rows draw those at their
   second line's end instead, RowSteps). With neither, nothing: a press on the card opens the session as always. Its own part,
   so the timelines are read only for the cards that ask for them.
@@ -78,7 +78,7 @@ export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread
           <button
             key={c.label}
             type="button"
-            // The app's small buttons, as The Wall's: the first the one main button in the action red (board 2), an approval's or a plan's Not this as words alone, a question's other options soft.
+            // The app's small buttons: the first the one main button in the action red (board 2), an approval's or a plan's Not this as words alone, a question's other options soft.
             className="lc-btn lc-sb-bt l-focus"
             data-size="sm"
             data-kind={c.primary ? "accent" : ask.kind !== "question" ? "ghost" : undefined}

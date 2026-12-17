@@ -5,7 +5,7 @@
 */
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
-import type { AddonInfo, AgentProfile, Computer, EngineEvent, Item, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
+import type { AddonInfo, AgentProfile, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
 
 declare global {
   interface Window {
@@ -47,6 +47,13 @@ export type EngineState = {
     Settings › Environments. Not in the snapshot: read once on each connect, then kept by the `computers` event.
   */
   computers: Computer[];
+  /**
+    The Library (contracts/src/library.ts), newest first: what agents made that you can open. Not in the snapshot: read at
+    each hello and again when the engine says it changed (`library`), so the sidebar's "2 new" is live without the page.
+    `libraryCounting` while the engine still reads older sessions the first time.
+  */
+  library: LibraryItem[];
+  libraryCounting: boolean;
 };
 
 const base = () => window.__LINER__?.base ?? "";
@@ -74,6 +81,8 @@ let state: EngineState = {
   items: {},
   swarms: {},
   computers: [],
+  library: [],
+  libraryCounting: false,
 };
 const listeners = new Set<() => void>();
 /** Counts `computers` events, so a list read on connect that answers after one is known to be older. */
@@ -273,6 +282,7 @@ function apply(e: Numbered) {
       void rpc("computers.list", {})
         .then((computers) => asked === computersAt && set({ computers }))
         .catch(() => {});
+      readLibrary();
       return;
     }
     case "project":
@@ -356,6 +366,8 @@ function apply(e: Numbered) {
     case "mcp":
       for (const fn of streamListeners) fn(e);
       return;
+    case "library":
+      return readLibrary();
     case "computers":
       computersAt++;
       set({ computers: e.computers });
@@ -366,6 +378,25 @@ function apply(e: Numbered) {
 
 /** How long the event stream may say nothing, heartbeats included, before the engine counts as gone. */
 const SILENT_MS = 45_000;
+
+/*
+  The Library's list, read again at most once at a time: news that comes while a read is out asks for one more after it,
+  so a burst of changes (a turn adding files) makes two reads, not one each. An engine without the call leaves it empty.
+*/
+let libraryAsking = false;
+let libraryAgain = false;
+function readLibrary() {
+  if (libraryAsking) return void (libraryAgain = true);
+  libraryAsking = true;
+  libraryAgain = false;
+  void rpc("library.list", {})
+    .then((r) => set({ library: r.items, libraryCounting: Boolean(r.counting) }))
+    .catch(() => {})
+    .finally(() => {
+      libraryAsking = false;
+      if (libraryAgain) readLibrary();
+    });
+}
 
 /** Reads the event stream, reconnecting with a short backoff when the engine restarts or stops answering. */
 async function connect() {

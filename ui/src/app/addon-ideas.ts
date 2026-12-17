@@ -30,3 +30,17 @@ export const ADDON_IDEAS: AddonIdea[] = [
   { id: "sounds", shelf: "fun", icon: "bolt", place: "dock", name: "Focus sounds", line: "Rain, a café or plain noise, made in the page. Nothing to download.", shows: "Panel · its own storage", ask: `Make a panel beside my sessions that plays rain, café or plain noise, made with the Web Audio API in the page, and remembers my pick. No files to download and no internet. ${check}` },
   { id: "plant", shelf: "fun", icon: "notes", place: "dock", name: "A plant on your desk", line: "It grows a leaf for each session you settle, and wilts on a quiet week.", shows: "Panel · your sessions' titles", ask: `Make a panel beside my sessions with a small drawn plant that grows a leaf for each session I settle and wilts a little after a quiet week. It keeps its state in its own storage and needs no internet. ${check}` },
 ];
+
+/**
+  "Try making" on the All tab: up to `count` ideas whose name isn't the name of an add-on the person has (compared trimmed,
+  in any case; removed ones are left out by the caller, so they count as not had). One from each shelf in turn, so the few
+  shown differ, then more from whichever shelves still have some. Fewer when fewer are left, none when all are had.
+*/
+export function tryMaking(had: readonly string[], count = 3, ideas: readonly AddonIdea[] = ADDON_IDEAS): AddonIdea[] {
+  const taken = new Set(had.map((n) => n.trim().toLowerCase()));
+  const left = IDEA_SHELVES.map((s) => ideas.filter((x) => x.shelf === s.id && !taken.has(x.name.trim().toLowerCase())));
+  const out: AddonIdea[] = [];
+  for (let round = 0; out.length < count && left.some((l) => l.length > round); round++)
+    for (const l of left) if (l[round] && out.length < count) out.push(l[round]);
+  return out;
+}

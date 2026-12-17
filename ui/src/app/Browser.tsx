@@ -840,7 +840,7 @@ const FIRST = "Shows what it runs first";
   High risk (such a variable, or a command that is) holds to run, as an add-on with a program
   holds to allow. `key` makes each ask its own card, so one the file changed under comes up afresh.
 */
-function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; ask: LaunchAsk }; onYes: () => Promise<void>; onNo: () => void }) {
+export function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; ask: LaunchAsk }; onYes: () => Promise<void>; onNo: () => void }) {
   const env = Object.entries(ask.env);
   const high = ask.risk === "high";
   return (

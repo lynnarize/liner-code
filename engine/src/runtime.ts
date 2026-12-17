@@ -2410,7 +2410,7 @@ export class Runtime {
     if (!p) throw new Error(toolGone(this.labelOf(ref), "Pick another Reviewer in Settings, or another model for this session."));
     // A read for a Liner Security session (a scan's second look) is held as the scan is: off the web, no agents of its own.
     const held = this.store.threads.find((x) => x.id === threadId);
-    const scan = held ? readsOnlyTag(held) : false;
+    const scan = as === "design-icons" || (held ? readsOnlyTag(held) : false);
     const session = p.open({ cwd, model, effort: this.effortFor(provider, model, "medium"), access: "read", soul: "", guard: true, ephemeral: true, env: this.envFor(provider), ...(scan ? { scan: true } : {}) });
     let text = "";
     // Its own tokens and cost, apart from the thread's, so reads side by side don't count each other's.
@@ -3473,7 +3473,8 @@ export class Runtime {
     `spent` only (the prompt check's question is none of the session's).
   */
   private addUsage(threadId: string, u: Partial<Usage>, total: boolean | undefined, seen: Partial<Usage>, spent: Usage, o: { context?: boolean; apart?: boolean } = {}) {
-    const cur = { ...emptyUsage(), ...this.store.thread(threadId).usage };
+    // Standalone requests such as icon drawings have no conversation to charge.
+    const cur = o.apart ? emptyUsage() : { ...emptyUsage(), ...this.store.thread(threadId).usage };
     for (const k of ["inputTokens", "outputTokens", "cacheReadTokens", "costUsd"] as const) {
       if (u[k] === undefined) continue;
       const add = total ? Math.max(0, (u[k] as number) - (seen[k] ?? 0)) : (u[k] as number);

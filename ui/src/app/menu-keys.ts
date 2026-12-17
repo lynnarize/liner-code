@@ -37,9 +37,9 @@ export const anyModal = (found: Iterable<{ closest: (selector: string) => unknow
 /** The Settings sheet while it is up (Settings.tsx): one on its way out says data-closing. */
 const SHEET = ".lc-st-pop:not([data-closing]) .lc-st-sheet";
 /**
-  Whether a key belongs to the Settings sheet rather than the view under it (Liner Design's canvas, the Wall): pressed
+  Whether a key belongs to the Settings sheet rather than the view under it (Liner Design's canvas, the Library): pressed
   inside it, or pressed anywhere while it is open, focus on the page under it included. Settings is left out of MODAL so
   the app's own shortcuts work over it, but a view's keys (Esc, Delete, the tool letters, 1 to 9) would deselect or delete
-  layers, or leave the Wall, where you meant to close Settings. A sheet on its way out (data-closing) has let go already.
+  layers, or leave the Library, where you meant to close Settings. A sheet on its way out (data-closing) has let go already.
 */
 export const settingsOver = (target: unknown, doc: { querySelector: (selector: string) => unknown }) => Boolean((target as { closest?: (selector: string) => unknown } | null)?.closest?.(SHEET) || doc.querySelector(SHEET));

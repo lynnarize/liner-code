@@ -253,16 +253,10 @@ export type ModelChoice = ReturnType<typeof allModels>[number];
 export { bucketOf, reviewHeld, type Bucket } from "./session-state";
 
 /**
-  On the Wall: a session you've started that works, waits on you, or has finished and isn't settled
-  yet. Snoozed, settled and archived ones stay off it, and so do routines' runs.
+  Open work: a session you've started that works, waits on you, or has finished and isn't settled yet. Snoozed, settled and
+  archived ones are left out, and so are routines' runs and Liner Security's: the sidebar's pill and the hidden sidebar's dot count these.
 */
-export const onTheWall = (t: Thread, now = Date.now()) => !t.archived && !t.routine && !t.security && !t.done && t.turns > 0 && !(t.snoozedUntil && t.snoozedUntil > now);
-/**
-  What the Wall showed last, in its order, and the tile picked: a session opened from it says where
-  it is among them and steps to the one before or after, and coming back picks the tile you left.
-  Here rather than in Wall.tsx, which loads when you first open it.
-*/
-export const wallShown: { ids: string[]; picked: string | null } = { ids: [], picked: null };
+export const openWork = (t: Thread, now = Date.now()) => !t.archived && !t.routine && !t.security && !t.done && t.turns > 0 && !(t.snoozedUntil && t.snoozedUntil > now);
 
 /** "16:40" today, "Tue 09:00" this week, "Oct 3, 09:00" after. */
 export function clock(at: number, now = Date.now()) {

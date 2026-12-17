@@ -129,7 +129,7 @@ type Shape = "line" | "loose";
 */
 type Item = { key: string; projectId: string; rank: 0 | 1 | 2; at: number; mark: MarkState; seen?: boolean; name: string; draw: (shape: Shape) => ReactElement };
 
-/** `away`: a page of the app's own shows instead of Security's (The Wall, row 2 here too since board 6): no row of this list is lit then. */
+/** `away`: a page of the app's own shows instead of Security's (the Library, row 2 here): no row of this list is lit then. */
 export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   const page = useSecurityPage();
   // Asked again for what it shows: its scans, the open problems (GitHub's and reports' among them) and projects (gh's reach).

@@ -37,21 +37,19 @@ const t = (more: Partial<Thread> = {}): Thread => ({ id: "t", projectId: "p", ti
 
 /* ---------- SHELL-02: one count ---------- */
 
-test("The Wall row's pill, its spoken label and The Wall's Needs you count the same sessions: those that ask you something, never a finished one you haven't read", () => {
+test("The Sessions heading's pill and its spoken label count the sessions that ask you something, never a finished one you haven't read, and pressing it opens the first", () => {
   // Two questions and five unread answers read "7 waiting" beside "Needs you 7": now both say 2.
   const ts = [t({ id: "a", status: "waiting", unread: true }), t({ id: "b", status: "waiting" }), ...[1, 2, 3, 4, 5].map((i) => t({ id: `d${i}`, status: "done", unread: true }))];
   assert.equal(ts.filter((x) => statusKind(x) === "needs").length, 2);
   assert.equal(statusKind(t({ status: "error" })), "needs", "a problem still needs you");
   assert.equal(statusKind(t({ status: "done", unread: true })), "done", "news is under Finished");
   // The pill and its label count statusKind's needs, and say what they count.
-  assert.match(side, /const wallWaits = onWallNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\)\.length;/);
+  assert.match(side, /const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);\s*const waits = waiting\.length;/);
   // Drawn as the app's one tag in amber since board 2 (SHELL-29), not a pill of its own.
-  assert.match(side, /<Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
-  assert.match(side, /aria-label=\{`The Wall\$\{wallWaits \? `, \$\{wallWaits\} \$\{wallWaits === 1 \? "needs" : "need"\} you` : ""\}/);
-  assert.doesNotMatch(side, /\{wallWaits\} waiting/, "the pill still says waiting");
-  // The Wall's Needs you column holds and counts what statusKind calls needs.
-  assert.match(src("wall-board.ts"), /for \(const t of shown\) cols\[statusKind\(t, now\)\]\.push\(t\);/);
-  assert.match(src("Wall.tsx"), /<span className="l-num">\{cols\[c\.kind\]\.length\}<\/span>/);
+  assert.match(side, /<Tag tone="warn">\s*\{waits\} \{waits === 1 \? "needs" : "need"\} you\s*<\/Tag>/);
+  assert.match(side, /const needsWords = `\$\{waits\} \$\{waits === 1 \? "needs" : "need"\} you`;/);
+  assert.match(side, /className="lc-sb-needs l-focus" aria-label=\{`\$\{needsWords\}: open the first`\}[^\n]*onClick=\{firstNeeds\}/);
+  assert.doesNotMatch(side, /\{waits\} waiting/, "the pill still says waiting");
 });
 
 /* ---------- SHELL-03: a stopped turn ---------- */
@@ -153,7 +151,7 @@ test("An ask is answered in the chat's words everywhere: Run it for a command, A
 
 /* ---------- SHELL-06: status headings ---------- */
 
-test("Grouped by status, the list draws The Wall's headings over their rows, Needs you, Working and Done, in the Sessions heading's type and with no counts", () => {
+test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, in the Sessions heading's type and with no counts", () => {
   assert.match(side, /\{ kind: "needs", name: "Needs you" \},\s*\{ kind: "working", name: "Working" \},\s*\{ kind: "done", name: "Done" \},/);
   assert.match(side, /const kind = \(t: Thread\) => \(held && shown\.current\.bands\.get\(t\.id\)\) \|\| statusKind\(t, now\);/);
   assert.match(side, /<h3 className="lc-sb-bh">\{b\.name\}<\/h3>/);

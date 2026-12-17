@@ -82,6 +82,7 @@ export async function untouched(tab: DesignTab): Promise<boolean> {
   try {
     const { file } = await rpc("canvas.open", { cwd: project.path, file: tab.file });
     if (sigOf(file) !== tab.fresh) return false;
+    if ((await rpc("icons.list", { cwd: project.path, file: tab.file })).length) return false;
     for (const f of file.frames) {
       if (f.kind !== "drawn") return false;
       const { html } = await rpc("canvas.frame.read", { cwd: project.path, file: tab.file, frame: f.id });

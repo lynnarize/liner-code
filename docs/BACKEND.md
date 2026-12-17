@@ -90,6 +90,21 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   battery (`maintenance.power`, from Electron's powerMonitor); tool update looks, the watch's pull request looks and pulls,
   and Security's Scan new PRs then wait as Settings.background says (Balanced: while locked; Battery saver: also on
   battery; Always: never). Headless, nothing ever waits.
+- **The Library** (`library.ts`, types in `contracts/src/library.ts`). What agents made that you can open, across projects:
+  a page a chat showed, an .html file, a design, a document or a picture a turn added, and an app of a folder's
+  `.claude/launch.json` once it has run. The list is kept in `library.json` (never a page's HTML, at most 2,000 things), from
+  the store's events a few hundred milliseconds after they settle, and once from older sessions a few at a time
+  (`Store.peek`), each kept as done so a restart goes on; while a turn of this computer's runs it waits, but reads a few every
+  30 seconds so it ends. A start also reads again the sessions that changed after the list was last saved, so a quit in the
+  middle of a change loses nothing. A change looks on disk only at that session's files and, for a canvas change, at that
+  folder's designs; a slow look goes over the rest about once a minute. The event `{type: "library"}` goes out only when the
+  list changed. An app's `own` says it answers on the port its entry names or the one the launcher gave it, never the
+  engine's: only then does the app take its picture by itself. Headless builds no Library. `library.read` and `library.open` take a file only through `files.ts insideReal` (links followed, the real file
+  inside the session's or project's folder); open hands only the listed extensions, never one marked as a program and never a
+  .key that isn't a zip, looked at again just before, to `open`, `explorer.exe` (never a name with a comma, which it would
+  split) or `xdg-open` with no shell. `library.change` goes through `thread.send` (or `thread.create` when the
+  session is gone), and `library.start` through the launcher's Run, which keeps its ask. An app's picture is a PNG of at most
+  4 MB in `library-shots/`. Nothing of it goes over the network, and none of it is reachable from Liner MCP, panels or headless.
 - **Liner MCP** (`mcp-http.ts`, `mcp-apps.ts`, `mcp-oauth.ts`, `tunnel.ts`, `mcp-webhook.ts`). Apps outside Liner Code
   (Claude Code or Codex in a terminal, Claude, ChatGPT, Grok Bot, Muse) list and read sessions, pull requests, issues and
   findings, start a session, message it, wait for it, scan a pull request or an issue, and stop one. Nothing is let in until
@@ -255,6 +270,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   30 seconds or on a stop, and asked again whenever a running server says its models changed; an older OpenCode, or one
   whose list fails, and every other ACP agent: `initialize` and `session/new` in the probe folder (45 seconds), then it is ended. All
   run with the engine's environment; only a model's id, name, description, group, levels, default and price are kept.
+- **Design icons** use the existing authenticated RPC and model routes. `icons.draw` calls
+  `Runtime.plain` for Claude and configured plain endpoints or `Runtime.quiet` for other selected tools
+  with a temporary working directory. Usage is logged under `design-icons`. Four concurrent requests
+  per handler, three minutes per request, cancelled by `icons.stop` or engine shutdown. The prompt
+  and path grammar live in `contracts/src/icon-sets.ts`. The response holds drafts only.
+  `icons.list/read/save` manage versioned sets in each design's `assets/icons-<id>.json` with an
+  expected revision on update. `icons.preview` returns HTML and one operation against a drawn frame.
+  Confirming uses `canvas.frame.apply` with that frame's base revision and the usual undo history.
 - **AI pictures** (optional). An endpoint of yours that speaks OpenAI's Images API, set up in Settings › Agent tools
   (`settings.pictures`, its key in the keychain as `pictureKey(id)`). The engine posts to its `/images/generations`
   for Liner Design's pictures (your press in the Picture pane, `pictures.make`; an agent's `design_picture` after a card,

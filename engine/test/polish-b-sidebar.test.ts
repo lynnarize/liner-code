@@ -77,10 +77,10 @@ test("The sidebar keeps one type scale: places, titles and folder names 13/500, 
   assert.deepEqual(odd, [], "a sidebar rule is off the scale");
 });
 
-test("The Wall's count of what needs you is the app's one tag in amber, and the sidebar's small buttons are 24 at the row corner with 14px icons", () => {
+test("The Sessions heading's count of what needs you is the app's one tag in amber, and the sidebar's small buttons are 24 at the row corner with 14px icons", () => {
   const side = src("Sidebar.tsx");
-  assert.match(side, /\{wallWaits > 0 \? <Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
-  assert.doesNotMatch(side, /<span className="lc-sb-pill" data-k="warn">\{wallWaits\}/, "The Wall's count is still a round pill");
+  assert.match(side, /<Tag tone="warn">\s*\{waits\} \{waits === 1 \? "needs" : "need"\} you\s*<\/Tag>/);
+  assert.doesNotMatch(side, /<span className="lc-sb-pill" data-k="warn">\{waits\}/, "the count is still a round pill");
   assert.equal(one(".lc-badge", "height"), "18px");
   assert.equal(one(".lc-badge", "border-radius"), "var(--lc-r-pill)");
   for (const sel of [".lc-sb-a", ".lc-sb-vw", ".lc-sb-lopt", ".lc-sb-lab .lc-ib"]) {
@@ -138,8 +138,8 @@ test("With the sidebar hidden, every page's Show the sidebar keeps New and Searc
   const app = src("App.tsx");
   assert.match(app, /const hiddenNew = useSteady\(\(\) => run\("new"\)\);/);
   assert.match(app, /const hiddenSearch = useSteady\(\(\) => \(setBesideOf\(null\), setMenu\(true\)\)\);/);
-  // It counts what the pill counts, The Wall's sessions that need you (polish-b-review-ui.test.ts); the Dock keeps its own.
-  assert.match(app, /\(\) => \(\{ face, needs: wallNeeds, onNew: hiddenNew, onSearch: hiddenSearch \}\)/);
+  // It counts what the pill counts, open work that needs you (polish-b-review-ui.test.ts); the Dock keeps its own.
+  assert.match(app, /\(\) => \(\{ face, needs: pillNeeds, onNew: hiddenNew, onSearch: hiddenSearch \}\)/);
   assert.match(app, /<SidebarHidden\.Provider value=\{sidebar \? null : hiddenBar\}>\s*\{\/\*[^\n]*\*\/\}\s*<main |<SidebarHidden\.Provider value=\{sidebar \? null : hiddenBar\}>\s*<main /);
   // Three 28 buttons 2 apart, 10 before what follows; the dot 6 across in amber, ringed in the sheet's colour.
   assert.equal(one(".lc-sb-hid", "gap"), "2px");

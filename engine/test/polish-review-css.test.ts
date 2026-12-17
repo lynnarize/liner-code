@@ -24,8 +24,6 @@ const selectors = (list: string) => {
 const rules = (css: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ list: selectors(m[1]), body: m[2] }));
 // Every block whose selector list holds this selector, in file order: its declarations as text.
 const blocks = (css: string, selector: string) => rules(css).filter((r) => r.list.includes(selector)).map((r) => r.body);
-// Blocks written for this selector alone, not as one of a list.
-const alone = (css: string, selector: string) => rules(css).filter((r) => r.list.length === 1 && r.list[0] === selector).map((r) => r.body);
 const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim().replace(/\s+/g, " ");
 // The value that draws: the last block's that sets it.
 const one = (css: string, selector: string, property: string) => blocks(css, selector).map((b) => value(b, property)).filter((v) => v !== undefined).at(-1);
@@ -66,7 +64,6 @@ test("The panel's and the bottom terminal's tabs are the app's one tab chip: 28 
   const chip = { height: one(security, ".ls-sg", "height"), padding: one(security, ".ls-sg", "padding"), gap: one(security, ".ls-sg", "gap"), "font-size": one(security, ".ls-sg", "font-size") };
   assert.deepEqual(chip, { height: "28px", padding: "0 10px", gap: "6px", "font-size": "13px" });
   const dock = sheet("dock.css");
-  // The Wall's tabs are the one chip since board 2 topic 5 (system.tsx Chip, 28 at 13/400): polish-b-pages.test.ts holds them.
   for (const [css, sel] of [[dock, ".lc-ptab-b"]] as const) {
     for (const [prop, want] of Object.entries(chip)) assert.equal(one(css, sel, prop), want, `${sel}'s ${prop} isn't the tab chip's`);
   }
@@ -165,28 +162,7 @@ test("An answer's table is drawn as its code blocks are, its rule draws on a 1x 
   assert.deepEqual([one(app, `${md} h4`, "font-size"), one(app, `${md} h4`, "font-weight")], ["14px", "600"]);
 });
 
-test("The Wall's rules are each written once with the values that drew, and the leftovers of earlier rounds are gone", () => {
-  const wall = sheet("wall.css");
-  for (const sel of [".lc-wt", ".lc-wt-head", ".lc-wt-title", ".lc-wt-sub", ".lc-wt-ask", ".lc-wt-cmd", ".lc-wt-chip", ".lc-wt-chip:hover:not(:disabled)", ".lc-wt-lead-line", ".lc-wt-acts", ".lc-wt-bar"]) {
-    assert.equal(alone(wall, sel).length, 1, `${sel} is written ${alone(wall, sel).length} times`);
-  }
-  // The tile grid and its parts are gone with the board (2026-12-15): no row sizing, no fade over a scroll, no points or file rows.
-  for (const gone of [".lc-wall-grid", ".lc-wt-body", ".lc-wt-body::before", ".lc-wt-foot", ".lc-wt-points > li", ".lc-wt-files > li", ".lc-wt-mark"]) assert.equal(blocks(wall, gone).length, 0, `${gone} is still drawn`);
-  assert.doesNotMatch(wall, /--lc-wall-row/);
-  // The board's values: three equal columns 12 apart, cards 8 apart, a card 10 by 12 inside at the card corner with the half-pixel ring.
-  // The board and its cards are written twice: wide, and stacked under about 900 of width, where the board scrolls as one.
-  assert.equal(alone(wall, ".lc-wall-board").length, 2);
-  assert.equal(value(alone(wall, ".lc-wall-board")[0], "grid-template-columns"), "repeat(3, minmax(0, 1fr))");
-  assert.equal(value(alone(wall, ".lc-wall-board")[1], "grid-template-columns"), "minmax(0, 1fr)");
-  assert.match(wall, /@container lc-wall \(max-width: 900px\) \{\s*\.lc-wall-board \{/);
-  assert.equal(one(wall, ".lc-wall-board", "gap"), "12px");
-  assert.equal(one(wall, ".lc-wall-cards", "gap"), "8px");
-  assert.equal(one(wall, ".lc-wt", "padding"), "10px 12px");
-  assert.equal(one(wall, ".lc-wt", "border-radius"), "var(--lc-r-card)");
-  assert.equal(one(wall, ".lc-wt", "box-shadow"), "0 0 0 0.5px var(--lc-line2)");
-  assert.equal(value(alone(wall, ".lc-wt")[0], "animation"), "lc-wt-in 200ms var(--l-ease-out) backwards");
-  assert.equal(one(wall, ".lc-wt-chip", "height"), "24px");
-  assert.equal(one(wall, ".lc-wt-bar", "height"), "2px");
+test("Every scrollbar is the thin one but the shell's, and the leftovers of earlier rounds are gone", () => {
   // The global rule makes every scrollbar thin: only the shell's own viewport, which xterm styles, still says so.
   const thin = rules(sheet("surfaces.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").map((r) => r.list.join(", "));
   assert.deepEqual(thin, [".lc-term-box .xterm-viewport"]);

@@ -13,9 +13,9 @@ test("A change of face keeps Home and a session", () => {
   assert.equal(keptOnFaceChange("session"), true);
 });
 
-test("A change of face leaves Add-ons, Usage, the Wall and an app page", () => {
+test("A change of face leaves Add-ons, Usage, the Library and an app page", () => {
   assert.equal(keptOnFaceChange("addons"), false);
   assert.equal(keptOnFaceChange("usage"), false);
-  assert.equal(keptOnFaceChange("wall"), false);
+  assert.equal(keptOnFaceChange("library"), false);
   assert.equal(keptOnFaceChange("app"), false);
 });

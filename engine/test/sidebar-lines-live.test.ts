@@ -1,6 +1,6 @@
 /*
   Code's left tab in lines with live sessions (2026-11-29, the owner's "ok this are good. build it" on the fused mockup): one
-  Search field with New at its end and The Wall beside it; one "Folders" menu button over the list; no sections on top; each
+  Search field with New at its end; one "Folders" menu button over the list; no sections on top; each
   folder a label and, open, its sessions on one line down the 24 axis, a live session a card where it stands and any other a
   quiet row; a folded folder one mark; grouped by status one flat list; Add-ons among the places, Settled in the Sessions menu. The rules are
   side-folders.ts, which plain Node runs; the structure is read from Sidebar.tsx, SideCards.tsx and app.css. Run with
@@ -36,16 +36,16 @@ const label = parts.slice(parts.indexOf("export function FolderLabel("), parts.i
 
 /* ---------- 1. The tools row ---------- */
 
-test("The face's New is a row of its own under the lights, with The Wall and Add-ons in the top nav strip below it, and no key cap is drawn", () => {
+test("The face's New is a row of its own under the lights, with the Library and Add-ons in the top nav strip below it, and no key cap is drawn", () => {
   const tools = side.slice(side.indexOf('<div className="lc-sb-tools">'), side.indexOf("{faceBody ? ("));
   assert.match(tools, /<button type="button" className="lc-sb-place l-focus" aria-current=\{fresh\.on \? "page" : undefined\} title=\{fresh\.title \?\? fresh\.label\} onClick=\{fresh\.onClick\}>[\s\S]{0,200}?\{fresh\.icon \?\? NEW_ICON\[face\]\}\s*<span>\{fresh\.label\}<\/span>/);
   // Search is an icon in the lights' row since 2026-12-03, not a field here.
   assert.doesNotMatch(tools, /aria-label="Search"|lc-sb-field/, "Search is still a field under the lights");
-  assert.doesNotMatch(tools, /lc-sb-wall/, "The Wall is still squeezed into the New row");
-  const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
-  assert.match(places, /\{onWall && \(\s*<button\s+type="button"\s+className="lc-sb-place lc-sb-wall l-focus"\s+aria-current=\{wallOn \? "page" : undefined\}/);
-  assert.match(places, /\{wallWaits > 0 \? <Tag tone="warn">\{wallWaits\} \{wallWaits === 1 \? "needs" : "need"\} you<\/Tag>/);
-  assert.match(places, /\{onAddons && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
+  assert.doesNotMatch(tools, /lc-sb-lib/, "the Library is squeezed into the New row");
+  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const places = "));
+  assert.match(places, /library: onLibrary && \(\s*<button key="library" type="button" className="lc-sb-place lc-sb-lib l-focus" aria-current=\{libraryOn \? "page" : undefined\}/);
+  assert.match(places, /\{libraryNew > 0 && <span className="lc-sb-pcount">\{newWords\(libraryNew\)\}<\/span>\}/);
+  assert.match(places, /addons: onAddons && \(\s*<button key="addons" type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.doesNotMatch(side, /lc-sb-kcap|lc-sb-new\b/, "the key cap or the solid New is still drawn");
   assert.doesNotMatch(css, /\.lc-sb-kcap|\.lc-sb-new\b/, "the key cap's or the solid New's style is left over");
   assert.match(block(".lc-sb-place"), /height: 30px;/);
@@ -275,7 +275,7 @@ test("Pointing at a row brings its one ··· at the title's end, and the arrow 
   assert.match(side, /<Row title="Settled"[^\n]*end=\{putAwayAll\.settled\}/);
 });
 
-test("After you answer an ask from its card the keyboard stays on that session's row, else the next row, else The Wall, and is never taken from anywhere else", () => {
+test("After you answer an ask from its card the keyboard stays on that session's row, else the next row, else the Library, and is never taken from anywhere else", () => {
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
   assert.match(live, /if \(e\.detail === 0 \|\| document\.activeElement === el\) \{/);
   // Every session's row, on a folder's line or in three lines grouped by status.
@@ -284,7 +284,7 @@ test("After you answer an ask from its card the keyboard stays on that session's
   const home = side.slice(side.indexOf("const focusNext = useRef<string | string[] | null>(null);"), side.indexOf("const layout = drawn.join"));
   assert.match(home, /return !at \|\| at === document\.body \|\| Boolean\(side\?\.contains\(at\)\);/);
   assert.match(home, /const rowOf = \(id: string\) => side\.querySelector<HTMLElement>\(`\.lc-sb-row\[data-row="\$\{CSS\.escape\(id\)\}"\] \.lc-sb-pick`\);/);
-  assert.match(home, /\(rowOf\(done\.threadId\) \?\? done\.after\.map\(rowOf\)\.find\(Boolean\) \?\? side\.querySelector<HTMLElement>\("\.lc-sb-wall"\)\)\?\.focus\(\);/);
+  assert.match(home, /\(rowOf\(done\.threadId\) \?\? done\.after\.map\(rowOf\)\.find\(Boolean\) \?\? side\.querySelector<HTMLElement>\("\.lc-sb-lib"\)\)\?\.focus\(\);/);
   // A card and a quiet row are one part, so a session that stops being live keeps its row and the keyboard on it.
   assert.match(row, /shape=\{card \? "card" : "quiet"\}/);
   // Back to folders goes to the menu button; the foot's rows and the menu's places go to the back button.
@@ -348,7 +348,7 @@ test("No row stands for folders not shown: the more-folders row, lc:sb-more, the
 
 /* ---------- 5. Grouped by status ---------- */
 
-test("Grouped by status there are no folders and no line: one flat list under The Wall's headings, live first, then pinned, then the rest, each row naming its project on its first line", () => {
+test("Grouped by status there are no folders and no line: one flat list under the status headings, live first, then pinned, then the rest, each row naming its project on its first line", () => {
   const ask = t("ask", { status: "waiting", unread: true });
   const run = t("run", { status: "running" });
   const idle = t("idle");
@@ -372,10 +372,10 @@ test("Grouped by status there are no folders and no line: one flat list under Th
 
 /* ---------- 6. The foot ---------- */
 
-test("Add-ons lives in the top nav strip below The Wall, and Code's list has no Settled row at its foot", () => {
-  const places = side.slice(side.indexOf('<div className="lc-sb-places">'), side.indexOf('<div className="lc-sb-lrow">'));
-  assert.ok(places.indexOf("<span>The Wall</span>") > 0 && places.indexOf("<span>The Wall</span>") < places.indexOf("<span>Add-ons</span>"), "Add-ons isn't below The Wall in the top nav strip");
-  assert.match(places, /\{onAddons && face !== "security" && \(\s*<button type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
+test("Add-ons lives in the top nav strip below the Library, and Code's list has no Settled row at its foot", () => {
+  const places = side.slice(side.indexOf("const placeRow: "), side.indexOf("const places = "));
+  assert.ok(places.indexOf("<span>Library</span>") > 0 && places.indexOf("<span>Library</span>") < places.indexOf("<span>Add-ons</span>"), "Add-ons isn't below the Library in the top nav strip");
+  assert.match(places, /addons: onAddons && \(\s*<button key="addons" type="button" className="lc-sb-place l-focus" aria-current=\{view === "addons" \|\| addonsOn \? "page" : undefined\}[^\n]*onClick=\{openAddons\}>\s*<N\.puzzle size=\{14\} \/>\s*<span>Add-ons<\/span>/);
   assert.match(side, /const openAddons = \(\) => \(!ownApps \? onAddons\?\.\(\) : view === "addons" \? backToFolders\(\) : \(\(focusNext\.current = "\.lc-sb-backb"\), setView\("addons"\)\)\);/);
   // A stored "addons" from before still opens the list.
   assert.match(side, /useStored<View>\("lc:sb-list", "folder", \["folder", "addons", "snoozed", "settled", "archive"\]\)/);

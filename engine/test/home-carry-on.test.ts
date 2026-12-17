@@ -113,12 +113,6 @@ test("Settings has one switch for Carry on, on by default, where Home's other ch
   assert.match(span(settings, '<Group title="Home"', "</Group>"), /<CarryOnField \/>/, "the switch isn't in Appearance's Home group");
 });
 
-test("On The Wall no tile carries dots in its corner, whatever state it is in", () => {
-  const wall = app("Wall.tsx");
-  assert.doesNotMatch(wall, /lc-ht|DOTS_OF/, "a tile carries dots again");
-  assert.doesNotMatch(app("wall.css"), /\.lc-ht\b/, "the tile's dots keep a rule");
-});
-
 /** The body of the first rule whose selector list is exactly `selector`. */
 const rule = (css: string, selector: string) => {
   const at = css.indexOf(`\n${selector} {`);
@@ -144,11 +138,4 @@ test("Settings' column of places is wide enough for Source control & issues with
   const css = app("settings.css");
   const cols = [...css.matchAll(/grid-template-columns: (\d+)px minmax\(0, 1fr\);/g)].map((m) => Number(m[1]));
   assert.ok(cols.at(-1)! >= 248, `the column is ${cols.at(-1)}px, and the longest place is cut short`);
-});
-
-test("On The Wall each column's head draws the state mark of what it holds, and no card draws one of its own", () => {
-  const wall = app("Wall.tsx");
-  assert.match(wall, /const COLUMN_MARK = \{ needs: "needs", working: "working", done: "done" \} as const;/);
-  assert.match(wall, /<h2 className="lc-wall-ch">\s*<StateMark state=\{COLUMN_MARK\[c\.kind\]\} \/>/, "a column's head lost its mark");
-  assert.doesNotMatch(wall, /lc-wt-mark|<SideMark /, "a card draws a mark of its own beside its column's");
 });

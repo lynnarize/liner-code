@@ -38,12 +38,14 @@ test("The Add-ons page's top row is in the flow, not laid over its scroller", ()
   assert.ok(tops.every((b) => value(b, "position") === undefined), "a block for the top row still sets position");
 });
 
-test("The Add-ons page's column is a magazine's measure, three cards wide, and its title is the one page header's, not a title of its own in the page", () => {
+test("An add-on's story keeps the shelf's measure, and Add-ons draws no 24px title of its own", () => {
   const css = sheet("addons-page.css");
   const cols = blocks(css, ".lc-ao-col");
   assert.equal(cols.length, 1);
-  // The magazine build (2026-12-06): the cover story and a shelf of three cards want more than Settings' 760.
-  assert.equal(value(cols[0], "max-width"), "1080px", "the column lost the magazine's measure");
+  // The magazine build (2026-12-06) widened it past Settings' 760; since the Library's look (2026-12-15) the list is the shelf's
+  // column (shelf.css .lc-shelf-col) and the story keeps the same 1080, so opening one doesn't change the page's width.
+  assert.equal(value(cols[0], "max-width"), "1080px", "the story's column lost the shelf's measure");
+  assert.equal(value(blocks(sheet("shelf.css"), ".lc-shelf-col")[0], "max-width"), "1080px");
   // Board 2 topic 3 (2026-12-04): the 24px title and its subtitle went; the title is the top row's (system.tsx PageHead).
   assert.equal(blocks(css, ".lc-ao-head h1").length, 0, "Add-ons still draws its own 24px title in the page");
 });
@@ -428,7 +430,7 @@ test("the state mark moves whatever Reduce motion and the Motion setting say", (
   // the still variant, not a moving mark put to sleep, and Reduce motion has no say in it either way.
   // Since line and dot the still variant draws no pixels at all (StepMark's "now" ring), and only a live step is the moving box.
   assert.match(readFileSync(new URL("../../ui/src/app/icons.tsx", import.meta.url), "utf8"), /if \(state === "working" && live\) return <StateMark state="working"/, "the still row variant left a live one out");
-  for (const file of ["app.css", "surfaces.css", "crew.css", "wall.css", "design.css", "design/design-face.css", "security/scan.css"]) {
+  for (const file of ["app.css", "surfaces.css", "crew.css", "library.css", "shelf.css", "design.css", "design/design-face.css", "security/scan.css"]) {
     const still = [...sheet(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-mk\b/.test(m[1].replace(/:not\([^)]*\)\)?/g, "")) && /animation:\s*none|transition:\s*none/.test(m[2]) && !/nth-child\(5\)/.test(m[1]) && !/\.lc-stepmark\[data-s="working"\]:not\(\.lc-mk-live\)/.test(m[1]));
     assert.equal(still.length, 0, `${file} stops the state mark: ${still.map((m) => m[1].trim()).join(", ")}`);
   }
@@ -504,10 +506,8 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   assert.equal(blocks(surfaces, '.lc-cl[data-mark="changed"]').length, 0, "Files tints a changed line its own amber again");
   // A shell tab's close is 18px, as the panel's tabs' close is (the polish build's panel pass, PANEL-19).
   assert.ok(blocks(surfaces, ".lc-terms-x").some((b) => value(b, "width") === "18px" && value(b, "height") === "18px"), "a shell tab's close is not 18px");
-  // The Wall's project filter is the one chip, 28 high (board 2 topic 5): system.tsx ChipFace in a Pop, with no rule of the Wall's own.
+  // The one chip is 28 high (board 2 topic 5): system.tsx ChipFace.
   assert.ok(blocks(sheet("system.css"), ".lc-chip").some((b) => value(b, "height") === "28px"), "the one chip is not 28 high");
-  assert.match(readFileSync(new URL("../../ui/src/app/Wall.tsx", import.meta.url), "utf8"), /triggerClass="lc-chip lc-wall-proj" trigger=\{<ChipFace caret>/, "The Wall's project filter is not the one chip");
-  assert.equal(blocks(sheet("wall.css"), ".lc-wall-tab").length, 0, "The Wall still draws a tab of its own");
 });
 
 test("Every action in an actions menu carries an icon, so no menu has some rows with one and some without", () => {

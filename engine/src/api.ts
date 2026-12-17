@@ -18,7 +18,7 @@ import { recentSessions, streamTranscript } from "./imports.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
 import { Backgrounds } from "./backgrounds.ts";
-import { findFiles, gitStatus, tree } from "./files.ts";
+import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
 import { ensureSampleProject } from "./providers/demo.ts";
 import { detectOnce, endpointModels } from "./providers/endpoint.ts";
@@ -41,6 +41,7 @@ import * as canvas from "./canvas.ts";
 import * as lean from "./lean.ts";
 import * as buildlinks from "./buildlinks.ts";
 import * as pictures from "./pictures.ts";
+import * as iconSets from "./icon-sets.ts";
 import * as start from "./design-start.ts";
 import * as security from "./security.ts";
 import { wake as wakeSecurity } from "./security-scan.ts";
@@ -61,6 +62,7 @@ import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoad } from "./machine.ts";
+import { Library } from "./library.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
 
@@ -91,24 +93,6 @@ const npmScriptsOf = (cwd: string): string[] => {
   }
 };
 
-/**
-  A file inside a folder (`root`, its real path), read whole as base64 for the app to show (files.raw, attachment.read):
-  links followed first and the real file checked inside, never a folder, at most `cap` MB, its type by its name. Each
-  refusal in its caller's own words. `from`: the folder as named, when the path is read from there (the attachments').
-*/
-function readInside(root: string, path: string, say: { gone: string; out: string; cap: number; big: string; ico?: boolean }, from = root) {
-  const abs = resolve(from, path);
-  if (!existsSync(abs)) throw new Error(say.gone);
-  const real = realpathSync(abs);
-  const rel = relative(root, real);
-  if (!rel || outside(rel) || resolve(root, rel) !== real) throw new Error(say.out);
-  const st = statSync(real);
-  if (!st.isFile()) throw new Error("That isn't a file.");
-  if (st.size > say.cap * 1024 * 1024) throw new Error(say.big);
-  const ext = /\.([a-z0-9]+)$/i.exec(real)?.[1]?.toLowerCase() ?? "";
-  const types: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml", ...(say.ico ? { ico: "image/x-icon" } : {}), bmp: "image/bmp", pdf: "application/pdf" };
-  return { data: readFileSync(real).toString("base64"), mime: types[ext] ?? "application/octet-stream", size: st.size };
-}
 /** What Run now and Test answer while routines are switched off (contracts, ROUTINES_ON). */
 const routinesOff = (): never => {
   throw new Error("Routines are switched off for now, so nothing runs. Your routines and their past runs are kept.");
@@ -309,7 +293,7 @@ const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived
 /** What starts a session of this Mac's, refused in a computer's project or from its mirror. */
 const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start", "precheck.split"]);
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers; environments?: SshEnv };
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -870,6 +854,29 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       },
       put: (r) => x.routines.put(r as Parameters<Routines["put"]>[0]),
     },
+  };
+  // The Library (library.ts): what agents made, kept up from the store's events and the folders' servers. What it sends and
+  // starts goes through the handlers as the app's calls do (own, below), so a mirror's, a queue's and a worktree's rules hold.
+  const library = x.library === false ? undefined : new Library({
+    store,
+    cwdOf: (id) => cwdOf(id),
+    // Looked at without writing: a design.json someone removed must not come back because the Library looked.
+    designs: x.design ? (only) => start.allDesigns(startHost, true, only) : undefined,
+    launcher: x.launch,
+    send: (id, text, shown, files) => Promise.resolve(own["thread.send"]({ id, text, shown, ...(files ? { files } : {}) })),
+    create: (projectId, title) => Promise.resolve(own["thread.create"]({ projectId, title, worktree: Boolean(store.settings.worktrees && store.project(projectId).git) })) as Promise<Thread>,
+    // This computer's own turns only: another computer's mirror working there reads nothing here.
+    quiet: () => !store.threads.some((t) => t.status === "running" && !t.remote),
+  });
+  /** Runs a call that makes, names, moves or removes a design, then has the Library look again: these calls send no news of their own. */
+  const shelf = () => {
+    if (!library) throw new Error("The Library isn't available here.");
+    return library;
+  };
+  const thenLibrary = async <T>(run: () => T | Promise<T>): Promise<T> => {
+    const r = await run();
+    library?.designsMoved();
+    return r;
   };
   // Moves a crash cut short are put right, and their staging folders cleared, as the engine starts (design-start.ts).
   try {
@@ -2584,19 +2591,28 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "design.watch": ({ threadId, on }) => (x.designs?.watch(threadId, on), null),
 
     // Starting a design (design-start.ts): on its own, or in a project.
-    "design.new": (p) => start.newDesign(startHost, p),
+    "design.new": (p) => thenLibrary(() => start.newDesign(startHost, p)),
     "design.all": () => start.allDesigns(startHost),
-    "design.attach": (p) => start.attachDesign(startHost, p),
-    "design.rename": (p) => start.renameDesign(startHost, p),
-    "design.remove": (p) => start.removeDesignFile(startHost, p),
-    "design.unremove": (p) => start.unremoveDesignFile(startHost, p),
-    "design.discard": (p) => start.discardDesign(startHost, p),
+    "library.list": () => shelf().list(),
+    "library.read": ({ id }) => shelf().read(id),
+    "library.seen": ({ id }) => shelf().seen(id),
+    "library.start": ({ id, allow }) => shelf().start(id, allow),
+    "library.stop": ({ id }) => shelf().stop(id),
+    "library.shot": ({ id, png }) => shelf().shot(id, png),
+    "library.open": ({ id }) => shelf().open(id),
+    "library.change": ({ id, text }) => shelf().change(id, text),
+    "design.attach": (p) => thenLibrary(() => start.attachDesign(startHost, p)),
+    "design.rename": (p) => thenLibrary(() => start.renameDesign(startHost, p)),
+    "design.remove": (p) => thenLibrary(() => start.removeDesignFile(startHost, p)),
+    "design.unremove": (p) => thenLibrary(() => start.unremoveDesignFile(startHost, p)),
+    "design.discard": (p) => thenLibrary(() => start.discardDesign(startHost, p)),
 
     // Liner Design, one line per module: each fills in its own handlers.
     ...canvas.rpc(design),
     ...lean.rpc(design),
     ...buildlinks.rpc(design),
     ...pictures.rpc(design),
+    ...iconSets.rpc(design, runtime),
 
     // Liner Security (security.ts), and the parts it calls through to.
     ...security.rpc(secure),
@@ -2791,6 +2807,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
 
   return {
     ready,
+    library,
     hello: async () => (store.settings.onboarded ? handlers["state.get"]({}) : snapshot()),
     updates,
     maintenance,

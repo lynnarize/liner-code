@@ -10,13 +10,13 @@
   working with the id its session will have before that session is made, the result is logged before its task is marked
   ended, and a result is marked heard as the turn that hears it begins.
 */
-import { existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import type { Access, ProviderId, Bot, BotFace, BotLimit, BotTask, BotTaskState, Effort, Item, Project, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
 import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, emptyUsage, familyOf, isOwnProject } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
 import { helloPrompt, resultPrompt } from "./bot-words.ts";
 import { run } from "./exec.ts";
+import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { linerName } from "./runtime.ts";
 import { uid, type Store } from "./store.ts";
@@ -59,19 +59,12 @@ export type BotsApi = {
   elsewhere(projectId: string): boolean;
 };
 
-/** Git's options for a command that must run no hook and no fsmonitor command the work may have put in its copy (swarm.ts has the same). */
-const NO_HOOKS = ["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`, "-c", "core.fsmonitor=false"];
 /** The longest result a bot's chat is given. */
 export const RESULT_MAX = 4000;
 /** A work's short name: what makes asking twice the same work. */
 const KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const isEnd = (s: BotTaskState): s is Ended => s !== "line" && s !== "working";
-
-/** Why work that would write over a file or folder of yours git doesn't track can't land. */
-const replaceWords = (path: string) => `Your folder has its own ${path}, which git doesn't track, and this work would replace it. Move it or rename it, then land. Nothing changed.`;
-/** Why work that moved a submodule can't land: the commit it points to may be only in its copy. */
-const subWords = (path: string) => `It changes ${path}, a separate repository inside your project (a submodule), and that change can't be brought over. It can't land. Nothing changed.`;
 
 /** The last words of a session's last turn: what it wrote after its last step, else its last text. */
 export function lastWords(items: Item[]): string {
@@ -635,75 +628,6 @@ export class Bots {
 
   /* Land. */
 
-  /** What git is in the middle of in a folder (a merge, a rebase, a cherry-pick, a revert), or undefined when nothing. */
-  private async midway(folder: string) {
-    const marks = [["MERGE_HEAD", "merge"], ["rebase-merge", "rebase"], ["rebase-apply", "rebase"], ["CHERRY_PICK_HEAD", "cherry-pick"], ["REVERT_HEAD", "revert"]] as const;
-    for (const [mark, what] of marks) {
-      const at = (await run("git", ["rev-parse", "--path-format=absolute", "--git-path", mark], { cwd: folder, env: this.env })).stdout.trim();
-      if (at && existsSync(at)) return what;
-    }
-    return undefined;
-  }
-
-  /**
-    The paths landing would bring into being in your folder (added, or the new name of a rename), relative to the repository's
-    top: from where the copy and your folder part to `to` (a commit of the copy's), or to the copy as it is now, committed or not.
-  */
-  private async arriving(root: string, base: string, to?: string) {
-    const added = await run("git", [...NO_HOOKS, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", base, ...(to ? [to] : [])], { cwd: root, env: this.env });
-    const fresh = to ? "" : (await run("git", ["ls-files", "--others", "--exclude-standard", "--full-name", "-z"], { cwd: root, env: this.env })).stdout;
-    return [...new Set([...added.stdout.split("\0"), ...fresh.split("\0")].filter(Boolean))];
-  }
-
-  /**
-    The first of `paths` (relative to the top of the repository `folder` is in) that git would write over in your folder though
-    it doesn't track it there: a file of yours there, ignored or not, a folder of yours with nothing tracked in it where a file
-    comes, or a file of yours where a folder comes. git merges over an ignored file without a word. Read as the disk reads names
-    when git says it ignores case (core.ignorecase), as a Mac's disk does.
-  */
-  private async untrackedIn(folder: string, paths: string[]) {
-    if (!paths.length) return undefined;
-    const top = (await run("git", ["rev-parse", "--show-toplevel"], { cwd: folder, env: this.env })).stdout.trim();
-    if (!top) return undefined;
-    const icase = (await run("git", ["config", "--bool", "core.ignorecase"], { cwd: top, env: this.env })).stdout.trim() === "true";
-    const key = (p: string) => (icase ? p.toLowerCase() : p);
-    const files = new Set<string>();
-    const dirs = new Set<string>();
-    for (const f of (await run("git", ["ls-files", "-z"], { cwd: top, env: this.env, maxBuffer: 256 * 1024 * 1024 })).stdout.split("\0").filter(Boolean)) {
-      files.add(key(f));
-      for (let i = f.indexOf("/"); i > 0; i = f.indexOf("/", i + 1)) dirs.add(key(f.slice(0, i)));
-    }
-    const at = (p: string) => {
-      try {
-        return lstatSync(join(top, p));
-      } catch {
-        return undefined;
-      }
-    };
-    for (const p of paths) {
-      const parts = p.split("/");
-      for (let i = 1; i < parts.length; i++) {
-        const up = parts.slice(0, i).join("/");
-        const st = at(up);
-        if (st && !st.isDirectory() && !files.has(key(up))) return up;
-      }
-      const st = at(p);
-      if (!st) continue;
-      if (st.isDirectory() ? !dirs.has(key(p)) : !files.has(key(p))) return p;
-    }
-    return undefined;
-  }
-
-  /** A submodule whose commit the work changed (`to`, or the copy as it is now): only its copy may have that commit. */
-  private async submoduleMoved(root: string, base: string, to?: string) {
-    const raw = (await run("git", [...NO_HOOKS, "diff", "--raw", "--no-renames", "-z", base, ...(to ? [to] : [])], { cwd: root, env: this.env })).stdout.split("\0");
-    for (let i = 0; i + 1 < raw.length; i += 2) {
-      const [from, into] = raw[i].replace(/^:/, "").split(" ");
-      if (from === "160000" || into === "160000") return raw[i + 1];
-    }
-    return undefined;
-  }
-
   private async landFacts(taskId: string): Promise<{ task: BotTask; t?: Thread; project?: Project; files: number; added: number; removed: number; onto?: string; can: boolean; why?: string }> {
     const task = this.store.botTasks.find((x) => x.id === taskId);
     if (!task) throw new Error("There's no such work.");
@@ -719,7 +643,7 @@ export class Bots {
     const onto = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: project.path, env: this.env })).stdout.trim() || undefined;
     // A merge, rebase or the like the person has open there is theirs to finish: landing would fail in it, and taking a failed
     // landing back (merge --abort) would take their merge back with it.
-    const open = await this.midway(project.path);
+    const open = await midway(project.path, this.env);
     if (open) return { task, t, project, ...no(`Your folder is in the middle of a ${open}. Finish it or cancel it, then land.`, { onto }) };
     if (onto === "HEAD") return { task, t, project, ...no("Your folder isn't on a branch now, so there is nowhere to land. Switch it to a branch first.") };
     const head = (await run("git", ["rev-parse", "HEAD"], { cwd: project.path, env: this.env })).stdout.trim();
@@ -747,10 +671,10 @@ export class Bots {
     const near = this.api?.busyIn(root, t.id, true);
     if (near) return { task, t, project, ...facts, can: false, why: `“${near.title}” is working in its copy. Wait for it to finish.` };
     if (!files) return { task, t, project, ...facts, can: false, why: task.landed ? "Everything it changed is landed." : "It changed nothing to land." };
-    const sub = await this.submoduleMoved(root, base);
+    const sub = await submoduleMoved(root, base, this.env);
     if (sub) return { task, t, project, ...facts, can: false, why: subWords(sub) };
-    const mine = await this.untrackedIn(project.path, await this.arriving(root, base));
-    if (mine) return { task, t, project, ...facts, can: false, why: replaceWords(mine) };
+    const mine = await untrackedIn(project.path, await arriving(root, base, this.env), this.env);
+    if (mine) return { task, t, project, ...facts, can: false, why: replaceWords("Your folder", mine) };
     return { task, t, project, ...facts, can: true };
   }
 
@@ -784,23 +708,24 @@ export class Bots {
       const sha = (await git(root, ["rev-parse", "--short", "HEAD"])).stdout.trim();
       // Looked at again as committed: what the merge would bring is what counts now.
       const head = (await git(project.path, ["rev-parse", "HEAD"])).stdout.trim();
-      const base = head ? (await git(root, ["merge-base", "HEAD", head])).stdout.trim() : "";
+      const tip = (await git(root, ["rev-parse", "--verify", "-q", `${t.worktree!.branch}^{commit}`])).stdout.trim();
+      const base = head && tip ? (await git(root, ["merge-base", tip, head])).stdout.trim() : "";
       if (!base) throw new Error("Its copy and your folder share no history, so it can't land. Nothing changed.");
-      const sub = await this.submoduleMoved(root, base, "HEAD");
+      const sub = await submoduleMoved(root, base, this.env, tip);
       if (sub) throw new Error(subWords(sub));
-      const theirs = await this.untrackedIn(project.path, await this.arriving(root, base, "HEAD"));
-      if (theirs) throw new Error(replaceWords(theirs));
+      const theirs = await untrackedIn(project.path, await arriving(root, base, this.env, { head, tip }), this.env);
+      if (theirs) throw new Error(replaceWords("Your folder", theirs));
       const merged = await git(project.path, ["merge", "--no-edit", "--no-verify", t.worktree!.branch]);
       if (merged.code !== 0) {
         const out = `${merged.stderr}\n${merged.stdout}`;
         const named = /would be overwritten by merge:\s*\n((?:\s+\S.*\n?)+)/.exec(out)?.[1]?.trim().split(/\s*\n\s*/).filter(Boolean);
         // git names your staged files there too, also ones the work doesn't touch: only those it changes are yours to see.
-        const changes = new Set((await git(root, ["diff", "--name-only", "--no-renames", "-z", base, "HEAD"])).stdout.split("\0").filter(Boolean));
+        const changes = new Set((await git(root, ["diff", "--name-only", "--no-renames", "-z", base, tip])).stdout.split("\0").filter(Boolean));
         const mine = named?.filter((f) => changes.has(f));
         if (mine?.length) throw new Error(`You have changes you haven't committed in ${mine.slice(0, 3).join(", ")}${mine.length > 3 ? " and more" : ""}, which this work changes too. Commit them or put them aside, then land again. Nothing changed.`);
         if (named?.length || /index contains uncommitted changes/i.test(out)) throw new Error("Your folder has changes staged for a commit, so git won't land this work into it. Commit them or unstage them, then land again. Nothing changed.");
         const conflict = [...out.matchAll(/CONFLICT \([^)]*\): (?:Merge conflict in )?(.+)/g)].map((m) => m[1].trim());
-        await git(project.path, ["merge", "--abort"]).catch(() => {});
+        await takeBack(project.path, tip, this.env);
         throw new Error(conflict.length ? `It changes the same lines as your folder in ${conflict.slice(0, 3).join(", ")}, so it can't land. Nothing changed.` : `It couldn't land: ${out.trim().split("\n").slice(-2).join(" ")}. Nothing changed.`);
       }
       // Its turns are committed now, as git.commit marks them.

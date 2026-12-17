@@ -2957,3 +2957,287 @@ describe("Swarm board posts and swaps that say what happened", () => {
     }
   });
 });
+
+describe("Landing a worker never loses the person's own work", () => {
+  /** A team in a git repo (set up further by `before`) whose one writer, @w, made `change` in its worktree and left it uncommitted. */
+  async function worked(change: (wt: string) => void, o: { before?: (dir: string) => void; sub?: string } = {}) {
+    const dir = tempDir("liner-swarm-land-");
+    git(dir, ["init", "-q", "-b", "main"]);
+    git(dir, ["config", "user.email", "test@liner.local"]);
+    git(dir, ["config", "user.name", "Liner Test"]);
+    writeFileSync(join(dir, "a.txt"), "one\n");
+    o.before?.(dir);
+    commit(dir, "start");
+    const h = makeHarness({
+      project: o.sub ? join(dir, o.sub) : dir,
+      onWorkerTurn: async ({ name, cwd, swarm }) => {
+        change(cwd);
+        swarm.post(TID, { from: name, text: "@coordinator Done." });
+      },
+    });
+    const { member } = await h.swarm.addWorker(TID, { name: "w", workspace: "share", mode: "write", brief: "Do the work" });
+    await waitFor(() => memberOf(h.swarm, "w")?.state === "hibernated");
+    await h.swarm.unlandedChecked(TID);
+    return { h, dir, wt: member.worktreePath! };
+  }
+  const commit = (dir: string, message: string) => {
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", message]);
+  };
+  const ignores = (text: string) => (dir: string) => writeFileSync(join(dir, ".gitignore"), text);
+  const read = (...p: string[]) => readFileSync(join(...p), "utf8");
+  /** Land is refused with these words, and the folder's HEAD, its index and the worker's uncommitted work are as they were. */
+  async function refused({ h, dir, wt }: Awaited<ReturnType<typeof worked>>, words: string | RegExp) {
+    const now = () => [git(dir, ["rev-parse", "HEAD"]), git(dir, ["status", "--porcelain", "--ignored"]), git(wt, ["rev-parse", "HEAD"]), git(wt, ["status", "--porcelain"])];
+    const before = now();
+    await assert.rejects(h.swarm.landWorker(TID, "w"), (err: Error) => {
+      if (typeof words === "string") assert.equal(err.message, words);
+      else assert.match(err.message, words);
+      return true;
+    });
+    assert.deepEqual(now(), before, "nothing changed in the folder or in the worktree");
+    assert.equal(memberOf(h.swarm, "w")?.landed, undefined);
+  }
+
+  it("An ignored file of yours is never replaced by a worker's file of the same name: Land names it and changes nothing, and lands once it is moved.", async () => {
+    const t = await worked((wt) => {
+      writeFileSync(join(wt, ".gitignore"), "");
+      writeFileSync(join(wt, ".env"), "THEIRS=1\n");
+    }, { before: ignores(".env\n") });
+    try {
+      writeFileSync(join(t.dir, ".env"), "MINE=1\n");
+      await refused(t, "This session's folder has its own .env, which git doesn't track, and this work would replace it. Move it or rename it, then land. Nothing changed.");
+      assert.equal(read(t.dir, ".env"), "MINE=1\n");
+      rmSync(join(t.dir, ".env"));
+      await t.h.swarm.landWorker(TID, "w");
+      assert.equal(read(t.dir, ".env"), "THEIRS=1\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A merge, a cherry-pick or a revert of your own open in the folder stops Land, which leaves it exactly as it was.", async () => {
+    const t = await worked((wt) => writeFileSync(join(wt, "w.txt"), "work\n"));
+    const words = (what: string) => `This session's folder is in the middle of a ${what}. Finish it or cancel it, then land. Nothing changed.`;
+    const tries = (...args: string[]) => assert.throws(() => execFileSync("git", args, { cwd: t.dir, stdio: "pipe" }));
+    try {
+      git(t.dir, ["checkout", "-q", "-b", "side"]);
+      writeFileSync(join(t.dir, "a.txt"), "side\n");
+      commit(t.dir, "side one");
+      writeFileSync(join(t.dir, "b.txt"), "side\n");
+      commit(t.dir, "side two");
+      git(t.dir, ["checkout", "-q", "main"]);
+      writeFileSync(join(t.dir, "a.txt"), "main\n");
+      commit(t.dir, "main");
+
+      tries("merge", "side");
+      writeFileSync(join(t.dir, "a.txt"), "half settled\n");
+      await refused(t, words("merge"));
+      assert.ok(existsSync(join(t.dir, ".git", "MERGE_HEAD")), "your merge is still open");
+      assert.equal(read(t.dir, "a.txt"), "half settled\n");
+      git(t.dir, ["merge", "--abort"]);
+
+      tries("cherry-pick", "side~1", "side");
+      await refused(t, words("cherry-pick"));
+      // The first settled by a commit of your own: the second is still to come, though git has put CHERRY_PICK_HEAD away.
+      writeFileSync(join(t.dir, "a.txt"), "settled\n");
+      commit(t.dir, "settled");
+      assert.ok(!existsSync(join(t.dir, ".git", "CHERRY_PICK_HEAD")));
+      await refused(t, words("cherry-pick"));
+      git(t.dir, ["cherry-pick", "--quit"]);
+
+      tries("revert", "--no-edit", "HEAD~1");
+      await refused(t, words("revert"));
+      git(t.dir, ["revert", "--abort"]);
+      await t.h.swarm.landWorker(TID, "w");
+      assert.equal(read(t.dir, "w.txt"), "work\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A rebase of your own open in the folder stops Land, and so does a folder on no branch, where the commit would belong to nothing.", async () => {
+    const t = await worked((wt) => writeFileSync(join(wt, "w.txt"), "work\n"));
+    try {
+      git(t.dir, ["checkout", "-q", "-b", "side"]);
+      writeFileSync(join(t.dir, "a.txt"), "side\n");
+      commit(t.dir, "side");
+      git(t.dir, ["checkout", "-q", "main"]);
+      writeFileSync(join(t.dir, "a.txt"), "main\n");
+      commit(t.dir, "main");
+      for (const how of ["--merge", "--apply"]) {
+        assert.throws(() => execFileSync("git", ["rebase", how, "side"], { cwd: t.dir, stdio: "pipe" }));
+        await refused(t, "This session's folder is in the middle of a rebase. Finish it or cancel it, then land. Nothing changed.");
+        git(t.dir, ["rebase", "--abort"]);
+      }
+      git(t.dir, ["checkout", "-q", "--detach"]);
+      await refused(t, "This session's folder isn't on a branch now, so there is nowhere to land. Switch it to a branch first. Nothing changed.");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A file you stopped tracking since the worker began, and keep, isn't lost to the worker's changes to it.", async () => {
+    const t = await worked((wt) => writeFileSync(join(wt, ".env"), "THEIRS=1\n"), { before: (dir) => writeFileSync(join(dir, ".env"), "START=1\n") });
+    try {
+      git(t.dir, ["rm", "-q", "--cached", ".env"]);
+      writeFileSync(join(t.dir, ".gitignore"), ".env\n");
+      commit(t.dir, "stop tracking .env");
+      writeFileSync(join(t.dir, ".env"), "MINE=1\n");
+      await refused(t, /^This session's folder has its own \.env, which git doesn't track/);
+      assert.equal(read(t.dir, ".env"), "MINE=1\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A folder never comes where you have a file of your own, nor a file where you have a folder with something of your own in it.", async () => {
+    const t = await worked((wt) => {
+      rmSync(join(wt, "build"), { recursive: true });
+      for (const f of ["build", "out"]) writeFileSync(join(wt, f), "theirs\n");
+      mkdirSync(join(wt, "notes"));
+      writeFileSync(join(wt, "notes", "a.md"), "theirs\n");
+      writeFileSync(join(wt, ".gitignore"), "");
+    }, {
+      before: (dir) => {
+        mkdirSync(join(dir, "build"));
+        writeFileSync(join(dir, "build", "tracked.txt"), "tracked\n");
+        writeFileSync(join(dir, ".gitignore"), "notes\nout/\nbuild/cache\n");
+      },
+    });
+    try {
+      writeFileSync(join(t.dir, "notes"), "mine\n");
+      await refused(t, /^This session's folder has its own notes, /);
+      rmSync(join(t.dir, "notes"));
+      mkdirSync(join(t.dir, "out"));
+      writeFileSync(join(t.dir, "out", "x.js"), "mine\n");
+      await refused(t, /^This session's folder has its own out, /);
+      rmSync(join(t.dir, "out"), { recursive: true });
+      // git tracks something in this one, and would take the whole folder away with your own file in it.
+      writeFileSync(join(t.dir, "build", "cache"), "mine\n");
+      await refused(t, /^This session's folder has its own build\/cache, /);
+      rmSync(join(t.dir, "build", "cache"));
+      await t.h.swarm.landWorker(TID, "w");
+      assert.equal(read(t.dir, "build"), "theirs\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A file the worker put in a folder you have since renamed, which git would move to the new name, doesn't replace yours there.", async () => {
+    const t = await worked((wt) => writeFileSync(join(wt, "old", "local.txt"), "theirs\n"), {
+      before: (dir) => {
+        mkdirSync(join(dir, "old"));
+        for (const n of ["1", "2", "3"]) writeFileSync(join(dir, "old", n), `${n}\n`);
+      },
+    });
+    try {
+      git(t.dir, ["mv", "old", "new"]);
+      writeFileSync(join(t.dir, ".gitignore"), "new/local.txt\n");
+      commit(t.dir, "rename");
+      writeFileSync(join(t.dir, "new", "local.txt"), "mine\n");
+      // Only a merge tried aside knows this, so the worker's work is on its own branch by then; your folder is as it was.
+      await assert.rejects(t.h.swarm.landWorker(TID, "w"), /^Error: This session's folder has its own new\/local\.txt, /);
+      assert.equal(read(t.dir, "new", "local.txt"), "mine\n");
+      assert.equal(git(t.dir, ["status", "--porcelain"]), "");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("Names are read as the disk reads them: a file of yours that differs only in case stops Land, and work that only changes a name's case lands.", async () => {
+    const t = await worked((wt) => {
+      git(wt, ["mv", "a.txt", "A.txt"]);
+      writeFileSync(join(wt, ".gitignore"), "");
+      writeFileSync(join(wt, "local.txt"), "theirs\n");
+    }, { before: ignores("Local.txt\nlocal.txt\n") });
+    try {
+      writeFileSync(join(t.dir, "Local.txt"), "mine\n");
+      // Only a disk that doesn't tell Local.txt from local.txt would write over it.
+      if (existsSync(join(t.dir, "local.txt"))) await refused(t, /^This session's folder has its own local\.txt, /);
+      assert.equal(read(t.dir, "Local.txt"), "mine\n");
+      rmSync(join(t.dir, "Local.txt"));
+      await t.h.swarm.landWorker(TID, "w");
+      assert.match(git(t.dir, ["ls-files"]), /^A\.txt$/m);
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A project in a folder of a bigger repository is held to the same, also for a file of yours beside the project's folder.", async () => {
+    const t = await worked((wt) => {
+      writeFileSync(join(wt, ".gitignore"), "");
+      writeFileSync(join(wt, "app", "main.txt"), "two\n");
+      writeFileSync(join(wt, "app", ".env"), "theirs\n");
+      writeFileSync(join(wt, "top.env"), "theirs\n");
+    }, {
+      sub: "app",
+      before: (dir) => {
+        mkdirSync(join(dir, "app"));
+        writeFileSync(join(dir, "app", "main.txt"), "one\n");
+        writeFileSync(join(dir, ".gitignore"), "*.env\n");
+      },
+    });
+    try {
+      writeFileSync(join(t.dir, "app", ".env"), "mine\n");
+      await refused(t, /^This session's folder has its own app\/\.env, /);
+      rmSync(join(t.dir, "app", ".env"));
+      writeFileSync(join(t.dir, "top.env"), "mine\n");
+      await refused(t, /^This session's folder has its own top\.env, /);
+      assert.equal(read(t.dir, "top.env"), "mine\n");
+      rmSync(join(t.dir, "top.env"));
+      await t.h.swarm.landWorker(TID, "w");
+      assert.equal(read(t.dir, "app", "main.txt"), "two\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("Work that moves a submodule doesn't land, as the commit it points to may be only in the worker's worktree.", async () => {
+    const t = await worked((wt) => {
+      mkdirSync(join(wt, "lib"));
+      git(wt, ["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},lib`]);
+    });
+    try {
+      await refused(t, "It changes lib, a separate repository inside your project (a submodule), and that change can't be brought over. It can't land. Nothing changed.");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A worktree its worker took off its own branch doesn't land as if it had, and stays with its work, until it is back on that branch.", async () => {
+    const t = await worked((wt) => {
+      git(wt, ["checkout", "-q", "--detach"]);
+      writeFileSync(join(wt, "w.txt"), "work\n");
+      commit(wt, "on no branch");
+    });
+    try {
+      const { branch } = memberOf(t.h.swarm, "w")!;
+      await refused(t, `@w's worktree is on no branch, not on its own, ${branch}, so its work there wouldn't come along. Bring that work onto ${branch} in ${t.wt}, then land. Nothing changed.`);
+      git(t.wt, ["checkout", "-q", "-b", "elsewhere"]);
+      await refused(t, `@w's worktree is on elsewhere, not on its own, ${branch}, so its work there wouldn't come along. Bring that work onto ${branch} in ${t.wt}, then land. Nothing changed.`);
+      assert.equal(read(t.wt, "w.txt"), "work\n");
+      git(t.wt, ["checkout", "-q", branch!]);
+      git(t.wt, ["merge", "-q", "elsewhere"]);
+      await t.h.swarm.landWorker(TID, "w");
+      assert.equal(read(t.dir, "w.txt"), "work\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+
+  it("A worker's work that conflicts with yours is taken back, and changes of yours in other files stay.", async () => {
+    const t = await worked((wt) => writeFileSync(join(wt, "a.txt"), "theirs\n"), { before: (dir) => writeFileSync(join(dir, "b.txt"), "one\n") });
+    try {
+      writeFileSync(join(t.dir, "a.txt"), "mine\n");
+      commit(t.dir, "mine");
+      writeFileSync(join(t.dir, "b.txt"), "not committed\n");
+      await assert.rejects(t.h.swarm.landWorker(TID, "w"), /Merge conflict landing/);
+      assert.ok(!existsSync(join(t.dir, ".git", "MERGE_HEAD")));
+      assert.equal(read(t.dir, "a.txt"), "mine\n");
+      assert.equal(read(t.dir, "b.txt"), "not committed\n");
+    } finally {
+      t.h.swarm.dispose();
+    }
+  });
+});

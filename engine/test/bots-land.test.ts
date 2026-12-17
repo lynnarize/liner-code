@@ -403,3 +403,34 @@ test("Work that only changes a file name's case lands, on a disk that doesn't te
     f.restore();
   }
 });
+
+test("Land never loses a file you stopped tracking since the work began and keep, nor one in a folder the work puts a file in place of", async () => {
+  const dir = await repo();
+  writeFileSync(join(dir, ".env"), "START=1\n");
+  mkdirSync(join(dir, "build"));
+  writeFileSync(join(dir, "build", "tracked.txt"), "tracked\n");
+  await git(dir, "add", "-A");
+  await git(dir, "commit", "-qm", "start");
+  const { f, e, task } = await worked((cwd) => {
+    writeFileSync(join(cwd, ".env"), "THEIRS=1\n");
+    rmSync(join(cwd, "build"), { recursive: true });
+    writeFileSync(join(cwd, "build"), "theirs\n");
+  }, { dir });
+  try {
+    await git(dir, "rm", "-q", "--cached", ".env");
+    writeFileSync(join(dir, ".gitignore"), ".env\nbuild/cache\n");
+    await git(dir, "add", "-A");
+    await git(dir, "commit", "-qm", "stop tracking .env");
+    writeFileSync(join(dir, ".env"), "MINE=1\n");
+    assert.match((await e.call<Landing>("bots.landing", { taskId: task.id })).why ?? "", /^Your folder has its own \.env, /);
+    await assert.rejects(e.call("bots.land", { taskId: task.id }), /its own \.env/);
+    assert.equal(readFileSync(join(dir, ".env"), "utf8"), "MINE=1\n");
+    rmSync(join(dir, ".env"));
+    writeFileSync(join(dir, "build", "cache"), "mine\n");
+    assert.match((await e.call<Landing>("bots.landing", { taskId: task.id })).why ?? "", /^Your folder has its own build\/cache, /);
+    await assert.rejects(e.call("bots.land", { taskId: task.id }), /its own build\/cache/);
+    assert.equal(readFileSync(join(dir, "build", "cache"), "utf8"), "mine\n");
+  } finally {
+    f.restore();
+  }
+});

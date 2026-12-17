@@ -20,6 +20,7 @@ import { REPORT_SHOWN_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWAR
 import { writeAtomic } from "./atomic.ts";
 import { capture, changes, forget, isRepo } from "./checkpoints.ts";
 import { run } from "./exec.ts";
+import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import { SWARM_ENV } from "./liner-tools.ts";
 import { NOBODY } from "./sidekick.ts";
 import { portOffsetFor, removeWorktree, resolveWorktreePath, submodules, worktreeRootOf } from "./worktrees.ts";
@@ -428,9 +429,8 @@ const pausedNow = (p: SwarmPause) => (p.reason === "limit" ? "Paused at the turn
 /** How long a worker's turn may run, in words: minutes, or seconds when under a minute. */
 const spanOf = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Number((ms / 1000).toFixed(2))} s`);
 
-/** Git's options for a command that must run no hook and no fsmonitor command a worker may have put in its worktree. */
-const NO_HOOKS = ["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`, "-c", "core.fsmonitor=false"];
-const git = (cwd: string, args: string[], timeout = 60_000) => run("git", args, { cwd, timeout, input: "", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
+const git = (cwd: string, args: string[], timeout = 60_000) => run("git", args, { cwd, timeout, input: "", env: gitEnv() });
 const clip = (s: string, max = POST_MAX) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 export class SwarmManager {
@@ -1693,6 +1693,24 @@ export class SwarmManager {
     return this.publish(r);
   }
 
+  /**
+    Why a worker's worktree can't be merged into the session's checkout now without losing something of the person's, or
+    undefined when it can: the worktree as it is, committed or not, or the branch's own commit (`tip`), which is what merges.
+  */
+  private async wontLand(repo: string, wt: string, tip?: string): Promise<string | undefined> {
+    const env = gitEnv();
+    const open = await midway(repo, env);
+    if (open) return `This session's folder is in the middle of a ${open}. Finish it or cancel it, then land. Nothing changed.`;
+    if ((await git(repo, ["symbolic-ref", "-q", "HEAD"])).code !== 0) return "This session's folder isn't on a branch now, so there is nowhere to land. Switch it to a branch first. Nothing changed.";
+    const head = (await git(repo, ["rev-parse", "--verify", "-q", "HEAD"])).stdout.trim();
+    const base = head ? (await git(wt, ["merge-base", tip ?? "HEAD", head])).stdout.trim() : "";
+    if (!base) return "The worktree and this session's folder share no history, so it can't land. Nothing changed.";
+    const sub = await submoduleMoved(wt, base, env, tip);
+    if (sub) return subWords(sub);
+    const theirs = await untrackedIn(repo, await arriving(wt, base, env, tip ? { head, tip } : undefined), env);
+    return theirs && replaceWords("This session's folder", theirs);
+  }
+
   /** Commits any uncommitted worktree changes onto the worker's branch, merges into the session checkout, and prunes the worktree. */
   async landWorker(threadId: string, name: string): Promise<{ snapshot: SwarmSnapshot; summary: string }> {
     const r = this.ensure(threadId);
@@ -1714,6 +1732,13 @@ export class SwarmManager {
     let pruned: string | null = null;
     try {
       await r.unlandedCheck.catch(() => {});
+      // Its branch is what merges: work it left on another branch, or on none, would stay behind while Land said it was in, and
+      // the worktree would go, with the only way to a commit on no branch.
+      const on = (await git(wt, ["symbolic-ref", "-q", "HEAD"])).stdout.trim().replace(/^refs\/heads\//, "");
+      if (on !== m.branch) throw new Error(`@${name}'s worktree is on ${on || "no branch"}, not on its own, ${m.branch}, so its work there wouldn't come along. Bring that work onto ${m.branch} in ${wt}, then land. Nothing changed.`);
+      // Asked before anything is committed, so a refusal leaves the worktree as it was too.
+      const why = await this.wontLand(repo, wt);
+      if (why) throw new Error(why);
 
       // Stage and commit any remaining uncommitted edits inside the worker's own branch so nothing is lost on merge.
       // With no hooks: a repository's hooks folder can be one in its tree (husky's core.hooksPath), which the worker could edit in
@@ -1725,9 +1750,15 @@ export class SwarmManager {
         if (commit.code !== 0) throw new Error(`Could not commit @${name}'s worktree changes: ${(commit.stderr || commit.stdout).trim()}`);
       }
 
+      // Asked again of the commit itself: what the merge would write is what counts now.
+      const tip = (await git(repo, ["rev-parse", "--verify", "-q", `${m.branch}^{commit}`])).stdout.trim();
+      if (!tip) throw new Error(`@${name}'s branch ${m.branch} isn't there any more, so there is nothing to land. Its worktree is at ${wt}.`);
+      const still = await this.wontLand(repo, wt, tip);
+      if (still) throw new Error(still);
+
       const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch]);
       if (merged.code !== 0) {
-        await git(repo, ["merge", "--abort"]).catch(() => {});
+        await takeBack(repo, tip, gitEnv());
         throw new Error(`Merge conflict landing ${m.branch} into the session checkout. Resolve or inspect ${wt} directly: ${(merged.stderr || merged.stdout).trim()}`);
       }
 

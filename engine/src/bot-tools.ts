@@ -1,7 +1,9 @@
 /*
   A bot's own tools, as its model is told of them (bot_work and friends): data only, no imports that do anything, because
   mcp.ts runs on its own and reads this list through liner-tools.ts (security-tools.ts says the same). bots.ts answers them.
-  They are offered only in a bot's own chat, and there nothing else of Liner's is (liner-tools.ts toolsFor, BOT_ENV).
+  They are offered only in a bot's own chat, and there nothing else of Liner's is (liner-tools.ts toolsFor, BOT_ENV). A group
+  chat the bot leads (Thread.room) is offered the group's tools instead (GROUP_TOOL_NAMES): its plan, where the work stands,
+  and bot_ask, and none of the six that start work or change its job or memory.
 
   The descriptions are what the model reads: plain words, what each is for and when to call it. Each stays well under a
   kilobyte, as agy leaves a bigger tool out of what its model is told (liner-tools.test.ts).
@@ -45,4 +47,21 @@ export const TOOLS: ToolDef[] = [
     description: "Asks the person one question, with two to four short answers to pick from, as a card in this chat. Put no greeting in it, and write nothing after it: your turn ends with it, and the answer comes as the person's next message, maybe much later.",
     inputSchema: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } } }, required: ["question", "options"] },
   },
+];
+
+/** The names of a group chat's tools: the only ones of Liner's it is offered. bot_ask is the same tool as in a bot's own chat. */
+export const GROUP_TOOL_NAMES = ["group_plan", "group_status", "bot_ask"];
+
+/** A row of the plan: its part, and the work it is given at Start, if any. */
+const row = { type: "object", properties: { part: { type: "string" }, title: { type: "string" }, brief: { type: "string" } }, required: ["part"] };
+
+/** The group chat's own tools; bot_ask comes from TOOLS. */
+export const GROUP_TOOLS: ToolDef[] = [
+  {
+    name: "group_plan",
+    description:
+      "Shows the person your plan as a card: a row for you (lead) and one for the helper. part: its part in a few words. title and brief: the work it gets at Start, a session in a copy of the project; the brief says all it needs, as it reads nothing of this chat. Leave them out for a row that only plans. Nothing starts until the person presses Start. Before Start it replaces the plan; after, it makes a new one. Then say in a sentence that this is the plan and end your turn.",
+    inputSchema: { type: "object", properties: { lead: row, helper: row } },
+  },
+  { name: "group_status", description: "The group's plan, and each piece of its work and where it stands (in line, working, waiting on the person, held, ended, landed). Changes nothing.", inputSchema: { type: "object", properties: {} } },
 ];

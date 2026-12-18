@@ -9,14 +9,14 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSy
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { NO_PROJECT } from "../../contracts/src/index.ts";
-import type { Access, AgentProfile, Bot, BotTask, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
+import type { Access, AgentProfile, Bot, BotGroup, BotTask, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[] };
 
 /**
   Whether a session is held at Read only, whatever asks for more (a plan approved, the picker, a patch): a security scan and a
@@ -353,6 +353,8 @@ export class Store {
       // A state.json from before bots has none.
       bots: Array.isArray(saved.bots) ? saved.bots : [],
       botTasks: Array.isArray(saved.botTasks) ? saved.botTasks : [],
+      // Nor one from before group chats.
+      botGroups: Array.isArray(saved.botGroups) ? saved.botGroups : [],
     };
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
@@ -487,6 +489,27 @@ export class Store {
     this.save();
     this.emit({ type: "bot.task", task });
     return task;
+  }
+  get botGroups() {
+    return this.state.botGroups;
+  }
+  botGroup(id: string) {
+    const g = this.state.botGroups.find((x) => x.id === id);
+    if (!g) throw new Error("There's no such group.");
+    return g;
+  }
+  putBotGroup(g: BotGroup) {
+    const i = this.state.botGroups.findIndex((x) => x.id === g.id);
+    if (i < 0) this.state.botGroups.push(g);
+    else this.state.botGroups[i] = g;
+    this.save();
+    this.emit({ type: "bot.group", group: g });
+    return g;
+  }
+  removeBotGroup(id: string) {
+    this.state.botGroups = this.state.botGroups.filter((g) => g.id !== id);
+    this.save();
+    this.emit({ type: "bot.group.removed", id });
   }
   /** Takes a task out of the list. The app learns it with the bot's other news (bot or bot.removed), as no task is shown on its own. */
   removeTask(id: string) {

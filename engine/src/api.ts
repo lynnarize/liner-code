@@ -732,7 +732,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1384,7 +1384,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         } else if (head.code !== 0) {
           notice = "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.";
         } else {
-          const branch = `${store.settings.branchPrefix.trim() || "liner/"}${tid.slice(3, 11)}`;
+          const prefix = store.settings.branchPrefix.trim() || "liner/";
+          // The short name is the id's time: two sessions made in the same moment (a group's Start) would share it, so the
+          // second takes the whole id.
+          const short = `${prefix}${tid.slice(3, 11)}`;
+          const branch = (await git(project.path, ["show-ref", "--verify", "-q", `refs/heads/${short}`])).code === 0 ? `${prefix}${tid.slice(3)}` : short;
           const root = resolveWorktreePath(top.stdout.trim(), tid, worktreeRoot(), project.worktreePlace ?? store.settings.worktreePlace);
           const r = await git(project.path, ["worktree", "add", "-b", branch, root, ...(base ? [base] : [])]);
           if (r.code !== 0) throw new Error(r.stderr.trim() || "Couldn't make a worktree.");
@@ -1617,6 +1621,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (t.bot !== undefined) {
         if (!bot || bot.retired) throw new Error("This bot was deleted.");
         if (bot.paused) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
+        // An ended group's chat is closed: Undo brings it back.
+        if (t.room !== undefined && store.botGroups.find((g) => g.id === t.room)?.ended !== undefined) throw new Error("This group was ended.");
       }
       const chat = Boolean(bot);
       // Liner Code's own commands, whichever tool the session runs on.
@@ -2668,6 +2674,16 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.stopTask": (p) => botsOf().stopTask(p),
     "bots.landing": (p) => botsOf().landing(p),
     "bots.land": (p) => botsOf().land(p),
+    // Group chats (bot-groups.ts): only the person's presses, here; no agent tool reaches these.
+    "botGroups.create": (p) => botsOf().groups.create(p),
+    "botGroups.update": (p) => botsOf().groups.update(p),
+    "botGroups.row": (p) => botsOf().groups.row(p),
+    "botGroups.facts": (p) => botsOf().groups.facts(p),
+    "botGroups.start": (p) => botsOf().groups.start(p),
+    "botGroups.stop": (p) => botsOf().groups.stop(p),
+    "botGroups.goOn": (p) => botsOf().groups.goOn(p),
+    "botGroups.end": (p) => botsOf().groups.end(p),
+    "botGroups.undoEnd": (p) => botsOf().groups.undoEnd(p),
   };
 
   /** The branch pull requests go into: origin's default, else main or master. */

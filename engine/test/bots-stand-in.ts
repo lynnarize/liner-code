@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Bot, ProviderInfo, Thread } from "../../contracts/src/index.ts";
+import type { Bot, BotGroup, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";
 import { Bots } from "../src/bots.ts";
 import { run } from "../src/exec.ts";
@@ -116,6 +116,15 @@ export const addProject = (e: Engine, dir: string) => e.call<{ id: string; name:
 
 export const face = { shape: "round", tint: "teal" } as const;
 export const makeBot = (e: Engine, o: Partial<{ name: string; job: string; limit: "reads" | "shows" }> = {}) => e.call<Bot>("bots.create", { name: o.name ?? "Keel", face, agent: "@claude:claude-opus-5-5", job: o.job ?? "Look after the tests.", ...(o.limit ? { limit: o.limit } : {}) });
+
+/** A group chat led by `bot` in project `projectId`, made as the app makes one: its first message is the person's. */
+export const makeGroup = (e: Engine, bot: Bot, projectId: string, text = "Fix the login form and add a test") => e.call<BotGroup>("botGroups.create", { leadId: bot.id, projectId, text });
+/** The lead's group_plan from the group's chat, as its MCP server would pass it on. */
+export const planIn = (e: Engine, g: BotGroup, rows: { lead?: { part: string; title?: string; brief?: string }; helper?: { part: string; title?: string; brief?: string } }) => within(e.bots.call(g.threadId, "group_plan", rows), "group_plan to answer");
+/** A plan with work for both rows. */
+export const both = { lead: { part: "Reads the tests", title: "Read the tests", brief: "Read the tests and say which fail." }, helper: { part: "Makes the change, in its own copy", title: "Fix the login", brief: "Fix the login form so it works." } };
+/** A plan with work for the helper only. */
+export const helperOnly = { helper: { part: "Makes the change, in its own copy", title: "Fix the login", brief: "Fix the login form so it works." } };
 
 /** The work sessions of a task. */
 export const sessionsOf = (e: Engine, taskId: string) => e.store.threads.filter((t: Thread) => t.work?.taskId === taskId);

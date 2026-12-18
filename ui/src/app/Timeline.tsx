@@ -144,11 +144,16 @@ type Props = {
     well and had no step of its own draws no time line, and no Copy row ends a turn. One that stopped or failed still says so.
   */
   chat?: boolean;
+  /**
+    A group chat (bots/GroupChat.tsx): who speaks, over the first of its words in each turn ("Pilot leads"), as its words are
+    the lead's and not the only voice in the chat. One identity for the chat's life (useMemo), as `draw`'s.
+  */
+  sayHead?: ReactNode;
 };
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "in Changes", teamCard = true, reviewing, onGrow, docked, draw, chat }: Props) {
+export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "in Changes", teamCard = true, reviewing, onGrow, docked, draw, chat, sayHead }: Props) {
   const own = useItems(given ? undefined : threadId);
   const items = given ?? own;
   const agents = useEngine((s) => s.agents);
@@ -172,7 +177,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
         <Boundary key={turn} label="This turn" quiet>
-          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} />
+          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} sayHead={sayHead} />
         </Boundary>
       ))}
       <Ahead threadId={threadId} items={items} providers={providers} />
@@ -261,10 +266,11 @@ const Answer = memo(function Answer({ it, planning, animate, onGrow }: { it: Ext
 });
 
 /** A bot's words in its chat: one bubble, with Copy beside it that shows on hover or focus and takes no room. */
-const ChatSay = memo(function ChatSay({ it, animate, onGrow }: { it: Extract<Item, { kind: "text" }>; animate: boolean; onGrow?: () => void }) {
+const ChatSay = memo(function ChatSay({ it, animate, onGrow, head }: { it: Extract<Item, { kind: "text" }>; animate: boolean; onGrow?: () => void; /** Who speaks, over the bubble (a group chat's lead). */ head?: ReactNode }) {
   const text = untag(useWords(it));
   return (
-    <div className="lc-bc-say">
+    <div className="lc-bc-say" data-head={head ? "" : undefined}>
+      {head}
       <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} animate={animate} onGrow={onGrow} />
       {!it.streaming && (
         <button type="button" className="lc-ib lc-bc-copy l-focus" aria-label="Copy" title="Copy" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}>
@@ -275,7 +281,7 @@ const ChatSay = memo(function ChatSay({ it, animate, onGrow }: { it: Extract<Ite
   );
 });
 
-const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
+const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat, sayHead }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
   // Why the session's last turn failed (Thread.problem), for this turn's own error only while the session is in error from it.
   const problem = useEngine((s) => {
@@ -353,6 +359,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   const offers: Extract<Item, { kind: "offer" }>[] = [];
   // The turn's plan, its newest form only (a build part's plan carries the lead's on), and the part it came in.
   let plan: { it: Extract<Item, { kind: "plan" }>; part: string } | undefined;
+  // A group chat names its speaker once a turn, over the first of its words (`sayHead`).
+  let headed = false;
   for (const [i, it] of items.entries()) {
     if ((it.kind === "tool" || it.kind === "approval") && it.tool === PR_TEST_TOOL) continue;
     // A face that draws this item its own way (Timeline's `draw`): its block, or nothing.
@@ -406,7 +414,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
         const planning = Boolean((at ?? marker)?.planning);
         const draft = planning && unplanned(i) ? draftOf(it.text) : null;
         // A lead's tag still arriving ("<pl") isn't shown: the words before it stay as they were when the plan starts.
-        if (!draft) blocks.push({ key: it.id, node: chat ? <ChatSay it={it} animate={fresh(it.id)} onGrow={onGrow} /> : <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
+        if (!draft) blocks.push({ key: it.id, node: chat ? <ChatSay it={it} animate={fresh(it.id)} onGrow={onGrow} head={headed ? undefined : ((headed = true), sayHead)} /> : <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
         else {
           // What the lead says around its plan reads in order around this line, and the card and
           // those words take the same keys when the turn ends (the engine's ids), so they settle

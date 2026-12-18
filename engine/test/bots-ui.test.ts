@@ -263,7 +263,7 @@ test("What came back is cut by height with a fade, drawn as markdown", () => {
 test("A chat not in yet shows its pill, the chat's boundary is its own, a late tool still gives New bot a model, and Land asks again", () => {
   const app = ui("App.tsx");
   assert.match(app, /\) : shownBot \? \(\s*\/\/[^\n]*\n\s*<BotWaits bot=\{shownBot\} \/>/);
-  assert.match(app, /view\.kind === "session" \|\| view\.kind === "bot" \? view\.id : ""/);
+  assert.match(app, /view\.kind === "session" \|\| view\.kind === "bot" \|\| view\.kind === "group" \? view\.id : ""/);
   assert.match(ui("bots/NewBot.tsx"), /if \(!byHand\) setModelNow\(/);
   assert.doesNotMatch(ui("bots/ChatItems.tsx"), /s\.items\[/, "a change row reads the whole chat on every update");
   assert.match(ui("bots/BotWork.tsx"), /\[taskId, thread\.turns, running, task\?\.landed\?\.at, othersRunning\]/);

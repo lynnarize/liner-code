@@ -3,8 +3,10 @@
   a day line between days, the work it started as a row that opens its session, what came back from that work as a card that
   says it isn't from you, and the changes it made to its own job or memory, each with Undo. The bot's own words are the
   timeline's answers, drawn as grey bubbles by bots.css.
+  A group chat (GroupChat.tsx) draws its work and what came back with these too: the helper's with its tool's logo in its
+  maker's colours (it has no face), and its work's words as groups.ts says them.
 */
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import type { Bot, Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -14,6 +16,7 @@ import { Lines } from "../ui";
 import { Attachments } from "../Timeline";
 import { BotFace } from "./Face";
 import { botById, copyNote, taskMark, taskWords } from "./words";
+import { groupTaskWords } from "./groups";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -37,18 +40,22 @@ export function YouBubble({ it, answer }: { it: Extract<Item, { kind: "user" }>;
   );
 }
 
-/** A piece of work the bot started, or that waits in line: its mark, the bot's face, its title, how it stands, opening its session. */
-export function WorkRow({ it, bot }: { it: Extract<Item, { kind: "work" }>; bot: Bot | undefined }) {
+/**
+  A piece of work the bot started, or that waits in line: its mark, the bot's face, its title, how it stands, opening its session.
+  In a group chat (`group`) the helper's work shows the helper's logo (`helper`) and its words are the group's; Stop all work in
+  the group's menu stops its work, so no row has a button of its own there.
+*/
+export function WorkRow({ it, bot, group, helper }: { it: Extract<Item, { kind: "work" }>; bot: Bot | undefined; group?: boolean; /** The helper's logo, for its work. */ helper?: ReactNode }) {
   const task = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId));
   const thread = useEngine((s) => (task?.threadId ? threadOf(s, task.threadId) : undefined));
   const project = useEngine((s) => s.projects.find((p) => p.id === it.projectId)?.name);
   const [taking, setTaking] = useState(false);
-  const words = task ? taskWords(task, thread) : "Gone";
+  const words = task ? (group ? groupTaskWords(task, thread) : taskWords(task, thread)) : "Gone";
   const note = task && (task.state === "line" || task.state === "working") ? copyNote(task) : undefined;
   const body = (
     <>
       <StateMark state={task ? taskMark(task, thread) : "stopped"} size={14} />
-      <BotFace face={bot?.face} size={20} />
+      {task?.helper && helper ? <span className="lc-bc-wh">{helper}</span> : <BotFace face={bot?.face} size={20} />}
       <span className="lc-bc-wt">
         <span className="lc-bc-wn">{task?.title ?? it.title}</span>
         {project && <span className="lc-bc-wp">{project}</span>}
@@ -66,11 +73,11 @@ export function WorkRow({ it, bot }: { it: Extract<Item, { kind: "work" }>; bot:
       ) : (
         <div className="lc-bc-wrow">{body}</div>
       )}
-      {(note || task?.state === "line") && (
+      {(note || (task?.state === "line" && !group)) && (
         <div className="lc-bc-wfoot">
           {note && <span className="lc-bc-wnote">{note}</span>}
           <span className="lc-grow" />
-          {task?.state === "line" && (
+          {task?.state === "line" && !group && (
             <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={taking} onClick={() => (setTaking(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setTaking(false)))}>
               Take it out
             </button>
@@ -85,8 +92,11 @@ const RESULT_WORDS: Record<Extract<Item, { kind: "result" }>["state"], string> =
 /** How tall what came back shows before Show all: about eight lines. */
 const CUT_PX = 184;
 
-/** What came back from the work, put in the chat once: its head says it came from the work, never a message of yours. */
-export function ResultCard({ it }: { it: Extract<Item, { kind: "result" }> }) {
+/**
+  What came back from the work, put in the chat once: its head says it came from the work, never a message of yours. In a group
+  chat (`who`) it says whose work it was, the lead's face and name or the helper's logo and "Helper".
+*/
+export function ResultCard({ it, who }: { it: Extract<Item, { kind: "result" }>; who?: { mark: ReactNode; name: string } }) {
   const threadId = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId)?.threadId);
   const there = useEngine((s) => Boolean(threadId && threadOf(s, threadId)));
   const [all, setAll] = useState(false);
@@ -103,10 +113,10 @@ export function ResultCard({ it }: { it: Extract<Item, { kind: "result" }> }) {
     return () => ro.disconnect();
   }, [it.text]);
   return (
-    <section className="lc-ccard lc-bc-res" aria-label={`From the work: ${it.title}`} data-state={it.state}>
+    <section className="lc-ccard lc-bc-res" aria-label={`${who ? `From ${who.name}'s work` : "From the work"}: ${it.title}`} data-state={it.state}>
       <div className="lc-bc-rh">
-        <I.carry size={14} className="lc-ccard-ic" />
-        <span className="lc-bc-rk">From the work</span>
+        {who ? <span className="lc-bc-rw">{who.mark}</span> : <I.carry size={14} className="lc-ccard-ic" />}
+        <span className="lc-bc-rk">{who ? who.name : "From the work"}</span>
         <span className="lc-bc-rsep" aria-hidden>
           ·
         </span>

@@ -21,7 +21,7 @@ export const designOnScreen = (face: string, view: { kind: string }, o: { settin
 export function shownSessions(face: string, view: { kind: string; id?: string }, o: { besideId?: string; designThreadId?: string; secThreadId?: string; botChatId?: string }): string[] {
   // Under Security and Design only Home and a session are the face's own pages (App.tsx); any other page shows no session.
   const own = view.kind === "home" || view.kind === "session";
-  // A bot's page in Code shows its chat (`botChatId`, the chat of the bot it shows).
-  const ids = face === "security" && own ? [o.secThreadId] : face === "design" && own ? [o.designThreadId] : view.kind === "session" ? [view.id, o.besideId] : view.kind === "bot" ? [o.botChatId] : [];
+  // A bot's page in Code shows its chat (`botChatId`, the chat of the bot it shows), and a group's page its group chat.
+  const ids = face === "security" && own ? [o.secThreadId] : face === "design" && own ? [o.designThreadId] : view.kind === "session" ? [view.id, o.besideId] : view.kind === "bot" || view.kind === "group" ? [o.botChatId] : [];
   return ids.filter((x): x is string => Boolean(x));
 }

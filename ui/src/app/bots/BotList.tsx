@@ -6,16 +6,20 @@
   pauses and deletes it. Deleted bots are not listed. With no bot one quiet row makes the first one.
   Each row is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), so the keyboard runs from the bots into the
   sessions and back; Enter opens it. No row here carries data-row: ⌘1 to ⌘9 count sessions alone.
+  Group chats follow the bots, one row each: the lead's face and the helper's logo stacked in the icon slot, the group's name,
+  its line from groups.ts groupLine ("Start like this?" with the Asks tag, "1 working", "Stopped by you", "Done, ready for you",
+  "Quiet"). An ended group is not listed; its work stays under Sessions.
   Styles: app.css, the block headed "Bots in the sidebar".
 */
 import { memo } from "react";
-import type { Bot, BotTask, Thread } from "@contracts";
+import type { Bot, BotGroup, BotTask, Thread } from "@contracts";
 import { useEngine } from "../engine";
 import { I } from "../icons";
 import { Tag } from "../ui";
 import { listArrows } from "../SideList";
-import { BotFace } from "./Face";
+import { BotFace, GroupFaces, helperMark } from "./Face";
 import { BOTS_SHOWN, botLine, botState, liveBots, shownBots } from "./words";
+import { groupLine, liveGroups } from "./groups";
 
 /** The bots the sidebar lists, and how many of them ask you something (the folded heading says so). */
 export function useListedBots() {
@@ -23,10 +27,15 @@ export function useListedBots() {
   const chats = useEngine((s) => s.chats);
   const tasks = useEngine((s) => s.botTasks);
   const threads = useEngine((s) => s.threads);
+  const allGroups = useEngine((s) => s.botGroups);
   const live = liveBots(bots);
-  const chatOf = (b: Bot) => chats.find((t) => t.id === b.threadId || t.bot === b.id);
-  const asks = live.filter((b) => botLine(b, chatOf(b), tasks).asks).length;
-  return { live, chatOf, tasks, threads, asks };
+  // Its own chat only: a group chat has `bot` too (its lead), and is the group's row.
+  const chatOf = (b: Bot) => chats.find((t) => t.id === b.threadId || (t.bot === b.id && !t.room));
+  const groups = liveGroups(allGroups);
+  const groupChat = (g: BotGroup) => chats.find((t) => t.id === g.threadId);
+  const leadOf = (g: BotGroup) => bots.find((b) => b.id === g.leadId);
+  const asks = live.filter((b) => botLine(b, chatOf(b), tasks).asks).length + groups.filter((g) => groupLine(g, leadOf(g), groupChat(g), tasks, threads).asks).length;
+  return { live, chatOf, tasks, threads, asks, groups, groupChat, leadOf };
 }
 
 export function BotList({ current, onBot, onNewBot, now, all, onAll }: { current?: string | null; onBot: (id: string) => void; onNewBot: () => void; now: number; /** Every bot, past the first six (kept, as the fold is). */ all: boolean; onAll: (all: boolean) => void }) {
@@ -83,6 +92,46 @@ const BotRow = memo(function BotRow({ bot, chat, tasks, threads, open, now, onBo
       </span>
       <span className="lc-sb-bot-t">
         <span className="lc-sb-bot-n">{bot.name}</span>
+        <span className="lc-sb-bot-s" data-tone={line.tone}>
+          {line.text}
+        </span>
+      </span>
+      {line.asks && <Tag tone="warn">Asks</Tag>}
+    </button>
+  );
+});
+
+/** The group chats, under the bots: the same rows, a stop each of the list's arrows. */
+export function GroupList({ current, onGroup }: { current?: string | null; onGroup: (id: string) => void }) {
+  const { tasks, threads, groups, groupChat, leadOf } = useListedBots();
+  if (!groups.length) return null;
+  return (
+    <div className="lc-sb-bots" role="group" aria-label="Group chats">
+      {groups.map((g) => (
+        <GroupRow key={g.id} group={g} lead={leadOf(g)} chat={groupChat(g)} tasks={tasks} threads={threads} open={g.id === current} onGroup={onGroup} />
+      ))}
+    </div>
+  );
+}
+
+const GroupRow = memo(function GroupRow({ group, lead, chat, tasks, threads, open, onGroup }: { group: BotGroup; lead: Bot | undefined; chat: Thread | undefined; tasks: BotTask[]; threads: Thread[]; open: boolean; onGroup: (id: string) => void }) {
+  const line = groupLine(group, lead, chat, tasks, threads);
+  return (
+    <button
+      type="button"
+      className="lc-sb-bot lc-sb-stop l-focus"
+      data-group={group.id}
+      aria-current={open ? "page" : undefined}
+      aria-label={`${group.name}, group chat, ${line.text}${line.asks ? ", asks you" : ""}`}
+      title={line.text}
+      onClick={() => onGroup(group.id)}
+      onKeyDown={listArrows}
+    >
+      <span className="lc-sb-bot-f">
+        <GroupFaces lead={lead?.face} helper={helperMark(lead)} size={16} />
+      </span>
+      <span className="lc-sb-bot-t">
+        <span className="lc-sb-bot-n">{group.name}</span>
         <span className="lc-sb-bot-s" data-tone={line.tone}>
           {line.text}
         </span>

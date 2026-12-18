@@ -78,9 +78,10 @@ import { StopIcon } from "@phosphor-icons/react";
 // Carry on's panel (CarryOn.tsx): nothing of it is mounted while Settings has it off.
 import { CarryOn } from "./CarryOn";
 // Sidebar B (2026-12-17): the Bots list over Sessions, the face of the bot that does a piece of work, and the tools' logos in their makers' own colours at a row's end.
-import { BotList, useListedBots } from "./bots/BotList";
+import { BotList, GroupList, useListedBots } from "./bots/BotList";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
+import { fromGroupSaid, fromWords, groupById } from "./bots/groups";
 import { ColourMark } from "./colour-logos";
 
 type Props = {
@@ -120,6 +121,10 @@ type Props = {
   /** Opens a bot's chat, and New bot (the Bots heading's +, and the row that makes the first one). */
   onBot?: (id: string) => void;
   onNewBot?: () => void;
+  /** The group chat on screen (its row in Bots on the plate), what opens one, and New group chat (the Bots heading's + menu). */
+  currentGroup?: string | null;
+  onGroup?: (id: string) => void;
+  onNewGroup?: () => void;
   /** Liner Code, Liner Design or Liner Security: the switch under the name, the same in each. */
   face?: Face;
   onFace?: (face: Face) => void;
@@ -197,7 +202,7 @@ function useIds(key: string) {
   return [ids, set, toggle] as const;
 }
 
-export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onInbox, inboxOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn, currentBot, onBot, onNewBot }: Props) {
+export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettings, onRoutines, routinesOn, onSearch, onHide, homeOn, onBack, onForward, onApp, appOn, onAddons, addonsOn, onMakeAddon, onBeside, onInbox, inboxOn, onPutAway, face = "code", onFace, faceBody, faceHomeOn, recentProject, onCarryOn, currentBot, onBot, onNewBot, currentGroup, onGroup, onNewGroup }: Props) {
   const addons = useEngine((s) => s.addons);
   const pages = addons.filter((a) => a.panel?.place === "page" && a.enabled && !a.removed);
   const update = useEngine((s) => s.updates);
@@ -1179,11 +1184,25 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
               <I.chevD size={12} />
             </button>
             <span className="lc-grow" />
-            <button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="New bot" title="New bot" onClick={onNewBot}>
-              <N.plus size={16} />
-            </button>
+            {onNewGroup && listedBots.live.length > 0 ? (
+              // With a bot to lead one, the + offers a group chat too: a small menu of the two.
+              <Pop label="New bot or group chat" menu align="end" width={200} triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "New bot or group chat" }} trigger={<N.plus size={16} />}>
+                {(close) => (
+                  <div className="lc-sb-menu lc-sl-menu">
+                    <Row title="New bot" icon={<I.robot size={16} />} keepIcon onPick={() => (close(), onNewBot())} />
+                    <Row title="New group chat" icon={<I.group size={16} />} keepIcon onPick={() => (close(), onNewGroup())} />
+                  </div>
+                )}
+              </Pop>
+            ) : (
+              <button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="New bot" title="New bot" onClick={onNewBot}>
+                <N.plus size={16} />
+              </button>
+            )}
           </div>
           {botsFold === "open" && drawn.push(`bots:${listedBots.live.map((b) => b.id).join(",")}`) > 0 && <BotList current={currentBot} onBot={onBot} onNewBot={onNewBot} now={now} all={botsAll === "all"} onAll={(on) => setBotsAll(on ? "all" : "some")} />}
+          {/* Group chats, after the bots. */}
+          {botsFold === "open" && onGroup && listedBots.groups.length > 0 && drawn.push(`groups:${listedBots.groups.map((g) => g.id).join(",")}`) > 0 && <GroupList current={currentGroup} onGroup={onGroup} />}
         </section>
       )}
       <div className="lc-sb-lrow" data-k="sessions">
@@ -1969,7 +1988,9 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   const seenQ = seenAsk(t, looking);
   // The mark: finished while you were elsewhere is fresh until you open it, and its pull request shows once nothing else is news. Nothing at the row's end says state.
   const mark = markStateOf(t, { busy, looking });
-  const said = rowWords(t, { busy, agents: agentsNow, seenQ, snoozed: bucket === "snoozed", now });
+  // Work a group chat asked for says where it came from, "From Release 0.5", unless its words say something you need to see.
+  const fromGroup = useEngine((s) => (t.work?.groupId ? fromWords(groupById(s.botGroups, t.work.groupId)) : undefined));
+  const said = fromGroupSaid(rowWords(t, { busy, agents: agentsNow, seenQ, snoozed: bucket === "snoozed", now }), fromGroup);
   /*
     The state line carries the state alone (2026-11-28): no project (a folder or the flat row's first line says
     it) and not the app that started it (the hover card says that). A pull request is said once, "#131 open, checks passed",
@@ -1997,7 +2018,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, shape, where: loose, whe
   const runs = toolOn(on.ref, providers);
   // Who works in it, at the row's end (sidebar B): the bot's face for a bot's work, a deleted bot's too, else the tool's logo in its maker's colours.
   const workBot = useEngine((s) => (t.work ? botById(s.bots, t.work.botId) : undefined));
-  const who = <Who bot={workBot} mark={runs.mark} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} />;
+  // A group's helper is a plain session on its lead's model (`helper`): its tool's logo, never the lead's face.
+  const who = <Who bot={workBot} mark={runs.mark} model={modelLabel(on.ref, providers)} tool={providerLabel(on.ref, providers)} helper={t.work?.helper} />;
   const facts = here ? <SideFacts model={runs.mark} modelName={runs.name} /> : <SideFacts model={runs.mark} modelName={runs.name} branch={t.worktree?.branch} local={!t.worktree} />;
   // A flat row's first line: the project's tile, in its own colour as in By folder, and its name.
   const place = loose ? (
@@ -2273,7 +2295,8 @@ function RowFacts({ t }: { t: Thread }) {
   deleted bot's too, whose name and face stay on its old work), else the logo of the tool that runs it in its maker's own
   colours (colour-logos.tsx; an API endpoint shows its service's, toolOn). Its name and the model are in its spoken name and tip.
 */
-function Who({ bot, mark, model, tool }: { bot?: Bot; mark: MarkKind; model: string; tool: string }) {
+function Who({ bot: worker, mark, model, tool, helper }: { bot?: Bot; mark: MarkKind; model: string; tool: string; /** A group's helper, whose `work.botId` is its lead's: the tool's logo, not the lead's face. */ helper?: boolean }) {
+  const bot = helper ? undefined : worker;
   const words = bot ? `${bot.name}'s work${bot.retired ? " (deleted bot)" : ""}, on ${model}` : model === tool ? `Runs through ${tool}` : `${model}, through ${tool}`;
   return (
     <span className="lc-sb-who" data-bot={bot ? "" : undefined} role="img" aria-label={words} title={words}>

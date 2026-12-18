@@ -227,6 +227,8 @@ export type OpenOptions = {
     its own, schedules or worktrees, and it asks through bot_ask rather than its tool's own question (Claude Code, Codex).
   */
   chat?: boolean;
+  /** With `chat`: a group chat the bot leads (Thread.room), whose work starts from a plan the person starts, not from bot_work. */
+  room?: boolean;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */

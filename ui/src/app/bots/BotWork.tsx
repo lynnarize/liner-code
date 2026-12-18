@@ -2,6 +2,8 @@
   A bot's work is an ordinary session (Session.tsx); only these differ. A chip in its top row back to the bot's chat (or, for a
   bot you deleted, its name with nothing to press), and, when its copy has something to land and nothing runs, a row docked at
   the box: "Put this change in your folder?" with Land and Not now. Landing is yours alone: no agent can call bots.land.
+  Work a group chat asked for (Thread.work.groupId), the lead's or its helper's: the chip is "Back to the group" instead, and a
+  quiet line over the chat says "Asked in <group>".
 */
 import { useEffect, useState } from "react";
 import type { RpcResult, Thread } from "@contracts";
@@ -10,10 +12,22 @@ import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { BotFace } from "./Face";
 import { botById } from "./words";
+import { groupById } from "./groups";
 
-/** "← Talk to Keel" in a work session's top row; "By Keel" once the bot is deleted. */
+/** "← Talk to Keel" in a work session's top row; "By Keel" once the bot is deleted; "← Back to the group" for a group's work. */
 export function TalkChip({ thread }: { thread: Thread }) {
   const bot = useEngine((s) => botById(s.bots, thread.work?.botId));
+  const group = useEngine((s) => groupById(s.botGroups, thread.work?.groupId));
+  if (thread.work?.groupId) {
+    // An ended group has no chat to go back to (Undo on its toast brings it back); "Asked in" still says where it came from.
+    if (!group || group.ended) return null;
+    return (
+      <button type="button" className="lc-pick lc-verdict lc-bw-chip l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: group.threadId } }))}>
+        <I.back size={14} />
+        Back to the group
+      </button>
+    );
+  }
   if (!bot) return null;
   if (bot.retired)
     return (
@@ -28,6 +42,13 @@ export function TalkChip({ thread }: { thread: Thread }) {
       Talk to {bot.name}
     </button>
   );
+}
+
+/** "Asked in Release 0.5": a quiet line over the chat of work a group chat asked for. */
+export function AskedIn({ thread }: { thread: Thread }) {
+  const group = useEngine((s) => groupById(s.botGroups, thread.work?.groupId));
+  if (!group) return null;
+  return <p className="lc-bw-asked">Asked in {group.name}</p>;
 }
 
 /** What a work session that only reads says on its locked permissions. */

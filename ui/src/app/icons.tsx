@@ -20,9 +20,9 @@ import {
   CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
   DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
-  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, ParagraphIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PushPinIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
+  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, ParagraphIcon, PauseIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PushPinIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
   ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
-  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UsersIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
+  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
 } from "@phosphor-icons/react";
 import type { AgentGlyph } from "@contracts";
@@ -188,6 +188,10 @@ export const I = {
   /** A pen nib, as design tools draw their pen. */
   design: ph(PenNibIcon),
   play: ph(PlayIcon),
+  /** Stop all work in a group chat (Go on carries it on): a pause, not the turn's square Stop. */
+  pause: ph(PauseIcon),
+  /** A group chat: the Bots +'s New group chat. */
+  group: ph(UsersThreeIcon),
   /** A dev server: racks. */
   server: ph(HardDrivesIcon),
   bolt: ph(LightningIcon),

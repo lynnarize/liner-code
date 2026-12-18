@@ -158,7 +158,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
     </td>
     <td width="33%" valign="top">
       <b>Bots</b><br>
-      <sub>A name, one job, a memory and a chat that never ends. Ask it for work; it starts the session and tells you how it went.</sub>
+      <sub>A name, one job, a memory and a chat that never ends. Ask it for work; it starts the session and tells you how it went. Or let it lead a helper in a group chat.</sub>
     </td>
     <td width="33%" valign="top"></td>
   </tr>
@@ -369,6 +369,13 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   changed a submodule. A bot can't change its own job or forget a line unless you asked in its chat,
   it never keeps a line that looks like a key or a password, and apps outside Liner Code can't see or
   reach its chat; they can read and stop its work, but not write to it or answer it.
+- **A group chat is one bot leading one helper.** Pick a bot and the Helper on New's With bots: the bot
+  answers with a plan card, and nothing starts until you press Start. The helper is a plain session on
+  the lead's model, with no name, memory or job, always in a copy of its own (in a folder with no
+  commits, in the folder itself, as Start said). Results come back into the group chat, and you press
+  Land. The group chat only talks, like a bot's: it can make the plan, see where the work stands and
+  ask you, but it can't start work, land, or change the bot's job or memory. Stop all work holds
+  everything at once; after 20 messages between bots it stops by itself and asks you.
 - **Everything else is on this Mac**: sessions, snapshots and settings in `~/.liner-code` (see
   Where things live).
 

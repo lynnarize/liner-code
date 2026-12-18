@@ -37,6 +37,7 @@ import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type Pro
 import type { Connection } from "../addons.ts";
 import { heldIn, heldWords, holdSettings, trust, type ProjectHolds } from "./claude-trust.ts";
 import { listed, Seen, type Started } from "./strays.ts";
+import { chatOnly } from "../bot-words.ts";
 
 /** The SDK's query() and transcript reader, held here so tests can stand in a Claude Code of their own. */
 export const sdk = { query, getSessionMessages };
@@ -1201,7 +1202,7 @@ class ClaudeSession implements ProviderSession {
         // A bot's chat only talks: the files the person attached are all it reads, whatever its level would let by.
         if (o.chat) {
           if (name === "Read" && !forced && this.isAttached(input.file_path)) return { behavior: "allow", updatedInput: input };
-          return { behavior: "deny", message: "This chat only talks: it reads only the files the person attached here. To look at a project, start work there with bot_work." };
+          return { behavior: "deny", message: chatOnly(o.room, "step") };
         }
         // The agent asks you to choose: shown as a question card, answered in its input.
         if (name === "AskUserQuestion" && Array.isArray(input.questions)) {

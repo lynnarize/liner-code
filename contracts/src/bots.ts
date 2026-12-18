@@ -103,6 +103,13 @@ export type BotTask = {
   after?: string;
   /** The last you landed of it in your folder. */
   landed?: { at: number; files: number; onto?: string };
+  /** A row of a group's plan (BotGroup): the group, the plan it came from. */
+  groupId?: string;
+  planId?: string;
+  /** The helper's row: a plain session with no name, memory or job of its own. Its `botId` is the lead's, and it is in no bot's line. */
+  helper?: true;
+  /** Stopped by its group's Stop, not ended: Go on carries it on. */
+  held?: true;
   createdAt: number;
   startedAt?: number;
   endedAt?: number;
@@ -113,7 +120,7 @@ export type BotTask = {
   just made, `result`: work it started has ended). Only the person's message, which has none, settles an open question or lets a
   session go on past its spending cap, and messages from different senders are never joined into one.
 */
-export type Sender = { kind: "bot"; botId: string } | { kind: "wake"; botId: string; why: "hello" | "result"; taskId?: string };
+export type Sender = { kind: "bot"; botId: string; /** The work this brief is for: a group's helper session is sent more than one, each its own. */ taskId?: string } | { kind: "wake"; botId: string; why: "hello" | "result"; taskId?: string };
 /** Whether two messages are from the same sender, so waiting ones may go as one. */
 export const sameSender = (a?: Sender, b?: Sender) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -129,3 +136,47 @@ export const botRuns = (provider: ProviderId) => /^(?:claude|codex)(?:\.(?!api-)
 export const isOwnProject = (p: Pick<Project, "kind" | "demoFor">) => !p.kind && !p.demoFor;
 /** A bot's own chat, which no list of sessions holds: the Bots list opens it. */
 export const isBotChat = (t: Pick<Thread, "bot">) => t.bot !== undefined;
+
+/** One row of a group's plan card: who does what. `who`: the lead bot, or the helper (a plain session, no name, memory or job). */
+export type GroupRow = {
+  who: "lead" | "helper";
+  /** Its part, in a few words, as the card shows it: "Makes the change, in its own copy". */
+  part: string;
+  /** The work it is given at Start, if any: a short title and the brief its session is sent. A row without one only plans/brings results (the lead). */
+  title?: string;
+  brief?: string;
+  /** Left out by the person (the x on the card); nothing starts for it. */
+  out?: boolean;
+};
+/** A plan the lead made; the newest one is the card. `started`: the person pressed Start on it (then it can't change). */
+export type GroupPlan = { id: string; rows: GroupRow[]; at: number; started?: number };
+/**
+  A group chat: one lead bot and one helper, working in one project. `state`: `plan` (a plan waits for Start), `on` (work is going
+  or there is none), `held` (the person pressed Stop, or 20 messages went between bots: nothing starts, Go on resumes).
+*/
+export type BotGroup = {
+  id: string;
+  name: string;
+  leadId: string;
+  /** Always true in this step: the group has a helper. */
+  helper: boolean;
+  projectId: string;
+  /** The group chat: a Thread with `bot: leadId` and `room: id`, in the lead's hidden home. */
+  threadId: string;
+  /** The helper's one session for the whole group, once its first work started: later work is sent there, in the same copy. */
+  helperThreadId?: string;
+  plan?: GroupPlan;
+  state: "plan" | "on" | "held";
+  /** Why it is held: "you" pressed Stop, or "count": 20 messages went between bots since the person last wrote. */
+  heldBy?: "you" | "count";
+  /** Messages between bots since the person last wrote in the group (briefs sent, results given to the lead). It holds at GROUP_BETWEEN_MAX. */
+  between: number;
+  /** Ended by the person (or with its lead deleted): in no list; its work stays under Sessions. Undo clears it. */
+  ended?: number;
+  createdAt: number;
+  updatedAt: number;
+};
+export const GROUP_BETWEEN_MAX = 20;
+export const GROUP_NAME_MAX = 60;
+/** A group's chat, which no list of sessions holds: the Bots list opens it. It is a bot chat too (Thread.bot is its lead). */
+export const isGroupChat = (t: Pick<Thread, "room">) => t.room !== undefined;

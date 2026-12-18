@@ -55,7 +55,7 @@ import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
 import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
-import { LandRow, readsLock, TalkChip } from "./bots/BotWork";
+import { AskedIn, LandRow, readsLock, TalkChip } from "./bots/BotWork";
 import { botById } from "./bots/words";
 
 type Props = {
@@ -851,7 +851,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                     {slow && <span className="l-shimmer">Opening the session</span>}
                   </div>
                 ) : (
-                  <Timeline threadId={thread.id} docked teamCard={false} seen={seen.current ?? NONE_SEEN} onReview={review} reviewing={dock.open && dock.panes.some((p) => p.tab === "changes") ? focus : null} onGrow={follow} draw={slot?.draw} />
+                  <>
+                    {/* Work a group chat asked for says where, once, over its chat. */}
+                    {thread.work?.groupId && <AskedIn thread={thread} />}
+                    <Timeline threadId={thread.id} docked teamCard={false} seen={seen.current ?? NONE_SEEN} onReview={review} reviewing={dock.open && dock.panes.some((p) => p.tab === "changes") ? focus : null} onGrow={follow} draw={slot?.draw} />
+                  </>
                 )}
                 {loaded && slot?.end?.((tab) => setDock((d) => openTab(d, tab)))}
                 <ShipCard thread={thread} />

@@ -1075,3 +1075,243 @@ button.lc-bp-task:hover {
   font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
 }
+
+/* ---------- Group chats (GroupChat.tsx, BotList.tsx, StartBots.tsx) ---------- */
+
+/* A group's faces: the lead's face and the helper's logo on a small paper disc, corner to corner in a row's slot, or side by
+   side, overlapping a little, in the name pill. */
+.lc-gf {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.lc-gf-h {
+  display: grid;
+  place-items: center;
+  width: var(--lc-gf);
+  height: var(--lc-gf);
+  border-radius: 50%;
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 1.5px var(--lc-paper);
+}
+.lc-gf[data-shape="stack"] {
+  width: calc(var(--lc-gf) * 1.6);
+  height: calc(var(--lc-gf) * 1.6);
+}
+.lc-gf[data-shape="stack"] > .lc-gf-l {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.lc-gf[data-shape="stack"] > .lc-gf-h {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+.lc-gf[data-shape="row"] > .lc-gf-h {
+  margin-left: calc(var(--lc-gf) * -0.2);
+}
+
+/* Your words in a group are in ink: the chat is no one bot's, so no bot's tint. */
+.lc-groupchat {
+  --lc-bot-tint: var(--l-ink);
+}
+.lc-groupchat .lc-bc-yb {
+  color: var(--lc-paper);
+}
+/* The name pill opens the group's menu: the bot's pill, its caret turning while the menu is open. */
+.lc-gc-pill {
+  max-width: 340px;
+}
+.lc-gc-pill[aria-expanded="true"] .lc-bc-pc {
+  rotate: 180deg;
+}
+/* Who speaks, over the first of the lead's words in a turn: its face, its name and "leads" in grey. */
+.lc-bc-say[data-head] {
+  flex-wrap: wrap;
+}
+.lc-gc-who {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 2px 2px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-gc-who > b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+/* A quiet centred line: "You pressed Start.", "Stopped by you.", an earlier plan. */
+.lc-gc-note {
+  margin: 6px 0;
+  text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+
+/* The plan card, "Who does what": a row each, face or logo, name over part, its state or x / Bring in at the right. */
+.lc-gc-plan {
+  margin: 0;
+}
+.lc-gc-ph {
+  margin: 0;
+  padding: 12px 16px 6px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-gc-rows {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+.lc-gc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 10px 4px 16px;
+  background: linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-gc-row[data-out] :is(.lc-gc-rf, .lc-gc-rt) {
+  opacity: 0.45;
+}
+.lc-gc-rf {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+}
+.lc-gc-rt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-gc-rn {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-gc-rp {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+.lc-gc-rs {
+  flex: none;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-gc-rs[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-ink-2));
+}
+.lc-gc-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--l-ink-3);
+}
+/* The helper's logo in a work row, where a bot's face would be. */
+.lc-bc-wh,
+.lc-bc-rw {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+}
+.lc-bc-rw {
+  width: 16px;
+}
+/* The asks' main buttons, Start and Go on, are ink with paper words in light and dark (the drawings' `btn ink`), not the
+   app's accent: the accent is for Land, which changes your folder. */
+.lc-gc-ask .lc-btn[data-kind="ink"] {
+  background: var(--l-ink);
+  box-shadow: none;
+  color: var(--lc-paper);
+}
+/* The ask at the box: its line reads whole (an ask's own is cut to one line, surfaces.css). */
+.lc-gc-ask .lc-dask-who {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* The group's menu: the name, who is in it, the count between bots, Stop or Go on, and End. */
+.lc-gc-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 8px;
+}
+.lc-gc-ml {
+  margin: 4px 2px 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-gc-mem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 2px;
+}
+.lc-gc-hl {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+}
+.lc-gc-mt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-gc-mn {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-gc-ms {
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-gc-count {
+  margin: 4px 2px 0;
+  padding-top: 10px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+.lc-gc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 2px 0;
+}
+
+/* New, With bots: the radio group of bots and the Helper's switch sit on one row of faces. */
+.lc-wb-radios {
+  display: contents;
+}
+.lc-wb-hc {
+  border-radius: 50%;
+  background: var(--l-wash);
+}
+.lc-wb-where {
+  margin: 6px 0 0;
+  padding: 0 8px;
+}
+
+/* A group's work: "Asked in Release 0.5", quiet and centred over its chat. */
+.lc-bw-asked {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}

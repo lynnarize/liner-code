@@ -20,7 +20,7 @@ import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReac
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
-import type { Bot, BotFace, BotLimit, BotMemory, BotMemoryChange, BotTask, Sender } from "./bots.ts";
+import type { Bot, BotFace, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotTask, GroupRow, Sender } from "./bots.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -547,10 +547,16 @@ export type Thread = {
   */
   bot?: string;
   /**
-    Work a bot started: an ordinary session in a project, whose rows show the bot's face. `reads`: the bot only reads, so the
-    session is held at Read only whatever asks for more.
+    A group chat (BotGroup), by the group's id: it also has `bot`, its lead, and lives in the lead's hidden home. Like a bot's own
+    chat it only talks and shows in the Bots list, never under Sessions or in Archive.
   */
-  work?: { botId: string; taskId: string; reads?: true };
+  room?: string;
+  /**
+    Work a bot started: an ordinary session in a project, whose rows show the bot's face. `reads`: the bot only reads, so the
+    session is held at Read only whatever asks for more. `helper`: a group's helper session (BotGroup, `groupId`), a plain session
+    with no bot's name, memory or job, whose rows show its tool's logo; `taskId` is the newest work sent to it.
+  */
+  work?: { botId: string; taskId: string; reads?: true; helper?: true; groupId?: string };
   /** Which of the bot's `version`s its context was opened with; another one opens a fresh context on the next turn. */
   botVersion?: number;
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
@@ -1059,7 +1065,14 @@ export type Item =
     In a bot's chat: what came back from work it started, put once (its id is the task's) and marked as not from the person.
     `heard`: the bot's model was given it, in the turn that began then, so it is never given it twice.
   */
-  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean })
+  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean; /** From a group's helper: the card shows its tool's logo, not the lead's face. */ helper?: true })
+  /**
+    In a group chat: where a plan card of the lead's sits (`kind: "plan"` is taken by an agent's step list). The card reads the plan
+    and its tasks live from the group record; only the newest plan's card is drawn in full, an older one as one quiet line.
+  */
+  | (Base & { kind: "groupplan"; groupId: string; planId: string })
+  /** In a group chat: a quiet centred line, such as "You pressed Start." or "Stopped by you." */
+  | (Base & { kind: "groupnote"; text: string })
   /** In a bot's chat: the bot changed its own job or memory, shown with Undo. `before`: what the job said. `change`: the memory change it undoes. */
   | (Base & { kind: "botchange"; what: "job"; before: string; after: string; undone?: boolean })
   | (Base & { kind: "botchange"; what: "memory"; op: "add" | "forget"; text: string; change: string; undone?: boolean })
@@ -1781,6 +1794,8 @@ export type Snapshot = {
   /** Your bots, the deleted ones' names and faces included (Bot.retired), and the work they were asked for. */
   bots?: Bot[];
   botTasks?: BotTask[];
+  /** Group chats of a lead and a helper, the ended ones included (BotGroup.ended). */
+  botGroups?: BotGroup[];
 };
 
 /** Engine → app, over the event stream. */
@@ -1844,6 +1859,9 @@ export type EngineEvent =
   | { type: "bot"; bot: Bot }
   | { type: "bot.removed"; id: string }
   | { type: "bot.task"; task: BotTask }
+  /** A group chat was made, changed, held, ended or brought back. */
+  | { type: "bot.group"; group: BotGroup }
+  | { type: "bot.group.removed"; id: string }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
 
@@ -2512,6 +2530,22 @@ export type Rpc = {
   "bots.landing": [{ taskId: string }, { files: number; added: number; removed: number; onto?: string; can: boolean; why?: string }];
   /** You pressed Land: the work's copy is committed on its own branch and merged into your folder. No agent can call this. */
   "bots.land": [{ taskId: string }, { files: number; onto?: string }];
+  /**
+    Group chats (contracts/src/bots.ts BotGroup), all the person's own presses: no agent tool reaches them. `create` makes the group
+    and its chat and sends `text` there as your message; the lead answers with a plan card, and nothing starts before `start`.
+  */
+  "botGroups.create": [{ leadId: string; projectId: string; text: string; /** Attachments, as thread.send takes them: they go with the first message. */ files?: { name: string; data: string }[] }, BotGroup];
+  "botGroups.update": [{ id: string; name: string }, BotGroup];
+  /** Leaves a row of the plan that waits for Start out (`out`), or brings it back. */
+  "botGroups.row": [{ id: string; who: GroupRow["who"]; out: boolean }, BotGroup];
+  /** For the Start box: files you haven't committed (not in the copies), and whether the project has no commits (the helper then works in the folder itself). */
+  "botGroups.facts": [{ id: string }, { left: number; noCommits: boolean }];
+  "botGroups.start": [{ id: string }, BotGroup];
+  "botGroups.stop": [{ id: string }, BotGroup];
+  "botGroups.goOn": [{ id: string }, BotGroup];
+  /** Ends the group: unfinished work stops for good, its work stays under Sessions. `undoEnd` brings the chat back, not the stopped work. */
+  "botGroups.end": [{ id: string }, BotGroup];
+  "botGroups.undoEnd": [{ id: string }, BotGroup];
 };
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];

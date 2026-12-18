@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claude, CHAT_DENIED, sdk } from "../src/providers/claude.ts";
+import { chatOnly } from "../src/bot-words.ts";
 import { codex } from "../src/providers/codex.ts";
 import { CodexServerSession } from "../src/providers/codex-server.ts";
 import type { OpenOptions, TurnSink } from "../src/providers/types.ts";
@@ -87,6 +88,40 @@ test("In a bot's chat Claude Code may not search the disk or the web, and reads 
   } finally {
     restore();
   }
+});
+
+test("In a group chat Claude Code's refusal points the lead to group_plan and the person's Start, never to bot_work, which isn't there", async () => {
+  const { made, restore } = standIn();
+  try {
+    const home = mkdtempSync(join(tmpdir(), "lc-groups-home-"));
+    const said = async (more: Partial<OpenOptions>) => {
+      const s = claude.open(opts({ cwd: home, access: "read", chat: true, ...more, env: { PATH: "", CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), "lc-cfg-")) } }));
+      const { sink } = recorder();
+      const at = made.length;
+      const going = s.turn("go", sink, new AbortController().signal);
+      await until(() => made[at]?.sent.length === 1, "the message went");
+      const ask = made[at].options.canUseTool as (n: string, i: Record<string, unknown>, o: Record<string, unknown>) => Promise<{ behavior: string; message?: string }>;
+      const r = await ask("Glob", { pattern: "**" }, { signal: new AbortController().signal, toolUseID: "u" });
+      made[at].emit(result({ user_message_uuids: [made[at].sent[0].uuid] }));
+      await going;
+      s.close();
+      assert.equal(r.behavior, "deny");
+      return r.message ?? "";
+    };
+    const room = await said({ room: true });
+    assert.match(room, /group_plan/);
+    assert.match(room, /nothing starts until the person presses Start/);
+    assert.doesNotMatch(room, /bot_work/);
+    assert.match(await said({}), /start work there with bot_work/, "a bot's own chat is told as before");
+  } finally {
+    restore();
+  }
+});
+
+test("A plan the tool proposes in a group chat is turned down with the group's way, and in a bot's own chat with bot_work", () => {
+  assert.match(chatOnly(true, "plan"), /no plan to approve here\. Make or change the plan with group_plan: nothing starts until the person presses Start\./);
+  assert.doesNotMatch(chatOnly(true, "plan"), /bot_work/);
+  assert.match(chatOnly(false, "plan"), /start the work with bot_work/);
 });
 
 test("Codex has no web search in a bot's chat, through its app server and through exec", async () => {

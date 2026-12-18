@@ -268,6 +268,27 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
   a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
+- **Group chats** (`bot-groups.ts`, `BotGroup` in `contracts/src/bots.ts`, kept as `botGroups` in `state.json`; a save from
+  before them loads with none). A group is one lead bot and one helper in one project of the person's. Its chat is a session
+  in the lead's hidden home with `Thread.bot` (the lead) and `Thread.room` (the group's id), so every list, search and
+  clean-up that leaves a bot's chat out leaves it out too. The lead is told the group's words there (`groupSoul`: its job and
+  memory read only) and offered only `group_plan`, `group_status` and `bot_ask` (MCP server env `LINER_BOT=room`); its own
+  chat never gets those two. `group_plan` puts a plan on the group (`plan`, a `groupplan` item in the chat), and nothing
+  starts: only the person's `botGroups.start` makes one task per row with work (key `g-<plan>-<who>`, so pressing again
+  makes none), and a started plan is never changed (a later `group_plan` makes a new plan). The lead's row is an ordinary
+  task in the lead's line; the helper's (`BotTask.helper`) starts at once, a plain session at Auto in a worktree of its own
+  (or the folder itself when the project has no commits, one writer at a time), tagged `Thread.work.helper` and told
+  `helperSoul`, with none of the bot's job, memory or version. The group keeps one helper session (`helperThreadId`): a later
+  plan's helper work is sent there as a new brief (`Sender.taskId` names each brief), one at a time. Results go to the group's
+  chat once (`res_<task>`, `helper` on the helper's), and the lead hears them in one turn (`groupResultPrompt`) only while no
+  other chat of the lead runs, its own chat first. Each brief sent and each result heard adds one to `between`; at 20 the
+  group holds (`heldBy: "count"`), and the person's own words in the chat set it back to 0 (`Runtime.onPersonSpoke`).
+  `botGroups.stop` holds the group: its running turns stop and its work is marked `held` (not ended); `botGroups.goOn` tells
+  a session cut off mid-turn to go on. `botGroups.end` stops unfinished work for good with no result in the closed chat;
+  `botGroups.undoEnd` brings the chat back. Deleting the lead, or removing the group's project, ends the group. All
+  `botGroups.*` (`create`, `update`, `row`, `facts`, `start`, `stop`, `goOn`, `end`, `undoEnd`) are the app's, behind the
+  token like every `/rpc` call; no agent tool reaches them. Events: `bot.group`, `bot.group.removed`. Nothing of it goes over
+  the network.
 - **Worktrees.** A session can run in a worktree of its own; a project's setup command (like
   `npm install`) runs there before the first turn.
 - **Turns.** For each message: snapshot the tree, open or reuse the provider session, map its

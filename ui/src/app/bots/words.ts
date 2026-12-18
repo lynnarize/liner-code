@@ -18,9 +18,12 @@ const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2
 /** Its chat asks you something: a question it left open there. A problem or its plan's limit isn't a question, and says so in its own words. */
 export const botAsks = (chat: Thread | undefined) => Boolean(chat && chat.status === "waiting" && !reviewHeld(chat));
 
-/** Its work that is going now, and the next in line. */
-export const workingTask = (bot: Bot, tasks: readonly BotTask[]) => tasks.find((t) => t.botId === bot.id && t.state === "working");
-export const tasksOf = (bot: Bot, tasks: readonly BotTask[]) => tasks.filter((t) => t.botId === bot.id);
+/**
+  Its work that is going now, and the next in line. A group's helper work carries the lead's id (BotTask.helper) but is the
+  helper's, a plain session: never the lead's own row, face or page.
+*/
+export const workingTask = (bot: Bot, tasks: readonly BotTask[]) => tasks.find((t) => t.botId === bot.id && !t.helper && t.state === "working");
+export const tasksOf = (bot: Bot, tasks: readonly BotTask[]) => tasks.filter((t) => t.botId === bot.id && !t.helper);
 /** Work that is going or waits in line, going first, then in the order it was asked for. */
 export const goingTasks = (bot: Bot, tasks: readonly BotTask[]) =>
   tasksOf(bot, tasks)

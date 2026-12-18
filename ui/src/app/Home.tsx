@@ -8,7 +8,8 @@
   With environments of your own (Settings › Environments), the place chip runs the session on one of them instead: only the
   words go there (environments.start), and what can't go is said under the box before anything is sent.
   With a bot of yours, a switch at the end of the headline's line: Code session (this page, as it is without bots, and where it
-  opens every time) or With bots (bots/StartBots.tsx), whose words go into one bot's chat. Without a bot there is no trace of it.
+  opens every time) or With bots (bots/StartBots.tsx), whose words go into one bot's chat, or with the Helper on start a group
+  chat in the project its chip picks. Without a bot there is no trace of it.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Computer, Project, RpcResult, SessionMode, SshLink, Thread } from "@contracts";
@@ -37,9 +38,9 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { liveBots } from "./bots/words";
 import { StartBots } from "./bots/StartBots";
 
-type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number }; /** Opens a bot's chat, after New's With bots sent it your words. */ onBot?: (id: string) => void };
+type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number }; /** Opens a bot's chat, after New's With bots sent it your words. */ onBot?: (id: string) => void; /** Opens a group chat, after With bots and the Helper started one. */ onGroup?: (id: string) => void; /** Set (to when it was asked) by the Bots +'s New group chat: With bots, with the Helper on. */ startGroup?: number };
 
-export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSidebar, onNewAgent, startMode, startPrompt, onBot }: Props) {
+export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSidebar, onNewAgent, startMode, startPrompt, onBot, onGroup, startGroup }: Props) {
   // A design on its own (Project.kind "design") is never a project Home starts a session in.
   const all = useEngine((s) => s.projects);
   const projects = useMemo(() => listedProjects(all), [all]);
@@ -57,6 +58,10 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const allBots = useEngine((s) => s.bots);
   const bots = useMemo(() => liveBots(allBots), [allBots]);
   const [withBots, setWithBots] = useState(false);
+  // New group chat (the Bots +) opens here on With bots, the Helper on; Home still opens on Code session any other way.
+  useEffect(() => {
+    if (startGroup) setWithBots(true);
+  }, [startGroup]);
   const botsOn = withBots && bots.length > 0 && Boolean(onBot);
 
   // What's ready, as a key that changes only when a tool or its models come or go, so your picks here aren't reset by a refresh.
@@ -297,7 +302,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
             {bots.length > 0 && onBot && <Segmented<"code" | "bots"> size="sm" className="lc-home-kind" aria-label="What to start" value={botsOn ? "bots" : "code"} onValueChange={(v) => (window.dispatchEvent(new Event("lc:flush-draft")), setWithBots(v === "bots"))} options={[{ value: "code", label: "Code session" }, { value: "bots", label: "With bots" }]} />}
           </div>
           {botsOn && onBot ? (
-            <StartBots bots={bots} onBot={onBot} />
+            <StartBots key={startGroup ?? 0} bots={bots} onBot={onBot} helper={Boolean(startGroup)} project={project} onGroup={onGroup} picker={<ProjectName project={project} projects={projects} onPick={onProject} only />} />
           ) : (
           <>
           <div
@@ -390,7 +395,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
 
 
 /** The project as the first chip under the box, its mark before its name: press it for your other projects, another folder or No project. */
-function ProjectName({ project, projects, onPick, onSample, onScratch }: { project: Project; projects: Project[]; onPick: (id: string) => void; onSample: () => void; onScratch: () => void }) {
+function ProjectName({ project, projects, onPick, onSample, onScratch, only }: { project: Project; projects: Project[]; onPick: (id: string) => void; onSample?: () => void; onScratch?: () => void; /** Your projects alone (a group chat's): no No project and no sample to add. */ only?: boolean }) {
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   return (
     <Pop
@@ -413,9 +418,9 @@ function ProjectName({ project, projects, onPick, onSample, onScratch }: { proje
           value={project.id}
           close={close}
           onPick={(p) => (onPick(p.id), close())}
-          more={[
-            ...(project.name !== NO_PROJECT ? [{ title: NO_PROJECT, icon: <I.notes size={16} />, onPick: () => (close(), onScratch()) }] : []),
-            ...(showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample()) }] : []),
+          more={only ? [] : [
+            ...(project.name !== NO_PROJECT ? [{ title: NO_PROJECT, icon: <I.notes size={16} />, onPick: () => (close(), onScratch?.()) }] : []),
+            ...(showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample?.()) }] : []),
           ]}
         />
       )}

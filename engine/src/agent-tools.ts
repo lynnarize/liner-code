@@ -32,7 +32,7 @@ import { remember, searchSessions } from "./memory.ts";
 import { uid, type Store } from "./store.ts";
 import { script } from "./paths.ts";
 import { BOT_ENV, PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV } from "./liner-tools.ts";
-import { BOT_TOOL_NAMES } from "./bot-tools.ts";
+import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES } from "./bot-tools.ts";
 import type { Bots } from "./bots.ts";
 import { AS_SIDEKICK, sidekickTitle } from "./sidekick.ts";
 import { subagentTitle } from "./subagent.ts";
@@ -135,6 +135,10 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Forget: ${s(raw.fact)}`;
     case "bot_ask":
       return `Ask: ${s(raw.question)}`;
+    case "group_plan":
+      return "Show the plan";
+    case "group_status":
+      return "Look at the group's work";
     default:
       for (const m of DESIGN) {
         const title = m.titleOf(tool, raw);
@@ -368,7 +372,8 @@ export class AgentTools {
     const level = !tag ? undefined : tag.kind !== "scan" ? "read" : tag.scan && !held?.sideOf ? "scan" : "scan-read";
     // A bot's own chat is offered its tools and nothing else of Liner's, told by the thread too, so a caller that forgot to say
     // so can't hand it the rest.
-    if (o.bot || held?.bot !== undefined) return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, [BOT_ENV]: "1" }, key };
+    // A group chat it leads (Thread.room) is offered the group's tools instead, told by the thread alone.
+    if (o.bot || held?.bot !== undefined) return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, [BOT_ENV]: held?.room !== undefined ? "room" : "1" }, key };
     return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, ...(o.pair && !o.sidekick && !isSubSwarm ? { [PAIR_ENV]: "1" } : {}), ...(o.subagent && !o.sidekick && !isSubSwarm ? { [SUBAGENT_ENV]: "1" } : {}), ...(o.swarm ? { [SWARM_ENV]: o.swarm } : {}), ...(level && !isSubSwarm ? { [SECURITY_ENV]: level } : {}) }, key };
   }
 
@@ -468,9 +473,13 @@ export class AgentTools {
     if (this.store.threads?.find((t) => t.id === own)?.security?.kind === "scan" && !tool.startsWith("security_") && tool !== "sidekick") return { content: [{ type: "text", text: `${tool} isn't used in a security scan: it only reads, with your own reading tools and Liner's security tools.` }], isError: true };
     // A bot's own chat only talks: its own tools and none of Liner's others. Its tools are for its chat alone: a session it
     // started (or any other) can't start work, change a job or keep a memory through them.
-    const chat = this.store.threads?.find((t) => t.id === own)?.bot !== undefined;
-    const botTool = BOT_TOOL_NAMES.includes(tool);
-    if (chat && !botTool) return fail(`${tool} isn't used in a bot's chat: it only talks, and starts work in a project with bot_work.`);
+    // A group chat (Thread.room) is offered the group's tools and nothing else, bot_ask its one tool shared with a bot's own chat.
+    const held = this.store.threads?.find((t) => t.id === own);
+    const chat = held?.bot !== undefined;
+    const room = chat && held?.room !== undefined;
+    const botTool = BOT_TOOL_NAMES.includes(tool) || GROUP_TOOL_NAMES.includes(tool);
+    if (room && !GROUP_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a group chat: it only talks, and work starts from a plan the person starts (group_plan).`);
+    if (chat && !room && !BOT_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a bot's chat: it only talks, and starts work in a project with bot_work.`);
     if (botTool && (!chat || sidekick || parsed.worker)) return fail(`${tool} is only for a bot, in its own chat.`);
     if (botTool) {
       if (!this.bots) return fail("Bots aren't available here.");

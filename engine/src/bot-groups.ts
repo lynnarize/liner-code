@@ -655,18 +655,9 @@ export class BotGroups {
     which it then waits for.
   */
   private waitOf(task: BotTask): { on: BotTask; why: string } | undefined {
-    if (!task.groupId || task.state !== "line") return undefined;
-    const g = this.store.botGroups.find((x) => x.id === task.groupId);
-    const plan = g?.plan;
-    if (!g || !plan?.started || plan.id !== task.planId) return undefined;
-    const k = this.rowOf(task);
-    const after = plan.rows.find((r) => rowKey(r) === k)?.after;
-    const row = after ? plan.rows.find((r) => rowKey(r) === after) : undefined;
-    if (!row || row.out || !row.title || !row.brief) return undefined;
-    const on = this.tasksOf(g.id)
-      .filter((x) => x.planId === plan.id && x.id !== task.id && this.rowOf(x) === after)
-      .sort((x, y) => y.createdAt - x.createdAt)[0];
-    if (!on || on.state === "done") return undefined;
+    if (task.state !== "line") return undefined;
+    const { on, row } = this.awaitedRow(task) ?? {};
+    if (!on || !row || on.state === "done") return undefined;
     const name = row.who === "helper" ? undefined : this.nameOf(row.botId ?? "");
     const waits = `Waits for “${on.title}”`;
     const why =
@@ -680,6 +671,31 @@ export class BotGroups {
               ? `${waits}, ${name ? "whose bot was taken out" : "as the helper left the group"}`
               : `${waits}, which was stopped`;
     return { on, why };
+  }
+
+  /** The row a group task's row waits for, in its started plan still the group's newest, and that row's newest work. */
+  private awaitedRow(task: BotTask): { on?: BotTask; row: GroupRow } | undefined {
+    if (!task.groupId) return undefined;
+    const g = this.store.botGroups.find((x) => x.id === task.groupId);
+    const plan = g?.plan;
+    if (!g || !plan?.started || plan.id !== task.planId) return undefined;
+    const k = this.rowOf(task);
+    const after = plan.rows.find((r) => rowKey(r) === k)?.after;
+    const row = after ? plan.rows.find((r) => rowKey(r) === after) : undefined;
+    if (!row || row.out || !row.title || !row.brief) return undefined;
+    const on = this.tasksOf(g.id)
+      .filter((x) => x.planId === plan.id && x.id !== task.id && this.rowOf(x) === after)
+      .sort((x, y) => y.createdAt - x.createdAt)[0];
+    return { on, row };
+  }
+
+  /**
+    The work a group task waited for, once it ended done. The task's copy is made from it (Bots.startTask): a copy made from the
+    folder, as any other is, would leave a review reading the code from before the change it waits for.
+  */
+  awaited(task: BotTask): BotTask | undefined {
+    const on = this.awaitedRow(task)?.on;
+    return on?.state === "done" ? on : undefined;
   }
 
   /** Each group task in line that waits for another row's work says what it waits for: nothing in the bots' lines writes it, as they skip it. */

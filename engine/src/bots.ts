@@ -18,7 +18,9 @@
   starts for it, no wake, check or work, and every change to it is refused with where it lives now (here). On a server's engine
   Land pushes the work's branch to the project's remote instead of merging into a folder, which there isn't the person's.
 */
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Access, ProviderId, Bot, BotFace, BotGroup, BotLimit, BotTask, BotTaskState, Effort, Item, Project, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
 import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, emptyUsage, familyOf, isOwnProject } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
@@ -484,8 +486,11 @@ export class Bots {
       try {
         const project = this.store.project(task.projectId);
         const left = task.inFolder ? undefined : await this.uncommitted(project.path);
+        // A row that waited for another row's work starts from that work, as its copy holds it now: a review reads the change.
+        const from = task.inFolder ? undefined : this.groups.awaited(task);
+        const base = from ? await this.workOf(from) : undefined;
         // The helper is a plain session that shows the person first, whatever the lead's own limit.
-        const make = this.making.then(() => this.a.call("thread.create", { id: tid, projectId: task.projectId, agent: b.agent, ...(b.effort ? { effort: b.effort } : {}), title: task.title, worktree: !task.inFolder, access: task.helper ? "auto" : accessOfLimit(b.limit) }));
+        const make = this.making.then(() => this.a.call("thread.create", { id: tid, projectId: task.projectId, agent: b.agent, ...(b.effort ? { effort: b.effort } : {}), title: task.title, worktree: !task.inFolder, ...(base ? { base } : {}), access: task.helper ? "auto" : accessOfLimit(b.limit) }));
         this.making = make.catch(() => {});
         const t = (await make) as Thread;
         // thread.create works in the folder when no copy can be made: that is never the bot's to choose.
@@ -503,6 +508,32 @@ export class Bots {
         if (now?.state === "working" && !this.store.threads.some((t) => t.id === tid)) this.end(now, "failed", `It didn't start: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
+  }
+
+  /**
+    A commit of a piece of work as its copy holds it now, for another copy to start from: its commits, and its changes not
+    committed (edited and new files, not ignored ones) as one commit on top. It is made with an index of its own, so the copy's
+    branch, index and files stay as they are and its own Land still sees its changes. None when the copy is gone: its work is
+    then landed, or lost, and a copy from the folder is the best there is.
+  */
+  private async workOf(task: BotTask): Promise<string | undefined> {
+    const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
+    const dir = t?.worktree?.path;
+    if (!dir || !existsSync(dir)) return undefined;
+    const tmp = mkdtempSync(join(tmpdir(), "lc-work-"));
+    const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: dir, env: { ...this.env, GIT_INDEX_FILE: join(tmp, "index"), GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 60_000 });
+    try {
+      const head = (await git(["rev-parse", "--verify", "-q", "HEAD^{commit}"])).stdout.trim();
+      if (!head) return undefined;
+      if ((await git(["read-tree", "HEAD"])).code !== 0 || (await git(["add", "-A"])).code !== 0) return head;
+      const tree = (await git(["write-tree"])).stdout.trim();
+      if (!tree || tree === (await git(["rev-parse", "HEAD^{tree}"])).stdout.trim()) return head;
+      const c = await git(["commit-tree", tree, "-p", head, "-m", `${task.title}, as its copy held it (not yet committed there)`]);
+      // With no name for git to sign it with, its commits are still more of the work than the folder.
+      return c.code === 0 && c.stdout.trim() ? c.stdout.trim() : head;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
 
   /** How a work session is tagged: whose it is and which work, and for a group's, the group (and that it is the helper's). */

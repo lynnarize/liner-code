@@ -8,7 +8,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BotGroup, EngineEvent } from "../../contracts/src/index.ts";
-import { addProject, boot, fake, Gates, makeBot, makeGroup, planIn, repo, tick, until, within, type Engine } from "./bots-stand-in.ts";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { addProject, boot, fake, Gates, git, makeBot, makeGroup, planIn, repo, tick, until, within, type Engine } from "./bots-stand-in.ts";
 
 const said = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? "").join("\n");
 const idle = (e: Engine, id: string) => !e.runtime.isRunning(id);
@@ -196,6 +198,49 @@ test("A row waiting for failed work still waits after a restart, and Try again a
     fails = false;
     await again.call("botGroups.again", { id: g.id, taskId: keels(again)[0].id });
     await until(() => keels(again)[1]?.state === "done" && review(again).state === "done", "Try again released the review");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A row that waits for another row's work starts in a copy that has that work, committed or not, without its ignored files, and the awaited copy is left as it was", async () => {
+  const seen: { a?: string; login: boolean; env: boolean; base?: string } = { login: false, env: false };
+  let changed = "";
+  const f = fake(async (t, sink, _s, cwd) => {
+    if (inChat(cwd)) return sink.text("OK.");
+    if (t === CHANGE.brief) {
+      changed = cwd;
+      // One change committed in the copy and the rest left as the agent left it: edited, new and ignored files.
+      writeFileSync(join(cwd, "b.txt"), "bee\nsting\n");
+      await git(cwd, "commit", "-q", "-am", "sting");
+      writeFileSync(join(cwd, "a.txt"), "one\ntwo\n");
+      writeFileSync(join(cwd, "login.txt"), "the new form\n");
+      writeFileSync(join(cwd, ".gitignore"), ".env\n");
+      writeFileSync(join(cwd, ".env"), "SECRET=keel\n");
+    }
+    if (t === REVIEW.brief) {
+      seen.a = readFileSync(join(cwd, "a.txt"), "utf8");
+      seen.base = readFileSync(join(cwd, "b.txt"), "utf8");
+      seen.login = existsSync(join(cwd, "login.txt"));
+      seen.env = existsSync(join(cwd, ".env"));
+    }
+    sink.text("Done.");
+  });
+  try {
+    const { e, gull, g } = await rig();
+    await planIn(e, g, [CHANGE, REVIEW]);
+    await e.call("botGroups.start", { id: g.id });
+    await until(() => tasksOf(e, g).every((t) => t.state === "done"), "the change and the review ended done");
+    const review = tasksOf(e, g).find((t) => t.botId === gull.id)!;
+    assert.notEqual(e.store.thread(review.threadId!).worktree?.path, changed, "the review has a copy of its own");
+    assert.equal(seen.base, "bee\nsting\n", "the review's copy has the change's commit");
+    assert.equal(seen.a, "one\ntwo\n", "and its edit, not committed");
+    assert.ok(seen.login, "and its new file");
+    assert.ok(!seen.env, "but not a file git ignores");
+    const status = await git(changed, "status", "--porcelain");
+    assert.match(status, / M a\.txt/, "the change's copy keeps its edit uncommitted");
+    assert.match(status, /\?\? login\.txt/, "and its new file untracked");
+    assert.equal((await git(changed, "log", "--format=%s", "-1")).trim(), "sting", "and no commit was added to it");
   } finally {
     f.restore();
   }

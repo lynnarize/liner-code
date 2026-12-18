@@ -659,9 +659,10 @@ export const CHAT_DENIED = [...SIDE_DENIED, "Bash", "Task", "Agent", "Workflow",
   Every session of a bot's (its chat, a group chat, a seat, its work and a helper's) has none of Claude Code's own schedules,
   wakes, memory or reminders: Liner Code keeps a bot's memory and wakes it itself, and the tool's own would run behind its back.
   The tools are denied, the schedule and loop skills are off, and the switches below go in the process's environment and in
-  the settings Liner Code passes, which come before the person's own.
+  the settings Liner Code passes, which come before the person's own. ReportFindings, its review's report, is off too: a bot
+  called it in a turn it woke for by itself, where nobody had asked for a review.
 */
-export const BOT_DENIED = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"];
+export const BOT_DENIED = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger", "ReportFindings"];
 export const BOT_SKILLS_OFF = ["schedule", "loop"];
 export const BOT_ENV_OFF = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_SILENT_TURN_REMINDER: "0", CLAUDE_CODE_TODO_REMINDER_MODE: "off" };
 /** What a Liner Security scan doesn't get of Claude Code's own (OpenOptions.scan): what reaches past the project, or spawns. */

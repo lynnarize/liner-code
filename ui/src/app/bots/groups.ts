@@ -88,12 +88,13 @@ export const notNeeded = (row: Pick<GroupRow, "part">) => /not needed/i.test(row
   (`inGroup` false) says so, or how its work ended, and offers nothing. A row whose piece a helper took over (`instead`, the
   helper's piece, rowHelperTask) says so with how the helper's piece stands, and offers Try again when that one failed.
 */
-export function rowView(row: GroupRow, o: { started: boolean; leadId: string; task?: BotTask; thread?: Thread; bot?: Pick<Bot, "paused">; own?: string; at?: (ms: number) => string; inGroup?: boolean; instead?: BotTask; insteadThread?: Thread }): { state: string; tone?: "warn"; act?: RowAct; x: boolean } {
+export function rowView(row: GroupRow, o: { started: boolean; leadId: string; task?: BotTask; thread?: Thread; bot?: Pick<Bot, "paused">; own?: string; waits?: string; at?: (ms: number) => string; inGroup?: boolean; instead?: BotTask; insteadThread?: Thread }): { state: string; tone?: "warn"; act?: RowAct; x: boolean } {
   const isLead = row.who === "bot" && row.botId === o.leadId;
   if (o.inGroup === false) return { state: o.task && !row.out ? groupTaskWords(o.task, o.thread, o.at) : "Left the group", x: false };
   if (!o.started) {
     if (row.out) return { state: "", act: notNeeded(row) ? "anyway" : "back", x: false };
-    return { state: row.title && o.own ? ownFirstWords(o.own) : "", x: !isLead };
+    // A row that waits for another row's work says so first (`waits`, rowWaits): that is what holds it at Start.
+    return { state: row.title ? (o.waits ?? (o.own ? ownFirstWords(o.own) : "")) : "", x: !isLead };
   }
   if (row.out) return { state: "Left out", x: false };
   if (!row.title) return { state: isLead ? "Leads" : "Ready", x: false };
@@ -125,6 +126,35 @@ export function againOn(task: BotTask | undefined, g: (Pick<BotGroup, "leadId" |
   return g.state === "held" ? { off: AGAIN_HELD } : {};
 }
 
+/** What a piece whose row waits for another row's work waits for, as the engine says it (bot-groups.ts afterPart): no name, the helper's. */
+export const afterPartWords = (title: string, name?: string) => `After “${title}”, ${name ? `${name}'s` : "the helper's"} part`;
+/**
+  What a row of a plan that waits for Start will wait for: the work of the row it waits for (GroupRow.after), by its title and
+  whose part it is. Nothing for a row with no work, or a wait on a row left out or with no work, as the engine starts those at once.
+*/
+export function rowWaits(plan: Pick<GroupPlan, "rows">, row: GroupRow, bots: readonly Bot[]): string | undefined {
+  const on = row.title && row.after ? plan.rows.find((r) => rowKey(r) === row.after) : undefined;
+  if (!on || on.out || !on.title) return undefined;
+  return afterPartWords(on.title, on.who === "helper" ? undefined : (botById(bots, on.botId)?.name ?? "A bot"));
+}
+/**
+  The group's newest work that waits for another row's (GroupRow.after), each with whose part it waits for: until that row's
+  newest piece (its own, or the helper's that took it over) has ended done, also when it failed or its bot was taken out.
+*/
+export function waitsIn(g: Pick<BotGroup, "id" | "plan">, tasks: readonly BotTask[], bots: readonly Bot[]): { task: BotTask; on: string }[] {
+  const plan = g.plan;
+  if (!plan?.started) return [];
+  return currentTasks(g, tasks).flatMap((t) => {
+    if (t.state !== "line" || t.held) return [];
+    const row = plan.rows.find((r) => rowPieces(plan, r, t) || rowPieces(plan, r, t, "-helper"));
+    const after = row?.after ? plan.rows.find((r) => rowKey(r) === row.after) : undefined;
+    if (!after || after.out || !after.title) return [];
+    const on = newest([rowTask(g, plan, after, tasks), rowHelperTask(g, plan, after, tasks)].filter((x): x is BotTask => Boolean(x)));
+    if (!on || on.state === "done") return [];
+    return [{ task: t, on: after.who === "helper" ? "the helper" : (botById(bots, after.botId)?.name ?? "A bot") }];
+  });
+}
+
 /** What a bot's piece will wait for before Start, as the engine says it after: its own job comes first. */
 export const ownFirstWords = (title: string) => `After “${title}”, its own job`;
 /** The work of its own job (asked in its own chat, not by a group) that a bot's group work would wait behind: the last of it going or in line. */
@@ -145,9 +175,10 @@ const named = (list: readonly BotTask[], bots: readonly Bot[]) => joinNames([...
 
 /**
   The line under a group's name in the Bots list, the first of these that holds: the lead's question to you (with the Asks tag),
-  a plan that waits for Start (with the Asks tag), who failed ("Keel failed", in the warning colour), who is out of plan, which
-  member is paused with the group's work in line, that its lead is paused, that it is held, its work going and in line, work
-  ready for you to land, Done once the newest plan's work has all ended, what its chat does now, else Quiet.
+  a plan that waits for Start (with the Asks tag), who failed ("Keel failed", in the warning colour, with who waits for it), who
+  is out of plan, which member is paused with the group's work in line, that its lead is paused, that it is held, its work going
+  and in line and who waits for whom ("1 working, Keel waits for Pilot"), work ready for you to land, Done once the newest plan's
+  work has all ended, what its chat does now, else Quiet.
 */
 export function groupLine(g: BotGroup, bots: readonly Bot[], chat: Thread | undefined, tasks: readonly BotTask[], threads: readonly Thread[]): { text: string; asks?: true; tone?: "warn" } {
   const lead = botById(bots, g.leadId);
@@ -158,7 +189,10 @@ export function groupLine(g: BotGroup, bots: readonly Bot[], chat: Thread | unde
   // Only who is still in it: a bot taken out, or the helper let go, is no longer the group's trouble.
   const now = currentTasks(g, tasks).filter((t) => (t.helper ? g.helper : membersOf(g).includes(t.botId)));
   const failed = now.filter((t) => t.state === "failed");
-  if (failed.length) return { text: `${named(failed, bots)} failed`, tone: "warn" };
+  // Who waits for what: "Keel waits for Pilot", said after a failure it waits on, or beside the work going.
+  const waits = waitsIn(g, tasks, bots);
+  const waitWords = joinNames(waits.map((w) => `${doer(w.task, bots)} waits for ${w.on}`));
+  if (failed.length) return { text: `${named(failed, bots)} failed${waits.length ? `, ${waitWords}` : ""}`, tone: "warn" };
   const limited = now.filter((t) => t.state === "working" && !t.held && threadOf(t)?.status === "limited");
   if (limited.length) return { text: `${named(limited, bots)} ${new Set(limited.map((t) => doer(t, bots))).size > 1 ? "are" : "is"} out of plan` };
   const mine = groupTasks(g, tasks);
@@ -167,8 +201,8 @@ export function groupLine(g: BotGroup, bots: readonly Bot[], chat: Thread | unde
   if (lead?.paused) return { text: `${name} is paused` };
   if (g.state === "held") return { text: heldWords(g) };
   const working = mine.filter((t) => t.state === "working" && !t.held).length;
-  const line = mine.filter((t) => t.state === "line" && !t.held).length;
-  if (working || line) return { text: [working ? `${working} working` : "", line ? `${line} in line` : ""].filter(Boolean).join(", ") };
+  const line = mine.filter((t) => t.state === "line" && !t.held && !waits.some((w) => w.task.id === t.id)).length;
+  if (working || line || waits.length) return { text: [working ? `${working} working` : "", line ? `${line} in line` : "", waitWords].filter(Boolean).join(", ") };
   if (mine.some((t) => taskWords(t, threadOf(t)) === "Ready for you")) return { text: "Done, ready for you" };
   // The newest plan's work has all ended and nothing waits for Land: Done, not Quiet.
   const newestPlan = g.plan?.started ? mine.filter((t) => t.planId === g.plan?.id) : [];

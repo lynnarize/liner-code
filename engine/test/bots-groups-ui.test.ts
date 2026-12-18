@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotGroup, BotTask, GroupRow, Thread } from "../../contracts/src/index.ts";
-import { AGAIN_HELD, againOn, atBot, atChoices, betweenWords, canStart, currentTasks, freeBots, fromGroupSaid, groupFaceList, groupGoing, groupLine, groupTaskWords, helpingIn, joinNames, leavesWords, liveGroups, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, PICK_FULL, planWaits, rowHelperTask, rowPiece, rowTask, rowView, startLine, startNote, togglePick, turnBot, whoWords } from "../../ui/src/app/bots/groups.ts";
+import { afterPartWords, AGAIN_HELD, againOn, atBot, atChoices, betweenWords, canStart, currentTasks, freeBots, fromGroupSaid, groupFaceList, groupGoing, groupLine, groupTaskWords, helpingIn, joinNames, leavesWords, liveGroups, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, PICK_FULL, planWaits, rowHelperTask, rowPiece, rowTask, rowView, rowWaits, startLine, startNote, togglePick, turnBot, waitsIn, whoWords } from "../../ui/src/app/bots/groups.ts";
 import { botLine, tasksOf } from "../../ui/src/app/bots/words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -559,4 +559,30 @@ test("In a work row and on the plan card a long state is cut first, so the title
   // Cut, its whole words are still there on hover.
   assert.match(ui("bots/ChatItems.tsx"), /<span className="lc-bc-ws" title=\{words\}>/);
   assert.match(ui("bots/GroupChat.tsx"), /<span className="lc-gc-rs" data-tone=\{view\.tone\} title=\{view\.state\}>/);
+});
+
+test("A row that waits for another row says what it waits for on the plan card before Start, and the group's line names who waits for whom", () => {
+  const keel = lead({ id: "keel", name: "Keel" });
+  const gull = lead({ id: "gull", name: "Gull" });
+  const bots = [lead(), keel, gull];
+  const change: GroupRow = { who: "bot", botId: "keel", part: "Makes the change", title: "Make the change", brief: "Make it." };
+  const review: GroupRow = { who: "bot", botId: "gull", part: "Reviews it", title: "Review the change", brief: "Review it.", after: "keel" };
+  const plan = { id: "pl1", rows: [rows[0], change, review], at: 1 };
+  assert.equal(afterPartWords("Make the change", "Keel"), "After “Make the change”, Keel's part");
+  assert.equal(afterPartWords("Fix it"), "After “Fix it”, the helper's part");
+  assert.equal(rowWaits(plan, review, bots), "After “Make the change”, Keel's part");
+  assert.equal(rowWaits({ rows: [rows[0], { ...change, out: true }, review] }, review, bots), undefined, "a wait on a row left out is no wait");
+  assert.equal(rowWaits(plan, change, bots), undefined);
+  assert.deepEqual(rowView(review, { started: false, leadId: "pilot", waits: rowWaits(plan, review, bots), own: "Read pull request 43" }), { state: "After “Make the change”, Keel's part", x: true });
+  // After Start the row says what the engine wrote: the wait, or why it still waits.
+  const gt = (o: Partial<BotTask> = {}) => task({ id: "g1t", botId: "gull", helper: undefined, key: "g-pl1-gull", state: "line", title: "Review the change", ...o });
+  const kt = (o: Partial<BotTask> = {}) => task({ id: "k1t", botId: "keel", helper: undefined, key: "g-pl1-keel", title: "Make the change", ...o });
+  assert.equal(rowView(review, { started: true, leadId: "pilot", task: gt({ after: "Waits for “Make the change”, which failed" }) }).state, "Waits for “Make the change”, which failed");
+  const on = group({ members: ["pilot", "keel", "gull"], helper: false, state: "on", plan: { ...plan, started: 2 } });
+  assert.deepEqual(waitsIn(on, [kt(), gt()], bots).map((w) => [w.task.id, w.on]), [["g1t", "Keel"]]);
+  assert.equal(groupLine(on, bots, chat(), [kt(), gt()], []).text, "1 working, Gull waits for Keel");
+  assert.deepEqual(groupLine(on, bots, chat(), [kt({ state: "failed" }), gt()], []), { text: "Keel failed, Gull waits for Keel", tone: "warn" });
+  assert.equal(groupLine(on, bots, chat(), [kt({ state: "done" }), gt()], []).text, "1 in line", "done releases it: it is only in line");
+  assert.equal(groupLine(on, bots, chat(), [kt({ state: "stopped", stoppedBy: "out" }), gt()], []).text, "Gull waits for Keel", "its bot taken out, it still waits");
+  assert.match(block(ui("bots/GroupChat.tsx"), "function PlanCard("), /waits=\{started \? undefined : rowWaits\(plan, r, bots\)\}/);
 });

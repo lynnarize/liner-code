@@ -21,14 +21,16 @@ import { wordRead, wordWrite } from "../kept.ts";
 import { BotFace } from "./Face";
 import { botState, dayWords, jobLine, saidWords } from "./words";
 import { tintColour } from "./faces";
-import { AskBubble, BotChange, ChatAsk, DayLine, plainAsk, ResultCard, WorkRow, YouBubble } from "./ChatItems";
+import { AskBubble, BotChange, ChatAsk, DayLine, plainAsk, ResultCard, RoutineOffer, WaitRow, WakeLabel, WorkRow, YouBubble } from "./ChatItems";
 import { BotPage } from "./BotPage";
+import { AwayCard } from "./AwayCard";
+import { hideQuiet, wakeLabels } from "./wake-words";
 import "./bots.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const NONE = new Set<string>();
 /** The items a chat draws its own way; a day line goes over the first of each day. */
-const OWN = new Set<Item["kind"]>(["user", "work", "result", "botchange"]);
+const OWN = new Set<Item["kind"]>(["user", "work", "result", "botchange", "routineoffer", "botwait"]);
 /** Its own tools (bot_work, bot_remember…), whose rows the chat already shows: never steps of a turn as well. */
 const ownTool = (it: Item) => it.kind === "tool" && /(^|[_.:])bot_[a-z]+$/.test(it.tool);
 const hhmm = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -57,7 +59,14 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   const project = useEngine((s) => s.projects.find((p) => p.id === chat.projectId));
   const tasks = useEngine((s) => s.botTasks);
   const threads = useEngine((s) => s.threads);
-  const items = useItems(chat.id);
+  const all = useItems(chat.id);
+  // A wake that found nothing worth telling leaves nothing in the chat, not even a day line: its routine's row says when it checked.
+  const items = useMemo(() => hideQuiet(all), [all]);
+  // A small label over each turn it woke for by itself, in place of the words Liner Code woke it with. One map while the
+  // labels stay the same, so a streamed word doesn't hand the turns a new `draw` and redraw them all.
+  const wakesNow = useMemo(() => wakeLabels(items), [items]);
+  const wakeKey = [...wakesNow].map(([id, w]) => `${id}:${w.runId}`).join();
+  const wakes = useMemo(() => wakesNow, [wakeKey]);
   const loaded = useEngine((s) => s.items[chat.id] !== undefined);
   const [failed, setFailed] = useState<string | null>(null);
   const load = (again = false) => {
@@ -104,13 +113,13 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     const out = new Map<string, string>();
     let last = "";
     for (const it of items) {
-      if (!OWN.has(it.kind) || (it.kind === "user" && it.from)) continue;
+      if (!wakes.has(it.id) && (!OWN.has(it.kind) || (it.kind === "user" && it.from))) continue;
       const day = new Date(it.at).toDateString();
       if (day !== last) out.set(it.id, `${dayWords(it.at)} ${hhmm(it.at)}`);
       last = day;
     }
     return out;
-  }, [items]);
+  }, [items, wakeKey]);
   const dayKey = [...days.keys()].join();
   // A question answered while no turn waited comes back as your message "question\nanswer": that message says the answer alone,
   // and the question's bubble adds none. Answered while its turn waited, no message of yours carries it, so the question adds it.
@@ -134,10 +143,11 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     (it: Item) => {
       if (ownTool(it)) return null;
       if (plainAsk(it)) return <AskBubble it={it} echo={echoes.told.get(it.id)} />;
-      if (!OWN.has(it.kind)) return undefined;
-      // Liner Code's own words to wake the bot are never a message of yours.
-      if (it.kind === "user" && it.from) return null;
-      const node = it.kind === "user" ? <YouBubble it={it} answer={echoes.answerOf.get(it.id)} /> : it.kind === "work" ? <WorkRow it={it} bot={bot} /> : it.kind === "result" ? <ResultCard it={it} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : null;
+      const wake = wakes.get(it.id);
+      if (!wake && !OWN.has(it.kind)) return undefined;
+      // Liner Code's own words to wake the bot are never a message of yours; a routine's or a wait's leave its label.
+      if (!wake && it.kind === "user" && it.from) return null;
+      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.answerOf.get(it.id)} /> : it.kind === "work" ? <WorkRow it={it} bot={bot} /> : it.kind === "result" ? <ResultCard it={it} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : null;
       const day = days.get(it.id);
       return day ? (
         <>
@@ -148,7 +158,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
         node
       );
     },
-    [bot.id, bot.face.shape, bot.face.tint, dayKey, echoKey, newestJob],
+    [bot.id, bot.name, bot.face.shape, bot.face.tint, chat.id, dayKey, echoKey, newestJob, wakeKey],
   );
 
   const asking = useDockAsk(chat, bot.name);
@@ -206,8 +216,9 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                 ) : !loaded ? (
                   <div className="lc-tl-wait" role="status" />
                 ) : (
-                  <Timeline threadId={chat.id} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} />
+                  <Timeline threadId={chat.id} items={items} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} />
                 )}
+                {loaded && <AwayCard chatId={chat.id} />}
               </div>
             </div>
           </div>

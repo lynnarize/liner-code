@@ -1402,3 +1402,330 @@ button.lc-bp-task:hover {
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
+
+/* ---------- Waking up: routines, waits, wakes and While you were away (BotRoutines.tsx, NewRoutine.tsx, ChatItems.tsx, AwayCard.tsx) ---------- */
+
+/* A routine's row on the page: the row opens it, its switch sits apart at the right so a press on one never does the other. */
+.lc-wr-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+.lc-wr-row > .lc-bp-task {
+  flex: 1;
+  min-width: 0;
+}
+.lc-wr-ic {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-wr-row[data-off] .lc-bp-tn {
+  color: var(--l-ink-3);
+}
+.lc-bp-ts [data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-wr-wh {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+/* What its wakes used this week: the words, a bar, and the cap to pick. */
+.lc-wr-week {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 14px 10px;
+}
+.lc-wr-bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--l-wash-3);
+}
+.lc-wr-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--lc-bot-tint, var(--l-ink-4));
+}
+.lc-wr-bar[data-high] > i {
+  background: var(--l-warn);
+}
+.lc-wr-cap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lc-wr-plan {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px 4px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+
+/* New routine: NewBot's fields and box, with a compact picker at each row's end. */
+.lc-wr-first {
+  margin-top: 0;
+}
+.lc-wr-sel {
+  max-width: 220px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-field);
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-wr-sel[aria-invalid] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-warn) 55%, transparent);
+}
+.lc-wr-cmd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-wr-cmd .lc-nb-hint {
+  margin: 0;
+  line-height: 1.45;
+}
+.lc-wr-cmd code {
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-wr-more {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-wr-used {
+  margin: 0;
+  padding: 0 14px 12px;
+}
+.lc-wr-aside {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* A routine the bot offers: what it is, when, what it does and the command a check runs, then Add and No. */
+.lc-bc-offer,
+.lc-bc-bw {
+  margin: 0;
+  max-width: 560px;
+}
+.lc-bc-ob {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-ot {
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bc-ow {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-ox {
+  margin: 6px 0 0;
+  font-size: var(--lc-t-read);
+  line-height: 1.5;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-bc-ocmd {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-ocmd > code,
+.lc-bc-wcmd > code {
+  padding: 6px 8px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-bc-offer > .lc-bc-rf,
+.lc-bc-bw > .lc-bc-rf {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+/* A wait: its state in quiet ink, not the done green of what came back. */
+.lc-bc-bw .lc-bc-rs {
+  color: var(--l-ink-3);
+}
+.lc-bc-wcmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 8px 8px 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-wcmd > code {
+  flex: 1;
+  min-width: 0;
+}
+/* Over a turn it woke for by itself: a small quiet label, so the turn never reads as an answer to you. */
+.lc-bc-wake {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 2px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-wkt {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* While you were away: the card at the chat's end, a lane of bars a bot over an hour scale, then the rows worth reading. */
+.lc-aw {
+  margin: 14px 0 4px;
+  max-width: 560px;
+}
+.lc-aw-h > b {
+  flex: none;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-aw-h > .lc-ccard-ic {
+  margin: 0 2px 0 6px;
+}
+.lc-aw-when {
+  min-width: 0;
+  overflow: hidden;
+  margin-left: 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-aw-body {
+  padding: 8px 0 4px;
+}
+.lc-aw-tok {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-aw-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 14px 10px;
+}
+.lc-aw-lane {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lc-aw-track,
+.lc-aw-scale {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.lc-aw-track {
+  height: 10px;
+  border-radius: 3px;
+  background: var(--l-wash);
+}
+.lc-aw-track > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  border-radius: 2px;
+  background: var(--lc-aw-tint, var(--l-ink-4));
+}
+.lc-aw-track > i:is([data-state="quiet"], [data-state="skipped"]) {
+  opacity: 0.45;
+}
+.lc-aw-track > i:is([data-state="failed"], [data-state="stopped"]) {
+  background: var(--l-warn);
+}
+/* The hour scale lines up under the tracks: as far in as a face and its gap. */
+.lc-aw-scale {
+  height: 14px;
+  margin-left: 24px;
+  font-size: 11px;
+  color: var(--l-ink-3);
+}
+.lc-aw-scale > span {
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.lc-aw-rows {
+  margin: 0;
+  padding: 4px 0 2px;
+  list-style: none;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-aw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-aw-row {
+  cursor: pointer;
+}
+button.lc-aw-row:hover {
+  background: var(--l-wash);
+}
+.lc-aw-ic {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-aw-ic[data-k="alert"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-aw-rw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-aw-rw > b {
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-aw-rw > span {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-aw-c {
+  flex: none;
+  color: var(--l-ink-3);
+}

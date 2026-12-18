@@ -515,6 +515,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     return ask;
   };
   store.onUsage = (r) => void askLimits(r.provider, true);
+  // A bot's wakes read its tool's plan windows before a run, paced on their side (bot-wakes.ts read).
+  if (x.bots) x.bots.wakes.readPlan = (id) => askLimits(id as ProviderId).then(() => limits.get(id as ProviderId));
   // Agreeing to (or taking back) reading OpenCode's and Hermes's Go key asks them again at once, past the minute's answer.
   let readGoKey = store.settings.readGoKey === true;
   store.on((e) => {
@@ -732,7 +734,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups, botAsks: store.botAsks });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: store.botWaits, wakeRuns: store.wakeRuns });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -2675,6 +2677,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.landing": (p) => botsOf().landing(p),
     "bots.land": (p) => botsOf().land(p),
     // Group chats (bot-groups.ts): only the person's presses, here; no agent tool reaches these.
+    "bots.addRoutine": (p) => botsOf().wakes.addRoutine(p),
+    "bots.updateRoutine": (p) => botsOf().wakes.updateRoutine(p),
+    "bots.removeRoutine": (p) => botsOf().wakes.removeRoutine(p),
+    "bots.runRoutine": (p) => botsOf().wakes.runRoutine(p),
+    "bots.answerRoutine": (p) => botsOf().wakes.answerRoutine(p),
+    "bots.dropWait": (p) => botsOf().wakes.dropWait(p),
+    "bots.away": (p) => botsOf().wakes.away(p),
     "botGroups.create": (p) => botsOf().groups.create(p),
     "botGroups.update": (p) => botsOf().groups.update(p),
     "botGroups.row": (p) => botsOf().groups.row(p),

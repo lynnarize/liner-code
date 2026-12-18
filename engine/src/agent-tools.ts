@@ -32,7 +32,8 @@ import { remember, searchSessions } from "./memory.ts";
 import { uid, type Store } from "./store.ts";
 import { script } from "./paths.ts";
 import { BOT_ENV, PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV } from "./liner-tools.ts";
-import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES, SEAT_TOOL_NAMES } from "./bot-tools.ts";
+import { GROUP_TOOL_NAMES, SEAT_TOOL_NAMES } from "./bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES } from "./bot-wake-tools.ts";
 import type { Bots } from "./bots.ts";
 import { AS_SIDEKICK, sidekickTitle } from "./sidekick.ts";
 import { subagentTitle } from "./subagent.ts";
@@ -135,6 +136,14 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Forget: ${s(raw.fact)}`;
     case "bot_ask":
       return `Ask: ${s(raw.question)}`;
+    case "bot_routine":
+      return `Offer a routine: ${s(raw.title) || "a routine"}`;
+    case "bot_wait":
+      return `Wait for ${s(raw.for) || "something"}`;
+    case "wake_quiet":
+      return "Nothing new";
+    case "wake_failed":
+      return `Couldn't do it: ${s(raw.reason)}`;
     case "group_plan":
       return "Show the plan";
     case "group_status":
@@ -479,10 +488,10 @@ export class AgentTools {
     const chat = held?.bot !== undefined;
     const seat = chat && held?.seat !== undefined;
     const room = chat && !seat && held?.room !== undefined;
-    const botTool = BOT_TOOL_NAMES.includes(tool) || GROUP_TOOL_NAMES.includes(tool);
+    const botTool = OWN_CHAT_TOOL_NAMES.includes(tool) || GROUP_TOOL_NAMES.includes(tool);
     if (seat && !SEAT_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used here: in a group you only talk, and can ask another bot (group_ask) or see where the work stands (group_status).`);
     if (room && !GROUP_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a group chat: it only talks, and work starts from a plan the person starts (group_plan).`);
-    if (chat && !room && !seat && !BOT_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a bot's chat: it only talks, and starts work in a project with bot_work.`);
+    if (chat && !room && !seat && !OWN_CHAT_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a bot's chat: it only talks, and starts work in a project with bot_work.`);
     if (botTool && (!chat || sidekick || parsed.worker)) return fail(`${tool} is only for a bot, in its own chat.`);
     if (botTool) {
       if (!this.bots) return fail("Bots aren't available here.");

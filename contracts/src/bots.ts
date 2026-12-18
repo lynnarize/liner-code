@@ -69,6 +69,10 @@ export type Bot = {
     under Sessions.
   */
   retired?: number;
+  /** Tokens all its wakes together may use in a week (contracts/src/wakes.ts); unset: WAKE_BOT_WEEK. At it, its routines wait; it still answers you. */
+  wakeCap?: number;
+  /** Tokens its wakes used in the week that began at `from` (Monday 00:00, local). */
+  wakeWeek?: { from: number; tokens: number };
   /** When its memory last changed, so a page showing it reads it again (bots.memory). */
   memoryAt?: number;
   createdAt: number;
@@ -129,7 +133,9 @@ export type Sender =
   | { kind: "bot"; botId: string; /** The work this brief is for: a group's helper session is sent more than one, each its own. */ taskId?: string }
   | { kind: "wake"; botId: string; why: "hello" | "result"; taskId?: string }
   /** In a group: a bot was asked something by another (`ask`), or the answer to its ask came back (`answer`). `botId` is the bot woken. */
-  | { kind: "wake"; botId: string; why: "ask" | "answer"; askId: string };
+  | { kind: "wake"; botId: string; why: "ask" | "answer"; askId: string }
+  /** It woke by itself (contracts/src/wakes.ts): a routine's time or check (`routine`), or a wait a local command ended (`wait`). */
+  | { kind: "wake"; botId: string; why: "routine" | "wait"; runId: string; routineId?: string; waitId?: string };
 /** Whether two messages are from the same sender, so waiting ones may go as one. */
 export const sameSender = (a?: Sender, b?: Sender) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -162,6 +168,11 @@ export type GroupRow = {
   brief?: string;
   /** Left out by the person (the x on the card); nothing starts for it. */
   out?: boolean;
+  /**
+    The row it waits for (its rowKey): its work starts only once that row's work ended done, as a review waits for the change it
+    reads. Unset: it starts at Start. A wait on a row left out, or with no work, is no wait.
+  */
+  after?: string;
 };
 /** What names a row in the person's presses (botGroups.row) and in its task's key: its bot's id, or "helper". */
 export const rowKey = (r: Pick<GroupRow, "who" | "botId">) => (r.who === "helper" ? "helper" : (r.botId ?? ""));

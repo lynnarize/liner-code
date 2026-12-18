@@ -11,14 +11,25 @@
   into the group chat (item `groupsay`). An ask (BotAsk) is words, never work: it is kept in the store, so a restart asks it
   again once and gives its answer once.
 
+  A row of the plan may wait for another row (GroupRow.after), as a review waits for the change it reads: its work is made at
+  Start but doesn't start until the latest work of that row ended done. Nothing of a wait is kept but the row's `after`: whether
+  a task waits, and for what, is read from the plan and the tasks each time (waitOf), so a restart, Stop and Go on keep it.
+
+  A bot that asks two or more bots in one turn hears all their answers in one turn, once every ask of that turn is over; and a
+  turn that answers an ask has edges (contracts/src/wakes.ts): it is cut past a time limit or after a quiet spell, and one that
+  ends with no words is asked once more. Which turn an ask was made in, and that it was asked again, are marks kept in its
+  `turns` (ASKED_IN, ASKED_AGAIN), so a restart keeps them too.
+
   Only the person's presses come here (api.ts botGroups.*): make, rename, leave a row out, Start, Stop, Go on, End and Undo,
   bring in, take out, Try again, Use a helper, and @ a bot. The bots' tools reach only the plan, asks and where the work stands
   (call). Everything is kept in the store, so a restart picks up where it was (engineStarted).
 */
 import type { BotAsk, BotGroup, BotTask, BotTaskState, GroupPlan, GroupRow, Item, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, GROUP_BETWEEN_MAX, GROUP_BOTS_MAX, GROUP_HOPS_MAX, GROUP_NAME_MAX, membersOf, rowKey } from "../../contracts/src/index.ts";
+import { WAKE_QUIET_MS, WAKE_TURN_MS } from "../../contracts/src/wakes.ts";
 import type { McpResult } from "./agent-tools.ts";
-import { answerPrompt, askPrompt, INFO_ONLY } from "./bot-words.ts";
+import { watchTurn, type Edges } from "./bot-edges.ts";
+import { answerPrompt, answersPrompt, askAgainPrompt, askPrompt, INFO_ONLY } from "./bot-words.ts";
 import { lastWords, type Bots, type BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
 
@@ -27,6 +38,13 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 const text = (t: string): McpResult => ({ content: [{ type: "text", text: t }] });
 const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
 const askOver = (a: BotAsk) => a.state === "answered" || a.state === "dropped";
+/**
+  Marks kept among an ask's turns, never a turn of their own: the asker's turn it was made in ("asked <thread>:<turn>"), so the
+  asks of one turn are heard together, and that the asked bot ended a turn with no words and is asked once more.
+*/
+const ASKED_IN = "asked ";
+const ASKED_AGAIN = "asked again";
+const isMark = (k: string) => k.startsWith(ASKED_IN);
 
 /** What the person sees go back on: words a session cut off mid-turn by the group's Stop is told on Go on. */
 export const GO_ON = "Go on from where you stopped.";
@@ -39,6 +57,8 @@ export const TAKEN_OUT = "Taken out of the group before this work ended.";
 export const BY_HELPER = "A helper does it instead.";
 /** What a group task waiting behind work of its bot's own job waits for. */
 export const ownJobFirst = (title: string) => `After “${title}”, its own job`;
+/** What a group task whose row waits for another row's work waits for: that work, by its title and whose part it is (no name: the helper's). */
+export const afterPart = (title: string, name?: string) => `After “${title}”, ${name ? `${name}'s` : "the helper's"} part`;
 
 /** A time a plan opens again, as the person reads it: "1:05 pm", with the day when it isn't today. */
 export function clockOf(at: number, now = Date.now()) {
@@ -60,6 +80,10 @@ export class BotGroups {
   private bots: Bots;
   private store: Store;
   private runtime: BotsRuntime;
+  /** The edges of each turn answering an ask, by the ask: in memory only, as a restart cuts the turn anyway. */
+  private edges = new Map<string, Edges>();
+  /** For tests: the clock those edges run on. */
+  edgeTimers: { setTimeout?: typeof setTimeout; clearTimeout?: typeof clearTimeout } = {};
 
   constructor(bots: Bots, store: Store, runtime: BotsRuntime) {
     this.bots = bots;
@@ -257,9 +281,9 @@ export class BotGroups {
     g = this.store.botGroup(g.id);
     this.makeTasks(g, noCommits);
     this.bots.pump();
-    // Each bot whose part waits behind work of its own job is named, so the person knows why it hasn't begun.
-    for (const task of this.tasksOf(g.id).filter((x) => x.planId === g.plan!.id && !x.helper && x.state === "line" && x.after?.endsWith(", its own job"))) {
-      this.note(g, `${this.nameOf(task.botId)} begins ${task.after!.replace(/^After/, "after")}.`, { botId: task.botId });
+    // Each bot whose part waits behind work of its own job, or for another row's work, is named, so the person knows why it hasn't begun.
+    for (const task of this.tasksOf(g.id).filter((x) => x.planId === g.plan!.id && x.state === "line" && x.after && (x.after.endsWith(", its own job") || this.waitOf(x)))) {
+      this.note(g, `${task.helper ? "The helper" : this.nameOf(task.botId)} begins ${task.after!.replace(/^After/, "after")}.`, task.helper ? {} : { botId: task.botId });
     }
     return this.store.botGroup(g.id);
   }
@@ -599,11 +623,60 @@ export class BotGroups {
     } else this.put(g, { between });
   }
 
-  /** Whether a bot's task in line may start: one of a group that is stopped or ended waits. */
+  /** Whether a bot's task in line may start: one of a group that is stopped or ended waits, and so does one whose row waits for another row's work. */
   mayStart(task: BotTask) {
     if (!task.groupId) return true;
     const g = this.store.botGroups.find((x) => x.id === task.groupId);
-    return Boolean(g && !g.ended && g.state !== "held");
+    return Boolean(g && !g.ended && g.state !== "held" && !this.waitOf(task));
+  }
+
+  /** The row of the plan a group task is the work of, by its key (`g-<plan>-<rowKey>`, with `-again` or `-helper` after it). */
+  private rowOf(task: BotTask) {
+    const head = `g-${task.planId}-`;
+    return task.planId && task.key.startsWith(head) ? task.key.slice(head.length).split("-")[0] : undefined;
+  }
+
+  /**
+    What a group task in line waits for, if its row waits for another row (GroupRow.after) of its started plan, still the group's
+    newest: the newest work of that row, until it ended done. A wait on a row left out, with no work or never made is no wait.
+    One whose work failed, was stopped or whose bot was taken out keeps waiting, and says so: Try again on it makes new work,
+    which it then waits for.
+  */
+  private waitOf(task: BotTask): { on: BotTask; why: string } | undefined {
+    if (!task.groupId || task.state !== "line") return undefined;
+    const g = this.store.botGroups.find((x) => x.id === task.groupId);
+    const plan = g?.plan;
+    if (!g || !plan?.started || plan.id !== task.planId) return undefined;
+    const k = this.rowOf(task);
+    const after = plan.rows.find((r) => rowKey(r) === k)?.after;
+    const row = after ? plan.rows.find((r) => rowKey(r) === after) : undefined;
+    if (!row || row.out || !row.title || !row.brief) return undefined;
+    const on = this.tasksOf(g.id)
+      .filter((x) => x.planId === plan.id && x.id !== task.id && this.rowOf(x) === after)
+      .sort((x, y) => y.createdAt - x.createdAt)[0];
+    if (!on || on.state === "done") return undefined;
+    const name = row.who === "helper" ? undefined : this.nameOf(row.botId ?? "");
+    const waits = `Waits for “${on.title}”`;
+    const why =
+      on.state === "line" || on.state === "working"
+        ? afterPart(on.title, name)
+        : on.state === "failed"
+          ? `${waits}, which failed`
+          : on.state === "gone"
+            ? `${waits}, whose session was deleted`
+            : on.stoppedBy === "out"
+              ? `${waits}, ${name ? "whose bot was taken out" : "as the helper left the group"}`
+              : `${waits}, which was stopped`;
+    return { on, why };
+  }
+
+  /** Each group task in line that waits for another row's work says what it waits for: nothing in the bots' lines writes it, as they skip it. */
+  private sayWaits() {
+    for (const task of this.store.botTasks) {
+      if (!task.groupId || task.state !== "line") continue;
+      const w = this.waitOf(task);
+      if (w) this.bots.waits(task, w.why);
+    }
   }
   /** Whether a started task may be sent its brief now. */
   mayGo(task: BotTask) {
@@ -615,13 +688,15 @@ export class BotGroups {
     helper has one session for all of it. A group whose lead is paused waits. In a project's own folder, one writer at a time.
   */
   pumpHelpers() {
+    this.sayWaits();
     for (const g of this.store.botGroups) {
       if (g.ended || g.state === "held") continue;
       const lead = this.store.bots.find((b) => b.id === g.leadId);
       if (!lead || lead.paused || lead.retired) continue;
       const tasks = this.tasksOf(g.id).filter((x) => x.helper);
       const working = tasks.find((x) => x.state === "working");
-      const line = tasks.filter((x) => x.state === "line").sort((x, y) => x.createdAt - y.createdAt);
+      // A piece whose row waits for another row's work stands aside: the helper's next piece goes meanwhile.
+      const line = tasks.filter((x) => x.state === "line" && !this.waitOf(x)).sort((x, y) => x.createdAt - y.createdAt);
       if (!line.length) continue;
       if (working) {
         for (const t of line) this.bots.waits(t, `After “${working.title}”`);
@@ -653,6 +728,8 @@ export class BotGroups {
   */
   planEnded(task: BotTask) {
     const g = task.groupId ? this.store.botGroups.find((x) => x.id === task.groupId) : undefined;
+    // Work of its plan in line may have waited for this piece: done, it starts now; else it says why it still waits.
+    if (g && !g.ended && this.tasksOf(g.id).some((x) => x.state === "line" && x.planId === task.planId)) this.bots.pump();
     const plan = g?.plan;
     if (!g || g.ended || !plan?.started || plan.told || task.planId !== plan.id) return;
     if (!this.allMade(g, plan)) return;
@@ -760,36 +837,81 @@ export class BotGroups {
   wake(botId: string, g: BotGroup, again: boolean) {
     if (g.ended || g.state === "held") return false;
     const asks = this.store.botAsks.filter((a) => a.groupId === g.id).sort((x, y) => x.createdAt - y.createdAt);
-    const heard = asks.find((a) => a.from === botId && askOver(a) && !a.heard);
+    // Asks made in one turn are heard together, once all of them are answered or dropped: one answered early waits for the rest.
+    // Not for a bot the person paused (or one out of the group): when all still out wait on such bots, what is back is heard
+    // now, naming those as coming later, and each of their answers is heard on its own when it comes.
+    const later = (a: BotAsk) => a.state === "waiting" && this.away(g, a.to);
+    const ready = asks.find((a) => a.from === botId && askOver(a) && !a.heard && this.madeWith(a, asks).every((x) => askOver(x) || later(x)));
+    const set = ready ? this.madeWith(ready, asks) : undefined;
+    const heard = set?.filter((a) => askOver(a) && !a.heard);
     const asked = asks.find((a) => a.to === botId && a.state === "waiting");
     if (!heard && !asked) return false;
     const chat = this.chatIn(g, botId) ?? this.seatFor(g, botId);
     // An answer whose hearing failed isn't given again by itself while the chat stands failed, so a failing turn can't loop.
-    if (heard && (again || chat.status !== "error")) return this.hear(botId, g, chat.id, heard);
+    if (heard && (again || chat.status !== "error")) return this.hear(botId, g, chat.id, heard, set!.filter(later));
     // A new ask is tried whatever the turn before it did: each ask is tried a counted number of times (answered drops it).
     return asked ? this.answer(botId, g, chat.id, asked) : false;
+  }
+
+  /** Whether a bot can't answer in a group now and won't by itself: the person paused it, or it is out of the group. */
+  private away(g: BotGroup, botId: string) {
+    const b = this.store.bots.find((x) => x.id === botId);
+    return !b || b.paused === true || b.retired !== undefined || !membersOf(g).includes(botId);
+  }
+
+  /** A bot was paused: those waiting on its answers to asks made together with others hear the answers already back (wake). */
+  paused(botId: string) {
+    for (const from of new Set(this.store.botAsks.filter((a) => a.to === botId && a.state === "waiting").map((a) => a.from))) this.bots.deliver(from);
   }
 
   /** A turn of a chat about to begin, as "thread:turn": the key an ask keeps of the turns that answered or heard it. */
   private nextTurn(chatId: string) {
     return `${chatId}:${this.store.thread(chatId).turns + 1}`;
   }
+  /** An ask's turns with `key` last, its marks kept whatever else is let go. */
   private turnsWith(a: BotAsk, key: string) {
-    return [...(a.turns ?? []).filter((k) => k !== key).slice(-7), key];
+    const all = a.turns ?? [];
+    return [...all.filter(isMark), ...all.filter((k) => k !== key && !isMark(k)).slice(-6), key];
+  }
+  /** The asks made in the same turn as `a` (it among them, oldest first); one made before the turn was marked stands alone. */
+  private madeWith(a: BotAsk, asks: BotAsk[]) {
+    const mark = a.turns?.find((k) => isMark(k) && k !== ASKED_AGAIN);
+    return mark ? asks.filter((x) => x.from === a.from && x.turns?.includes(mark)) : [a];
   }
 
-  /** The asked bot's turn: the question, as another bot's words. Its last words are the answer (answered). */
+  /**
+    The asked bot's turn: the question, as another bot's words (asked once more, after a turn that ended with no words). Its last
+    words are the answer (answered). It is cut past WAKE_TURN_MS, or after WAKE_QUIET_MS with nothing from its tool (cut).
+  */
   private answer(botId: string, g: BotGroup, chatId: string, a: BotAsk) {
+    const words = { from: this.nameOf(a.from), group: g, name: this.bots.namer(chatId) };
+    const again = Boolean(a.turns?.includes(ASKED_AGAIN));
     return this.runtime.wakeBot(chatId, {
-      prompt: askPrompt(a, { from: this.nameOf(a.from), group: g, name: this.bots.namer(chatId) }),
+      prompt: again ? askAgainPrompt(a, words) : askPrompt(a, words),
       from: { kind: "wake", botId, why: "ask", askId: a.id },
       begins: () => {
         this.store.putBotAsk({ ...a, state: "asking", tries: a.tries + 1, turns: this.turnsWith(a, this.nextTurn(chatId)) });
-        // The ask given to the asked bot is one message between bots.
-        this.between(g.id, 1);
+        // The ask given to the asked bot is one message between bots; asked once more, it is the same message.
+        if (!again) this.between(g.id, 1);
+        this.edges.get(a.id)?.done();
+        this.edges.set(a.id, watchTurn({ on: (fn) => this.store.on(fn), stop: (id) => this.runtime.stop(id, "other"), threadId: chatId, maxMs: WAKE_TURN_MS, quietMs: WAKE_QUIET_MS, onCut: (why) => this.cut(a.id, why), ...this.edgeTimers }));
       },
-      ended: (end) => this.answered(a.id, chatId, end),
+      ended: (end) => {
+        this.edges.get(a.id)?.done();
+        this.edges.delete(a.id);
+        this.answered(a.id, chatId, end);
+      },
     });
+  }
+
+  /** A turn answering an ask was cut at its edges: the ask is dropped with why, the asker hears so, and the group reads it in the warning colour. */
+  private cut(askId: string, why: string) {
+    const a = this.store.botAsks.find((x) => x.id === askId);
+    if (!a || a.state !== "asking") return;
+    const words = `${this.nameOf(a.to)} ${why}`;
+    this.drop(a, words);
+    const g = this.store.botGroups.find((x) => x.id === a.groupId);
+    if (g && !g.ended) this.note(g, `${words}, so its answer to ${this.nameOf(a.from)} was dropped.`, { botId: a.to, tone: "warn" });
   }
 
   /**
@@ -816,6 +938,12 @@ export class BotGroups {
       return;
     }
     if (end.status === "error" && !words) return void this.drop(a, `${this.nameOf(a.to)} couldn't answer: its turn failed`);
+    // A turn that ended with no words at all is asked once more (not counted as a cut), and a second one drops the ask.
+    if (!words && end.status !== "limited") {
+      if (a.turns?.includes(ASKED_AGAIN)) return void this.drop(a, `${this.nameOf(a.to)} gave no answer`);
+      this.store.putBotAsk({ ...a, state: "waiting", tries: Math.max(0, a.tries - 1), turns: [...(a.turns ?? []), ASKED_AGAIN] });
+      return void this.bots.deliver(a.to);
+    }
     this.settle(a, chatId, end.turn, words);
   }
 
@@ -833,21 +961,29 @@ export class BotGroups {
     this.bots.deliver(a.from);
   }
 
-  /** The asker's turn that hears the answer to its ask (or that it was dropped). Marked heard as it begins, so it is heard once. */
-  private hear(botId: string, g: BotGroup, chatId: string, a: BotAsk) {
+  /**
+    The asker's turn that hears the answers to its asks of one turn (or that they were dropped), all in one. Marked heard as it
+    begins, so each is heard once. `later`: asks of that turn to paused bots, named as answers to come.
+  */
+  private hear(botId: string, g: BotGroup, chatId: string, list: BotAsk[], later: BotAsk[] = []) {
+    const a = list[0];
     // Asked for another bot's ask, whose answer waits for this one's: its words this turn are that answer.
     const owed = a.parent ? this.store.botAsks.find((x) => x.id === a.parent && x.state === "relaying") : undefined;
-    const others = owed ? this.openFor(owed.id).filter((x) => x.id !== a.id).length : 0;
+    const others = owed ? this.openFor(owed.id).filter((x) => !list.some((y) => y.id === x.id)).length : 0;
+    const o = { group: g, lead: botId === g.leadId, ...(owed ? { owes: { from: this.nameOf(owed.from), text: owed.text, more: others > 0 } } : {}) };
     return this.runtime.wakeBot(chatId, {
-      prompt: answerPrompt(a, { to: this.nameOf(a.to), group: g, lead: botId === g.leadId, ...(owed ? { owes: { from: this.nameOf(owed.from), text: owed.text, more: others > 0 } } : {}) }),
+      prompt: list.length === 1 && !later.length ? answerPrompt(a, { ...o, to: this.nameOf(a.to) }) : answersPrompt(list.map((x) => ({ ask: x, to: this.nameOf(x.to) })), { ...o, later: later.map((x) => ({ ask: x, to: this.nameOf(x.to) })) }),
       from: { kind: "wake", botId, why: "answer", askId: a.id },
       begins: () => {
-        const now = this.store.botAsks.find((x) => x.id === a.id)!;
-        this.store.putBotAsk({ ...now, heard: true, hearing: true, turns: this.turnsWith(now, this.nextTurn(chatId)) });
-        // The answer given back is one message between bots; a drop is Liner Code's word, not a bot's.
-        if (a.state === "answered") this.between(g.id, 1);
+        for (const x of list) {
+          const now = this.store.botAsks.find((y) => y.id === x.id)!;
+          this.store.putBotAsk({ ...now, heard: true, hearing: true, turns: this.turnsWith(now, this.nextTurn(chatId)) });
+        }
+        // Each answer given back is one message between bots; a drop is Liner Code's word, not a bot's.
+        const answers = list.filter((x) => x.state === "answered").length;
+        if (answers) this.between(g.id, answers);
       },
-      ended: (end) => this.heardEnd(a.id, chatId, end),
+      ended: (end) => this.heardEnd(list.map((x) => x.id), chatId, end),
     });
   }
 
@@ -857,20 +993,22 @@ export class BotGroups {
     from a seat; and when the ask was asked for another bot's ask whose answer waits, they are that answer once no other ask
     made for it is still out.
   */
-  private heardEnd(askId: string, chatId: string, end: { turn: number; status: string } | null) {
-    const was = this.store.botAsks.find((x) => x.id === askId);
-    if (!was) return;
-    const { hearing: _w, ...a } = was;
+  private heardEnd(askIds: string[], chatId: string, end: { turn: number; status: string } | null) {
+    const list = askIds.flatMap((id) => this.store.botAsks.filter((x) => x.id === id)).map(({ hearing: _w, ...rest }) => rest);
+    if (!list.length) return;
+    const a = list[0];
     const chat = this.store.threads.find((t) => t.id === chatId);
     const items = chat && end ? this.store.timeline(chatId).filter((x) => x.turn === end.turn) : [];
     const did = items.some((x) => (x.kind === "text" && x.text.trim()) || x.kind === "tool");
     if (!end || end.status === "stopped" || ((end.status === "error" || end.status === "limited") && !did)) {
-      const { heard: _h, ...back } = a;
-      this.store.putBotAsk(back);
+      for (const x of list) {
+        const { heard: _h, ...back } = x;
+        this.store.putBotAsk(back);
+      }
       if (end?.status === "stopped") this.bots.deliver(a.from);
       return;
     }
-    this.store.putBotAsk({ ...a, heard: true });
+    for (const x of list) this.store.putBotAsk({ ...x, heard: true });
     const g = this.store.botGroups.find((x) => x.id === a.groupId);
     if (!g || g.ended || !chat) return;
     const words = lastWords(items);
@@ -941,7 +1079,8 @@ export class BotGroups {
     const chain = this.chainIn(chat);
     const hop = chain.hop + 1;
     if (hop > GROUP_HOPS_MAX) return fail(`That would be hand-on ${hop} in one chain of asks, past the ${GROUP_HOPS_MAX} a chain may have, so it wasn't asked. Answer with what you know, or ask the person.`);
-    const a: BotAsk = { id: uid("ask"), groupId: g.id, from, to: target, text: question, hop, state: "waiting", tries: 0, ...(chain.parent ? { parent: chain.parent } : {}), createdAt: Date.now() };
+    // Marked with the turn it is made in, so the asks of one turn are heard together.
+    const a: BotAsk = { id: uid("ask"), groupId: g.id, from, to: target, text: question, hop, state: "waiting", tries: 0, ...(chain.parent ? { parent: chain.parent } : {}), turns: [`${ASKED_IN}${chat.id}:${this.store.thread(chat.id).turns}`], createdAt: Date.now() };
     this.store.putBotAsk(a);
     this.sayIn(g, `ga_${a.id}`, { by: from, to: target, text: question, askId: a.id, ask: true });
     // Asked once the asking turn's call is answered: the asked bot's line is its own.
@@ -950,7 +1089,7 @@ export class BotGroups {
     const why = g.state === "held" ? " The group is stopped, so it waits until the person goes on." : this.store.bots.find((b) => b.id === target)?.paused ? ` ${name} is paused, so it waits until the person turns it on.` : "";
     const owed = chain.parent ? this.store.botAsks.find((x) => x.id === chain.parent) : undefined;
     const then = owed ? ` You answer ${this.nameOf(owed.from)} once it is back.` : "";
-    return text(`Asked ${name}.${why} Its answer comes back to you here as a message from Liner Code. End your turn now; don't wait for it.${then}`);
+    return text(`Asked ${name}.${why} Its answer comes back to you here as a message from Liner Code, with those of any other bot you ask in this turn. End your turn now; don't wait for it.${then}`);
   }
 
   /**
@@ -1014,10 +1153,17 @@ export class BotGroups {
   /**
     group_plan: a new card with Start, a row per bot of the group in its order (and the helper's, if it is in). A bot the lead
     gave nothing is left out, "Not needed for this", and the person may bring it in anyway; the lead with nothing to do plans and
-    brings the results. The plan that waits is replaced; a started one is never changed, so this makes a new one.
+    brings the results. A row with work may wait for another row with work (`after`), never its own and never round in a
+    circle. The plan that waits is replaced; a started one is never changed, so this makes a new one, but not while work of it
+    still waits for another row's: the waits are read from the newest plan, and a new one would start that work at once.
   */
   private plan(g: BotGroup, args: Record<string, unknown>): McpResult {
     if (!Array.isArray(args.rows) || !args.rows.length) return fail("rows is a list: one row per bot with a part, and a title and brief for its work.");
+    const waiting = g.plan?.started ? this.tasksOf(g.id).filter((x) => x.planId === g.plan!.id && this.waitOf(x)) : [];
+    if (waiting.length) {
+      const who = waiting.map((x) => (x.helper ? "the helper" : this.nameOf(x.botId)));
+      return fail(`Work of the plan the person started still waits for another row's (${who.join(", ")}), and a new plan now would start it at once. Make the new plan once that work has started, or ask the person to stop it.`);
+    }
     const members = membersOf(g);
     const names = [...members.map((id) => this.nameOf(id)), ...(g.helper ? ["helper"] : [])];
     const given = new Map<string, GroupRow>();
@@ -1038,9 +1184,29 @@ export class BotGroups {
       if (title.length > 80) return fail(`${who}'s title says its work in a few words (80 characters at most).`);
       if (brief && !title) return fail(`${who} has a brief but no title: give its work a title too.`);
       if (title && (brief.length < 10 || brief.length > 8000)) return fail(`${who}'s brief says all its session needs, in 10 to 8,000 characters: it reads nothing of this chat.`);
-      given.set(key, { ...(helper ? { who: "helper" as const } : { who: "bot" as const, botId }), part, ...(title ? { title, brief } : {}) });
+      const waits = String(o.after ?? "").trim();
+      let after: string | undefined;
+      if (waits) {
+        const onHelper = /^@?(the )?helper$/i.test(waits);
+        after = onHelper ? (g.helper ? "helper" : undefined) : this.memberNamed(g, waits);
+        if (!after) return fail(`${who}'s after names “${clip(waits, 40)}”, which has no row in this plan. after is another row's bot: ${names.join(", ")}.`);
+        if (after === key) return fail(`${who}'s after names its own row: a row waits for another row's work, or for none.`);
+        if (!title) return fail(`${who} has no work, so it has nothing to wait with: give after only to a row with work.`);
+      }
+      given.set(key, { ...(helper ? { who: "helper" as const } : { who: "bot" as const, botId }), part, ...(title ? { title, brief } : {}), ...(after ? { after } : {}) });
     }
     if (![...given.values()].some((r) => r.title)) return fail("Give at least one row work: a title and a brief.");
+    const rowName = (k: string) => (k === "helper" ? "the helper" : this.nameOf(k));
+    for (const [key, r] of given) {
+      if (!r.after) continue;
+      if (!given.get(r.after)?.title) return fail(`${rowName(key)} waits for ${rowName(r.after)}, which has no work in this plan. Give it work, or leave after out.`);
+      // Round in a circle, none of them could ever start.
+      const seen = [key];
+      for (let at: string | undefined = r.after; at; at = given.get(at)?.after) {
+        if (seen.includes(at)) return fail(`The waits go round in a circle (${[...seen.slice(seen.indexOf(at)), at].map(rowName).join(" waits for ")}), so none of them could start. Let one of them start at Start.`);
+        seen.push(at);
+      }
+    }
     const rows: GroupRow[] = members.map((id) => given.get(id) ?? (id === g.leadId ? { who: "bot", botId: id, part: LEAD_PART } : { who: "bot", botId: id, part: NOT_NEEDED, out: true }));
     if (g.helper) rows.push(given.get("helper") ?? { who: "helper", part: NOT_NEEDED, out: true });
     const plan: GroupPlan = { id: uid("plan"), rows, at: Date.now() };
@@ -1066,7 +1232,7 @@ export class BotGroups {
       ...(g.helper ? ["- The helper: a plain session with no name, job or memory. It can't be asked."] : []),
     ].join("\n");
     const rows = plan
-      ? plan.rows.map((r) => `- ${r.who === "helper" ? "The helper" : me(r.botId ?? "")}: ${r.part}${r.title ? `. Work: “${r.title}”` : ". No work of its own"}${r.out ? " (left out)" : ""}`).join("\n")
+      ? plan.rows.map((r) => `- ${r.who === "helper" ? "The helper" : me(r.botId ?? "")}: ${r.part}${r.title ? `. Work: “${r.title}”` : ". No work of its own"}${r.after ? `, after ${r.after === "helper" ? "the helper's" : `${this.nameOf(r.after)}'s`} work` : ""}${r.out ? " (left out)" : ""}`).join("\n")
       : "";
     const where =
       g.state === "held"

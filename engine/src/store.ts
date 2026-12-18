@@ -8,15 +8,15 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { NO_PROJECT } from "../../contracts/src/index.ts";
-import type { Access, AgentProfile, Bot, BotAsk, BotGroup, BotTask, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
+import { NO_PROJECT, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import type { Access, AgentProfile, Bot, BotAsk, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[]; botAsks: BotAsk[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[] };
 
 /** The most asks between bots kept: older ones that have ended go first. */
 export const ASKS_KEPT = 200;
@@ -372,6 +372,10 @@ export class Store {
       botGroups: Array.isArray(saved.botGroups) ? saved.botGroups.map(groupAsSaved) : [],
       // Nor asks between bots.
       botAsks: Array.isArray(saved.botAsks) ? saved.botAsks : [],
+      // Nor bots waking by themselves (contracts/src/wakes.ts).
+      botRoutines: Array.isArray(saved.botRoutines) ? saved.botRoutines : [],
+      botWaits: Array.isArray(saved.botWaits) ? saved.botWaits : [],
+      wakeRuns: Array.isArray(saved.wakeRuns) ? saved.wakeRuns : [],
     };
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
@@ -545,6 +549,52 @@ export class Store {
     this.emit({ type: "bot.ask", ask: a });
     return a;
   }
+  /** Bots' routines, their waits and the log of their wakes (contracts/src/wakes.ts, bot-wakes.ts). */
+  get botRoutines() {
+    return this.state.botRoutines;
+  }
+  putRoutine(r: BotRoutine) {
+    const i = this.state.botRoutines.findIndex((x) => x.id === r.id);
+    if (i < 0) this.state.botRoutines.push(r);
+    else this.state.botRoutines[i] = r;
+    this.save();
+    this.emit({ type: "bot.routine", routine: r });
+    return r;
+  }
+  removeRoutine(id: string) {
+    this.state.botRoutines = this.state.botRoutines.filter((x) => x.id !== id);
+    this.save();
+    this.emit({ type: "bot.routine.removed", id });
+  }
+  get botWaits() {
+    return this.state.botWaits;
+  }
+  putWait(w: BotWait) {
+    const i = this.state.botWaits.findIndex((x) => x.id === w.id);
+    if (i < 0) this.state.botWaits.push(w);
+    else this.state.botWaits[i] = w;
+    this.save();
+    this.emit({ type: "bot.wait", wait: w });
+    return w;
+  }
+  get wakeRuns() {
+    return this.state.wakeRuns;
+  }
+  /** Keeps a run as it is now; past WAKE_RUNS_MAX the oldest that ended go (one due, waiting or running is never let go). */
+  putRun(r: WakeRun) {
+    const i = this.state.wakeRuns.findIndex((x) => x.id === r.id);
+    if (i < 0) this.state.wakeRuns.push(r);
+    else this.state.wakeRuns[i] = r;
+    if (this.state.wakeRuns.length > WAKE_RUNS_MAX) {
+      const over = this.state.wakeRuns.length - WAKE_RUNS_MAX;
+      const old = new Set(this.state.wakeRuns.filter((x) => x.state !== "due" && x.state !== "waiting" && x.state !== "running").slice(0, over).map((x) => x.id));
+      this.state.wakeRuns = this.state.wakeRuns.filter((x) => !old.has(x.id));
+    }
+    this.save();
+    this.emit({ type: "wake.run", run: r });
+    return r;
+  }
+
   /** Takes a task out of the list. The app learns it with the bot's other news (bot or bot.removed), as no task is shown on its own. */
   removeTask(id: string) {
     this.state.botTasks = this.state.botTasks.filter((x) => x.id !== id);

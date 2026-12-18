@@ -21,6 +21,7 @@ import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
 import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotTask, Sender } from "./bots.ts";
+import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -1035,6 +1036,11 @@ export type Item =
       model: string;
       /** In a group chat: the bot that led it then, so its words keep that bot's face after the lead is handed to another. */
       bot?: string;
+      /**
+        In a bot's chat: a turn the bot woke for by itself (contracts/src/wakes.ts): its run, and the routine or wait behind it.
+        `quiet`: it found nothing worth telling, so nothing of the turn shows in the chat (the routine's row says when it checked).
+      */
+      wake?: { runId: string; routineId?: string; waitId?: string; quiet?: true };
       /** A planner's turn from before pairs, which ended in a plan rather than in edits: old timelines still draw it. */
       planning?: boolean;
       status: "running" | "done" | "stopped" | "error";
@@ -1085,6 +1091,13 @@ export type Item =
     asking a member (`ask`), or the person writing to one member with @ (`by` "you", `to` that member). `askId`: the ask it asks or answers.
   */
   | (Base & { kind: "groupsay"; by: string; to?: string; text: string; askId?: string; ask?: true })
+  /**
+    In a bot's chat: a routine the bot offers (bot_routine), as a card with Add and No. Nothing runs until the person presses Add,
+    which makes the routine (`routineId`); `state` says how it was answered.
+  */
+  | (Base & { kind: "routineoffer"; draft: RoutineDraft; state: "asking" | "added" | "declined"; routineId?: string; /** The bot was told the answer, with its next turn. */ heard?: true })
+  /** In a bot's chat: a wait it set (bot_wait), as a row with the command that ends it. The wait itself is live in the bots' state. */
+  | (Base & { kind: "botwait"; waitId: string })
   | (Base & { kind: "groupnote"; text: string; /** The bot it is about ("Keel joined."), for its face. */ botId?: string; /** A failure or a limit, in the warning colour. */ tone?: "warn" })
   /** In a bot's chat: the bot changed its own job or memory, shown with Undo. `before`: what the job said. `change`: the memory change it undoes. */
   | (Base & { kind: "botchange"; what: "job"; before: string; after: string; undone?: boolean })
@@ -1811,6 +1824,10 @@ export type Snapshot = {
   botGroups?: BotGroup[];
   /** Asks between bots in groups (BotAsk), the newest 200 kept. */
   botAsks?: BotAsk[];
+  /** Bots' routines, their waits, and the log of their wakes (contracts/src/wakes.ts), the newest WAKE_RUNS_MAX runs kept. */
+  botRoutines?: BotRoutine[];
+  botWaits?: BotWait[];
+  wakeRuns?: WakeRun[];
 };
 
 /** Engine → app, over the event stream. */
@@ -1878,6 +1895,11 @@ export type EngineEvent =
   | { type: "bot.group"; group: BotGroup }
   | { type: "bot.group.removed"; id: string }
   | { type: "bot.ask"; ask: BotAsk }
+  /** A bot's routine was added, changed, run or stopped; removed ones come as bot.routine.removed. */
+  | { type: "bot.routine"; routine: BotRoutine }
+  | { type: "bot.routine.removed"; id: string }
+  | { type: "bot.wait"; wait: BotWait }
+  | { type: "wake.run"; run: WakeRun }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
 
@@ -2529,7 +2551,7 @@ export type Rpc = {
   /** Bots (contracts/src/bots.ts). With no job the new bot asks for one in its first message, which is one short turn of its model. */
   "bots.create": [{ name: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit }, Bot];
   /** Its name, face, model, limit, pause or job, as you changed it. A job you change here has Undo (bots.undoJob). */
-  "bots.update": [{ id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean }, Bot];
+  "bots.update": [{ id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; /** Tokens all its wakes may use in a week (Bot.wakeCap). */ wakeCap?: number }, Bot];
   /** The job as it was before its last change; `item`: the row in its chat the change was shown on. */
   "bots.undoJob": [{ id: string; item?: string }, Bot];
   /** Deletes a bot: its chat, job and memory go for good, work still going stops, and the work it did stays under Sessions with its name. */
@@ -2579,6 +2601,22 @@ export type Rpc = {
   /** Ends the group: unfinished work stops for good, its work stays under Sessions. `undoEnd` brings the chat back, not the stopped work. */
   "botGroups.end": [{ id: string }, BotGroup];
   "botGroups.undoEnd": [{ id: string }, BotGroup];
+  /**
+    A bot's routines (contracts/src/wakes.ts), all the person's own presses: the bot can only offer one (bot_routine), which
+    becomes a routine on `answerRoutine` with yes. `addRoutine` is the New routine pop-up.
+  */
+  "bots.addRoutine": [{ botId: string; title: string; what: string; when: WakeWhen; projectId?: string; atLimit?: "wait" | "skip"; missed?: "skip" | "once"; weekCap?: number }, BotRoutine];
+  /** Its switch, words, time or policies; turning it on clears what stopped it (BotRoutine.stopped) and its failures. */
+  "bots.updateRoutine": [{ id: string; on?: boolean; title?: string; what?: string; when?: WakeWhen; projectId?: string | null; atLimit?: "wait" | "skip"; missed?: "skip" | "once"; weekCap?: number }, BotRoutine];
+  "bots.removeRoutine": [{ id: string }, null];
+  /** Run now: one run, through the same gate as any wake (it waits for the bot's turn, and the person first); its caps still hold. */
+  "bots.runRoutine": [{ id: string }, WakeRun];
+  /** The person's answer on a bot's offer card (`item` in the bot's chat): Add makes the routine, No declines it. */
+  "bots.answerRoutine": [{ threadId: string; item: string; yes: boolean }, BotRoutine | null];
+  /** Drops a wait: its command wakes nothing any more. */
+  "bots.dropWait": [{ id: string }, BotWait];
+  /** "While you were away": what the bots did since `since` (the app's last moment with the person), gathered. */
+  "bots.away": [{ since: number }, AwayView];
 };
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
@@ -2639,3 +2677,4 @@ export * from "./library.ts";
 export * from "./sourcecontrol.ts";
 export * from "./computers.ts";
 export * from "./bots.ts";
+export * from "./wakes.ts";

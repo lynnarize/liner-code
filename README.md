@@ -378,6 +378,14 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   chat and the bots' places in it only talk: they can't start work, land, or change a bot's job or
   memory. Stop all work holds everything at once; after 20 messages between bots it stops by itself and
   asks you. Take a bot out or bring one in from the name at the top.
+- **A bot wakes by itself only for a routine you added, or a wait it set.** A bot can only offer a
+  routine, as a card; it runs only once you press Add, as one ordinary turn of its tool in its own chat,
+  on your plan. A check is the command the card showed, run by Liner Code every few minutes with no
+  shell and no model, so watching costs nothing; it wakes the bot only when the command prints
+  something new. Routines have weekly token caps, and leave the last tenth of each plan window for you.
+  A wait is woken by a small script in `~/.liner-code/wakes` that posts to the engine on 127.0.0.1
+  with that wait's own key, kept in a file only you can read; it wakes that one wait once. Nothing
+  new goes over the network.
 - **Everything else is on this Mac**: sessions, snapshots and settings in `~/.liner-code` (see
   Where things live).
 

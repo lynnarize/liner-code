@@ -234,10 +234,18 @@ const server = await startServer({
   check: { open: (t) => tools.checkOpen(t), page: (t) => tools.checkPage(t), call: (t, b) => tools.checkCall(t, b), report: (t, b) => tools.checkReport(t, b as never), settle: (t) => tools.checkSettle(t) },
   dsh: (token, rest, search, req, res) => dsh.serve(token, rest, search, req, res),
   promo: (rest, req, res) => runtime.promo.serve(rest, req, res),
+  // A bot's wait ended by its command on this Mac, with the wait's own key (bot-wakes.ts).
+  wake: { knows: (id, key) => bots.wakes.knows(id, key), woke: (id, said) => bots.wakes.woke(id, said) },
   // No window left: every canvas and design watch goes, and the windows that come back watch again as they open their designs.
   alone: () => (resetWatches(design), designs.unwatchAll()),
 });
 tools.url = `http://127.0.0.1:${server.port}`;
+// Where a bot's wait scripts read the port as they run, so their command still works after it changes (bot-wakes.ts).
+try {
+  bots.wakes.writePort(server.port);
+} catch (e) {
+  console.error("[wakes] port", e);
+}
 // The promo's model reaches Liner Code's site through this engine, which alone holds the voucher (promo.ts).
 runtime.promo.url = tools.url;
 outside.now.url = tools.url;
@@ -290,7 +298,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => awake.stop(), () => routines.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

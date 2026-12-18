@@ -1,0 +1,169 @@
+/*
+  Bots waking up by themselves: a bot's routines (a time, or a check Liner runs without a model), the waits a local command ends,
+  and the log of each time a bot woke. This is the bots' own wake list. The old Routines (ROUTINES_ON in index.ts) stay off and
+  share nothing with it.
+
+  A wake is one ordinary turn of the bot's own tool in its own chat, through the same gate as every other turn of the bot (one turn
+  at a time, the person first). Deciding whether to wake never calls a model: a time is a time, and a check is a command Liner runs.
+  Everything runs on the person's own plan, so each routine and each bot has a weekly cap in tokens, a run stops at three times its
+  usual size, and a routine leaves the last tenth of each plan window for the person.
+*/
+
+/**
+  When a routine wakes its bot. `once`: at one moment, then it turns itself off. `daily`: at a local time ("07:00") on the days
+  given (0 Sunday to 6 Saturday; unset every day). `every`: every `minutes` (60 to 1440) from when it was set. `check`: Liner runs
+  `command` (no shell, 60 seconds at most) in the routine's project every `minutes` (5 to 240); it prints `{"wakeAgent": false}` to
+  mean nothing happened, and anything else wakes the bot with what it printed, but never twice for the same words.
+*/
+export type WakeWhen =
+  | { kind: "once"; at: number }
+  | { kind: "daily"; at: string; days?: number[] }
+  | { kind: "every"; minutes: number }
+  | { kind: "check"; command: string[]; minutes: number };
+
+/** A routine of one bot, which exists only once the person said yes to it (their own Add, or Add on the bot's offer card). */
+export type BotRoutine = {
+  id: string;
+  botId: string;
+  /** A few words for its row: "Morning note". */
+  title: string;
+  /** What the bot does each time it wakes, as the person agreed it: the request of every run. */
+  what: string;
+  when: WakeWhen;
+  /** The project it is about: a check runs in its folder. Unset: none (a check then runs in the bot's own hidden home). */
+  projectId?: string;
+  /** Its switch. Off: nothing runs, nothing is counted as missed. */
+  on: boolean;
+  /** At a plan limit (or within the tenth kept for the person): wait for the reset, or skip this run. */
+  atLimit: "wait" | "skip";
+  /** Runs missed while Liner Code wasn't running: skip them, or run once for all of them when the last is under WAKE_CATCH_UP_MS late. */
+  missed: "skip" | "once";
+  /** Tokens (counted as wakeTokens counts them) its runs may use in a week; at it, it waits for Monday. The bot still answers you. */
+  weekCap: number;
+  /** When it is due next, saved before a run starts, so a crash never runs it twice. Unset: off, or a `once` whose time came (on until its run has ended). */
+  nextAt?: number;
+  /** A run due while the plan was at its limit, waiting for the reset: when it goes, how many times it waited, since when. */
+  waiting?: { until: number; tries: number; since: number };
+  /** Liner turned it off by itself: three runs failed the same way, the week's cap, or a run three times its usual size. Turning it on clears it. */
+  stopped?: { by: "failures" | "cap" | "size"; why: string; at: number };
+  /** The reasons of its last failed runs, newest last (three the same stop it); a run that ends well clears them. */
+  failures: string[];
+  /** A check: when it last ran, what it printed that last woke the bot (the same words never wake it twice), and its wait after a check that failed. */
+  checkedAt?: number;
+  lastSaid?: string;
+  backoff?: number;
+  /** A check whose next look that works only notes what it prints: set as it is added, turned on or given a new command, so a look that fails doesn't count. */
+  baseline?: true;
+  /** Tokens its runs used in the week that began at `from` (Monday 00:00, local), and the sizes of its last runs, for the size stop. */
+  week: { from: number; tokens: number };
+  sizes: number[];
+  /** Who first wrote it down: the person (Add) or the bot (its offer, which the person said yes to). */
+  by: "you" | "bot";
+  createdAt: number;
+  updatedAt: number;
+};
+
+/**
+  A bot waiting for something outside, said in its chat ("I'll pick this up when the build ends", bot_wait). A local command,
+  `command`, wakes it once with `request` (what it was asked, in its own words) and what the command said. It ends there, or
+  when it runs out (`until`, at most WAKE_WAIT_DAYS), or when the person drops it.
+*/
+export type BotWait = {
+  id: string;
+  botId: string;
+  /** What it waits for, in a few words: "the build ends". */
+  for: string;
+  /** What to do then, in the bot's words; given back to it as it wakes. */
+  request: string;
+  /** The line to run on this Mac to wake it, with the path of its own key file (0600): shown to the person to put after their build. */
+  command: string;
+  state: "waiting" | "woken" | "expired" | "dropped";
+  /** What the command passed along ("exit 1"), clipped. */
+  said?: string;
+  until: number;
+  wokenAt?: number;
+  createdAt: number;
+};
+
+/**
+  One time a bot woke, or a run that didn't (skipped, joined), newest kept (WAKE_RUNS_MAX). `state`: `due` while it waits for the bot's
+  turn (the gate: one turn at a time, the person first), `running` while its turn goes;
+  `posted` (it said something), `quiet` (nothing worth telling: nothing shows in the chat), `failed` (it said why, or its turn failed),
+  `stopped` (Liner cut it: too long, no progress, three times its usual size, or the person stopped it), `skipped` (not run: at a
+  limit, its cap, the Mac was off, still busy), `waiting` (waits out a plan limit). `joined`: runs missed while the Mac was off that
+  this one stands for.
+*/
+export type WakeRun = {
+  id: string;
+  botId: string;
+  routineId?: string;
+  waitId?: string;
+  dueAt: number;
+  /** When its turn began, and ended. */
+  at?: number;
+  endedAt?: number;
+  state: "due" | "running" | "posted" | "quiet" | "failed" | "stopped" | "skipped" | "waiting";
+  /** Why it failed, stopped or was skipped, in a few words the person reads. */
+  note?: string;
+  joined?: number;
+  tokens?: number;
+  /** The bot's chat and the turn it ran as. */
+  threadId?: string;
+  turn?: number;
+};
+
+/** What a bot's offer card holds: a routine as the bot proposed it (bot_routine). It becomes a BotRoutine only on the person's Add. */
+export type RoutineDraft = Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed">;
+
+/**
+  "While you were away": what the bots did since the person was last here, gathered into one view. `lanes`: each bot's wakes
+  as bars; `rows`: what is worth reading, newest last, each opening where it happened.
+*/
+export type AwayView = {
+  from: number;
+  to: number;
+  lanes: { botId: string; runs: { at: number; endedAt: number; state: WakeRun["state"] }[] }[];
+  rows: { at: number; botId: string; kind: "posted" | "failed" | "result" | "asks" | "paused" | "skipped"; text: string; threadId?: string; itemId?: string }[];
+  /** Tokens the bots' wakes used in that time (Liner's count, not the plan's own). */
+  tokens: number;
+};
+
+/** A routine's default weekly cap, and a bot's for all its wakes together, in counted tokens. */
+export const WAKE_ROUTINE_WEEK = 1_000_000;
+export const WAKE_BOT_WEEK = 3_000_000;
+/** A run is stopped past this many times the middle size of its routine's last runs (once it has three), and never under WAKE_SIZE_FLOOR. */
+export const WAKE_SIZE_TIMES = 3;
+export const WAKE_SIZE_FLOOR = 100_000;
+/** Each plan window keeps its last tenth for the person: a routine doesn't start at or past this share. */
+export const WAKE_PLAN_KEEP = 90;
+/** The latest a missed run is still run once (Mac off); later ones are skipped. */
+export const WAKE_CATCH_UP_MS = 12 * 3_600_000;
+/** Three identical failures stop a routine. */
+export const WAKE_FAILS_MAX = 3;
+/** A wait for a plan reset gives up after this many waits, or this long. */
+export const WAKE_LIMIT_TRIES = 3;
+export const WAKE_LIMIT_DAYS = 8;
+/** A wake turn is stopped past this long, or after this long with nothing from its tool. */
+export const WAKE_TURN_MS = 20 * 60_000;
+export const WAKE_QUIET_MS = 5 * 60_000;
+/** Checks: their waits after a failed check double from their own minutes to this; wakes from checks at most this many a day per routine. */
+export const WAKE_CHECK_BACKOFF_MAX = 240;
+export const WAKE_CHECKS_A_DAY = 24;
+/** Waits: the longest one lasts, and how many times a bot's waits may wake it in an hour. */
+export const WAKE_WAIT_DAYS = 30;
+export const WAKE_WAITS_AN_HOUR = 30;
+/** Work a wake's turn may start, and how long work the person stopped can't be started again by a wake. */
+export const WAKE_WORK_MAX = 8;
+export const WAKE_STOPPED_KEY_MS = 24 * 3_600_000;
+export const WAKE_RUNS_MAX = 500;
+
+/** Tokens as wakes count them: what was read and written, with cached reads at a tenth (they weigh about that much on a plan). */
+export const wakeTokens = (u: { inputTokens: number; outputTokens: number; cacheReadTokens: number }) => Math.round(u.inputTokens + u.outputTokens + u.cacheReadTokens / 10);
+
+/** Monday 00:00 (local) of the week `at` is in: where weekly caps start again. */
+export function weekFrom(at: number) {
+  const d = new Date(at);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}

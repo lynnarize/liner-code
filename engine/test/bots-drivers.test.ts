@@ -62,7 +62,7 @@ test("Claude Code opens a bot's chat in its default mode, with no edits, plan mo
   }
 });
 
-test("Claude Code's own schedules, wakes, memory and reminders stay off in a bot's chat, a group chat, a seat and a bot's work, and stay as they were in any other session", async () => {
+test("Claude Code's own schedules, wakes, memory, reminders and findings report stay off in a bot's chat, a group chat, a seat and a bot's work, and stay as they were in any other session", async () => {
   const saved = sdk.query;
   let options: Record<string, unknown> = {};
   sdk.query = (({ options: o }: { options: Record<string, unknown> }) => {
@@ -80,7 +80,7 @@ test("Claude Code's own schedules, wakes, memory and reminders stay off in a bot
   try {
     for (const [what, more] of [["a bot's chat", { chat: true, access: "read" }], ["a group chat", { chat: true, room: true, access: "read" }], ["a seat", { chat: true, seat: true, access: "read" }], ["a bot's work", { botWork: true }]] as const) {
       const o = await open(more);
-      for (const tool of ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]) assert.ok((o.disallowedTools as string[]).includes(tool), `${what}: ${tool}`);
+      for (const tool of ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger", "ReportFindings"]) assert.ok((o.disallowedTools as string[]).includes(tool), `${what}: ${tool}`);
       const env = o.env as Record<string, string>;
       assert.equal(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1", what);
       assert.equal(env.CLAUDE_CODE_SILENT_TURN_REMINDER, "0", what);

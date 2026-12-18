@@ -20,6 +20,7 @@ import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, B
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
 import { groupResultPrompt, helloPrompt, resultPrompt } from "./bot-words.ts";
 import { BotGroups, clockOf, ownJobFirst } from "./bot-groups.ts";
+import { BotWakes } from "./bot-wakes.ts";
 import { run } from "./exec.ts";
 import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import type { McpResult } from "./agent-tools.ts";
@@ -38,7 +39,7 @@ export type BotsRuntime = {
   closeThread(threadId: string, cause?: string): unknown;
   askQuestions(threadId: string, questions: Question[]): { id: string; answer: Promise<Record<string, string> | null>; end: (state: "skipped" | "expired") => void };
   sendAs(threadId: string, text: string, from: Sender, shown?: UserShown): Promise<void>;
-  wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: { turn: number; status: string } | null) => void }): boolean;
+  wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: { turn: number; status: string } | null) => void; /** A turn the bot woke for by itself (bot-wakes.ts), put on its mark. */ woke?: { runId: string; routineId?: string; waitId?: string } }): boolean;
   leaveQuestion(threadId: string, questions: Question[]): string;
   /** Questions left for the person in a thread with no turn waiting on them close as expired; how many did. */
   closeQuestions(threadId: string): number;
@@ -50,6 +51,16 @@ export type BotsRuntime = {
   onPersonSpoke?: (threadId: string) => void;
   /** A queue Stop kept goes now (a group's Go on). */
   releaseQueue?(threadId: string): void;
+  /** Takes a bot's cut chats that wait behind another of its turns after a restart (runtime.ts continueAfterRestart). */
+  deferCarry?: (botId: string, threadId: string) => void;
+  /** Carries one of those on now, if it still may; false if it didn't. */
+  carryLater?(threadId: string): boolean;
+  /** When a tool out of usage has it again, as the runtime last heard (bot-wakes.ts). */
+  limitedTill?(provider: string): number | undefined;
+  /** A bot's chat out of usage whose reset passed is free again; true if it is free. */
+  clearLimit?(threadId: string, now?: number): boolean;
+  /** What a bot's own chat is told with its next turn (bot-wakes.ts noteFor). */
+  noteFor?: (threadId: string) => string | undefined;
 };
 
 /** What the bots borrow of the API (api.ts bind): its handlers, so a session is made as the app's are, and its waits. */
@@ -120,12 +131,22 @@ export class Bots {
   private making: Promise<unknown> = Promise.resolve();
   /** Group chats of bots: a lead, its others and maybe a helper, a plan, and only the person's Start. */
   readonly groups: BotGroups;
+  /**
+    Chats of each bot whose turn a restart cut and that wait behind another turn of the same bot (runtime.ts continueAfterRestart),
+    in the order they carry on: one turn of a bot at a time, as everything else of it goes (deliver).
+  */
+  private deferred = new Map<string, string[]>();
+  /** Bots waking by themselves: their routines, waits and runs, given turns through the same gate (deliver). */
+  readonly wakes: BotWakes;
 
   constructor(store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv) {
     this.store = store;
     this.runtime = runtime;
     this.env = env;
     this.groups = new BotGroups(this, store, runtime);
+    this.wakes = new BotWakes(this, store, runtime, env);
+    runtime.noteFor = (id) => this.wakes.noteFor(id);
+    runtime.deferCarry = (botId, threadId) => this.deferred.set(botId, [...(this.deferred.get(botId) ?? []).filter((x) => x !== threadId), threadId]);
     const was = runtime.onIdle;
     runtime.onIdle = (id) => {
       was?.(id);
@@ -231,7 +252,7 @@ export class Bots {
   }
 
   /** bots.update: what you changed on its page. */
-  update(p: { id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean }): Bot {
+  update(p: { id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; wakeCap?: number }): Bot {
     const b = this.live(p.id);
     const now = Date.now();
     let next: Bot = { ...b, updatedAt: now };
@@ -273,8 +294,13 @@ export class Bots {
         }
     }
     const unpaused = p.paused === false && b.paused;
+    const paused = p.paused === true && !b.paused;
     if (p.paused !== undefined) next.paused = p.paused || undefined;
+    if (p.wakeCap !== undefined) next = this.wakes.setCap(next, p.wakeCap);
     this.store.putBot(next);
+    if (p.wakeCap !== undefined) this.wakes.capChanged(b.id);
+    // Paused: bots waiting on its answers in a group hear what else is back.
+    if (paused) this.groups.paused(b.id);
     // Turned on again: what waits goes on.
     if (unpaused) {
       this.deliver(b.id, true);
@@ -327,8 +353,9 @@ export class Bots {
   */
   async remove(p: { id: string }) {
     const b = this.live(p.id);
-    // Nothing new starts for it from here.
+    // Nothing new starts for it from here, nor wakes it: its routines go and its waits drop.
     this.store.putBot({ ...b, paused: true });
+    this.wakes.botGone(b.id);
     // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
     // with no bot left ends, and its chat goes with the home.
     await this.groups.botGone(b.id);
@@ -508,6 +535,8 @@ export class Bots {
     const t = this.store.threads.find((x) => x.id === threadId);
     // A seat's last words go to its group's chat first, then the bot hears what waits.
     if (t?.seat !== undefined) this.groups.seatIdle(t);
+    // A run a restart cut, carried on here, is marked from that turn before anything else is given.
+    if (t?.bot !== undefined) this.wakes.idle(threadId);
     if (t?.bot !== undefined) this.deliver(t.bot);
     else if (t?.work) {
       const task = this.store.botTasks.find((x) => x.id === t.work!.taskId && x.threadId === t.id);
@@ -603,11 +632,30 @@ export class Bots {
     // One turn at a time for each bot: what came back waits while the bot speaks in any chat of its own (its own, the groups
     // it leads, its seats), and its own chat goes before its groups'. The person's message never waits for this.
     if ([b.threadId, ...this.groups.chatsOf(b.id)].some((id) => this.runtime.isRunning(id))) return false;
+    // A turn a restart cut that waited behind another of the bot's goes first: it was the bot's before anything that came since.
+    if (this.carryDeferred(b.id)) return true;
     if (this.deliverIn(b, b.threadId, again)) return true;
+    // Then a routine's or a wait's run, in its own chat, before group work.
+    if (this.wakes.give(b)) return true;
     // In a group it leads: what came back, then answers and asks; in one it doesn't, answers and asks in its seat.
     for (const g of this.groups.ofLead(b.id)) if (g.state !== "held" && (this.deliverIn(b, g.threadId, again, g) || this.groups.wake(b.id, g, again))) return true;
     for (const g of this.groups.memberOf(b.id)) if (this.groups.wake(b.id, g, again)) return true;
     return false;
+  }
+
+  /** The next cut turn of the bot that waited (deferred) carries on, if one still may; those that may not are let go. */
+  private carryDeferred(botId: string) {
+    const list = this.deferred.get(botId);
+    while (list?.length) {
+      const id = list.shift()!;
+      if (!list.length) this.deferred.delete(botId);
+      if (this.runtime.carryLater?.(id)) return true;
+    }
+    return false;
+  }
+  /** Whether a chat's cut turn still waits to carry on (deferred). */
+  carriesLater(threadId: string) {
+    return [...this.deferred.values()].some((l) => l.includes(threadId));
   }
 
   /** What came back to one chat of the bot and wasn't heard yet, given in one turn there (deliver). */
@@ -741,6 +789,8 @@ export class Bots {
       else if (!this.briefed(t, task.id)) void this.brief(task.id).catch((e) => console.error("[bots] brief", e));
       else this.endIfOver(task);
     }
+    // Runs cut by the restart are marked, missed ones joined or skipped, and the schedule ticks (bot-wakes.ts).
+    this.wakes.start();
     for (const b of store.bots) {
       if (b.retired) continue;
       // Made, then stopped before its first turn: it still asks for its job.
@@ -952,6 +1002,11 @@ export class Bots {
           this.store.putBot({ ...this.store.bot(b.id), memoryAt: Date.now() });
           return text("Forgotten. The person sees it and can take it back.");
         }
+        case "bot_routine":
+        case "bot_wait":
+        case "wake_quiet":
+        case "wake_failed":
+          return await this.wakes.call(chat, b, tool, args);
         case "bot_ask": {
           const question = String(args.question ?? "").trim();
           const options = Array.isArray(args.options) ? args.options.map((o) => String(o ?? "").trim()).filter(Boolean) : [];
@@ -977,6 +1032,9 @@ export class Bots {
     const key = String(args.id ?? "").trim().toLowerCase();
     if (!KEY.test(key)) return { content: [{ type: "text", text: "id is a short name for the work: a-z, 0-9 and -, up to 40 characters." }], isError: true };
     const had = this.store.botTasks.find((x) => x.botId === b.id && x.key === key);
+    // A turn the bot woke for by itself starts only so much, and never again what the person stopped lately.
+    const woke = this.wakes.mayWork(b.threadId, had);
+    if (woke) return { content: [{ type: "text", text: woke }], isError: true };
     if (had) return { content: [{ type: "text", text: `That work is already there, so nothing new started: ${this.line(had)}` }] };
     const going = this.asking.get(`${b.id}:${key}`);
     if (going) return going;
@@ -1018,6 +1076,7 @@ export class Bots {
     const task: BotTask = { id: uid("task"), botId: b.id, key, title, brief, projectId: project.id, state: "line", ...(inFolder ? { inFolder: true } : {}), ...(left ? { left } : {}), createdAt: Date.now() };
     this.store.putTask(task);
     this.store.putItem(b.threadId, { kind: "work", id: `work_${task.id}`, turn: chat.turns, at: Date.now(), taskId: task.id, title, projectId: project.id });
+    this.wakes.worked(b.threadId);
     this.pump(b.id);
     const now = this.store.botTasks.find((x) => x.id === task.id) ?? task;
     const where = inFolder ? `in ${project.name}'s own folder` : `in ${project.name}, in a copy of its own`;

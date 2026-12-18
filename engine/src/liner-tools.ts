@@ -10,7 +10,8 @@ import { TOOLS as LEAN_TOOLS } from "./lean-tools.ts";
 import { TOOLS as BUILD_TOOLS } from "./buildlinks-tools.ts";
 import { TOOLS as PICTURE_TOOLS } from "./pictures-tools.ts";
 import { SECURITY_READS, TOOLS as SECURITY_TOOLS } from "./security-tools.ts";
-import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES, GROUP_TOOLS, SEAT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "./bot-tools.ts";
+import { GROUP_TOOL_NAMES, GROUP_TOOLS, SEAT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "./bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES, WAKE_TOOLS } from "./bot-wake-tools.ts";
 
 /**
   A property's description may be left out where its name says it all: Antigravity's agy leaves a tool over about a
@@ -55,11 +56,11 @@ const SWARM_ALL_TOOLS = new Set(["swarm_manage", "swarm_post", "swarm_read"]);
 export const toolsFor = (env: Record<string, string | undefined>) => {
   if (env[BOT_ENV] === "room") return TOOLS.filter((t) => GROUP_TOOL_NAMES.includes(t.name));
   if (env[BOT_ENV] === "seat") return TOOLS.filter((t) => SEAT_TOOL_NAMES.includes(t.name));
-  if (env[BOT_ENV] === "1") return TOOLS.filter((t) => BOT_TOOL_NAMES.includes(t.name));
+  if (env[BOT_ENV] === "1") return TOOLS.filter((t) => OWN_CHAT_TOOL_NAMES.includes(t.name));
   const swarm = env[SWARM_ENV];
   if (swarm === "worker") return TOOLS.filter((t) => SWARM_WORKER_TOOLS.has(t.name));
   if (swarm === "orchestrator") return TOOLS.filter((t) => SWARM_ALL_TOOLS.has(t.name));
-  return TOOLS.filter((t) => (t.name !== "sidekick" || env[PAIR_ENV] === "1") && (t.name !== "subagent" || env[SUBAGENT_ENV] === "1") && (!SWARM_ALL_TOOLS.has(t.name) || swarm === "coordinator") && securityOffered(t.name, env) && !BOT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name));
+  return TOOLS.filter((t) => (t.name !== "sidekick" || env[PAIR_ENV] === "1") && (t.name !== "subagent" || env[SUBAGENT_ENV] === "1") && (!SWARM_ALL_TOOLS.has(t.name) || swarm === "coordinator") && securityOffered(t.name, env) && !OWN_CHAT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name));
 };
 export const TOOLS: ToolDef[] = [
   {
@@ -194,6 +195,8 @@ export const TOOLS: ToolDef[] = [
   ...SECURITY_TOOLS,
   // A bot's chat: its work, its job and its memory.
   ...BOT_TOOLS,
+  // And its routines, its waits, and how a turn it woke for by itself ends.
+  ...WAKE_TOOLS,
   // A group chat a bot leads: its plan and where its work stands (bot_ask is above).
   ...GROUP_TOOLS,
   {

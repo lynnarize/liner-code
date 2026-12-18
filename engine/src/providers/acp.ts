@@ -18,7 +18,8 @@ import { VERSION } from "../version.ts";
 import { argvLine, commandRisk, gitPlace, isDestructive, literalDollars, QUOTES, readsOnly, ruleFor, shellWords, unwrapped } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
-import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES } from "../bot-tools.ts";
+import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
 import { acpCommands, acpModelRequest, acpModels, agyModels, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
 import { pickedParts } from "./picked.ts";
@@ -193,7 +194,7 @@ export const RENAMED: Record<string, string> = { bash: "shell", shell: "bash", t
   Liner Code's tools as OpenCode names them, its server's name and the tool's joined with _. Not a bot's own or a group chat's:
   those chats run only on Claude Code or Codex, so no OpenCode session is ever given them, and none may let them through by itself.
 */
-const OPENCODE_LINER = TOOLS.filter((t) => !BOT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name)).map((t) => `liner_${t.name}`);
+const OPENCODE_LINER = TOOLS.filter((t) => !OWN_CHAT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name)).map((t) => `liner_${t.name}`);
 const isRules = (rule: unknown): rule is Json => typeof rule === "object" && rule !== null;
 export const opencodeAsks = (yours: Json = {}, linerServer = true) => JSON.stringify(opencodeRules(yours, linerServer));
 export function opencodeRules(yours: Json = {}, linerServer = true): Json {

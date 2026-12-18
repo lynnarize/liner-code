@@ -5,6 +5,8 @@
   timeline's answers, drawn as grey bubbles by bots.css.
   A group chat (GroupChat.tsx) draws its work and what came back with these too: each with the face of the bot that does it,
   the helper's with its tool's logo in its maker's colours (it has no face), and its work's words as groups.ts says them.
+  Bots waking by themselves (step 4) add a routine the bot offers, with Add and No, a wait it set with the command that ends
+  it, and a small label over each turn it woke for.
 */
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -17,6 +19,7 @@ import { Attachments } from "../Timeline";
 import { BotFace } from "./Face";
 import { botById, copyNote, taskMark, taskWords } from "./words";
 import { againOn, groupTaskWords } from "./groups";
+import { clockOf, commandLine, routineIcon, waitWords, whenWords, type WakeLabel as WakeLabelOf } from "./wake-words";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -265,5 +268,106 @@ export function ChatAsk({ threadId, it }: { threadId: string; it: Extract<Item, 
         </div>
       )}
     </section>
+  );
+}
+
+/**
+  A routine the bot offers (bot_routine): its title, when it runs, what it does and, for a check, the exact command Liner will
+  run, with Add and No. Nothing runs before Add. Answered, one quiet line says how.
+*/
+export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "routineoffer" }>; threadId: string; bot: Bot | undefined }) {
+  const project = useEngine((s) => (it.draft.projectId ? s.projects.find((p) => p.id === it.draft.projectId)?.name : undefined));
+  const [busy, setBusy] = useState(false);
+  const d = it.draft;
+  const Icon = routineIcon(d.when) === "eye" ? I.eye : I.clock;
+  const answer = (yes: boolean) => {
+    setBusy(true);
+    void rpc("bots.answerRoutine", { threadId, item: it.id, yes })
+      .catch(fail)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section className="lc-ccard lc-bc-offer" aria-label={`${bot?.name ?? "It"} offers a routine: ${d.title}`}>
+      <div className="lc-bc-rh">
+        <Icon size={14} className="lc-ccard-ic" />
+        <span className="lc-bc-rk">{bot?.name ?? "It"} offers a routine</span>
+      </div>
+      <div className="lc-bc-ob">
+        <b className="lc-bc-ot">{d.title}</b>
+        <span className="lc-bc-ow">{whenWords(d.when)}</span>
+        <p className="lc-bc-ox">{d.what}</p>
+        {d.when.kind === "check" && (
+          <p className="lc-bc-ocmd">
+            <span>It runs{project ? ` in ${project}` : ""}, without a model:</span>
+            <code className="lc-mono">{commandLine(d.when.command)}</code>
+          </p>
+        )}
+      </div>
+      <div className="lc-bc-rf">
+        {it.state === "asking" ? (
+          <>
+            <span>Nothing runs until you add it.</span>
+            <span className="lc-grow" />
+            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+              No
+            </button>
+            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => answer(true)}>
+              Add
+            </button>
+          </>
+        ) : (
+          <span>{it.state === "added" ? "Added" : "You said no"}</span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A wait the bot set (bot_wait): what it waits for, the command that ends it with Copy, how it stands now, and Drop while it waits. */
+export function WaitRow({ it }: { it: Extract<Item, { kind: "botwait" }> }) {
+  const wait = useEngine((s) => s.botWaits.find((w) => w.id === it.waitId));
+  const [busy, setBusy] = useState(false);
+  if (!wait) return <p className="lc-bc-wake">This wait is gone.</p>;
+  const words = waitWords(wait);
+  return (
+    <section className="lc-ccard lc-bc-bw" aria-label={words.title} data-state={wait.state}>
+      <div className="lc-bc-rh">
+        <I.clock size={14} className="lc-ccard-ic" />
+        <span className="lc-bc-rk">{words.title}</span>
+        <span className="lc-grow" />
+        <span className="lc-bc-rs">{words.state ?? words.until}</span>
+      </div>
+      <div className="lc-bc-wcmd">
+        <code className="lc-mono">{wait.command}</code>
+        <button type="button" className="lc-ib l-focus" aria-label="Copy the command" title="Copy the command" onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: "Put it after your command, on this Mac.", duration: 3000 }), fail)}>
+          <I.copy size={16} />
+        </button>
+      </div>
+      {wait.state === "waiting" && (
+        <div className="lc-bc-rf">
+          <span>Running it on this Mac wakes it once.</span>
+          <span className="lc-grow" />
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => (setBusy(true), void rpc("bots.dropWait", { id: wait.id }).catch(fail).finally(() => setBusy(false)))}>
+            Drop
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Over a turn the bot woke for by itself: the routine's title (or the wait's), and the time, so it never reads as an answer to you. */
+export function WakeLabel({ label }: { label: WakeLabelOf }) {
+  const routineId = useEngine((s) => label.routineId ?? s.wakeRuns.find((r) => r.id === label.runId)?.routineId);
+  const routine = useEngine((s) => (routineId ? s.botRoutines.find((r) => r.id === routineId) : undefined));
+  const wait = useEngine((s) => (label.waitId ? s.botWaits.find((w) => w.id === label.waitId) : undefined));
+  const Icon = routine && routineIcon(routine.when) === "eye" ? I.eye : I.clock;
+  const title = routine ? routine.title : wait ? `Wait: ${wait.for}` : label.waitId ? "A wait" : "A routine";
+  return (
+    <p className="lc-bc-wake">
+      <Icon size={14} />
+      <span className="lc-bc-wkt">{title}</span>
+      <span>{clockOf(label.at)}</span>
+    </p>
   );
 }

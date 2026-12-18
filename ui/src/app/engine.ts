@@ -5,7 +5,8 @@
 */
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
-import type { AddonInfo, AgentProfile, Bot, BotAsk, BotGroup, BotTask, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
+import { WAKE_RUNS_MAX } from "@contracts";
+import type { AddonInfo, AgentProfile, Bot, BotAsk, BotGroup, BotRoutine, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates, WakeRun } from "@contracts";
 
 declare global {
   interface Window {
@@ -39,6 +40,10 @@ export type EngineState = {
   botGroups: BotGroup[];
   /** Asks between bots in groups (BotAsk): a group's words show them as they happen; this keeps how each stands. */
   botAsks: BotAsk[];
+  /** Bots' routines, the waits a local command ends, and the log of their wakes (contracts/src/wakes.ts), for a bot's page and its chat. */
+  botRoutines: BotRoutine[];
+  botWaits: BotWait[];
+  wakeRuns: WakeRun[];
   agents: AgentProfile[];
   providers: ProviderInfo[];
   settings: Settings;
@@ -88,6 +93,9 @@ let state: EngineState = {
   botTasks: [],
   botGroups: [],
   botAsks: [],
+  botRoutines: [],
+  botWaits: [],
+  wakeRuns: [],
   agents: [],
   providers: [],
   settings: { onboarded: true, claudeBilling: "plan", settleDays: 0, notify: true, guardDestructive: true, defaultAccess: "ask", worktrees: false, branchPrefix: "liner/", badge: true },
@@ -289,7 +297,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botAsks: s.botAsks ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botAsks: s.botAsks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -394,7 +402,7 @@ function apply(e: Numbered) {
     case "bot":
       return set({ bots: upsert(state.bots, e.bot) });
     case "bot.removed":
-      return set({ bots: state.bots.filter((b) => b.id !== e.id), botTasks: state.botTasks.filter((t) => t.botId !== e.id) });
+      return set({ bots: state.bots.filter((b) => b.id !== e.id), botTasks: state.botTasks.filter((t) => t.botId !== e.id), botRoutines: state.botRoutines.filter((r) => r.botId !== e.id), botWaits: state.botWaits.filter((w) => w.botId !== e.id) });
     case "bot.task":
       return set({ botTasks: upsert(state.botTasks, e.task) });
     case "bot.group":
@@ -403,6 +411,15 @@ function apply(e: Numbered) {
       return set({ botGroups: state.botGroups.filter((g) => g.id !== e.id) });
     case "bot.ask":
       return set({ botAsks: upsert(state.botAsks, e.ask) });
+    case "bot.routine":
+      return set({ botRoutines: upsert(state.botRoutines, e.routine) });
+    case "bot.routine.removed":
+      return set({ botRoutines: state.botRoutines.filter((r) => r.id !== e.id) });
+    case "bot.wait":
+      return set({ botWaits: upsert(state.botWaits, e.wait) });
+    case "wake.run":
+      // The engine keeps the newest WAKE_RUNS_MAX; so does the app, over a long run of a window.
+      return set({ wakeRuns: upsert(state.wakeRuns, e.run).slice(-WAKE_RUNS_MAX) });
     case "computers":
       computersAt++;
       set({ computers: e.computers });

@@ -133,7 +133,7 @@ const aboutLines = (a: NonNullable<QueuedMessage["anchor"]>, text: string) => `A
   review: false when nothing it changes goes to the Reviewer (a side chat, a goal's turns, a fix, which its round reads).
   from: who the message is from when it isn't the person (contracts/src/bots.ts Sender): a bot's brief, or Liner Code waking a bot.
 */
-type TurnOptions = { from?: Sender; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string };
+type TurnOptions = { from?: Sender; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string; /** A bot's turn it woke for by itself (bot-wakes.ts): put on the turn's mark, and it notifies only as its run says. */ woke?: { runId: string; routineId?: string; waitId?: string } };
 /**
   How a turn ended, from runTurn: done, stopped (by you, or by the spending cap), error, waiting
   (something asks you), limited (out of usage); and whether it left a checkpoint.
@@ -623,6 +623,8 @@ export class Runtime {
   onIdle?: (threadId: string) => void;
   /** Told when a turn takes the person's own words (personSpoke): a group chat's count of messages between bots starts again (bot-groups.ts). */
   onPersonSpoke?: (threadId: string) => void;
+  /** What a bot's own chat is told with its next turn and not before (bot-wakes.ts), taken as that turn begins; unset or "" for nothing. */
+  noteFor?: (threadId: string) => string | undefined;
   /** The person's words are in the turn running in a thread now (personSpoke). */
   private spokeNow(threadId: string) {
     this.spoke.add(threadId);
@@ -1730,7 +1732,7 @@ export class Runtime {
     the turn starts: what it gives the model is marked as given there, so it is given once. `ended` is told how the turn ended
     (null: it never started), so what a turn that got nowhere carried can be given again.
   */
-  wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: TurnEnd | null) => void }): boolean {
+  wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: TurnEnd | null) => void; woke?: TurnOptions["woke"] }): boolean {
     const t = this.store.threads.find((x) => x.id === threadId);
     if (!t || this.quitting || this.mirror(threadId) || this.isRunning(threadId) || t.archived || t.status === "limited" || t.queue?.length || this.asking(threadId) || this.pastCap(t)) return false;
     try {
@@ -1739,7 +1741,7 @@ export class Runtime {
       console.error("[runtime] wakeBot", e);
       return false;
     }
-    void this.turn(threadId, "", t.agent, { show: false, prompt: o.prompt, from: o.from, review: false })
+    void this.turn(threadId, "", t.agent, { show: false, prompt: o.prompt, from: o.from, review: false, ...(o.woke ? { woke: o.woke } : {}) })
       .catch(() => null)
       .then((end) => o.ended?.(end))
       .catch((e) => console.error("[runtime] wakeBot", e));
@@ -2082,7 +2084,7 @@ export class Runtime {
     // What Liner Code writes around your words (the conversation so far, the Reviewer's notes), as Antigravity is to get it: agy
     // runs a slash command found anywhere in a prompt (inertSlashes). Your own message goes as you wrote it.
     const ours = (words: string) => (familyOf(r.provider) === "antigravity" ? inertSlashes(words) : words);
-    const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}), ...(t.room !== undefined && t.bot !== undefined ? { bot: t.bot } : {}) };
+    const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}), ...(t.room !== undefined && t.bot !== undefined ? { bot: t.bot } : {}), ...(o.woke ? { wake: o.woke } : {}) };
     const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.from ? { from: o.from } : {}) } : null;
     if (asked) store.putItem(threadId, asked);
     if (o.note) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: o.note });
@@ -2093,6 +2095,10 @@ export class Runtime {
     t = store.patchThread(threadId, { eta: eta ? { from: Date.now(), ms: eta } : undefined });
 
     let prompt = o.prompt ? o.prompt : o.anchor ? aboutLines(o.anchor, text) : text;
+    // In a bot's own chat, what happened there with no turn since (the person's answer on its offer card) goes with its next turn,
+    // whichever starts it, as information: the bot hears it once, and nothing starts a turn only to tell it.
+    const told = t.bot !== undefined && t.room === undefined && t.seat === undefined && agentId === t.agent ? this.noteFor?.(threadId) : undefined;
+    if (told) prompt = `${prompt}\n\n${told}`;
     // Sent from Liner Design: where the design is, its frames, the lean and what's selected, before the words. A side chat and a fix round don't take it.
     const designed = o.design && show && !o.wake && !o.prompt && !t.sideOf && !COMPACT.test(text) ? this.designOf(threadId, o.design, cwd, agentId) : "";
     if (designed) prompt = `${designed}\n\n${prompt}`;
@@ -2401,8 +2407,10 @@ export class Runtime {
       // once when the work of its plan has all ended (bot-groups.ts planEnded).
       const unasked = t.seat !== undefined || ((t.bot !== undefined || t.work !== undefined) && o.from !== undefined);
       // Done is told once the work this message set off has all ended (tellDone), so a check or a fix after it doesn't make it twice.
+      // A turn a bot woke for by itself is told by its run (bot-wakes.ts): once when it posts, a failure only when it stops its
+      // routine. A question it leaves the person is still said, as any is.
       if (kind === "done" && !unasked) this.finished.set(threadId, this.nameOf(t, t.agent));
-      else if (kind !== "done") store.emit({ type: "notify", threadId, kind, title: limited ? `${who} hit its usage limit` : errored ? `${who} ran into a problem` : asking ? `${who} needs you` : `${who} is done`, body: limited?.until ? `${t.title}. It resets ${new Date(limited.until).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.` : t.title });
+      else if (kind !== "done" && (!o.woke || kind === "waiting")) store.emit({ type: "notify", threadId, kind, title: limited ? `${who} hit its usage limit` : errored ? `${who} ran into a problem` : asking ? `${who} needs you` : `${who} is done`, body: limited?.until ? `${t.title}. It resets ${new Date(limited.until).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.` : t.title });
     }
     const end: TurnEnd = { turn, status: stopped ? "stopped" : limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", changed };
     // Carrying on by itself, when you said so in Settings and another tool is ready.
@@ -4343,6 +4351,25 @@ export class Runtime {
     a minute after the reset so the first request doesn't beat the window, and a limit that was said
     after its own reset time can't start a loop.
   */
+  /** When a tool that ran out of usage has it again, as its turns last said; unset when none said so (bot-wakes.ts reads it). */
+  limitedTill(provider: string) {
+    return this.limitedUntil.get(provider as ProviderId);
+  }
+
+  /**
+    A bot's own chat out of usage whose reset has passed is free again, so a wake can go there (bot-wakes.ts): the runtime would
+    only carry it on by itself with Settings' Carry on at reset on, which a wake doesn't wait for. Nothing else is touched; true
+    if it is free now.
+  */
+  clearLimit(threadId: string, now = Date.now()) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    if (!t || t.bot === undefined || this.isRunning(threadId)) return false;
+    if (t.status !== "limited") return true;
+    if (!t.limit?.until || now < t.limit.until) return false;
+    this.store.patchThread(threadId, { status: "idle", limit: undefined });
+    return true;
+  }
+
   resumeLimited(now = Date.now()) {
     if (!this.store.settings.resumeAtReset) return;
     // A limit past LIMIT_STALE_MS never carries on, so what's kept of it can go.
@@ -4403,6 +4430,8 @@ export class Runtime {
   continueAfterRestart(now = Date.now()) {
     const on = this.store.settings.continueAfterRestart !== false;
     const went: string[] = [];
+    /** A bot's cut chats, by bot: one carries on now, the rest one at a time as the bot is free again (deferCarry). */
+    const ofBot = new Map<string, Thread[]>();
     for (const t of this.store.threads) {
       // The store leaves a thread that was working idle and unread; one with a question open stays in Needs you.
       if ((t.status !== "idle" && t.status !== "waiting") || !t.unread || t.sideOf || t.remote || this.isRunning(t.id)) continue;
@@ -4413,36 +4442,92 @@ export class Runtime {
       const yours = of.some((x) => x.kind === "notice" && x.text === "You stopped this turn.");
       // Cut off before its "after" snapshot, so its changes have no checkpoint yet: taken before anything else runs.
       const cut = yours || of.some((x) => x.kind === "checkpoint") ? null : this.checkpointCut(t.id, last.turn).catch(() => {});
-      if (!on || t.status !== "idle" || t.archived || t.routine || (t.snoozedUntil ?? 0) > now) continue;
-      // A paused bot's chat runs nothing: it waits for the person to turn the bot on and write. Nor does an ended group's chat.
-      if (t.bot !== undefined && this.botOf(t)?.paused) continue;
-      if ((t.room ?? t.seat) !== undefined && this.store.botGroups?.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) continue;
-      if ((t.work?.groupId || t.room !== undefined || t.seat !== undefined) && this.groupHolds(t)) continue;
-      // A turn answering a bot's ask is asked again by the group (bot-groups.ts engineStarted), once: carried on here too, it
-      // would answer twice.
-      // So is a turn hearing an answer: given again, it is heard once.
-      if (t.bot !== undefined && this.store.botAsks?.some((a) => a.groupId === (t.room ?? t.seat) && ((a.state === "asking" && a.to === t.bot) || (a.hearing && a.from === t.bot)))) continue;
-      if (yours || of.some((x) => (x.kind === "notice" && x.text.startsWith(GAVE_UP)) || ((x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "expired"))) continue;
-      const note = (text: string) => this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: last.turn, at: now, text });
-      if (items.filter((x) => x.kind === "notice" && x.text === CARRIED && now - x.at < 5 * 60_000).length >= 3) {
-        note(`${GAVE_UP}: it carried on three times in five minutes, so it waits for you now.`);
+      if (!on || !this.mayCarry(t, now) || yours) continue;
+      if (cut) this.cuts.set(t.id, cut);
+      // One turn of one bot at a time, across its own chat, the groups it leads and its seats: the others wait for it.
+      if (t.bot !== undefined && this.deferCarry) {
+        ofBot.set(t.bot, [...(ofBot.get(t.bot) ?? []), t]);
         continue;
       }
-      note(CARRIED);
-      // What it had running didn't survive the restart, and won't report back.
-      const prompt = `${CONTINUE}\n\n(Liner Code restarted while you worked, so any command or background task you had running was stopped before it finished. It won't report back on its own: run again what you still need, and wait for its result.)`;
-      void this.hold(t.id, async () => {
-        await cut;
-        // One that can't come back fails its turn, which names the folder.
-        await this.worktreeBack?.(t.id).catch(() => {});
-        // In a bot's chat no message is shown for it: it would read as the person's.
-        await this.turn(t.id, CONTINUE, t.agent, { prompt, ...(t.bot !== undefined ? { show: false } : {}) });
-      }).catch(() => {});
-      went.push(t.id);
+      if (this.carryCut(t.id, last.turn, now)) went.push(t.id);
+    }
+    for (const [botId, list] of ofBot) {
+      // Its own chat first, then the groups it leads, then its seats, as the bot's one gate orders them (bots.ts deliver).
+      const own = this.store.bots?.find((b) => b.id === botId)?.threadId;
+      const rank = (t: Thread) => (t.id === own ? 0 : t.room !== undefined ? 1 : t.seat !== undefined ? 2 : 3);
+      const [first, ...rest] = [...list].sort((a, b) => rank(a) - rank(b));
+      let now1: Thread | undefined = first;
+      // One that gave up (three times in five minutes) carries nothing on: the next goes now in its place.
+      while (now1 && !this.carryCut(now1.id, now1.turns, now)) now1 = rest.shift();
+      if (now1) went.push(now1.id);
+      for (const t of rest) this.deferCarry!(botId, t.id);
     }
     // What waits in a queue on starting up stays there (the constructor keeps it, as a Stop does): you send it, edit it or
     // drop it. A session that carries on above sends its queue once that turn ends, as any turn's end does.
     return went;
+  }
+
+  /**
+    Takes a bot's chat whose cut turn waited behind another of the bot's turns after a restart (continueAfterRestart). The bots
+    keep these, one list a bot, and hand each back here when the bot is free (bots.ts deliver); unset, every cut chat carries on at once.
+  */
+  deferCarry?: (botId: string, threadId: string) => void;
+  /** Cut turns' snapshots being read, for a carry-on that waits (carryLater) to wait on as one now would. */
+  private cuts = new Map<string, Promise<void>>();
+
+  /**
+    A cut turn that waited behind another turn of its bot carries on now, if it still may: it is still the chat's last turn, the
+    person hasn't written since, and the rules of carrying on after a restart still let it. False, and nothing done, otherwise.
+  */
+  carryLater(threadId: string, now = Date.now()) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    if (!t || this.isRunning(t.id) || t.status !== "idle" || this.store.settings.continueAfterRestart === false) return false;
+    const items = this.store.timeline(t.id);
+    const last = items.findLast((x) => x.kind === "turn");
+    if (last?.kind !== "turn" || last.status !== "stopped" || last.turn !== t.turns) return false;
+    if (items.some((x) => x.turn === last.turn && x.kind === "notice" && (x.text === "You stopped this turn." || x.text === CARRIED))) return false;
+    if (!this.mayCarry(t, now)) return false;
+    return this.carryCut(t.id, last.turn, now);
+  }
+
+  /** Whether a thread whose turn the engine cut may carry on by itself now (continueAfterRestart's rules for the thread). */
+  private mayCarry(t: Thread, now: number) {
+    if (t.status !== "idle" || t.archived || t.routine || (t.snoozedUntil ?? 0) > now) return false;
+    // A paused bot's chat runs nothing: it waits for the person to turn the bot on and write. Nor does an ended group's chat.
+    if (t.bot !== undefined && this.botOf(t)?.paused) return false;
+    if ((t.room ?? t.seat) !== undefined && this.store.botGroups?.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) return false;
+    if ((t.work?.groupId || t.room !== undefined || t.seat !== undefined) && this.groupHolds(t)) return false;
+    // A turn answering a bot's ask is asked again by the group (bot-groups.ts engineStarted), once: carried on here too, it
+    // would answer twice.
+    // So is a turn hearing an answer: given again, it is heard once.
+    if (t.bot !== undefined && this.store.botAsks?.some((a) => a.groupId === (t.room ?? t.seat) && ((a.state === "asking" && a.to === t.bot) || (a.hearing && a.from === t.bot)))) return false;
+    const of = this.store.timeline(t.id).filter((x) => x.turn === t.turns);
+    if (of.some((x) => (x.kind === "notice" && x.text.startsWith(GAVE_UP)) || ((x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "expired"))) return false;
+    return true;
+  }
+
+  /** Carries a cut turn on, said on its timeline; at most three times in five minutes, so a turn that brings the engine down can't loop. */
+  private carryCut(threadId: string, turn: number, now: number) {
+    const t = this.store.thread(threadId);
+    const items = this.store.timeline(threadId);
+    const note = (text: string) => this.store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: now, text });
+    if (items.filter((x) => x.kind === "notice" && x.text === CARRIED && now - x.at < 5 * 60_000).length >= 3) {
+      note(`${GAVE_UP}: it carried on three times in five minutes, so it waits for you now.`);
+      return false;
+    }
+    note(CARRIED);
+    const cut = this.cuts.get(threadId);
+    this.cuts.delete(threadId);
+    // What it had running didn't survive the restart, and won't report back.
+    const prompt = `${CONTINUE}\n\n(Liner Code restarted while you worked, so any command or background task you had running was stopped before it finished. It won't report back on its own: run again what you still need, and wait for its result.)`;
+    void this.hold(threadId, async () => {
+      await cut;
+      // One that can't come back fails its turn, which names the folder.
+      await this.worktreeBack?.(threadId).catch(() => {});
+      // In a bot's chat no message is shown for it: it would read as the person's.
+      await this.turn(threadId, CONTINUE, t.agent, { prompt, ...(t.bot !== undefined ? { show: false } : {}) });
+    }).catch(() => {});
+    return true;
   }
 
   /**

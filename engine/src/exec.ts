@@ -288,6 +288,56 @@ export function run(cmd: string, args: string[], o: { cwd?: string; env?: NodeJS
 }
 
 /**
+  Runs a command to the end in a process group of its own and collects its output, for at most `timeout`. Past it (or past
+  `maxBuffer`) the group is stopped and it ends failed, whatever it left behind: with run, a child sent to the background
+  that holds the pipes keeps the end from ever coming. Once the command has exited, what it left behind is stopped too, so
+  nothing of it outlives its time. Never throws.
+*/
+export function runBounded(cmd: string, args: string[], o: { cwd?: string; env?: NodeJS.ProcessEnv; timeout: number; maxBuffer?: number }): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const max = o.maxBuffer ?? 4 * 1024 * 1024;
+    let stdout = "";
+    let stderr = "";
+    let done = false;
+    let child: ChildProcess;
+    try {
+      child = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? process.env, stdio: ["ignore", "pipe", "pipe"], detached: !win });
+    } catch (e) {
+      return resolve({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : String(e) });
+    }
+    const finish = (r: RunResult, cut: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (cut) killTree(child);
+      else if (!win && child.pid) {
+        // What it left running in its group: the group leader has exited, so only those are there.
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // nothing was left
+        }
+      }
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      resolve(r);
+    };
+    const timer = setTimeout(() => finish({ code: 124, stdout, stderr: "it ran past its limit and was stopped" }, true), o.timeout);
+    const take = (which: "out" | "err") => (d: string) => {
+      if (which === "out") stdout += d;
+      else stderr += d;
+      if (stdout.length + stderr.length > max) finish({ code: 1, stdout: stdout.slice(0, max), stderr: "it printed too much and was stopped" }, true);
+    };
+    child.stdout?.setEncoding("utf8").on("data", take("out"));
+    child.stderr?.setEncoding("utf8").on("data", take("err"));
+    child.on("error", (e) => finish({ code: 1, stdout, stderr: e.message }, false));
+    // Its end is its exit, with what it printed by then: a child it left holding the pipes would keep "close" away.
+    closesOnExit(child);
+    child.on("close", (code) => finish({ code: code ?? 1, stdout, stderr }, false));
+  });
+}
+
+/**
   "close" waits for the process's pipes, which something it left behind can hold for as long as it
   lives. Once the process itself is gone, those pipes are let go and "close" comes.
 */

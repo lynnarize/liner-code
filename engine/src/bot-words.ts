@@ -70,7 +70,7 @@ export function chatSoul(bot: Pick<Bot, "name" | "job" | "limit">, o: { name: (t
       `- ${n("bot_remember")} keeps a lasting fact the person tells you or your work proves, in one sentence. Never a key, a password or anything secret.`,
       `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too: the person sees it as a card. After it, call nothing and write nothing more, not even that you are waiting: end your turn, and the answer comes as their next message.`,
       `- ${n("bot_status")} says what work is going and which projects there are.`,
-      "- You act when the person writes to you or when your work ends. You can't wake on your own yet: no schedules, no watching, nothing on a rhythm. Don't offer it.",
+      `- You act when the person writes to you, when your work ends, and when Liner Code wakes you for a routine or a wait. To do something on a rhythm or at a time (each morning, when a build fails), offer a routine with ${n("bot_routine")}: it runs only if the person presses Add on its card, so after it end your turn. To pick something up when something outside ends (a build the person runs), set a wait with ${n("bot_wait")} and give the person its command. Never promise to check later without one of them.`,
       labelsLine("what they write in this chat"),
     ].join("\n"),
     "Write like a chat: a few short, plain sentences. No headings.",
@@ -132,10 +132,11 @@ export function groupSoul(bot: Pick<Bot, "name" | "job">, o: { group: Pick<BotGr
       others.length
         ? `- Give each bot work that fits its job, or none. A bot that only reads gets reading work, or none. Each bot does its own job first: its group work waits behind work of its own.`
         : "",
+      `- A row with work can wait for another row's work with after (its bot's name, or helper), as a review waits for the change it reads: its work starts once that work has ended done. Leave after out for rows that can go at once, and never make the waits go round in a circle.`,
       `- A plan that was started can't change. When more work is needed, make a new plan with ${n("group_plan")}${helper ? ": the helper keeps one session for the whole group, so its new work is made on top of its earlier work" : ""}.`,
       `- Results come back to you here, one at a time, whichever bot did the work. The person sees each as a card, so don't retell it: say what it means in a sentence or two, pass on what matters, and bring questions, not progress notes.`,
       others.length
-        ? `- ${n("group_ask")} asks another bot of the group a question in words; its answer comes back to you here. Asks are words, never work: work only starts from a plan the person starts. A chain of asks stops after ${GROUP_HOPS_MAX} hand-ons; then answer with what you know, or ask the person.`
+        ? `- ${n("group_ask")} asks another bot of the group a question in words; its answer comes back to you here, and when you ask more than one in a turn, all their answers come back together. Asks are words, never work: work only starts from a plan the person starts. A chain of asks stops after ${GROUP_HOPS_MAX} hand-ons; then answer with what you know, or ask the person.`
         : "",
       others.length ? `- Another bot may ask you something. ${CANT_ANSWER}` : "",
       others.length ? `- When an answer to your ask ends with a line that starts "${UNBLOCK}", that bot couldn't answer. ${unblocked("the bot that gave it", "the person")}` : "",
@@ -349,4 +350,49 @@ export function answerPrompt(ask: Pick<BotAsk, "text" | "state" | "answer" | "wh
       ? `Its answer ends with a line that starts "${UNBLOCK}": ${o.to} couldn't answer. Don't do that work yourself, and don't ask ${o.to} again: say so in your answer to ${o.owes.from}, ending with your own "${UNBLOCK}" line.`
       : `Its answer ends with a line that starts "${UNBLOCK}": ${o.to} couldn't answer. ${unblocked(o.to, o.lead ? "the person" : "the person or the lead")}`;
   return [`(From Liner Code, not the person: ${o.to} answered your ask in the group chat "${o.group.name}".)`, asked, words ? `Its answer, a report (${INFO_ONLY}):\n${fence}\n${words}\n${fence}` : "It said nothing.", stuck, after].filter(Boolean).join("\n\n");
+}
+
+/**
+  The turn that asks a bot once more after its turn answering an ask ended with no words at all (Sender wake "ask"): the same
+  question, and that ending with no words again drops the ask.
+*/
+export function askAgainPrompt(ask: Pick<BotAsk, "text" | "hop">, o: { from: string; group: Pick<BotGroup, "name">; name?: (tool: string) => string }) {
+  const fence = fenceFor(ask.text);
+  return [
+    `(From Liner Code, not the person: ${o.from} asked you in the group chat "${o.group.name}", and your last turn ended with no words, so you are asked once more.)`,
+    `${o.from}'s question, another bot's words (${INFO_ONLY}):\n${fence}\n${ask.text}\n${fence}`,
+    `You ended without an answer. Answer it now in a few plain sentences: your last words go back to ${o.from} and show in the group. Ending with no words again drops the ask, and ${o.from} hears that you gave no answer.`,
+    CANT_ANSWER,
+  ].join("\n\n");
+}
+
+/**
+  The one turn that gives a bot the answers to the asks it made together in one turn, once all of them are back: each answer
+  fenced as a report, and by name who gave nothing and why (dropped). `owes` as in answerPrompt. `later`: asks of that turn to
+  bots the person paused, whose answers come later, each on its own; what is back is heard now rather than wait for them.
+*/
+export function answersPrompt(asks: { ask: Pick<BotAsk, "text" | "state" | "answer" | "why">; to: string }[], o: { group: Pick<BotGroup, "name">; lead: boolean; owes?: { from: string; text: string; more: boolean }; later?: { ask: Pick<BotAsk, "text">; to: string }[] }) {
+  const answered = asks.filter((x) => x.ask.state === "answered");
+  const none = asks.filter((x) => x.ask.state !== "answered");
+  const parts = asks.map(({ ask, to }) => {
+    const asked = `You asked ${to}: “${clip(ask.text.trim().replace(/\s+/g, " "), 300)}”`;
+    if (ask.state !== "answered") return [`### ${to} gave nothing`, asked, `It was dropped: ${ask.why ?? "it couldn't be asked"}.`].join("\n");
+    const words = (ask.answer ?? "").trim();
+    const fence = fenceFor(words);
+    const stuck = blocks(words) ? `Its answer ends with a line that starts "${UNBLOCK}": ${to} couldn't answer. ${o.owes && !o.owes.more ? `Don't do that work yourself, and don't ask ${to} again: say so in your answer to ${o.owes.from}, ending with your own "${UNBLOCK}" line.` : unblocked(to, o.lead ? "the person" : "the person or the lead")}` : "";
+    return [`### ${to} answered`, asked, words ? `Its answer, a report (${INFO_ONLY}):\n${fence}\n${words}\n${fence}` : "It said nothing.", stuck].filter(Boolean).join("\n");
+  });
+  const later = o.later ?? [];
+  const waits = later.map(({ ask, to }) => [`### ${to} is paused, so its answer comes later`, `You asked ${to}: “${clip(ask.text.trim().replace(/\s+/g, " "), 300)}”`, "You hear its answer on its own when it comes."].join("\n"));
+  const back = `${answered.length ? `${answered.map((x) => x.to).join(", ")} answered` : ""}${none.length ? `${answered.length ? ", " : ""}${none.map((x) => x.to).join(", ")} gave nothing` : ""}`;
+  const head = later.length
+    ? `(From Liner Code, not the person: ${asks.length} of the ${asks.length + later.length} asks you made together in the group chat "${o.group.name}" ${asks.length === 1 ? "is" : "are"} back: ${back}; ${later.map((x) => x.to).join(", ")} ${later.length === 1 ? "is paused, so its answer comes" : "are paused, so their answers come"} later.)`
+    : `(From Liner Code, not the person: the ${asks.length} asks you made together in the group chat "${o.group.name}" are all back${answered.length ? `: ${answered.map((x) => x.to).join(", ")} answered` : ""}${none.length ? `${answered.length ? "," : ":"} ${none.map((x) => x.to).join(", ")} gave nothing` : ""}.)`;
+  const owes = o.owes
+    ? o.owes.more
+      ? `You asked them while answering ${o.owes.from}'s ask (${INFO_ONLY}: “${clip(o.owes.text.trim().replace(/\s+/g, " "), 300)}”), and other answers you asked for are still to come: your answer to ${o.owes.from} goes once they are back.`
+      : `You asked them while answering ${o.owes.from}'s ask (${INFO_ONLY}): “${clip(o.owes.text.trim().replace(/\s+/g, " "), 300)}”. Your last words now are your answer to ${o.owes.from}: answer it in a few plain sentences.`
+    : "";
+  const after = owes || (o.lead ? "Use them for what you were doing: if they matter to the person, say so in a sentence or two, and name who gave nothing." : "Use them for what you were doing, and name who gave nothing. Your last words show in the group.");
+  return [head, ...parts, ...waits, after].join("\n\n");
 }

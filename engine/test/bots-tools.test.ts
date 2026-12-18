@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "../src/bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES } from "../src/bot-wake-tools.ts";
 import { BOT_ENV, PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS, toolsFor } from "../src/liner-tools.ts";
 import { AgentTools, linerTitle } from "../src/agent-tools.ts";
 import { Store } from "../src/store.ts";
@@ -16,14 +17,14 @@ import { addProject, boot, fake, makeBot, repo } from "./bots-stand-in.ts";
 const names = (env: Record<string, string>) => toolsFor(env).map((t) => t.name);
 
 test("A bot's chat is offered its own tools and nothing else of Liner's", () => {
-  assert.deepEqual(names({ [BOT_ENV]: "1" }).sort(), [...BOT_TOOL_NAMES].sort());
+  assert.deepEqual(names({ [BOT_ENV]: "1" }).sort(), [...OWN_CHAT_TOOL_NAMES].sort());
 });
 
 test("No session but a bot's chat is offered a bot's tools: not a plain one, a pair's lead, a team, a subagent or a security scan", () => {
   const envs: Record<string, string>[] = [{}, { [PAIR_ENV]: "1" }, { [SUBAGENT_ENV]: "1" }, { [SWARM_ENV]: "coordinator" }, { [SWARM_ENV]: "worker" }, { [SECURITY_ENV]: "scan" }, { [SECURITY_ENV]: "read" }];
   for (const env of envs) {
     const offered = names(env);
-    assert.deepEqual(offered.filter((n) => BOT_TOOL_NAMES.includes(n)), [], JSON.stringify(env));
+    assert.deepEqual(offered.filter((n) => OWN_CHAT_TOOL_NAMES.includes(n)), [], JSON.stringify(env));
   }
   assert.ok(names({}).includes("browser_open"), "a plain session keeps its tools");
 });

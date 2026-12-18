@@ -1,8 +1,8 @@
 /*
   A bot's page, beside its chat: its face, name, the first line of its job, its model and where it runs; then three parts.
   About: its job (edit it here or in the chat, with Undo while there is something to go back to), the groups it helps in (each
-  opening its group chat), the work it is at or has in line, its model, Pause, and Delete (which names the groups it leaves). Memory: what it remembers, where each line came from, Forget with Undo, and its latest
-  changes. Limits: what it may do, which Liner holds and a bot can't change for itself.
+  opening its group chat), the work it is at or has in line, its routines and waits (BotRoutines.tsx), its model, Pause, and Delete (which names the groups it leaves). Memory: what it remembers, where each line came from, Forget with Undo, and its latest
+  changes. Limits: what it may do, which Liner holds and a bot can't change for itself, and what its wakes may use.
 */
 import { useEffect, useRef, useState } from "react";
 import type { Bot, BotLimit, BotMemory, BotMemoryChange, Thread } from "@contracts";
@@ -20,6 +20,7 @@ import * as os from "../os";
 import { BotFace, GroupFaces, helperMark } from "./Face";
 import { botById, botState, goingTasks, jobEdit, jobLine, memoryFrom, taskMark, taskWords } from "./words";
 import { groupFaceList, helpingIn, leavesWords } from "./groups";
+import { RoutinesCard, WakeLimits } from "./BotRoutines";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -191,6 +192,7 @@ function About({ bot, model }: { bot: Bot; model: string }) {
           </ul>
         </section>
       )}
+      <RoutinesCard bot={bot} />
       <section className="lc-bp-card">
         <div className="lc-bp-row">
           <span className="lc-bp-rk">Model</span>
@@ -344,6 +346,7 @@ function Limits({ bot }: { bot: Bot }) {
     void rpc("bots.update", { id: bot.id, limit }).then(() => limit === "reads" && going && toast("Its work going now only reads from here on", { duration: 4000 }), fail);
   };
   return (
+    <>
     <section className="lc-bp-card" aria-labelledby="lc-bp-lim">
       <div className="lc-bp-ch">
         <h3 id="lc-bp-lim">What it may do</h3>
@@ -364,5 +367,7 @@ function Limits({ bot }: { bot: Bot }) {
         {going ? " Picking Only reads holds its work going now at once." : ""}
       </p>
     </section>
+    <WakeLimits bot={bot} />
+    </>
   );
 }

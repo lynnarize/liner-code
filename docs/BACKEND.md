@@ -53,6 +53,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ python3 pty   (the Terminal surface)
                                           ├─ xcrun simctl  (the Device surface)
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret)
+                                        POST /wake/<id>  a bot's wait ended by its command on this Mac, with the wait's own key from its 0600 file (bot-wakes.ts)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
                                         127.0.0.1:7318   Liner MCP's own listener, while apps are let in: /mcp and OAuth, and /computers/v1 for computers that report here
@@ -268,6 +269,21 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
   a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
+- **Bots waking by themselves** (`bot-wakes.ts`, `bot-wake-words.ts`, `bot-wake-tools.ts`, types in `contracts/src/wakes.ts`,
+  kept as `botRoutines`, `botWaits` and `wakeRuns` in `state.json`, the newest 500 runs). A routine is made only by the
+  person (`bots.addRoutine`, or `bots.answerRoutine` yes on the bot's `routineoffer` card from `bot_routine`). A 30-second
+  tick finds what is due: a routine's next time is saved (and written at once) before its run starts; a check runs its
+  command with no shell for 60 seconds and makes a run only when it printed something new. Before a run: the routine's and
+  the bot's weekly caps, then the tool's plan windows (read through `askLimits`, paced: one at a time, good for 4 minutes, a
+  failed read waits 5 to 60): at 90% or out of usage the run waits for the reset (on proof, 3 waits or 8 days at most) or
+  is skipped. A due run is given one turn in the bot's own chat by `bots.ts deliver`, after what came back there and before
+  group work (`Runtime.wakeBot` with `woke`, which marks the turn's item `wake`). Its turn is cut past 20 minutes, 5 quiet
+  minutes, or 3 times its routine's usual size; `wake_quiet` and `wake_failed` end it quiet or failed; a post notifies once;
+  3 identical failures stop the routine. Runs missed while the engine was off are joined into one (under 12 hours late) or
+  skipped; a run cut by a restart is marked from its chat's carry-on. `bot_wait` makes a wait with a key and a script in
+  `<home>/wakes` (port read from `<home>/wakes/port`, written by `main.ts`); `POST /wake/<id>` ends it. `bots.away` gathers
+  "While you were away". After a restart only one turn of a bot carries on at once: the rest wait in `Bots.deferred` and
+  carry on through `deliver` (`Runtime.deferCarry`, `carryLater`).
 - **Group chats** (`bot-groups.ts`, `BotGroup` in `contracts/src/bots.ts`, kept as `botGroups` in `state.json`, with asks
   between bots as `botAsks`; a save from before them loads with none). A group is 1 to 6 bots (`members`, the lead first,
   `leadId` its first) and maybe the helper (`helper`), in one project of the person's. A save from step two (a lead and the

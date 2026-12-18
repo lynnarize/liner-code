@@ -12,7 +12,8 @@ import { join } from "node:path";
 import type { BotGroup, Snapshot } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
-import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES, GROUP_TOOLS } from "../src/bot-tools.ts";
+import { GROUP_TOOL_NAMES, GROUP_TOOLS } from "../src/bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES } from "../src/bot-wake-tools.ts";
 import { BOT_ENV, TOOLS, toolsFor } from "../src/liner-tools.ts";
 import { Outside } from "../src/outside-tools.ts";
 import { Store } from "../src/store.ts";
@@ -37,8 +38,8 @@ async function rig(o: { job?: string } = {}) {
 test("A group chat is offered only group_plan, group_status, group_ask and bot_ask; a bot's own chat never gets the group's tools; no other session gets either", () => {
   assert.deepEqual(toolsFor({ [BOT_ENV]: "room" }).map((t) => t.name).sort(), [...GROUP_TOOL_NAMES].sort());
   for (const n of ["bot_work", "bot_job", "bot_remember", "bot_forget"]) assert.ok(!GROUP_TOOL_NAMES.includes(n), n);
-  assert.deepEqual(toolsFor({ [BOT_ENV]: "1" }).map((t) => t.name).sort(), [...BOT_TOOL_NAMES].sort());
-  assert.deepEqual(toolsFor({}).filter((t) => GROUP_TOOL_NAMES.includes(t.name) || BOT_TOOL_NAMES.includes(t.name)), []);
+  assert.deepEqual(toolsFor({ [BOT_ENV]: "1" }).map((t) => t.name).sort(), [...OWN_CHAT_TOOL_NAMES].sort());
+  assert.deepEqual(toolsFor({}).filter((t) => GROUP_TOOL_NAMES.includes(t.name) || OWN_CHAT_TOOL_NAMES.includes(t.name)), []);
   for (const t of GROUP_TOOLS) {
     assert.ok(TOOLS.some((x) => x.name === t.name), t.name);
     assert.ok(Buffer.byteLength(JSON.stringify(t)) < 1000, `${t.name} is ${Buffer.byteLength(JSON.stringify(t))} B`);

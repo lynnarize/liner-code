@@ -10,6 +10,8 @@
                    frame alone: the token, made for this run, stands in for the app's (dsh-hosts.ts)
   - POST /promo/v1/chat/completions, GET /promo/v1/models  the promo's model, for OpenCode, with a
                    key made for this run: sent on to Liner Code's site with the voucher (promo.ts)
+  - POST /wake/<id>  a bot's wait ended by a command on this Mac (bot-wakes.ts): the wait's own key, from its 0600 file, in
+                   x-liner-wake, stands in for the app's token; it wakes that one wait once, and nothing else
   - GET  /*        the built app, when there is one
   Every other request carries the token the shell made (x-liner-token), so other apps and web
   pages on this machine can't drive your agents.
@@ -36,6 +38,10 @@ type Check = { open(token: string): boolean; page(token: string): string | null;
 type Dsh = (token: string, rest: string, search: string, req: IncomingMessage, res: ServerResponse) => boolean;
 /** The promo's relay (promo.ts): `rest` is what follows /promo/v1. */
 type Promo = (rest: string, req: IncomingMessage, res: ServerResponse) => Promise<void>;
+/** A bot's waits (bot-wakes.ts): whether a key may wake a wait, as an HTTP status, asked before the body is read; then the wake. */
+type Wake = { knows(id: string, key: string): number; woke(id: string, said: string): number };
+/** The most a wait's command may send. */
+const WAKE_BYTES = 4096;
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;
@@ -45,7 +51,7 @@ export const BEHIND_BYTES = 4 * 1024 * 1024;
 const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
-export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; alone?: () => void }) {
+export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; alone?: () => void }) {
   const { store, api, token } = o;
   const clients = new Set<ServerResponse>();
   /** Clients whose snapshot is being taken: what's sent meanwhile waits, numbered, until it's written. */
@@ -232,6 +238,21 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
         return void res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }));
       }
       return void res.writeHead(405).end();
+    }
+    // A bot's wait, ended by its command: the wait's key first, then at most a few kilobytes of what the command said.
+    const wake = /^\/wake\/([\w-]{1,64})$/.exec(url.pathname);
+    if (wake && o.wake) {
+      if (req.method !== "POST") return void res.writeHead(405).end();
+      const status = o.wake.knows(wake[1], String(req.headers["x-liner-wake"] ?? ""));
+      if (status !== 200) return void res.writeHead(status).end();
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const c of req) {
+        size += (c as Buffer).length;
+        if (size > WAKE_BYTES) return void res.writeHead(413).end("That's too large to send.");
+        chunks.push(c as Buffer);
+      }
+      return void res.writeHead(o.wake.woke(wake[1], Buffer.concat(chunks).toString("utf8"))).end();
     }
     const hook = /^\/hooks\/r\/([\w-]+)$/.exec(url.pathname);
     if (hook && req.method === "POST" && o.hooks) {

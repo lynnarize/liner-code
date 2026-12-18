@@ -86,6 +86,7 @@ import { DeleteSession } from "./DeleteSession";
 import { BotFace } from "./bots/Face";
 import { botAsks, liveBots } from "./bots/words";
 import { liveGroups } from "./bots/groups";
+import { watchHere } from "./bots/away-time";
 // A bot's chat and New bot load the first time one is opened, never for someone with no bot.
 const BotChat = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotChat));
 const BotWaits = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotWaits));
@@ -636,6 +637,9 @@ export function App() {
     else if (tab) keepDock(id, openTab(keptDock(id), tab));
     go({ kind: "session", id });
   };
+  // When you were last here, for a bot chat's While you were away: watched from the start, bots or not, so the first chat
+  // opened after a time away knows since when.
+  useEffect(() => watchHere(window), []);
   // An app made from an offer, opened on its page, and the session that made it ("Open it" on the offer), or
   // where a panel ran, with it up there (the Add-ons page's Retry).
   useEffect(() => {

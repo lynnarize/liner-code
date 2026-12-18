@@ -26,8 +26,9 @@ import { useReadWhileShown } from "../unread";
 import { ColourMark } from "../colour-logos";
 import { BotFace, GroupFaces, helperMark } from "./Face";
 import { botById, botState, dayWords, liveBots } from "./words";
-import { againOn, atBot, atChoices, betweenWords, canStart, freeBots, groupFaceList, groupGoing, heldWords, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, planWaits, roomFor, rowHelperTask, rowPiece, rowTask, rowView, startNote, turnBot, whoWords, type RowAct } from "./groups";
+import { againOn, atBot, atChoices, betweenWords, canStart, freeBots, groupFaceList, groupGoing, heldWords, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, planWaits, roomFor, rowHelperTask, rowPiece, rowTask, rowView, rowWaits, startNote, turnBot, whoWords, type RowAct } from "./groups";
 import { AskBubble, ChatAsk, DayLine, plainAsk, ResultCard, WorkRow, YouBubble } from "./ChatItems";
+import { AwayCard } from "./AwayCard";
 import "./bots.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -220,6 +221,7 @@ export function GroupChat({ group, chat, sidebar, onSidebar, onEnded, onOpen }: 
                 ) : (
                   <Timeline threadId={chat.id} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} sayHead={sayHead} />
                 )}
+                {loaded && <AwayCard chatId={chat.id} />}
               </div>
             </div>
           </div>
@@ -498,7 +500,8 @@ function NameField({ group }: { group: BotGroup }) {
   name, its part and how it stands (groups.ts rowView). Before Start every row but the lead's has an x that leaves it out; a row
   left out is dimmed, with Bring in anyway when the lead found it not needed and Bring back when you left it out; a bot whose
   own job comes first says what its piece will wait for. After Start each row says how its work stands, a failure in the
-  warning colour with Try again, and a bot's piece that waits behind its own job or is out of plan offers Use a helper. An
+  warning colour with Try again, and a bot's piece that waits behind its own job or is out of plan offers Use a helper. A row
+  that waits for another row's work says so ("After “Make the change”, Pilot's part"), before Start and while it waits. An
   older plan is one quiet line.
 */
 function PlanCard({ groupId, planId }: { groupId: string; planId: string }) {
@@ -535,7 +538,7 @@ function PlanCard({ groupId, planId }: { groupId: string; planId: string }) {
       <h3 className="lc-gc-ph">Who does what</h3>
       <ul className="lc-gc-rows">
         {plan.rows.map((r) => (
-          <PlanRow key={rowKey(r)} group={group} planId={plan.id} row={r} bot={r.who === "bot" ? botById(bots, r.botId) : undefined} mark={mark} started={started} can={can} busy={busy} tasks={tasks} onRow={onRow} />
+          <PlanRow key={rowKey(r)} group={group} planId={plan.id} row={r} bot={r.who === "bot" ? botById(bots, r.botId) : undefined} waits={started ? undefined : rowWaits(plan, r, bots)} mark={mark} started={started} can={can} busy={busy} tasks={tasks} onRow={onRow} />
         ))}
       </ul>
     </section>
@@ -544,7 +547,7 @@ function PlanCard({ groupId, planId }: { groupId: string; planId: string }) {
 
 const ACT_WORDS: Record<RowAct, string> = { anyway: "Bring in anyway", back: "Bring back", again: "Try again", helper: "Use a helper" };
 
-function PlanRow({ group, planId, row, bot, mark, started, can, busy, tasks, onRow }: { group: BotGroup; planId: string; row: GroupRow; bot: Bot | undefined; mark: ReturnType<typeof helperMark>; started: boolean; can: boolean; busy: boolean; tasks: BotTask[]; onRow: (row: GroupRow, what: "out" | RowAct, task: BotTask | undefined) => void }) {
+function PlanRow({ group, planId, row, bot, waits, mark, started, can, busy, tasks, onRow }: { group: BotGroup; planId: string; row: GroupRow; bot: Bot | undefined; waits?: string; mark: ReturnType<typeof helperMark>; started: boolean; can: boolean; busy: boolean; tasks: BotTask[]; onRow: (row: GroupRow, what: "out" | RowAct, task: BotTask | undefined) => void }) {
   const task = rowTask(group, { id: planId }, row, tasks);
   // The helper's piece, once Use a helper took this row's piece over: the row says how it stands, and Try again is for it.
   const instead = rowHelperTask(group, { id: planId }, row, tasks);
@@ -554,7 +557,7 @@ function PlanRow({ group, planId, row, bot, mark, started, can, busy, tasks, onR
   const helper = row.who === "helper";
   const name = helper ? "Helper" : (bot?.name ?? "A bot");
   const inGroup = helper ? group.helper : membersOf(group).includes(row.botId ?? "");
-  const view = rowView(row, { started, leadId: group.leadId, task, thread, bot, own: started || helper ? undefined : ownFirst(row.botId, tasks), inGroup, instead, insteadThread });
+  const view = rowView(row, { started, leadId: group.leadId, task, thread, bot, own: started || helper ? undefined : ownFirst(row.botId, tasks), waits, inGroup, instead, insteadThread });
   // Before Start, what a row offers waits for the plan to be open; after it, Use a helper stands while the group does, and Try
   // again by the same rule as on the work's row in the chat (groups.ts againOn): off, saying why, while the group is stopped.
   const again = view.act === "again" ? againOn(piece, group) : undefined;

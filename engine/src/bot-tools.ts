@@ -58,15 +58,15 @@ export const GROUP_TOOL_NAMES = ["group_plan", "group_status", "group_ask", "bot
 */
 export const SEAT_TOOL_NAMES = ["group_ask", "group_status"];
 
-/** A row of the plan: whose it is, its part, and the work it is given at Start, if any. */
-const row = { type: "object", properties: { bot: { type: "string" }, part: { type: "string" }, title: { type: "string" }, brief: { type: "string" } }, required: ["bot", "part"] };
+/** A row of the plan: whose it is, its part, the work it is given at Start, if any, and the row whose work it waits for, if any. */
+const row = { type: "object", properties: { bot: { type: "string" }, part: { type: "string" }, title: { type: "string" }, brief: { type: "string" }, after: { type: "string" } }, required: ["bot", "part"] };
 
 /** The group chat's own tools; bot_ask comes from TOOLS. */
 export const GROUP_TOOLS: ToolDef[] = [
   {
     name: "group_plan",
     description:
-      "Shows the person your plan as a card, a row per bot of the group (and the helper's, if it is in). bot: a bot's name, or helper. part: its part in a few words. title and brief: the work it gets at Start, a session in a copy of the project; the brief says all it needs, as it reads nothing of this chat. A bot you give no row has nothing to do. Nothing starts until the person presses Start. Before Start it replaces the plan; after, it makes a new one. Then say in a sentence that this is the plan and end your turn.",
+      "Shows the person your plan as a card, a row per bot of the group (and the helper's, if it is in). bot: a bot's name, or helper. part: its part in a few words. title and brief: the work it gets at Start, a session in a copy of the project; the brief says all it needs, as it reads nothing of this chat. after: another row's bot whose work must end done first, as a review waits for the change. A bot you give no row has nothing to do. Nothing starts until the person presses Start. Before Start it replaces the plan; after, it makes a new one. Then say in a sentence that this is the plan and end your turn.",
     inputSchema: {
       type: "object",
       properties: { rows: { type: "array", items: row } },

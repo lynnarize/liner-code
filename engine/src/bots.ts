@@ -671,11 +671,23 @@ export class Bots {
     const near = this.api?.busyIn(root, t.id, true);
     if (near) return { task, t, project, ...facts, can: false, why: `“${near.title}” is working in its copy. Wait for it to finish.` };
     if (!files) return { task, t, project, ...facts, can: false, why: task.landed ? "Everything it changed is landed." : "It changed nothing to land." };
+    const left = await this.offBranch(root, t.worktree.branch);
+    if (left) return { task, t, project, ...facts, can: false, why: left };
     const sub = await submoduleMoved(root, base, this.env);
     if (sub) return { task, t, project, ...facts, can: false, why: subWords(sub) };
     const mine = await untrackedIn(project.path, await arriving(root, base, this.env), this.env);
     if (mine) return { task, t, project, ...facts, can: false, why: replaceWords("Your folder", mine) };
     return { task, t, project, ...facts, can: true };
+  }
+
+  /**
+    Why a copy can't land because it left its own branch, or nothing. Its branch is what merges: work committed on another
+    branch, or on none, would stay behind while Land said it was in.
+  */
+  private async offBranch(root: string, branch: string): Promise<string | undefined> {
+    const on = (await run("git", ["symbolic-ref", "-q", "HEAD"], { cwd: root, env: this.env })).stdout.trim().replace(/^refs\/heads\//, "");
+    if (on === branch) return undefined;
+    return `Its copy is on ${on || "no branch"}, not on its own, ${branch}, so its work there wouldn't come along. Bring that work onto ${branch} in ${root}, then land. Nothing changed.`;
   }
 
   /** bots.landing: what landing would put in your folder, and whether it can now. */
@@ -699,6 +711,9 @@ export class Bots {
     this.landingNow.add(task.id);
     try {
       const git = (cwd: string, args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd, env: { ...this.env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 120_000 });
+      // Asked again before the commit, so a copy that left its branch since the check is left as it was too.
+      const left = await this.offBranch(root, t.worktree!.branch);
+      if (left) throw new Error(left);
       const st = await git(root, ["status", "--porcelain"]);
       if (st.code === 0 && st.stdout.trim()) {
         await git(root, ["add", "-A"]);
@@ -791,7 +806,7 @@ export class Bots {
           if (!question || question.length > 300) return fail("Ask one question, in a sentence.");
           if (options.length < 2 || options.length > 4 || options.some((o) => o.length > 80)) return fail("Give two to four short answers to pick from.");
           this.runtime.leaveQuestion(threadId, [{ question, options: options.map((label) => ({ label })) }]);
-          return text("Asked. End your turn now: the person's answer comes as their next message.");
+          return text("Asked: the person sees it as a card. Your turn is over: write nothing more, not even that you are waiting. Their answer comes as their next message.");
         }
       }
       return fail(`There's no bot tool called ${tool}.`);

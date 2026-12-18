@@ -182,7 +182,7 @@ test("A question the bot left for the person survives a result that comes in, an
     const bot = await makeBot(e);
     await tool(e, bot, "bot_work", { id: "w", project: p.name, title: "Work", brief: "Do some work please." });
     const asked = said(await tool(e, bot, "bot_ask", { question: "Which part first?", options: ["Login", "Tests"] }));
-    assert.match(asked, /End your turn/);
+    assert.match(asked, /Your turn is over: write nothing more, not even that you are waiting\./);
     await until(() => e.store.thread(bot.threadId).status === "waiting", "the chat waits on the person");
     await until(() => taskOf(e, "w").state === "working", "the work goes");
     release();

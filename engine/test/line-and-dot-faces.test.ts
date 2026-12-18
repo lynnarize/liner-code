@@ -100,7 +100,7 @@ test("Design's tools are an upright rail on the canvas's left edge, the panel ru
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
   assert.ok(!row.includes("<RailPart />"), "the tools are still in the top row");
-  const main = face.slice(face.indexOf('<div className="ld-cv">'), face.indexOf("<EmptyHint />"));
+  const main = face.slice(face.indexOf('<div className="ld-cv"'), face.indexOf("<EmptyHint />"));
   assert.ok(main.includes("<RailPart />"), "the tools don't float on the canvas");
   const css = sheet("design/design-face.css");
   const rail = blocks(css, ".ld-rail")[0];

@@ -202,6 +202,26 @@ test("Work doesn't land in a folder that is on no branch, where the commit would
   }
 });
 
+test("Work whose copy left its own branch, for another or for none, doesn't land: it never says landed while the work stays behind", async () => {
+  for (const leave of [["checkout", "-q", "-b", "elsewhere"], ["checkout", "-q", "--detach"]]) {
+    const { f, e, dir, t, task } = await worked();
+    try {
+      const copy = t.worktree!.root ?? t.worktree!.path;
+      await git(copy, ...leave);
+      writeFileSync(join(copy, "a.txt"), "three\n");
+      const l = await e.call<Landing>("bots.landing", { taskId: task.id });
+      assert.equal(l.can, false);
+      assert.match(l.why ?? "", new RegExp(`not on its own, ${t.worktree!.branch}`));
+      await assert.rejects(e.call("bots.land", { taskId: task.id }), /not on its own/);
+      assert.equal(readFileSync(join(dir, "a.txt"), "utf8"), "one\n", "nothing came into the folder");
+      assert.equal(readFileSync(join(copy, "a.txt"), "utf8"), "three\n", "the copy is left as it was, nothing committed");
+      assert.equal(taskOf(e, "w").landed, undefined);
+    } finally {
+      f.restore();
+    }
+  }
+});
+
 test("Land never replaces a file of yours that git doesn't track, even an ignored one the work un-ignores and writes its own of, and says so before you press it", async () => {
   const dir = await repo();
   writeFileSync(join(dir, ".gitignore"), ".env\n");

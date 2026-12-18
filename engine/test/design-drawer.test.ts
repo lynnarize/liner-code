@@ -120,7 +120,10 @@ test("Pictures are cheap: no origin and no scripts, CSS zoom and never a transfo
   assert.match(framed, /const zoom = width \/ page\.w;/, "a picture isn't scaled by zoom");
   assert.doesNotMatch(code(framed), /transform|scale\(/, "a picture is scaled by a transform");
   assert.doesNotMatch(code(css), /transform/, "the drawer's sheet transforms something");
-  assert.doesNotMatch(code(read("design/library.css")), /transform/, "the Library's sheet transforms something");
+  // In the Library the rule is for its pictures: the row of ideas above them may lift an icon and move a line of text.
+  for (const [, sel, body] of code(read("design/library.css")).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/\.ld-lib-(?:cover|frames?|shots|card|pick)\b/.test(sel)) assert.doesNotMatch(body, /transform/, `the Library's pictures are transformed by ${sel.trim()}`);
+  }
   assert.match(drawer, /\{live && page && <Framed page=\{page\} width=\{TW\} \/>\}/, "a row out of view still holds an iframe");
   assert.match(drawer, /const MAX_THUMBS = 12;/);
   assert.match(drawer, /export const MAX_COVERS = 12;/);

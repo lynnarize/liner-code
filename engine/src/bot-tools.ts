@@ -42,7 +42,7 @@ export const TOOLS: ToolDef[] = [
   { name: "bot_forget", description: "Takes a line out of your memory, by its words. Only when the person asked for it in this chat.", inputSchema: { type: "object", properties: { fact: { type: "string" } }, required: ["fact"] } },
   {
     name: "bot_ask",
-    description: "Asks the person one question, with two to four short answers to pick from, as a card in this chat. Then end your turn: the answer comes as the person's next message, maybe much later.",
+    description: "Asks the person one question, with two to four short answers to pick from, as a card in this chat. Put no greeting in it, and write nothing after it: your turn ends with it, and the answer comes as the person's next message, maybe much later.",
     inputSchema: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } } }, required: ["question", "options"] },
   },
 ];

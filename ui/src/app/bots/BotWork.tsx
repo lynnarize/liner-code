@@ -4,15 +4,20 @@
   the box: "Put this change in your folder?" with Land and Not now. Landing is yours alone: no agent can call bots.land.
   Work a group chat asked for (Thread.work.groupId), the lead's or its helper's: the chip is "Back to the group" instead, and a
   quiet line over the chat says "Asked in <group>".
+  On a server (Snapshot.server) the server's folder isn't the person's: the row offers Push, which sends the work's own branch to
+  the project's remote, and a pushed piece then reads "Pushed liner/… to origin" with Land here, which brings that branch into
+  this Mac's own folder of the same repository (servers.landHere, always the Mac's own engine).
 */
 import { useEffect, useState } from "react";
-import type { RpcResult, Thread } from "@contracts";
+import type { BotTask, RpcResult, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { rpc, useEngine } from "../engine";
+import { rpc, rpcMac, useEngine } from "../engine";
 import { I } from "../icons";
 import { BotFace } from "./Face";
 import { botById } from "./words";
 import { groupById } from "./groups";
+import { landHereAsk, landHereWords, pushedWords, serverName } from "./server-words";
+import { Dialog } from "../system";
 
 /** "← Talk to Keel" in a work session's top row; "By Keel" once the bot is deleted; "← Back to the group" for a group's work. */
 export function TalkChip({ thread }: { thread: Thread }) {
@@ -66,6 +71,8 @@ const notNow = new Map<string, number>();
 export function LandRow({ thread }: { thread: Thread }) {
   const taskId = thread.work?.taskId;
   const task = useEngine((s) => s.botTasks.find((t) => t.id === taskId));
+  // On a server, Land pushes the work's branch to the project's remote (bots.land does so there).
+  const onServer = useEngine((s) => serverName(s));
   const [landing, setLanding] = useState<Landing | null>(null);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(() => notNow.get(thread.id) === thread.turns);
@@ -80,7 +87,7 @@ export function LandRow({ thread }: { thread: Thread }) {
       () => live && setLanding(null),
     );
     return () => void (live = false);
-  }, [taskId, thread.turns, running, task?.landed?.at, othersRunning]);
+  }, [taskId, thread.turns, running, task?.landed?.at, task?.pushed?.at, othersRunning]);
   useEffect(() => setHidden(notNow.get(thread.id) === thread.turns), [thread.turns]);
   if (!taskId || !thread.worktree || running || hidden) return null;
   // Just landed, and nothing new since: it says so once.
@@ -98,6 +105,16 @@ export function LandRow({ thread }: { thread: Thread }) {
         </div>
       </section>
     );
+  // Pushed, and nothing new since: the branch is on the remote, and Land here brings it to this Mac.
+  if (task?.pushed && (!landing || landing.files === 0))
+    return (
+      <section className="lc-dask lc-bw-land" data-done="" aria-label={pushedWords(task.pushed)}>
+        <div className="lc-dask-top">
+          <span className="lc-dask-h">{pushedWords(task.pushed)}</span>
+        </div>
+        <PushedLine task={task} bare />
+      </section>
+    );
   if (!landing || landing.files === 0) return null;
   const land = () => {
     setBusy(true);
@@ -107,14 +124,14 @@ export function LandRow({ thread }: { thread: Thread }) {
       .finally(() => setBusy(false));
   };
   return (
-    <section className="lc-dask lc-bw-land" aria-label="Put this change in your folder?">
+    <section className="lc-dask lc-bw-land" aria-label={onServer ? "Push this change to origin?" : "Put this change in your folder?"}>
       <div className="lc-dask-top">
-        <h3 className="lc-dask-h">Put this change in your folder?</h3>
+        <h3 className="lc-dask-h">{onServer ? "Push this change to origin?" : "Put this change in your folder?"}</h3>
       </div>
       <div className="lc-dask-body">
         <p className="lc-dask-who">
           {landing.files} {landing.files === 1 ? "file" : "files"}
-          {landing.onto ? `, onto ${landing.onto}` : ""}. {landing.can ? "You can look first." : landing.why}
+          {landing.onto ? `, ${onServer ? "on" : "onto"} ${landing.onto}` : ""}. {!landing.can ? landing.why : onServer ? `${onServer}'s folder isn't yours, so its own branch goes to the project's remote. Then Land here brings it to this Mac.` : "You can look first."}
         </p>
       </div>
       <div className="lc-dask-acts">
@@ -123,9 +140,49 @@ export function LandRow({ thread }: { thread: Thread }) {
           Not now
         </button>
         <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={!landing.can || busy} onClick={land}>
-          Land
+          {onServer ? "Push" : "Land"}
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+  A pushed piece of work (BotTask.pushed): the branch it went to and Land here, which brings that branch into this Mac's own
+  folder of the same repository with Land's guards. What it did, or why it wouldn't, is said in words beside it. `bare`: drawn
+  inside the land row, under its head, rather than as a work row's foot.
+*/
+export function PushedLine({ task, bare }: { task: BotTask; bare?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [said, setSaid] = useState<{ text: string; tone?: "warn" } | null>(null);
+  const project = useEngine((s) => s.projects.find((p) => p.id === task.projectId)?.name);
+  // The commit it pushed: Land here is refused if origin's branch moved since, rather than landing someone else's.
+  const pushed = task.pushed;
+  if (!pushed) return null;
+  const landHere = () => {
+    setAsking(false);
+    setBusy(true);
+    setSaid(null);
+    void rpcMac("servers.landHere", { origin: pushed.origin, branch: pushed.branch, sha: pushed.sha ?? "" })
+      .then(
+        (r) => setSaid({ text: landHereWords(r) }),
+        (e: Error) => setSaid({ text: e.message, tone: "warn" }),
+      )
+      .finally(() => setBusy(false));
+  };
+  const words = said?.text ?? (bare ? `${pushed.files} ${pushed.files === 1 ? "file" : "files"} on ${pushed.branch}. Land here brings them into your own folder on this Mac.` : pushedWords(pushed));
+  return (
+    <div className={bare ? "lc-dask-acts lc-bw-pushed" : "lc-bc-wfoot lc-bw-pushed"}>
+      <span className="lc-bc-wnote" data-tone={said?.tone} role={said ? "status" : undefined}>
+        {words}
+      </span>
+      <span className="lc-grow" />
+      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => setAsking(true)}>
+        Land here
+      </button>
+      {/* It changes your own folder, so it asks once first. */}
+      {asking && <Dialog title={landHereAsk(pushed, project)} description="It comes in with Land's guards: nothing lands over a file of yours git doesn't track, and nothing is left half done if it can't." cancel="Not now" primary={{ label: "Land here", onClick: landHere }} onClose={() => setAsking(false)} />}
+    </div>
   );
 }

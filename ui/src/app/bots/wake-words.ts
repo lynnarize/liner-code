@@ -7,6 +7,7 @@
 import type { Bot, BotRoutine, BotWait, Item, LimitWindow, ToolLimits, WakeRun, WakeWhen } from "../../../../contracts/src/index.ts";
 import { WAKE_BOT_WEEK, weekFrom } from "../../../../contracts/src/wakes.ts";
 import { limitsFor } from "../worklists-logic.ts";
+import { otherZone, zoneShort } from "./zone.ts";
 
 /** "7:00", "13:05": one way to write a time in everything about wakes. */
 export const clockOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
@@ -63,7 +64,9 @@ export function whenWords(when: WakeWhen, now = Date.now()): string {
   }
   if (when.kind === "every") return cap(everyWords(when.minutes));
   if (when.kind === "check") return `Checks ${everyWords(when.minutes)}`;
-  const at = dailyClock(when.at);
+  // A time kept in another zone than the app's (a routine made on another clock) is read in its own, and says which.
+  const zone = otherZone(when);
+  const at = zone ? `${dailyClock(when.at)} ${zoneShort(zone, now)}` : dailyClock(when.at);
   const days = [...new Set(when.days ?? [])].sort();
   if (days.length === 0 || days.length === 7) return `Every day at ${at}`;
   if (days.join() === "1,2,3,4,5") return `Weekdays at ${at}`;

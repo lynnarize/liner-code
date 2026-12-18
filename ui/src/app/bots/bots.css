@@ -1729,3 +1729,224 @@ button.lc-aw-row:hover {
   flex: none;
   color: var(--l-ink-3);
 }
+
+/* ---------- Your server (Places.tsx, BotPlaces.tsx, MoveBot.tsx) ---------- */
+
+/* A bot's home line: where it lives, a quiet button that opens Where bots live; under it the ways to move it, small ghost buttons. */
+.lc-bp-homeb {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-bp-homeb:hover {
+    color: var(--l-ink);
+  }
+}
+.lc-bp-moves {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+/* In place of the message box of a bot that lives on the other computer: one grey line, and Open there. */
+.lc-bc-lives {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-bc-lives-b {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+/* A pushed piece of work's line, and what Land here said: the warning ink for a refusal. */
+.lc-bw-pushed .lc-bc-wnote[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-dask-acts.lc-bw-pushed {
+  gap: 8px;
+  font-size: var(--lc-t-meta);
+}
+
+/* Where bots live: a ringed card for each place, as the dialog's steps card is, a head row and then its bots and tools. */
+.lc-pl-back {
+  margin-left: -10px;
+}
+.lc-pl-card {
+  display: grid;
+  gap: 8px;
+  padding: 8px 8px 12px 14px;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.lc-pl-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: var(--lc-t-ui);
+}
+.lc-pl-h > b {
+  flex: none;
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-pl-i {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-pl-d {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pl-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.lc-pl-face {
+  display: inline-flex;
+}
+.lc-pl-none,
+.lc-pl-warn {
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-pl-warn {
+  color: var(--l-warn-text);
+}
+.lc-pl-tools {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-pl-tools li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  font-size: var(--lc-t-ui);
+}
+.lc-pl-tools li + li {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-pl-tn {
+  flex: none;
+  min-width: 108px;
+  color: var(--l-ink);
+}
+.lc-pl-tw {
+  min-width: 0;
+  color: var(--l-ink-3);
+}
+.lc-pl-tw[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-pl-cmd {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--l-wash);
+  font: inherit;
+  color: var(--l-ink);
+  cursor: copy;
+}
+.lc-pl-cmd code {
+  font-family: var(--l-font-mono);
+  font-size: var(--lc-t-meta);
+}
+.lc-pl-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lc-pl-add > .lc-btn {
+  flex: none;
+  margin-left: -10px;
+}
+
+/* The Move pop-up: who goes with their faces, then plain lines; a project's remote in grey, its problem in the warning ink. */
+.lc-mv {
+  display: grid;
+  gap: 10px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-2);
+}
+.lc-mv p {
+  margin: 0;
+}
+.lc-mv-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lc-mv-who p {
+  color: var(--l-ink);
+}
+.lc-mv-faces {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.lc-mv-l[data-k="warn"],
+.lc-mv-o[data-k="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-mv-projects ul {
+  display: grid;
+  margin: 6px 0 0;
+  padding: 0 12px;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  list-style: none;
+}
+.lc-mv-projects li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+}
+.lc-mv-projects li + li {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-mv-projects b {
+  flex: none;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-mv-o {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

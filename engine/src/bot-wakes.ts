@@ -100,9 +100,55 @@ const hhmm = (s: unknown) => {
   return `${m[1].padStart(2, "0")}:${m[2]}`;
 };
 
+/** This engine's own time zone (IANA): its TZ, which a server's service sets to the Mac's as it is installed. */
+export const engineZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** Whether a time zone name is one this computer knows (IANA, "Asia/Jakarta"). */
+export function knownZone(zone: unknown): zone is string {
+  if (typeof zone !== "string" || !zone || zone.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+/** What the clock in `zone` reads at a moment, to the second. */
+function wallIn(zone: string, at: number) {
+  let f = zoneFormats.get(zone);
+  if (!f) zoneFormats.set(zone, (f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" })));
+  const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour) % 24, min: Number(p.minute), s: Number(p.second) };
+}
+/** How far the clock in `zone` is ahead of UTC at a moment. */
+function offsetIn(zone: string, at: number) {
+  const w = wallIn(zone, at);
+  return Date.UTC(w.y, w.m - 1, w.d, w.h, w.min, w.s) - Math.floor(at / 1000) * 1000;
+}
+/**
+  The moment the clock in `zone` reads that day and time. The offsets a day either side are the only two the time can have (a
+  zone changes its clock at most once a day), so the earliest of the two readings whose clock shows that time is it: a time a
+  clock change repeats is its first. A time a change skips (02:30 the night the clocks go forward) shows on neither, and is read
+  with the offset before the change: the moment after it, as a local Date makes it.
+*/
+function momentIn(zone: string, y: number, m: number, d: number, h: number, min: number) {
+  const wall = Date.UTC(y, m - 1, d, h, min);
+  const before = wall - offsetIn(zone, wall - DAY_MS);
+  const after = wall - offsetIn(zone, wall + DAY_MS);
+  for (const at of [Math.min(before, after), Math.max(before, after)]) {
+    const w = wallIn(zone, at);
+    if (w.h === h && w.min === min) return at;
+  }
+  return before;
+}
+
 /**
   The first time a schedule is due after `from`: a `once` at its moment (none once it passed), a daily time on its days, `every`
-  stepping on from `prev` (or from `from`), and a check after its minutes (or its wait after a failed check).
+  stepping on from `prev` (or from `from`), and a check after its minutes (or its wait after a failed check). A daily time with a
+  zone is read on the clock and the days of that zone, so a server in UTC wakes at the person's 07:00; without one, on this
+  engine's own clock.
 */
 export function nextAt(w: WakeWhen, from: number, prev?: number, backoff?: number): number | undefined {
   if (w.kind === "once") return w.at > from ? w.at : undefined;
@@ -114,6 +160,16 @@ export function nextAt(w: WakeWhen, from: number, prev?: number, backoff?: numbe
   }
   const [h, m] = (hhmm(w.at) ?? "09:00").split(":").map(Number);
   const days = w.days?.length ? new Set(w.days) : undefined;
+  if (w.zone && knownZone(w.zone)) {
+    const today = wallIn(w.zone, from);
+    for (let i = 0; i < 9; i++) {
+      // The date i days on, as a calendar date (UTC only counts the days here), then its time on the zone's clock.
+      const date = new Date(Date.UTC(today.y, today.m - 1, today.d + i));
+      const at = momentIn(w.zone, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), h, m);
+      if (at > from && (!days || days.has(date.getUTCDay()))) return at;
+    }
+    return undefined;
+  }
   const day = new Date(from);
   // Each day's time is made afresh from its date: one Date moved on a day at a time keeps the hour a clock change gave it
   // (01:30 on the night the clocks go forward is 02:30), and every day after would run an hour late.
@@ -153,10 +209,14 @@ export function checkWhen(raw: unknown, now: number): WakeWhen {
   if (w.kind === "daily") {
     const at = hhmm(w.at);
     if (!at) throw new Error("A daily routine runs at a time of day, as HH:MM.");
-    if (w.days === undefined || w.days === null) return { kind: "daily", at };
+    // The person's own zone, as the app sends it, is kept: the time is theirs wherever the engine runs.
+    const zone = w.zone === undefined || w.zone === null || w.zone === "" ? undefined : w.zone;
+    if (zone !== undefined && !knownZone(zone)) throw new Error("That time zone isn't one this computer knows.");
+    const z = zone ? { zone } : {};
+    if (w.days === undefined || w.days === null) return { kind: "daily", at, ...z };
     const days = Array.isArray(w.days) ? [...new Set(w.days)] : [];
     if (!days.length || days.some((d) => !Number.isInteger(d) || (d as number) < 0 || (d as number) > 6)) throw new Error("Its days are numbers from 0 (Sunday) to 6 (Saturday), at least one.");
-    return { kind: "daily", at, days: (days as number[]).sort((a, b) => a - b) };
+    return { kind: "daily", at, days: (days as number[]).sort((a, b) => a - b), ...z };
   }
   if (w.kind === "every") {
     const minutes = Number(w.minutes);
@@ -239,11 +299,24 @@ export class BotWakes {
   start(now = this.now()) {
     for (const run of this.store.wakeRuns.filter((x) => x.state === "running")) {
       const b = this.store.bots.find((x) => x.id === run.botId);
+      // A bot that moved away carries nothing on here: it lives on the other computer.
+      if (b?.lives) continue;
       const chat = b && !b.retired ? this.store.threads.find((t) => t.id === b.threadId) : undefined;
       if (chat && (this.runtime.isRunning(chat.id) || this.bots.carriesLater(chat.id))) this.adopt(chat, run);
       else this.putRun({ ...run, state: "stopped", note: "Cut by a restart.", endedAt: now });
     }
-    for (const r of [...this.store.botRoutines]) {
+    this.catchUp(this.store.botRoutines, now, "while Liner Code wasn't running");
+    clearInterval(this.timer);
+    this.timer = setInterval(() => void this.tick(), WAKE_TICK_MS);
+    this.timer.unref?.();
+  }
+
+  /**
+    Routines whose time passed while nothing here could run them (Liner Code wasn't running, or the bot was on its way from
+    another computer, bot-move.ts): joined into one run or skipped, as each says. `why` ends the skipped run's note.
+  */
+  catchUp(routines: readonly BotRoutine[], now = this.now(), why = "while Liner Code wasn't running") {
+    for (const r of [...routines]) {
       const b = this.botOf(r);
       if (!b || !r.on || r.nextAt === undefined || r.nextAt > now || r.when.kind === "check") continue;
       // Due while the bot was paused or the routine stopped: not missed, it just didn't happen.
@@ -255,11 +328,8 @@ export class BotWakes {
       const { count, latest } = dueBetween(r.when, r.nextAt, now);
       const was = this.advance(r, now);
       if (r.missed === "once" && now - latest < WAKE_CATCH_UP_MS) void this.fire(was, latest, { joined: count });
-      else this.skip(was, latest, `Missed ${count} run${count === 1 ? "" : "s"} while Liner Code wasn't running.`, { joined: count });
+      else this.skip(was, latest, `Missed ${count} run${count === 1 ? "" : "s"} ${why}.`, { joined: count });
     }
-    clearInterval(this.timer);
-    this.timer = setInterval(() => void this.tick(), WAKE_TICK_MS);
-    this.timer.unref?.();
   }
   stop() {
     clearInterval(this.timer);
@@ -298,11 +368,11 @@ export class BotWakes {
       const due = r.nextAt;
       going.push(this.fire(this.advance(r, now), due, { joined: dueBetween(r.when, due, now).count }));
     }
-    for (const w of this.store.botWaits.filter((x) => x.state === "waiting" && x.until <= now)) this.endWait(w, "expired");
+    for (const w of this.store.botWaits.filter((x) => x.state === "waiting" && x.until <= now)) this.closeWait(w, "expired");
     // A wait's run cut by a plan limit goes once its chat's limit has passed; one waiting longer than the days a limit is waited gives up.
     for (const run of this.store.wakeRuns.filter((x) => x.state === "waiting" && x.waitId)) {
       const b = this.store.bots.find((x) => x.id === run.botId);
-      if (!b || b.retired) continue;
+      if (!b || b.retired || b.lives) continue;
       if (now - (run.at ?? run.dueAt) > WAKE_LIMIT_DAYS * DAY_MS) this.putRun({ ...run, state: "skipped", note: "Gave up waiting for the plan.", endedAt: now });
       else if (this.runtime.clearLimit?.(b.threadId, now) ?? true) this.store.putRun({ ...run, state: "due" });
     }
@@ -356,9 +426,10 @@ export class BotWakes {
     for (const b of this.store.bots) if (b.wakeWeek && b.wakeWeek.from !== from) this.store.putBot({ ...b, wakeWeek: { from, tokens: 0 } });
   }
 
+  /** The routine's bot if it lives here: one deleted, or one that moved to another computer (Bot.lives), runs none of its routines. */
   private botOf(r: Pick<BotRoutine, "botId">) {
     const b = this.store.bots.find((x) => x.id === r.botId);
-    return b && !b.retired ? b : undefined;
+    return b && !b.retired && !b.lives ? b : undefined;
   }
 
   /** A run row that didn't run, saying why. */
@@ -813,7 +884,7 @@ export class BotWakes {
   /* Waits. */
 
   /** Ends a wait: its key and script go, so its command wakes nothing; one that ran out says so quietly in the chat. */
-  private endWait(w: BotWait, state: "woken" | "expired" | "dropped", said?: string) {
+  private closeWait(w: BotWait, state: "woken" | "expired" | "dropped", said?: string) {
     const now = this.now();
     for (const f of [`${w.id}.key`, `${w.id}.sh`]) rmSync(join(this.dir, f), { force: true });
     const put = this.store.putWait({ ...w, state, ...(state === "woken" ? { wokenAt: now, ...(said ? { said } : {}) } : {}) });
@@ -841,17 +912,22 @@ export class BotWakes {
     const got = Buffer.from(key.trim());
     const ok = Buffer.from(want);
     if (!want || got.length !== ok.length || !timingSafeEqual(got, ok)) return 401;
+    // A bot that moved away wakes nothing here: it lives on the other computer now.
+    if (this.store.bots.find((b) => b.id === w.botId)?.lives) return 404;
+    return this.tooMany(w) ? 429 : 200;
+  }
+  /** Whether the wait's bot woke WAKE_WAITS_AN_HOUR times from its waits in the last hour. */
+  private tooMany(w: BotWait) {
     const hour = this.now() - 3_600_000;
-    if (this.store.botWaits.filter((x) => x.botId === w.botId && x.wokenAt !== undefined && x.wokenAt > hour).length >= WAKE_WAITS_AN_HOUR) return 429;
-    return 200;
+    return this.store.botWaits.filter((x) => x.botId === w.botId && x.wokenAt !== undefined && x.wokenAt > hour).length >= WAKE_WAITS_AN_HOUR;
   }
 
   /** A wait's command posted (its key checked by knows): the wait ends as woken and a run comes due, with what the command said. */
   woke(id: string, said: string): number {
     const w = this.store.botWaits.find((x) => x.id === id);
-    if (!w || w.state !== "waiting") return 404;
+    if (!w || w.state !== "waiting" || this.store.bots.find((b) => b.id === w.botId)?.lives) return 404;
     const text = clip(said.trim(), WAIT_SAID_MAX);
-    this.endWait(w, "woken", text || undefined);
+    this.closeWait(w, "woken", text || undefined);
     this.store.putRun({ id: uid("wr"), botId: w.botId, waitId: w.id, dueAt: this.now(), state: "due" });
     this.bots.deliver(w.botId);
     return 200;
@@ -996,6 +1072,7 @@ export class BotWakes {
   /** Its switch, words, time or policies. Turning it on starts it afresh: what stopped it, its failures and its wait go, and a check looks again first. */
   updateRoutine(p: { id: string; on?: boolean; title?: string; what?: string; when?: WakeWhen; projectId?: string | null; atLimit?: "wait" | "skip"; missed?: "skip" | "once"; weekCap?: number }) {
     const r = this.routine(p.id);
+    this.bots.here(r.botId);
     const now = this.now();
     let next: BotRoutine = { ...r, updatedAt: now };
     if (p.title !== undefined || p.what !== undefined) Object.assign(next, this.checkWords(p.title ?? r.title, p.what ?? r.what));
@@ -1037,6 +1114,7 @@ export class BotWakes {
 
   removeRoutine(p: { id: string }) {
     const r = this.routine(p.id);
+    this.bots.here(r.botId);
     this.store.removeRoutine(r.id);
     for (const run of this.store.wakeRuns.filter((x) => x.routineId === r.id && (x.state === "due" || x.state === "waiting"))) this.store.putRun({ ...run, state: "skipped", note: "Its routine was removed.", endedAt: this.now() });
     return null;
@@ -1053,7 +1131,7 @@ export class BotWakes {
   }
 
   /** The person's answer on a bot's offer card: Add makes the routine as the card showed it, No declines it. The bot hears which with its next turn. */
-  answerRoutine(p: { threadId: string; item: string; yes: boolean }): BotRoutine | null {
+  answerRoutine(p: { threadId: string; item: string; yes: boolean; zone?: string }): BotRoutine | null {
     const chat = this.store.thread(p.threadId);
     if (chat.bot === undefined || chat.room !== undefined || chat.seat !== undefined) throw new Error("That isn't a bot's own chat.");
     const b = this.bots.live(chat.bot);
@@ -1065,7 +1143,9 @@ export class BotWakes {
       return null;
     }
     const d = item.draft;
-    const when = checkWhen(d.when, this.now());
+    // A daily time is the person's: the zone the app sends (or this engine's own) goes on it, so it stays theirs on a server.
+    const zone = knownZone(p.zone) ? p.zone : engineZone();
+    const when = checkWhen(d.when.kind === "daily" && !d.when.zone ? { ...d.when, zone } : d.when, this.now());
     const projectId = d.projectId && this.bots.projects().some((x) => x.id === d.projectId) ? d.projectId : undefined;
     const r = this.make(b.id, { ...d, when, ...(projectId ? { projectId } : { projectId: undefined }) }, "bot");
     this.store.putItem(chat.id, { ...item, state: "added", routineId: r.id });
@@ -1075,14 +1155,35 @@ export class BotWakes {
   dropWait(p: { id: string }): BotWait {
     const w = this.store.botWaits.find((x) => x.id === p.id);
     if (!w) throw new Error("There's no such wait.");
-    return w.state === "waiting" ? this.endWait(w, "dropped") : w;
+    this.bots.here(w.botId);
+    return w.state === "waiting" ? this.closeWait(w, "dropped") : w;
+  }
+
+  /** A wait that ends because its bot moved to another computer (bot-move.ts): dropped, its key and script gone. */
+  dropWaitOf(id: string) {
+    const w = this.store.botWaits.find((x) => x.id === id);
+    if (w?.state === "waiting") this.closeWait(w, "dropped");
+  }
+
+  /**
+    bots.endWait: End it now on a wait's row, also from the Mac through its tunnel to a server: the wait ends as its command would
+    end it, with `words` as what it said, through the same way in (woke) and the same hourly limit.
+  */
+  endWait(p: { id: string; words?: string }): BotWait {
+    const w = this.store.botWaits.find((x) => x.id === p.id);
+    if (!w) throw new Error("There's no such wait.");
+    this.bots.here(w.botId);
+    if (w.state !== "waiting") throw new Error("That wait has ended already.");
+    if (this.tooMany(w)) throw new Error(`Its waits woke ${this.store.bots.find((b) => b.id === w.botId)?.name ?? "the bot"} ${WAKE_WAITS_AN_HOUR} times in the last hour. Try again later.`);
+    this.woke(w.id, String(p.words ?? ""));
+    return this.store.botWaits.find((x) => x.id === w.id) ?? w;
   }
 
   /** A deleted bot's routines go and its waits drop; what of it waited to run won't. */
   botGone(botId: string) {
     const now = this.now();
     for (const r of this.store.botRoutines.filter((x) => x.botId === botId)) this.store.removeRoutine(r.id);
-    for (const w of this.store.botWaits.filter((x) => x.botId === botId && x.state === "waiting")) this.endWait(w, "dropped");
+    for (const w of this.store.botWaits.filter((x) => x.botId === botId && x.state === "waiting")) this.closeWait(w, "dropped");
     for (const run of this.store.wakeRuns.filter((x) => x.botId === botId && (x.state === "due" || x.state === "waiting"))) this.store.putRun({ ...run, state: "skipped", note: "Its bot was deleted.", endedAt: now });
   }
 
@@ -1146,12 +1247,12 @@ export class BotWakes {
   }
 }
 
-/** The small script a wait's command runs: it posts what it was given to the engine on this Mac, with the wait's key from its 0600 file. */
+/** The small script a wait's command runs: it posts what it was given to the engine on the computer it runs on, with the wait's key from its 0600 file. */
 function waitScript(id: string, bot: string, what: string) {
   const safe = (s: string) => s.replace(/[^\w .,:;()'-]/g, " ").slice(0, 120);
   return [
     "#!/bin/sh",
-    `# Wakes ${safe(bot)} once, for: ${safe(what)}. Made by Liner Code. It reaches only the engine on this Mac (127.0.0.1).`,
+    `# Wakes ${safe(bot)} once, for: ${safe(what)}. Made by Liner Code. It reaches only the engine on this computer (127.0.0.1).`,
     'dir="$(cd "$(dirname "$0")" && pwd)"',
     'port="$(cat "$dir/port" 2>/dev/null)"',
     'if [ -z "$port" ]; then echo "Liner Code isn\'t running, so nothing was woken." >&2; exit 0; fi',

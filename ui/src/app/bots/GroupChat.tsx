@@ -29,6 +29,7 @@ import { botById, botState, dayWords, liveBots } from "./words";
 import { againOn, atBot, atChoices, betweenWords, canStart, freeBots, groupFaceList, groupGoing, heldWords, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, planWaits, roomFor, rowHelperTask, rowPiece, rowTask, rowView, rowWaits, startNote, turnBot, whoWords, type RowAct } from "./groups";
 import { AskBubble, ChatAsk, DayLine, plainAsk, ResultCard, WorkRow, YouBubble } from "./ChatItems";
 import { AwayCard } from "./AwayCard";
+import { LivesBar } from "./Places";
 import "./bots.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -233,7 +234,10 @@ export function GroupChat({ group, chat, sidebar, onSidebar, onEnded, onOpen }: 
               </button>
             )}
             {loaded && <LiveLine threadId={chat.id} />}
-            {home && (
+            {/* A group lives where its lead does: moved away, its chat is read here, and the box gives way to where it lives. */}
+            {lead?.lives ? (
+              <LivesBar name={group.name} lives={lead.lives} open={{ kind: "group", id: group.id }} />
+            ) : home && (
               <div className="lc-compose">
                 <Composer
                   variant="session"

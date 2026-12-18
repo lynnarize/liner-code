@@ -254,7 +254,7 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(pop, /rpc\("bots\.addRoutine"/);
   assert.match(pop, /Checks run on this Mac without a model, so watching costs nothing\./);
   const items = ui("bots/ChatItems.tsx");
-  assert.match(items, /rpc\("bots\.answerRoutine", \{ threadId, item: it\.id, yes \}\)/);
+  assert.match(items, /rpc\("bots\.answerRoutine", \{ threadId, item: it\.id, yes, zone: appZone\(\) \}\)/);
   assert.match(items, /it\.state === "added" \? "Added" : "You said no"/);
   assert.match(items, /rpc\("bots\.dropWait", \{ id: wait\.id \}\)/);
   const chat = ui("bots/BotChat.tsx");

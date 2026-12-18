@@ -17,7 +17,8 @@
 */
 export type WakeWhen =
   | { kind: "once"; at: number }
-  | { kind: "daily"; at: string; days?: number[] }
+  /** `zone`: the person's time zone (IANA, "Asia/Jakarta") the time is read in, so a server on UTC wakes at their 07:00; unset: the engine's own. */
+  | { kind: "daily"; at: string; days?: number[]; zone?: string }
   | { kind: "every"; minutes: number }
   | { kind: "check"; command: string[]; minutes: number };
 
@@ -44,8 +45,11 @@ export type BotRoutine = {
   nextAt?: number;
   /** A run due while the plan was at its limit, waiting for the reset: when it goes, how many times it waited, since when. */
   waiting?: { until: number; tries: number; since: number };
-  /** Liner turned it off by itself: three runs failed the same way, the week's cap, or a run three times its usual size. Turning it on clears it. */
-  stopped?: { by: "failures" | "cap" | "size"; why: string; at: number };
+  /**
+    Liner turned it off by itself: three runs failed the same way, the week's cap, a run three times its usual size, or a check that
+    moved here from another computer (its command runs here only once the person turns it on). Turning it on clears it.
+  */
+  stopped?: { by: "failures" | "cap" | "size" | "move"; why: string; at: number };
   /** The reasons of its last failed runs, newest last (three the same stop it); a run that ends well clears them. */
   failures: string[];
   /** A check: when it last ran, what it printed that last woke the bot (the same words never wake it twice), and its wait after a check that failed. */

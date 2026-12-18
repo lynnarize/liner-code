@@ -386,6 +386,22 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   A wait is woken by a small script in `~/.liner-code/wakes` that posts to the engine on 127.0.0.1
   with that wait's own key, kept in a file only you can read; it wakes that one wait once. Nothing
   new goes over the network.
+- **Bots can live on your own server, over your own SSH.** Where bots live › Add a server runs your
+  own `ssh` to a `Host` in your `~/.ssh/config`, as Add an environment does (never a password, never a
+  host key accepted for you). It sends this Liner Code's server package there, installs it with npm
+  there (which fetches its packages from registry.npmjs.org), and starts the same engine as a service
+  of your user, listening on 127.0.0.1 and on a socket in a folder only your account there can open.
+  No port is opened on the server and no address of this Mac is given out: this Mac reaches that socket
+  through `ssh -N -L`, socket to socket, and the window sees the server through this Mac's engine. The
+  server's token stays in a file only you can read, there and here. Moving a bot there sends its chats,
+  its group chats, its memory, its routines, the last 30 days of its wakes, its groups' asks, its
+  ended work (as history) and its hidden home's record over that ssh, and nothing else; a check
+  routine arrives switched off until you turn it on on the other side; the server clones the projects it works in from their remotes (what's pushed; changes
+  not pushed stay here). On the server its tools are the ones installed there, signed in there by you,
+  and call their own makers on that server's plan; Liner Code never copies a sign-in from this Mac.
+  The server pushes only when you press Land there: the work's own branch to the project's remote,
+  never forced and never its default branch, which needs push rights there (`gh auth login`, or a
+  deploy key). Land here then fetches that branch into your folder on this Mac.
 - **Everything else is on this Mac**: sessions, snapshots and settings in `~/.liner-code` (see
   Where things live).
 

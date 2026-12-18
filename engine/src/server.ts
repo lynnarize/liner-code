@@ -10,14 +10,19 @@
                    frame alone: the token, made for this run, stands in for the app's (dsh-hosts.ts)
   - POST /promo/v1/chat/completions, GET /promo/v1/models  the promo's model, for OpenCode, with a
                    key made for this run: sent on to Liner Code's site with the voucher (promo.ts)
-  - POST /wake/<id>  a bot's wait ended by a command on this Mac (bot-wakes.ts): the wait's own key, from its 0600 file, in
+  - POST /wake/<id>  a bot's wait ended by a command on this computer (bot-wakes.ts): the wait's own key, from its 0600 file, in
                    x-liner-wake, stands in for the app's token; it wakes that one wait once, and nothing else
+  - ANY  /remote/<server id>/…  the window reaching one of the Mac's servers (servers.ts): with the app's token, passed on
+                   through that server's tunnel with the server's own token in its place, only to servers in the Mac's list
   - GET  /*        the built app, when there is one
   Every other request carries the token the shell made (x-liner-token), so other apps and web
   pages on this machine can't drive your agents.
+
+  A server's engine (LINER_SERVER, server-mode.ts) answers the same on a Unix socket in a 0700 folder of its home too, the only
+  thing the Mac's tunnel reaches. Requests there come from the Mac's engine, which names 127.0.0.1 as their Host.
 */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { PANEL_FRAME, checkConnections, panelFrame, rpcErrorCode, type EngineEvent, type Snapshot } from "../../contracts/src/index.ts";
@@ -42,6 +47,13 @@ type Promo = (rest: string, req: IncomingMessage, res: ServerResponse) => Promis
 type Wake = { knows(id: string, key: string): number; woke(id: string, said: string): number };
 /** The most a wait's command may send. */
 const WAKE_BYTES = 4096;
+/**
+  The window's request for one of the Mac's servers (servers.ts proxy), its token already checked here: `rest` is the path that
+  follows /remote/<id>/ (`rpc`, `events`), still escaped as it came; a query stays on req.url. It answers `res` itself.
+*/
+export type Remote = (req: IncomingMessage, res: ServerResponse, id: string, rest: string) => void;
+/** A Host a request through a server's socket may name: the Mac's engine passes 127.0.0.1 on, with its own port or none. */
+const SOCKET_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;
@@ -51,7 +63,7 @@ export const BEHIND_BYTES = 4 * 1024 * 1024;
 const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
-export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; alone?: () => void }) {
+export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
   const { store, api, token } = o;
   const clients = new Set<ServerResponse>();
   /** Clients whose snapshot is being taken: what's sent meanwhile waits, numbered, until it's written. */
@@ -115,20 +127,24 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
   };
 
-  const server = createServer((req, res) => {
+  const answer = (socket: boolean) => (req: IncomingMessage, res: ServerResponse) => {
     // Whatever goes wrong below, the caller gets an answer: left alone, it would wait for good.
-    void handle(req, res).catch((e) => {
+    void handle(req, res, socket).catch((e) => {
       console.error("[server]", e);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
-  });
+  };
+  const server = createServer(answer(false));
+  // A server's socket: no web page can reach it (a browser opens no Unix socket), only the Mac's engine through the tunnel, or
+  // the person's own account here, which can read the token file anyway.
+  const sock = o.socket ? createServer(answer(true)) : undefined;
 
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse, socket = false) => {
     const url = URL.parse(req.url ?? "/", "http://localhost");
     // "//" and the like aren't addresses at all.
     if (!url) return void res.writeHead(400).end("Bad request");
-    if (!addressed(req.headers.host)) return void res.writeHead(403).end("Forbidden");
+    if (socket ? !SOCKET_HOST.test(String(req.headers.host ?? "")) : !addressed(req.headers.host)) return void res.writeHead(403).end("Forbidden");
     if (url.pathname === "/events" || url.pathname === "/rpc") {
       if (!authed(req)) {
         res.writeHead(401).end("Unauthorized");
@@ -178,6 +194,12 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e), ...(code ? { code } : {}) }));
       }
       return;
+    }
+    // One of the Mac's servers, for the window: the app's token as for /rpc, then the servers pass it on to one in their list.
+    const remote = /^\/remote\/([\w-]{1,64})\/(.*)$/.exec(url.pathname);
+    if (remote && o.remote) {
+      if (!authed(req)) return void res.writeHead(401).end("Unauthorized");
+      return o.remote(req, res, remote[1], remote[2]);
     }
     if ((url.pathname === "/surface" || url.pathname === "/outside") && req.method === "POST") {
       const outside = url.pathname === "/outside";
@@ -304,8 +326,24 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     res.writeHead(404).end("Not found");
   };
 
+  const onSocket = new Promise<void>((done, fail) => {
+    if (!sock || !o.socket) return done();
+    const path = o.socket;
+    sock.once("error", fail);
+    sock.listen(path, () => {
+      // Only the person's own account may connect, whatever the folder's mode (it is 0700 too).
+      chmodSync(path, 0o600);
+      done();
+    });
+  });
   return new Promise<{ port: number; close: () => void; windows: () => number }>((resolve, reject) => {
-    server.once("listening", () => {
+    server.once("listening", async () => {
+      try {
+        await onSocket;
+      } catch (e) {
+        server.close();
+        return reject(e);
+      }
       const addr = server.address();
       resolve({
         port: typeof addr === "object" && addr ? addr.port : o.port,
@@ -315,6 +353,7 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           flush();
           for (const c of clients) c.end();
           server.close();
+          sock?.close();
         },
       });
     });

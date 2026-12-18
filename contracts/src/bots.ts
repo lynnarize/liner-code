@@ -7,6 +7,7 @@
   is done in ordinary sessions (Thread.work) in your projects, which it starts one at a time.
 */
 import type { Access, Project, ProviderId, Thread } from "./index.ts";
+import type { BotLives } from "./servers.ts";
 
 /** The bodies a face can have, on a 32-unit box (ui/src/app/bots/faces.ts draws them). */
 export const BOT_SHAPES = ["round", "block", "arch", "leaf", "hex", "bean", "drop", "pill", "kite", "sail", "gem", "clover", "bloom", "shell"] as const;
@@ -75,6 +76,17 @@ export type Bot = {
   wakeWeek?: { from: number; tokens: number };
   /** When its memory last changed, so a page showing it reads it again (bots.memory). */
   memoryAt?: number;
+  /**
+    It moved to another computer (contracts/src/servers.ts BotLives): this record stays frozen here, starts nothing and takes no
+    change, and its row opens where it lives. Unset: it lives on this engine.
+  */
+  lives?: BotLives;
+  /**
+    Its ownership number: one higher at every adopt (bot-move.ts), and higher still when the person takes it back without the
+    other computer. The newer owner always wins: a bundle or a list for it with a number no higher than a copy here is refused.
+    Unset counts as 0.
+  */
+  epoch?: number;
   createdAt: number;
   updatedAt: number;
 };
@@ -107,6 +119,13 @@ export type BotTask = {
   after?: string;
   /** The last you landed of it in your folder. */
   landed?: { at: number; files: number; onto?: string };
+  /**
+    On a server, Land pushes instead (contracts/src/servers.ts): the copy's own branch as it went to the project's remote, which
+    Land here on the Mac brings into its own folder of the same repository. `origin` is the remote's URL.
+  */
+  pushed?: { at: number; branch: string; origin: string; files: number; /** The commit pushed: Land here takes only that one. */ sha?: string };
+  /** Its session stayed on the computer the bot moved from (contracts/src/servers.ts MoveBundle): that computer's name, "this Mac" or "harbor". */
+  on?: string;
   /** A row of a group's plan (BotGroup): the group, the plan it came from. */
   groupId?: string;
   planId?: string;

@@ -8,7 +8,7 @@ import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
 import { castOf, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
-import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
+import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
 import { emptyUsage, keptSince, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, PATCH, prefixOf, undo } from "./checkpoints.ts";
@@ -62,6 +62,7 @@ import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoad } from "./machine.ts";
+import { landHere } from "./land-here.ts";
 import { Library } from "./library.ts";
 import type { Bots } from "./bots.ts";
 
@@ -294,7 +295,12 @@ const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived
 /** What starts a session of this Mac's, refused in a computer's project or from its mirror. */
 const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start", "precheck.split"]);
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false };
+/** The Mac's servers (servers.ts), by what the api asks of them: a method for each servers.* call but Land here, named after it. */
+export type ServersApi = { [M in RpcMethod as M extends `servers.${infer N}` ? (N extends "landHere" ? never : N) : never]: (p: RpcParams<M>) => RpcResult<M> | Promise<RpcResult<M>> };
+/** A server's own engine (server-mode.ts), by what the api asks of it. */
+export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number } };
+
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -734,7 +740,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: store.botWaits, wakeRuns: store.wakeRuns });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: store.botWaits, wakeRuns: store.wakeRuns });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1026,6 +1032,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const botsOf = () => {
     if (!x.bots) throw new Error("Bots aren't available here.");
     return x.bots;
+  };
+  const serversOf = () => {
+    if (!x.servers) throw new Error("Servers aren't available here.");
+    return x.servers;
+  };
+  const serverOf = () => {
+    if (!x.server) throw new Error("This engine isn't a server's.");
+    return x.server;
   };
   const envsOf = () => {
     if (!x.environments) throw new Error("Environments over SSH aren't set up in this Liner Code.");
@@ -1616,12 +1630,17 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
     "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once }) => {
       const t = store.thread(id);
+      // A server going down or restarting starts no new turn (server-mode.ts): the message is refused, never lost in a queue.
+      if (runtime.draining) throw new Error(runtime.draining);
       // What the person reads of it (Liner Design's asks): kept on the item and in the queue, never in what the agent is sent.
       const shown = shownOf(said);
       // A bot's chat: words go as they are (no /goal, /teamwork, /swarm or /reviewer there), and not to a bot that is paused.
       const bot = t.bot !== undefined ? store.bots.find((b) => b.id === t.bot) : undefined;
       if (t.bot !== undefined) {
         if (!bot || bot.retired) throw new Error("This bot was deleted.");
+        // A bot that moved to another computer, or a group one of its bots moved with, is written to there.
+        const away = runtime.frozenWords(t);
+        if (away) throw new Error(away);
         if (bot.paused) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
         // An ended group's chat is closed: Undo brings it back.
         if ((t.room ?? t.seat) !== undefined && store.botGroups.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) throw new Error("This group was ended.");
@@ -2684,6 +2703,40 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.answerRoutine": (p) => botsOf().wakes.answerRoutine(p),
     "bots.dropWait": (p) => botsOf().wakes.dropWait(p),
     "bots.away": (p) => botsOf().wakes.away(p),
+    "bots.endWait": (p) => botsOf().wakes.endWait(p),
+    // Your server (contracts/src/servers.ts): the Mac's list, the halves of a move every engine answers, and a server's own.
+    "servers.hosts": (p) => serversOf().hosts(p),
+    "servers.list": (p) => serversOf().list(p),
+    "servers.add": (p) => serversOf().add(p),
+    "servers.run": (p) => serversOf().run(p),
+    "servers.cancel": (p) => serversOf().cancel(p),
+    "servers.update": (p) => serversOf().update(p),
+    "servers.forget": (p) => serversOf().forget(p),
+    "servers.facts": (p) => serversOf().facts(p),
+    "servers.bots": (p) => serversOf().bots(p),
+    "servers.planMove": (p) => serversOf().planMove(p),
+    "servers.move": (p) => serversOf().move(p),
+    "servers.moves": (p) => serversOf().moves(p),
+    "servers.retryMove": (p) => serversOf().retryMove(p),
+    "servers.keepHere": (p) => serversOf().keepHere(p),
+    "servers.takeBack": (p) => serversOf().takeBack(p),
+    // A server's folder isn't the person's: Land here is the Mac's, into its own folder of the repository.
+    "servers.landHere": (p) => {
+      if (x.server ?? x.bots?.server) throw new Error("Land here brings work into your own folder, so it is the Mac's to do.");
+      return landHere(store, env, p, (folder) => busyFor(folder)?.title);
+    },
+    "move.plan": (p) => botsOf().move.plan(p),
+    "move.prepare": (p) => botsOf().move.prepare(p),
+    "move.out": (p) => botsOf().move.out(p),
+    "move.adopt": (p) => botsOf().move.adopt(p),
+    "move.gone": (p) => botsOf().move.gone(p),
+    "move.live": (p) => botsOf().move.live(p),
+    "move.holds": (p) => botsOf().move.holds(p),
+    "move.keep": (p) => botsOf().move.keep(p),
+    "move.disown": (p) => botsOf().move.disown(p),
+    "server.facts": () => serverOf().facts(),
+    "server.bots": () => serverOf().botsNow(),
+    "server.restartWhenIdle": () => serverOf().restartWhenIdle(),
     "botGroups.create": (p) => botsOf().groups.create(p),
     "botGroups.update": (p) => botsOf().groups.update(p),
     "botGroups.row": (p) => botsOf().groups.row(p),
@@ -2904,21 +2957,24 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     throw new Error(`“${t.title}” runs on ${x.computers?.nameOf(t.remote!.computerId) ?? "another computer"}. Liner Code here only shows it, and sends that computer your messages, stops and answers.`);
   }
 
+  /** A session working now in or around a folder, not in a copy of its own (or in one too, with `copies`), leaving out `except`: as the bots ask. */
+  function busyFor(folder: string, except?: string, copies?: boolean) {
+    const cwd = realOf(folder);
+    const near = (a: string, b: string) => {
+      const r = relative(a, b);
+      return r === "" || !outside(r);
+    };
+    // A side chat raised above Read only may change files where its session works, so it counts; one that only reads doesn't.
+    return store.threads.find((o) => o.id !== except && !(o.sideOf && o.access === "read") && (copies || !o.worktree) && !o.bot && working(o.id) && store.projects.some((p) => p.id === o.projectId) && (near(cwd, realOf(cwdOf(o.id))) || near(realOf(cwdOf(o.id)), cwd)));
+  }
+
   // The bots make their work's sessions through the same handlers (and waits) the app's calls go through, and wait for a copy's
   // setup as a message does.
   x.bots?.bind({
     call: (method, params) => Promise.resolve(own[method](params)),
     dropThread: (id) => dropThread(id),
     setup: (id) => setups.get(id),
-    busyIn: (folder, except, copies) => {
-      const cwd = realOf(folder);
-      const near = (a: string, b: string) => {
-        const r = relative(a, b);
-        return r === "" || !outside(r);
-      };
-      // A side chat raised above Read only may change files where its session works, so it counts; one that only reads doesn't.
-      return store.threads.find((o) => o.id !== except && !(o.sideOf && o.access === "read") && (copies || !o.worktree) && !o.bot && working(o.id) && store.projects.some((p) => p.id === o.projectId) && (near(cwd, realOf(cwdOf(o.id))) || near(realOf(cwdOf(o.id)), cwd)));
-    },
+    busyIn: (folder, except, copies) => busyFor(folder, except, copies),
     working: (id) => working(id),
     elsewhere: (id) => Boolean(x.computers?.ofProject(id)),
   });

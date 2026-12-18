@@ -1,0 +1,173 @@
+/*
+  Your server: a Linux machine you reach over SSH where bots live day and night, so they carry on with the Mac closed.
+
+  The server runs the whole engine in a server mode (LINER_SERVER=1, its home ~/.liner-server), as your own user, as a systemd user
+  service. It listens on 127.0.0.1 as every engine does and on a Unix socket in a 0700 folder there; this Mac reaches that socket
+  through `ssh -N -L <socket here>:<socket there>`, socket to socket, so no TCP port is open on either end. The window sees the
+  server through the Mac's engine (`/remote/<server id>/…`), which puts the server's token in place of the Mac's: the page never
+  holds the server's token.
+
+  One engine owns a bot. Moving bots between the Mac and a server is a move with an id (MoveState), the source frozen first
+  (Bot.lives), so a bot is never awake on both. Sign-ins on the server are the person's own, made there.
+*/
+import type { Item, Project, Thread } from "./index.ts";
+import type { Bot, BotAsk, BotFace, BotGroup, BotTask } from "./bots.ts";
+import type { SshProblemKind } from "./computers.ts";
+import type { BotRoutine, WakeRun } from "./wakes.ts";
+
+/** The server engine's home under the person's home there, and the folder of the socket the tunnel reaches (0700). */
+export const SERVER_HOME = ".liner-server";
+export const SERVER_SOCKET = ".liner-server/run/engine.sock";
+/** Where a server clones the projects bots work in, under the person's home there. */
+export const SERVER_PROJECTS = "Liner Projects";
+/** The longest a server engine waits for running bot turns before it quits on SIGTERM (the wake edge is 20 minutes). */
+export const SERVER_DRAIN_MS = 25 * 60_000;
+/** How much of the wake log goes along with a move. */
+export const MOVE_RUNS_DAYS = 30;
+/** The most a move's chats and memory may hold: the bundle goes in one call, and an engine takes a call's body up to 64 MiB. */
+export const MOVE_BUNDLE_MAX = 48_000_000;
+
+/** The steps of adding a server, in the order the pop-up lists them. */
+export const SERVER_STEPS = ["reach", "node", "send", "install", "start", "link"] as const;
+export type ServerStepKey = (typeof SERVER_STEPS)[number];
+/** One step as the pop-up draws it: `fact` is the short grey note at its end once done ("Debian 13 · x86_64 · 7.6 GB"). */
+export type ServerStep = { key: ServerStepKey; state: "waiting" | "working" | "done" | "failed"; fact?: string };
+/**
+  Why adding or updating a server stopped. The SSH kinds read as for environments (computers.ts SshProblemKind: host-key, key,
+  unreachable, node, platform, other); `package`: this Liner Code carries no server package; `service`: the service didn't start
+  (`message` holds systemd's last line); `linger`: systemd would stop the service when you log out, and `command` is the line to
+  run once there (`loginctl enable-linger`), which needs your password there.
+*/
+export type ServerProblemKind = SshProblemKind | "service" | "linger";
+export type ServerProblem = { kind: ServerProblemKind; message: string; command?: string };
+/** One run of adding (or updating) a server. It ends with `serverId` or `problem`; kept a few minutes after it ends. */
+export type ServerRun = { id: string; target: string; update?: boolean; steps: ServerStep[]; serverId?: string; problem?: ServerProblem };
+
+/** A server in the Mac's list. Its token is in a 0600 file in the Mac's home, never here. */
+export type BotServer = {
+  id: string;
+  /** Its name in the app: the SSH alias ("harbor"). */
+  name: string;
+  /** What ssh is given: the alias or user@host. */
+  target: string;
+  /** The server's home, as `echo $HOME` said there, for the tunnel's far end. */
+  home: string;
+  /** The Liner Code version installed there. */
+  version?: string;
+  addedAt: number;
+  /** The last facts read through the tunnel, and when: Where bots live shows them while the server can't be reached. */
+  facts?: ServerFacts;
+  factsAt?: number;
+};
+/** How the tunnel to a server stands right now. `error` is one plain sentence while it isn't connected. */
+export type ServerLink = { state: "connected" | "connecting" | "offline"; error?: string };
+
+/** One agent tool as the server sees it: installed, and signed in there by the person (`undefined`: couldn't tell). */
+export type ServerTool = { id: "claude" | "codex"; label: string; installed: boolean; signedIn?: boolean; version?: string };
+/** What a server engine says about itself (server.facts): for the server's card in Where bots live. */
+export type ServerFacts = {
+  /** Its hostname. */
+  host: string;
+  os: string;
+  arch: string;
+  /** Seconds since the machine started. */
+  uptime: number;
+  /** Bytes. */
+  memTotal: number;
+  memFree: number;
+  version: string;
+  /** The engine's time zone (IANA), the Mac's when it was installed. */
+  zone: string;
+  tools: ServerTool[];
+  /** Bots that live there, and how many have a turn running now. */
+  bots: number;
+  busy: number;
+  /** It quits as soon as no bot turn runs (server.restartWhenIdle). */
+  restarting?: boolean;
+};
+/** What a bot on a server is doing, for its row in the Mac's Bots list: the app turns it into words. */
+export type ServerBotNow = "idle" | "working" | "needs" | "waking" | "paused";
+/** `epoch` is the server's Bot.epoch: the Mac leaves out a bot it holds live with a number as high. */
+export type ServerBot = { id: string; name: string; face: BotFace; now: ServerBotNow; groupIds: string[]; epoch?: number };
+
+/**
+  Where a bot went, on the engine it left: set from the moment a move freezes it (`leaving`) and kept once the other side has it
+  (`gone`). On the engine a move brings it to, it is `arriving` from the adopt until the move's last step (move.live), and `on` and
+  `name` are where it comes from: a target that never hears the end of the move runs nothing for it. A bot with `lives` starts no
+  turn, wake or check and takes no message or change; its row opens where it lives. `on` is the server's id on the Mac, "mac" on a
+  server; `name` is "harbor" or "this Mac".
+*/
+export type BotLives = { on: string; name: string; state: "leaving" | "arriving" | "gone"; moveId: string; at: number };
+
+/**
+  One move as the Mac keeps it, saved before each step. `dir`: "to" the server or "from" it, back to this Mac. Steps: `prepare`
+  (the target finds or clones the projects; nothing frozen yet), `freeze` (the source froze the bots and gave the bundle), `adopt`
+  (the target took it, arriving), `confirm` (the source marked them gone), `live` (the target wakes them), then `done`. `stuck`: a
+  step's answer never came; Try again repeats it with the same id, Keep it here asks the target first. `failed`: stopped before
+  anything froze, or undone. `forced`: the person took it back without the server, with a higher Bot.epoch; that server hears
+  move.disown before anything else the next time it answers.
+*/
+export type MoveStep = "prepare" | "freeze" | "adopt" | "confirm" | "live" | "done" | "stuck" | "failed" | "forced";
+export type MoveState = {
+  id: string;
+  serverId: string;
+  dir: "to" | "from";
+  /** The bot the person pressed Move on, and everything that goes with it. */
+  botId: string;
+  botIds: string[];
+  groupIds: string[];
+  step: MoveStep;
+  /** The step that was going when it stuck or failed. */
+  at?: MoveStep;
+  error?: string;
+  /** Source project id → target project id, once prepared. */
+  projects?: Record<string, string>;
+  createdAt: number;
+  updatedAt: number;
+};
+
+/** A project the moving bots work in, as the move sees it: the target needs a folder of the same repository. */
+export type MoveProject = { projectId: string; name: string; origin?: string; branch?: string; problem?: string };
+/**
+  What a move would take (servers.planMove), for the Move pop-up: the bots and groups that go together (a group lives on one
+  computer), the projects (each needs a remote), the waits that end, the work sessions that stay, and whether it can go now.
+*/
+export type MovePlan = {
+  botIds: string[];
+  groupIds: string[];
+  bots: { id: string; name: string; face: BotFace }[];
+  groups: { id: string; name: string }[];
+  projects: MoveProject[];
+  waits: { id: string; botId: string; title: string }[];
+  routines: number;
+  /** Each check routine's command: on the other side it comes in switched off until the person turns it on there. */
+  checks?: { id: string; title: string; command: string[] }[];
+  /** Work sessions that stay where they are. */
+  sessions: number;
+  can: boolean;
+  why?: string;
+};
+
+/**
+  What goes from one engine to the other in a move (move.out gives it, move.adopt takes it). `items` holds each moved thread's
+  timeline as the source last had it; `memory` each bot's memory file as it is (bot-memory.ts), its history included; `work` the
+  real projects the bots and groups use, by source id. Work sessions don't go: tasks keep their thread ids, which the target doesn't
+  have, and read as "on <source>".
+*/
+export type MoveBundle = {
+  v: 1;
+  moveId: string;
+  from: { name: string; zone: string };
+  bots: Bot[];
+  groups: BotGroup[];
+  /** The bots' hidden homes (Project.kind "bot"). */
+  homes: Project[];
+  threads: Thread[];
+  items: Record<string, Item[]>;
+  memory: Record<string, unknown>;
+  routines: BotRoutine[];
+  runs: WakeRun[];
+  asks: BotAsk[];
+  tasks: BotTask[];
+  work: MoveProject[];
+};

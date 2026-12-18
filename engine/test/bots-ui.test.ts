@@ -266,7 +266,8 @@ test("A chat not in yet shows its pill, the chat's boundary is its own, a late t
   assert.match(app, /view\.kind === "session" \|\| view\.kind === "bot" \|\| view\.kind === "group" \? view\.id : ""/);
   assert.match(ui("bots/NewBot.tsx"), /if \(!byHand\) setModelNow\(/);
   assert.doesNotMatch(ui("bots/ChatItems.tsx"), /s\.items\[/, "a change row reads the whole chat on every update");
-  assert.match(ui("bots/BotWork.tsx"), /\[taskId, thread\.turns, running, task\?\.landed\?\.at, othersRunning\]/);
+  // A push on a server's window asks again too: the row then turns into Pushed with Land here.
+  assert.match(ui("bots/BotWork.tsx"), /\[taskId, thread\.turns, running, task\?\.landed\?\.at, task\?\.pushed\?\.at, othersRunning\]/);
 });
 
 test("Tab and Shift+Tab go round inside New bot, even with Create off", () => {

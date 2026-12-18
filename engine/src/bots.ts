@@ -13,16 +13,21 @@
   A group chat a bot leads (bot-groups.ts) is one more chat of the same bot, and its seat in a group it doesn't lead one more:
   its group work goes through the same line, behind work of its own job, its results come back the same way, into the group's
   chat, heard by the group's lead, and each bot speaks one turn at a time across all its chats.
+
+  One engine owns a bot (contracts/src/servers.ts). A bot that moved to another computer stays here frozen (Bot.lives): nothing
+  starts for it, no wake, check or work, and every change to it is refused with where it lives now (here). On a server's engine
+  Land pushes the work's branch to the project's remote instead of merging into a folder, which there isn't the person's.
 */
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import type { Access, ProviderId, Bot, BotFace, BotGroup, BotLimit, BotTask, BotTaskState, Effort, Item, Project, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
 import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, emptyUsage, familyOf, isOwnProject } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
-import { groupResultPrompt, helloPrompt, resultPrompt } from "./bot-words.ts";
+import { groupResultPrompt, helloPrompt, livesWords, resultPrompt } from "./bot-words.ts";
 import { BotGroups, clockOf, ownJobFirst } from "./bot-groups.ts";
 import { BotWakes } from "./bot-wakes.ts";
 import { run } from "./exec.ts";
-import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { arriving, branchOk, defaultBranchOf, midway, NO_HOOKS, originOf, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { BotMove } from "./bot-move.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { linerName } from "./runtime.ts";
 import { uid, type Store } from "./store.ts";
@@ -138,6 +143,12 @@ export class Bots {
   private deferred = new Map<string, string[]>();
   /** Bots waking by themselves: their routines, waits and runs, given turns through the same gate (deliver). */
   readonly wakes: BotWakes;
+  /** Both halves of moving bots to or from another computer (bot-move.ts). */
+  readonly move: BotMove;
+  /** Set when this engine is a server's (main.ts, LINER_SERVER): Land pushes there. `name` is its hostname. */
+  server?: { name: string; zone: string };
+  /** The engine is going down or restarting when idle (a server's SIGTERM, server.restartWhenIdle): nothing new starts. */
+  draining = false;
 
   constructor(store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv) {
     this.store = store;
@@ -145,6 +156,7 @@ export class Bots {
     this.env = env;
     this.groups = new BotGroups(this, store, runtime);
     this.wakes = new BotWakes(this, store, runtime, env);
+    this.move = new BotMove(this, store, runtime, env);
     runtime.noteFor = (id) => this.wakes.noteFor(id);
     runtime.deferCarry = (botId, threadId) => this.deferred.set(botId, [...(this.deferred.get(botId) ?? []).filter((x) => x !== threadId), threadId]);
     const was = runtime.onIdle;
@@ -174,11 +186,18 @@ export class Bots {
     return this.api;
   }
 
-  /** Live bots: not deleted. */
+  /** Live bots: not deleted, and living on this engine (a change to one that moved away is refused where it lives now). */
   live(id: string) {
     const b = this.store.bots.find((x) => x.id === id);
     if (!b || b.retired) throw new Error("There's no such bot.");
+    this.here(b.id);
     return b;
+  }
+
+  /** Throws, in the person's words, when the bot moved to another computer: this engine starts and changes nothing of it. */
+  here(botId: string) {
+    const b = this.store.bots.find((x) => x.id === botId);
+    if (b?.lives) throw new Error(livesWords(b));
   }
 
   /** `except`: the bot being renamed, whose own name is no other's. */
@@ -324,8 +343,10 @@ export class Bots {
     return next;
   }
 
+  /** Read only, so asked of a bot that moved away too: its memory here is as it was when it left. */
   memory(p: { id: string }) {
-    const b = this.live(p.id);
+    const b = this.store.bots.find((x) => x.id === p.id);
+    if (!b || b.retired) throw new Error("There's no such bot.");
     return botMemory(this.store.home, b.id);
   }
 
@@ -394,9 +415,10 @@ export class Bots {
   */
   pump(botId?: string) {
     this.groups.pumpHelpers();
+    if (this.draining) return;
     for (const b of this.store.bots) {
       if (botId && b.id !== botId) continue;
-      if (b.paused || b.retired) continue;
+      if (b.paused || b.retired || b.lives) continue;
       const tasks = this.store.botTasks.filter((x) => x.botId === b.id && !x.helper);
       const working = tasks.find((x) => x.state === "working");
       const line = tasks.filter((x) => x.state === "line" && this.groups.mayStart(x)).sort((x, y) => Number(Boolean(x.groupId)) - Number(Boolean(y.groupId)) || x.createdAt - y.createdAt);
@@ -628,7 +650,8 @@ export class Bots {
   */
   deliver(botId: string, again = false) {
     const b = this.store.bots.find((x) => x.id === botId);
-    if (!b || b.paused || b.retired) return false;
+    // A bot that moved away is the other computer's to give turns to; nothing new starts while the engine goes down.
+    if (!b || b.paused || b.retired || b.lives || this.draining) return false;
     // One turn at a time for each bot: what came back waits while the bot speaks in any chat of its own (its own, the groups
     // it leads, its seats), and its own chat goes before its groups'. The person's message never waits for this.
     if ([b.threadId, ...this.groups.chatsOf(b.id)].some((id) => this.runtime.isRunning(id))) return false;
@@ -792,7 +815,7 @@ export class Bots {
     // Runs cut by the restart are marked, missed ones joined or skipped, and the schedule ticks (bot-wakes.ts).
     this.wakes.start();
     for (const b of store.bots) {
-      if (b.retired) continue;
+      if (b.retired || b.lives) continue;
       // Made, then stopped before its first turn: it still asks for its job.
       if (!b.job && !b.paused && !store.timeline(b.threadId).length) this.hello(b);
       else this.deliver(b.id, true);
@@ -804,6 +827,7 @@ export class Bots {
   stopTask(p: { taskId: string }): BotTask {
     const task = this.store.botTasks.find((x) => x.id === p.taskId);
     if (!task) throw new Error("There's no such work.");
+    this.here(task.botId);
     if (isEnd(task.state)) return task;
     if (task.state === "line") {
       this.end(task, "stopped", "You took it out of the line before it started.");
@@ -824,6 +848,8 @@ export class Bots {
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
     const project = this.store.projects.find((x) => x.id === task.projectId);
     const no = (why: string, more: Partial<{ files: number; added: number; removed: number; onto: string }> = {}) => ({ files: 0, added: 0, removed: 0, ...more, can: false, why });
+    // Work done before the bot moved here: its session stayed on the computer it came from.
+    if (task.on && !t) return { task, ...no(`Its session stayed on ${task.on}, so it lands there.`) };
     if (!t || !project) return { task, ...no("Its session is gone, so there is nothing to land.") };
     if (!t.worktree) return { task, t, project, ...no("It works in your folder already, so there is nothing to land.") };
     const copy = t.worktree.path;
@@ -880,9 +906,9 @@ export class Bots {
     return `Its copy is on ${on || "no branch"}, not on its own, ${branch}, so its work there wouldn't come along. Bring that work onto ${branch} in ${root}, then land. Nothing changed.`;
   }
 
-  /** bots.landing: what landing would put in your folder, and whether it can now. */
+  /** bots.landing: what landing would put in your folder (on a server, push to the project's remote), and whether it can now. */
   async landing(p: { taskId: string }) {
-    const { files, added, removed, can, why, onto } = await this.landFacts(p.taskId);
+    const { files, added, removed, can, why, onto } = this.server ? await this.pushFacts(p.taskId) : await this.landFacts(p.taskId);
     return { files, added, removed, ...(onto ? { onto } : {}), can, ...(why ? { why } : {}) };
   }
 
@@ -893,6 +919,7 @@ export class Bots {
     which. The copy stays: its session goes on there.
   */
   async land(p: { taskId: string }) {
+    if (this.server) return this.push(p.taskId);
     const f = await this.landFacts(p.taskId);
     if (!f.can || !f.t || !f.project) throw new Error(f.why ?? "It can't land now.");
     const { task, t, project } = f;
@@ -944,6 +971,97 @@ export class Bots {
     }
   }
 
+  /**
+    On a server, what Land would push (bots.landing): the copy as it is now, committed or not, on its own branch, to the project's
+    remote under the same name. Nothing is written into the project's folder there, which isn't the person's: so the folder's
+    own guards don't apply, and the remote's default branch is never pushed to.
+  */
+  private async pushFacts(taskId: string): Promise<{ task: BotTask; t?: Thread; project?: Project; files: number; added: number; removed: number; onto?: string; origin?: string; can: boolean; why?: string }> {
+    const task = this.store.botTasks.find((x) => x.id === taskId);
+    if (!task) throw new Error("There's no such work.");
+    const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
+    const project = this.store.projects.find((x) => x.id === task.projectId);
+    const no = (why: string, more: Partial<{ files: number; added: number; removed: number; onto: string }> = {}) => ({ files: 0, added: 0, removed: 0, ...more, can: false, why });
+    if (task.on && !t) return { task, ...no(`Its session stayed on ${task.on}, so it lands there.`) };
+    if (!t || !project) return { task, ...no("Its session is gone, so there is nothing to push.") };
+    if (!t.worktree) return { task, t, project, ...no("It works in the project's folder itself, so it has no branch of its own to push.") };
+    const root = t.worktree.root ?? t.worktree.path;
+    if (!existsSync(t.worktree.path)) return { task, t, project, ...no("Its copy isn't there any more.") };
+    const branch = t.worktree.branch;
+    const origin = await originOf(root, this.env);
+    if (!origin) return { task, t, project, ...no(`${project.name} has no remote here, so there is nowhere to push.`) };
+    const main = await defaultBranchOf(root, this.env);
+    if (!(await branchOk(branch, this.env)) || branch === main || (!main && (branch === "main" || branch === "master"))) return { task, t, project, ...no(`Its copy is on ${branch}, the remote's own branch, and Land never pushes there.`) };
+    const head = (await run("git", ["rev-parse", "HEAD"], { cwd: project.path, env: this.env })).stdout.trim();
+    const base = head ? (await run("git", ["merge-base", "HEAD", head], { cwd: root, env: this.env })).stdout.trim() : "";
+    if (!base) return { task, t, project, ...no("Its copy and the project share no history, so it can't be pushed.") };
+    const stat = await run("git", [...NO_HOOKS, "diff", "--numstat", base], { cwd: root, env: this.env });
+    let files = 0;
+    let added = 0;
+    let removed = 0;
+    for (const line of stat.stdout.split("\n").filter(Boolean)) {
+      const [a, r] = line.split("\t");
+      files++;
+      added += Number(a) || 0;
+      removed += Number(r) || 0;
+    }
+    files += (await run("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: root, env: this.env })).stdout.split("\0").filter(Boolean).length;
+    const facts = { files, added, removed, onto: branch, origin };
+    if (this.runtime.isRunning(t.id) || this.api?.working(t.id)) return { task, t, project, ...facts, can: false, why: "Its session is still working. Wait for it to finish." };
+    if (this.landingNow.has(task.id)) return { task, t, project, ...facts, can: false, why: "It's being pushed now." };
+    const near = this.api?.busyIn(root, t.id, true);
+    if (near) return { task, t, project, ...facts, can: false, why: `“${near.title}” is working in its copy. Wait for it to finish.` };
+    if (!files) return { task, t, project, ...facts, can: false, why: "It changed nothing to push." };
+    // Pushed already and nothing new since: the remote's branch is the copy's commit, and nothing waits uncommitted.
+    const tip = (await run("git", ["rev-parse", "--verify", "-q", "HEAD"], { cwd: root, env: this.env })).stdout.trim();
+    const there = (await run("git", ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { cwd: root, env: this.env })).stdout.trim();
+    const dirty = (await run("git", ["status", "--porcelain"], { cwd: root, env: this.env })).stdout.trim();
+    if (task.pushed && tip && tip === there && !dirty) return { task, t, project, ...facts, can: false, why: `Everything it changed is pushed to ${branch}.` };
+    const left = await this.offBranch(root, branch);
+    if (left) return { task, t, project, ...facts, can: false, why: left };
+    const sub = await submoduleMoved(root, base, this.env);
+    if (sub) return { task, t, project, ...facts, can: false, why: subWords(sub) };
+    return { task, t, project, ...facts, can: true };
+  }
+
+  /**
+    bots.land on a server: what the copy holds that isn't committed is committed on its own branch with the work's title (no
+    hooks, as Land does), then that branch goes to the project's remote under its own name: `git push origin <b>:refs/heads/<b>`,
+    never forced, with no hook and no prompt, so a remote branch with commits the copy doesn't have refuses it. The person brings
+    it into their own folder with Land here (land-here.ts). The only push Liner Code makes; agents never push.
+  */
+  private async push(taskId: string) {
+    const f = await this.pushFacts(taskId);
+    if (!f.can || !f.t || !f.project) throw new Error(f.why ?? "It can't be pushed now.");
+    const { task, t } = f;
+    const root = t.worktree!.root ?? t.worktree!.path;
+    const branch = t.worktree!.branch;
+    this.landingNow.add(task.id);
+    try {
+      const env = { ...this.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: this.env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes" };
+      const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: root, env, input: "", timeout: 120_000 });
+      const left = await this.offBranch(root, branch);
+      if (left) throw new Error(left);
+      const st = await git(["status", "--porcelain"]);
+      if (st.code === 0 && st.stdout.trim()) {
+        await git(["add", "-A"]);
+        const c = await git(["commit", "--no-verify", "-m", task.title]);
+        if (c.code !== 0) throw new Error(`Its copy's changes couldn't be committed: ${(c.stderr || c.stdout).trim().split("\n").slice(-2).join(" ")}`);
+      }
+      const sha = (await git(["rev-parse", "--short", "HEAD"])).stdout.trim();
+      // The whole commit pushed, kept with the task: Land here takes that commit and nothing anyone pushed after it.
+      const full = (await git(["rev-parse", "HEAD"])).stdout.trim();
+      const pushed = await git(["push", "--no-verify", "origin", `${branch}:refs/heads/${branch}`]);
+      if (pushed.code !== 0) throw new Error(pushRefused(`${pushed.stderr}\n${pushed.stdout}`, branch));
+      for (const it of this.store.timeline(t.id)) if (it.kind === "checkpoint" && !it.reverted && !it.committed) this.store.putItem(t.id, { ...it, files: [...it.files, ...(it.done ?? [])], done: undefined, committed: sha });
+      const mark = { at: Date.now(), branch, origin: f.origin!, files: f.files, sha: full };
+      for (const other of this.store.botTasks.filter((x) => x.id === task.id || (x.threadId === t.id && x.helper && task.helper))) this.store.putTask({ ...other, pushed: mark });
+      return { files: f.files, onto: branch };
+    } finally {
+      this.landingNow.delete(task.id);
+    }
+  }
+
   /* The bot's tools (bot-tools.ts), from its own chat only (agent-tools.ts). */
 
   async call(threadId: string, tool: string, args: Record<string, unknown>): Promise<McpResult> {
@@ -953,6 +1071,7 @@ export class Bots {
       const chat = this.store.thread(threadId);
       const b = this.store.bots.find((x) => x.id === chat.bot);
       if (!b || b.retired) return fail("This bot was deleted.");
+      if (b.lives) return fail(livesWords(b));
       // A group chat has the group's tools and bot_ask, and none of the six that start work or change the bot's job or memory.
       // A seat in a group only asks and reads where the work stands.
       const group = tool === "group_plan" || tool === "group_status" || tool === "group_ask";
@@ -1122,4 +1241,12 @@ export class Bots {
     const projects = this.projects().map((p) => p.name);
     return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects: ${projects.join(", ")}.` : "The person has no projects yet."].join("\n\n");
   }
+}
+
+/** git's refusal of a push, in plain words; what it said last when it is none of the known ones. */
+export function pushRefused(out: string, branch: string) {
+  if (/non-fast-forward|\[rejected\]|fetch first|stale info/i.test(out)) return `The remote's ${branch} has commits this copy doesn't, so it wasn't pushed. Nothing was forced.`;
+  if (/permission|denied|403|could not read (username|password)|authentication failed|not allowed|protected branch/i.test(out)) return `The remote refused it: this server can't push there. Sign in there with gh auth login, or add a deploy key with write access, then press Land again.`;
+  if (/could not resolve host|unable to access|connection (timed out|refused)|network/i.test(out)) return "The remote couldn't be reached from this server, so nothing was pushed.";
+  return `It couldn't be pushed: ${out.trim().split("\n").filter(Boolean).slice(-2).join(" ") || "git gave no reason"}.`;
 }

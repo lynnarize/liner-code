@@ -87,12 +87,18 @@ import { BotFace } from "./bots/Face";
 import { botAsks, liveBots } from "./bots/words";
 import { liveGroups } from "./bots/groups";
 import { watchHere } from "./bots/away-time";
+import { PLACES_EVENT } from "./bots/places-nav";
+import { placeOpenThere, takePlaceOpen, type PlaceOpenKept } from "./place";
 // A bot's chat and New bot load the first time one is opened, never for someone with no bot.
 const BotChat = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotChat));
 const BotWaits = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotWaits));
 const GroupChat = lazyAgain(() => import("./bots/GroupChat").then((m) => m.GroupChat));
 const GroupWaits = lazyAgain(() => import("./bots/GroupChat").then((m) => m.GroupWaits));
 const NewBot = lazyAgain(() => import("./bots/NewBot").then((m) => m.NewBot));
+// Your server's parts (bots step 5) load when a window looks at a server, or Where bots live opens.
+const PlaceStrip = lazyAgain(() => import("./bots/Places").then((m) => m.PlaceStrip));
+const PlaceAway = lazyAgain(() => import("./bots/Places").then((m) => m.PlaceAway));
+const BotPlaces = lazyAgain(() => import("./bots/BotPlaces").then((m) => m.BotPlaces));
 
 /** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
 const DELETE_ASK = "Delete this session";
@@ -241,7 +247,15 @@ export function App() {
   const bots = useEngine((s) => s.bots);
   const chats = useEngine((s) => s.chats);
   const botGroups = useEngine((s) => s.botGroups);
+  // The server whose engine this window looks at ("" for this Mac), and its name for the strip and the words below.
+  const place = useEngine((s) => s.place);
+  const placeName = useEngine((s) => (s.place ? (s.servers.find((x) => x.id === s.place)?.name ?? s.server?.name ?? "your server") : ""));
   const [view, setViewNow] = useState<View>(readView);
+  /*
+    The bot's or group's chat a switch of place asked for (engine.ts goPlace), read once and taken out of storage so a later reload
+    doesn't open it again. Until it has come in, or its time is up, the window waits for it rather than going Home.
+  */
+  const [placeOpen, setPlaceOpen] = useState<PlaceOpenKept | null>(() => takePlaceOpen(sessionStorage, Date.now()));
   /*
     Where you have been in this window, for Back and Forward (the sidebar's head). Going to another place, or another session, leaves the one you were on behind
     you; a change within a place (Home's project, a session opened beside) does not.
@@ -426,8 +440,9 @@ export function App() {
   useEffect(() => {
     if (!ready || view.kind !== "bot" || shownBot) return;
     if (view.id === madeBot.current && !bots.some((b) => b.id === view.id)) return;
+    if (view.id === placeOpen?.id) return;
     setViewNow({ kind: "home" });
-  }, [ready, view, shownBot, bots]);
+  }, [ready, view, shownBot, bots, placeOpen]);
   // The group chat on screen, and its chat; an ended one (here, by its lead's deletion, in another window) hands back to Home.
   const shownGroup = view.kind === "group" ? botGroups.find((g) => g.id === view.id && !g.ended) : undefined;
   const shownGroupChat = shownGroup ? chats.find((c) => c.id === shownGroup.threadId) : undefined;
@@ -436,8 +451,28 @@ export function App() {
   useEffect(() => {
     if (!ready || view.kind !== "group" || shownGroup) return;
     if (view.id === madeGroup.current && !botGroups.some((g) => g.id === view.id)) return;
+    if (view.id === placeOpen?.id) return;
     setViewNow({ kind: "home" });
-  }, [ready, view, shownGroup, botGroups]);
+  }, [ready, view, shownGroup, botGroups, placeOpen]);
+  // The chat a switch of place asked for opens as soon as its bot or group is in; past its time the window stays where it is.
+  useEffect(() => {
+    if (!placeOpen || !ready) return;
+    if (placeOpenThere(placeOpen, bots, botGroups)) {
+      setPlaceOpen(null);
+      // As any other way of opening a bot: to the Code face, with Settings out of the way.
+      go({ kind: placeOpen.kind, id: placeOpen.id });
+      return;
+    }
+    const t = window.setTimeout(() => setPlaceOpen(null), Math.max(0, placeOpen.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [placeOpen, ready, bots, botGroups]);
+  // Where bots live, from the Bots + and a bot's home line (bots/places-nav.ts); `add` opens it on Add a server.
+  const [placesDialog, setPlacesDialog] = useState<{ add?: boolean } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setPlacesDialog({ add: (e as CustomEvent<{ add?: boolean } | undefined>).detail?.add });
+    window.addEventListener(PLACES_EVENT, on);
+    return () => window.removeEventListener(PLACES_EVENT, on);
+  }, []);
   // New bot, and Change on a bot's page, from anywhere (the sidebar's Bots +, Home, ⌘K, the page's Edit).
   const [botDialog, setBotDialog] = useState<{ edit?: string } | null>(null);
   useEffect(() => {
@@ -1092,9 +1127,25 @@ export function App() {
     [besideOf, threads, projects, agents, providers, current, besideThread, view],
   );
 
-  if (!ready) return <Boot label={connected ? "Opening" : "Starting the engine"} />;
+  // A server that hasn't answered says so under its strip, with the way back to this Mac, never an endless spinner.
+  if (!ready)
+    return place ? (
+      <>
+        <Suspense fallback={<Boot label={`Opening ${placeName}`} />}>
+          <PlaceAway />
+        </Suspense>
+        {placesDialog && (
+          <Suspense fallback={null}>
+            <BotPlaces add={placesDialog.add} onClose={() => setPlacesDialog(null)} />
+          </Suspense>
+        )}
+      </>
+    ) : (
+      <Boot label={connected ? "Opening" : "Starting the engine"} />
+    );
 
-  if (!onboarded)
+  // Setup is this Mac's: a server's window shows the server's bots, whatever its own engine says of a first run.
+  if (!onboarded && !place)
     return (
       <>
         <Boundary label="Setup" place="page">
@@ -1107,7 +1158,7 @@ export function App() {
       </>
     );
 
-  return (
+  const app = (
     <div className="lc-app" data-sidebar={sidebar || undefined}>
       {still.hidden}
       {still.scene}
@@ -1261,7 +1312,7 @@ export function App() {
       )}
       {!connected && (
         <div className="lc-offline" role="status">
-          <span className="l-shimmer">Reconnecting to the engine</span>
+          <span className="l-shimmer">{place ? `Reconnecting to ${placeName}` : "Reconnecting to the engine"}</span>
         </div>
       )}
       <CommandMenu open={menu} onOpenChange={setMenu} items={besideOf === null ? commands : besidePicks} hotkey={null} placeholder={besideOf === null ? "Search sessions, projects and commands" : "Find a session to open beside it"} footer={<span className="lc-cmd-foot">Sessions, projects and commands</span>} />
@@ -1282,6 +1333,13 @@ export function App() {
           </Suspense>
         </Boundary>
       )}
+      {placesDialog && (
+        <Boundary label="Where bots live" quiet place="float" onClose={() => setPlacesDialog(null)}>
+          <Suspense fallback={null}>
+            <BotPlaces add={placesDialog.add} onClose={() => setPlacesDialog(null)} />
+          </Suspense>
+        </Boundary>
+      )}
       {still.host}
       <Boundary label="The scans in the background" quiet place="float">
         <Suspense fallback={null}>
@@ -1296,5 +1354,16 @@ export function App() {
       <Toaster className="lc-toaster" />
       <Tips />
     </div>
+  );
+  // A window that looks at a server's engine has the strip across its top, which says whose engine it is and leads back.
+  return place ? (
+    <div className="lc-placed">
+      <Suspense fallback={<div className="lc-pstrip" data-drag />}>
+        <PlaceStrip />
+      </Suspense>
+      {app}
+    </div>
+  ) : (
+    app
   );
 }

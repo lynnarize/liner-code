@@ -16,11 +16,11 @@ import { ColourMarks, ModelPop } from "../Models";
 import { ColourMark } from "../colour-logos";
 import { ConfirmDialog } from "../system";
 import { NamedSwitch } from "../ui";
-import * as os from "../os";
 import { BotFace, GroupFaces, helperMark } from "./Face";
 import { botById, botState, goingTasks, jobEdit, jobLine, memoryFrom, taskMark, taskWords } from "./words";
 import { groupFaceList, helpingIn, leavesWords } from "./groups";
 import { RoutinesCard, WakeLimits } from "./BotRoutines";
+import { HomeLine } from "./Places";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -62,13 +62,12 @@ export function BotPage({ bot, chat, onClose, sheet }: { bot: Bot; chat: Thread;
           </div>
           {/* Its job is said once, in Its job below; here only while it has none. */}
           {!jobLine(bot.job) && <p className="lc-bp-job">Getting to know its job</p>}
-          <p className="lc-bp-where">
+          {/* Its model, then where it lives (Where bots live opens from it) and the ways to move it to another computer. */}
+          <HomeLine bot={bot}>
             <ColourMark kind={toolMark(model)} size={12} />
             <span>{modelLabel(model, providers)}</span>
             <span aria-hidden>·</span>
-            <I.laptop size={12} />
-            <span>On {os.here}</span>
-          </p>
+          </HomeLine>
         </div>
         <Segmented<Part> size="sm" full aria-label={`${bot.name}'s page`} value={part} onValueChange={setPart} options={[{ value: "about", label: "About" }, { value: "memory", label: "Memory" }, { value: "limits", label: "Limits" }]} className="lc-bp-seg" />
         {part === "about" ? <About bot={bot} model={model} /> : part === "memory" ? <Memory bot={bot} /> : <Limits bot={bot} />}

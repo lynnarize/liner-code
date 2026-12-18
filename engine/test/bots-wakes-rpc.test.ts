@@ -126,7 +126,8 @@ test("Add on a bot's offer makes the routine as the card showed it, No declines 
     assert.equal(made.by, "bot");
     assert.equal(made.title, "Morning note");
     assert.equal(made.atLimit, "skip");
-    assert.deepEqual(made.when, { kind: "daily", at: "07:00", days: [1, 2, 3, 4, 5] });
+    // Its time is the person's: the engine's own zone goes on it when the app sends none (step 5).
+    assert.deepEqual(made.when, { kind: "daily", at: "07:00", days: [1, 2, 3, 4, 5], zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     assert.equal(await r.e.call("bots.answerRoutine", { threadId: r.bot.threadId, item: no.id, yes: false }), null);
     const items = r.e.store.timeline(r.bot.threadId);
     const y = items.find((x) => x.id === yes.id);

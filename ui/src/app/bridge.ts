@@ -3,7 +3,13 @@
   its preload puts on the page; in the older Swift shell (mac/), through a WebKit message handler,
   coming back through window.__linerReply. In a plain browser (dev, or before a shell) each call
   falls back to what the web can do, or does nothing.
+  A window that looks at a server's engine (place.ts) still runs in this Mac's shell: what the shell would do on this Mac for the
+  server (pick a folder for it, reveal or open a path it named, run a command in Terminal, keep a key in the keychain) does
+  nothing there, and says so.
 */
+import { toast } from "@liner/components/toast/toast";
+import { getState } from "./engine";
+import { keyRefusal, macOnlyWords, readPlace } from "./place.ts";
 type Handler = { postMessage(m: unknown): void };
 export type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
 type Shell = {
@@ -24,6 +30,21 @@ declare global {
 const shell = () => window.linerShell;
 const webkit = () => window.webkit?.messageHandlers?.liner;
 export const isNative = () => Boolean(shell() || webkit());
+
+/** The server this window looks at, read once as it opens (a change of place reloads the window); "" on this Mac. */
+const PLACE = readPlace(typeof sessionStorage === "undefined" ? undefined : sessionStorage);
+const placeName = () => {
+  const s = getState();
+  return s.servers.find((x) => x.id === PLACE)?.name ?? s.server?.name ?? "your server";
+};
+/** Why a key can't be kept from this window, on a server's (none on this Mac): said before any key leaves the page. */
+export const keyRefused = () => (PLACE ? keyRefusal(placeName()) : undefined);
+/** On a server's window: says the press opens on this Mac, not on the server, and answers true, so the call does nothing. */
+const onServer = () => {
+  if (!PLACE) return false;
+  toast(macOnlyWords(placeName()));
+  return true;
+};
 
 /**
   Installs the GitHub CLI and signs it in, in a terminal: Homebrew on a Mac, winget on Windows,
@@ -56,6 +77,8 @@ function call<T>(method: string, params: Record<string, unknown> = {}): Promise<
 export const bridge = {
   /** A folder picked in the system's open panel. */
   async pickFolder(): Promise<string | null> {
+    // A folder of this Mac means nothing to a server's engine.
+    if (onServer()) return null;
     if (isNative()) return call<string | null>("pickFolder");
     const p = window.prompt("The folder's full path");
     return p?.trim() || null;
@@ -72,10 +95,13 @@ export const bridge = {
     if (isNative()) void call("status", s).catch(() => {});
   },
   reveal(path: string) {
+    // A path a server named is the server's: on this Mac it is another file, or none.
+    if (onServer()) return;
     if (isNative()) void call("reveal", { path }).catch(() => {});
   },
   /** Opens the folder in an editor, a terminal or Finder. */
   openIn(path: string, app: "finder" | "terminal" | "editor") {
+    if (onServer()) return;
     if (isNative()) void call("openIn", { path, app }).catch(() => {});
   },
   /** Whether a file of a session can be opened in your editor: the Electron shell only (the Swift one and a browser can't). */
@@ -85,10 +111,14 @@ export const bridge = {
     session. The shell reads the folder from the engine and opens the file only when it sits inside it.
   */
   openFile(at: { threadId: string } | { projectId: string }, path: string): Promise<void> {
+    // The shell reads the folder from this Mac's engine, which has no such session: refused in words.
+    if (PLACE) return Promise.reject(new Error(macOnlyWords(placeName())));
     return call<void>("openFile", { ...at, path });
   },
   /** Runs a sign-in command in Terminal, where the tool can ask for what it needs. */
   runInTerminal(command: string) {
+    // A sign-in or an install run here would be this Mac's, never the server's.
+    if (onServer()) return;
     if (isNative()) return void call("runInTerminal", { command }).catch(() => {});
     void navigator.clipboard?.writeText(command);
   },
@@ -129,6 +159,9 @@ export const bridge = {
   },
   /** Keeps a key in the keychain; the engine gets it in memory only. */
   async keychainSet(account: string, key: string | null) {
+    // The keychain is this Mac's, and its engine takes the key from it: never while the page talks to a server.
+    const no = keyRefused();
+    if (no) throw new Error(no);
     if (isNative()) await call("keychainSet", { account, key });
   },
   /**

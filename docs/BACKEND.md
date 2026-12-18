@@ -53,7 +53,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ python3 pty   (the Terminal surface)
                                           ├─ xcrun simctl  (the Device surface)
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret)
-                                        POST /wake/<id>  a bot's wait ended by its command on this Mac, with the wait's own key from its 0600 file (bot-wakes.ts)
+                                        POST /wake/<id>  a bot's wait ended by its command on this computer, with the wait's own key from its 0600 file (bot-wakes.ts); a server engine answers it on its socket too, so through /remote/<id>/wake/<id> as well, still only with that key
+                                        ANY  /remote/<server id>/…  the window reaching one of the Mac's servers, with the app's token, passed on through its tunnel with the server's token (servers.ts)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
                                         127.0.0.1:7318   Liner MCP's own listener, while apps are let in: /mcp and OAuth, and /computers/v1 for computers that report here
@@ -284,6 +285,44 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `<home>/wakes` (port read from `<home>/wakes/port`, written by `main.ts`); `POST /wake/<id>` ends it. `bots.away` gathers
   "While you were away". After a restart only one turn of a bot carries on at once: the rest wait in `Bots.deferred` and
   carry on through `deliver` (`Runtime.deferCarry`, `carryLater`).
+  A daily time with `zone` (IANA, sent by the app with every daily routine it adds or changes, and with Add on an offer;
+  this engine's own otherwise) is read on that zone's clock and days (`nextAt`, Intl offsets, right across a clock change).
+  `bots.endWait` (End it now on a wait's row) ends a wait as its command would, through the same `woke` and hourly limit.
+- **Your server** (`contracts/src/servers.ts`). A server runs this same engine in server mode: `LINER_SERVER=1` (`main.ts`,
+  `server-mode.ts`), home `LINER_HOME` or `~/.liner-server`, token in `<home>/token` (0600, made once, never argv, env or
+  stdin), listening on 127.0.0.1 and on `<home>/run/engine.sock` (folder 0700, socket 0600, a stale one removed) with the
+  same handler (`server.ts` `socket`; Host only `127.0.0.1`/`localhost`, which the Mac's engine names); its stdin closing
+  doesn't stop it; the usage ping, the update check, Liner MCP's listener and the Funnel are off; `Snapshot.server` is
+  `{ name: hostname, zone }`. SIGTERM (and `server.restartWhenIdle`) stops new turns and wakes (`Runtime.draining`,
+  `Bots.draining`), waits for the turns going (`SERVER_DRAIN_MS`, 25 minutes; `LINER_DRAIN_MS` for a test), then quits.
+  `server.facts` (host, OS, arch, uptime, memory, version, zone, Claude Code and Codex installed and signed in, told by
+  whether their sign-in file exists, bots and how many run), `server.bots` (each live bot and what it is doing). On a
+  server, `bots.land` pushes instead of merging (`bots.ts` push): the copy committed on its own branch with no hooks, then
+  `git push origin <b>:refs/heads/<b>`, never forced or to the remote's default branch; `BotTask.pushed` says so. Land here
+  on the Mac (`servers.landHere`, `land-here.ts`) finds the folder whose `origin` is the same repository (`land.ts`
+  `repoKey`), fetches into `refs/liner/landing/<b>`, refuses unless its tip is the commit the server pushed (`sha`, kept in
+  `BotTask.pushed.sha`) and merges with Land's guards. A server engine clones no project whose remote is a folder unless
+  `LINER_ALLOW_LOCAL_ORIGIN=1` is set on it (only the tests' stand-in server, which shares the test's disk).
+- **Moves** (`bot-move.ts`, every engine's half; the Mac drives them in `servers.ts`, `servers.*` with `server.move`
+  events). `move.plan` (the bot, each live group it is in and those groups' bots, 6 at most; the projects, each with its
+  `origin`; refused while anything of them turns, works, asks or is due), `move.prepare` (find each project by its remote,
+  else clone it into `~/Liner Projects` with no hooks), `move.out` (freeze the bots, `Bot.lives` leaving, saved first; the
+  bundle; the same id again gives it again), `move.adopt` (once per id, refused for a bot live here or one here whose
+  `Bot.epoch` is as high, a frozen one replaced; homes made in this engine's folder, timelines written whole, routines'
+  projects mapped, tasks whose session stayed get `on`, each bot a version on so its next turn opens fresh and an epoch on;
+  the bots arrive frozen, `Bot.lives` arriving), `move.gone`, `move.live` (the last step, once the source marked them gone:
+  the arriving bots wake and their missed routines catch up; refused once disowned), `move.holds` (arriving counts as
+  holding), `move.keep`, `move.disown` (freezes for good what this engine took in under the move, live or arriving, and
+  what it froze as its source). Each half is kept in `botMoves` in `state.json`. A frozen bot starts nothing here: no turn,
+  wake, check, carry-on or group work, and every change to it is refused with where it lives. Take it back anyway
+  (`servers.takeBack`) works for a move from a server that can't be reached and for a move to one stuck at adopt, confirm or
+  live (at live with a warning): the Mac's `BotMove.reclaim` makes its copy live with an epoch above both copies, the move is
+  `forced`, and that server owes a `move.disown` (kept in `servers.json`): until it has heard it, the Mac asks it nothing
+  else (`rpcVia`, the facts ping) and the proxy answers 503. `servers.bots` and a plan back leave out a bot the Mac holds
+  live with an epoch as high (`ServerBot.epoch`). `move.adopt` vets the bundle first (`bot-move.ts` vet): ids new here or the
+  incoming bots' own, chats rebuilt with Read access in their bots' homes, schedules through `checkWhen`, checks switched off
+  (`stopped.by` "move"; `MovePlan.checks` lists their commands), only ended work; `move.plan` also refuses a limited or queued
+  chat and chats over `MOVE_BUNDLE_MAX`.
 - **Group chats** (`bot-groups.ts`, `BotGroup` in `contracts/src/bots.ts`, kept as `botGroups` in `state.json`, with asks
   between bots as `botAsks`; a save from before them loads with none). A group is 1 to 6 bots (`members`, the lead first,
   `leadId` its first) and maybe the helper (`helper`), in one project of the person's. A save from step two (a lead and the

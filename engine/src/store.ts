@@ -16,7 +16,16 @@ import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[] };
+
+/**
+  One half of a move of bots between this engine and another (bot-move.ts), as this engine did it: "out" froze and gave them,
+  "in" took them. Kept so the same move asked again is the same answer, and so this engine can say whether it holds the bots
+  a move took in (the newest "in" of a bot is the move it lives here under).
+*/
+export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number };
+/** The most moves kept: older ones go first. */
+export const MOVES_KEPT = 100;
 
 /** The most asks between bots kept: older ones that have ended go first. */
 export const ASKS_KEPT = 200;
@@ -376,6 +385,8 @@ export class Store {
       botRoutines: Array.isArray(saved.botRoutines) ? saved.botRoutines : [],
       botWaits: Array.isArray(saved.botWaits) ? saved.botWaits : [],
       wakeRuns: Array.isArray(saved.wakeRuns) ? saved.wakeRuns : [],
+      // Nor moves between computers (bot-move.ts).
+      botMoves: Array.isArray(saved.botMoves) ? saved.botMoves : [],
     };
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
@@ -593,6 +604,17 @@ export class Store {
     this.save();
     this.emit({ type: "wake.run", run: r });
     return r;
+  }
+
+  /** The halves of moves this engine did (bot-move.ts), oldest first. */
+  get botMoves() {
+    return this.state.botMoves;
+  }
+  /** Keeps a move's half, written at once: the other engine is told only after it is on disk. */
+  putMove(m: BotMoveRecord) {
+    this.state.botMoves = [...this.state.botMoves.filter((x) => x.id !== m.id || x.side !== m.side), m].slice(-MOVES_KEPT);
+    this.flush();
+    return m;
   }
 
   /** Takes a task out of the list. The app learns it with the bot's other news (bot or bot.removed), as no task is shown on its own. */
@@ -969,6 +991,16 @@ export class Store {
     if (!it || (it.kind !== "text" && it.kind !== "reasoning")) return;
     it.text += text;
     this.emit({ type: "delta", threadId, itemId, text });
+  }
+
+  /** A thread's whole timeline put in place of what it had (a bot's chat moved here, bot-move.ts), written at once, and told to the app. */
+  putTimeline(threadId: string, items: Item[]) {
+    this.removed.delete(threadId);
+    this.items.set(threadId, [...items]);
+    this.usedAt.set(threadId, Date.now());
+    this.rewrite(threadId);
+    this.emit({ type: "timeline", threadId, items });
+    return items;
   }
 
   /** Takes turns `from` and later off a thread's timeline, and tells the app. */

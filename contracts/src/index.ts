@@ -22,6 +22,7 @@ import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, R
 import type { LibraryContent, LibraryItem } from "./library.ts";
 import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotTask, Sender } from "./bots.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
+import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun } from "./servers.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -1803,6 +1804,11 @@ export type Snapshot = {
   /** Which API keys are set (by provider), never the keys themselves. */
   keys: string[];
   home: string;
+  /**
+    Set when this engine is a server's (LINER_SERVER, contracts/src/servers.ts): the window that sees it says so, and Land pushes
+    the work's branch instead of landing in a folder of the person's. `name` is the server's hostname.
+  */
+  server?: { name: string; zone: string };
   projects: Project[];
   threads: Thread[];
   agents: AgentProfile[];
@@ -1899,6 +1905,12 @@ export type EngineEvent =
   | { type: "bot.routine"; routine: BotRoutine }
   | { type: "bot.routine.removed"; id: string }
   | { type: "bot.wait"; wait: BotWait }
+  /** The Mac's servers and how their tunnels stand (contracts/src/servers.ts), whenever either changes. */
+  | { type: "servers"; servers: BotServer[]; links: Record<string, ServerLink> }
+  /** A run of adding or updating a server moved on a step. */
+  | { type: "server.run"; run: ServerRun }
+  /** A move between the Mac and a server, saved before each step. */
+  | { type: "server.move"; move: MoveState }
   | { type: "wake.run"; run: WakeRun }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
@@ -2612,11 +2624,68 @@ export type Rpc = {
   /** Run now: one run, through the same gate as any wake (it waits for the bot's turn, and the person first); its caps still hold. */
   "bots.runRoutine": [{ id: string }, WakeRun];
   /** The person's answer on a bot's offer card (`item` in the bot's chat): Add makes the routine, No declines it. */
-  "bots.answerRoutine": [{ threadId: string; item: string; yes: boolean }, BotRoutine | null];
+  "bots.answerRoutine": [{ threadId: string; item: string; yes: boolean; /** The app's time zone (IANA), put on a daily routine made from the offer. */ zone?: string }, BotRoutine | null];
   /** Drops a wait: its command wakes nothing any more. */
   "bots.dropWait": [{ id: string }, BotWait];
   /** "While you were away": what the bots did since `since` (the app's last moment with the person), gathered. */
   "bots.away": [{ since: number }, AwayView];
+  /** Ends a wait now, as its command would, with `words` as what it said: End it now on a wait's row, also from the Mac through the tunnel. */
+  "bots.endWait": [{ id: string; words?: string }, BotWait];
+
+  /*
+    Your server (contracts/src/servers.ts). `servers.*` are the Mac's: its list of servers, adding one over SSH (the six steps), the
+    kept tunnels, moves and Land here. `move.*` are every engine's, the halves of a move the Mac drives (the Mac's own engine for
+    its side, the server's through the tunnel for the other). `server.*` are a server engine's own.
+  */
+  "servers.hosts": [Record<string, never>, SshHost[]];
+  "servers.list": [Record<string, never>, { servers: BotServer[]; links: Record<string, ServerLink> }];
+  "servers.add": [{ target: string; fetchNode?: boolean }, { runId: string }];
+  "servers.run": [{ runId: string }, ServerRun];
+  "servers.cancel": [{ runId: string }, null];
+  /** Sends this Liner Code's server package and switches over once no bot turn runs there (server.restartWhenIdle). */
+  "servers.update": [{ id: string }, { runId: string }];
+  /** Forgets a server: refused while a bot lives there or a move with it is under way. Leaves the server's own files alone. */
+  "servers.forget": [{ id: string }, null];
+  /** The server's facts, read through the tunnel (or the last ones kept, with `stale`). */
+  "servers.facts": [{ id: string }, { facts?: ServerFacts; at?: number; stale: boolean }];
+  /** The bots living on a server and what each is doing, for the Mac's Bots list. Empty while it can't be reached. */
+  "servers.bots": [{ id: string }, ServerBot[]];
+  /** What moving `botId` (and all that must go with it) to or from the server would take, and whether it can now. */
+  "servers.planMove": [{ botId: string; serverId: string; dir: "to" | "from" }, MovePlan];
+  /** Starts the move; it goes on by itself, step by step (`server.move` events). */
+  "servers.move": [{ botId: string; serverId: string; dir: "to" | "from" }, MoveState];
+  "servers.moves": [Record<string, never>, MoveState[]];
+  /** A stuck move: repeat the step that was going, with the same id. */
+  "servers.retryMove": [{ id: string }, MoveState];
+  /** A stuck move: ask the target whether it holds the bots; unfreeze them here only on its "no". */
+  "servers.keepHere": [{ id: string }, MoveState];
+  /** Take it back anyway: a stuck move from a server that can't be reached, or one to a server stuck before live; the bots live here again with a higher epoch, and that server is told to freeze them before anything else when it next answers. */
+  "servers.takeBack": [{ id: string }, MoveState];
+  /** Land here: brings the commit `sha` a server pushed to `branch` (BotTask.pushed) into this Mac's own folder of the same repository, with Land's guards; refused when the branch holds anything else by now. */
+  "servers.landHere": [{ origin: string; branch: string; sha: string }, { files: number; onto?: string; folder: string }];
+
+  "move.plan": [{ botId: string }, MovePlan];
+  /** Finds or clones each project by its remote; answers source project id → this engine's project id, and a problem for any it couldn't. */
+  "move.prepare": [{ projects: MoveProject[] }, { map: Record<string, string>; problems: Record<string, string> }];
+  /** Freezes the bots (Bot.lives leaving) and gives their bundle. The same moveId again gives the same bundle. */
+  "move.out": [{ moveId: string; botIds: string[]; to: { id: string; name: string } }, MoveBundle];
+  /** Takes a bundle, the bots arriving (frozen until move.live); the same moveId again is one adopt. Refused for a bot that is live here already, or one here with an epoch as high. */
+  "move.adopt": [{ moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }, { adopted: string[] }];
+  /** The other side has them: the frozen records here are marked gone. */
+  "move.gone": [{ moveId: string }, null];
+  /** Whether this engine holds live the bots of a move (adopted and not moved on), or holds them frozen. */
+  /** The move's last step, on the target once the source marked them gone: the arriving bots wake. The same moveId again does nothing. */
+  "move.live": [{ moveId: string }, null];
+  "move.holds": [{ moveId: string }, { holds: boolean; state?: BotLives["state"] }];
+  /** Unfreezes bots this engine froze for a move that never reached the other side. Refused once they are gone. */
+  "move.keep": [{ moveId: string }, null];
+  /** Freezes the bots adopted in a move that was taken back without this engine (servers.takeBack). */
+  "move.disown": [{ moveId: string; to: { id: string; name: string } }, null];
+
+  "server.facts": [Record<string, never>, ServerFacts];
+  "server.bots": [Record<string, never>, ServerBot[]];
+  /** Quits as soon as no bot turn runs, for systemd to start the newly installed engine; answers how many turns run now. */
+  "server.restartWhenIdle": [Record<string, never>, { busy: number }];
 };
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
@@ -2678,3 +2747,4 @@ export * from "./sourcecontrol.ts";
 export * from "./computers.ts";
 export * from "./bots.ts";
 export * from "./wakes.ts";
+export * from "./servers.ts";

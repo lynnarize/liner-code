@@ -22,7 +22,8 @@ const ownCallers = (): Plugin => ({
   name: "own-callers",
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
-      if (!/^\/(rpc|events)(?:[?/]|$)/.test(req.url ?? "") || devCaller(req.headers.origin, req.socket?.localPort)) return next();
+      // A server's engine, seen through the Mac's (/remote/<id>/…), takes the same token, so everything under /remote has the same guard.
+      if (!/^\/(?:(?:rpc|events)(?:[?/]|$)|remote\/)/.test(req.url ?? "") || devCaller(req.headers.origin, req.socket?.localPort)) return next();
       res.statusCode = 403;
       res.end("Forbidden");
     });
@@ -70,6 +71,6 @@ export default defineConfig({
     },
   },
   // cors: false, so a ported plugin's frame (an opaque origin) has its preflights for /dsh answered by the engine, not refused here first.
-  server: { port: 5179, strictPort: true, cors: false, proxy: { "/rpc": proxy, "/events": proxy, "/panel-frame": proxy, "/dsh": proxy } },
+  server: { port: 5179, strictPort: true, cors: false, proxy: { "/rpc": proxy, "/events": proxy, "/panel-frame": proxy, "/dsh": proxy, "/remote": proxy } },
   build: { outDir: "dist", chunkSizeWarningLimit: 900 },
 });

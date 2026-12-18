@@ -120,3 +120,53 @@ export async function takeBack(folder: string, tip: string, env: Env) {
   const open = (await run("git", ["rev-parse", "--verify", "-q", "MERGE_HEAD"], { cwd: folder, env })).stdout.trim();
   if (tip && open === tip) await run("git", [...NO_HOOKS, "merge", "--abort"], { cwd: folder, env, timeout: 120_000 });
 }
+
+/** A folder's `origin` remote as git gives it, or "" when it has none. */
+export async function originOf(folder: string, env: Env) {
+  const r = await run("git", ["remote", "get-url", "origin"], { cwd: folder, env, timeout: 30_000 });
+  return r.code === 0 ? r.stdout.trim() : "";
+}
+
+/** The remote's default branch as the folder last heard it (origin/HEAD), else main or master if origin has one, else undefined. */
+export async function defaultBranchOf(folder: string, env: Env) {
+  const head = (await run("git", ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { cwd: folder, env, timeout: 30_000 })).stdout.trim();
+  if (head.startsWith("origin/")) return head.slice("origin/".length);
+  for (const b of ["main", "master"]) if ((await run("git", ["rev-parse", "--verify", "-q", `refs/remotes/origin/${b}`], { cwd: folder, env, timeout: 30_000 })).code === 0) return b;
+  return undefined;
+}
+
+/**
+  One repository however its address is written, so two folders can be told to be clones of the same one:
+  `git@github.com:o/n.git`, `ssh://git@github.com/o/n` and `https://github.com/O/n/` are all "github.com/o/n"; a local
+  repository (a path, or file://) is its path. "" for what isn't an address.
+*/
+export function repoKey(url: string) {
+  let u = url.trim().replace(/\/+$/, "").replace(/\.git$/, "").replace(/\/+$/, "");
+  if (!u) return "";
+  if (u.startsWith("file://")) u = u.slice("file://".length);
+  if (u.startsWith("/")) return u.replace(/\/+/g, "/");
+  const scp = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(.+)$/.exec(u);
+  if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return `${scp[1]}/${scp[2].replace(/^\/+/, "")}`.toLowerCase();
+  const web = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(u);
+  if (web) return `${web[1]}/${web[2]}`.toLowerCase();
+  return "";
+}
+
+/**
+  Why an address can't be cloned or fetched from by Liner Code, or undefined when it can: https://, ssh://, git@host:path, or a
+  repository on this computer (file:// or an absolute path). Never one that reads as an option, nor git's ext:: and fd::
+  transports, which run a command of the address's choosing.
+*/
+export function cloneUrlProblem(url: string): string | undefined {
+  const u = url.trim();
+  if (/^[a-z][a-z0-9+.-]*::/i.test(u)) return "That kind of address runs a command, so Liner Code doesn't clone from it.";
+  if (!u || u.length > 2000 || /[\s\0]/.test(u) || u.startsWith("-")) return "That isn't an address git can clone.";
+  if (/^https:\/\/[^/\s]+\/./i.test(u) || /^ssh:\/\/[^/\s]+\/./i.test(u) || /^[\w.-]+@[\w.-]+:[^/]/.test(u) || /^file:\/\/\//.test(u) || u.startsWith("/")) return undefined;
+  return "That isn't an address git can clone (https://, ssh://, git@host:path, or a folder here).";
+}
+
+/** Whether a branch name is one git takes as a branch and no option; checked by git itself. */
+export async function branchOk(name: string, env: Env) {
+  if (!name || name.startsWith("-") || name.length > 250) return false;
+  return (await run("git", ["check-ref-format", "--branch", name], { env, timeout: 30_000 })).code === 0;
+}

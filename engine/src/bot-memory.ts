@@ -36,6 +36,23 @@ export function botMemory(home: string, botId: string): Saved {
   }
 }
 
+/** A bot's memory file as it is, its changes included, for a move to another computer (bot-move.ts): nothing when it has none. */
+export function rawBotMemory(home: string, botId: string): unknown {
+  const file = fileOf(home, botId);
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A memory file that came with a bot from another computer, written as it was, its changes kept so Undo still works. Only lines and changes are kept of it. */
+export function putRawBotMemory(home: string, botId: string, raw: unknown) {
+  const s = (raw && typeof raw === "object" ? raw : {}) as Partial<Saved>;
+  save(home, botId, { lines: Array.isArray(s.lines) ? s.lines : [], changes: Array.isArray(s.changes) ? s.changes : [] });
+}
+
 function save(home: string, botId: string, s: Saved) {
   mkdirSync(botDir(home, botId), { recursive: true });
   // Whole or not at all: half a memory would tell the bot half of what it knew.

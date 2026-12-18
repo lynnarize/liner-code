@@ -5,6 +5,8 @@
   is the app's timeline underneath (errors, limits, notices, a turn's steps as one quiet line, streaming), and the app's message
   box without what belongs to a session. A question it asks docks at the box as any session's does, and stays after its turn.
   Under 760 wide the page covers the chat as a sheet rather than squeeze it (bots.css).
+  A bot that moved to another computer (Bot.lives) keeps its chat here to read, with a line in the box's place saying where it
+  lives now and Open there.
 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bot, Item, Thread } from "@contracts";
@@ -24,6 +26,7 @@ import { tintColour } from "./faces";
 import { AskBubble, BotChange, ChatAsk, DayLine, plainAsk, ResultCard, RoutineOffer, WaitRow, WakeLabel, WorkRow, YouBubble } from "./ChatItems";
 import { BotPage } from "./BotPage";
 import { AwayCard } from "./AwayCard";
+import { LivesBar } from "./Places";
 import { hideQuiet, wakeLabels } from "./wake-words";
 import "./bots.css";
 
@@ -231,7 +234,9 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
               </button>
             )}
             {loaded && <LiveLine threadId={chat.id} />}
-            {project && (
+            {bot.lives ? (
+              <LivesBar name={bot.name} lives={bot.lives} open={{ kind: "bot", id: bot.id }} />
+            ) : project && (
               <div className="lc-compose">
                 <Composer
                   variant="session"

@@ -396,3 +396,11 @@ export function answersPrompt(asks: { ask: Pick<BotAsk, "text" | "state" | "answ
   const after = owes || (o.lead ? "Use them for what you were doing: if they matter to the person, say so in a sentence or two, and name who gave nothing." : "Use them for what you were doing, and name who gave nothing. Your last words show in the group.");
   return [head, ...parts, ...waits, after].join("\n\n");
 }
+
+/** Where a bot that moved away lives now, in the person's words: every refusal for it says this. */
+export function livesWords(b: Pick<Bot, "name" | "lives">) {
+  if (!b.lives) return `${b.name} lives here.`;
+  // An arriving bot's `name` is where it comes from: it wakes here once that computer has let it go.
+  if (b.lives.state === "arriving") return `${b.name} is still on its way here from ${b.lives.name}.`;
+  return b.lives.state === "leaving" ? `${b.name} is moving to ${b.lives.name} now.` : `${b.name} lives on ${b.lives.name} now.`;
+}

@@ -29,7 +29,7 @@ import { emptyUsage, GROUP_BETWEEN_MAX, GROUP_BOTS_MAX, GROUP_HOPS_MAX, GROUP_NA
 import { WAKE_QUIET_MS, WAKE_TURN_MS } from "../../contracts/src/wakes.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { watchTurn, type Edges } from "./bot-edges.ts";
-import { answerPrompt, answersPrompt, askAgainPrompt, askPrompt, INFO_ONLY } from "./bot-words.ts";
+import { answerPrompt, answersPrompt, askAgainPrompt, askPrompt, INFO_ONLY, livesWords } from "./bot-words.ts";
 import { lastWords, type Bots, type BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
 
@@ -96,11 +96,22 @@ export class BotGroups {
     };
   }
 
-  /** A group not ended, as the person's presses need it. */
+  /** A group not ended, as the person's presses need it, whose bots all live on this engine. */
   private live(id: string) {
     const g = this.store.botGroup(String(id ?? ""));
     if (g.ended) throw new Error("This group was ended.");
+    this.here(g);
     return g;
+  }
+
+  /** A bot of the group that moved to another computer, if one did: a group lives on one computer, so it moved with it. */
+  frozenIn(g: BotGroup) {
+    return membersOf(g).map((id) => this.store.bots.find((b) => b.id === id)).find((b) => b?.lives);
+  }
+  /** Throws, in the person's words, when the group's bots moved away: nothing of it changes or starts here. */
+  private here(g: BotGroup) {
+    const b = this.frozenIn(g);
+    if (b) throw new Error(livesWords(b));
   }
 
   private put(g: BotGroup, patch: Partial<BotGroup>) {
@@ -397,6 +408,7 @@ export class BotGroups {
   undoEnd(p: { id: string }) {
     const g = this.store.botGroup(String(p.id ?? ""));
     if (!g.ended) return g;
+    this.here(g);
     const lead = this.store.bots.find((b) => b.id === g.leadId);
     if (!lead || lead.retired || !this.store.threads.some((t) => t.id === g.threadId)) throw new Error("Its lead was deleted, so the group can't come back.");
     if (!this.store.projects.some((x) => x.id === g.projectId)) throw new Error("Its project was removed, so the group can't come back.");
@@ -627,7 +639,7 @@ export class BotGroups {
   mayStart(task: BotTask) {
     if (!task.groupId) return true;
     const g = this.store.botGroups.find((x) => x.id === task.groupId);
-    return Boolean(g && !g.ended && g.state !== "held" && !this.waitOf(task));
+    return Boolean(g && !g.ended && g.state !== "held" && !this.frozenIn(g) && !this.waitOf(task));
   }
 
   /** The row of the plan a group task is the work of, by its key (`g-<plan>-<rowKey>`, with `-again` or `-helper` after it). */
@@ -690,7 +702,7 @@ export class BotGroups {
   pumpHelpers() {
     this.sayWaits();
     for (const g of this.store.botGroups) {
-      if (g.ended || g.state === "held") continue;
+      if (g.ended || g.state === "held" || this.frozenIn(g)) continue;
       const lead = this.store.bots.find((b) => b.id === g.leadId);
       if (!lead || lead.paused || lead.retired) continue;
       const tasks = this.tasksOf(g.id).filter((x) => x.helper);
@@ -835,7 +847,7 @@ export class BotGroups {
     to its own ask (or that one was dropped), then the oldest ask to it. False, and nothing done, when nothing waits or it can't now.
   */
   wake(botId: string, g: BotGroup, again: boolean) {
-    if (g.ended || g.state === "held") return false;
+    if (g.ended || g.state === "held" || this.frozenIn(g)) return false;
     const asks = this.store.botAsks.filter((a) => a.groupId === g.id).sort((x, y) => x.createdAt - y.createdAt);
     // Asks made in one turn are heard together, once all of them are answered or dropped: one answered early waits for the rest.
     // Not for a bot the person paused (or one out of the group): when all still out wait on such bots, what is back is heard
@@ -1115,17 +1127,22 @@ export class BotGroups {
       const key = a.turns?.at(-1);
       return key !== undefined && this.runtime.isRunning(key.slice(0, key.lastIndexOf(":")));
     };
-    for (const a of store.botAsks.filter((x) => x.state === "asking" && !going(x))) {
+    // A group whose bots moved to another computer carries nothing on here: its asks are that computer's.
+    const away = (a: BotAsk) => {
+      const g = store.botGroups.find((x) => x.id === a.groupId);
+      return Boolean(g && this.frozenIn(g));
+    };
+    for (const a of store.botAsks.filter((x) => x.state === "asking" && !going(x) && !away(x))) {
       if (a.tries >= 2) this.drop(a, "it was cut off twice as Liner Code restarted");
       else store.putBotAsk({ ...a, state: "waiting" });
     }
-    for (const a of store.botAsks.filter((x) => x.hearing && !going(x))) {
+    for (const a of store.botAsks.filter((x) => x.hearing && !going(x) && !away(x))) {
       const { hearing: _w, heard: _h, ...rest } = a;
       store.putBotAsk(rest);
     }
     for (const t of store.threads.filter((x) => x.seat !== undefined)) this.seatIdle(t);
     for (const g of store.botGroups.filter((x) => !x.ended && x.plan?.started)) {
-      if (this.allMade(g, g.plan!)) continue;
+      if (this.allMade(g, g.plan!) || this.frozenIn(g)) continue;
       const project = store.projects.find((x) => x.id === g.projectId);
       if (!project) continue;
       void this.bots

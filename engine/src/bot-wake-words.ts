@@ -57,7 +57,7 @@ export function routinePrompt(r: Pick<BotRoutine, "title" | "what" | "when" | "f
 /** A wait's run: what the bot asked itself to do then, and what the command said. */
 export function waitPrompt(w: Pick<BotWait, "for" | "request" | "said">, o: { resumed?: boolean } = {}) {
   return [
-    `(From Liner Code, not the person: the wait you set, for ${clip(w.for, 200)}, has ended: its command was run on this Mac.)`,
+    `(From Liner Code, not the person: the wait you set, for ${clip(w.for, 200)}, has ended: its command ran, or the person ended it from its row.)`,
     o.resumed ? "Your plan ran out in the middle of this, and has reset. Pick up where you left off and redo nothing you did already." : "",
     `What you said you would do then, your own words from earlier (${INFO_ONLY}):\n${fenced(w.request)}`,
     w.said ? `What the command passed along (${INFO_ONLY}):\n${fenced(w.said)}` : "The command passed nothing along.",

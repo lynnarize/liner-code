@@ -45,6 +45,12 @@ echo "→ Packing Liner headless"
 npm run headless:pack >/dev/null
 mkdir -p "$STAGE/headless"
 cp "dist/liner-code-headless-$VERSION.tgz" "$STAGE/headless/liner-code-headless.tgz"
+# Liner Code's engine for your own server, which this app sends there over SSH (engine/src/servers.ts, serverPackage): packed
+# for this version and put beside the engine as server/liner-code-server.tgz.
+echo "→ Packing the server engine"
+npm run server:pack >/dev/null
+mkdir -p "$STAGE/server"
+cp "dist/liner-code-server-$VERSION.tgz" "$STAGE/server/liner-code-server.tgz"
 cat > "$STAGE/package.json" <<JSON
 { "name": "liner-code", "productName": "Liner Code", "version": "$VERSION", "type": "module", "main": "desktop/dist/main.cjs", "liner": { "releases": "$REPO" } }
 JSON

@@ -3,6 +3,8 @@
   clock for a time, an eye for a check), its title, when it runs and how its last run went, and its switch; a row opens the
   New routine pop-up on it, with Run now and Remove. Waits: what it waits for and until when, Copy command and Drop. Limits:
   its wakes this week against its cap (a picker), its tool's plan windows, and a line on whose count is whose.
+  On a server a check's row says it runs there, and a wait's says its command runs there, with End it now in place of a
+  command you could run yourself.
 */
 import { useState } from "react";
 import type { Bot, BotRoutine, BotWait } from "@contracts";
@@ -12,6 +14,7 @@ import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { LimitRow, NamedSwitch } from "../ui";
 import { NewRoutine } from "./NewRoutine";
+import { serverName } from "./server-words";
 import { BOT_CAPS, botWeek, botWindows, lastWords, routineIcon, tokenWords, waitWords, whenWords } from "./wake-words";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -26,6 +29,7 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
   const waits = allWaits.some((w) => w.botId === bot.id && w.state === "waiting") ? allWaits.filter((w) => w.botId === bot.id && w.state === "waiting").sort((a, b) => a.createdAt - b.createdAt) : NO_WAITS;
   // The pop-up: a new routine (null) or the one to change; closed, undefined.
   const [editing, setEditing] = useState<BotRoutine | null | undefined>(undefined);
+  const runsOn = useEngine((s) => serverName(s));
   const now = Date.now();
   return (
     <>
@@ -43,6 +47,7 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
             {routines.map((r) => {
               const last = lastWords(r, runs, now);
               const Icon = routineIcon(r.when) === "eye" ? I.eye : I.clock;
+              const where = runsOn && r.when.kind === "check" ? ` Runs on ${runsOn}.` : "";
               return (
                 <li key={r.id} className="lc-wr-row" data-off={!r.on || undefined}>
                   <button type="button" className="lc-bp-task l-focus" aria-label={`${r.title}: ${whenWords(r.when, now)}. ${last.text}. Change it`} onClick={() => setEditing(r)}>
@@ -50,7 +55,7 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
                     <span className="lc-bp-tw">
                       <span className="lc-bp-tn">{r.title}</span>
                       <span className="lc-bp-ts">
-                        {whenWords(r.when, now)}. <span data-tone={last.tone}>{last.text}</span>
+                        {whenWords(r.when, now)}.{where} <span data-tone={last.tone}>{last.text}</span>
                       </span>
                     </span>
                   </button>
@@ -67,7 +72,7 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
             </div>
             <ul className="lc-bp-rows" aria-labelledby="lc-bp-wt">
               {waits.map((w) => (
-                <WaitLine key={w.id} wait={w} now={now} />
+                <WaitLine key={w.id} wait={w} now={now} runsOn={runsOn} />
               ))}
             </ul>
           </>
@@ -79,16 +84,21 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
 }
 
 /** One wait on the page: what it waits for and until when, Copy command and Drop. */
-function WaitLine({ wait, now }: { wait: BotWait; now: number }) {
+function WaitLine({ wait, now, runsOn }: { wait: BotWait; now: number; /** The server whose engine the window sees, where its command runs. */ runsOn?: string }) {
   const words = waitWords(wait, now);
   const [busy, setBusy] = useState(false);
   return (
     <li className="lc-bp-mem">
       <span className="lc-bp-tw">
         <span className="lc-bp-mt">{words.title}</span>
-        {words.until && <span className="lc-bp-ts">{words.until}</span>}
+        {(words.until || runsOn) && <span className="lc-bp-ts">{[words.until, runsOn ? `Its command runs on ${runsOn}` : ""].filter(Boolean).join(". ")}</span>}
       </span>
-      <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label={`Copy the command that ends it: ${words.title}`} onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: "Put it after your command, on this Mac.", duration: 3000 }), fail)}>
+      {runsOn && (
+        <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} aria-label={`End it now: ${words.title}`} onClick={() => (setBusy(true), void rpc("bots.endWait", { id: wait.id }).catch(fail).finally(() => setBusy(false)))}>
+          End it now
+        </button>
+      )}
+      <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label={`Copy the command that ends it: ${words.title}`} onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: `Put it after your command, on ${runsOn ?? "this Mac"}.`, duration: 3000 }), fail)}>
         Copy command
       </button>
       <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} aria-label={`Drop: ${words.title}`} onClick={() => (setBusy(true), void rpc("bots.dropWait", { id: wait.id }).catch(fail).finally(() => setBusy(false)))}>

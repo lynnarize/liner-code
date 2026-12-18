@@ -11656,3 +11656,75 @@ button.lc-cardl-r {
     transition-timing-function: linear !important;
   }
 }
+
+/* ---------- Your server's window (bots/Places.tsx) ---------- */
+/* A window that looks at a server's engine: the strip across its top, then the app as ever under it. The strip is the row the
+   traffic lights sit in, so the app under it makes no room for them (their x and y read as 0 in there, as in full screen). */
+.lc-placed {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.lc-placed > .lc-app {
+  --lc-lights-x: 0px;
+  --lc-lights-y: 0px;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  padding-top: 0;
+}
+/* The strip in the top row's look, flat on the ground: an icon, the server's name, "your server" and how its link stands in
+   grey, Back to this Mac at its end. It starts after the traffic lights and is as high as they need, centred on them. */
+.lc-pstrip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--lc-head);
+  box-sizing: border-box;
+  padding: 0 8px 0 max(16px, calc(var(--lc-lights-x, 0px) + 12px));
+  background: var(--lc-ground);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  white-space: nowrap;
+}
+html[data-native="mac"] .lc-pstrip {
+  min-height: max(var(--lc-head), min(56px, calc(var(--lc-lights-y, 22px) * 2)));
+}
+.lc-pstrip-i {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-pstrip-n {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-pstrip-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-pstrip-l[data-state="offline"] {
+  color: var(--l-warn-text);
+}
+/* While the server hasn't answered: a plain sentence in the middle of the window, under the strip. */
+.lc-paway {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 24px 10vh;
+  text-align: center;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-paway b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-paway p {
+  max-width: 420px;
+  margin: 0;
+  line-height: 19px;
+}

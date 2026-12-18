@@ -20,6 +20,9 @@ import { BotFace } from "./Face";
 import { botById, copyNote, taskMark, taskWords } from "./words";
 import { againOn, groupTaskWords } from "./groups";
 import { clockOf, commandLine, routineIcon, waitWords, whenWords, type WakeLabel as WakeLabelOf } from "./wake-words";
+import { onWords, serverName } from "./server-words";
+import { appZone } from "./zone";
+import { PushedLine } from "./BotWork";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -57,7 +60,8 @@ export function WorkRow({ it, bot, group, helper }: { it: Extract<Item, { kind: 
   const doer = useEngine((s) => (group && task && !task.helper ? botById(s.bots, task.botId) : undefined)) ?? bot;
   const owner = useEngine((s) => (group && task?.groupId ? s.botGroups.find((g) => g.id === task.groupId) : undefined));
   const [taking, setTaking] = useState(false);
-  const words = task ? (group ? groupTaskWords(task, thread, undefined, doer) : taskWords(task, thread)) : "Gone";
+  // Its session stayed on the computer the bot moved from: said so, rather than a row that opens nothing.
+  const words = task?.on && !thread ? onWords(task.on) : task ? (group ? groupTaskWords(task, thread, undefined, doer) : taskWords(task, thread)) : "Gone";
   const again = group ? againOn(task, owner) : undefined;
   const tryAgain = () => {
     if (!task || !owner || again?.off) return;
@@ -90,6 +94,7 @@ export function WorkRow({ it, bot, group, helper }: { it: Extract<Item, { kind: 
       ) : (
         <div className="lc-bc-wrow">{body}</div>
       )}
+      {task?.pushed && <PushedLine task={task} />}
       {(note || (task?.state === "line" && !group) || again) && (
         <div className="lc-bc-wfoot">
           {note && <span className="lc-bc-wnote">{note}</span>}
@@ -277,12 +282,14 @@ export function ChatAsk({ threadId, it }: { threadId: string; it: Extract<Item, 
 */
 export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "routineoffer" }>; threadId: string; bot: Bot | undefined }) {
   const project = useEngine((s) => (it.draft.projectId ? s.projects.find((p) => p.id === it.draft.projectId)?.name : undefined));
+  const runsOn = useEngine((s) => serverName(s));
   const [busy, setBusy] = useState(false);
   const d = it.draft;
   const Icon = routineIcon(d.when) === "eye" ? I.eye : I.clock;
   const answer = (yes: boolean) => {
     setBusy(true);
-    void rpc("bots.answerRoutine", { threadId, item: it.id, yes })
+    // A daily time made from the offer is read at the person's own clock, wherever the bot lives.
+    void rpc("bots.answerRoutine", { threadId, item: it.id, yes, zone: appZone() })
       .catch(fail)
       .finally(() => setBusy(false));
   };
@@ -298,7 +305,10 @@ export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: 
         <p className="lc-bc-ox">{d.what}</p>
         {d.when.kind === "check" && (
           <p className="lc-bc-ocmd">
-            <span>It runs{project ? ` in ${project}` : ""}, without a model:</span>
+            <span>
+              {runsOn ? `Runs on ${runsOn}` : "It runs"}
+              {project ? ` in ${project}` : ""}, without a model:
+            </span>
             <code className="lc-mono">{commandLine(d.when.command)}</code>
           </p>
         )}
@@ -326,6 +336,7 @@ export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: 
 /** A wait the bot set (bot_wait): what it waits for, the command that ends it with Copy, how it stands now, and Drop while it waits. */
 export function WaitRow({ it }: { it: Extract<Item, { kind: "botwait" }> }) {
   const wait = useEngine((s) => s.botWaits.find((w) => w.id === it.waitId));
+  const runsOn = useEngine((s) => serverName(s));
   const [busy, setBusy] = useState(false);
   if (!wait) return <p className="lc-bc-wake">This wait is gone.</p>;
   const words = waitWords(wait);
@@ -339,14 +350,20 @@ export function WaitRow({ it }: { it: Extract<Item, { kind: "botwait" }> }) {
       </div>
       <div className="lc-bc-wcmd">
         <code className="lc-mono">{wait.command}</code>
-        <button type="button" className="lc-ib l-focus" aria-label="Copy the command" title="Copy the command" onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: "Put it after your command, on this Mac.", duration: 3000 }), fail)}>
+        <button type="button" className="lc-ib l-focus" aria-label="Copy the command" title="Copy the command" onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: `Put it after your command, on ${runsOn ?? "this Mac"}.`, duration: 3000 }), fail)}>
           <I.copy size={16} />
         </button>
       </div>
       {wait.state === "waiting" && (
         <div className="lc-bc-rf">
-          <span>Running it on this Mac wakes it once.</span>
+          <span>{runsOn ? `Its command runs on ${runsOn}.` : "Running it on this Mac wakes it once."}</span>
           <span className="lc-grow" />
+          {/* On a server you can't run the command yourself from here: End it now ends the wait as the command would. */}
+          {runsOn && (
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => (setBusy(true), void rpc("bots.endWait", { id: wait.id }).catch(fail).finally(() => setBusy(false)))}>
+              End it now
+            </button>
+          )}
           <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => (setBusy(true), void rpc("bots.dropWait", { id: wait.id }).catch(fail).finally(() => setBusy(false)))}>
             Drop
           </button>

@@ -13,6 +13,8 @@ import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { codeProjects } from "../model";
 import { Dialog, TwoPress } from "../system";
+import { serverName } from "./server-words";
+import { appZone, zoned } from "./zone";
 import { CHECK_MINUTES, commandLine, EVERY_HOURS, formOf, isCheck, needsProject, newForm, ROUTINE_CAPS, routineWeek, splitCommand, titleFrom, tokenWords, whenOf, whenWords, type RoutineForm, type WhenPick } from "./wake-words";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -32,6 +34,8 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
   // The store's list itself, filtered once it changes: a selector that filtered would hand back a new list on every read.
   const all = useEngine((s) => s.projects);
   const projects = useMemo(() => codeProjects(all), [all]);
+  // The server whose engine this window sees, where a check's command runs; none on this Mac.
+  const runsOn = useEngine((s) => serverName(s));
   const [what, setWhat] = useState(routine?.what ?? "");
   const [title, setTitle] = useState(routine?.title ?? "");
   // The title follows what it does until you write one yourself.
@@ -56,7 +60,9 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
     if (missing || "missing" in when) return setError(missing ?? null);
     setBusy(true);
     setError(null);
-    const fields = { title: shownTitle.trim(), what: what.trim(), when, atLimit, missed, weekCap };
+    // A daily time goes with a zone: the app's own, or, for a routine kept in another, that one, so its time keeps its meaning.
+    const keptZone = routine?.when.kind === "daily" ? routine.when.zone : undefined;
+    const fields = { title: shownTitle.trim(), what: what.trim(), when: zoned(when, keptZone ?? appZone()), atLimit, missed, weekCap };
     // The picker shows for checks only; a routine the bot offered about a project keeps it when you change its time.
     const call = routine ? rpc("bots.updateRoutine", { id: routine.id, ...fields, projectId: projectId || null }) : rpc("bots.addRoutine", { botId: bot.id, ...fields, ...(check && projectId ? { projectId } : {}) });
     void call.then(
@@ -245,7 +251,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             </div>
           )}
         </div>
-        {check && <p className="lc-nb-hint">Checks run on this Mac without a model, so watching costs nothing.</p>}
+        {check && (runsOn ? <p className="lc-nb-hint">Runs on {runsOn}: checks run there without a model, so watching costs nothing.</p> : <p className="lc-nb-hint">Checks run on this Mac without a model, so watching costs nothing.</p>)}
         {error && (
           <p className="lc-nb-hint" data-k="warn" role="alert">
             {error}

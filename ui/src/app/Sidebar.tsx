@@ -79,6 +79,7 @@ import { StopIcon } from "@phosphor-icons/react";
 import { CarryOn } from "./CarryOn";
 // Sidebar B (2026-12-17): the Bots list over Sessions, the face of the bot that does a piece of work, and the tools' logos in their makers' own colours at a row's end.
 import { BotList, GroupList, useListedBots } from "./bots/BotList";
+import { openBotPlaces } from "./bots/places-nav";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
 import { fromGroupSaid, fromWords, groupById } from "./bots/groups";
@@ -1185,12 +1186,14 @@ export function Sidebar({ current, onOpen, onNew, onLibrary, libraryOn, onSettin
             </button>
             <span className="lc-grow" />
             {onNewGroup && listedBots.live.length > 0 ? (
-              // With a bot to lead one, the + offers a group chat too: a small menu of the two.
+              // With a bot to lead one, the + offers a group chat too, and where your bots live (this Mac, your servers): a small menu.
               <Pop label="New bot or group chat" menu align="end" width={200} triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "New bot or group chat" }} trigger={<N.plus size={16} />}>
                 {(close) => (
                   <div className="lc-sb-menu lc-sl-menu">
                     <Row title="New bot" icon={<I.robot size={16} />} keepIcon onPick={() => (close(), onNewBot())} />
                     <Row title="New group chat" icon={<I.group size={16} />} keepIcon onPick={() => (close(), onNewGroup())} />
+                    <Sep />
+                    <Row title="Where bots live" icon={<I.server size={16} />} keepIcon onPick={() => (close(), openBotPlaces())} />
                   </div>
                 )}
               </Pop>

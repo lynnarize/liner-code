@@ -105,7 +105,9 @@ test("Home sends only the project and the words to an environment, and refuses o
   assert.match(home, /<BranchChip [^\n]*away=\{Boolean\(env\)\} \/>/);
   assert.match(home, /if \(!project\.git \|\| away\) return null;/, "the branch chip steps aside on an environment");
   assert.match(home, /const env = project\?\.git && !inWorktree && !comparing \? computers\.find\(\(c\) => c\.id === envId\) : undefined;/, "a forgotten environment falls back to this Mac, and the fixed chips stay");
-  assert.match(home, /runOn \? \(\s*<RunOn [^\n]*\/>\s*\) : \(\s*<>\s*\{\/\*[^\n]*\*\/\}\s*<PanelHead>\{os\.Here\}<\/PanelHead>\s*<Row title="This checkout"/, "with no environments the chip is as it was");
+  assert.match(home, /runOn \? \(\s*<RunOn [^\n]*\/>\s*\) : \(\s*<>\s*\{\/\*[^\n]*\*\/\}\s*<PanelHead>\{here\}<\/PanelHead>\s*<Row title="This checkout"/, "with no environments the chip is as it was");
+  // `here` is this Mac, or in a server's window the server (bots step 5).
+  assert.match(home, /const here = onServer \?\? os\.Here;/);
   assert.match(home, /const refused = homeRefusal\([^\n]*\);\s*setSay\(refused\);/);
   assert.match(home, /<PanelHead>Run on<\/PanelHead>/);
   assert.match(home, /<Row title="Add environment" icon=\{<I\.plus size=\{14\} \/>\} onPick=\{\(\) => \(close\(\), addEnvironment\(\)\)\} \/>/);

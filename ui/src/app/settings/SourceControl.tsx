@@ -10,7 +10,7 @@ import type { ScmTool, ScmTokenId, Settings } from "@contracts";
 import { hostOn, scmKey, scmSettings, trackerOn } from "@contracts";
 import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
-import { bridge } from "../bridge";
+import { bridge, keyRefused } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
@@ -94,6 +94,9 @@ function KeyField({ id, onDone }: { id: ScmTokenId; onDone: () => void }) {
   const go = async () => {
     const key = v.trim();
     if (!key || busy) return;
+    // On a server's window the key would reach the server's engine before the keychain refused it: refused first, here.
+    const no = keyRefused();
+    if (no) return fail(new Error(no));
     setBusy(true);
     try {
       // The engine takes it first (Linear's is checked with Linear), then the keychain keeps it for the next launch.

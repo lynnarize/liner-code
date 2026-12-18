@@ -46,7 +46,7 @@ import { loadLayeredPatch, permissionFor } from "./patches.ts";
 import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer } from "./risk.ts";
 import { heldRead, uid, type Store } from "./store.ts";
 import { botMemory } from "./bot-memory.ts";
-import { botMemoryNote, chatOnly, chatSoul, groupLines, groupSoul, helperSoul, seatSoul, workSoul } from "./bot-words.ts";
+import { botMemoryNote, chatOnly, chatSoul, groupLines, groupSoul, helperSoul, livesWords, seatSoul, workSoul } from "./bot-words.ts";
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
 import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, knownWays, leadRules, NOBODY, SIDEKICK_MS, sidekickResult, sidekickRules, sidekickTitle, taskOf, tookBackOf, UNSTARTED, type BriefMark, type BriefOutcome } from "./sidekick.ts";
@@ -324,6 +324,11 @@ export class Runtime {
   /** Threads a routine is working in right now, with nobody watching. */
   private unattended = new Set<string>();
   private quitting = false;
+  /**
+    Set while a server's engine goes down or restarts once idle (main.ts, LINER_SERVER): what it says to a message, which starts no
+    new turn meanwhile, and no bot wakes. Turns already going run on to their end.
+  */
+  draining?: string;
   /** When each tool that ran out of usage has it again: a limit is the account's, whichever session met it. */
   private limitedUntil = new Map<string, number>();
   /** Keys you added, by provider; handed to the tools that use them, never written to disk. */
@@ -681,6 +686,12 @@ export class Runtime {
 
   /** What you wrote while it worked goes next, as one message, unless something waits on you. */
   private drain(threadId: string) {
+    // Nothing goes in a chat of a bot that moved away, or is still on its way here: it runs on the other computer.
+    const frozen = this.store.threads.find((x) => x.id === threadId);
+    if (frozen && this.frozenWords(frozen)) {
+      this.wakes.delete(threadId);
+      return;
+    }
     // A turn the tool began by itself goes first: it happened before what you queued.
     const waking = this.wakes.get(threadId);
     this.wakes.delete(threadId);
@@ -892,6 +903,18 @@ export class Runtime {
     if (t.bot === undefined && t.work?.helper) return undefined;
     const id = t.bot ?? t.work?.botId;
     return id === undefined ? undefined : this.store.bots?.find((b) => b.id === id && !b.retired);
+  }
+
+  /**
+    Why nothing may start in a thread of a bot that moved to another computer (Bot.lives), in the person's words, or undefined:
+    its own chat and seats, and a group chat any of whose bots moved, as a group lives on one computer.
+  */
+  frozenWords(t: Pick<Thread, "bot" | "room" | "seat">): string | undefined {
+    const bot = t.bot === undefined ? undefined : this.store.bots?.find((b) => b.id === t.bot);
+    if (bot?.lives) return livesWords(bot);
+    const g = (t.room ?? t.seat) === undefined ? undefined : this.store.botGroups?.find((x) => x.id === (t.room ?? t.seat));
+    const away = g && membersOf(g).map((id) => this.store.bots?.find((b) => b.id === id)).find((b) => b?.lives);
+    return away ? livesWords(away) : undefined;
   }
 
   /**
@@ -1671,6 +1694,10 @@ export class Runtime {
   */
   async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string, from?: Sender) {
     if (this.mirror(threadId)) throw new Error(MIRROR);
+    // A bot that moved away takes no message here: it lives, and is written to, on the other computer.
+    const frozen = this.frozenWords(this.store.thread(threadId));
+    if (frozen) throw new Error(frozen);
+    if (this.draining) throw new Error(this.draining);
     if (from) {
       if (this.isRunning(threadId) || this.asking(threadId) || this.pastCap(this.store.thread(threadId)) || this.store.thread(threadId).queue?.length) {
         this.enqueue(threadId, text, files, undefined, undefined, shown, false, from);
@@ -1734,7 +1761,7 @@ export class Runtime {
   */
   wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: TurnEnd | null) => void; woke?: TurnOptions["woke"] }): boolean {
     const t = this.store.threads.find((x) => x.id === threadId);
-    if (!t || this.quitting || this.mirror(threadId) || this.isRunning(threadId) || t.archived || t.status === "limited" || t.queue?.length || this.asking(threadId) || this.pastCap(t)) return false;
+    if (!t || this.quitting || this.draining || this.frozenWords(t) || this.mirror(threadId) || this.isRunning(threadId) || t.archived || t.status === "limited" || t.queue?.length || this.asking(threadId) || this.pastCap(t)) return false;
     try {
       o.begins?.();
     } catch (e) {
@@ -4381,6 +4408,8 @@ export class Runtime {
       if (this.reopened.has(key)) continue;
       // A paused bot's chat runs nothing: it carries on once the bot is on again, if its window is still fresh then.
       if (t.bot !== undefined && this.botOf(t)?.paused) continue;
+      // Nor a chat of a bot that moved away or is still arriving: it carries on, if at all, on the computer it lives on.
+      if (this.frozenWords(t)) continue;
       // Nor does a group the person stopped or ended: Go on (or Undo) is theirs.
       if (this.groupHolds(t)) continue;
       this.reopened.add(key);
@@ -4493,8 +4522,10 @@ export class Runtime {
   /** Whether a thread whose turn the engine cut may carry on by itself now (continueAfterRestart's rules for the thread). */
   private mayCarry(t: Thread, now: number) {
     if (t.status !== "idle" || t.archived || t.routine || (t.snoozedUntil ?? 0) > now) return false;
-    // A paused bot's chat runs nothing: it waits for the person to turn the bot on and write. Nor does an ended group's chat.
+    // A paused bot's chat runs nothing: it waits for the person to turn the bot on and write. Nor does an ended group's chat,
+    // nor any chat of a bot that moved to another computer (it carries on there).
     if (t.bot !== undefined && this.botOf(t)?.paused) return false;
+    if (this.frozenWords(t)) return false;
     if ((t.room ?? t.seat) !== undefined && this.store.botGroups?.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) return false;
     if ((t.work?.groupId || t.room !== undefined || t.seat !== undefined) && this.groupHolds(t)) return false;
     // A turn answering a bot's ask is asked again by the group (bot-groups.ts engineStarted), once: carried on here too, it

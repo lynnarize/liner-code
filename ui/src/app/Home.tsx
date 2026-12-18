@@ -18,6 +18,7 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
 import { ChoiceChip, Composer, type PlusChoice, type RunSettings } from "./Composer";
 import { getState, rpc, useEngine } from "./engine";
+import { serverName } from "./bots/server-words";
 import { I } from "./icons";
 import { listedProjects, pairEffortFor, since, startEffort } from "./model";
 import { ProjectMark } from "./ProjectMark";
@@ -479,11 +480,15 @@ function BaseRows({ projectId, current, onPick }: { projectId: string; current?:
   which opens Settings › Environments with its dialog. One picked, the chip names it.
 */
 function WhereChip({ project, worktree, onWorktree, inWorktree, comparing, computers, env, onEnv }: { project: Project; worktree: boolean; onWorktree: (on: boolean) => void; inWorktree?: { path: string; branch?: string }; comparing: boolean; computers: Computer[]; env?: Computer; onEnv: (id: string | null) => void }) {
-  const fixed = !project.git ? os.Here : inWorktree ? `${os.Here} · this worktree` : comparing ? `${os.Here} · a worktree each` : undefined;
+  // In a server's window the session works on the server, so the chip names it rather than this Mac.
+  const onServer = useEngine((s) => serverName(s));
+  const here = onServer ?? os.Here;
+  const hereIcon = onServer ? <I.server size={14} /> : <I.laptop size={14} />;
+  const fixed = !project.git ? here : inWorktree ? `${here} · this worktree` : comparing ? `${here} · a worktree each` : undefined;
   if (fixed)
     return (
       <span className="lc-chip lc-home-chip" data-still title={inWorktree ? "Carrying on in this worktree" : comparing ? "Each model works in a worktree of its own" : undefined}>
-        <ChipFace icon={<I.laptop size={14} />}>
+        <ChipFace icon={hereIcon}>
           <span className="lc-home-cap">{fixed}</span>
         </ChipFace>
       </span>
@@ -497,18 +502,18 @@ function WhereChip({ project, worktree, onWorktree, inWorktree, comparing, compu
       menu
       triggerClass="lc-chip lc-home-chip"
       trigger={
-        <ChipFace icon={env ? <I.server size={14} /> : <I.laptop size={14} />} caret>
-          <span className="lc-home-cap">{env ? env.name : `${os.Here} · ${worktree ? "new worktree" : "this checkout"}`}</span>
+        <ChipFace icon={env ? <I.server size={14} /> : hereIcon} caret>
+          <span className="lc-home-cap">{env ? env.name : `${here} · ${worktree ? "new worktree" : "this checkout"}`}</span>
         </ChipFace>
       }
     >
       {(close) =>
         runOn ? (
-          <RunOn worktree={worktree} onWorktree={onWorktree} computers={computers} env={env} onEnv={onEnv} close={close} />
+          <RunOn here={here} worktree={worktree} onWorktree={onWorktree} computers={computers} env={env} onEnv={onEnv} close={close} />
         ) : (
           <>
             {/* Named for what the group is (menus in named groups): the places on this computer it can work in. */}
-            <PanelHead>{os.Here}</PanelHead>
+            <PanelHead>{here}</PanelHead>
             <Row title="This checkout" icon={<I.laptop size={14} />} on={!worktree} onPick={() => (onWorktree(false), close())} />
             <Row title="A new worktree" icon={<I.branch size={14} />} on={worktree} onPick={() => (onWorktree(true), close())} />
           </>
@@ -525,15 +530,15 @@ const addEnvironment = () => {
 };
 
 /** The place chip's menu once you have an environment: Run on, this Mac's two places, each environment, and Add environment. */
-function RunOn({ worktree, onWorktree, computers, env, onEnv, close }: { worktree: boolean; onWorktree: (on: boolean) => void; computers: Computer[]; env?: Computer; onEnv: (id: string | null) => void; close: () => void }) {
+function RunOn({ here, worktree, onWorktree, computers, env, onEnv, close }: { here: string; worktree: boolean; onWorktree: (on: boolean) => void; computers: Computer[]; env?: Computer; onEnv: (id: string | null) => void; close: () => void }) {
   const threads = useEngine((s) => s.threads);
   const links = useLinks(computers);
   const now = useEvery(15_000);
   return (
     <>
       <PanelHead>Run on</PanelHead>
-      <Row title={`${os.Here} · this checkout`} icon={<I.laptop size={14} />} on={!env && !worktree} onPick={() => (onEnv(null), onWorktree(false), close())} />
-      <Row title={`${os.Here} · a new worktree`} icon={<I.branch size={14} />} on={!env && worktree} onPick={() => (onEnv(null), onWorktree(true), close())} />
+      <Row title={`${here} · this checkout`} icon={<I.laptop size={14} />} on={!env && !worktree} onPick={() => (onEnv(null), onWorktree(false), close())} />
+      <Row title={`${here} · a new worktree`} icon={<I.branch size={14} />} on={!env && worktree} onPick={() => (onEnv(null), onWorktree(true), close())} />
       {computers.map((c) => (
         <EnvRow key={c.id} c={c} link={links[c.id]} threads={threads} now={now} on={env?.id === c.id} onPick={() => (onEnv(c.id), close())} />
       ))}

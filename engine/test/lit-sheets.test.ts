@@ -129,5 +129,5 @@ test("A menu names its groups with a grey label 26 high, its rows are 30, the pi
   assert.ok(rules(css, ".lc-row[data-on]").some((b) => value(b, "background") === "none"), "a picked row takes a fill as well as its check");
   const home = src("app/Home.tsx");
   const where = home.slice(home.indexOf("function WhereChip("), home.indexOf("function BranchChip("));
-  assert.match(where, /<PanelHead>\{os\.Here\}<\/PanelHead>\s*<Row title="This checkout"/);
+  assert.match(where, /<PanelHead>\{here\}<\/PanelHead>\s*<Row title="This checkout"/);
 });

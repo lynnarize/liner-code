@@ -4,9 +4,17 @@
   Flags: --port <n> (0 picks a free one), --ui <dir> (serve the built app), --dev (a fixed
   token for the Vite dev server). The shell writes the token and keys as the first line on stdin
   (LINER_SECRETS=stdin; LINER_TOKEN by hand), and nothing the engine starts inherits them.
+
+  A server's engine (contracts/src/servers.ts, server-mode.ts): LINER_SERVER=1, its home LINER_HOME (~/.liner-server unless
+  set), run by a systemd user service on the person's Linux machine, or by hand:
+    LINER_SERVER=1 LINER_HOME=/tmp/x node engine/src/main.ts
+  Its token is <home>/token (0600, made the first time), never stdin, argv or the environment; it listens on 127.0.0.1 and on
+  <home>/run/engine.sock; its stdin closing doesn't stop it; SIGTERM waits for the turns going (SERVER_DRAIN_MS, or
+  LINER_DRAIN_MS for a test) before it quits. The usage ping, the update check, Liner MCP's listener and the Funnel are off.
 */
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { createApi } from "./api.ts";
 import { Routines } from "./routines.ts";
@@ -28,7 +36,9 @@ import { Bots } from "./bots.ts";
 import { Sources } from "./sources.ts";
 import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
-import { HOME_HELD, ROUTINES_ON } from "../../contracts/src/index.ts";
+import { HOME_HELD, ROUTINES_ON, SERVER_HOME } from "../../contracts/src/index.ts";
+import { ServerMode, serverSocket, serverToken } from "./server-mode.ts";
+import { Servers } from "./servers.ts";
 import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
@@ -45,6 +55,9 @@ const arg = (name: string) => {
   return i < 0 ? undefined : process.argv[i + 1];
 };
 const dev = process.argv.includes("--dev");
+// A server's engine (server-mode.ts): its own home unless one is given, set before anything reads LINER_HOME.
+const serving = process.env.LINER_SERVER === "1";
+if (serving) process.env.LINER_HOME ||= join(homedir(), SERVER_HOME);
 // A dev run only: shorter waits for Antigravity's quiet watchdog and silence hint (LINER_DEV_QUIET_MS, LINER_DEV_HINT_MS), for checks.
 if (dev) devWaits(process.env);
 
@@ -57,7 +70,7 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 // either way they're out of the environment before anything starts.
 const handed = takeSecrets(process.env);
 let secrets = handed;
-if (process.env.LINER_SECRETS === "stdin") {
+if (process.env.LINER_SECRETS === "stdin" && !serving) {
   const line = await firstLine(process.stdin);
   if (line === null) {
     console.error("[engine] The shell went away before it handed over the token.");
@@ -81,7 +94,7 @@ try {
 process.once("exit", () => letGoHome());
 const store = new Store();
 // Anonymous usage counts (usage-ping.ts): only from the app's own engine, never a test's, a dev run's or one from source.
-const pingTo = usageTarget({ env: process.env, home: store.home, dev, bundled: BUNDLED });
+const pingTo = serving ? undefined : usageTarget({ env: process.env, home: store.home, dev, bundled: BUNDLED });
 const ping = pingTo ? new UsagePing({ home: store.home, url: pingTo, version: VERSION, settings: () => store.settings }) : undefined;
 if (ping) {
   store.counted = (r) => ping.add(r);
@@ -166,7 +179,13 @@ dsh.projects = () => [...store.projects.map((p) => p.path), ...store.threads.fla
 // Bots: their work is made through the api's handlers (bound as it is made), and their chats call their tools through the agent tools.
 const bots = new Bots(store, runtime, env);
 tools.bots = bots;
-const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, outside: { apply: () => outside.now?.apply() } };
+// A server's engine says what it is, and goes down only once the turns going have ended (server-mode.ts).
+const serverMode = serving ? new ServerMode({ store, runtime, bots, env, version: VERSION, quit: () => quit() }) : undefined;
+if (serverMode) {
+  bots.server = { name: serverMode.name, zone: serverMode.zone };
+  if (Number(process.env.LINER_DRAIN_MS) > 0) serverMode.drainMs = Number(process.env.LINER_DRAIN_MS);
+}
+const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
 const api = createApi(store, runtime, env, extras);
 // "Make it an app": the card's Create starts a session of its own, through the same door the app uses.
 const offers = new Offers({
@@ -211,9 +230,13 @@ outside.now.computers = computers;
 // Liner MCP: apps outside Liner Code, through the stdio server and through a listener of their own (mcp-http.ts), each held to its level.
 const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, res, rest, url), store, outside: outside.now, env, command: async () => ((await api.call("outside.info", {})) as { claude: string }).claude, runsOn: (id) => runtime.whoIs(id), runsOnRef: (id) => ((r) => `${r.provider}:${r.model}`)(runtime.resolve(store.thread(id))), secret: () => runtime.keys.get("mcp.webhook") });
 extras.mcp = mcp;
+// Your servers (servers.ts): the Mac's list, the tunnels it keeps, the moves it drives and the window's way to them
+// (/remote/<id>/…). Not on a server's own engine.
+const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), log: (line) => console.error(line) });
+if (servers) extras.servers = servers;
 
-// In dev the token is written where the Vite dev server can read it; the shell passes its own.
-const token = secrets.token || (dev ? "liner-dev" : randomBytes(24).toString("hex"));
+// In dev the token is written where the Vite dev server can read it; the shell passes its own. A server's is its 0600 file.
+const token = serving ? serverToken(store.home) : secrets.token || (dev ? "liner-dev" : randomBytes(24).toString("hex"));
 if (dev) writeFileSync(join(store.home, "dev-token"), token);
 
 const server = await startServer({
@@ -238,6 +261,10 @@ const server = await startServer({
   wake: { knows: (id, key) => bots.wakes.knows(id, key), woke: (id, said) => bots.wakes.woke(id, said) },
   // No window left: every canvas and design watch goes, and the windows that come back watch again as they open their designs.
   alone: () => (resetWatches(design), designs.unwatchAll()),
+  // A server's engine answers the Mac's tunnel on a socket in a 0700 folder of its home (server-mode.ts).
+  ...(serving ? { socket: serverSocket(store.home) } : {}),
+  // The window reaching one of the Mac's servers, its token checked first (servers.ts proxy).
+  ...(servers ? { remote: (req, res, id, rest) => servers.proxy(req, res, id, rest) } : {}),
 });
 tools.url = `http://127.0.0.1:${server.port}`;
 // Where a bot's wait scripts read the port as they run, so their command still works after it changes (bot-wakes.ts).
@@ -254,8 +281,8 @@ dsh.url = tools.url;
 // The engine's own ports, which an app's picture is never taken of, whatever a dev server printed (library.ts).
 if (api.library) api.library.enginePorts = () => [server.port, mcp.port].filter((p) => p > 0);
 outside.now.apply();
-// Its own listener (and the tunnel you picked) only while apps are let in.
-void mcp.apply().catch((e) => console.error("[mcp]", e));
+// Its own listener (and the tunnel you picked) only while apps are let in; never on a server, which listens beyond loopback on nothing.
+if (!serving) void mcp.apply().catch((e) => console.error("[mcp]", e));
 // Scan new PRs (Settings › Source control): looks at the open pull requests now and then while a window is open, and scans a new one.
 const watcher = new Watcher(security, { listPrs: async () => ((await api.call("worklists.prs", { state: "open" })) as { items: PrItem[] }).items, windows: () => server.windows() > 0 });
 watcher.start();
@@ -276,12 +303,14 @@ void Promise.all([api.ready, swept]).then(() => {
   // Switched off, no schedule ticks and no GitHub watch polls; what's saved stays as it is.
   if (ROUTINES_ON) routines.start();
   watch.start();
-  api.updates.start();
+  // A server is updated from the Mac (servers.update), never by itself.
+  if (!serving) api.updates.start();
   api.maintenance.start();
   ping?.start();
   awake.start();
   computers.start();
   void environments.start().catch((e) => console.error("[environments]", e));
+  servers?.start();
 });
 
 process.stdout.write(`LINER_READY ${JSON.stringify({ port: server.port, home: store.home })}\n`);
@@ -298,7 +327,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();
@@ -310,9 +339,18 @@ const quit = () => {
   // All of it ended: this engine's markers go with it.
   void Promise.allSettled(waits).then(() => (dropMarks(), process.exit(0)));
 };
-process.on("SIGTERM", quit);
-process.on("SIGINT", quit);
-// The shell holds our stdin; when it goes away, so do we.
-if (!dev) process.stdin.on("end", quit).resume();
+// A server's engine waits for the turns going first (systemd's stop and restart send SIGTERM); a second signal quits at once.
+let signalled = false;
+const stop = () => {
+  if (serverMode && !signalled) {
+    signalled = true;
+    return void serverMode.drain();
+  }
+  quit();
+};
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);
+// The shell holds our stdin; when it goes away, so do we. A server's engine has no shell: its stdin may close at any time.
+if (!dev && !serving) process.stdin.on("end", quit).resume();
 process.on("uncaughtException", (e) => console.error("[engine]", e));
 process.on("unhandledRejection", (e) => console.error("[engine]", e));

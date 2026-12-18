@@ -146,9 +146,10 @@ type Props = {
   chat?: boolean;
   /**
     A group chat (bots/GroupChat.tsx): who speaks, over the first of its words in each turn ("Pilot leads"), as its words are
-    the lead's and not the only voice in the chat. One identity for the chat's life (useMemo), as `draw`'s.
+    the lead's and not the only voice in the chat. Given the bot the turn says led it (the turn item's `bot`), so an old turn
+    keeps the face of the bot that led it then. One identity for the chat's life (useCallback), as `draw`'s.
   */
-  sayHead?: ReactNode;
+  sayHead?: ReactNode | ((bot: string | undefined) => ReactNode);
 };
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -367,6 +368,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     const mine = draw?.(it);
     if (mine !== undefined) {
       if (mine !== null) (flush(), blocks.push({ key: it.id, node: mine }));
+      // Another bot spoke in the group between the lead's words: the lead's next words name it again.
+      if (it.kind === "groupsay") headed = false;
       continue;
     }
     // A lead's reply that was all plan keeps nothing once its card has it.
@@ -406,6 +409,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
       else if (it.kind === "user" && it.shown?.reports?.length) blocks.push({ key: it.id, node: <Reports reports={it.shown.reports} /> });
       else if (it.kind === "user") blocks.push({ key: it.id, node: <You threadId={threadId} it={it} fresh={fresh(it.id)} onReview={onReview} /> });
       else if (it.kind === "turn") {
+        // A part led by another bot names its speaker again.
+        if ((at ?? marker)?.bot !== it.bot) headed = false;
         at = it;
         const part = parts.get(it.id);
         if (part && parts.size > 1) blocks.push({ key: it.id, node: <TurnHead it={it} marks={part} n={it === marker ? n : undefined} items={items} agents={agents} providers={providers} timed={!items.some((x) => x.kind === "tool" && isStep(x))} /> });
@@ -414,7 +419,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
         const planning = Boolean((at ?? marker)?.planning);
         const draft = planning && unplanned(i) ? draftOf(it.text) : null;
         // A lead's tag still arriving ("<pl") isn't shown: the words before it stay as they were when the plan starts.
-        if (!draft) blocks.push({ key: it.id, node: chat ? <ChatSay it={it} animate={fresh(it.id)} onGrow={onGrow} head={headed ? undefined : ((headed = true), sayHead)} /> : <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
+        if (!draft) blocks.push({ key: it.id, node: chat ? <ChatSay it={it} animate={fresh(it.id)} onGrow={onGrow} head={headed ? undefined : ((headed = true), typeof sayHead === "function" ? sayHead((at ?? marker)?.bot) : sayHead)} /> : <Answer it={it} planning={planning} animate={fresh(it.id)} onGrow={onGrow} /> });
         else {
           // What the lead says around its plan reads in order around this line, and the card and
           // those words take the same keys when the turn ends (the engine's ids), so they settle

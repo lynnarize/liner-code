@@ -268,27 +268,49 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
   a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
-- **Group chats** (`bot-groups.ts`, `BotGroup` in `contracts/src/bots.ts`, kept as `botGroups` in `state.json`; a save from
-  before them loads with none). A group is one lead bot and one helper in one project of the person's. Its chat is a session
-  in the lead's hidden home with `Thread.bot` (the lead) and `Thread.room` (the group's id), so every list, search and
-  clean-up that leaves a bot's chat out leaves it out too. The lead is told the group's words there (`groupSoul`: its job and
-  memory read only) and offered only `group_plan`, `group_status` and `bot_ask` (MCP server env `LINER_BOT=room`); its own
-  chat never gets those two. `group_plan` puts a plan on the group (`plan`, a `groupplan` item in the chat), and nothing
-  starts: only the person's `botGroups.start` makes one task per row with work (key `g-<plan>-<who>`, so pressing again
-  makes none), and a started plan is never changed (a later `group_plan` makes a new plan). The lead's row is an ordinary
-  task in the lead's line; the helper's (`BotTask.helper`) starts at once, a plain session at Auto in a worktree of its own
-  (or the folder itself when the project has no commits, one writer at a time), tagged `Thread.work.helper` and told
-  `helperSoul`, with none of the bot's job, memory or version. The group keeps one helper session (`helperThreadId`): a later
-  plan's helper work is sent there as a new brief (`Sender.taskId` names each brief), one at a time. Results go to the group's
-  chat once (`res_<task>`, `helper` on the helper's), and the lead hears them in one turn (`groupResultPrompt`) only while no
-  other chat of the lead runs, its own chat first. Each brief sent and each result heard adds one to `between`; at 20 the
-  group holds (`heldBy: "count"`), and the person's own words in the chat set it back to 0 (`Runtime.onPersonSpoke`).
-  `botGroups.stop` holds the group: its running turns stop and its work is marked `held` (not ended); `botGroups.goOn` tells
-  a session cut off mid-turn to go on. `botGroups.end` stops unfinished work for good with no result in the closed chat;
-  `botGroups.undoEnd` brings the chat back. Deleting the lead, or removing the group's project, ends the group. All
-  `botGroups.*` (`create`, `update`, `row`, `facts`, `start`, `stop`, `goOn`, `end`, `undoEnd`) are the app's, behind the
-  token like every `/rpc` call; no agent tool reaches them. Events: `bot.group`, `bot.group.removed`. Nothing of it goes over
-  the network.
+- **Group chats** (`bot-groups.ts`, `BotGroup` in `contracts/src/bots.ts`, kept as `botGroups` in `state.json`, with asks
+  between bots as `botAsks`; a save from before them loads with none). A group is 1 to 6 bots (`members`, the lead first,
+  `leadId` its first) and maybe the helper (`helper`), in one project of the person's. A save from step two (a lead and the
+  helper, no `members`, plan rows `who: "lead"`) is read as its lead alone and its lead's row as it loads (`groupAsSaved`), and
+  its started plan's old task keys (`g-<plan>-lead`) count as the lead row's, so a restart never starts it again. Its chat is a
+  session in the lead's hidden home with `Thread.bot` (the lead) and `Thread.room` (the group's id), so every list, search and
+  clean-up that leaves a bot's chat out leaves it out too. The lead is told the group's words there (`groupSoul`: the members
+  with their jobs and limits, its own job and memory read only) and offered only `group_plan`, `group_status`, `group_ask` and
+  `bot_ask` (MCP server env `LINER_BOT=room`). `group_plan` takes one row per member by name (`rows: [{bot, part, title?,
+  brief?}]`); a member given nothing is left out as "Not needed for this", and at the group's first Start a member whose row is
+  out leaves the group. Only the person's `botGroups.start` makes one task per row with work (key `g-<plan>-<bot id or
+  helper>`), each with `botId` the member that does it, in that member's own line, where its own work goes before group work
+  (`after` says "After “…”, its own job"); the helper's (`BotTask.helper`, `botId` the lead) goes in the group's helper line,
+  one session for the group (`helperThreadId`). Results go to the group's chat once (`res_<task>`) and are heard by the
+  group's current lead (`groupResultPrompt`, each piece named by its bot). A member other than the lead speaks from a seat:
+  `Thread.seat` (the group's id) with `Thread.bot` the member, in its own hidden home, made the first time it must speak, told
+  `seatSoul` and the group's last 30 lines, offered `group_ask` and `group_status` (`LINER_BOT=seat`); its last words each turn
+  are copied into the group chat as a `groupsay` item. `group_ask` makes a `BotAsk` (hand-on 1 from a turn the person or a
+  result began, n+1 from one answering an ask of hand-on n, refused past 4); the asked bot is woken in its seat, or the lead in
+  the chat (`Sender` wake `ask`), and its answer goes back to the asker once (`answer`, `BotAsk.heard`). An asked bot that
+  asks others first leaves its ask `relaying` (the new asks name it as `parent`): its answer is its words in the turn that
+  hears theirs. The turns that answered or heard an ask (`BotAsk.turns`) are never copied as a seat's own words, so one cut by
+  Stop or a restart shows nothing. An ask cut by a restart is asked once more; a second cut drops it and the asker hears so;
+  an answer whose hearing was cut (`BotAsk.hearing`) is heard again, never carried on. One turn at a time for each bot across its own
+  chat, the groups it leads and its seats: the person first, then its own chat, then groups. Each brief, result, ask and
+  answer adds one to `between`; at 20 the group holds (`heldBy: "count"`), and the person's own words set it back to 0.
+  `botGroups.say` sends the person's words to one member's seat alone (a `groupsay` with `by: "you"`), not waking the lead. A
+  group work session that runs out of plan puts one warning note naming its bot (`gl_<task>_…`). `botGroups.bringIn` and
+  `botGroups.takeOut` change the members; taking out the lead moves the chat to the next member (its home, model and a fresh
+  context) before the bot's work ends, closes a question the old lead left open (expired), and wakes the new lead for what
+  waits; taken-out work ends stopped (`BotTask.stoppedBy: "out"`), never carries on by itself at a usage reset, and its asks
+  drop. Each turn of a group chat names the lead it ran under (turn item `bot`). `botGroups.again` makes new work with
+  the same brief for work that failed or stopped; `botGroups.toHelper` hands a bot's piece that hasn't started, or is out of
+  plan, to the helper. `botGroups.stop` holds the group: its running turns stop and its work is marked `held` (not ended);
+  `botGroups.goOn` tells a session cut off mid-turn to go on. `botGroups.end` stops unfinished work for good with no result in
+  the closed chat; `botGroups.undoEnd` brings the chat back. Deleting a bot takes it out of its groups; a group ends when no
+  bot is left, or when its project is removed. All `botGroups.*` (`create`, `update`, `row`, `bringIn`, `takeOut`, `again`,
+  `toHelper`, `say`, `facts`, `start`, `stop`, `goOn`, `end`, `undoEnd`) are the app's, behind the token like every `/rpc`
+  call; no agent tool reaches them. Events: `bot.group`, `bot.group.removed`, `bot.ask`. Nothing of it goes over the network.
+  Only a turn that answers the person sends the end-of-turn notice: none for a seat, nor for a chat or work turn a bot or Liner
+  started (a wake, a brief); a group sends one "the work is done" notice when a started plan's work has all ended
+  (`GroupPlan.told`). Every bot session (`OpenOptions.chat` or `botWork`) runs Claude Code with its cron, wake-up and remote
+  trigger tools denied, the schedule and loop skills off and auto-memory and turn reminders off (`claude.ts`).
 - **Worktrees.** A session can run in a worktree of its own; a project's setup command (like
   `npm install`) runs there before the first turn.
 - **Turns.** For each message: snapshot the tree, open or reuse the provider session, map its

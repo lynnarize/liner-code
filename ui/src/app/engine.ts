@@ -5,7 +5,7 @@
 */
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
-import type { AddonInfo, AgentProfile, Bot, BotGroup, BotTask, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
+import type { AddonInfo, AgentProfile, Bot, BotAsk, BotGroup, BotTask, Computer, EngineEvent, Item, LibraryItem, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates } from "@contracts";
 
 declare global {
   interface Window {
@@ -33,10 +33,12 @@ export type EngineState = {
   /** The work bots were asked for, going, in line and ended. */
   botTasks: BotTask[];
   /**
-    Group chats of a lead and a helper (BotGroup), the ended ones included: Undo brings one back. Their chats (Thread.room) are in
-    `chats` with the bots' own, so no list of sessions holds one either.
+    Group chats of 1 to 6 bots and maybe the helper (BotGroup), the ended ones included: Undo brings one back. Their chats
+    (Thread.room) and the members' seats in them (Thread.seat) are in `chats` with the bots' own, so no list of sessions holds one.
   */
   botGroups: BotGroup[];
+  /** Asks between bots in groups (BotAsk): a group's words show them as they happen; this keeps how each stands. */
+  botAsks: BotAsk[];
   agents: AgentProfile[];
   providers: ProviderInfo[];
   settings: Settings;
@@ -85,6 +87,7 @@ let state: EngineState = {
   bots: [],
   botTasks: [],
   botGroups: [],
+  botAsks: [],
   agents: [],
   providers: [],
   settings: { onboarded: true, claudeBilling: "plan", settleDays: 0, notify: true, guardDestructive: true, defaultAccess: "ask", worktrees: false, branchPrefix: "liner/", badge: true },
@@ -286,7 +289,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botAsks: s.botAsks ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -313,8 +316,8 @@ function apply(e: Numbered) {
         const sides = upsert(state.sides, e.thread);
         return set(state.threads.some((t) => t.id === e.thread.id) ? { sides, threads: state.threads.filter((t) => t.id !== e.thread.id) } : { sides });
       }
-      // A bot's chat, and a group's (it has `bot` too, its lead), is never in the session list.
-      if (e.thread.bot || e.thread.room) return set({ chats: upsert(state.chats, e.thread) });
+      // A bot's chat, a group's (it has `bot` too, its lead) and a member's seat in a group are never in the session list.
+      if (e.thread.bot || e.thread.room || e.thread.seat) return set({ chats: upsert(state.chats, e.thread) });
       return set({ threads: upsert(state.threads, e.thread) });
     case "thread.removed": {
       // A session deleted for good (or a side chat let go) goes, with its timeline; an archived one comes as "thread".
@@ -398,6 +401,8 @@ function apply(e: Numbered) {
       return set({ botGroups: upsert(state.botGroups, e.group) });
     case "bot.group.removed":
       return set({ botGroups: state.botGroups.filter((g) => g.id !== e.id) });
+    case "bot.ask":
+      return set({ botAsks: upsert(state.botAsks, e.ask) });
     case "computers":
       computersAt++;
       set({ computers: e.computers });

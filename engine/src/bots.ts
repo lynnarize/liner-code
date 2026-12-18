@@ -10,15 +10,16 @@
   working with the id its session will have before that session is made, the result is logged before its task is marked
   ended, and a result is marked heard as the turn that hears it begins.
 
-  A group chat a bot leads (bot-groups.ts) is one more chat of the same bot: its work goes through the same line, its results
-  come back the same way, into the group's chat, and the bot hears them one turn at a time across all its chats.
+  A group chat a bot leads (bot-groups.ts) is one more chat of the same bot, and its seat in a group it doesn't lead one more:
+  its group work goes through the same line, behind work of its own job, its results come back the same way, into the group's
+  chat, heard by the group's lead, and each bot speaks one turn at a time across all its chats.
 */
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import type { Access, ProviderId, Bot, BotFace, BotGroup, BotLimit, BotTask, BotTaskState, Effort, Item, Project, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
 import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, emptyUsage, familyOf, isOwnProject } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
 import { groupResultPrompt, helloPrompt, resultPrompt } from "./bot-words.ts";
-import { BotGroups } from "./bot-groups.ts";
+import { BotGroups, clockOf, ownJobFirst } from "./bot-groups.ts";
 import { run } from "./exec.ts";
 import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import type { McpResult } from "./agent-tools.ts";
@@ -39,6 +40,8 @@ export type BotsRuntime = {
   sendAs(threadId: string, text: string, from: Sender, shown?: UserShown): Promise<void>;
   wakeBot(threadId: string, o: { prompt: string; from: Sender; begins?: () => void; ended?: (end: { turn: number; status: string } | null) => void }): boolean;
   leaveQuestion(threadId: string, questions: Question[]): string;
+  /** Questions left for the person in a thread with no turn waiting on them close as expired; how many did. */
+  closeQuestions(threadId: string): number;
   personSpoke(threadId: string): boolean;
   toolOf(threadId: string): { label: string; family: string };
   providerInfo: { id: string; available: boolean }[];
@@ -115,7 +118,7 @@ export class Bots {
     each copy's branch is named by its session's id, checked free (api.ts thread.create) just before it is made.
   */
   private making: Promise<unknown> = Promise.resolve();
-  /** Group chats the bots lead: a lead and a helper, a plan, and only the person's Start. */
+  /** Group chats of bots: a lead, its others and maybe a helper, a plan, and only the person's Start. */
   readonly groups: BotGroups;
 
   constructor(store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv) {
@@ -135,6 +138,8 @@ export class Bots {
         this.projectRemoved(e.id);
       }
       if (e.type === "thread" && e.thread.archived && e.thread.work) this.archived(e.thread);
+      // A group's work out of plan is said in the group's chat, by whose it is.
+      if (e.type === "thread" && e.thread.status === "limited" && e.thread.work?.groupId) this.groups.limited(e.thread);
     });
   }
 
@@ -242,8 +247,8 @@ export class Bots {
     if ((p.agent !== undefined && p.agent !== b.agent) || (p.effort !== undefined && p.effort !== b.effort)) {
       if (p.agent !== undefined) next.agent = this.checkAgent(p.agent);
       if (p.effort !== undefined) next.effort = p.effort || undefined;
-      // Its group chats are the bot speaking too: they move with its own chat.
-      for (const c of [chat, ...this.groups.ofLead(b.id).map((g) => this.store.threads.find((t) => t.id === g.threadId))]) {
+      // Its group chats and its seats in groups are the bot speaking too: they move with its own chat.
+      for (const c of [chat, ...this.groups.chatsOf(b.id).map((id) => this.store.threads.find((t) => t.id === id))]) {
         if (!c) continue;
         this.store.patchThread(c.id, { agent: next.agent, effort: next.effort, model: undefined });
         // What it ran on ends now; its next turn opens on the new model with the conversation so far.
@@ -324,6 +329,9 @@ export class Bots {
     const b = this.live(p.id);
     // Nothing new starts for it from here.
     this.store.putBot({ ...b, paused: true });
+    // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
+    // with no bot left ends, and its chat goes with the home.
+    await this.groups.botGone(b.id);
     // Work in line ends unstarted, and work going stops; both said as tasks of their own, so the app hears it (a task taken
     // out of the list sends no news), and they go with the bot's record.
     for (const task of this.store.botTasks.filter((x) => x.botId === b.id)) {
@@ -333,8 +341,6 @@ export class Bots {
         this.store.putTask({ ...task, state: "stopped", endedAt: Date.now() });
       }
     }
-    // Its group chats end (their work stays under Sessions) and go with its home.
-    await this.groups.leadGone(b.id);
     if (this.store.threads.some((t) => t.id === b.threadId)) await this.a.dropThread(b.threadId).catch((e) => console.error("[bots.remove]", e));
     if (this.store.projects.some((x) => x.id === b.projectId)) this.store.removeProject(b.projectId);
     rmSync(botDir(this.store.home, b.id), { recursive: true, force: true });
@@ -355,26 +361,29 @@ export class Bots {
   /* The work line. */
 
   /**
-    The next piece of work of a bot starts when nothing of it works: one at a time. A group's helper works beside it, in a line
-    of the group's own (bot-groups.ts); work of a group that is stopped or ended stays where it is.
+    The next piece of work of a bot starts when nothing of it works: one at a time. Its own work (from its own chat) goes before
+    group work, and group work in the order it was started; a group piece waiting behind work of its own job says so. A group's
+    helper works beside it, in a line of the group's own (bot-groups.ts); work of a group that is stopped or ended stays where it is.
   */
   pump(botId?: string) {
+    this.groups.pumpHelpers();
     for (const b of this.store.bots) {
       if (botId && b.id !== botId) continue;
       if (b.paused || b.retired) continue;
-      this.groups.pumpHelpers(b.id);
       const tasks = this.store.botTasks.filter((x) => x.botId === b.id && !x.helper);
       const working = tasks.find((x) => x.state === "working");
-      const line = tasks.filter((x) => x.state === "line" && this.groups.mayStart(x)).sort((x, y) => x.createdAt - y.createdAt);
+      const line = tasks.filter((x) => x.state === "line" && this.groups.mayStart(x)).sort((x, y) => Number(Boolean(x.groupId)) - Number(Boolean(y.groupId)) || x.createdAt - y.createdAt);
       if (!line.length) continue;
-      if (working) {
-        // Each in line says what it waits for.
-        for (const t of line) this.waits(t, `After “${working.title}”`);
-        continue;
+      const next = working ? undefined : line.find((x) => !this.projectsGoing.has(x.projectId));
+      const ahead = working ?? next;
+      // What each in line waits for: a group piece names the bot's own job it waits behind, if any is ahead of it.
+      const own = working && !working.groupId ? working : line.find((x) => !x.groupId);
+      for (const t of line) {
+        if (t === next) continue;
+        if (t.groupId && own) this.waits(t, ownJobFirst(own.title));
+        else if (ahead) this.waits(t, `After “${ahead.title}”`);
       }
-      const next = line.find((x) => !this.projectsGoing.has(x.projectId));
       if (!next) continue;
-      for (const t of line.filter((x) => x !== next)) this.waits(t, `After “${next.title}”`);
       // One that works in the folder itself, and may change it, waits while another session works there without a copy.
       if (next.inFolder && b.limit === "shows") {
         const busy = this.folderTaken(next);
@@ -497,6 +506,8 @@ export class Bots {
   /** A thread's hold ended: a work session may have ended, a chat may be free to hear what came back, a line may move on. */
   idle(threadId: string) {
     const t = this.store.threads.find((x) => x.id === threadId);
+    // A seat's last words go to its group's chat first, then the bot hears what waits.
+    if (t?.seat !== undefined) this.groups.seatIdle(t);
     if (t?.bot !== undefined) this.deliver(t.bot);
     else if (t?.work) {
       const task = this.store.botTasks.find((x) => x.id === t.work!.taskId && x.threadId === t.id);
@@ -558,8 +569,8 @@ export class Bots {
     const items = t ? this.store.timeline(t.id).filter((x) => x.turn >= from) : [];
     // A group's work comes back to the group's chat, never to the lead's own; an ended group's chat is closed and hears nothing.
     const group = task.groupId ? this.store.botGroups.find((g) => g.id === task.groupId) : undefined;
-    const chatId = task.groupId ? (group && !group.ended ? group.threadId : undefined) : b?.threadId;
-    if (b && !b.retired && chatId && this.store.threads.some((x) => x.id === chatId)) {
+    const chatId = task.groupId ? (group && !group.ended ? group.threadId : undefined) : b && !b.retired ? b.threadId : undefined;
+    if (chatId && this.store.threads.some((x) => x.id === chatId)) {
       const id = `res_${task.id}`;
       const had = this.store.timeline(chatId).find((x) => x.id === id);
       if (!had) {
@@ -572,7 +583,11 @@ export class Bots {
     const now = this.store.botTasks.find((x) => x.id === task.id) ?? task;
     const { after: _a, held: _h, ...rest } = now;
     this.store.putTask({ ...rest, state: how, endedAt: now.endedAt ?? Date.now() });
-    if (b) this.deliver(b.id);
+    // A group's work is heard by the group's lead as it is now, whichever bot did it.
+    if (task.groupId) {
+      this.groups.planEnded(now);
+      if (group && !group.ended) this.deliver(this.store.botGroup(group.id).leadId);
+    } else if (b) this.deliver(b.id);
   }
 
   /**
@@ -585,11 +600,13 @@ export class Bots {
   deliver(botId: string, again = false) {
     const b = this.store.bots.find((x) => x.id === botId);
     if (!b || b.paused || b.retired) return false;
-    // One turn at a time for each bot: what came back waits while the bot speaks in any chat of its own, and its own chat goes
-    // before its groups'. The person's message never waits for this.
-    if ([b.threadId, ...this.groups.ofLead(b.id).map((g) => g.threadId)].some((id) => this.runtime.isRunning(id))) return false;
+    // One turn at a time for each bot: what came back waits while the bot speaks in any chat of its own (its own, the groups
+    // it leads, its seats), and its own chat goes before its groups'. The person's message never waits for this.
+    if ([b.threadId, ...this.groups.chatsOf(b.id)].some((id) => this.runtime.isRunning(id))) return false;
     if (this.deliverIn(b, b.threadId, again)) return true;
-    for (const g of this.groups.ofLead(b.id)) if (g.state !== "held" && this.deliverIn(b, g.threadId, again, g)) return true;
+    // In a group it leads: what came back, then answers and asks; in one it doesn't, answers and asks in its seat.
+    for (const g of this.groups.ofLead(b.id)) if (g.state !== "held" && (this.deliverIn(b, g.threadId, again, g) || this.groups.wake(b.id, g, again))) return true;
+    for (const g of this.groups.memberOf(b.id)) if (this.groups.wake(b.id, g, again)) return true;
     return false;
   }
 
@@ -603,7 +620,7 @@ export class Bots {
     if (!waiting.length) return false;
     const words = { tasks: this.store.botTasks, projectName: (id: string) => this.store.projects.find((p) => p.id === id)?.name };
     const prompt = group
-      ? groupResultPrompt(waiting, { ...words, name: this.namer(chatId), holdsLanded: (id) => this.groups.holdsLanded(this.store.botTasks.find((x) => x.id === id)), earlier: this.groups.earlier(group.id, waiting.map((r) => r.taskId)) })
+      ? groupResultPrompt(waiting, { ...words, name: this.namer(chatId), holdsLanded: (id) => this.groups.holdsLanded(this.store.botTasks.find((x) => x.id === id)), earlier: this.groups.earlier(group.id, waiting.map((r) => r.taskId)), who: (id) => this.groups.whoDid(id) })
       : resultPrompt(waiting, words);
     return this.runtime.wakeBot(chatId, {
       prompt,
@@ -621,17 +638,23 @@ export class Bots {
         if (group && given) this.groups.between(group.id, given);
       },
       ended: (end) => {
-        if (end && end.status !== "error" && end.status !== "limited") return;
+        // In a group chat, a turn cut by the group's Stop or by a hand-over to a new lead heard nothing: what it carried is given
+        // again (after Go on, or to the new lead) whatever it said before it was cut.
+        const cut = Boolean(group && end?.status === "stopped");
+        if (end && !cut && end.status !== "error" && end.status !== "limited") return;
         if (!this.store.threads.some((t) => t.id === chatId)) return;
         const items = this.store.timeline(chatId);
         // It wrote or did something: the model had them, so they are never given twice.
-        if (end && items.some((x) => x.turn === end.turn && ((x.kind === "text" && x.text.trim()) || x.kind === "tool"))) return;
+        if (end && !cut && items.some((x) => x.turn === end.turn && ((x.kind === "text" && x.text.trim()) || x.kind === "tool"))) return;
         for (const r of waiting) {
           const now = items.find((x) => x.id === r.id);
           if (now?.kind !== "result" || !now.heard) continue;
           const { heard: _h, ...back } = now;
           this.store.putItem(chatId, back);
         }
+        // The chat's lead now (a new one after a hand-over) hears them once the chat is free; a held group waits for Go on.
+        const lead = cut ? this.store.threads.find((t) => t.id === chatId)?.bot : undefined;
+        if (lead) this.deliver(lead);
       },
     });
   }
@@ -881,10 +904,16 @@ export class Bots {
       const b = this.store.bots.find((x) => x.id === chat.bot);
       if (!b || b.retired) return fail("This bot was deleted.");
       // A group chat has the group's tools and bot_ask, and none of the six that start work or change the bot's job or memory.
+      // A seat in a group only asks and reads where the work stands.
+      const group = tool === "group_plan" || tool === "group_status" || tool === "group_ask";
+      if (chat.seat !== undefined) {
+        if (tool === "group_ask" || tool === "group_status") return this.groups.call(chat, tool, args);
+        return fail(`${tool} isn't used here: in a group you only talk, and can ask another bot (group_ask) or see where the work stands (group_status).`);
+      }
       if (chat.room !== undefined) {
-        if (tool === "group_plan" || tool === "group_status") return this.groups.call(chat, tool, args);
+        if (group) return this.groups.call(chat, tool, args);
         if (tool !== "bot_ask") return fail(`${tool} isn't used in a group chat: work starts from a plan the person starts (group_plan).`);
-      } else if (tool === "group_plan" || tool === "group_status") return fail(`${tool} is only for a group chat.`);
+      } else if (group) return fail(`${tool} is only for a group chat.`);
       switch (tool) {
         case "bot_work":
           return await this.work(b, args);
@@ -1010,7 +1039,9 @@ export class Bots {
           ? t?.status === "waiting"
             ? "working, and its session waits on the person"
             : t?.status === "limited"
-              ? "working, and its session is out of plan for now"
+              ? t.limit?.until
+                ? `working, and its session is out of plan until ${clockOf(t.limit.until)}`
+                : "working, and its session is out of plan for now"
               : "working"
           : task.state === "done"
             ? "done"
@@ -1021,7 +1052,7 @@ export class Bots {
                 : "gone (its session was deleted)";
     const landed = task.landed ? ", landed" : task.state === "done" && !task.inFolder && t?.worktree ? ", not landed" : "";
     const group = task.groupId ? this.store.botGroups.find((g) => g.id === task.groupId) : undefined;
-    const whose = group ? `, ${task.helper ? "the helper's work" : "your work"} for the group “${group.name}”` : "";
+    const whose = group ? `, ${task.helper ? "the helper's work" : "work"} for the group “${group.name}”` : "";
     // A group's work has no short name of its own: the person started it, not a tool.
     return `“${task.title}”${task.groupId ? "" : ` (${task.key})`} in ${project}${whose}: ${state}${landed}.`;
   }

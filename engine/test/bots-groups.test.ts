@@ -139,12 +139,12 @@ test("Start is refused with no plan, and with every row with work left out; a ro
     const { e, g } = await rig();
     await assert.rejects(e.call("botGroups.start", { id: g.id }), /no plan waiting/);
     await planIn(e, g, helperOnly);
-    await e.call("botGroups.row", { id: g.id, who: "helper", out: true });
+    await e.call("botGroups.row", { id: g.id, row: "helper", out: true });
     assert.ok(notes(e, g).includes("The helper is left out."));
     await assert.rejects(e.call("botGroups.start", { id: g.id }), /nothing to start/);
-    await e.call("botGroups.row", { id: g.id, who: "helper", out: false });
+    await e.call("botGroups.row", { id: g.id, row: "helper", out: false });
     await planIn(e, g, both);
-    await e.call("botGroups.row", { id: g.id, who: "helper", out: true });
+    await e.call("botGroups.row", { id: g.id, row: "helper", out: true });
     await e.call("botGroups.start", { id: g.id });
     assert.deepEqual(tasksOf(e, g).map((t) => t.helper ?? false), [false], "only the lead's row started");
   } finally {
@@ -159,7 +159,7 @@ test("A started plan can't change: its rows can't be left out, and a new group_p
     await planIn(e, g, helperOnly);
     await e.call("botGroups.start", { id: g.id });
     const first = group(e, g.id).plan!;
-    await assert.rejects(e.call("botGroups.row", { id: g.id, who: "helper", out: true }), /no plan waiting/);
+    await assert.rejects(e.call("botGroups.row", { id: g.id, row: "helper", out: true }), /no plan waiting/);
     await planIn(e, g, { helper: { part: "Adds a test", title: "Add a test", brief: "Add a test for the login form." } });
     const next = group(e, g.id).plan!;
     assert.notEqual(next.id, first.id);
@@ -277,7 +277,7 @@ test("Ending a group stops its unfinished work for good with no result in its cl
   }
 });
 
-test("Deleting the lead ends its groups, stops their work, and takes their chats with its home", async () => {
+test("Deleting a group's only bot ends the group, stops its work, and takes its chat with its home", async () => {
   const gates = new Gates();
   const f = fake(async (_t, sink, signal, cwd) => {
     if (inChat(cwd)) return sink.text("OK.");

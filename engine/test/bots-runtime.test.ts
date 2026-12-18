@@ -362,6 +362,72 @@ test("A new version of a bot's job opens a fresh context with the conversation s
   }
 });
 
+test("Every session of a bot's tells its tool so: its chat, a group chat and a seat as chats, its work and a helper's as a bot's work, and no other session as either", async () => {
+  const { store, runtime, thread, seen } = rig();
+  store.putTask({ id: "k1", botId: "b1", key: "fix", title: "Fix login", brief: "Fix it.", projectId: "p1", state: "working", createdAt: 1 });
+  thread("w", { work: { botId: "b1", taskId: "k1" } });
+  thread("h", { work: { botId: "b1", taskId: "k1", helper: true, groupId: "g1" } });
+  thread("r", { bot: "b1", room: "g1", projectId: "pb", access: "read" });
+  thread("s", { bot: "b1", seat: "g1", projectId: "pb", access: "read" });
+  thread("plain");
+  const restore = tools(() => runtime, seen);
+  try {
+    for (const id of ["tb", "r", "s", "w", "h", "plain"]) await runtime.send(id, "go");
+    const o = (id: string) => seen.opens.find((x) => threadOf(x.o) === id)!.o;
+    for (const id of ["tb", "r", "s"]) assert.deepEqual([o(id).chat, o(id).botWork], [true, undefined], id);
+    for (const id of ["w", "h"]) assert.deepEqual([o(id).chat, o(id).botWork], [undefined, true], id);
+    assert.deepEqual([o("plain").chat, o("plain").botWork], [undefined, undefined]);
+  } finally {
+    restore();
+    await runtime.shutdown();
+  }
+});
+
+test("Only a turn that answers the person says done: not a seat's, not a chat's that a bot or Liner Code started, not a bot's work from its brief; waiting on the person and a problem still say so", async () => {
+  const { store, runtime, thread, seen, events } = rig();
+  // The work has ended, so its session is told as any session's would be but for who started the turn.
+  store.putTask({ id: "k1", botId: "b1", key: "fix", title: "Fix login", brief: "Fix it.", projectId: "p1", state: "done", createdAt: 1 });
+  thread("w", { work: { botId: "b1", taskId: "k1" } });
+  thread("r", { bot: "b1", room: "g1", projectId: "pb", access: "read" });
+  thread("s", { bot: "b1", seat: "g1", projectId: "pb", access: "read" });
+  let fail = false;
+  let ask = false;
+  const restore = tools(() => runtime, seen, { act: (sink, id) => void (fail ? sink.error("It broke.") : ask ? runtime.leaveQuestion(id, [{ question: "Which one?", options: [] }]) : undefined) });
+  const done = (id: string) => events.filter((e) => e.type === "notify" && e.kind === "done" && e.threadId === id).length;
+  const quiet = async (id: string, go: () => unknown) => {
+    await go();
+    await until(() => !runtime.isRunning(id), `the turn in ${id}`);
+    await tick(20);
+  };
+  try {
+    for (const id of ["tb", "r"]) {
+      await quiet(id, () => runtime.wakeBot(id, { prompt: "(From Liner Code, not the person: work came back.)", from: { kind: "wake", botId: "b1", why: "result", taskId: "k1" } }));
+      await quiet(id, () => runtime.wakeBot(id, { prompt: "(From Liner Code, not the person: Gull asks you.)", from: { kind: "wake", botId: "b1", why: "ask", askId: "a1" } }));
+      await quiet(id, () => runtime.sendAs(id, "A bot's words.", FROM));
+      assert.equal(done(id), 0, `${id}: nothing the person asked for`);
+      await quiet(id, () => runtime.send(id, "What's next?"));
+      assert.equal(done(id), 1, `${id}: the person's own message is answered`);
+    }
+    await quiet("w", () => runtime.sendAs("w", "Fix the login form.", FROM));
+    assert.equal(done("w"), 0, "a bot's work from its brief");
+    await quiet("w", () => runtime.send("w", "One more thing."));
+    assert.equal(done("w"), 1, "the person writing in it");
+    await quiet("s", () => runtime.send("s", "Keel, which tests are slow?"));
+    await quiet("s", () => runtime.wakeBot("s", { prompt: "(From Liner Code, not the person: Pilot asks you.)", from: { kind: "wake", botId: "b1", why: "ask", askId: "a2" } }));
+    assert.equal(done("s"), 0, "a seat's words show in the group chat, which says them");
+    fail = true;
+    await quiet("s", () => runtime.wakeBot("s", { prompt: "(From Liner Code, not the person: Pilot asks you.)", from: { kind: "wake", botId: "b1", why: "ask", askId: "a3" } }));
+    assert.ok(events.some((e) => e.type === "notify" && e.kind === "error" && e.threadId === "s"), "a problem still says so");
+    fail = false;
+    ask = true;
+    void runtime.wakeBot("r", { prompt: "(From Liner Code, not the person: work came back.)", from: { kind: "wake", botId: "b1", why: "result", taskId: "k1" } });
+    await until(() => events.some((e) => e.type === "notify" && e.kind === "waiting" && e.threadId === "r"), "a question to the person still says so");
+  } finally {
+    restore();
+    await runtime.shutdown();
+  }
+});
+
 test("No plan raises a session held at Read only: a bot's chat and the work of a bot that only reads are told so and stay there", async () => {
   const { store, runtime, thread, seen } = rig();
   thread("r", { work: { botId: "b1", taskId: "k1", reads: true } });

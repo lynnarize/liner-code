@@ -118,9 +118,18 @@ export const face = { shape: "round", tint: "teal" } as const;
 export const makeBot = (e: Engine, o: Partial<{ name: string; job: string; limit: "reads" | "shows" }> = {}) => e.call<Bot>("bots.create", { name: o.name ?? "Keel", face, agent: "@claude:claude-opus-5-5", job: o.job ?? "Look after the tests.", ...(o.limit ? { limit: o.limit } : {}) });
 
 /** A group chat led by `bot` in project `projectId`, made as the app makes one: its first message is the person's. */
-export const makeGroup = (e: Engine, bot: Bot, projectId: string, text = "Fix the login form and add a test") => e.call<BotGroup>("botGroups.create", { leadId: bot.id, projectId, text });
-/** The lead's group_plan from the group's chat, as its MCP server would pass it on. */
-export const planIn = (e: Engine, g: BotGroup, rows: { lead?: { part: string; title?: string; brief?: string }; helper?: { part: string; title?: string; brief?: string } }) => within(e.bots.call(g.threadId, "group_plan", rows), "group_plan to answer");
+export const makeGroup = (e: Engine, bot: Bot, projectId: string, text = "Fix the login form and add a test", o: { others?: Bot[]; helper?: boolean } = {}) =>
+  e.call<BotGroup>("botGroups.create", { leadId: bot.id, projectId, text, ...(o.others ? { others: o.others.map((b) => b.id) } : {}), ...(o.helper !== undefined ? { helper: o.helper } : {}) });
+type Row = { part: string; title?: string; brief?: string };
+/**
+  The lead's group_plan from the group's chat, as its MCP server would pass it on: rows by bot name (or "helper"), or the lead's
+  and the helper's row as groups first had them, given as the lead's name's row and the helper's.
+*/
+export const planIn = (e: Engine, g: BotGroup, rows: { lead?: Row; helper?: Row } | { bot: string; part: string; title?: string; brief?: string }[]) => {
+  const lead = e.store.bot(e.store.botGroup(g.id).leadId).name;
+  const list = Array.isArray(rows) ? rows : [...(rows.lead ? [{ bot: lead, ...rows.lead }] : []), ...(rows.helper ? [{ bot: "helper", ...rows.helper }] : [])];
+  return within(e.bots.call(e.store.botGroup(g.id).threadId, "group_plan", { rows: list }), "group_plan to answer");
+};
 /** A plan with work for both rows. */
 export const both = { lead: { part: "Reads the tests", title: "Read the tests", brief: "Read the tests and say which fail." }, helper: { part: "Makes the change, in its own copy", title: "Fix the login", brief: "Fix the login form so it works." } };
 /** A plan with work for the helper only. */

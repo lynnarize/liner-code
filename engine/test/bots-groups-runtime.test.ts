@@ -34,7 +34,7 @@ async function rig(o: { job?: string } = {}) {
   return { e, dir, p, bot, g };
 }
 
-test("A group chat is offered only group_plan, group_status and bot_ask; a bot's own chat never gets the group's tools; no other session gets either", () => {
+test("A group chat is offered only group_plan, group_status, group_ask and bot_ask; a bot's own chat never gets the group's tools; no other session gets either", () => {
   assert.deepEqual(toolsFor({ [BOT_ENV]: "room" }).map((t) => t.name).sort(), [...GROUP_TOOL_NAMES].sort());
   for (const n of ["bot_work", "bot_job", "bot_remember", "bot_forget"]) assert.ok(!GROUP_TOOL_NAMES.includes(n), n);
   assert.deepEqual(toolsFor({ [BOT_ENV]: "1" }).map((t) => t.name).sort(), [...BOT_TOOL_NAMES].sort());

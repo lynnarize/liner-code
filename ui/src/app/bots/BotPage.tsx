@@ -1,7 +1,7 @@
 /*
   A bot's page, beside its chat: its face, name, the first line of its job, its model and where it runs; then three parts.
-  About: its job (edit it here or in the chat, with Undo while there is something to go back to), the work it is at or has in
-  line, its model, Pause, and Delete. Memory: what it remembers, where each line came from, Forget with Undo, and its latest
+  About: its job (edit it here or in the chat, with Undo while there is something to go back to), the groups it helps in (each
+  opening its group chat), the work it is at or has in line, its model, Pause, and Delete (which names the groups it leaves). Memory: what it remembers, where each line came from, Forget with Undo, and its latest
   changes. Limits: what it may do, which Liner holds and a bot can't change for itself.
 */
 import { useEffect, useRef, useState } from "react";
@@ -17,8 +17,9 @@ import { ColourMark } from "../colour-logos";
 import { ConfirmDialog } from "../system";
 import { NamedSwitch } from "../ui";
 import * as os from "../os";
-import { BotFace } from "./Face";
-import { botState, goingTasks, jobEdit, jobLine, memoryFrom, taskMark, taskWords } from "./words";
+import { BotFace, GroupFaces, helperMark } from "./Face";
+import { botById, botState, goingTasks, jobEdit, jobLine, memoryFrom, taskMark, taskWords } from "./words";
+import { groupFaceList, helpingIn, leavesWords } from "./groups";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -78,6 +79,9 @@ export function BotPage({ bot, chat, onClose, sheet }: { bot: Bot; chat: Thread;
 
 function About({ bot, model }: { bot: Bot; model: string }) {
   const tasks = useEngine((s) => s.botTasks);
+  const groups = useEngine((s) => s.botGroups);
+  const bots = useEngine((s) => s.bots);
+  const helps = helpingIn(bot, groups, tasks);
   const going = goingTasks(bot, tasks);
   // The job as the editor opened (base) and what is in it (text): a job changed meanwhile is never saved over unseen (jobEdit).
   const [edit, setEdit] = useState<{ base: string; text: string } | null>(null);
@@ -154,6 +158,27 @@ function About({ bot, model }: { bot: Bot; model: string }) {
           </>
         )}
       </section>
+      {helps.length > 0 && (
+        <section className="lc-bp-card" aria-labelledby="lc-bp-help">
+          <div className="lc-bp-ch">
+            <h3 id="lc-bp-help">Helping in</h3>
+          </div>
+          <ul className="lc-bp-rows">
+            {helps.map(({ group, does }) => (
+              <li key={group.id}>
+                <button type="button" className="lc-bp-task l-focus" aria-label={`${group.name}, ${does}. Open the group chat`} onClick={() => open(group.threadId)}>
+                  <GroupFaces faces={groupFaceList(group, bots)} helper={helperMark(botById(bots, group.leadId))} size={15} />
+                  <span className="lc-bp-tw">
+                    <span className="lc-bp-tn">{group.name}</span>
+                    <span className="lc-bp-ts">{does}</span>
+                  </span>
+                  <I.chevR size={12} className="lc-bp-tc" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {going.length > 0 && (
         <section className="lc-bp-card" aria-labelledby="lc-bp-work">
           <div className="lc-bp-ch">
@@ -188,7 +213,7 @@ function About({ bot, model }: { bot: Bot; model: string }) {
       {deleting && (
         <ConfirmDialog
           title={`Delete ${bot.name}?`}
-          description={`Its chat, job and memory go. The work it did stays under Sessions, with its name.${working ? ` ${working.title} stops where it is.` : ""}`}
+          description={[`Its chat, job and memory go. The work it did stays under Sessions, with its name.${working ? ` ${working.title} stops where it is.` : ""}`, leavesWords(bot, groups, bots)].filter(Boolean).join(" ")}
           confirm="Delete"
           onConfirm={() => void rpc("bots.remove", { id: bot.id }).then(() => setDeleting(false), fail)}
           onClose={() => setDeleting(false)}

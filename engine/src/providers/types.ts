@@ -229,6 +229,10 @@ export type OpenOptions = {
   chat?: boolean;
   /** With `chat`: a group chat the bot leads (Thread.room), whose work starts from a plan the person starts, not from bot_work. */
   room?: boolean;
+  /** With `chat`: a bot's seat in a group it doesn't lead (Thread.seat), which only answers in words. */
+  seat?: boolean;
+  /** A session of a bot's work (Thread.work, a group's helper's too): an ordinary session, with none of the tool's own schedules, wakes, memory or reminders, as Liner Code keeps those for a bot. */
+  botWork?: boolean;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */

@@ -110,6 +110,11 @@ export type BotTask = {
   helper?: true;
   /** Stopped by its group's Stop, not ended: Go on carries it on. */
   held?: true;
+  /**
+    A group's piece the person's press ended for good: the group ended (`end`), its bot was taken out (`out`), or a helper does it
+    instead (`helper`). Try again isn't offered for those.
+  */
+  stoppedBy?: "end" | "out" | "helper";
   createdAt: number;
   startedAt?: number;
   endedAt?: number;
@@ -120,7 +125,11 @@ export type BotTask = {
   just made, `result`: work it started has ended). Only the person's message, which has none, settles an open question or lets a
   session go on past its spending cap, and messages from different senders are never joined into one.
 */
-export type Sender = { kind: "bot"; botId: string; /** The work this brief is for: a group's helper session is sent more than one, each its own. */ taskId?: string } | { kind: "wake"; botId: string; why: "hello" | "result"; taskId?: string };
+export type Sender =
+  | { kind: "bot"; botId: string; /** The work this brief is for: a group's helper session is sent more than one, each its own. */ taskId?: string }
+  | { kind: "wake"; botId: string; why: "hello" | "result"; taskId?: string }
+  /** In a group: a bot was asked something by another (`ask`), or the answer to its ask came back (`answer`). `botId` is the bot woken. */
+  | { kind: "wake"; botId: string; why: "ask" | "answer"; askId: string };
 /** Whether two messages are from the same sender, so waiting ones may go as one. */
 export const sameSender = (a?: Sender, b?: Sender) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -137,31 +146,46 @@ export const isOwnProject = (p: Pick<Project, "kind" | "demoFor">) => !p.kind &&
 /** A bot's own chat, which no list of sessions holds: the Bots list opens it. */
 export const isBotChat = (t: Pick<Thread, "bot">) => t.bot !== undefined;
 
-/** One row of a group's plan card: who does what. `who`: the lead bot, or the helper (a plain session, no name, memory or job). */
+/**
+  One row of a group's plan card: who does what. `who`: a bot of the group (`botId`), or the helper (a plain session, no name,
+  memory or job). Plans saved before groups had members said "lead" for the lead's row: the store reads those as the lead's
+  `bot` row as it loads (rowKey still knows the old key, so a started old plan is never started again).
+*/
 export type GroupRow = {
-  who: "lead" | "helper";
+  who: "bot" | "helper";
+  /** The bot of the group this row is for, when `who` is "bot". */
+  botId?: string;
   /** Its part, in a few words, as the card shows it: "Makes the change, in its own copy". */
   part: string;
-  /** The work it is given at Start, if any: a short title and the brief its session is sent. A row without one only plans/brings results (the lead). */
+  /** The work it is given at Start, if any: a short title and the brief its session is sent. A row without one has nothing to do ("Not needed for this", or the lead only plans). */
   title?: string;
   brief?: string;
   /** Left out by the person (the x on the card); nothing starts for it. */
   out?: boolean;
 };
-/** A plan the lead made; the newest one is the card. `started`: the person pressed Start on it (then it can't change). */
-export type GroupPlan = { id: string; rows: GroupRow[]; at: number; started?: number };
+/** What names a row in the person's presses (botGroups.row) and in its task's key: its bot's id, or "helper". */
+export const rowKey = (r: Pick<GroupRow, "who" | "botId">) => (r.who === "helper" ? "helper" : (r.botId ?? ""));
 /**
-  A group chat: one lead bot and one helper, working in one project. `state`: `plan` (a plan waits for Start), `on` (work is going
-  or there is none), `held` (the person pressed Stop, or 20 messages went between bots: nothing starts, Go on resumes).
+  A plan the lead made; the newest one is the card. `started`: the person pressed Start on it (then it can't change). `told`: when
+  the person was told that its work had all ended, so they are told once, also across a restart.
+*/
+export type GroupPlan = { id: string; rows: GroupRow[]; at: number; started?: number; told?: number };
+/**
+  A group chat: 1 to 6 bots (the first leads) and maybe the helper, working in one project. `state`: `plan` (a plan waits for
+  Start), `on` (work is going or there is none), `held` (the person pressed Stop, or 20 messages went between bots: nothing
+  starts, Go on resumes).
 */
 export type BotGroup = {
   id: string;
   name: string;
+  /** The bot that leads: always `members[0]`. Its hidden home holds the group chat. */
   leadId: string;
-  /** Always true in this step: the group has a helper. */
+  /** The group's bots in order, the lead first; a bot taken out leaves it, one brought in goes at the end. Groups saved before this are their lead alone (the store fills it in as it loads). */
+  members: string[];
+  /** Whether the helper is in the group. */
   helper: boolean;
   projectId: string;
-  /** The group chat: a Thread with `bot: leadId` and `room: id`, in the lead's hidden home. */
+  /** The group chat: a Thread with `bot: leadId` and `room: id`, in the lead's hidden home. It moves with the lead. */
   threadId: string;
   /** The helper's one session for the whole group, once its first work started: later work is sent there, in the same copy. */
   helperThreadId?: string;
@@ -171,12 +195,56 @@ export type BotGroup = {
   heldBy?: "you" | "count";
   /** Messages between bots since the person last wrote in the group (briefs sent, results given to the lead). It holds at GROUP_BETWEEN_MAX. */
   between: number;
-  /** Ended by the person (or with its lead deleted): in no list; its work stays under Sessions. Undo clears it. */
+  /** The lead the person took out last, while nothing else changed in who is in it: brought back in (the toast's Undo), it leads again. */
+  leadBefore?: string;
+  /** Ended by the person (or with its last bot deleted): in no list; its work stays under Sessions. Undo clears it. */
   ended?: number;
   createdAt: number;
   updatedAt: number;
 };
+/** The most bots a group has; the helper is not a bot and isn't counted. */
+export const GROUP_BOTS_MAX = 6;
+/** A group's bots, for a group saved before groups had members too. */
+export const membersOf = (g: Pick<BotGroup, "leadId"> & { members?: string[] }) => (g.members?.length ? g.members : [g.leadId]);
 export const GROUP_BETWEEN_MAX = 20;
 export const GROUP_NAME_MAX = 60;
 /** A group's chat, which no list of sessions holds: the Bots list opens it. It is a bot chat too (Thread.bot is its lead). */
 export const isGroupChat = (t: Pick<Thread, "room">) => t.room !== undefined;
+
+/** The most hand-ons in one chain of asks between bots: the ask past it is refused, and the bot answers with what it knows or asks the person. */
+export const GROUP_HOPS_MAX = 4;
+
+/**
+  One bot asking another in a group, in words (group_ask): never work, and only between bots (the helper can't be asked). The
+  asked bot answers in the group, from its seat (the lead in the group chat itself), and the answer goes back to the one who asked.
+  `hop`: 1 for an ask from a turn the person or a result started, n+1 for one made while answering an ask of hand-on n; the engine
+  keeps it, so a model can't reset it. `state`: `waiting` (for the asked bot's turn: it is busy, paused or the group is held),
+  `asking` (its turn is going), `relaying` (its turn asked other bots first: its answer is the asked bot's words in the turn that
+  hears theirs), `answered`, `dropped` (taken out, the group ended, or cut off twice by a restart: the asker hears so).
+*/
+export type BotAsk = {
+  id: string;
+  groupId: string;
+  from: string;
+  to: string;
+  text: string;
+  hop: number;
+  state: "waiting" | "asking" | "relaying" | "answered" | "dropped";
+  answer?: string;
+  /** The ask whose answer waits for this one's: it was asked in the turn that answered that ask, or that heard an earlier one for it. */
+  parent?: string;
+  /** Why it was dropped, in a few words the asker is told. */
+  why?: string;
+  /** Turns of the asked bot that began on it: a restart cut one, a second cut drops it. */
+  tries: number;
+  /** The asker was given the answer (or told it was dropped), as the turn that hears it began: given once, also across a restart. */
+  heard?: true;
+  /** The asker's turn that hears it is going: a restart that cuts it gives it again. */
+  hearing?: true;
+  /** The turns that answered it or heard it, as "thread:turn": their words go to the group chat as the ask's, never as a seat's own. */
+  turns?: string[];
+  createdAt: number;
+  endedAt?: number;
+};
+/** A member's seat in a group: its hidden talk-only session there (Thread.seat), in its own hidden home. */
+export const isSeat = (t: Pick<Thread, "seat">) => t.seat !== undefined;

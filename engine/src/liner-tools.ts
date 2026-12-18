@@ -10,7 +10,7 @@ import { TOOLS as LEAN_TOOLS } from "./lean-tools.ts";
 import { TOOLS as BUILD_TOOLS } from "./buildlinks-tools.ts";
 import { TOOLS as PICTURE_TOOLS } from "./pictures-tools.ts";
 import { SECURITY_READS, TOOLS as SECURITY_TOOLS } from "./security-tools.ts";
-import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES, GROUP_TOOLS, TOOLS as BOT_TOOLS } from "./bot-tools.ts";
+import { BOT_TOOL_NAMES, GROUP_TOOL_NAMES, GROUP_TOOLS, SEAT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "./bot-tools.ts";
 
 /**
   A property's description may be left out where its name says it all: Antigravity's agy leaves a tool over about a
@@ -45,7 +45,8 @@ const securityOffered = (name: string, env: Record<string, string | undefined>) 
 /**
   Set in the server's environment only for a bot's own chat (Thread.bot): it is offered the bot's tools (bot-tools.ts) and
   nothing else of Liner's, as the chat only talks. Anyone else is offered none of the bot's tools. "room" for a group chat the
-  bot leads (Thread.room): the group's tools (GROUP_TOOL_NAMES) and nothing else, not even the bot's own.
+  bot leads (Thread.room): the group's tools (GROUP_TOOL_NAMES) and nothing else, not even the bot's own. "seat" for a member's
+  seat in a group (Thread.seat): asking another bot and where the work stands (SEAT_TOOL_NAMES), nothing else.
 */
 export const BOT_ENV = "LINER_BOT";
 const SWARM_WORKER_TOOLS = new Set(["swarm_post", "swarm_read"]);
@@ -53,6 +54,7 @@ const SWARM_ALL_TOOLS = new Set(["swarm_manage", "swarm_post", "swarm_read"]);
 /** The tools a session is offered: `sidekick` only for a pair's lead, `subagent` only where the provider has no native subagents, `swarm_*` only in Swarm sessions (workers get board tools; orchestrators also get swarm_manage), Liner Security's only in its sessions, and a bot's only in its own chat, which is offered nothing else. */
 export const toolsFor = (env: Record<string, string | undefined>) => {
   if (env[BOT_ENV] === "room") return TOOLS.filter((t) => GROUP_TOOL_NAMES.includes(t.name));
+  if (env[BOT_ENV] === "seat") return TOOLS.filter((t) => SEAT_TOOL_NAMES.includes(t.name));
   if (env[BOT_ENV] === "1") return TOOLS.filter((t) => BOT_TOOL_NAMES.includes(t.name));
   const swarm = env[SWARM_ENV];
   if (swarm === "worker") return TOOLS.filter((t) => SWARM_WORKER_TOOLS.has(t.name));

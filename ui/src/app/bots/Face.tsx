@@ -8,6 +8,7 @@ import { ColourMark } from "../colour-logos";
 import type { MarkKind } from "../icons";
 import { toolMarkOn } from "../model";
 import { EYE_PATH, SHAPE_PATH, shapeOf, tintColour, type FaceState } from "./faces";
+import type { groupFaceList } from "./groups";
 import "./bots.css";
 
 export function BotFace({ face, state = "awake", size = 26, className }: { face: Face | undefined; state?: FaceState; size?: number; className?: string }) {
@@ -19,18 +20,32 @@ export function BotFace({ face, state = "awake", size = 26, className }: { face:
   );
 }
 
+/** Where each face of a trio sits, in a 26 by 26 box for faces of 15 (the drawing's numbers), by how many there are. */
+const TRIO: Record<number, [number, number][]> = { 1: [[5.5, 5.5]], 2: [[0, 2], [11, 11]], 3: [[5.5, -1], [-1, 11], [12, 11]] };
+
 /**
-  A group's faces: its lead's face and the helper's tool logo in its maker's colours (a helper is a plain session, with no face
-  of its own). `stack` sets them corner to corner in a row's icon slot (the Bots list); `row` overlaps them side by side (the
-  name pill). Decorative too: the group's name is beside them.
+  A group's faces, up to three (groups.ts groupFaceList): its bots' faces, then the helper's tool logo in its maker's colours on
+  a small paper disc (a helper is a plain session, with no face of its own). `trio` sets them in a row's icon slot, one over two
+  as the drawing's group row has them (the Bots list, a bot's page); `row` overlaps them side by side (the name pill). Each has
+  a thin ring of paper so they read apart. Decorative too: the group's name is beside them.
 */
-export function GroupFaces({ lead, helper, size = 15, shape = "stack" }: { lead: Face | undefined; helper: MarkKind; size?: number; shape?: "stack" | "row" }) {
+export function GroupFaces({ faces, helper, size = 15, shape = "trio" }: { faces: ReturnType<typeof groupFaceList>; helper: MarkKind; size?: number; shape?: "trio" | "row" }) {
+  const u = size / 15;
+  const at = TRIO[Math.max(1, Math.min(3, faces.length))];
   return (
     <span className="lc-gf" data-shape={shape} aria-hidden="true" style={{ "--lc-gf": `${size}px` } as CSSProperties}>
-      <BotFace face={lead} size={size} className="lc-gf-l" />
-      <span className="lc-gf-h">
-        <ColourMark kind={helper} size={Math.round(size * 0.72)} />
-      </span>
+      {faces.map((f, i) => {
+        const style = shape === "trio" ? { left: at[i][0] * u, top: at[i][1] * u } : undefined;
+        return f.kind === "helper" ? (
+          <span key="helper" className="lc-gf-h" style={style}>
+            <ColourMark kind={helper} size={Math.round(size * 0.72)} />
+          </span>
+        ) : (
+          <span key={f.id} className="lc-gf-f" style={style}>
+            <BotFace face={f.bot?.face} size={size} state={f.bot?.paused ? "asleep" : "awake"} />
+          </span>
+        );
+      })}
     </span>
   );
 }

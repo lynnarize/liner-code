@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, isRemote, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, isRemote, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isPair, isSwarm, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -46,7 +46,7 @@ import { loadLayeredPatch, permissionFor } from "./patches.ts";
 import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, readsOnly, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer } from "./risk.ts";
 import { heldRead, uid, type Store } from "./store.ts";
 import { botMemory } from "./bot-memory.ts";
-import { botMemoryNote, chatOnly, chatSoul, groupSoul, helperSoul, workSoul } from "./bot-words.ts";
+import { botMemoryNote, chatOnly, chatSoul, groupLines, groupSoul, helperSoul, seatSoul, workSoul } from "./bot-words.ts";
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
 import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, knownWays, leadRules, NOBODY, SIDEKICK_MS, sidekickResult, sidekickRules, sidekickTitle, taskOf, tookBackOf, UNSTARTED, type BriefMark, type BriefOutcome } from "./sidekick.ts";
@@ -569,8 +569,11 @@ export class Runtime {
     carries on by itself.
   */
   private groupHolds(t: Thread) {
-    if (t.work && this.store.botTasks?.find((x) => x.id === t.work!.taskId)?.held) return true;
-    const id = t.room ?? t.work?.groupId;
+    const task = t.work ? this.store.botTasks?.find((x) => x.id === t.work!.taskId) : undefined;
+    if (task?.held) return true;
+    // Work the group stopped for good (taken out, given to a helper, ended) doesn't carry on by itself either, out of plan as it was.
+    if (task?.stoppedBy && task.state !== "line" && task.state !== "working") return true;
+    const id = t.room ?? t.seat ?? t.work?.groupId;
     const g = id ? this.store.botGroups?.find((x) => x.id === id) : undefined;
     return Boolean(g && (g.ended !== undefined || g.state === "held"));
   }
@@ -902,6 +905,26 @@ export class Runtime {
     return this.store.patchThread(t.id, { botVersion: bot.version, providerSession: undefined, sessions: undefined, forkSession: undefined });
   }
 
+  /**
+    What a bot is told in a group: the group chat it leads (groupSoul), or its seat in one it doesn't (seatSoul, with the group's
+    last lines, read as it opens). Both name each bot of the group with its job and limit, and say whether the helper is in.
+  */
+  private groupSoulOf(t: Thread, bot: Bot, n: (tool: string) => string) {
+    const g = this.store.botGroups?.find((x) => x.id === (t.room ?? t.seat));
+    const project = this.store.projects.find((p) => p.id === g?.projectId)?.name ?? "a project gone now";
+    const memory = botMemory(this.store.home, bot.id).lines;
+    const named = (id: string) => this.store.bots?.find((b) => b.id === id);
+    const members = (g ? membersOf(g) : [bot.id]).flatMap((id) => {
+      const b = named(id);
+      return b ? [{ name: b.name, job: b.job, limit: b.limit }] : [];
+    });
+    const helper = g?.helper ?? true;
+    if (t.room !== undefined || !g) return groupSoul(bot, { group: g ?? { name: t.title }, project, name: n, memory, members, helper });
+    const lead = named(g.leadId)?.name ?? "the lead";
+    const recent = this.store.threads.some((x) => x.id === g.threadId) ? groupLines(this.store.timeline(g.threadId), { name: (id) => named(id)?.name ?? "A bot", lead }) : [];
+    return seatSoul(bot, { group: g, lead, project, name: n, memory, members, helper, recent });
+  }
+
   /** What an agent runs on in a thread: the thread's own model if set, else the agent's. */
   resolve(t: Thread, agentId = t.agent) {
     const agent = this.store.agent(agentId);
@@ -1041,8 +1064,8 @@ export class Runtime {
       access,
       soul: chat
         ? bot
-          ? t.room !== undefined
-            ? groupSoul(bot, { group: this.store.botGroups?.find((g) => g.id === t.room) ?? { name: t.title }, project: this.store.projects.find((p) => p.id === this.store.botGroups?.find((g) => g.id === t.room)?.projectId)?.name ?? "a project gone now", name: n, memory: botMemory(this.store.home, bot.id).lines })
+          ? t.room !== undefined || t.seat !== undefined
+            ? this.groupSoulOf(t, bot, n)
             : chatSoul(bot, { name: n, memory: botMemory(this.store.home, bot.id).lines })
           : ""
         : [
@@ -1067,7 +1090,8 @@ export class Runtime {
         .filter(Boolean)
         .join("\n\n"),
       side: Boolean(t.sideOf),
-      ...(chat ? { chat: true, ...(t.room !== undefined ? { room: true } : {}) } : {}),
+      ...(chat ? { chat: true, ...(t.seat !== undefined ? { seat: true } : t.room !== undefined ? { room: true } : {}) } : {}),
+      ...(t.work && !chat ? { botWork: true } : {}),
       ...(sidekick ? { sidekick: true } : {}),
       ...(swarmOn ? { swarm: true } : {}),
       ...(sealed ? { sealed: true } : {}),
@@ -1742,6 +1766,21 @@ export class Runtime {
     return id;
   }
 
+  /**
+    Questions left for the person (leaveQuestion) that no turn waits on close as expired, as when the bot that asked one no
+    longer speaks in the thread (a group chat handed to a new lead). The thread waits on the person no more; what it held goes.
+  */
+  closeQuestions(threadId: string) {
+    const open = this.store.timeline(threadId).filter((x) => x.kind === "question" && x.state === "asking" && !this.questions.has(x.id));
+    for (const x of open) this.store.putItem(threadId, { ...x, state: "expired" } as Item);
+    if (open.length && !this.isRunning(threadId) && !this.asking(threadId)) {
+      if (this.store.thread(threadId).status === "waiting") this.store.patchThread(threadId, { status: "done" });
+      this.afterOutsideAsk(threadId);
+      this.idleNowFor(threadId);
+    }
+    return open.length;
+  }
+
   /** Threads whose running turn carries the person's own words (personSpoke). */
   private spoke = new Set<string>();
   /**
@@ -2043,7 +2082,7 @@ export class Runtime {
     // What Liner Code writes around your words (the conversation so far, the Reviewer's notes), as Antigravity is to get it: agy
     // runs a slash command found anywhere in a prompt (inertSlashes). Your own message goes as you wrote it.
     const ours = (words: string) => (familyOf(r.provider) === "antigravity" ? inertSlashes(words) : words);
-    const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}) };
+    const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}), ...(t.room !== undefined && t.bot !== undefined ? { bot: t.bot } : {}) };
     const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.from ? { from: o.from } : {}) } : null;
     if (asked) store.putItem(threadId, asked);
     if (o.note) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: o.note });
@@ -2357,9 +2396,13 @@ export class Runtime {
     if (!stopped && !t.sideOf) {
       const who = this.resolve(t, agentId).agent.name;
       const kind = errored || limited ? "error" : asking ? "waiting" : "done";
+      // Only a turn that answers the person says done. A seat's words show in its group's chat; a bot's chat or work that a bot
+      // or Liner Code started (a brief, what came back, an ask, an answer) isn't anything the person waits on, and a group says
+      // once when the work of its plan has all ended (bot-groups.ts planEnded).
+      const unasked = t.seat !== undefined || ((t.bot !== undefined || t.work !== undefined) && o.from !== undefined);
       // Done is told once the work this message set off has all ended (tellDone), so a check or a fix after it doesn't make it twice.
-      if (kind === "done") this.finished.set(threadId, this.nameOf(t, t.agent));
-      else store.emit({ type: "notify", threadId, kind, title: limited ? `${who} hit its usage limit` : errored ? `${who} ran into a problem` : asking ? `${who} needs you` : `${who} is done`, body: limited?.until ? `${t.title}. It resets ${new Date(limited.until).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.` : t.title });
+      if (kind === "done" && !unasked) this.finished.set(threadId, this.nameOf(t, t.agent));
+      else if (kind !== "done") store.emit({ type: "notify", threadId, kind, title: limited ? `${who} hit its usage limit` : errored ? `${who} ran into a problem` : asking ? `${who} needs you` : `${who} is done`, body: limited?.until ? `${t.title}. It resets ${new Date(limited.until).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.` : t.title });
     }
     const end: TurnEnd = { turn, status: stopped ? "stopped" : limited ? "limited" : errored ? "error" : asking ? "waiting" : "done", changed };
     // Carrying on by itself, when you said so in Settings and another tool is ready.
@@ -4373,8 +4416,12 @@ export class Runtime {
       if (!on || t.status !== "idle" || t.archived || t.routine || (t.snoozedUntil ?? 0) > now) continue;
       // A paused bot's chat runs nothing: it waits for the person to turn the bot on and write. Nor does an ended group's chat.
       if (t.bot !== undefined && this.botOf(t)?.paused) continue;
-      if (t.room !== undefined && this.store.botGroups?.find((g) => g.id === t.room)?.ended !== undefined) continue;
-      if ((t.work?.groupId || t.room !== undefined) && this.groupHolds(t)) continue;
+      if ((t.room ?? t.seat) !== undefined && this.store.botGroups?.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) continue;
+      if ((t.work?.groupId || t.room !== undefined || t.seat !== undefined) && this.groupHolds(t)) continue;
+      // A turn answering a bot's ask is asked again by the group (bot-groups.ts engineStarted), once: carried on here too, it
+      // would answer twice.
+      // So is a turn hearing an answer: given again, it is heard once.
+      if (t.bot !== undefined && this.store.botAsks?.some((a) => a.groupId === (t.room ?? t.seat) && ((a.state === "asking" && a.to === t.bot) || (a.hearing && a.from === t.bot)))) continue;
       if (yours || of.some((x) => (x.kind === "notice" && x.text.startsWith(GAVE_UP)) || ((x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "expired"))) continue;
       const note = (text: string) => this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: last.turn, at: now, text });
       if (items.filter((x) => x.kind === "notice" && x.text === CARRIED && now - x.at < 5 * 60_000).length >= 3) {
@@ -4929,7 +4976,7 @@ export class Runtime {
         const tag = here.security;
         if (tag?.kind === "scan" || tag?.kind === "ask") return Promise.resolve({ approve: false, note: "This is a security scan: it only reads, and nothing is approved to change. Carry on reading, and report what you find with Liner's security tools." });
         // Nor has a bot's chat, or the work of a bot that only reads: they stay at Read only whatever is approved.
-        if (heldRead(here)) return Promise.resolve({ approve: false, note: here.bot !== undefined ? chatOnly(here.room !== undefined, "plan") : "This work only reads: no plan is approved to change files. Carry on reading, and say in your report what should change." });
+        if (heldRead(here)) return Promise.resolve({ approve: false, note: here.bot !== undefined ? chatOnly(here.seat !== undefined ? "seat" : here.room !== undefined, "plan") : "This work only reads: no plan is approved to change files. Carry on reading, and say in your report what should change." });
         settle();
         const id = uid("it");
         store.putItem(threadId, { kind: "proposal", id, turn, at: Date.now(), title, plan: text, state: "asking" });

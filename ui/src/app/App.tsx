@@ -608,6 +608,11 @@ export function App() {
         if (getFace() !== "code") setFace("code");
         return setView({ kind: "group", id: chat.room });
       }
+      // A member's seat in a group (it has `bot` too, the member) is never opened: the group it speaks in is.
+      if (chat?.seat) {
+        if (getFace() !== "code") setFace("code");
+        return setView({ kind: "group", id: chat.seat });
+      }
       if (chat?.bot) {
         if (getFace() !== "code") setFace("code");
         return setView({ kind: "bot", id: chat.bot });

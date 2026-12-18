@@ -137,8 +137,10 @@ type Props = {
     commands, skills and files lists, the line under it and the prompt check), as the chat only talks and runs on the bot's own
     model. `paused`: it starts nothing until you turn it on, so the box says so and doesn't send.
   */
-  bot?: { name: string; paused?: { onTurnOn: () => void; /** Said under the box by its caller (New, With bots), not in a row over it. */ under?: boolean } };
+  bot?: { name: string; paused?: { onTurnOn: () => void; /** Said under the box by its caller (New, With bots), not in a row over it. */ under?: boolean }; /** A group chat's box: what @ offers in place of files, its bots (bots/GroupChat.tsx). */ at?: AtRow[] };
 };
+/** A row of a group chat's @ list: a bot's face, its name and what picking it does; it puts "@Name " in the box, or runs `pick` (Bring it in). */
+export type AtRow = { key: string; name: string; note: string; icon: ReactNode; pick?: () => void };
 export type SlashRow = { name: string; hint?: string; note?: string; tag?: string; onPick: () => void };
 /**
   A start choice of a face, kept in the + menu as a row with its value at the end: the row opens
@@ -302,7 +304,7 @@ function CommandIcon({ name }: { name: string }) {
   return <Icon size={14} />;
 }
 
-type Choice = { key: string; insert: string; label: string; kind: "@" | "/" | "$" | "#"; hint?: string; note?: string; path?: string; tag?: string; pick?: () => void };
+type Choice = { key: string; insert: string; label: string; kind: "@" | "/" | "$" | "#"; hint?: string; note?: string; path?: string; tag?: string; pick?: () => void; /** A group's bot: its face, drawn in the file's icon's place. */ icon?: ReactNode };
 const commandCache = new Map<string, Promise<{ commands: CommandInfo[]; skills: SkillInfo[] }>>();
 const commandsFor = (projectId: string, agent: string, threadId: string | undefined, aside: boolean) => {
   const { key, ask } = commandsAsk(projectId, agent, threadId, aside);
@@ -434,6 +436,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // Read guarded: a window whose storage throws would otherwise fail here and take the whole session view with it.
   const [mode, setMode] = useState<"queue" | "steer">(() => wordRead(localStorage, "lc:enter", ["queue", "steer"], "queue") as "queue" | "steer");
   const [mention, setMention] = useState<{ start: number; query: string; kind: "@" | "/" | "$" | "#" } | null>(null);
+  // A group chat's @ rows, read as the list opens or its query changes (a ref: a new array each render would ask again each render).
+  const atRows = useRef(bot?.at);
+  atRows.current = bot?.at;
   const [found, setFound] = useState<Choice[]>([]);
   const [tools, setTools] = useState<{ commands: CommandInfo[]; skills: SkillInfo[] } | null>(null);
   const [hl, setHl] = useState(0);
@@ -690,6 +695,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         clearTimeout(t);
       };
     }
+    // A group chat's @: its bots, filtered here at once by the start of their names.
+    if (mention.kind === "@" && atRows.current) {
+      setFound(atRows.current.filter((r) => r.name.toLowerCase().startsWith(q)).map((r): Choice => ({ key: r.key, insert: `@${r.name}`, label: r.name, note: r.note, kind: "@", icon: r.icon, pick: r.pick })));
+      setHl(0);
+      return;
+    }
     if (mention.kind === "@") {
       // Asked once you pause (80 ms), not on every key: the rows found last stay meanwhile. / and $ filter here, at once.
       const t = window.setTimeout(
@@ -748,6 +759,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     // A command only at the very start; a file, skill, or #PR anywhere after a space; never a price or $PATH (composer-rules.ts mentionAt).
     // A bot's chat has no project files, commands or skills to offer.
     setMention(bot ? null : mentionAt(v.slice(0, caret)));
+    // A group chat's @ offers its bots instead of files.
+    if (bot?.at) {
+      const m = mentionAt(v.slice(0, caret));
+      if (m?.kind === "@") setMention(m);
+    }
   };
   // The message the tool suggests you send next, in the empty box's grey words: Tab or → takes it (composer-rules.ts suggestionShown).
   const suggested = suggestionShown({ suggestion: variant === "session" ? thread?.suggestion : undefined, text, running: Boolean(busy), ask: Boolean(ask), editing: Boolean(editing), aside });
@@ -1660,7 +1676,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             </div>
           )}
           {mention && (found.length > 0 || (mention.kind !== "@" && mention.kind !== "#" && !tools)) && (
-            <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={mention.kind === "@" ? "Files" : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills"} onMouseDown={(e) => e.preventDefault()}>
+            <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={mention.kind === "@" ? (bot?.at ? "Bots" : "Files") : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills"} onMouseDown={(e) => e.preventDefault()}>
               {/* How the list stands is its grey foot line, as a menu's is: still asking, or nothing matching. */}
               {mention.kind !== "@" && mention.kind !== "#" && !tools && (
                 <MenuFoot>
@@ -1677,9 +1693,10 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                     {f.tag && <span className="lc-mp-def">{f.tag}</span>}
                   </button>
                 ) : (
-                  <button key={f.key} type="button" role="option" aria-selected={i === lit} className="lc-mention-row l-focus" data-kind={f.kind} onMouseEnter={() => (setHl(i), setMoved(true))} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
-                    {f.kind === "@" ? <I.file size={14} /> : f.kind === "$" ? <I.notes size={14} /> : f.kind === "#" ? <I.branch size={14} /> : null}
-                    <span className="lc-mono lc-mention-n">
+                  <button key={f.key} type="button" role="option" aria-selected={i === lit} className="lc-mention-row l-focus" data-kind={f.icon ? "bot" : f.kind} onMouseEnter={() => (setHl(i), setMoved(true))} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
+                    {/* A group's bot (a group chat's @): its face where a file's icon goes, and its name in the menu's own words, not a path's mono. */}
+                    {f.icon ? <span className="lc-mention-f">{f.icon}</span> : f.kind === "@" ? <I.file size={14} /> : f.kind === "$" ? <I.notes size={14} /> : f.kind === "#" ? <I.branch size={14} /> : null}
+                    <span className={f.icon ? "lc-mention-n" : "lc-mono lc-mention-n"}>
                       {f.label}
                       {f.hint && <span className="lc-quiet"> {f.hint}</span>}
                     </span>

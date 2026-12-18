@@ -9,14 +9,28 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSy
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { NO_PROJECT } from "../../contracts/src/index.ts";
-import type { Access, AgentProfile, Bot, BotGroup, BotTask, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
+import type { Access, AgentProfile, Bot, BotAsk, BotGroup, BotTask, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[]; botAsks: BotAsk[] };
+
+/** The most asks between bots kept: older ones that have ended go first. */
+export const ASKS_KEPT = 200;
+
+/**
+  A group as it is kept now, from one saved before groups had members: its lead alone, and a plan row that said "lead" as the
+  lead's own row. Anything else is as it was.
+*/
+export function groupAsSaved(g: BotGroup): BotGroup {
+  const members = Array.isArray(g.members) && g.members.length ? g.members : [g.leadId];
+  const old = (r: { who: string }) => r.who === "lead";
+  const plan = g.plan && g.plan.rows.some(old) ? { ...g.plan, rows: g.plan.rows.map((r) => (old(r) ? { ...r, who: "bot" as const, botId: g.leadId } : r)) } : g.plan;
+  return members === g.members && plan === g.plan ? g : { ...g, members, ...(plan ? { plan } : {}) };
+}
 
 /**
   Whether a session is held at Read only, whatever asks for more (a plan approved, the picker, a patch): a security scan and a
@@ -354,7 +368,10 @@ export class Store {
       bots: Array.isArray(saved.bots) ? saved.bots : [],
       botTasks: Array.isArray(saved.botTasks) ? saved.botTasks : [],
       // Nor one from before group chats.
-      botGroups: Array.isArray(saved.botGroups) ? saved.botGroups : [],
+      // Groups saved before they had members read as their lead alone.
+      botGroups: Array.isArray(saved.botGroups) ? saved.botGroups.map(groupAsSaved) : [],
+      // Nor asks between bots.
+      botAsks: Array.isArray(saved.botAsks) ? saved.botAsks : [],
     };
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
@@ -510,6 +527,23 @@ export class Store {
     this.state.botGroups = this.state.botGroups.filter((g) => g.id !== id);
     this.save();
     this.emit({ type: "bot.group.removed", id });
+  }
+  get botAsks() {
+    return this.state.botAsks;
+  }
+  /** Keeps an ask as it is now; past ASKS_KEPT, the oldest that ended and were heard go. */
+  putBotAsk(a: BotAsk) {
+    const i = this.state.botAsks.findIndex((x) => x.id === a.id);
+    if (i < 0) this.state.botAsks.push(a);
+    else this.state.botAsks[i] = a;
+    if (this.state.botAsks.length > ASKS_KEPT) {
+      const over = this.state.botAsks.length - ASKS_KEPT;
+      const old = new Set(this.state.botAsks.filter((x) => (x.state === "answered" || x.state === "dropped") && x.heard).slice(0, over).map((x) => x.id));
+      this.state.botAsks = this.state.botAsks.filter((x) => !old.has(x.id));
+    }
+    this.save();
+    this.emit({ type: "bot.ask", ask: a });
+    return a;
   }
   /** Takes a task out of the list. The app learns it with the bot's other news (bot or bot.removed), as no task is shown on its own. */
   removeTask(id: string) {

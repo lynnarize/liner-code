@@ -655,6 +655,15 @@ const SIDE_DENIED = ["Edit", "MultiEdit", "Write", "NotebookEdit", "EnterPlanMod
   which holds its turn. Read stays, for the files the person attaches only (canUseTool).
 */
 export const CHAT_DENIED = [...SIDE_DENIED, "Bash", "Task", "Agent", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger", "AskUserQuestion", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"];
+/**
+  Every session of a bot's (its chat, a group chat, a seat, its work and a helper's) has none of Claude Code's own schedules,
+  wakes, memory or reminders: Liner Code keeps a bot's memory and wakes it itself, and the tool's own would run behind its back.
+  The tools are denied, the schedule and loop skills are off, and the switches below go in the process's environment and in
+  the settings Liner Code passes, which come before the person's own.
+*/
+export const BOT_DENIED = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"];
+export const BOT_SKILLS_OFF = ["schedule", "loop"];
+export const BOT_ENV_OFF = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_SILENT_TURN_REMINDER: "0", CLAUDE_CODE_TODO_REMINDER_MODE: "off" };
 /** What a Liner Security scan doesn't get of Claude Code's own (OpenOptions.scan): what reaches past the project, or spawns. */
 export const SCAN_DENIED = ["WebFetch", "WebSearch", "Agent", "Task", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger"];
 /** Just a model, for an app (plain): every built-in that reaches this Mac, denied by rule as well as left out. */
@@ -1147,7 +1156,8 @@ class ClaudeSession implements ProviderSession {
     // Sealed (a Specialist scan): Liner's own server alone, and none of your settings files (so no hooks, plugins or CLAUDE.md),
     // skills, MCP servers or subagents; the Skill tool refused too.
     // What a side chat, a sidekick or a scan may not use, said once for both lists below.
-    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : [])])];
+    const botLike = Boolean(o.chat || o.botWork);
+    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : []), ...(botLike ? BOT_DENIED : [])])];
     const sealed: Partial<Options> = o.sealed && !o.plain ? { settingSources: [], skills: [], plugins: [], strictMcpConfig: true, agents: undefined, disallowedTools: [...new Set([...denied, "Skill"])] } : {};
     const plain: Partial<Options> = o.plain ? { tools: [], settingSources: [], settings: { permissions: { deny: PLAIN_DENIED } }, mcpServers: undefined, agents: undefined, permissionMode: "default", disallowedTools: ["mcp__*"], systemPrompt: o.soul, thinking: { type: "disabled" } } : {};
     // Below Full, the project's own hooks and .mcp.json servers wait for you to trust the folder (claude-trust.ts). Sealed and
@@ -1158,8 +1168,9 @@ class ClaudeSession implements ProviderSession {
     // Its file too, named for the same value (exec.ts sweepMarks), which a dead engine's next one finds it by.
     const own: Own = { mark: { name: RUN_ENV, value, file: process.platform === "win32" ? undefined : markFile("run", value) } };
     // A marker of this process's own, which all it starts inherits: one that never answers Stop is ended with all of it (cut).
-    const env = { ...o.env, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value };
+    const env = { ...o.env, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value, ...(botLike ? BOT_ENV_OFF : {}) };
     const held = holds ? holdSettings(holds, env) : {};
+    const bots: Settings = botLike ? { env: { ...held.env, ...BOT_ENV_OFF }, skillOverrides: Object.fromEntries(BOT_SKILLS_OFF.map((s) => [s, "off" as const])) } : {};
     const options: Options = {
       cwd: o.cwd,
       additionalDirectories: o.dirs?.length ? o.dirs : undefined,
@@ -1167,7 +1178,7 @@ class ClaudeSession implements ProviderSession {
       effort: sdkEffort(o.effort),
       // Ultracode: standing multi-agent workflows on top of extra high effort. Liner Code's own ask rules (LINER_ASKS), and the
       // project's allow rules as ask rules while they're held back (claude-trust.ts).
-      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...held, permissions: { ask: [...LINER_ASKS, ...(held.permissions?.ask ?? [])] } },
+      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...held, ...bots, permissions: { ask: [...LINER_ASKS, ...(held.permissions?.ask ?? [])] } },
       thinking: { type: "adaptive", display: "summarized" },
       permissionMode: o.side || o.chat ? "default" : modeOf(this.access, this.noAuto),
       // A sidekick sends no agents of its own: the lead waits on it, and nobody would see theirs. Workflow runs a script of agents
@@ -1202,7 +1213,7 @@ class ClaudeSession implements ProviderSession {
         // A bot's chat only talks: the files the person attached are all it reads, whatever its level would let by.
         if (o.chat) {
           if (name === "Read" && !forced && this.isAttached(input.file_path)) return { behavior: "allow", updatedInput: input };
-          return { behavior: "deny", message: chatOnly(o.room, "step") };
+          return { behavior: "deny", message: chatOnly(o.seat ? "seat" : o.room, "step") };
         }
         // The agent asks you to choose: shown as a question card, answered in its input.
         if (name === "AskUserQuestion" && Array.isArray(input.questions)) {

@@ -62,6 +62,44 @@ test("Claude Code opens a bot's chat in its default mode, with no edits, plan mo
   }
 });
 
+test("Claude Code's own schedules, wakes, memory and reminders stay off in a bot's chat, a group chat, a seat and a bot's work, and stay as they were in any other session", async () => {
+  const saved = sdk.query;
+  let options: Record<string, unknown> = {};
+  sdk.query = (({ options: o }: { options: Record<string, unknown> }) => {
+    options = o;
+    return { async *[Symbol.asyncIterator]() {}, initializationResult: async () => ({}), interrupt: async () => {}, setPermissionMode: async () => {}, setMcpServers: async () => ({ errors: {} }), return: async () => ({ done: true, value: undefined }) };
+  }) as unknown as typeof sdk.query;
+  const open = async (more: Partial<OpenOptions>) => {
+    options = {};
+    const s = claude.open({ cwd: tmpdir(), model: "claude-opus-5-5", effort: "", access: "auto", soul: SOUL, guard: true, env: { PATH: "" }, ...more } as OpenOptions);
+    void s.turn("hello", sink, new AbortController().signal).catch(() => {});
+    for (let i = 0; i < 100 && !options.cwd; i++) await tick();
+    s.close();
+    return options;
+  };
+  try {
+    for (const [what, more] of [["a bot's chat", { chat: true, access: "read" }], ["a group chat", { chat: true, room: true, access: "read" }], ["a seat", { chat: true, seat: true, access: "read" }], ["a bot's work", { botWork: true }]] as const) {
+      const o = await open(more);
+      for (const tool of ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"]) assert.ok((o.disallowedTools as string[]).includes(tool), `${what}: ${tool}`);
+      const env = o.env as Record<string, string>;
+      assert.equal(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1", what);
+      assert.equal(env.CLAUDE_CODE_SILENT_TURN_REMINDER, "0", what);
+      assert.equal(env.CLAUDE_CODE_TODO_REMINDER_MODE, "off", what);
+      const settings = o.settings as { env?: Record<string, string>; skillOverrides?: Record<string, string> };
+      assert.deepEqual(settings.skillOverrides, { schedule: "off", loop: "off" }, what);
+      assert.equal(settings.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1", `${what}: before the person's own settings too`);
+    }
+    const work = await open({ botWork: true });
+    assert.ok(!(work.disallowedTools as string[]).includes("Bash"), "a bot's work is an ordinary session otherwise");
+    const plain = await open({});
+    assert.equal(plain.disallowedTools, undefined);
+    assert.equal((plain.env as Record<string, string>).CLAUDE_CODE_DISABLE_AUTO_MEMORY, undefined);
+    assert.equal((plain.settings as { skillOverrides?: unknown }).skillOverrides, undefined);
+  } finally {
+    sdk.query = saved;
+  }
+});
+
 test("In a bot's chat Claude Code may not search the disk or the web, and reads only the files the person attached, whatever its level would let by", async () => {
   for (const tool of ["Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"]) assert.ok(CHAT_DENIED.includes(tool), tool);
   assert.ok(!CHAT_DENIED.includes("Read"), "Read stays, for the person's attachments");

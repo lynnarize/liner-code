@@ -242,7 +242,7 @@ test("A bot's box: the + is Attach files, a switch keeps the draft, and the pick
   assert.match(ui("Composer.tsx"), /aria-label="Attach files" title="Attach files" onClick=\{\(\) => clip\.current\?\.click\(\)\}/);
   assert.match(ui("Composer.tsx"), /window\.addEventListener\("lc:flush-draft", flushDraft\)/);
   assert.match(ui("Home.tsx"), /window\.dispatchEvent\(new Event\("lc:flush-draft"\)\), setWithBots/);
-  assert.match(ui("bots/StartBots.tsx"), /let lastPicked: string \| undefined;/);
+  assert.match(ui("bots/StartBots.tsx"), /let lastPicked: string\[\] = \[\];/);
 });
 
 test("Its page gives the focus back to the pill, and as a sheet takes it and closes on Esc", () => {

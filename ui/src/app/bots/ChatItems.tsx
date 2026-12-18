@@ -3,8 +3,8 @@
   a day line between days, the work it started as a row that opens its session, what came back from that work as a card that
   says it isn't from you, and the changes it made to its own job or memory, each with Undo. The bot's own words are the
   timeline's answers, drawn as grey bubbles by bots.css.
-  A group chat (GroupChat.tsx) draws its work and what came back with these too: the helper's with its tool's logo in its
-  maker's colours (it has no face), and its work's words as groups.ts says them.
+  A group chat (GroupChat.tsx) draws its work and what came back with these too: each with the face of the bot that does it,
+  the helper's with its tool's logo in its maker's colours (it has no face), and its work's words as groups.ts says them.
 */
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -16,7 +16,7 @@ import { Lines } from "../ui";
 import { Attachments } from "../Timeline";
 import { BotFace } from "./Face";
 import { botById, copyNote, taskMark, taskWords } from "./words";
-import { groupTaskWords } from "./groups";
+import { againOn, groupTaskWords } from "./groups";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -42,25 +42,39 @@ export function YouBubble({ it, answer }: { it: Extract<Item, { kind: "user" }>;
 
 /**
   A piece of work the bot started, or that waits in line: its mark, the bot's face, its title, how it stands, opening its session.
-  In a group chat (`group`) the helper's work shows the helper's logo (`helper`) and its words are the group's; Stop all work in
-  the group's menu stops its work, so no row has a button of its own there.
+  In a group chat (`group`) a piece shows the face of the bot that does it (`bot` is the lead's, for a piece with no bot left),
+  the helper's work the helper's logo (`helper`), and its words are the group's; Stop all work in the group's menu stops its
+  work, so the only button of its own there is Try again on a failure (groups.ts againOn), as the plan card shows only the
+  newest plan and the lead usually makes a new one right after a failure.
 */
 export function WorkRow({ it, bot, group, helper }: { it: Extract<Item, { kind: "work" }>; bot: Bot | undefined; group?: boolean; /** The helper's logo, for its work. */ helper?: ReactNode }) {
   const task = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId));
   const thread = useEngine((s) => (task?.threadId ? threadOf(s, task.threadId) : undefined));
   const project = useEngine((s) => s.projects.find((p) => p.id === it.projectId)?.name);
+  const doer = useEngine((s) => (group && task && !task.helper ? botById(s.bots, task.botId) : undefined)) ?? bot;
+  const owner = useEngine((s) => (group && task?.groupId ? s.botGroups.find((g) => g.id === task.groupId) : undefined));
   const [taking, setTaking] = useState(false);
-  const words = task ? (group ? groupTaskWords(task, thread) : taskWords(task, thread)) : "Gone";
+  const words = task ? (group ? groupTaskWords(task, thread, undefined, doer) : taskWords(task, thread)) : "Gone";
+  const again = group ? againOn(task, owner) : undefined;
+  const tryAgain = () => {
+    if (!task || !owner || again?.off) return;
+    setTaking(true);
+    void rpc("botGroups.again", { id: owner.id, taskId: task.id })
+      .catch(fail)
+      .finally(() => setTaking(false));
+  };
   const note = task && (task.state === "line" || task.state === "working") ? copyNote(task) : undefined;
   const body = (
     <>
       <StateMark state={task ? taskMark(task, thread) : "stopped"} size={14} />
-      {task?.helper && helper ? <span className="lc-bc-wh">{helper}</span> : <BotFace face={bot?.face} size={20} />}
+      {task?.helper && helper ? <span className="lc-bc-wh">{helper}</span> : <BotFace face={doer?.face} size={20} />}
       <span className="lc-bc-wt">
         <span className="lc-bc-wn">{task?.title ?? it.title}</span>
         {project && <span className="lc-bc-wp">{project}</span>}
       </span>
-      <span className="lc-bc-ws">{words}</span>
+      <span className="lc-bc-ws" title={words}>
+        {words}
+      </span>
       {thread && <I.chevR size={12} className="lc-bc-wc" />}
     </>
   );
@@ -73,10 +87,15 @@ export function WorkRow({ it, bot, group, helper }: { it: Extract<Item, { kind: 
       ) : (
         <div className="lc-bc-wrow">{body}</div>
       )}
-      {(note || (task?.state === "line" && !group)) && (
+      {(note || (task?.state === "line" && !group) || again) && (
         <div className="lc-bc-wfoot">
           {note && <span className="lc-bc-wnote">{note}</span>}
           <span className="lc-grow" />
+          {again && (
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={taking} aria-disabled={again.off ? true : undefined} title={again.off} onClick={tryAgain}>
+              Try again
+            </button>
+          )}
           {task?.state === "line" && !group && (
             <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={taking} onClick={() => (setTaking(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setTaking(false)))}>
               Take it out
@@ -94,7 +113,7 @@ const CUT_PX = 184;
 
 /**
   What came back from the work, put in the chat once: its head says it came from the work, never a message of yours. In a group
-  chat (`who`) it says whose work it was, the lead's face and name or the helper's logo and "Helper".
+  chat (`who`) it says whose work it was, the face and name of the bot that did it or the helper's logo and "Helper".
 */
 export function ResultCard({ it, who }: { it: Extract<Item, { kind: "result" }>; who?: { mark: ReactNode; name: string } }) {
   const threadId = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId)?.threadId);

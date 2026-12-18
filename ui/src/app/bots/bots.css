@@ -258,8 +258,15 @@ button.lc-bc-wrow:hover {
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
+/* A long state ("After “List every README vs tides.js disagreement”, its own job") is cut first, at half the row at most, so
+   the title keeps its room; the whole of it is in the row's title and its label. */
 .lc-bc-ws {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lc-bc-wc {
   flex: none;
@@ -1078,13 +1085,23 @@ button.lc-bp-task:hover {
 
 /* ---------- Group chats (GroupChat.tsx, BotList.tsx, StartBots.tsx) ---------- */
 
-/* A group's faces: the lead's face and the helper's logo on a small paper disc, corner to corner in a row's slot, or side by
-   side, overlapping a little, in the name pill. */
+/* A group's faces, up to three: its bots' faces and the helper's logo on a small paper disc, one over two in a row's slot (the
+   drawing's trio, placed by Face.tsx), or side by side, overlapping a little, in the name pill. A thin paper ring round each
+   keeps them apart where they overlap. */
 .lc-gf {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
+}
+.lc-gf-f {
+  display: block;
+  line-height: 0;
+}
+.lc-gf .lc-face-bd {
+  stroke: var(--lc-gf-ring, var(--lc-paper));
+  stroke-width: 2.6;
+  paint-order: stroke;
 }
 .lc-gf-h {
   display: grid;
@@ -1092,24 +1109,27 @@ button.lc-bp-task:hover {
   width: var(--lc-gf);
   height: var(--lc-gf);
   border-radius: 50%;
-  background: var(--lc-paper);
-  box-shadow: 0 0 0 1.5px var(--lc-paper);
+  background: var(--lc-gf-ring, var(--lc-paper));
+  box-shadow: 0 0 0 1.5px var(--lc-gf-ring, var(--lc-paper));
 }
-.lc-gf[data-shape="stack"] {
-  width: calc(var(--lc-gf) * 1.6);
-  height: calc(var(--lc-gf) * 1.6);
+/* On a card, or on the open row's plate, the ring is that surface, so it reads as a gap and never as an outline. */
+.lc-bp-card .lc-gf {
+  --lc-gf-ring: var(--lc-card);
 }
-.lc-gf[data-shape="stack"] > .lc-gf-l {
+.lc-sb-bot[aria-current] .lc-gf {
+  --lc-gf-ring: var(--lc-plate);
+}
+.lc-bc-pill .lc-gf {
+  --lc-gf-ring: var(--lc-pill);
+}
+.lc-gf[data-shape="trio"] {
+  width: calc(var(--lc-gf) * 26 / 15);
+  height: calc(var(--lc-gf) * 26 / 15);
+}
+.lc-gf[data-shape="trio"] > * {
   position: absolute;
-  top: 0;
-  left: 0;
 }
-.lc-gf[data-shape="stack"] > .lc-gf-h {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-}
-.lc-gf[data-shape="row"] > .lc-gf-h {
+.lc-gf[data-shape="row"] > * + * {
   margin-left: calc(var(--lc-gf) * -0.2);
 }
 
@@ -1144,10 +1164,25 @@ button.lc-bp-task:hover {
   font-weight: 500;
   color: var(--l-ink);
 }
-/* A quiet centred line: "You pressed Start.", "Stopped by you.", an earlier plan. */
+/* A quiet centred line: "You pressed Start.", "Stopped by you.", an earlier plan; the small face of the bot it is about before
+   it, Bring in after it when it says a bot isn't in the group, and a failure or a limit in the warning colour. */
 .lc-gc-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
   margin: 6px 0;
   text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-gc-note[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+/* "To Keel" over a message you wrote to one bot with @. */
+.lc-gc-to {
+  margin-right: 4px;
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
@@ -1200,13 +1235,19 @@ button.lc-bp-task:hover {
   color: var(--l-ink-2);
   overflow-wrap: anywhere;
 }
+/* The same on the plan card: a long state is cut first, so the bot's name and part keep their room. */
 .lc-gc-rs {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
   font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lc-gc-rs[data-tone="warn"] {
-  color: var(--l-warn-text, var(--l-ink-2));
+  color: var(--l-warn-text, var(--l-warn));
 }
 .lc-gc-x {
   flex: none;
@@ -1281,6 +1322,41 @@ button.lc-bp-task:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Bring in a bot of yours, or the helper: a row of the menu's list, a plus where a face goes and the face at its end. */
+.lc-gc-add {
+  width: 100%;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-gc-add > .lc-gc-mn {
+  flex: 1;
+  min-width: 0;
+}
+.lc-gc-add > .lc-gc-hl {
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-gc-add:not(:disabled):hover {
+    background: var(--l-wash);
+  }
+}
+.lc-gc-mem > .lc-gc-mt {
+  flex: 1;
+}
+/* The group box's @ list: each bot's face where a file's icon goes, its name in ink. */
+.lc-mention-f {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+.lc-mention-row[data-kind="bot"] .lc-mention-n {
+  color: var(--l-ink);
+}
 .lc-gc-count {
   margin: 4px 2px 0;
   padding-top: 10px;
@@ -1295,9 +1371,20 @@ button.lc-bp-task:hover {
   padding: 4px 2px 0;
 }
 
-/* New, With bots: the radio group of bots and the Helper's switch sit on one row of faces. */
-.lc-wb-radios {
-  display: contents;
+/* New, With bots: each face a button that picks it; the first picked says "Leads" under its name, and a seventh is off. */
+.lc-wb-lead {
+  margin-top: -4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-wb-face[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lc-wb-face[aria-disabled]:hover {
+    background: none;
+  }
 }
 .lc-wb-hc {
   border-radius: 50%;

@@ -3,7 +3,8 @@
   mcp.ts runs on its own and reads this list through liner-tools.ts (security-tools.ts says the same). bots.ts answers them.
   They are offered only in a bot's own chat, and there nothing else of Liner's is (liner-tools.ts toolsFor, BOT_ENV). A group
   chat the bot leads (Thread.room) is offered the group's tools instead (GROUP_TOOL_NAMES): its plan, where the work stands,
-  and bot_ask, and none of the six that start work or change its job or memory.
+  asking another bot, and bot_ask, and none of the six that start work or change its job or memory. A member's seat in a group
+  (Thread.seat) is offered only asking and where the work stands (SEAT_TOOL_NAMES).
 
   The descriptions are what the model reads: plain words, what each is for and when to call it. Each stays well under a
   kilobyte, as agy leaves a bigger tool out of what its model is told (liner-tools.test.ts).
@@ -50,18 +51,33 @@ export const TOOLS: ToolDef[] = [
 ];
 
 /** The names of a group chat's tools: the only ones of Liner's it is offered. bot_ask is the same tool as in a bot's own chat. */
-export const GROUP_TOOL_NAMES = ["group_plan", "group_status", "bot_ask"];
+export const GROUP_TOOL_NAMES = ["group_plan", "group_status", "group_ask", "bot_ask"];
+/**
+  The names of a member's seat's tools (Thread.seat): it only talks in the group, so it may ask another bot and see where the
+  work stands, and nothing else: no plan, no work, no change to its job or memory.
+*/
+export const SEAT_TOOL_NAMES = ["group_ask", "group_status"];
 
-/** A row of the plan: its part, and the work it is given at Start, if any. */
-const row = { type: "object", properties: { part: { type: "string" }, title: { type: "string" }, brief: { type: "string" } }, required: ["part"] };
+/** A row of the plan: whose it is, its part, and the work it is given at Start, if any. */
+const row = { type: "object", properties: { bot: { type: "string" }, part: { type: "string" }, title: { type: "string" }, brief: { type: "string" } }, required: ["bot", "part"] };
 
 /** The group chat's own tools; bot_ask comes from TOOLS. */
 export const GROUP_TOOLS: ToolDef[] = [
   {
     name: "group_plan",
     description:
-      "Shows the person your plan as a card: a row for you (lead) and one for the helper. part: its part in a few words. title and brief: the work it gets at Start, a session in a copy of the project; the brief says all it needs, as it reads nothing of this chat. Leave them out for a row that only plans. Nothing starts until the person presses Start. Before Start it replaces the plan; after, it makes a new one. Then say in a sentence that this is the plan and end your turn.",
-    inputSchema: { type: "object", properties: { lead: row, helper: row } },
+      "Shows the person your plan as a card, a row per bot of the group (and the helper's, if it is in). bot: a bot's name, or helper. part: its part in a few words. title and brief: the work it gets at Start, a session in a copy of the project; the brief says all it needs, as it reads nothing of this chat. A bot you give no row has nothing to do. Nothing starts until the person presses Start. Before Start it replaces the plan; after, it makes a new one. Then say in a sentence that this is the plan and end your turn.",
+    inputSchema: {
+      type: "object",
+      properties: { rows: { type: "array", items: row } },
+      required: ["rows"],
+    },
   },
-  { name: "group_status", description: "The group's plan, and each piece of its work and where it stands (in line, working, waiting on the person, held, ended, landed). Changes nothing.", inputSchema: { type: "object", properties: {} } },
+  { name: "group_status", description: "Who is in the group, the plan, each bot's work and where it stands (in line, working, out of plan, held, ended, landed), and what was said to the group's bots lately. Changes nothing.", inputSchema: { type: "object", properties: {} } },
+  {
+    name: "group_ask",
+    description:
+      "Asks another bot of the group a question, in words: never work, and never the helper. It answers in the group, and its answer comes back to you as a message from Liner Code. After it, end your turn; don't wait. A chain of asks stops after 4 hand-ons: then answer with what you know, or ask the person.",
+    inputSchema: { type: "object", properties: { to: { type: "string", description: "The bot's name" }, question: { type: "string" } }, required: ["to", "question"] },
+  },
 ];

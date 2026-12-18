@@ -732,7 +732,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups, botAsks: store.botAsks });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1622,7 +1622,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (!bot || bot.retired) throw new Error("This bot was deleted.");
         if (bot.paused) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
         // An ended group's chat is closed: Undo brings it back.
-        if (t.room !== undefined && store.botGroups.find((g) => g.id === t.room)?.ended !== undefined) throw new Error("This group was ended.");
+        if ((t.room ?? t.seat) !== undefined && store.botGroups.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) throw new Error("This group was ended.");
       }
       const chat = Boolean(bot);
       // Liner Code's own commands, whichever tool the session runs on.
@@ -2678,6 +2678,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "botGroups.create": (p) => botsOf().groups.create(p),
     "botGroups.update": (p) => botsOf().groups.update(p),
     "botGroups.row": (p) => botsOf().groups.row(p),
+    "botGroups.bringIn": (p) => botsOf().groups.bringIn(p),
+    "botGroups.takeOut": (p) => botsOf().groups.takeOut(p),
+    "botGroups.again": (p) => botsOf().groups.again(p),
+    "botGroups.toHelper": (p) => botsOf().groups.toHelper(p),
+    "botGroups.say": (p) => botsOf().groups.say(p),
     "botGroups.facts": (p) => botsOf().groups.facts(p),
     "botGroups.start": (p) => botsOf().groups.start(p),
     "botGroups.stop": (p) => botsOf().groups.stop(p),

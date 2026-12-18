@@ -20,7 +20,7 @@ import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReac
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
-import type { Bot, BotFace, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotTask, GroupRow, Sender } from "./bots.ts";
+import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotTask, Sender } from "./bots.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -552,6 +552,12 @@ export type Thread = {
   */
   room?: string;
   /**
+    A member's seat in a group (BotGroup), by the group's id: a hidden session that only talks, with `bot` the member, in the
+    member's own hidden home. It reads the bot's job and memory and never changes them; its words are copied into the group chat
+    (item `groupsay`). It goes with the group's end or the member's leaving, and shows in no list.
+  */
+  seat?: string;
+  /**
     Work a bot started: an ordinary session in a project, whose rows show the bot's face. `reads`: the bot only reads, so the
     session is held at Read only whatever asks for more. `helper`: a group's helper session (BotGroup, `groupId`), a plain session
     with no bot's name, memory or job, whose rows show its tool's logo; `taskId` is the newest work sent to it.
@@ -1027,6 +1033,8 @@ export type Item =
       /** Who worked this turn and on what, for the line above its work. */
       agent: string;
       model: string;
+      /** In a group chat: the bot that led it then, so its words keep that bot's face after the lead is handed to another. */
+      bot?: string;
       /** A planner's turn from before pairs, which ended in a plan rather than in edits: old timelines still draw it. */
       planning?: boolean;
       status: "running" | "done" | "stopped" | "error";
@@ -1072,7 +1080,12 @@ export type Item =
   */
   | (Base & { kind: "groupplan"; groupId: string; planId: string })
   /** In a group chat: a quiet centred line, such as "You pressed Start." or "Stopped by you." */
-  | (Base & { kind: "groupnote"; text: string })
+  /**
+    Words said in a group chat by someone other than the lead's own turn: a member speaking from its seat (`by` its bot id), the lead
+    asking a member (`ask`), or the person writing to one member with @ (`by` "you", `to` that member). `askId`: the ask it asks or answers.
+  */
+  | (Base & { kind: "groupsay"; by: string; to?: string; text: string; askId?: string; ask?: true })
+  | (Base & { kind: "groupnote"; text: string; /** The bot it is about ("Keel joined."), for its face. */ botId?: string; /** A failure or a limit, in the warning colour. */ tone?: "warn" })
   /** In a bot's chat: the bot changed its own job or memory, shown with Undo. `before`: what the job said. `change`: the memory change it undoes. */
   | (Base & { kind: "botchange"; what: "job"; before: string; after: string; undone?: boolean })
   | (Base & { kind: "botchange"; what: "memory"; op: "add" | "forget"; text: string; change: string; undone?: boolean })
@@ -1794,8 +1807,10 @@ export type Snapshot = {
   /** Your bots, the deleted ones' names and faces included (Bot.retired), and the work they were asked for. */
   bots?: Bot[];
   botTasks?: BotTask[];
-  /** Group chats of a lead and a helper, the ended ones included (BotGroup.ended). */
+  /** Group chats of 1 to 6 bots and maybe a helper, the ended ones included (BotGroup.ended). */
   botGroups?: BotGroup[];
+  /** Asks between bots in groups (BotAsk), the newest 200 kept. */
+  botAsks?: BotAsk[];
 };
 
 /** Engine → app, over the event stream. */
@@ -1862,6 +1877,7 @@ export type EngineEvent =
   /** A group chat was made, changed, held, ended or brought back. */
   | { type: "bot.group"; group: BotGroup }
   | { type: "bot.group.removed"; id: string }
+  | { type: "bot.ask"; ask: BotAsk }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
 
@@ -2534,10 +2550,27 @@ export type Rpc = {
     Group chats (contracts/src/bots.ts BotGroup), all the person's own presses: no agent tool reaches them. `create` makes the group
     and its chat and sends `text` there as your message; the lead answers with a plan card, and nothing starts before `start`.
   */
-  "botGroups.create": [{ leadId: string; projectId: string; text: string; /** Attachments, as thread.send takes them: they go with the first message. */ files?: { name: string; data: string }[] }, BotGroup];
+  /**
+    `leadId` leads; `others`: the other bots, in the order picked (at most GROUP_BOTS_MAX bots in all); `helper`: the helper is in
+    it too, which it is by default when there are no others (a lead and the helper, as groups first were).
+  */
+  "botGroups.create": [{ leadId: string; others?: string[]; helper?: boolean; projectId: string; text: string; /** Attachments, as thread.send takes them: they go with the first message. */ files?: { name: string; data: string }[] }, BotGroup];
   "botGroups.update": [{ id: string; name: string }, BotGroup];
-  /** Leaves a row of the plan that waits for Start out (`out`), or brings it back. */
-  "botGroups.row": [{ id: string; who: GroupRow["who"]; out: boolean }, BotGroup];
+  /** Leaves a row of the plan that waits for Start out (`out`), or brings it back. `row`: its bot's id, or "helper" (rowKey). */
+  "botGroups.row": [{ id: string; row: string; out: boolean }, BotGroup];
+  /** Brings one of your bots into the group (at the end of its order), or the helper ("helper"). */
+  "botGroups.bringIn": [{ id: string; botId: string }, BotGroup];
+  /** Takes a bot (or "helper") out of the group: its unfinished work there stops for good; the lead's going hands the lead to the next bot. bringIn is its Undo. */
+  "botGroups.takeOut": [{ id: string; botId: string }, BotGroup];
+  /** Tries a piece of the group's work that failed or stopped again: new work for the same bot (or the helper), with the same brief. */
+  "botGroups.again": [{ id: string; taskId: string }, BotGroup];
+  /** A bot's piece that hasn't started (in line, or its bot paused) or whose session is out of plan goes to the helper instead. */
+  "botGroups.toHelper": [{ id: string; taskId: string }, BotGroup];
+  /**
+    You wrote to one member with @ (`to`: its name or id): it goes to that member's seat alone, shown in the group chat, and the lead
+    isn't woken. A name not in the group puts the note "Keel isn't in this group, so it did not get this." with Bring in.
+  */
+  "botGroups.say": [{ id: string; to: string; text: string }, BotGroup];
   /** For the Start box: files you haven't committed (not in the copies), and whether the project has no commits (the helper then works in the folder itself). */
   "botGroups.facts": [{ id: string }, { left: number; noCommits: boolean }];
   "botGroups.start": [{ id: string }, BotGroup];

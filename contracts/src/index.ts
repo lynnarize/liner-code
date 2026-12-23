@@ -25,6 +25,7 @@ import type { FileHit, MessageHit } from "./search.ts";
 import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
 import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanShares } from "./bot-safety.ts";
 import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
+import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
@@ -696,7 +697,7 @@ export const REPORT_SHOWN_MAX = 4000;
   `offline`: it was on its way as the computer had no internet, so it goes by itself when the line is back (engine/src/offline.ts),
   also after a restart, where a message that only waited stays for the person.
 */
-export type QueuedMessage = { from?: Sender; id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean; offline?: true; /** Sent for one message on another model: it goes on its own, on that, and the session goes back after it. */ once?: OnceRun };
+export type QueuedMessage = { from?: Sender; id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean; offline?: true; /** Sent for one message on another model: it goes on its own, on that, and the session goes back after it. */ once?: OnceRun; /** The message it answers, in a bot's own chat (thread.send's `reply`): it goes on its own, or the quote would stand over other words too. */ reply?: ReplyTo };
 /** What a session runs by itself: while one message is on its way on another model (Thread.onceFrom), what it goes back to and not that one. A fork or a side chat takes this. */
 export const ownRun = (t: Pick<Thread, "model" | "effort" | "onceFrom">): Pick<Thread, "model" | "effort"> => ({
   model: t.onceFrom && t.model === t.onceFrom.once ? t.onceFrom.model : t.model,
@@ -709,6 +710,16 @@ export type OnceRun = { model: string; effort?: Effort };
   this is its reason, "every alert is saved with its owner"); the card marks it "My guess". Set on one option at most.
 */
 export type Question = { question: string; header?: string; options: { label: string; description?: string; suggested?: boolean; guess?: string }[]; multiSelect?: boolean };
+/** What a bot is told for a question the person went past while they answered others on the same card: a gap would read as a fault. */
+export const SKIPPED = "(Skipped)";
+/** The answer kept for one question of a card so far (`partial`), if it is one: a question gone past has none. */
+export const keptAnswer = (q: Question, partial: Record<string, string> | undefined): string | undefined => {
+  const a = partial?.[q.question]?.trim();
+  return a && (a !== SKIPPED || q.options.some((o) => o.label === SKIPPED)) ? a : undefined;
+};
+/** What is picked on a card so far, as the card itself would send it: every question, one with nothing said as skipped. None with nothing picked at all. */
+export const keptAnswers = (questions: readonly Question[], partial: Record<string, string> | undefined): Record<string, string> | undefined =>
+  questions.some((q) => keptAnswer(q, partial) !== undefined) ? Object.fromEntries(questions.map((q) => [q.question, keptAnswer(q, partial) ?? SKIPPED])) : undefined;
 
 export type ToolKind = "read" | "edit" | "write" | "exec" | "search" | "fetch" | "think" | "task" | "web" | "other";
 /**
@@ -1095,7 +1106,7 @@ export type Item =
       /** Set while at least one ask, question or plan of this turn is open: when the wait began. */
       waitingSince?: number;
     })
-  | (Base & {
+  | (Base & Reacted & {
       kind: "user";
       text: string;
       files?: string[];
@@ -1108,6 +1119,10 @@ export type Item =
       edits?: EditedFile[];
       /** Who sent it, when it isn't the person (contracts/src/bots.ts Sender). */
       from?: Sender;
+      /** In a bot's own chat: the message it answers, quoted to the bot ahead of `text` and shown over the bubble. */
+      reply?: ReplyTo;
+      /** In a bot's own chat: what was picked on a card that still asked as you wrote this. The card took it as its answers, and the bot is told them ahead of `text`. */
+      answered?: Record<string, string>;
     })
   /** In a bot's chat: a piece of work it started (or that waits in line), as a row that opens its session. The task itself is live in the bots' state. */
   | (Base & { kind: "work"; taskId: string; title: string; projectId: string })
@@ -1174,7 +1189,7 @@ export type Item =
       /** Its findings went to a model working on the change (a fix, a repair, your next message): not sent again. */
       heard?: boolean;
     })
-  | (Base & { kind: "text"; text: string; streaming: boolean })
+  | (Base & Reacted & { kind: "text"; text: string; streaming: boolean })
   | (Base & { kind: "reasoning"; text: string; streaming: boolean; seconds?: number })
   | (Base & {
       kind: "tool";
@@ -1264,7 +1279,7 @@ export type Item =
       error?: string;
     })
   /** `partial`: the answers given so far while it still asks (question.partial), kept so they survive a reload; by question text. */
-  | (Base & { kind: "question"; questions: Question[]; state: "asking" | "answered" | "skipped" | "expired"; answers?: Record<string, string>; answeredAt?: number; partial?: Record<string, string>; /** An MCP server asked it through the tool (an elicitation), not the agent: a choice of one is the person's alone to answer (outside-tools.ts). */ elicited?: boolean })
+  | (Base & Reacted & { kind: "question"; questions: Question[]; state: "asking" | "answered" | "skipped" | "expired"; answers?: Record<string, string>; answeredAt?: number; partial?: Record<string, string>; /** A bot's: answered with what was picked on it so far, as the person sent something else, so no message of theirs says these answers and the card shows them all. */ kept?: true; /** An MCP server asked it through the tool (an elicitation), not the agent: a choice of one is the person's alone to answer (outside-tools.ts). */ elicited?: boolean })
   /** A plan to approve (a tool's own plan mode). `auto`: one from before pairs that nobody asked to see, handed straight on. */
   | (Base & { kind: "proposal"; title: string; plan: string; state: "asking" | "approved" | "changed" | "expired"; note?: string; auto?: boolean; answeredAt?: number })
   | (Base & {
@@ -2197,7 +2212,9 @@ export type Rpc = {
   "thread.sendAnyway": [{ id: string }, null];
   /** The app's word on whether this computer has internet (navigator.onLine): said as it changes, and again while there is none. No request is made to find out. */
   "net.online": [{ online: boolean }, null];
-  "thread.send": [{ id: string; text: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>", or the picker's "Only for the next message", which has an effort with it. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string } }, null];
+  "thread.send": [{ id: string; text: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>", or the picker's "Only for the next message", which has an effort with it. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
+  /** Puts one of the reactions (reactions.ts isReaction) on a message of a bot's own chat, or takes it off (`on`: false). Starts no turn: the bot hears of it with the person's next message, once. */
+  "thread.react": [{ id: string; itemId: string; emoji: string; on: boolean }, null];
   /** You started writing in a session: its tool opens ahead of the message (Runtime.warm). Answers at once. */
   "thread.warm": [{ id: string }, null];
   /**
@@ -2703,7 +2720,7 @@ export type Rpc = {
       main?: boolean;
       /** Whether it speaks first, which is one short turn of its model. Unset: only when it has no job. */
       hello?: boolean;
-      /** The role it starts from (contracts/src/bot-roles.ts): its skill comes along, and its routine, switched off. */
+      /** The role it starts from (contracts/src/bot-roles.ts): its skills come along, and its routine, switched off. */
       role?: string;
     },
     Bot,
@@ -2974,6 +2991,7 @@ export * from "./bot-models.ts";
 export * from "./wakes.ts";
 export * from "./bot-safety.ts";
 export * from "./bot-kit.ts";
+export * from "./reactions.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./vault.ts";

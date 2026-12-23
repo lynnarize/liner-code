@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { isOwnProject, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
@@ -70,6 +70,7 @@ import { landHere } from "./land-here.ts";
 import { Library } from "./library.ts";
 import type { Bots } from "./bots.ts";
 import { livesWords, writtenNote } from "./bot-words.ts";
+import { isSaid, ownChat, react, replyTo } from "./bot-reply.ts";
 import { GROUPS_OFF } from "./groups-off.ts";
 import { agentNow } from "./bot-backup.ts";
 import { planShares } from "./bot-plan-share.ts";
@@ -845,7 +846,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   };
 
   /** A message that couldn't start isn't lost: it waits in the queue, and the timeline says why. */
-  const keepMessage = (id: string, text: string, files: { name: string; data: string }[] | undefined, anchor: QueuedMessage["anchor"], why: string, shown?: QueuedMessage["shown"], once?: OnceRun) => {
+  const keepMessage = (id: string, text: string, files: { name: string; data: string }[] | undefined, anchor: QueuedMessage["anchor"], why: string, shown?: QueuedMessage["shown"], once?: OnceRun, reply?: QueuedMessage["reply"]) => {
     const t = store.threads.find((x) => x.id === id);
     if (!t) return;
     let saved: string[] | undefined;
@@ -855,7 +856,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     } catch {
       lost = Boolean(files?.length);
     }
-    runtime.keepQueued(id, text, saved, anchor, shown, once);
+    runtime.keepQueued(id, text, saved, anchor, shown, once, reply);
     store.putItem(id, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: `${why} Your message is in the queue.${lost ? " Its files couldn't be kept, so add them again." : ""}` });
   };
 
@@ -1718,7 +1719,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
     "thread.sendAnyway": async ({ id }) => (await ensureWorktree(id), await runtime.sendAnyway(id), null),
     "net.online": ({ online }) => (runtime.net.tell(online === true), null),
-    "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once, about }) => {
+    "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once, about, reply: answers }) => {
       const t = store.thread(id);
       // A server going down or restarting starts no new turn (server-mode.ts): the message is refused, never lost in a queue.
       if (runtime.draining) throw new Error(runtime.draining);
@@ -1738,6 +1739,21 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if ((t.room ?? t.seat) !== undefined && store.botGroups.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) throw new Error("This group was ended.");
       }
       const chat = Boolean(bot);
+      // It answers one message of the chat: only its id comes from the app, and its words are read here (bot-reply.ts).
+      let reply: QueuedMessage["reply"];
+      if (answers !== undefined) {
+        if (!ownChat(t)) throw new Error("Only a message in a bot's own chat can be answered on its own.");
+        const to = replyTo(store.timeline(id), answers);
+        // A card with one question that still asks takes them as its answer, with what is ticked on it where it takes several, as
+        // its own row would: the app says a word in the box answers it by naming it here. Picks are read from the card, never sent.
+        if (to.it.kind === "question" && to.it.state === "asking" && to.it.questions.length === 1 && text.trim() && !files?.length) {
+          const [q] = to.it.questions;
+          const ticked = q.multiSelect ? keptAnswer(q, to.it.partial) : undefined;
+          runtime.answerQuestion(id, to.it.id, { [q.question]: ticked && !ticked.split(", ").includes(text.trim()) ? `${ticked}, ${text.trim()}` : (ticked ?? text.trim()) });
+          return null;
+        }
+        reply = to.reply;
+      }
       // Written with @ somewhere else: the bot is told where, and its chat shows your words alone.
       if (bot && about && typeof about === "object") {
         const from = store.threads.find((x) => x.id === about.threadId);
@@ -1793,19 +1809,34 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         try {
           await setups.get(t.sideOf ?? id);
           if (!stopped()) await ensureWorktree(id);
-          if (stopped()) return keepMessage(id, text, files, anchor, "You stopped this before it started.", shown, run);
+          if (stopped()) return keepMessage(id, text, files, anchor, "You stopped this before it started.", shown, run, reply);
           c = withContext(t, text, files);
         } catch (e) {
           const why = String((e as Error)?.message ?? e);
           store.emit({ type: "notify", threadId: id, kind: "error", title: "That didn't start", body: why });
-          return keepMessage(id, text, files, anchor, `That didn't start: ${why}.`, shown, run);
+          return keepMessage(id, text, files, anchor, `That didn't start: ${why}.`, shown, run, reply);
         }
         // A goal with work in flight waits in the queue, like any message, and starts from there.
         if (goal && !runtime.isRunning(id)) return void (await runtime.startGoal(id, what).catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "The goal didn't start", body: String(e?.message ?? e) })));
         // Sent from Liner Design: the turn hears where the design is and what's selected (runtime.ts, lean.ts designNote).
         // `once`: another model or effort for this message only (Runtime.dispatch), a model ref of the session's own tool.
-        await runtime.send(id, c.text, twSwitched ? "queue" : mode, anchor, c.files, design?.file ? { file: String(design.file), ...(design.sel ? { sel: design.sel } : {}) } : undefined, shown, run);
+        await runtime.send(id, c.text, twSwitched ? "queue" : mode, anchor, c.files, design?.file ? { file: String(design.file), ...(design.sel ? { sel: design.sel } : {}) } : undefined, shown, run, undefined, reply);
       })().catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "That didn't start", body: String(e?.message ?? e) }));
+      return null;
+    },
+    // It starts nothing and costs nothing: the bot hears of it with the person's next message (Runtime.reactedIn).
+    "thread.react": ({ id, itemId, emoji, on }) => {
+      const t = store.thread(id);
+      if (!ownChat(t)) throw new Error("Only messages in a bot's own chat take a reaction.");
+      const bot = store.bots.find((b) => b.id === t.bot);
+      if (!bot || bot.retired) throw new Error("This bot was deleted.");
+      const away = runtime.frozenWords(t);
+      if (away) throw new Error(away);
+      if (bot.paused) throw new Error(`${bot.name} is paused. Turn it on on its page first.`);
+      const it = store.timeline(id).find((x) => x.id === itemId);
+      if (!isSaid(it)) throw new Error("That message isn't in this chat.");
+      const now = react(it, emoji, on);
+      if (now !== it) store.putItem(id, now);
       return null;
     },
     // You started writing in a session: its tool opens now, behind an answer that comes at once. The open waits for this launch's
@@ -3136,6 +3167,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           if (GROUP_CHAT_RUNS.has(method)) throw new Error(GROUPS_OFF);
         }
         const bot = chat ? store.bots.find((b) => b.id === chat.bot) : undefined;
+        // One that lives on another computer is answered there: here an answer would go nowhere, and its card would say it was taken.
+        const away = chat && bot && !bot.retired && (BOT_CHAT_RUNS.has(method) || method === "question.partial") ? runtime.frozenWords(chat) : undefined;
+        if (away) throw new Error(away);
         if (bot?.paused && !bot.retired && BOT_CHAT_RUNS.has(method)) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
       }
       if (home) {

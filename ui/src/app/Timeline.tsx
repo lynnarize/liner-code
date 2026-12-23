@@ -51,6 +51,7 @@ import { answerOf as answerIn, OTHER, seedOf, selectedOf as selectedIn } from ".
 import "./timeline.css";
 import { Dialog } from "./system";
 import { BotFace } from "./bots/Face";
+import { Message } from "./bots/MessageActions";
 import { botById } from "./bots/words";
 
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -287,17 +288,14 @@ const Answer = memo(function Answer({ it, planning, animate, onGrow }: { it: Ext
   return <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} animate={animate} onGrow={onGrow} />;
 });
 
-/** A bot's words in its chat: one bubble, with Copy beside it that shows on hover or focus and takes no room. */
+/** A bot's words in its chat: one bubble, with what you can do with it beside it while you are at it (bots/MessageActions.tsx; Copy in a group's chat). */
 const ChatSay = memo(function ChatSay({ it, animate, onGrow, head }: { it: Extract<Item, { kind: "text" }>; animate: boolean; onGrow?: () => void; /** Who speaks, over the bubble (a group chat's lead). */ head?: ReactNode }) {
   const text = untag(useWords(it));
   return (
-    <div className="lc-bc-say" data-head={head ? "" : undefined}>
+    <Message it={it} className="lc-bc-say" words={text} data-head={head ? "" : undefined}>
       {head}
       <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} animate={animate} onGrow={onGrow} />
-      {!it.streaming && (
-        <CopyIcon text={text} label="Copy" className="lc-bc-copy" />
-      )}
-    </div>
+    </Message>
   );
 });
 

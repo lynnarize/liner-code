@@ -30,7 +30,7 @@ import { wordRead, wordWrite } from "../kept.ts";
 import { BotFace } from "./Face";
 import { botById, botState, dayWords, jobLine, saidWords } from "./words";
 import { answersOf, questionRows, workGroups } from "./page-words";
-import { FoldersCard, ProposalCard, QuestionCard, WorkAsks, WorkCard } from "./BotCards";
+import { cardKept, FoldersCard, ProposalCard, QuestionCard, WorkAsks, WorkCard } from "./BotCards";
 import { DeleteBot } from "./DeleteBot";
 import { botInWindow } from "./bot-window.ts";
 import { planNeeds } from "./plan-words";
@@ -44,6 +44,7 @@ import { pausedBox } from "./safety-words";
 import { openTalk, TalkPanel, useTalk } from "./Chain";
 import { BotLine, CameBack, TalkBar } from "./DirectLines";
 import { LandCard, PlanCard } from "./PlanCard";
+import { Message, MessageActions, ReplyLine, useReplying } from "./MessageActions";
 import { LivesBar } from "./Places";
 import { MoveCard } from "./MoveCard";
 import { Thinking } from "./Thinking";
@@ -210,7 +211,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       if (it.kind === "result" && it.stuck) return null;
       // An answer its card shows, and work that stands on the card of the work before it.
       if (!wake && ((it.kind === "user" && echoes.get(it.id) === null) || (it.kind === "work" && !works.has(it.id)))) return null;
-      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.get(it.id) ?? undefined} /> : it.kind === "work" ? <WorkCard rows={works.get(it.id)!} bot={bot} /> : it.kind === "question" ? <QuestionCard it={it} threadId={chat.id} /> : it.kind === "botproposal" ? <ProposalCard it={it} threadId={chat.id} bot={bot} /> : it.kind === "botfolders" ? <FoldersCard bot={bot} old={it.id !== newestFolders} /> : it.kind === "result" ? <CameBack it={it} bot={bot} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "skilloffer" ? <SkillOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : it.kind === "botplan" ? <PlanCard planId={it.planId} /> : it.kind === "botline" ? <BotLine it={it} botId={bot.id} /> : it.kind === "botstuck" ? <StuckCard it={it} bot={bot} /> : it.kind === "botbackup" ? <BackupLine it={it} /> : it.kind === "botfacts" ? <FactsLine facts={it.facts} threadId={it.threadId} bot={bot} item={it.id} asked={it.asked} /> : null;
+      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.get(it.id) ?? undefined} /> : it.kind === "work" ? <WorkCard rows={works.get(it.id)!} bot={bot} /> : it.kind === "question" ? <Message it={it} className="lc-bc-asked"><QuestionCard it={it} threadId={chat.id} away={Boolean(bot.lives)} /></Message> : it.kind === "botproposal" ? <ProposalCard it={it} threadId={chat.id} bot={bot} /> : it.kind === "botfolders" ? <FoldersCard bot={bot} old={it.id !== newestFolders} /> : it.kind === "result" ? <CameBack it={it} bot={bot} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "skilloffer" ? <SkillOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : it.kind === "botplan" ? <PlanCard planId={it.planId} /> : it.kind === "botline" ? <BotLine it={it} botId={bot.id} /> : it.kind === "botstuck" ? <StuckCard it={it} bot={bot} /> : it.kind === "botbackup" ? <BackupLine it={it} /> : it.kind === "botfacts" ? <FactsLine facts={it.facts} threadId={it.threadId} bot={bot} item={it.id} asked={it.asked} /> : null;
       const day = days.get(it.id);
       return day ? (
         <>
@@ -229,16 +230,24 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   const thinking = useCallback(({ after, quiet }: { after: boolean; quiet?: string }) => <Thinking bot={bot} after={after} quiet={quiet} />, [bot]);
   const asking = useDockAsk(chat, bot.name);
   const stop = useStopCard(chat);
-  // Its open question, on its card: with one question on it, what you write in the box answers it.
-  const question = useMemo(() => items.findLast((x): x is Extract<Item, { kind: "question" }> => x.kind === "question" && x.state === "asking" && x.questions.length === 1), [items]);
+  // The card that asks now.
+  const question = useMemo(() => items.findLast((x): x is Extract<Item, { kind: "question" }> => x.kind === "question" && x.state === "asking"), [items]);
   const busy = chat.status === "running";
-  const send = async (m: { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer" }) => {
+  // The message the next one answers, picked beside it (MessageActions.tsx). The engine reads its words itself: only its id goes.
+  const replying = useReplying(chat.id, items);
+  const toBox = () => requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>(".lc-composer textarea.lc-field")?.focus());
+  const send = async (m: { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; reply?: string }) => {
+    // Said your way while a card asks one question: your words are its answer, said by naming the card. A reply says itself what it answers.
+    const answers = question && question.questions.length === 1 && !asking && m.text.trim() && !m.files.length ? question.id : undefined;
+    const reply = m.reply ?? replying.it?.id ?? answers;
+    const putBack = replying.take();
     try {
-      // Said your way while it asks: your words are the answer, not a skip and a new message.
-      if (question && !asking && m.text.trim() && !m.files.length) await rpc("question.answer", { threadId: chat.id, itemId: question.id, answers: { [question.questions[0].question]: m.text.trim() } });
-      else await rpc("thread.send", { id: chat.id, text: m.text, files: m.files, mode: m.mode });
+      // Whatever goes settles the card with what is picked on it, as the engine has it: the last word typed there is waited for.
+      if (question) await cardKept(question.id);
+      await rpc("thread.send", { id: chat.id, text: m.text, files: m.files, mode: m.mode, ...(reply ? { reply } : {}) });
       stick();
     } catch (e) {
+      putBack();
       fail(e);
       throw e;
     }
@@ -296,7 +305,9 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                 ) : !loaded ? (
                   <div className="lc-tl-wait" role="status" />
                 ) : (
-                  <Timeline threadId={chat.id} items={items} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} thinking={thinking} />
+                  <MessageActions threadId={chat.id} name={bot.name} writes={!bot.lives && !bot.paused && !bot.retired && !chat.remote} items={items} onReply={(it) => (replying.set(it.id), toBox())}>
+                    <Timeline threadId={chat.id} items={items} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} thinking={thinking} />
+                  </MessageActions>
                 )}
                 {unsaid && (
                   <p className="lc-bk-line">
@@ -340,7 +351,8 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                   ask={asking ?? undefined}
                   // The one card over the box, as a session has it: what it asks, else why it can't answer now.
                   dock={asking ? <AskDock dock={asking} /> : stop ? <StopCard thread={chat} card={stop} /> : undefined}
-                  bot={{ name: bot.name, paused: bot.paused ? { onTurnOn: turnOn } : undefined }}
+                  top={replying.it && !bot.paused ? <ReplyLine it={replying.it} name={bot.name} onDrop={() => (replying.set(undefined), toBox())} /> : undefined}
+                  bot={{ name: bot.name, paused: bot.paused ? { onTurnOn: turnOn } : undefined, onLetGo: replying.it && !bot.paused ? () => replying.set(undefined) : undefined }}
                 />
                 <QuickAsks bot={bot} asks={Boolean(question || asking)} onAsk={(text) => send({ text, files: [], mode: "queue" })} />
               </div>

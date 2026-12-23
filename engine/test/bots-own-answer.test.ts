@@ -9,18 +9,48 @@ import { readFileSync } from "node:fs";
 
 const read = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 
-test("A bot's question ends with a row for your own answer, with the next letter, sent by Enter or its arrow and never by the letter", () => {
+test("A bot's question ends with a row for your own answer, with the next letter, sent by Enter or the card's button and never by the letter", () => {
   const cards = read("bots/BotCards.tsx");
   // It stands while the card asks, and folds away with the rows you didn't pick once it is answered (motion-bots.test.ts).
-  assert.match(cards, /\{life\.mounted && \(\s*<Answer stays=\{asking\}>\s*<OwnAnswer letter=\{letterOf\(all\.length\)\} question=\{q\.question\} busy=\{busy \|\| !asking\}[^\n]* onSay=\{\(text\) => answer\(\{ \[q\.question\]: text \}\)\} \/>/, "an answered card keeps the field, or its words go nowhere");
-  const own = cards.slice(cards.indexOf("function OwnAnswer("), cards.indexOf("function OwnPill("));
+  assert.match(cards, /going && \(\s*<Answer stays=\{asking\}>\s*<OwnAnswer letter=\{letterOf\(q\.options\.length\)\} question=\{q\.question\} busy=\{busy\} text=\{pick\.own\} onWrite=\{onWrite\} onEnter=\{onEnter\} \/>/, "an answered card keeps the field, or its words go nowhere");
+  const own = cards.slice(cards.indexOf("function OwnAnswer("), cards.indexOf("/* ---------- What its work asks"));
   assert.match(own, /data-letter=\{letter\}/);
-  assert.match(own, /const say = \(\) => text\.trim\(\) && !busy && onSay\(text\.trim\(\)\);/, "an empty answer can be sent, or one sent twice");
+  assert.match(own, /placeholder="Something else"/);
+  assert.match(own, /disabled=\{busy\}/, "an answer can be sent twice");
+  assert.match(cards, /onEnter=\{\(\) => hasPick\(picks\[i\]\) && next\(\)\}/, "an empty answer can be sent");
   assert.match(own, /if \(e\.nativeEvent\.isComposing \|\| e\.keyCode === 229\) return;/, "the Enter of an IME sends the answer");
   // Its letter puts the caret in it; the other letters answer.
-  assert.match(cards, /b instanceof HTMLInputElement \? b\.focus\(\) : b\.click\(\)/);
-  // Two questions on one card: your own is one more pill for each.
-  assert.match(cards, /\{asking && <OwnPill busy=\{busy\} /);
+  assert.match(cards, /if \(b instanceof HTMLInputElement\) \(b\.focus\(\), giveLetters\(card\)\);\s*else b\.click\(\);/);
+  // A letter is for the page that shows, never for one behind it.
+  assert.match(cards, /\(card\.querySelector\('\.lc-bk-page\[data-at="now"\]'\) \?\? card\)\.querySelector/);
+});
+
+test("One question has no foot until there are words of yours to submit; one that takes several answers has Done; Skip is on the card only among pages", () => {
+  const cards = read("bots/BotCards.tsx");
+  assert.match(cards, /const foot = many \|\| \(asking && \(several \|\| Boolean\(picks\[0\]\.own\.trim\(\)\) \|\| failed !== ""\)\);/);
+  assert.match(cards, /<Unfold open=\{foot\}>/);
+  assert.match(cards, /\{!many \? \(several \? "Done" : "Submit"\) : page < n - 1 \? "Next" : "Done"\}/);
+  assert.match(cards, /\{many && asking && \(\s*<button[^\n]*data-foot="skip"/);
+  // Back only once there is a page to go back to; to read a settled card both stay, off at the ends.
+  assert.match(cards, /\{many && \(page > 0 \|\| !asking\) && \(\s*<button[^\n]*data-foot="back"[^\n]*disabled=\{sending \|\| page === 0\}/);
+  assert.match(cards, /data-foot="next" data-kind="plain" disabled=\{page === n - 1\}/);
+  assert.match(cards, /Question \{page \+ 1\} of \{n\}/, "a screen reader isn't told where it is");
+  // The question of a new bot's first session keeps its Not now, at its foot.
+  assert.match(cards, /<div className="lc-bk-foot">\s*<span className="lc-grow" \/>\s*<button[^\n]*>\s*Not now/);
+  assert.doesNotMatch(cards, /lc-bk-skip/);
+});
+
+test("Nothing a bot shows is ringed in orange while it waits: not a card, a plan, a skill it offers, nor what docks on its box; a session's own asks keep theirs", () => {
+  const sheet = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const f of ["bots/bot-page.css", "bots/bots.css", "bots/safety.css", "bots/team.css", "bots/newbot.css", "bots/import.css", "bots/server-page.css", "bots/bot-list.css", "bots/settings/settings.css"])
+    for (const m of sheet(f).matchAll(/([^{}]+)\{([^{}]*)\}/g)) assert.doesNotMatch(m[2], /(?:box-shadow|border(?:-[a-z]+)*|outline|--lc-tray-ring):[^;]*(?:--l-warn|--lc-amber)/, `${f}: ${m[1].trim()}`);
+  // The parts it shares with a session take the plain ring in its chat alone.
+  const bots = sheet("bots/bots.css");
+  assert.match(bots, /\.lc-botchat \.lc-composer:not\(\[data-drag\]\) \.lc-tray:has\(> \.lc-tray-head > :is\(\.lc-dask:not\(\[data-high\]\), \.lc-vcatch\)\) \{\s*--lc-tray-ring: var\(--lc-card-ring\);/);
+  assert.match(bots, /\.lc-botchat \.lc-tl :is\(\.lc-q, \.lc-plan\) > \.lc-fcard,\s*\.lc-botchat \.lc-appr-wrap \.lc-appr \.l-appr__card \{\s*box-shadow: var\(--lc-card-ring\);/);
+  assert.match(sheet("app.css"), /\n\.lc-tray:has\(> \.lc-tray-head > \.lc-dask\) \{\s*--lc-tray-ring: [^;]*--l-warn/, "a session's ask lost its edge");
+  // What says that a card waits: its question in ink, grey once it is settled.
+  assert.match(sheet("bots/bot-page.css"), /\.lc-bk-q:not\(\[data-now\]\) \.lc-bk-ask \{\s*color: var\(--l-ink-3\);/);
 });
 
 test("A bot's face hops once as the mouse comes to its row and its eyes follow, only with faces moving, and a small sign stays still", async () => {

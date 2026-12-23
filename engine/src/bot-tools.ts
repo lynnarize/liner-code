@@ -14,6 +14,10 @@ import type { ToolDef } from "./liner-tools.ts";
 /** The names of a bot's tools: the only ones of Liner's its chat is offered, and none of them anywhere else. */
 export const BOT_TOOL_NAMES = ["bot_work", "bot_status", "bot_job", "bot_remember", "bot_forget", "bot_ask"];
 
+/** One question of bot_ask, the first as well as each of more. */
+const ask = { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, several: { type: "boolean" } };
+const another = { type: "object", properties: ask, required: ["question", "options"] };
+
 export const TOOLS: ToolDef[] = [
   {
     name: "bot_work",
@@ -48,8 +52,9 @@ export const TOOLS: ToolDef[] = [
   { name: "bot_forget", description: "Takes a line out of your memory, by its words. Only when the person asked for it in this chat.", inputSchema: { type: "object", properties: { fact: { type: "string" } }, required: ["fact"] } },
   {
     name: "bot_ask",
-    description: "Asks the person one question, with two to four short answers to pick from, as a card in this chat. Put no greeting in it, and write nothing after it: your turn ends with it, and the answer comes as the person's next message, maybe much later.",
-    inputSchema: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, also: { type: "object", description: "One more question on the same card, with question and options" } }, required: ["question", "options"] },
+    description:
+      "Asks the person a question, with two to four short answers to pick from, as a card in this chat; the card adds a line for their own words. Questions that belong together go on one card, four at most: the rest in more. several: they may pick more than one. Never ask what you could find out yourself. Put no greeting in it, and write nothing after it: your turn ends with it, and the answers come as the person's next message, maybe much later.",
+    inputSchema: { type: "object", properties: { ...ask, more: { type: "array", items: another } }, required: ["question", "options"] },
   },
 ];
 

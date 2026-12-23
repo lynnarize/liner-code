@@ -153,6 +153,22 @@ test("Import bots opens from its own event and from Search, and New bot sends th
   assert.match(ui("bots/NewBot.tsx"), /\.\.\.\(role \? \{ role: role\.id \} : \{\}\)/);
 });
 
+test("A role with several skills shows them all without a scroll, each a row that unfolds its words, one at a time, and one skill is there whole", () => {
+  const form = ui("bots/NewBot.tsx");
+  const rows = form.slice(form.indexOf("function SkillRows("), form.indexOf("function Roles("));
+  assert.match(form, /const skills = roleSkills\(role\);/, "every skill of the role, not its first");
+  assert.match(form, /const rows = open === "skill" && skills\.length > 1;/);
+  assert.match(form, /\{open === "skill" && !rows && \(\s*<>\s*<b>\{role\.skill\.name\}<\/b>\s*<span>For when \{role\.skill\.when\}<\/span>\s*<p>\{role\.skill\.text\}<\/p>/, "one skill has no row to press");
+  // One name is kept, so a row that opens shuts the other, and what a row says it opens is drawn by the app's own fold.
+  assert.match(rows, /const \[row, setRow\] = useState<string \| null>\(null\);/);
+  assert.match(rows, /className="lc-nb-sk l-focus" aria-expanded=\{row === s\.name\} onClick=\{\(\) => setRow\(row === s\.name \? null : s\.name\)\}/);
+  assert.match(rows, /<b>\{s\.name\}<\/b>\s*<span>For when \{s\.when\}<\/span>[\s\S]*<Unfold open=\{row === s\.name\}>\s*<p>\{s\.text\}<\/p>/);
+  const css = ui("bots/newbot.css");
+  assert.match(css, /\.lc-nb-sks \{[^}]*max-height: none;/, "as tall as its rows while no words are open");
+  assert.match(css, /\.lc-nb-sks:has\(\.lc-unfold\) \{[^}]*max-height: \d+px;/, "and it scrolls once some are");
+  assert.match(css, /\.lc-nb-sks > \.lc-unfold \{[^}]*overflow-anchor: none;/, "the row pressed stays in sight while the words above it fold away");
+});
+
 test("Nothing on these screens is a class another screen has already, so neither changes the other's look", () => {
   const mine = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css"].map(ui).join("\n");
   const names = new Set([...mine.matchAll(/\.(lc-(?:bim|bs-|rl|sko|qa|share|roles|tick|whole)[a-z0-9-]*)/g)].map((m) => m[1]));

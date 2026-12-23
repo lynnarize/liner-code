@@ -1,0 +1,235 @@
+/* What you do with one message of a bot's chat (MessageActions.tsx): the three round buttons beside it, the reactions' menu, the
+   pill on its corner, the quote over a reply and the line over the box. The buttons float: nothing here takes room beside a
+   message, and only a pill, which hangs past the message's foot, asks the next one to stand a little lower. */
+.lc-botchat .lc-msg {
+  position: relative;
+  outline: none;
+  transition: margin-bottom var(--lc-menu-in) var(--lc-ease-out);
+}
+/* The keyboard is on the message: the ring stands round its words, not round the whole row. */
+:root:not([data-pointer]) .lc-msg:focus-visible > :is(.lc-bc-b1, .lc-bc-yb, .lc-bk) {
+  outline: 2px solid color-mix(in oklab, var(--l-accent) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- The buttons ---------- */
+/* As tall as the message, so the buttons can keep to the foot of a long one's part that is in sight, over the box. Its own room is
+   nobody's: only the buttons take the pointer. */
+.lc-ma {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 5px 6px;
+  pointer-events: none;
+}
+.lc-ma-bar {
+  position: sticky;
+  bottom: calc(var(--lc-dock-h, 132px) + 10px);
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+  animation: lc-ma-in 120ms ease;
+  transition: opacity 120ms ease;
+}
+.lc-ma[data-closing] > .lc-ma-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes lc-ma-in {
+  from {
+    opacity: 0;
+  }
+}
+.lc-ib.lc-ma-b {
+  border-radius: 999px;
+}
+/* No room beside the message: over its upper corner, on a ground of their own, and at the top of what is in sight of a long one. */
+.lc-ma[data-over] {
+  justify-content: flex-start;
+  padding: 0;
+}
+.lc-ma[data-over] > .lc-ma-bar {
+  top: 22px;
+  bottom: auto;
+  margin-top: -20px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow);
+}
+
+/* ---------- The reactions, in the menu ---------- */
+.lc-rx-pick {
+  min-width: 0;
+}
+.lc-rx-bar,
+.lc-rx-grid {
+  display: grid;
+  justify-items: center;
+}
+.lc-rx-bar {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 2px;
+}
+.lc-rx-grid {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  padding: 4px 2px 2px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 12px) 0.5px no-repeat;
+}
+.lc-rx-b {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--l-ink-3);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.lc-rx-grid > .lc-rx-b {
+  width: 30px;
+  height: 30px;
+}
+.lc-rx-b[data-more] > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-rx-b[data-more][aria-expanded="true"] > svg {
+  rotate: 45deg;
+}
+.lc-rx-b[data-on] {
+  background: var(--l-wash-2);
+}
+@media (hover: hover) {
+  .lc-rx-b:hover {
+    background: var(--l-wash-2);
+  }
+}
+
+/* ---------- What you reacted, on the message's lower corner ---------- */
+.lc-rx {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% - 9px);
+  left: 10px;
+  display: flex;
+  gap: 2px;
+}
+.lc-bc-you > .lc-rx {
+  right: 10px;
+  left: auto;
+}
+.lc-botchat .lc-msg[data-marked] {
+  margin-bottom: 14px;
+}
+.lc-rx-p {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lc-float);
+  box-shadow: 0 0 0 0.5px var(--lc-line2), 0 1px 2px rgb(0 0 0 / 0.08);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  transition:
+    opacity 120ms ease,
+    scale 120ms ease;
+}
+button.lc-rx-p {
+  cursor: pointer;
+}
+.lc-rx-p[data-closing] {
+  opacity: 0;
+  scale: 0.8;
+}
+.lc-rx-p[data-new] {
+  animation: lc-rx-in var(--lc-menu-in) var(--lc-ease-out);
+}
+@keyframes lc-rx-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+/* ---------- A reply: the quote over your bubble, and the line over the box ---------- */
+.lc-rp-q {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: var(--lc-bk-wide, 76%);
+  box-sizing: border-box;
+  padding: 3px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+.lc-rp-q > svg {
+  flex: none;
+}
+.lc-rp-q > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .lc-rp-q:hover {
+    color: var(--l-ink);
+  }
+}
+.lc-replying {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 6px 0 16px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-replying > :is(svg, .lc-replying-w, .lc-ib) {
+  flex: none;
+}
+.lc-replying-w {
+  color: var(--l-ink);
+}
+.lc-replying-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-botchat .lc-msg,
+  .lc-ma-bar,
+  .lc-rx-b[data-more] > svg,
+  .lc-rx-p {
+    transition: none;
+  }
+  .lc-ma-bar,
+  .lc-rx-p[data-new] {
+    animation: none;
+  }
+}

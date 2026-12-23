@@ -447,10 +447,6 @@ nav .lc-bs-ln {
   padding: 12px 14px;
   border-radius: var(--lc-r-menu);
 }
-/* Waits for you, as every card that does: an amber edge. */
-.lc-sko[data-asking] {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-warn) 62%, transparent);
-}
 .lc-sko-h {
   display: flex;
   align-items: center;

@@ -4,8 +4,9 @@
   profile lists. No React and no alias imports, so plain Node can test it (engine/test/bots-page.test.ts).
 */
 import type { Bot, BotPick, BotPlan, BotTalk, BotTask, Item, ProviderInfo, Settings, Thread } from "../../../../contracts/src/index.ts";
-import { alwaysOffered, hasOrder, isEndpoint, pickWords, runsBots, strongerThan, strongPick, toolWord, yourPick } from "../../../../contracts/src/index.ts";
+import { alwaysOffered, hasOrder, isEndpoint, pickWords, runsBots, SKIPPED, strongerThan, strongPick, toolWord, yourPick } from "../../../../contracts/src/index.ts";
 import type { RowAsk } from "../inbox-list.ts";
+import { OTHER, seedOf } from "../question-seed.ts";
 import type { MarkState } from "../session-state.ts";
 import { planRows, planTasks } from "./plan-words.ts";
 import { goingTasks, tasksOf, taskMark, taskWords } from "./words.ts";
@@ -102,17 +103,65 @@ export function firstAnswers(bot: Bot, ask: NonNullable<BotTask["ask"]>, setting
   return [...out, { label: "Let me pick" }];
 }
 
+/* ---------- A question's card ---------- */
+
+export { SKIPPED };
+type Asked = Question["questions"][number];
+/** What is picked on one page of a question's card: the answers pressed, your own words beside or instead of them, and whether you went past it with neither. */
+export type Picked = { on: string[]; own: string; skipped?: true };
+const NOTHING: Picked = { on: [], own: "" };
+export const hasPick = (p: Picked) => p.on.length > 0 || p.own.trim() !== "";
+
+/** A press on an answer: it is the one, in place of any words of yours, or one more of several, or one less. */
+export function pressOn(q: Asked, p: Picked, label: string): Picked {
+  if (!q.multiSelect) return { on: [label], own: "" };
+  return { on: p.on.includes(label) ? p.on.filter((x) => x !== label) : [...p.on, label], own: p.own };
+}
+/** Your own words as you write them: the answer instead of the one you pressed, or one more of several. */
+export const writeOn = (q: Asked, p: Picked, own: string): Picked => ({ on: q.multiSelect || !own.trim() ? p.on : [], own });
+/** A page left as it is: with nothing on it, it was gone past. */
+export const leavePage = (p: Picked): Picked => (hasPick(p) ? { on: p.on, own: p.own } : { ...NOTHING, skipped: true });
+export const SKIP_PAGE: Picked = { ...NOTHING, skipped: true };
+
+/** The answer a page says: the one, or several in the card's own order with your words last, joined as the bot reads them. */
+export const answerOn = (q: Asked, p: Picked): string => (q.multiSelect ? [...q.options.map((o) => o.label).filter((l) => p.on.includes(l)), p.own.trim()].filter(Boolean).join(", ") : p.own.trim() || (p.on[0] ?? ""));
+/** The other way: what was picked on a page, from the answer kept or sent for it. */
+export function pickedOf(q: Asked, answer: string | undefined): Picked {
+  if (!answer) return NOTHING;
+  if (answer === SKIPPED && !q.options.some((o) => o.label === SKIPPED)) return SKIP_PAGE;
+  const { picks, other } = seedOf([q], { [q.question]: answer });
+  const own = other[q.question] ?? "";
+  const on = [...(picks[q.question] ?? [])];
+  // Your words stand among the picks by a name that an answer of the bot's may have too: only theirs goes.
+  if (own) on.splice(on.indexOf(OTHER), 1);
+  return { on, own };
+}
+
+/** The answers so far, kept on the item (question.partial) so a card you come back to is as you left it: a page you went past says so. */
+export const partialOf = (questions: readonly Asked[], picks: readonly Picked[]): Record<string, string> => Object.fromEntries(questions.flatMap((q, i) => (hasPick(picks[i]) ? [[q.question, answerOn(q, picks[i])]] : picks[i].skipped ? [[q.question, SKIPPED]] : [])));
+/** What goes back to the bot: every question with its answer, one you went past said as such; nothing at all when no page has an answer, which skips the card. */
+export const answersFrom = (questions: readonly Asked[], picks: readonly Picked[]): Record<string, string> | undefined => (picks.some(hasPick) ? Object.fromEntries(questions.map((q, i) => [q.question, hasPick(picks[i]) ? answerOn(q, picks[i]) : SKIPPED])) : undefined);
+/** The page a card opens on when nothing says which was left: the first one with nothing said yet, or the last. */
+export function firstPage(it: Pick<Question, "questions" | "partial">): number {
+  const at = it.questions.findIndex((q) => !it.partial?.[q.question]);
+  return at < 0 ? it.questions.length - 1 : at;
+}
+
 /**
-  How a question's card reads. Open: every answer, to press. Answered: only what you picked, with its letter; words of your own
-  aren't one of its answers, so they stand as your message instead (`said`). Skipped or let go: the question alone.
+  How a question's card reads. Open: every answer, to press. Answered: only what you picked, with its letter; so are your own words
+  beside other answers or on a card of several questions (`own`). Words alone to its one question aren't one of its answers, so they
+  stand as your message instead (`said`), but for a card that was answered as you sent something else (`kept`), whose words no
+  message says. Skipped, gone past or let go: every answer, with nothing to press (`none`).
 */
-export function questionRows(it: Question): { question: string; options: { label: string; letter: string }[]; said?: string }[] {
+export function questionRows(it: Question): { question: string; options: { label: string; letter: string }[]; own?: { label: string; letter: string }; said?: string; none?: true }[] {
   return it.questions.map((q) => {
     const all = q.options.map((o, i) => ({ label: o.label, letter: letterOf(i) }));
     if (it.state === "asking") return { question: q.question, options: all };
-    const a = it.answers?.[q.question];
-    const picked = all.filter((o) => o.label === a);
-    return { question: q.question, options: picked, ...(a && !picked.length ? { said: a } : {}) };
+    const a = it.state === "answered" ? pickedOf(q, it.answers?.[q.question]) : NOTHING;
+    if (!hasPick(a)) return { question: q.question, options: all, none: true };
+    const picked = all.filter((o) => a.on.includes(o.label));
+    if (!a.own) return { question: q.question, options: picked };
+    return it.questions.length === 1 && !picked.length && !it.kept ? { question: q.question, options: [], said: a.own } : { question: q.question, options: picked, own: { label: a.own, letter: letterOf(all.length) } };
   });
 }
 /** Your message that only carries the answers of a card back to the bot ("question\nanswer"): the card shows them, so the message isn't drawn again. */

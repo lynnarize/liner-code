@@ -26,6 +26,7 @@ import { onWords, serverName } from "./server-words";
 import { appZone } from "./zone";
 import { PushedLine } from "./BotWork";
 import { FactsLine } from "./Safety";
+import { Message, Quoted } from "./MessageActions";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -42,10 +43,11 @@ export function YouBubble({ it, answer }: { it: Extract<Item, { kind: "user" }>;
   const typed = it.files?.length ? it.text.replace(/\n*I attached: [^\n]*$/, "") : it.text;
   const words = answer ?? it.shown?.text ?? typed;
   return (
-    <div className="lc-bc-you">
+    <Message it={it} className="lc-bc-you" words={words}>
+      {it.reply && <Quoted reply={it.reply} />}
       {it.files && it.files.length > 0 && <Attachments files={it.files} />}
       {words.trim() && <p className="lc-bc-yb">{words}</p>}
-    </div>
+    </Message>
   );
 }
 

@@ -312,7 +312,7 @@ test("Typing @ in the group's box offers its bots to ask alone, then your others
   assert.match(box, /if \(mention\.kind === "@" && atRows\.current\) \{/);
   // Said as the list opens and kept while it closes, when there is no mention left to read it from (motion-box.test.ts).
   assert.match(box, /listName\.current = mention\.kind === "@" \? \(bot\?\.at \? "Bots" : nameable\.length \? "Bots, folders and files" : "Folders and files"\) :/);
-  assert.match(ui("bots/BotChat.tsx"), /bot=\{\{ name: bot\.name, paused: bot\.paused \? \{ onTurnOn: turnOn \} : undefined \}\}/, "a bot's own chat hands the box no bots for @");
+  assert.match(ui("bots/BotChat.tsx"), /bot=\{\{ name: bot\.name, paused: bot\.paused \? \{ onTurnOn: turnOn \} : undefined, onLetGo: [^}]*\}\}/, "a bot's own chat hands the box no bots for @");
 });
 
 test("The bots' words show in the group with the speaker's face and name, and your @ to one bot shows as yours with who it went to", () => {

@@ -146,10 +146,10 @@ test("A bot's chat reads as a chat: no time line or Copy row under a turn, its o
 // A bot's question is a card in its chat with lettered answers now, not pills docked over the box (a group chat keeps those).
 test("Its question is a card in the chat with lettered answers, and what you type in the box answers it in your words", () => {
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /if \(question && !asking && m\.text\.trim\(\) && !m\.files\.length\) await rpc\("question\.answer"/);
-  assert.match(chat, /x\.state === "asking" && x\.questions\.length === 1\)/, "words of yours can't answer two questions at once");
-  assert.match(chat, /it\.kind === "question" \? <QuestionCard it=\{it\} threadId=\{chat\.id\} \/>/);
-  assert.match(ui("bots/BotCards.tsx"), /data-letter=\{o\.letter\}/, "the letters work as keys in the card");
+  assert.match(chat, /const answers = question && question\.questions\.length === 1 && !asking && m\.text\.trim\(\) && !m\.files\.length \? question\.id : undefined;/, "words of yours can't answer two questions at once");
+  assert.match(chat, /const reply = m\.reply \?\? replying\.it\?\.id \?\? answers;/, "a reply says itself what it answers");
+  assert.match(chat, /it\.kind === "question" \? <Message it=\{it\} className="lc-bc-asked"><QuestionCard it=\{it\} threadId=\{chat\.id\} away=\{Boolean\(bot\.lives\)\} \/><\/Message>/);
+  assert.match(ui("bots/BotCards.tsx"), /data-letter=\{letterOf\(i\)\}/, "the letters work as keys in the card");
 });
 
 test("Land is said once: the Landed row has no amber edge and no toast follows", () => {

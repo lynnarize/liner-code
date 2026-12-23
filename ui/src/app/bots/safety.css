@@ -2,7 +2,7 @@
   What keeps bots in hand: the strip while all are paused, the cards for a stuck turn, a wait and a reached cap, the lines for the
   backup model and what Liner saw (Safety.tsx); Thinks with and its backup list (ThinksWith.tsx); the routines, limits and New
   routine's rows (BotRoutines.tsx, NewRoutine.tsx); and While you were away (AwayCard.tsx). A label over a card, one card a part,
-  a hair between its rows; amber only where something waits on the person.
+  a hair between its rows. A card that waits on the person has the plain ring of the others; amber is for words that warn.
 */
 
 /* ---------- In the chat ---------- */
@@ -43,9 +43,6 @@
   border-radius: 18px;
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-}
-.lc-sf-card[data-ask] {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-warn) 55%, transparent);
 }
 .lc-sf-h {
   display: flex;

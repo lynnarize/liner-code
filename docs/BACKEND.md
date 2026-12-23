@@ -287,6 +287,21 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   or a crash, `Thread.onceTried` has Try again, or its going on after the restart (`carryCut`), use the same model once more. Sent behind a turn it waits with its `QueuedMessage.once` and goes alone. `about`, to a bot's chat, says which
   session or project the person wrote it from: the bot is told, and its chat shows the words alone. `fs.files` with `folders`
   finds folders too (`dir`, the path ending in "/").
+- **Answering and reacting to one message** (`bot-reply.ts`, `contracts/src/reactions.ts`), in a bot's own chat only. `thread.send`'s
+  `reply` is the id of a message there (yours, the bot's words or a question of its): the engine reads the words from its own
+  items, refuses an id that isn't one of them, and keeps them on the message (`reply`: id, whose, the words cut to 400
+  characters; `before` when it was said before the chat was last started fresh). The model gets them ahead of the person's words,
+  every line marked with `> ` under a line that says it is information and no request, since a quoted message can hold a
+  customer's, a page's or another bot's words. Queued, a reply goes alone, and `thread.queue` can neither bring in a quote nor lose
+  one. A card with one question that still asks takes the message as its answer, joined to what is ticked on it where it takes
+  several; the app names the card this way for words in the box too. Any other message sent while a card asks settles it: with
+  picks on it (the engine's own `partial`, never what the app sends) it is answered with them (`kept`) and the bot is told them
+  ahead of the message, in its turn (the message's `answered`); with none it is skipped.
+  `thread.react` puts an emoji of the shared list on a message or takes it off (`on`), kept as its `reactions`; it starts no turn. The bot is
+  told of new ones with the person's next message, once (`reactionsTold`, set as that turn ends), and again with the one after when
+  it can't be known that it heard them (out of usage, failed or stopped before a word, cut by a quit); never of one on a message
+  from before a fresh start. Both are refused for a bot that is paused, deleted or lives elsewhere, and in a group's chat;
+  `question.answer` and `question.partial` are refused in the chat of a bot that lives elsewhere.
 - **The Bots list's order** (`bot-folders.ts`, `BotFolder` in `contracts/src/bots.ts`, kept as `botFolders` in `state.json`;
   a save from before it has every bot in no folder). The person's own folders, each with the ids of its bots, both in the
   person's order: a new one goes last, a bot is in one at most. `bots.folder.add` (with a bot in it, if one is named),
@@ -333,7 +348,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `bots.foundSkills` lists what it could have (`bot-found-skills.ts`: `.claude/skills` and `.codex/skills` of its projects, only where
   `claude-trust.ts` `trusted` holds now, and Liner 2.0), `bots.takeSkill` copies one if its `print` is still the one shown (`BotSkill.src`).
   When a file was last read is `<home>/bots/<id>/files-read.json` (`BotFile.read`).
-  `Settings.botDefaults.message` and `pauseAfter` say who may write to whom and when bots stop (`mayMessage`, `betweenMax`). `bots.create` with `role` adds that role's skill and its routine, off.
+  `Settings.botDefaults.message` and `pauseAfter` say who may write to whom and when bots stop (`mayMessage`, `betweenMax`). `bots.create` with `role` adds that role's skills (`roleSkills`: one, or a few with `more`), on, and its routine, off.
 - **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
   "bots"`, `v: 1`), alone or as `liner-bots.json` in a .zip with `files/<n>/`, which is what `bots.share` gives (`data`) with `files` ticked. `bots.importFound` counts, `bots.importRead` reads
   a source into an `ImportReview` kept in memory (three, for an hour), `bots.importFile` gives the text of one of its files,

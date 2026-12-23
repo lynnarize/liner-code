@@ -60,6 +60,9 @@ function limitWords(bot: Pick<Bot, "limit">) {
     : "Your work shows the person first: each session you start changes files in a copy of the project of its own. Only the person lands that copy in their folder, with Land. Never say a change is in their folder before they land it.";
 }
 
+/** How a bot asks: the person answers one card rather than a row of them, and isn't asked what the bot could answer itself. */
+const askWell = "Put questions that belong together on one card, four at most, and never ask one you could answer yourself.";
+
 /**
   The bot's chat, the whole of what it is told: who it is, its job, what it remembers, how it works and its tools by the names
   its tool gives them (`name`, runtime.ts linerName). Nothing else of Liner Code's.
@@ -86,7 +89,7 @@ export function chatSoul(bot: Pick<Bot, "name" | "job" | "limit"> & Partial<Pick
       ...(bot.looksUp === false ? [] : [recallLine(n("bot_recall"))]),
       ...(!bot.main && bot.suggests ? [proposeLine(n("bot_propose"))] : []),
       ...(bot.skillOffers === false ? [] : [suggestLine(n("bot_suggest"))]),
-      `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too: the person sees it as a card. After it, call nothing and write nothing more, not even that you are waiting: end your turn, and the answer comes as their next message.`,
+      `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too: the person sees it as a card. ${askWell} After it, call nothing and write nothing more, not even that you are waiting: end your turn, and the answer comes as their next message.`,
       `- ${n("bot_status")} says what work is going and which projects there are.`,
       `- You act when the person writes to you, when your work ends, and when Liner Code wakes you for a routine or a wait. To do something on a rhythm or at a time (each morning, when a build fails), offer a routine with ${n("bot_routine")}: it runs only if the person presses Add on its card, so after it end your turn. To pick something up when something outside ends (a build the person runs), set a wait with ${n("bot_wait")} and give the person its command. Never promise to check later without one of them.`,
       o.message === "none"
@@ -172,7 +175,7 @@ export function groupSoul(bot: Pick<Bot, "name" | "job">, o: { group: Pick<BotGr
         : "",
       others.length ? `- Another bot may ask you something. ${CANT_ANSWER}` : "",
       others.length ? `- When an answer to your ask ends with a line that starts "${UNBLOCK}", that bot couldn't answer. ${unblocked("the bot that gave it", "the person")}` : "",
-      `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too. After it, write nothing more: end your turn, and the answer comes as their next message.`,
+      `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too. ${askWell} After it, write nothing more: end your turn, and the answer comes as their next message.`,
       `- ${n("group_status")} says who is in the group, the plan, where each bot's work stands, and what the person said to a bot of the group lately.`,
       `- Your tools here are only ${n("group_plan")}, ${n("group_status")}, ${n("group_ask")} and ${n("bot_ask")}. You can't start work, land it, or change your job or memory from this chat.`,
       `- What the person says here about how to work holds for this group only, in this chat. Your job and your memory stay as they are: only the person changes them, in your own chat or on your page.`,
@@ -320,7 +323,7 @@ export function helloPrompt(bot: Pick<Bot, "name" | "job">, name: (tool: string)
     `(From Liner Code, not the person: you were just made, and nobody has written to you yet.)`,
     bot.job.trim() ? `Greet the person in one or two short sentences, as ${bot.name}, saying what you do for them, with no question in it.` : `Greet the person in one short sentence, as ${bot.name}, with no question in it.`,
     bot.job.trim()
-      ? `Then ask what you need to know first with ${name("bot_ask")}, about what matters most in your job, with two to four short answers that fit it and that you can do; a second question goes in also, on the same card, only if you need it. ${name("bot_status")} lists their projects, if a question is about one. Then end your turn, with nothing written after the card.`
+      ? `Then ask what you need to know first with ${name("bot_ask")}, about what matters most in your job, with two to four short answers that fit it and that you can do; another question goes in more, on the same card, only if you need it. ${name("bot_status")} lists their projects, if a question is about one. Then end your turn, with nothing written after the card.`
       : `Then ask ONE question with ${name("bot_ask")} about what you should look after, with three short answers that fit your name and that you can do. Then end your turn, with no other tool and nothing written after it.`,
   ].join(" ");
 }

@@ -4,12 +4,12 @@
   bots can run on: Claude Code, Codex, OpenCode or an API endpoint of yours), and under Advanced its job, what it may do and, where you have a server, which of your computers it lives on
   (made there, its chat opens here with that computer's name beside it). Start from a role turns the same pop-up into the list of
   roles (contracts/src/bot-roles.ts); one picked fills the form in, and Comes with names what it brings, each to read whole: its
-  job, a skill, and a routine that arrives switched off. Enter in the name makes the bot, and its chat opens. With no job it asks
+  job, its skill or skills, and a routine that arrives switched off. Enter in the name makes the bot, and its chat opens. With no job it asks
   you for one in its first message. Opened on a bot (`edit`), it changes only the name and the face.
 */
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { Bot, BotLimit, BotRole, ProviderInfo, ServerTool } from "@contracts";
-import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import type { Bot, BotLimit, BotRole, ProviderInfo, ServerTool, SkillDraft } from "@contracts";
+import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, roleOf, roleSkills, ROLES_FIRST, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, useEngine } from "../engine";
 import { I } from "../icons";
@@ -341,6 +341,9 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
 /** What a role brings, by name; each opens what it holds, whole, under the row. The job is the form's own, as you may have changed it. */
 function ComesWith({ role, job }: { role: BotRole; job: string }) {
   const [open, setOpen] = useState<"job" | "skill" | "routine" | null>(null);
+  const skills = roleSkills(role);
+  const count = skills.length === 1 ? "1 skill" : `${skills.length} skills`;
+  const rows = open === "skill" && skills.length > 1;
   const chip = (k: "job" | "skill" | "routine", icon: React.ReactNode, label: string) => (
     <button type="button" className="lc-nb-chip l-focus" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
       {icon}
@@ -352,13 +355,14 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
       <div className="lc-nb-come" role="group" aria-label={`Comes with the ${role.name} role`}>
         <span>Comes with</span>
         {chip("job", <I.idcard size={12} />, "Its job")}
-        {chip("skill", <I.book size={12} />, "1 skill")}
+        {chip("skill", <I.book size={12} />, count)}
         {chip("routine", <I.clock size={12} />, `${role.routine.chip}, off`)}
       </div>
       <Unfold open={open !== null}>
-        <div className="lc-nb-what" role="region" aria-label={open === "job" ? "Its job" : open === "skill" ? role.skill.name : role.routine.title} tabIndex={0}>
+        <div className={rows ? "lc-nb-what lc-nb-sks" : "lc-nb-what"} role="region" aria-label={open === "job" ? "Its job" : rows ? `Its ${count}` : open === "skill" ? role.skill.name : role.routine.title} tabIndex={rows ? undefined : 0}>
           {open === "job" && <p>{job.trim() || "You cleared its job: it asks you for one."}</p>}
-          {open === "skill" && (
+          {rows && <SkillRows skills={skills} />}
+          {open === "skill" && !rows && (
             <>
               <b>{role.skill.name}</b>
               <span>For when {role.skill.when}</span>
@@ -376,6 +380,25 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
       </Unfold>
     </>
   );
+}
+
+/** Several skills, a row each so that all of them are seen at once; a row unfolds its words, one at a time. */
+function SkillRows({ skills }: { skills: SkillDraft[] }) {
+  const [row, setRow] = useState<string | null>(null);
+  return skills.map((s) => (
+    <Fragment key={s.name}>
+      <button type="button" className="lc-nb-sk l-focus" aria-expanded={row === s.name} onClick={() => setRow(row === s.name ? null : s.name)}>
+        <span>
+          <b>{s.name}</b>
+          <span>For when {s.when}</span>
+        </span>
+        <I.chevR size={12} className="lc-nb-chev" />
+      </button>
+      <Unfold open={row === s.name}>
+        <p>{s.text}</p>
+      </Unfold>
+    </Fragment>
+  ));
 }
 
 /** The roles in the pop-up's own size: a search, the first six, and See all. The arrows walk the rows from the search on; Escape goes back to the form. */

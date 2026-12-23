@@ -411,7 +411,7 @@ test("A bot starts work only in the projects the person ticked, and one taken aw
   }
 });
 
-test("A bot can put two questions on one card, and never three", async () => {
+test("A bot can put up to four questions on one card, each with one answer or several, and never five or the same one twice", async () => {
   const { f, e } = await rig();
   try {
     const bot = await sonnetBot(e);
@@ -421,6 +421,28 @@ test("A bot can put two questions on one card, and never three", async () => {
     assert.equal(q?.kind === "question" && q.questions.length, 2);
     const same = await sonnetBot(e, { name: "Two" });
     assert.equal((await tool(e, same, "bot_ask", { question: "Which?", options: ["a", "b"], also: { question: "Which?", options: ["a", "b"] } })).isError, true);
+    const one = (question: string, more: object = {}) => ({ question, options: ["a", "b"], ...more });
+    const refused = async (args: object, why: RegExp) => {
+      const r = await tool(e, same, "bot_ask", args as Record<string, unknown>);
+      assert.equal(r.isError, true, JSON.stringify(args));
+      assert.match(r.text, why);
+    };
+    await refused({ ...one("1?"), more: [one("2?"), one("3?"), one("4?"), one("5?")] }, /four questions at most/);
+    await refused({ ...one("1?"), also: one("2?"), more: [one("3?"), one("4?"), one("5?")] }, /four questions at most/);
+    await refused({ ...one("1?"), more: [one("1?")] }, /none is asked twice/);
+    await refused({ ...one("1?"), more: ["2?"] }, /one sentence/);
+    await refused({ ...one("1?"), more: [{ question: "2?", options: ["a"] }] }, /two to four short answers/);
+    await refused({ question: "1?", options: ["a", "a"] }, /each a different one/);
+    assert.equal(e.store.timeline(same.threadId).some((x) => x.kind === "question"), false, "a card came of one that was refused");
+    const four = await tool(e, same, "bot_ask", { ...one("1?", { several: true }), more: [one("2?"), one("3?", { several: true }), one("4?")] });
+    assert.equal(four.isError, undefined, four.text);
+    const card = e.store.timeline(same.threadId).find((x) => x.kind === "question");
+    assert.deepEqual(card?.kind === "question" && card.questions, [
+      { question: "1?", options: [{ label: "a" }, { label: "b" }], multiSelect: true },
+      { question: "2?", options: [{ label: "a" }, { label: "b" }] },
+      { question: "3?", options: [{ label: "a" }, { label: "b" }], multiSelect: true },
+      { question: "4?", options: [{ label: "a" }, { label: "b" }] },
+    ]);
   } finally {
     f.restore();
   }

@@ -1,11 +1,12 @@
 /*
   The cards of a bot's own chat, on the one card look: the sessions it started together (WorkCard), with the ask for a stronger
-  model on the row that waits for it; a question with lettered answers (QuestionCard); what its work waits on you for (WorkAsks); your main bot's two cards, the bots it
+  model on the row that waits for it; its questions with lettered answers, a page each (QuestionCard); what its work waits on you for (WorkAsks); your main bot's two cards, the bots it
   suggests (ProposalCard) and the projects it may work in (FoldersCard); and the quiet centred line of what came of one. A card
-  that waits for you has an amber edge, and what each button says is all it does. Only these presses do it: no agent can
-  (engine/src/bot-main.ts).
+  that waits for you looks like any other (the owner, 2026-12-23: no orange edge on a bot's things): its question in full ink and
+  answers to press say it, against grey once it is settled. What each button says is all it does. Only these presses do it: no
+  agent can (engine/src/bot-main.ts).
 */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Bot, BotPick, BotTask, Item, Thread } from "@contracts";
 import { BOT_LIMITS, isOwnProject, pickWords, strongerThan } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -16,7 +17,8 @@ import { isAskItem, type CardCall } from "../card-live-logic";
 import { rowAskOf } from "../inbox-list";
 import { ColourMark } from "../colour-logos";
 import { I, StateMark } from "../icons";
-import { lettersOn } from "../letter-keys";
+import { NotSent } from "../key-gate";
+import { giveLetters, lettersOn } from "../letter-keys";
 import { toolMarkOn } from "../model";
 import * as os from "../os";
 import { useFreshPress } from "../fresh-press";
@@ -27,7 +29,7 @@ import { LoginAskCard } from "../VaultLogin";
 import { PushedLine } from "./BotWork";
 import { BotFace } from "./Face";
 import { FoldsAway } from "./leaving";
-import { askButtons, firstAnswers, foldersAfter, foldersWith, letterOf, goneNote, questionRows, strongerNote, workAskWords, workHead, workLine } from "./page-words";
+import { answersFrom, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, hasPick, leavePage, letterOf, partialOf, pickedOf, pressOn, questionRows, SKIP_PAGE, strongerNote, workAskWords, workHead, workLine, writeOn, type Picked } from "./page-words";
 import { PickChip } from "./PickChip";
 import { serverName } from "./server-words";
 import { botById, copyNote, taskMark, workAsks } from "./words";
@@ -200,9 +202,12 @@ function FirstPick({ task, ask, bot }: { task: BotTask; ask: NonNullable<BotTask
         )}
       </Unfold>
       <p className="lc-bk-n">{answers.some((a) => a.label.includes("stronger")) ? `${strongerNote(ask.usual)} ` : ""}You can change it later in my profile.</p>
-      <button type="button" className="lc-bk-skip l-focus" disabled={busy} title={`“${task.title}” doesn't start`} onClick={() => (setBusy(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setBusy(false)))}>
-        Not now
-      </button>
+      <div className="lc-bk-foot">
+        <span className="lc-grow" />
+        <button type="button" className="lc-btn l-focus" data-kind="ghost" disabled={busy} title={`“${task.title}” doesn't start`} onClick={() => (setBusy(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setBusy(false)))}>
+          Not now
+        </button>
+      </div>
       <FoldsAway of={card} />
     </section>
   );
@@ -219,138 +224,281 @@ const Answer = ({ stays, children }: { stays: boolean; children: ReactNode }) =>
   </div>
 );
 
-/** Once the keyboard went to a card by itself (letter-focus.ts), a letter presses the answer it stands for. A held one answers once. */
+/** Once the keyboard went to a card by itself (letter-focus.ts), a letter presses the answer it stands for, on the page that shows. A held one answers once. */
 const byLetter = (e: KeyboardEvent<HTMLElement>) => {
+  const card = e.currentTarget;
   if (!lettersOn(e.currentTarget) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || (e.target as HTMLElement).closest("input, textarea, [role=dialog]")) return;
-  const b = e.currentTarget.querySelector<HTMLButtonElement | HTMLInputElement>(`:is(button, input)[data-letter="${CSS.escape(e.key.toUpperCase())}"]:not(:disabled)`);
-  // The last letter is your own answer's: it puts the caret there rather than answering.
-  if (b) (e.preventDefault(), b instanceof HTMLInputElement ? b.focus() : b.click());
+  const b = (card.querySelector('.lc-bk-page[data-at="now"]') ?? card).querySelector<HTMLButtonElement | HTMLInputElement>(`:is(button, input)[data-letter="${CSS.escape(e.key.toUpperCase())}"]:not(:disabled)`);
+  if (!b) return;
+  e.preventDefault();
+  // The last letter is your own answer's: it puts the caret there rather than answering, and the card keeps its letters for the page after.
+  if (b instanceof HTMLInputElement) (b.focus(), giveLetters(card));
+  else b.click();
 };
 
+/** The page a card was left on, so a chat you come back to finds it there. After a reload it is the first page with nothing said (page-words.ts firstPage). */
+const leftOn = new Map<string, number>();
+/** How long the row you pressed shows its mark before the next question takes its place. */
+const BEAT = 180;
+/** How long after your last letter your own words are kept with the card. */
+const KEEP = 400;
+/** The cards that ask now, each with a way to have what is on it kept at once. */
+const keeping = new Map<string, () => Promise<unknown>>();
+/** What the chat waits for before it sends anything while a card asks (BotChat's send): the engine answers the card with what it has of it, so the word you just typed there must be in. */
+export const cardKept = (itemId: string): Promise<unknown> => keeping.get(itemId)?.() ?? Promise.resolve();
+
 /**
-  A question it asks. One: its answers in rows with their letters. Two on one card: each with its answers as pills, sent together
-  once both have one. The last answer is always your own, typed in its row (the owner's ask, 2026-12-23); the box under the chat takes
-  your own words too (BotChat). Answered, only what you picked stays: the row you press is marked at once, and once the engine has it
-  the others fold away under it. One that was answered before the chat opened is drawn with that row alone.
+  What it asks: one question, or up to four on one card, a page each (the owner's picture, 2026-12-23). A question that takes one
+  answer is answered by the press; one that takes several has rows that turn on and off, and Done. The last row is always your own
+  answer, and the box under the chat takes your words too (BotChat). Pages lie on one another, so the card is as high as the
+  tallest and nothing under it moves as you go through them; what you picked so far is kept with the card (question.partial), and all
+  of it goes back at the end. Settled, the question turns grey and only what you picked stays, the pages still there to read.
 */
-export function QuestionCard({ it, threadId }: { it: Of<"question">; threadId: string }) {
-  const [busy, setBusy] = useState(false);
-  const [picked, setPicked] = useState<Record<string, string>>({});
-  const asking = it.state === "asking";
-  const rows = questionRows(it);
-  // The row that was pressed, before the engine has said yes: an option's words, or your own.
-  const [pressed, setPressed] = useState<string | null>(null);
+export function QuestionCard({ it, threadId, away }: { it: Of<"question">; threadId: string; /** Its bot lives on another computer, and is answered there: here the card is only to read. */ away?: boolean }) {
+  const n = it.questions.length;
+  const many = n > 1;
+  const asking = it.state === "asking" && !away;
+  const [picks, setPicks] = useState<readonly Picked[]>(() => it.questions.map((q) => pickedOf(q, it.partial?.[q.question])));
+  const [page, setPage] = useState(() => (asking ? Math.min(leftOn.get(it.id) ?? firstPage(it), n - 1) : 0));
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState("");
   // While it asks, and while the rows you didn't pick fold away.
   const life = usePresence(asking, MOTION.fold);
-  const answer = (answers?: Record<string, string>) => {
-    setBusy(true);
-    if (it.questions.length === 1) setPressed(answers ? Object.values(answers)[0] : "");
-    void rpc("question.answer", { threadId, itemId: it.id, ...(answers ? { answers } : {}) })
-      .catch((e: unknown) => (setPressed(null), fail(e)))
-      .finally(() => setBusy(false));
+  const card = useRef<HTMLElement>(null);
+  const shownAt = useRef(0);
+  const turns = useRef<number>(undefined);
+  const keeps = useRef<number>(undefined);
+  const now = useRef(picks);
+  // One after the other, so an older one never lands on a newer.
+  const saved = useRef<Promise<unknown>>(Promise.resolve());
+  const keep = () => {
+    window.clearTimeout(keeps.current);
+    keeps.current = undefined;
+    const answers = partialOf(it.questions, now.current);
+    return (saved.current = saved.current.then(() => rpc("question.partial", { threadId, itemId: it.id, answers })).catch(() => {}));
   };
-  const skip = life.mounted && (
-    <button type="button" className="lc-bk-skip l-focus" data-gone={!asking || undefined} disabled={busy || !asking} onClick={() => answer()}>
-      Skip
-    </button>
-  );
-  if (rows.length > 1)
-    return (
-      <section className="lc-bk lc-bk-two" data-now={asking || undefined} aria-label={rows.map((r) => r.question).join(" ")}>
-        {rows.map((r) => (
-          <div key={r.question} className="lc-bk-two-q" role="group" aria-label={r.question}>
-            <p>{r.question}</p>
-            <Pills asking={asking}>
-              {r.options.map((o) => {
-                const on = asking ? picked[r.question] === o.label : true;
-                return (
-                  <button
-                    key={o.label}
-                    type="button"
-                    className="lc-bk-pill l-focus"
-                    data-pill={o.label}
-                    aria-pressed={on}
-                    disabled={busy || !asking}
-                    onClick={() => {
-                      const next = { ...picked, [r.question]: o.label };
-                      setPicked(next);
-                      if (rows.every((x) => next[x.question])) answer(next);
-                    }}
-                  >
-                    {o.label}
-                    {on && <I.check size={12} />}
-                  </button>
-                );
-              })}
-              {asking && <OwnPill busy={busy} said={r.options.some((o) => o.label === picked[r.question]) ? undefined : picked[r.question]} onSay={(text) => {
-                const next = { ...picked, [r.question]: text };
-                setPicked(next);
-                if (rows.every((x) => next[x.question])) answer(next);
-              }} />}
-              {r.said && <span className="lc-bk-said" data-pill={r.said}>{r.said}</span>}
-            </Pills>
-          </div>
-        ))}
-        {skip}
-      </section>
-    );
-  const [q] = rows;
-  // All its answers while the others leave, not only the one it keeps.
-  const all = life.mounted ? it.questions[0].options.map((o, i) => ({ label: o.label, letter: letterOf(i), note: o.description })) : [];
+  useEffect(() => {
+    if (!asking) return;
+    keeping.set(it.id, () => (keeps.current !== undefined ? keep() : saved.current));
+    return () => void keeping.delete(it.id);
+  }, [asking]);
+  // The chat left in the middle of a word: what is typed so far is kept all the same.
+  useEffect(() => () => (window.clearTimeout(turns.current), void (keeps.current !== undefined && keep())), []);
+  const take = (p: Picked, at = page) => (now.current = now.current.map((x, i) => (i === at ? p : x)));
+  /** Shows what is picked, and keeps it with the card: at once for a press, a moment after the last letter for words. */
+  const show = (typing?: boolean) => {
+    setPicks(now.current);
+    setFailed("");
+    window.clearTimeout(keeps.current);
+    if (typing) keeps.current = window.setTimeout(keep, KEEP);
+    else keep();
+  };
+  const inside = () => Boolean(card.current?.contains(document.activeElement));
+  const sentHere = useRef(false);
+  const send = () => {
+    window.clearTimeout(keeps.current);
+    keeps.current = undefined;
+    sentHere.current = inside();
+    setPicks(now.current);
+    setSending(true);
+    setFailed("");
+    const answers = answersFrom(it.questions, now.current);
+    void rpc("question.answer", { threadId, itemId: it.id, ...(answers ? { answers } : {}) })
+      // Its foot says so, and its button sends the same again; words held back for a key in them say that instead (key-gate.ts).
+      .catch((e: unknown) => (setSending(false), setFailed(e instanceof NotSent ? e.message : "Your answer didn’t go through"), keep()));
+  };
+  // What it was on is off while it sends: the keyboard goes to the button that tries again.
+  useEffect(() => {
+    if (failed && sentHere.current) card.current?.querySelector<HTMLElement>('[data-foot="next"]')?.focus({ preventScroll: true });
+  }, [failed]);
+  // Settled, here or from the box under the chat: nothing of the asking runs on.
+  useEffect(() => {
+    if (asking) return;
+    window.clearTimeout(turns.current);
+    window.clearTimeout(keeps.current);
+    keeps.current = undefined;
+    leftOn.delete(it.id);
+    setSending(false);
+    setFailed("");
+  }, [asking]);
+  // The keyboard goes along with the page: to its question when what it was on is out of sight, and with the card's letters if it had them.
+  const had = useRef<{ letters: boolean } | null>(null);
+  const go = (to: number) => {
+    window.clearTimeout(turns.current);
+    had.current = card.current && inside() ? { letters: lettersOn(card.current) } : null;
+    if (asking) leftOn.set(it.id, to);
+    setPage(to);
+  };
+  useLayoutEffect(() => {
+    shownAt.current = Date.now();
+    const was = had.current;
+    had.current = null;
+    const el = card.current;
+    if (!was || !el) return;
+    // Reading a settled card you stay on Back or Next, unless it has just gone off.
+    const on = document.activeElement;
+    if (!asking && on instanceof HTMLButtonElement && el.contains(on) && !on.disabled) return;
+    el.querySelector<HTMLElement>('.lc-bk-page[data-at="now"] > .lc-bk-ask')?.focus({ preventScroll: true });
+    if (was.letters) giveLetters(el);
+  }, [page]);
+  /** On from this page: to the next one, or off with all of them. */
+  const on = () => (page === n - 1 ? send() : (show(), go(page + 1)));
+  /** The second press of a double click was meant for the page before. */
+  const second = (e: MouseEvent) => many && e.detail > 1 && Date.now() - shownAt.current < 500;
+  const press = (label: string) => {
+    window.clearTimeout(turns.current);
+    const q = it.questions[page];
+    take(pressOn(q, picks[page], label));
+    if (q.multiSelect) return show();
+    if (!many) return send();
+    show();
+    if (page === n - 1) return send();
+    turns.current = window.setTimeout(() => go(page + 1), BEAT);
+  };
+  const next = () => (take(leavePage(picks[page])), on());
+  const rows = questionRows(away && it.state === "asking" ? { ...it, state: "expired" } : it);
+  const several = Boolean(it.questions[page].multiSelect);
+  const some = hasPick(picks[page]);
+  // One question that takes one answer needs no foot until there are words in its own row to send, or a press that didn't go through.
+  const foot = many || (asking && (several || Boolean(picks[0].own.trim()) || failed !== ""));
+  const answered = sending ? picks.some(hasPick) : life.mounted && it.state === "answered";
   return (
-    <section className="lc-bk lc-bk-q" data-letters="" data-now={asking || undefined} data-answered={(life.mounted && pressed !== null) || undefined} aria-label={q.question} onKeyDown={asking ? byLetter : undefined}>
-      <p className="lc-bk-ask">{q.question}</p>
-      {life.mounted
-        ? all.map((o) => (
-            <Answer key={o.label} stays={asking || q.options.some((x) => x.label === o.label)}>
-              <button type="button" className="lc-bk-opt l-focus" data-letter={o.letter} data-picked={pressed !== o.label ? undefined : asking ? "" : "kept"} disabled={busy || !asking} title={o.note} onClick={() => answer({ [q.question]: o.label })}>
-                <span className="lc-bk-ltr" aria-hidden>
-                  {o.letter}
-                </span>
-                <span className="lc-bk-ol">{o.label}</span>
+    <section ref={card} className="lc-bk lc-bk-q" data-letters="" data-now={asking || undefined} data-answered={answered || undefined} aria-label={it.questions[page].question} onKeyDown={asking ? byLetter : undefined}>
+      <div className="lc-bk-pages">
+        {it.questions.map((q, i) => (
+          <QuestionPage
+            key={q.question}
+            q={q}
+            row={rows[i]}
+            at={i === page ? "now" : i < page ? "before" : "after"}
+            pick={picks[i]}
+            asking={asking}
+            going={life.mounted}
+            away={away}
+            busy={sending || !asking}
+            onPress={(e, label) => !second(e) && press(label)}
+            onWrite={(own) => (window.clearTimeout(turns.current), take(writeOn(q, picks[i], own), i), show(true))}
+            onEnter={() => hasPick(picks[i]) && next()}
+          />
+        ))}
+      </div>
+      <Unfold open={foot}>
+        <Foot marks={`${asking} ${page} ${failed}`}>
+          {failed ? (
+            <span className="lc-bk-fail" role="alert">
+              {failed}
+            </span>
+          ) : many ? (
+            <>
+              <span className="lc-bk-dots" aria-hidden>
+                {it.questions.map((q, i) => (
+                  <i key={q.question} data-on={i === page || undefined} />
+                ))}
+              </span>
+              <span className="l-sr-only" role="status">
+                Question {page + 1} of {n}
+              </span>
+            </>
+          ) : null}
+          <span className="lc-grow" />
+          {many && (page > 0 || !asking) && (
+            <button type="button" className="lc-btn l-focus" data-foot="back" data-kind="plain" disabled={sending || page === 0} onClick={() => go(page - 1)}>
+              Back
+            </button>
+          )}
+          {many && asking && (
+            <button type="button" className="lc-btn l-focus" data-foot="skip" data-kind="ghost" disabled={sending} onClick={(e) => !second(e) && (take(SKIP_PAGE), on())}>
+              Skip
+            </button>
+          )}
+          {asking ? (
+            <button type="button" className="lc-btn l-focus" data-foot="next" data-kind="ink" disabled={sending || (!many && !some)} onClick={(e) => !second(e) && next()}>
+              {!many ? (several ? "Done" : "Submit") : page < n - 1 ? "Next" : "Done"}
+            </button>
+          ) : (
+            many && (
+              <button type="button" className="lc-btn l-focus" data-foot="next" data-kind="plain" disabled={page === n - 1} onClick={() => go(page + 1)}>
+                Next
               </button>
-            </Answer>
-          ))
-        : q.options.map((o) => (
-            <p key={o.label} className="lc-bk-opt">
-              <span className="lc-bk-ltr" aria-hidden>
-                {o.letter}
-              </span>
-              <span className="lc-bk-ol">
-                <span className="l-sr-only">You picked </span>
-                {o.label}
-              </span>
-            </p>
-          ))}
-      {life.mounted && (
-        <Answer stays={asking}>
-          <OwnAnswer letter={letterOf(all.length)} question={q.question} busy={busy || !asking} picked={asking && pressed !== null && pressed !== "" && !all.some((o) => o.label === pressed)} onSay={(text) => answer({ [q.question]: text })} />
-        </Answer>
-      )}
-      {it.state === "skipped" && <p className="lc-bk-n">Skipped</p>}
-      {skip}
+            )
+          )}
+        </Foot>
+      </Unfold>
     </section>
   );
 }
 
-/** One question's pills. Answered, the ones you didn't pick fade where they were and yours go to the front of the row. */
-function Pills({ asking, children }: { asking: boolean; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  // Looked at each time they are drawn: a pick widens its pill, and they set off from where they stood last.
-  useGlide(() => box.current, () => ({ pick: "[data-pill]", key: (e) => e.dataset.pill, still: asking, came: false, went: { most: 8 } }), [asking, children]);
+/** One question of the card, with its answers. Only the page that shows can be reached or heard; the others keep their room. */
+function QuestionPage({ q, row, at, pick, asking, going, away, busy, onPress, onWrite, onEnter }: { q: Of<"question">["questions"][number]; row: ReturnType<typeof questionRows>[number]; at: "before" | "now" | "after"; pick: Picked; asking: boolean; /** It asks, or its rows still fold away. */ going: boolean; away?: boolean; busy: boolean; onPress: (e: MouseEvent, label: string) => void; onWrite: (own: string) => void; onEnter: () => void }) {
+  const stays = (label: string) => asking || row.options.some((o) => o.label === label);
   return (
-    <div ref={box} className="lc-bk-pills">
+    <div className="lc-bk-page" data-at={at} data-none={row.none} data-alone={row.said ? "" : undefined} role="group" aria-label={q.question} aria-hidden={at !== "now" || undefined} inert={at !== "now" || undefined}>
+      <p className="lc-bk-ask" tabIndex={-1}>
+        {q.question}
+        {row.none && !away && <span className="l-sr-only"> Skipped</span>}
+      </p>
+      {q.multiSelect && going && (
+        <Answer stays={asking}>
+          <p className="lc-bk-n">Choose all that apply</p>
+        </Answer>
+      )}
+      {going
+        ? q.options.map((o, i) => {
+            const on = asking && pick.on.includes(o.label);
+            return (
+              <Answer key={o.label} stays={stays(o.label)}>
+                <button type="button" className="lc-bk-opt l-focus" data-letter={letterOf(i)} data-picked={on ? "" : !asking && !row.none && stays(o.label) ? "kept" : undefined} aria-pressed={q.multiSelect || on ? on : undefined} disabled={busy} title={o.description} onClick={(e) => onPress(e, o.label)}>
+                  <span className="lc-bk-ltr" aria-hidden>
+                    {letterOf(i)}
+                  </span>
+                  <span className="lc-bk-ol">{o.label}</span>
+                  {on && q.multiSelect && <I.check size={16} />}
+                </button>
+              </Answer>
+            );
+          })
+        : row.options.map((o) => <Kept key={o.label} {...o} none={row.none} />)}
+      {row.own ? (
+        <Kept {...row.own} />
+      ) : (
+        going && (
+          <Answer stays={asking}>
+            <OwnAnswer letter={letterOf(q.options.length)} question={q.question} busy={busy} text={pick.own} onWrite={onWrite} onEnter={onEnter} />
+          </Answer>
+        )
+      )}
+    </div>
+  );
+}
+
+/** An answer of a settled card, only to read. */
+const Kept = ({ label, letter, none }: { label: string; letter: string; none?: boolean }) => (
+  <p className="lc-bk-opt">
+    <span className="lc-bk-ltr" aria-hidden>
+      {letter}
+    </span>
+    <span className="lc-bk-ol">
+      {!none && <span className="l-sr-only">You picked </span>}
+      {label}
+    </span>
+  </p>
+);
+
+/** The foot of a question's card. Its buttons go to their new places as one comes or goes. */
+function Foot({ marks, children }: { marks: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useGlide(() => box.current, () => ({ pick: "[data-foot]", key: (e) => e.dataset.foot }), [marks]);
+  return (
+    <div ref={box} className="lc-bk-foot">
       {children}
     </div>
   );
 }
 
-/** Your own answer, the last row of a question: a line to type in with the next letter, sent by Enter or the arrow that comes with your words. */
-function OwnAnswer({ letter, question, busy, picked, onSay }: { letter: string; question: string; busy: boolean; /** It was sent, and the engine has it soon. */ picked: boolean; onSay: (text: string) => void }) {
-  const [text, setText] = useState("");
-  const say = () => text.trim() && !busy && onSay(text.trim());
+/** Your own answer, the last row of a question: a line to type in with the next letter. Enter takes it, as the card's main button does. */
+function OwnAnswer({ letter, question, busy, text, onWrite, onEnter }: { letter: string; question: string; busy: boolean; text: string; onWrite: (text: string) => void; onEnter: () => void }) {
   return (
-    <label className="lc-bk-opt lc-bk-own" data-picked={picked || undefined}>
+    <label className="lc-bk-opt lc-bk-own" data-picked={text.trim() ? "" : undefined}>
       <span className="lc-bk-ltr" aria-hidden>
         {letter}
       </span>
@@ -360,53 +508,17 @@ function OwnAnswer({ letter, question, busy, picked, onSay }: { letter: string; 
         value={text}
         maxLength={500}
         disabled={busy}
-        placeholder="Type your own answer"
+        placeholder="Something else"
         aria-label={`Your own answer to: ${question}`}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => onWrite(e.target.value)}
         onKeyDown={(e) => {
           // The Enter that confirms an IME composition is not the end of the answer.
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (e.key === "Enter") (e.preventDefault(), say());
-          else if (e.key === "Escape" && text) (e.preventDefault(), e.stopPropagation(), setText(""));
+          if (e.key === "Enter") (e.preventDefault(), onEnter());
+          else if (e.key === "Escape" && text) (e.preventDefault(), e.stopPropagation(), onWrite(""));
         }}
       />
-      {text.trim() && (
-        <button type="button" className="lc-bk-own-go l-focus" aria-label="Send your answer" disabled={busy} onClick={(e) => (e.preventDefault(), say())}>
-          <I.up size={16} />
-        </button>
-      )}
     </label>
-  );
-}
-/** The same beside pills: "Your own" becomes a small field, and what you typed stands as the picked pill. */
-function OwnPill({ said, busy, onSay }: { said?: string; busy: boolean; onSay: (text: string) => void }) {
-  const [text, setText] = useState<string | null>(null);
-  if (text === null)
-    return (
-      <button type="button" className="lc-bk-pill l-focus" data-pill={said ?? "own"} aria-pressed={said !== undefined} disabled={busy} title="Type your own answer" onClick={() => setText(said ?? "")}>
-        {said ?? "Your own"}
-        {said !== undefined && <I.check size={12} />}
-      </button>
-    );
-  const done = () => (text.trim() && onSay(text.trim()), setText(null));
-  return (
-    <input
-      className="lc-bk-pill lc-bk-pill-in"
-      data-pill="own"
-      autoFocus
-      value={text}
-      maxLength={500}
-      disabled={busy}
-      placeholder="Your own answer"
-      aria-label="Your own answer"
-      onChange={(e) => setText(e.target.value)}
-      onBlur={done}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-        if (e.key === "Enter") (e.preventDefault(), e.currentTarget.blur());
-        else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), setText(null));
-      }}
-    />
   );
 }
 

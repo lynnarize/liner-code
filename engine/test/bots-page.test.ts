@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotTask, Item, ProviderInfo, Settings, Thread } from "../../contracts/src/index.ts";
 import { firstRunRow, firstTool, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
-import { answersOf, askButtons, firstAnswers, foldersAfter, foldersWith, goneNote, letterOf, profileTasks, questionRows, whoLine, workGroups, workHead, workLine } from "../../ui/src/app/bots/page-words.ts";
+import { answersFrom, answersOf, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -79,6 +79,61 @@ test("An answered question keeps only what you picked with its letter, and words
   const own = question({ state: "answered", answers: { "Add it?": "Only on phones" } });
   assert.deepEqual(questionRows(own)[0], { question: "Add it?", options: [], said: "Only on phones" });
   assert.equal(answersOf(question({ state: "skipped" })), undefined);
+});
+
+const none = { on: [], own: "" };
+const parts = { question: "Which parts?", multiSelect: true, options: [{ label: "Prices, shipping" }, { label: "Hours" }, { label: "Something else" }] };
+const tone = { question: "How should I sound?", options: [{ label: "Short" }, { label: "Formal" }] };
+
+test("On a page that takes one answer the last thing you did is the answer; one that takes several has rows that turn on and off, and your words beside them", () => {
+  assert.deepEqual(pressOn(tone, { on: [], own: "Like me" }, "Short"), { on: ["Short"], own: "" });
+  assert.deepEqual(pressOn(tone, { on: ["Short"], own: "" }, "Short"), { on: ["Short"], own: "" }, "a second press takes the one answer away");
+  assert.deepEqual(writeOn(tone, { on: ["Short"], own: "" }, "Like me"), { on: [], own: "Like me" });
+  assert.deepEqual(writeOn(tone, { on: ["Short"], own: "" }, " "), { on: ["Short"], own: " " }, "a space undoes what you picked");
+  const both = pressOn(parts, pressOn(parts, none, "Hours"), "Prices, shipping");
+  assert.deepEqual(both.on, ["Hours", "Prices, shipping"]);
+  assert.deepEqual(pressOn(parts, both, "Hours").on, ["Prices, shipping"]);
+  assert.deepEqual(writeOn(parts, both, "Refunds"), { on: both.on, own: "Refunds" });
+  // A press after a page was gone past answers it after all.
+  assert.deepEqual(pressOn(tone, SKIP_PAGE, "Formal"), { on: ["Formal"], own: "" });
+});
+
+test("What was picked on a card comes back as it was, several answers with a comma or your own words in them too, on the first page with nothing said", () => {
+  const picks = [{ on: ["Something else", "Prices, shipping"], own: "Refunds, too" }, none];
+  const partial = partialOf([parts, tone], picks);
+  assert.deepEqual(partial, { "Which parts?": "Prices, shipping, Something else, Refunds, too" }, "a page you haven't been to is kept as one you went past");
+  const back = pickedOf(parts, partial["Which parts?"]);
+  assert.deepEqual([[...back.on].sort(), back.own], [["Prices, shipping", "Something else"], "Refunds, too"]);
+  assert.equal(firstPage({ questions: [parts, tone], partial }), 1);
+  assert.equal(firstPage({ questions: [parts, tone] }), 0);
+  // One you went past isn't asked again, and one more is only the last page.
+  const past = partialOf([parts, tone], [leavePage(none), none]);
+  assert.deepEqual(past, { "Which parts?": SKIPPED });
+  assert.equal(firstPage({ questions: [parts, tone], partial: past }), 1);
+  assert.deepEqual(pickedOf(parts, SKIPPED), SKIP_PAGE);
+  assert.equal(firstPage({ questions: [parts, tone], partial: { ...past, "How should I sound?": "Short" } }), 1);
+  assert.deepEqual(leavePage({ on: ["Hours"], own: "" }), { on: ["Hours"], own: "" });
+});
+
+test("A card of several questions goes back whole, a page you went past said as skipped, and with nothing on any page the card is skipped", () => {
+  assert.deepEqual(answersFrom([parts, tone], [{ on: ["Hours"], own: " Refunds " }, SKIP_PAGE]), { "Which parts?": "Hours, Refunds", "How should I sound?": SKIPPED });
+  assert.equal(answersFrom([parts, tone], [SKIP_PAGE, none]), undefined);
+  assert.deepEqual(answersFrom([tone], [{ on: [], own: "Like me" }]), { "How should I sound?": "Like me" });
+  // The bot reads question and answer, and its card shows them, so nothing stands under it as your message.
+  const it = question({ state: "answered", questions: [parts, tone], answers: { "Which parts?": "Hours, Refunds", "How should I sound?": SKIPPED } });
+  assert.equal(answersOf(it), "Which parts?\nHours, Refunds\n\nHow should I sound?\n(Skipped)");
+  const [a, b] = questionRows(it);
+  assert.deepEqual(a, { question: "Which parts?", options: [{ label: "Hours", letter: "B" }], own: { label: "Refunds", letter: "D" } }, "your own words lose their letter");
+  assert.deepEqual(b, { question: "How should I sound?", options: [{ label: "Short", letter: "A" }, { label: "Formal", letter: "B" }], none: true }, "a page gone past doesn't show what it asked");
+});
+
+test("A skipped question keeps every answer to read, and one of several answers keeps those you picked", () => {
+  const all = [{ label: "Sure", letter: "A" }, { label: "Not now", letter: "B" }];
+  assert.deepEqual(questionRows(question({ state: "skipped" }))[0], { question: "Add it?", options: all, none: true });
+  assert.deepEqual(questionRows(question({ state: "expired" }))[0], { question: "Add it?", options: all, none: true });
+  assert.deepEqual(questionRows(question({ state: "answered", questions: [parts], answers: { "Which parts?": "Prices, shipping, Hours" } }))[0].options, [{ label: "Prices, shipping", letter: "A" }, { label: "Hours", letter: "B" }]);
+  // Words alone, from the box or its row, stay your message, for one of several answers too.
+  assert.equal(questionRows(question({ state: "answered", questions: [parts], answers: { "Which parts?": "Whatever you like" } }))[0].said, "Whatever you like");
 });
 
 test("A bot whose work waits for your yes says so in its row and its face, as a question does", () => {

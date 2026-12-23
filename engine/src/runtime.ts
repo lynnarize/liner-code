@@ -16,12 +16,12 @@
 */
 import type { Vault } from "./vault.ts";
 import type { LoginAsk, SecretAsk } from "../../contracts/src/vault.ts";
-import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, Effort, FileChange, Finding, Item, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
+import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, Effort, FileChange, Finding, Item, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -61,6 +61,7 @@ import { PromoRelay } from "./promo.ts";
 import { noteFailure } from "./maintenance.ts";
 import { KIND_WORDS, outOfCredit, problemOf } from "./problems.ts";
 import { begun, sendAgain, steersOf } from "./again.ts";
+import { aheadNote, heardAfter, isSaid, ownChat, pairs, reactionsNote, replyAside, replyNote, told as toldOf, untold, type Untold } from "./bot-reply.ts";
 import { Offline, onThisComputer } from "./offline.ts";
 import { toolHere } from "./tool-address.ts";
 
@@ -113,7 +114,7 @@ const liveKeyOf =(threadId: string, agentId: string) => `${threadId}:${agentId}`
   winding: those briefs' own ends, which the turn waits for once it has stopped them (BRIEF_WIND_MS at most).
   briefs: the briefs that began in it, in order, with their snapshots, for the turn's end to tell which it took back (tookBackOf).
 */
-type Turn = { abort: AbortController; started: number; session?: ProviderSession; turn: number; heard?: number; quiet?: boolean; agentId?: string; liveKey?: string; liner?: Set<string>; ends?: Set<() => void>; winding?: Set<Promise<void>>; marker?: string; briefs?: BriefMark[] };
+type Turn = { abort: AbortController; started: number; session?: ProviderSession; turn: number; heard?: number; quiet?: boolean; agentId?: string; liveKey?: string; liner?: Set<string>; ends?: Set<() => void>; winding?: Set<Promise<void>>; marker?: string; briefs?: BriefMark[]; /** The person's reactions it was given (bot-reply.ts), with the item each lot went in on: marked as told once it is known they were heard. */ told?: { list: Untold; after: string }[] };
 /**
   A "don't ask again this session": `rule` a command's rules (ruleParts) or a tool's name (`tool`), `skill` a skill's
   folder in full. `label` is what the card offered and what forgetting it names.
@@ -143,7 +144,7 @@ const aboutLines = (a: NonNullable<QueuedMessage["anchor"]>, text: string) => `A
   review: false when nothing it changes goes to the Reviewer (a side chat, a goal's turns, a fix, which its round reads).
   from: who the message is from when it isn't the person (contracts/src/bots.ts Sender): a bot's brief, or Liner Code waking a bot.
 */
-type TurnOptions = { from?: Sender; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string; /** A bot's turn it woke for by itself (bot-wakes.ts): put on the turn's mark, and it notifies only as its run says. */ woke?: { runId: string; routineId?: string; waitId?: string }; /** A turn of the person's goal (goalTurn). */ goal?: true; /** The person's message given again after a turn that got nowhere (turnAgain): shown already, and theirs all the same. */ again?: boolean; /** What started this turn gives it again itself when it got nowhere (wakeBot's `ended`). */ owned?: true };
+type TurnOptions = { from?: Sender; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string; /** A bot's turn it woke for by itself (bot-wakes.ts): put on the turn's mark, and it notifies only as its run says. */ woke?: { runId: string; routineId?: string; waitId?: string }; /** A turn of the person's goal (goalTurn). */ goal?: true; /** The person's message given again after a turn that got nowhere (turnAgain): shown already, and theirs all the same. */ again?: boolean; /** What started this turn gives it again itself when it got nowhere (wakeBot's `ended`). */ owned?: true; /** In a bot's own chat: the message this one answers (bot-reply.ts), quoted ahead of its words. */ reply?: ReplyTo; /** In a bot's own chat: what was picked on the card this message settled, told ahead of its words too. */ answered?: Record<string, string> };
 /**
   How a turn ended, from runTurn: done, stopped (by you, or by the spending cap), error, waiting
   (something asks you), limited (out of usage); and whether it left a checkpoint.
@@ -874,9 +875,9 @@ export class Runtime {
   private drainOwn(threadId: string, all: QueuedMessage[], from: number, to: number) {
     const t = this.store.thread(threadId);
     const queued = all.slice(from, to);
-    // A command goes on its own, in its place: what came before it first, what came after once it's done. So does a message sent for one turn on another model.
+    // A command goes on its own, in its place: what came before it first, what came after once it's done. So does a message sent for one turn on another model, and one that answers a message.
     const at = queued.findIndex((q) => commandOf(q));
-    const alone = queued.findIndex((q) => q.once || commandOf(q));
+    const alone = queued.findIndex((q) => q.once || q.reply || commandOf(q));
     const going = alone > 0 ? queued.slice(0, alone) : alone === 0 ? queued.slice(0, 1) : queued;
     this.store.patchThread(threadId, { queue: [...all.slice(0, from), ...all.slice(from + going.length)] });
     for (const [id, at] of this.drained) if (Date.now() - at > DRAINED_MS) this.drained.delete(id);
@@ -894,20 +895,20 @@ export class Runtime {
     const only = going.length === 1 ? going[0] : undefined;
     const text = only ? only.text : going.map((q) => (q.anchor ? aboutLines(q.anchor, q.text) : q.text)).join("\n\n");
     // What the person reads goes with a message that goes on its own; joined with others, the words are what was said.
-    void this.send(threadId, text, "queue", only?.anchor, files.length ? files : undefined, design, only?.shown, only?.once).catch(() => {});
+    void this.send(threadId, text, "queue", only?.anchor, files.length ? files : undefined, design, only?.shown, only?.once, undefined, only?.reply).catch(() => {});
   }
 
   /** `unsteered`: it was sent to steer the running turn and its tool couldn't take it, so its row says why it waits. `offline`: it goes by itself when the internet is back (sendWaited). */
-  private enqueue(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], design?: DesignMark, shown?: UserShown, unsteered = false, from?: Sender, offline = false, once?: string | OnceRun) {
+  private enqueue(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], design?: DesignMark, shown?: UserShown, unsteered = false, from?: Sender, offline = false, once?: string | OnceRun, reply?: ReplyTo) {
     const t = this.store.thread(threadId);
     const id = uid("q");
     if (design) this.queuedDesign.set(id, design);
-    this.store.patchThread(threadId, { queue: [...(t.queue ?? []), { ...(from ? { from } : {}), id, text, at: Date.now(), ...(files?.length ? { files } : {}), ...(anchor ? { anchor } : {}), ...(shown ? { shown } : {}), ...(unsteered ? { unsteered: true } : {}), ...(offline ? { offline: true as const } : {}), ...(once ? { once: typeof once === "string" ? { model: once } : once } : {}) }] });
+    this.store.patchThread(threadId, { queue: [...(t.queue ?? []), { ...(from ? { from } : {}), id, text, at: Date.now(), ...(files?.length ? { files } : {}), ...(anchor ? { anchor } : {}), ...(shown ? { shown } : {}), ...(unsteered ? { unsteered: true } : {}), ...(offline ? { offline: true as const } : {}), ...(once ? { once: typeof once === "string" ? { model: once } : once } : {}), ...(reply ? { reply } : {}) }] });
   }
 
   /** A message that didn't start waits in the queue, where you can edit, send or drop it, like one Stop kept. */
-  keepQueued(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], shown?: UserShown, once?: OnceRun) {
-    this.enqueue(threadId, text, files, anchor, undefined, shown, false, undefined, false, once);
+  keepQueued(threadId: string, text: string, files?: string[], anchor?: TurnOptions["anchor"], shown?: UserShown, once?: OnceRun, reply?: ReplyTo) {
+    this.enqueue(threadId, text, files, anchor, undefined, shown, false, undefined, false, once, reply);
     this.kept.add(threadId);
   }
 
@@ -925,16 +926,17 @@ export class Runtime {
     const t = this.store.patchThread(threadId, {
       queue: queue
         .filter((q) => !this.drained.has(q.id))
-        .map(({ shown: _, from: _from, ...q }) => {
+        .map(({ shown: _, from: _from, reply: _reply, ...q }) => {
           const old = was.get(q.id);
           // Who sent it is the engine's own too (a bot's brief stays a bot's): the app's copy can't make one the person's or a bot's.
-          return { ...(old?.from ? { from: old.from } : {}), ...q, ...(old?.shown && old.text === q.text ? { shown: old.shown } : {}) };
+          // So is the message it answers: the app's copy can't bring in a quote, and an edited message still answers the same one.
+          return { ...(old?.from ? { from: old.from } : {}), ...q, ...(old?.shown && old.text === q.text ? { shown: old.shown } : {}), ...(old?.reply ? { reply: old.reply } : {}) };
         }),
     });
     // What this edit took out, kept a short while for a put-back; what is in the queue again is no longer "taken out".
     const now = new Set((t.queue ?? []).map((q) => q.id));
     for (const id of now) left.delete(id);
-    for (const [id, q] of was) if (!now.has(id) && q.shown && !this.drained.has(id)) left.set(id, q);
+    for (const [id, q] of was) if (!now.has(id) && (q.shown || q.reply) && !this.drained.has(id)) left.set(id, q);
     while (left.size > 20) left.delete(left.keys().next().value!);
     if (left.size) this.leftQueue.set(threadId, left);
     else this.leftQueue.delete(threadId);
@@ -1927,7 +1929,7 @@ export class Runtime {
     or Liner Code's (sendAs), which only ever waits in the queue, and waits there too while something asks you or the session is
     past its spending cap, or while a queue Stop kept waits for you.
   */
-  async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string | OnceRun, from?: Sender) {
+  async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string | OnceRun, from?: Sender, reply?: ReplyTo) {
     if (this.mirror(threadId)) throw new Error(MIRROR);
     // A bot that moved away takes no message here: it lives, and is written to, on the other computer.
     const frozen = this.frozenWords(this.store.thread(threadId));
@@ -1954,21 +1956,57 @@ export class Runtime {
       // After Stop nothing is left of that turn to read a steer: it goes next, like any message. So does a command, which is no word to the agent.
       // Nor can one sent for another model go into a turn that runs on this one.
       const steering = mode === "steer" && !once && !this.halted.has(threadId) && !commandOf({ text, files, anchor });
-      if (steering && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), anchor ? aboutLines(anchor, text) : text, this.attached(this.store.thread(threadId), running.agentId, files ?? [])].filter(Boolean).join("\n\n"), files))) {
-        store.putItem(threadId, { kind: "user", id: uid("it"), turn: running.turn, at: Date.now(), text, steer: true, ...(anchor ? { anchor } : {}), ...(files?.length ? { files } : {}), ...(shown ? { shown } : {}) });
+      // In a bot's own chat it carries what your next message does there: which message it answers, and your reactions.
+      const reacted = steering && running?.session?.steer ? this.reactedIn(threadId) : [];
+      if (reply) reply = this.dated(threadId, reply);
+      const id = uid("it");
+      if (steering && running?.session?.steer && (await running.session.steer([this.designOf(threadId, design, undefined, running.agentId), reply ? replyNote(reply) : "", anchor ? aboutLines(anchor, text) : text, reactionsNote(reacted), this.attached(this.store.thread(threadId), running.agentId, files ?? [])].filter(Boolean).join("\n\n"), files))) {
+        store.putItem(threadId, { kind: "user", id, turn: running.turn, at: Date.now(), text, steer: true, ...(anchor ? { anchor } : {}), ...(files?.length ? { files } : {}), ...(shown ? { shown } : {}), ...(reply ? { reply } : {}) });
+        if (reacted.length) (running.told ??= []).push({ list: reacted, after: id });
         if (this.turns.get(threadId) === running) this.spokeNow(threadId);
         return;
       }
       // A steer the open tool didn't take (it has no way to, or its request failed) says so on its row: it only waits. Not
       // once the turn has ended as it was tried: that turn's end has settled the queue's rows (unsteer).
-      this.enqueue(threadId, text, files, anchor, design, shown, steering && Boolean(running?.session) && this.turns.get(threadId) === running, undefined, false, once);
+      this.enqueue(threadId, text, files, anchor, design, shown, steering && Boolean(running?.session) && this.turns.get(threadId) === running, undefined, false, once, reply);
       // Sent after Stop: it isn't one more for Stop to keep, it's your next message.
       if (this.halted.has(threadId)) this.released.add(threadId);
       // The turn ended while the steer was tried: nothing in flight will send the queue now.
       if (!this.isRunning(threadId)) this.drain(threadId);
       return;
     }
-    return this.hold(threadId, () => this.dispatch(threadId, text, anchor, files, design, shown, once));
+    return this.hold(threadId, () => this.dispatch(threadId, text, anchor, files, design, shown, once, undefined, reply));
+  }
+
+  /** The person's reactions in a bot's own chat that its model hasn't heard of (bot-reply.ts): they go with the person's next message. Not the ones the turn running now was given. */
+  private reactedIn(threadId: string): Untold {
+    const t = this.store.thread(threadId);
+    if (!ownChat(t)) return [];
+    const given = (this.turns.get(threadId)?.told ?? []).flatMap((x) => x.list);
+    return untold(this.store.timeline(threadId), t.freshAfter).flatMap((r) => {
+      const emoji = r.emoji.filter((e) => !given.some((g) => g.id === r.id && g.emoji.includes(e)));
+      return emoji.length ? [{ ...r, emoji }] : [];
+    });
+  }
+  /**
+    A turn is over: the reactions it was given are marked as told, those it surely heard. It ended well (`well`), or it said or did
+    something after they went in; any other end (out of usage, stopped or failed before that, cut by a quit) leaves them to go with
+    the next message, as told late is better than never.
+  */
+  private toldReactions(threadId: string, live: Turn, well: boolean) {
+    for (const { list, after } of live.told ?? []) {
+      if (!well && !heardAfter(this.store.timeline(threadId), live.turn, after)) continue;
+      for (const r of list) {
+        const it = this.store.timeline(threadId).find((x) => x.id === r.id);
+        if (isSaid(it)) this.store.putItem(threadId, toldOf(it, r.emoji));
+      }
+    }
+  }
+  /** A reply as it goes now: one to a message from before the chat was started fresh says so, since the bot has nothing else of it. */
+  private dated(threadId: string, reply: ReplyTo): ReplyTo {
+    const { before: _, ...rest } = reply;
+    const it = this.store.timeline(threadId).find((x) => x.id === reply.id);
+    return it && it.turn <= (this.store.thread(threadId).freshAfter ?? -1) ? { ...rest, before: true } : rest;
   }
 
   /** What a message says of its attachments: their paths, for an agent that can open them; a bot's chat on Codex or OpenCode has nothing to open one with, so their text goes in the message. */
@@ -2077,10 +2115,10 @@ export class Runtime {
     A message to a thread with nothing in flight: a side chat answers it, a pull request ask opens the PR card, and anything else is one turn of the session's lead.
     `from`: not the person's (sendAs). It settles no question and lifts no spending cap, and is one turn whatever its words say.
   */
-  private async dispatch(threadId: string, text: string, anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string | OnceRun, from?: Sender): Promise<void> {
+  private async dispatch(threadId: string, text: string, anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string | OnceRun, from?: Sender, reply?: ReplyTo): Promise<void> {
     const store = this.store;
     // No internet: it waits in the queue and goes when the line is back (offline.ts), rather than fail in the tool.
-    if (this.heldOffline(threadId)) return this.enqueue(threadId, text, files, anchor, design, shown, false, from, true, once);
+    if (this.heldOffline(threadId)) return this.enqueue(threadId, text, files, anchor, design, shown, false, from, true, once, reply);
     if (from) {
       const t = store.thread(threadId);
       // What asks the person, or a cap only they lift, came while it waited to start: it waits in the queue again.
@@ -2095,8 +2133,9 @@ export class Runtime {
     // conversation goes on; one you changed meanwhile is yours and stays. The way back is kept on the thread (onceFrom)
     // before the switch, so an engine that stops mid-turn puts it back when it starts again (the constructor).
     const run = typeof once === "string" ? { model: once } : once;
-    if (run && this.runsOnce(t, run)) return this.onOnce(threadId, run, () => this.dispatch(threadId, text, anchor, files, design, shown));
-    this.settleAsks(threadId);
+    if (run && this.runsOnce(t, run)) return this.onOnce(threadId, run, () => this.dispatch(threadId, text, anchor, files, design, shown, undefined, undefined, reply));
+    // What was picked on a bot's card goes with these words, as its answers. A /compact is no word to the bot, so its card stays.
+    const answered = ownChat(t) && COMPACT.test(text) ? undefined : this.settleAsks(threadId);
     // Past its spending cap: your message is the go-ahead for another cap's worth.
     const cap = store.settings.capUsd ?? 0;
     if (cap > 0 && t.usage.costUsd >= (t.spendLimit ?? cap)) {
@@ -2106,7 +2145,7 @@ export class Runtime {
     // A side chat only answers: no pull request, nothing for the Reviewer, and no design note (it changes nothing).
     if (t.sideOf) return void (await this.turn(threadId, text, t.agent, { review: false, files, ...(shown ? { shown } : {}) }));
     // A bot's chat only talks: no pull request is opened from it, and nothing in it goes to the Reviewer.
-    if (t.bot !== undefined) return void (await this.turn(threadId, text, t.agent, { review: false, files, ...(shown ? { shown } : {}) }));
+    if (t.bot !== undefined) return void (await this.turn(threadId, text, t.agent, { review: false, files, ...(shown ? { shown } : {}), ...(reply ? { reply } : {}), ...(answered ? { answered } : {}) }));
     if (!anchor && !files?.length && isPrAsk(text)) return this.openPr(threadId, text, shown);
     await this.turn(threadId, text, t.agent, { anchor, review: !anchor, files, ...(design ? { design } : {}), ...(shown ? { shown } : {}) });
   }
@@ -2379,7 +2418,8 @@ export class Runtime {
     // runs a slash command found anywhere in a prompt (inertSlashes). Your own message goes as you wrote it.
     const ours = (words: string) => (familyOf(r.provider) === "antigravity" ? inertSlashes(words) : words);
     const marker: Item = { kind: "turn", id: uid("it"), turn, at: Date.now(), agent: agentId, model: `${r.provider}:${r.model}`, status: "running", ...(o.part ? { part: o.part } : {}), ...(o.why ? { why: o.why } : {}), ...(t.room !== undefined && t.bot !== undefined ? { bot: t.bot } : {}), ...(o.woke ? { wake: o.woke } : {}) };
-    const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.from ? { from: o.from } : {}) } : null;
+    const reply = o.reply && this.dated(threadId, o.reply);
+    const asked: Extract<Item, { kind: "user" }> | null = show ? { kind: "user", id: uid("it"), turn, at: Date.now(), text, ...(o.anchor ? { anchor: o.anchor } : {}), ...(o.files?.length ? { files: o.files } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.from ? { from: o.from } : {}), ...(reply ? { reply } : {}), ...(o.answered ? { answered: o.answered } : {}) } : null;
     if (asked) store.putItem(threadId, asked);
     if (o.note) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: o.note });
     store.putItem(threadId, marker);
@@ -2389,6 +2429,13 @@ export class Runtime {
     t = store.patchThread(threadId, { eta: eta ? { from: Date.now(), ms: eta } : undefined });
 
     let prompt = o.prompt ? o.prompt : o.anchor ? aboutLines(o.anchor, text) : text;
+    // The person's own words in a bot's chat: what they picked on its card and the message they answer, quoted, go ahead of them, and
+    // their reactions since the last time after them. A /compact goes to the tool as it is.
+    const byHand = yours && !o.from && !o.wake && !o.prompt && !o.part && !COMPACT.test(text);
+    const ahead = byHand ? ours(aheadNote({ answered: o.answered, reply })) : "";
+    if (ahead) prompt = `${ahead}\n\n${prompt}`;
+    const reacted = byHand && agentId === t.agent ? this.reactedIn(threadId) : [];
+    if (reacted.length) prompt = `${prompt}\n\n${ours(reactionsNote(reacted))}`;
     // In a bot's own chat, what happened there with no turn since (the person's answer on its offer card) goes with its next turn,
     // whichever starts it, as information: the bot hears it once, and nothing starts a turn only to tell it.
     const told = t.bot !== undefined && t.room === undefined && t.seat === undefined && agentId === t.agent ? this.noteFor?.(threadId) : undefined;
@@ -2562,10 +2609,12 @@ export class Runtime {
         }
       }
       // A tool that hasn't ended its turn stopGraceMs after Stop is given up (untilStopped): its live session closes, and the turn ends as stopped.
-      // The driver is told which words are yours: a message Stop kept from the tool is carried, never what Liner Code wrote around it.
-      const said: TurnText = { ...(yours && !o.wake && !o.prompt && !o.part && !compact ? { own: text } : {}) };
+      // The driver is told which words are yours: a message Stop kept from the tool is carried, never what Liner Code wrote around it,
+      // but for what it answers in a bot's chat, without which "that one" says nothing: still a quote, as it went.
+      const said: TurnText = { ...(yours && !o.wake && !o.prompt && !o.part && !compact ? { own: ahead ? `${ahead}\n\n${text}` : text } : {}) };
       const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, o.files, said), abort.signal);
       ran = !blank;
+      if (ran && reacted.length) (live.told ??= []).push({ list: reacted, after: marker.id });
       try {
         if (ran) await go(prompt);
       } catch (e) {
@@ -2705,6 +2754,7 @@ export class Runtime {
     const produced = mine.some((x) => (x.kind === "text" && Boolean(x.text.trim())) || PRODUCED.has(x.kind));
     const command = /^\/\S/.test(text.trim());
     const empty = ran && !command && !stopped && !errored && !limited && !asking && !changed && r.provider !== "demo" && agentId === t.agent && !o.wake && spent.outputTokens === 0 && !produced;
+    this.toldReactions(threadId, live, !stopped && !errored && !limited && !empty);
     const emptyTurns = empty ? (t.emptyTurns ?? 0) + 1 : stopped ? t.emptyTurns : undefined;
     if (empty) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `The last turn came back empty: 0 tokens${emptyTurns! > 1 ? ` (${emptyTurns} in a row)` : ""}. The model may be throttled.` });
     // A turn that was stopped says so on its row ("Stopped", Thread.stopped). One you stopped isn't news, since you know, and
@@ -4223,6 +4273,9 @@ export class Runtime {
     // no answer either: nothing goes into a turn that's over.
     if (item.state === "answered" || item.state === "skipped" || item.state === "expired") return;
     const waiter = this.questions.get(itemId);
+    // Its answer would go as a message, and none goes from here: said before the card is settled, or the answer would be lost with it.
+    const no = !waiter && answers ? (this.frozenWords(this.store.thread(threadId)) ?? this.draining) : undefined;
+    if (no) throw new Error(no);
     this.questions.delete(itemId);
     this.store.putItem(threadId, { ...item, state: answers ? "answered" : "skipped", answers, answeredAt: Date.now() });
     this.settleWaiting(threadId);
@@ -4230,7 +4283,7 @@ export class Runtime {
     if (waiter && answers && this.turns.has(threadId)) this.spokeNow(threadId);
     if (waiter) waiter.resolve(answers ?? null);
     // Asked after its turn ended (an agent that can't wait): the answer goes as your next message.
-    else if (answers) void this.send(threadId, Object.entries(answers).map(([q, a]) => `${q}\n${a}`).join("\n\n"));
+    else if (answers) void this.send(threadId, pairs(answers).join("\n\n"));
     // Skipped: nothing waits on you any more, so the session isn't left in Needs you.
     else if (!this.isRunning(threadId) && !this.asking(threadId)) {
       if (this.store.thread(threadId).status === "waiting") this.store.patchThread(threadId, { status: "done" });
@@ -4471,11 +4524,22 @@ export class Runtime {
     return this.store.timeline(threadId).some((x) => (o.turn === undefined || x.turn === o.turn) && x.turn > from && (x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "asking");
   }
 
-  /** You moved on with a new message: a question or a plan left open from an earlier turn is settled, so it doesn't hold this turn in Needs you. */
-  private settleAsks(threadId: string) {
-    const from = this.store.thread(threadId).sideFrom ?? 0;
-    for (const x of this.store.timeline(threadId))
-      if (x.turn > from && (x.kind === "question" || x.kind === "proposal") && x.state === "asking") this.store.putItem(threadId, { ...x, state: x.kind === "question" ? "skipped" : "expired" } as Item);
+  /**
+    You moved on with a new message: a question or a plan left open from an earlier turn is settled, so it doesn't hold this turn in
+    Needs you. A card in a bot's own chat that has picks on it (Item `partial`, read here and never from the app) is answered with
+    them, and they are given back for the bot to hear ahead of the message; with none it is skipped.
+  */
+  private settleAsks(threadId: string): Record<string, string> | undefined {
+    const t = this.store.thread(threadId);
+    const from = t.sideFrom ?? 0;
+    let answered: Record<string, string> | undefined;
+    for (const x of this.store.timeline(threadId)) {
+      if (x.turn <= from || (x.kind !== "question" && x.kind !== "proposal") || x.state !== "asking") continue;
+      const picked = x.kind === "question" && ownChat(t) ? keptAnswers(x.questions, x.partial) : undefined;
+      if (picked) answered = { ...answered, ...picked };
+      this.store.putItem(threadId, (picked ? { ...x, state: "answered", answers: picked, answeredAt: Date.now(), kept: true } : { ...x, state: x.kind === "question" ? "skipped" : "expired" }) as Item);
+    }
+    return answered;
   }
 
   /** Resolves once nothing is in flight in a thread (a stopped turn has wound down), or after `ms`. `own`: holds of the caller's, which don't count. */
@@ -4789,11 +4853,11 @@ export class Runtime {
       of = { text: had.text, o: { ...had.o, again: had.o.again || had.o.show !== false } };
     } else if (said) {
       const goal = t.goal && said.text === `/goal ${t.goal.text}`;
-      of = { text: said.text, o: { again: true, review: !goal && !said.anchor && t.bot === undefined && !t.sideOf, ...(goal ? { goal: true as const, prompt: goalAsk(t.goal!.text) } : {}), ...(said.anchor ? { anchor: said.anchor } : {}), ...(said.files?.length ? { files: said.files } : {}), ...(said.from ? { from: said.from } : {}) } };
+      of = { text: said.text, o: { again: true, review: !goal && !said.anchor && t.bot === undefined && !t.sideOf, ...(goal ? { goal: true as const, prompt: goalAsk(t.goal!.text) } : {}), ...(said.anchor ? { anchor: said.anchor } : {}), ...(said.files?.length ? { files: said.files } : {}), ...(said.from ? { from: said.from } : {}), ...(said.reply ? { reply: said.reply } : {}), ...(said.answered ? { answered: said.answered } : {}) } };
     } else return null;
     const more = steersOf(items, turn);
     if (!more.length) return of;
-    const words = more.map((x) => (x.anchor ? aboutLines(x.anchor, x.text) : x.text)).join("\n\n");
+    const words = more.map((x) => (x.reply ? `${replyNote(x.reply)}\n\n${x.text}` : x.anchor ? aboutLines(x.anchor, x.text) : x.text)).join("\n\n");
     const files = [...(of.o.files ?? []), ...more.flatMap((x) => x.files ?? [])];
     return { text: `${of.text}\n\n${words}`, o: { ...of.o, ...(of.o.prompt ? { prompt: `${of.o.prompt}\n\n${words}` } : {}), ...(files.length ? { files } : {}) } };
   }
@@ -5981,7 +6045,8 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
   const answerer = (turn: number) => (!switching ? "You" : (label && model.has(turn) ? label(model.get(turn)!) : "") || "The agent before you");
   const askedWord = switching ? "The person asked" : "You were asked";
   // A message from a bot (the brief of its work) isn't the person's, and is said so.
-  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.from?.kind === "bot" ? "The brief" : askedWord}: ${it.text}`;
+  // What was picked on a card as something else was written stands with that message, as the bot was told it.
+  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.answered ? `The person's answers to the card that asked them:\n${pairs(it.answered).join("\n")}\n` : ""}${it.from?.kind === "bot" ? "The brief" : askedWord}${it.reply ? ` ${replyAside(it.reply)}` : ""}: ${it.text}`;
   const turns = new Map<number, string[]>();
   const add = (turn: number, line: string) => turns.set(turn, [...(turns.get(turn) ?? []), line]);
   /** What each turn asked, whole, however many lines it runs to. */

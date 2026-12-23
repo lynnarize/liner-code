@@ -50,10 +50,12 @@ test("In a narrow chat the profile comes in from its side and goes back there, a
 
 /* ---------- Answers ---------- */
 
-test("The answer you press is marked before the call goes, the others step back, and a call that fails takes the mark off", () => {
+test("The answer you press is marked before the call goes, the others step back, and a call that fails lets them come forward again and says so on the card", () => {
   const card = fn(src("bots/BotCards.tsx"), "QuestionCard");
-  assert.ok(card.indexOf("setPressed(answers ?") > 0 && card.indexOf("setPressed(answers ?") < card.indexOf('rpc("question.answer"'), "the mark waits for the engine");
-  assert.match(card, /\.catch\(\(e: unknown\) => \(setPressed\(null\), fail\(e\)\)\)/);
+  const send = card.slice(card.indexOf("const send = () =>"), card.indexOf("// What it was on is off while it sends"));
+  assert.ok(send.indexOf("setPicks(now.current)") > 0 && send.indexOf("setSending(true)") < send.indexOf('rpc("question.answer"'), "the mark waits for the engine");
+  assert.match(send, /\.catch\(\(e: unknown\) => \(setSending\(false\), setFailed\(e instanceof NotSent \? e\.message : "Your answer didn’t go through"\), keep\(\)\)\)/);
+  assert.match(card, /const answered = sending \? picks\.some\(hasPick\) : life\.mounted && it\.state === "answered";/, "the others step back for a skip, or wait for the engine");
   assert.equal(value(blocks(page, '.lc-bk-opt[data-picked]:not([data-picked="kept"])')[0], "background"), "var(--l-wash-2)");
   assert.equal(value(blocks(page, ".lc-bk[data-answered] .lc-bk-opt:not([data-picked])")[0], "opacity"), "0.45");
   // The same on what its work asks and on the first question of a new bot.
@@ -64,13 +66,31 @@ test("The answer you press is marked before the call goes, the others step back,
 });
 
 test("Answered, the rows you didn't pick fold away off, and a question answered before the chat opened shows only yours", () => {
-  const card = fn(src("bots/BotCards.tsx"), "QuestionCard");
+  const cards = src("bots/BotCards.tsx");
+  const card = fn(cards, "QuestionCard");
+  const one = fn(cards, "QuestionPage");
   assert.match(card, /const life = usePresence\(asking, MOTION\.fold\);/);
-  assert.match(card, /const all = life\.mounted \? it\.questions\[0\]\.options\.map/, "the others leave the page in the frame of the answer");
-  assert.match(card, /<Answer key=\{o\.label\} stays=\{asking \|\| q\.options\.some\(\(x\) => x\.label === o\.label\)\}>/);
+  assert.match(card, /going=\{life\.mounted\}/);
+  assert.match(one, /\{going\s*\? q\.options\.map/, "the others leave the page in the frame of the answer");
+  assert.match(one, /const stays = \(label: string\) => asking \|\| row\.options\.some\(\(o\) => o\.label === label\);/);
+  assert.match(one, /<Answer key=\{o\.label\} stays=\{stays\(o\.label\)\}>/);
   // A row on its way out takes no press and no letter.
-  assert.match(card, /disabled=\{busy \|\| !asking\} title=\{o\.note\}/);
+  assert.match(card, /busy=\{sending \|\| !asking\}/);
+  assert.match(one, /disabled=\{busy\} title=\{o\.description\}/);
   assert.match(card, /onKeyDown=\{asking \? byLetter : undefined\}/);
+});
+
+test("The pages of a card lie on one another, so going through them moves nothing under it, and only the one that shows can be seen, reached or heard", () => {
+  assert.equal(value(blocks(page, ".lc-bk-pages")[0], "display"), "grid");
+  assert.equal(value(blocks(page, ".lc-bk-page")[0], "grid-area"), "1 / 1", "the pages stand one under another");
+  assert.equal(value(blocks(page, '.lc-bk-page:not([data-at="now"])')[0], "visibility"), "hidden");
+  const one = fn(src("bots/BotCards.tsx"), "QuestionPage");
+  assert.match(one, /aria-hidden=\{at !== "now" \|\| undefined\} inert=\{at !== "now" \|\| undefined\}/);
+  // It goes on the app's own times, and only fades under Reduce motion.
+  assert.match(value(blocks(page, ".lc-bk-page")[0], "transition") ?? "", /opacity var\(--lc-menu-in\) var\(--lc-ease-out\), translate var\(--lc-menu-in\)/);
+  const still = blocks(page, ".l-root.l-scope .lc-bk-page")[0];
+  assert.equal(value(still, "translate"), "none !important");
+  assert.equal(value(still, "transition"), "opacity var(--lc-reduced) linear !important");
 });
 
 /* ---------- Its words ---------- */

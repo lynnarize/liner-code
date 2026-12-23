@@ -25,7 +25,7 @@ import {
   TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UserIcon, UsersIcon, UsersThreeIcon, VaultIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
 } from "@phosphor-icons/react";
-import { BrowsersIcon, EyeSlashIcon, FolderMinusIcon } from "@phosphor-icons/react";
+import { ArrowBendUpLeftIcon, ArrowLineRightIcon, BrowsersIcon, EyeSlashIcon, FolderMinusIcon, SmileyIcon } from "@phosphor-icons/react";
 import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIcon, MagicWandIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
 import type { AgentGlyph } from "@contracts";
 import { BRANDS, TINTS, type Brand } from "./brands";
@@ -152,6 +152,11 @@ export const I = {
   undo: ph(ArrowUUpLeftIcon),
   /** Carry on (work begun elsewhere): a path that bends and goes on. */
   carry: ph(ArrowBendUpRightIcon),
+  /** Answer one message of a chat, and react to it (bots/MessageActions.tsx). */
+  reply: ph(ArrowBendUpLeftIcon),
+  smile: ph(SmileyIcon),
+  /** Past a question, with no answer given. */
+  skip: ph(ArrowLineRightIcon),
   commit: ph(GitCommitIcon),
   drag: ph(DotsSixVerticalIcon),
   info: ph(InfoIcon),

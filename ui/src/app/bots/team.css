@@ -1,7 +1,7 @@
 /* Bots working together from their own chats: the plan card, Ready to land, the lines between bots, and what they said beside
    the chat (PlanCard.tsx, DirectLines.tsx, Chain.tsx). Tokens come from app.css. */
 
-/* ---------- The plan card, and Ready to land: one box, an amber edge while it waits for you ---------- */
+/* ---------- The plan card, and Ready to land: one box, whose button says that it waits for you ---------- */
 
 .lc-tm-card {
   /* Start, Go on and Land are ink here, never the red of Send: they are this card's one press, not a message. */
@@ -15,11 +15,6 @@
     0 0 0 0.5px var(--lc-line2),
     0 2px 8px rgba(0, 0, 0, 0.04);
   color: var(--l-ink);
-}
-.lc-tm-card[data-needs] {
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--l-warn) 62%, var(--lc-card)),
-    0 2px 8px rgba(0, 0, 0, 0.04);
 }
 .lc-tm-head {
   display: flex;

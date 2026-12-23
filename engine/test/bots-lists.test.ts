@@ -16,7 +16,7 @@ import { Security } from "../src/security.ts";
 import { Library } from "../src/library.ts";
 import { Store } from "../src/store.ts";
 import { createApi } from "../src/api.ts";
-import { chatSoul, helloPrompt, resultPrompt, workSoul } from "../src/bot-words.ts";
+import { chatSoul, groupSoul, helloPrompt, resultPrompt, workSoul } from "../src/bot-words.ts";
 import { designCtx } from "../src/canvas.ts";
 import { sessionMarkdown } from "../src/export.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -215,6 +215,11 @@ test("A bot puts its question only on the card, never in its message too, and of
   const soul = chatSoul(b, { name: (t) => t, memory: [] });
   assert.match(soul, /The question goes only in bot_ask, not in your message too/);
   assert.match(soul, /After it, call nothing and write nothing more, not even that you are waiting/);
+  // One card rather than a row of them, and nothing it could find out by itself; the lead of a group is told the same.
+  const well = /Put questions that belong together on one card, four at most, and never ask one you could answer yourself\./;
+  assert.match(soul, well);
+  assert.match(groupSoul(b, { group: { name: "Site" }, project: "Foreshore", name: (t) => t, memory: [] }), well);
+  assert.match(helloPrompt({ ...b, job: "Look after it." }), /another question goes in more, on the same card, only if you need it/);
   assert.match(soul, /offer a routine with bot_routine: it runs only if the person presses Add on its card/);
   assert.match(soul, /set a wait with bot_wait and give the person its command\. Never promise to check later without one of them/);
   const hello = helloPrompt(b);

@@ -73,7 +73,7 @@ import { CAME, useGlide } from "./glide";
 */
 export type RunSettings = { agent: string; sidekick?: string; model?: string; effort: Effort; access: Access; review?: boolean; tuning?: PairTuning };
 /** `once`: this message only, on another model or effort of the session's tool (the prompt check's "Use <fast model>", Precheck.tsx; the picker's switch, once.ts). */
-export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string | OnceRun };
+export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string | OnceRun; /** A bot's chat: the message an edited queued message answered, when it goes as a new one. */ reply?: string };
 
 type Props = {
   variant: "home" | "session";
@@ -155,9 +155,10 @@ type Props = {
   /**
     A bot's chat (bots/BotChat.tsx): the same box, with what belongs to a session left out (who works, the permissions, the
     commands, skills and files lists, the line under it and the prompt check), as the chat only talks and runs on the bot's own
-    model. `paused`: it starts nothing until you turn it on, so the box says so and doesn't send.
+    model. `paused`: it starts nothing until you turn it on, so the box says so and doesn't send. `onLetGo`: the next message
+    answers one (its line is in `top`), and Esc in the empty box lets go of it.
   */
-  bot?: { name: string; paused?: { onTurnOn: () => void; /** Said under the box by its caller (New, With bots), not in a row over it. */ under?: boolean }; /** A group chat's box: what @ offers in place of files, its bots (bots/GroupChat.tsx). */ at?: AtRow[] };
+  bot?: { name: string; onLetGo?: () => void; paused?: { onTurnOn: () => void; /** Said under the box by its caller (New, With bots), not in a row over it. */ under?: boolean }; /** A group chat's box: what @ offers in place of files, its bots (bots/GroupChat.tsx). */ at?: AtRow[] };
 };
 /** A row of a group chat's @ list: a bot's face, its name and what picking it does; it puts "@Name " in the box, or runs `pick` (Bring it in). */
 export type AtRow = { key: string; name: string; note: string; icon: ReactNode; pick?: () => void };
@@ -624,7 +625,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   };
   const [text, setText] = useState(() => draftOf(draftKey));
   // A queued message being edited: it keeps its place in the queue, and the draft it pushed aside comes back after.
-  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; draft: string; /** The message it answers, in a bot's chat, held from the start: the queue may take it while you edit. */ reply?: string } | null>(null);
   const [files, setFiles] = useState<File[]>(() => draftFiles.get(draftKey) ?? []);
   // Read guarded: a window whose storage throws would otherwise fail here and take the whole session view with it.
   const [mode, setMode] = useState<"queue" | "steer">(() => wordRead(localStorage, "lc:enter", ["queue", "steer"], "queue") as "queue" | "steer");
@@ -893,7 +894,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       // With the box's edge, on its time and curve (composer-rules.ts boxTurn); rows that only trade places take a list's.
       ...(Math.abs(by) < 1 ? {} : { ms: by > 0 ? 200 : 160, easing: ARRIVE_EASE }),
       // The prompt check's row and an ask fade in by their own sheets, as a file does.
-      came: (el) => el.matches(".lc-queued-row, .lc-vcatch, .lc-tobot, .lc-bot-paused"),
+      came: (el) => el.matches(".lc-queued-row, .lc-vcatch, .lc-tobot, .lc-bot-paused, .lc-replying"),
       // The last file goes with the box turning back to its line, and all of them with the message.
       went: (el) => (el.dataset.queued ? takenOut.current.delete(el.dataset.queued) : !el.classList.contains("lc-file-chip") || Boolean(box.querySelector(".lc-file-chip"))),
       into: gone.current,
@@ -1192,7 +1193,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       // A command isn't the one message: it goes on the session's own model, and the pick waits for the next.
       const waits = Boolean(picked) && !takesOnce(t);
       const oneRun = way.once ?? (waits ? undefined : picked);
-      const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(oneRun ? { once: oneRun } : {}) };
+      const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(oneRun ? { once: oneRun } : {}), ...(edit?.reply ? { reply: edit.reply } : {}) };
       // Reading the files can take a moment: words written in the box meanwhile aren't what was sent, so they stay.
       setText((cur) => (cur === said ? (edit?.draft ?? "") : cur));
       setFiles((cur) => cur.filter((f) => !sent.includes(f)));
@@ -1254,7 +1255,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
 
   /** Edit a queued message in the field; it stays queued, in its place, until you save it. */
   const editQueued = (q: QueuedMessage) => {
-    setEditing((e) => ({ id: q.id, draft: e ? e.draft : text }));
+    setEditing((e) => ({ id: q.id, draft: e ? e.draft : text, ...(q.reply ? { reply: q.reply.id } : {}) }));
     setText(q.text);
     setMention(null);
     requestAnimationFrame(() => {
@@ -1290,7 +1291,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const before = queue;
     steered.current = { text: words, at, until: Date.now() + 5000 };
     void rpc("thread.queue", { id: thread.id, queue: queue.filter((x) => x.id !== q.id) })
-      .then(() => rpc("thread.send", { id: thread.id, text: words, mode: "steer", ...(q.shown && words === q.text ? { shown: q.shown } : {}), ...(q.once ? { once: q.once } : {}) }))
+      .then(() => rpc("thread.send", { id: thread.id, text: words, mode: "steer", ...(q.shown && words === q.text ? { shown: q.shown } : {}), ...(q.once ? { once: q.once } : {}), ...(q.reply ? { reply: q.reply.id } : {}) }))
       .catch((e) => {
         sendingNow.current.delete(q.id);
         steered.current = null;
@@ -1841,6 +1842,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               on {[shortName(modelLabel(q.once.model, providers)), q.once.effort && levelName(effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label ?? "")].filter(Boolean).join(" ")}
             </span>
           )}
+          {q.reply && (
+            <span className="lc-queued-why" title={q.reply.text}>
+              a reply
+            </span>
+          )}
           {/* One for another model can't go into this turn either. */}
           {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && (
             <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
@@ -2118,6 +2124,10 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void send(busy && (e.metaKey || e.ctrlKey) ? "steer" : busy ? enterMode : "queue");
+              } else if (e.key === "Escape" && !text && bot?.onLetGo) {
+                // Before it stops anything: the message it would answer is what is in the box.
+                e.preventDefault();
+                bot.onLetGo();
               } else if (e.key === "Escape" && busy) {
                 // Taken: Escape stops the turn that runs.
                 e.preventDefault();

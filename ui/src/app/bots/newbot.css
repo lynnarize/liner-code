@@ -274,6 +274,53 @@ button.lc-nb-role {
 .lc-nb-what > div > * + * {
   margin-top: 8px;
 }
+/* A role's several skills, a row each. As tall as its rows, so none of them is out of sight; it scrolls only while a row's words are
+   there, on their way in and out included. */
+.lc-nb-sks {
+  max-height: none;
+  padding: 4px;
+}
+.lc-nb-sks:has(.lc-unfold) {
+  max-height: 320px;
+}
+.lc-nb-sks > * {
+  flex: none;
+}
+/* The scroll holds to the rows and never to words on their way out, or the row you pressed under them would slide out of sight. */
+.lc-nb-sks > .lc-unfold {
+  overflow-anchor: none;
+}
+.lc-nb-sk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-nb-sk > span {
+  flex: 1;
+  min-width: 0;
+}
+.lc-nb-sk > span > span {
+  color: var(--l-ink-3);
+  text-wrap: pretty;
+}
+.lc-nb-sk > .lc-nb-chev {
+  flex: none;
+}
+.lc-nb-sk[aria-expanded="true"] > .lc-nb-chev {
+  rotate: 90deg;
+}
+.lc-nb-sks p {
+  padding: 3px 8px 8px;
+}
 
 /* ---------- The roles ---------- */
 
@@ -389,6 +436,9 @@ button.lc-nb-role {
   cursor: pointer;
 }
 @media (hover: hover) {
+  .lc-nb-sk:hover {
+    background: var(--l-wash-2);
+  }
   .lc-rl-r:hover {
     background: var(--l-wash);
   }

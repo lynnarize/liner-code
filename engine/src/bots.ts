@@ -1654,14 +1654,18 @@ export class Bots {
         case "bot_recall":
           return this.kit.call(chat, b, tool, args);
         case "bot_ask": {
-          const also = args.also && typeof args.also === "object" && String((args.also as Record<string, unknown>).question ?? "").trim() ? (args.also as Record<string, unknown>) : undefined;
+          // `also` was the one more question a card could hold before `more`: a chat opened then still asks with it.
+          const also = args.also && typeof args.also === "object" && String((args.also as Record<string, unknown>).question ?? "").trim() ? [args.also] : [];
+          const all = [args, ...also, ...(Array.isArray(args.more) ? args.more : args.more ? [args.more] : [])];
+          if (all.length > 4) return fail("A card holds four questions at most. Ask the ones that matter most.");
           const asked: Question[] = [];
-          for (const a of also ? [args, also] : [args]) {
+          for (const one of all) {
+            const a = (one && typeof one === "object" ? one : {}) as Record<string, unknown>;
             const question = String(a.question ?? "").trim();
             const options = Array.isArray(a.options) ? a.options.map((o) => String(o ?? "").trim()).filter(Boolean) : [];
-            if (!question || question.length > 300 || asked.some((q) => q.question === question)) return fail("Ask one question, in a sentence.");
-            if (options.length < 2 || options.length > 4 || options.some((o) => o.length > 80)) return fail("Give two to four short answers to pick from.");
-            asked.push({ question, options: options.map((label) => ({ label })) });
+            if (!question || question.length > 300 || asked.some((q) => q.question === question)) return fail("Each question is one sentence, and none is asked twice.");
+            if (options.length < 2 || options.length > 4 || options.some((o) => o.length > 80) || new Set(options).size < options.length) return fail("Give two to four short answers to pick from, each a different one.");
+            asked.push({ question, options: options.map((label) => ({ label })), ...(a.several === true ? { multiSelect: true } : {}) });
           }
           this.runtime.leaveQuestion(threadId, asked);
           return text("Asked: the person sees it as a card. Your turn is over: write nothing more, not even that you are waiting. Their answer comes as their next message.");

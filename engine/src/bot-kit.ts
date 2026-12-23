@@ -6,7 +6,7 @@
 */
 import { existsSync, rmSync } from "node:fs";
 import type { Bot, BotFace, BotFile, BotKitFields, BotSkill, FoundSkills, ImportedBot, ImportFound, ImportFrom, ImportReview, Item, KitRoutine, Recalled, SkillDraft, Thread, WakeWhen } from "../../contracts/src/index.ts";
-import { BOT_FILE_MAX, EVENT_COMMANDS, isOwnProject, QUICK_LEN, QUICK_MAX, roleOf, skillKey, WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
+import { BOT_FILE_MAX, EVENT_COMMANDS, isOwnProject, QUICK_LEN, QUICK_MAX, roleOf, roleSkills, skillKey, WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { addBotFile, botFiles, botFilesDir, FILE_TEXT_MAX, fileForChat, markRead, readBotFile, removeBotFile } from "./bot-files.ts";
 import { findBots, freeName, readBots, type Read } from "./bot-import.ts";
@@ -333,11 +333,11 @@ export class BotKit {
     // Always off: it runs only once the person turned it on, having seen it.
     return this.bots.wakes.addRoutine({ botId, title: r.title, what: r.what, when, on: false });
   }
-  /** What a role brings (bots.ts create): its skill, on, and its routine, off. The person saw both in New bot. */
+  /** What a role brings (bots.ts create): its skills, all on, and its routine, off. The person saw them in New bot. */
   fromRole(botId: string, id: string) {
     const role = roleOf(id);
     if (!role) throw new Error("There's no such role.");
-    saveSkills(this.store.home, botId, withSkill([], checkSkill(role.skill), "role"));
+    saveSkills(this.store.home, botId, roleSkills(role).reduce<BotSkill[]>((list, s) => withSkill(list, checkSkill(s), "role"), []));
     const { chip: _c, ...r } = role.routine;
     this.routine(botId, r);
   }

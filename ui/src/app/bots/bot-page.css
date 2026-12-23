@@ -7,7 +7,6 @@
 .lc-mainsetup,
 .lc-botdefs {
   --lc-bk-hair: linear-gradient(var(--lc-hair) 0 0);
-  --lc-bk-amber: color-mix(in oklab, var(--l-warn) 60%, transparent);
 }
 .lc-onebot[data-page] .lc-bc-body {
   grid-template-columns: minmax(0px, 1fr) 340px;
@@ -151,7 +150,9 @@
   margin-top: 12px;
 }
 
-/* ---------- The chat's cards (BotCards.tsx) ---------- */
+/* ---------- The chat's cards (BotCards.tsx) ----------
+   One that waits for you has the plain ring of the others (the owner, 2026-12-23): its question in full ink and answers to press
+   say that it waits, against grey once it is settled. */
 .lc-bk {
   width: var(--lc-bk-wide, 84%);
   box-sizing: border-box;
@@ -165,12 +166,6 @@
   .lc-bk {
     width: 100%;
   }
-}
-/* It waits for you. */
-.lc-bk[data-now] {
-  box-shadow:
-    0 0 0 1px var(--lc-bk-amber),
-    0 2px 8px rgb(0 0 0 / 0.04);
 }
 .lc-bk-h {
   display: flex;
@@ -299,51 +294,90 @@ button.lc-bk-go:hover .lc-bk-t {
 
 /* Its question: the answers in rows, each with its letter in the bot's own colour. */
 .lc-bk-q {
-  position: relative;
-  padding: 12px 16px 10px;
-  border-radius: 18px;
+  padding: 16px;
+  border-radius: 24px;
 }
 .lc-bk-ask {
-  margin: 0 0 6px;
-  padding-right: 48px;
+  margin: 0 0 8px;
+  outline: none;
   font-size: var(--lc-text-chat);
+  font-weight: 500;
   line-height: var(--lc-line-chat);
+  overflow-wrap: anywhere;
+  transition:
+    color 160ms ease,
+    margin var(--lc-fold) var(--lc-ease-settle);
+}
+/* Answered in your own words, which stand under it as your message: nothing is left below it. */
+.lc-bk-page[data-alone] > .lc-bk-ask {
+  margin-bottom: 0;
 }
 /* Answered, the question steps back and what you picked stays in ink. */
-.lc-bk-q:not([data-now]) > .lc-bk-ask {
+.lc-bk-q:not([data-now]) .lc-bk-ask {
   color: var(--l-ink-3);
+}
+/* A card's questions lie on one another, so it is as high as the tallest and stays so. One that is gone past waits a little to the
+   left and one to come a little to the right, which is the way they move. */
+.lc-bk-pages {
+  display: grid;
+}
+.lc-bk-page {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition:
+    opacity var(--lc-menu-in) var(--lc-ease-out),
+    translate var(--lc-menu-in) var(--lc-ease-out),
+    visibility 0s;
+}
+.lc-bk-page:not([data-at="now"]) {
+  visibility: hidden;
+  opacity: 0;
+  translate: 12px 0;
+  transition:
+    opacity var(--lc-fold-hide) var(--lc-ease-in),
+    translate var(--lc-fold-hide) var(--lc-ease-in),
+    visibility 0s var(--lc-fold-hide);
+}
+.lc-bk-page[data-at="before"] {
+  translate: -12px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .l-root.l-scope .lc-bk-page {
+    translate: none !important;
+    transition: opacity var(--lc-reduced) linear !important;
+  }
 }
 .lc-bk-opt {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: calc(100% + 16px);
-  min-height: 38px;
+  min-height: 40px;
   box-sizing: border-box;
   margin: 0 -8px;
-  padding: 4px 8px;
-  border: 0;
+  padding: 5px 8px;
+  /* Two lit rows, one under the other, stay two: a hair of the card between them. */
+  border: 0 solid transparent;
+  border-block-width: 1px;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: var(--lc-text-chat);
+  line-height: 20px;
   color: var(--l-ink);
   text-align: left;
 }
 button.lc-bk-opt {
   cursor: pointer;
 }
-button.lc-bk-opt:hover:not(:disabled) {
+button.lc-bk-opt:hover:not(:disabled, [data-picked]) {
   background: var(--l-wash);
+  background-clip: padding-box;
 }
 /*
   Pressed, the row is marked before anything else happens and the others step back; once the engine has the answer they fold away
-  (BotCards.tsx Answer) and the card's amber edge goes. The fold clips a hair past the card's text, and a row reaches 8 past it.
+  (BotCards.tsx Answer). The fold clips a hair past the card's text, and a row reaches 8 past it.
 */
-.lc-bk-q,
-.lc-bk-two {
-  transition: box-shadow 160ms ease;
-}
 .lc-bk-opt {
   transition:
     background 160ms ease,
@@ -351,9 +385,21 @@ button.lc-bk-opt:hover:not(:disabled) {
 }
 .lc-bk-opt[data-picked]:not([data-picked="kept"]) {
   background: var(--l-wash-2);
+  background-clip: padding-box;
   transition: none;
 }
 .lc-bk[data-answered] .lc-bk-opt:not([data-picked]) {
+  opacity: 0.45;
+}
+.lc-bk-opt > svg {
+  flex: none;
+}
+/* Said under a question that takes several answers, and close to it. */
+.lc-bk-page > .lc-bk-ans .lc-bk-n {
+  margin: -4px 0 6px;
+}
+/* Skipped, or gone past among others you answered: every answer is still there to read, faint. */
+.lc-bk-page[data-none] .lc-bk-opt {
   opacity: 0.45;
 }
 .lc-bk-ans > .lc-fold > div {
@@ -362,14 +408,14 @@ button.lc-bk-opt:hover:not(:disabled) {
 }
 .lc-bk-ltr {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--lc-r-tag);
   background: var(--lc-bot-tint, var(--l-ink));
   color: var(--lc-bot-mark, #fff);
   font-size: 12px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 24px;
   text-align: center;
 }
 /* Your own answer: the last row, a line to type in, lit as a row while the caret is in it. */
@@ -378,6 +424,7 @@ label.lc-bk-own {
 }
 label.lc-bk-own:is(:hover, :focus-within) {
   background: var(--l-wash);
+  background-clip: padding-box;
 }
 .lc-bk-own-in {
   flex: 1;
@@ -392,24 +439,6 @@ label.lc-bk-own:is(:hover, :focus-within) {
 }
 .lc-bk-own-in::placeholder {
   color: var(--l-ink-3);
-}
-.lc-bk-own-go {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--l-ink);
-  color: var(--lc-paper);
-  cursor: pointer;
-}
-.lc-bk-pill-in {
-  width: 180px;
-  outline: none;
-  cursor: text;
 }
 /* The main bot's ink would be lost on a dark card without an edge. */
 [data-theme="dark"] .lc-bk-ltr {
@@ -487,57 +516,72 @@ label.lc-bk-own:is(:hover, :focus-within) {
 .lc-bk-asks {
   margin-top: 12px;
 }
-.lc-bk-asks > .lc-bk-ask {
-  padding-right: 0;
+/* The foot of a question: where you are among its pages at the left, and what takes you on at the right. */
+.lc-bk-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 32px;
+  padding-top: 12px;
 }
-.lc-bk-skip {
-  position: absolute;
-  top: 13px;
-  right: 10px;
-  height: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-3);
-  cursor: pointer;
+.lc-bk-foot > .lc-btn {
+  height: 32px;
+  padding: 0 14px;
 }
-.lc-bk-skip:hover {
-  color: var(--l-ink);
+.lc-bk-foot > .lc-btn[data-foot="next"] {
+  min-width: 64px;
 }
-.lc-bk-skip[data-gone] {
-  opacity: 0;
-  transition: opacity 120ms ease;
+.lc-bk-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+/* In the narrowest chat all of it still stands on one line, on every page. */
+@container lc-session (max-width: 380px) {
+  .lc-bk-foot {
+    column-gap: 4px;
+  }
+  .lc-bk-foot > .lc-btn,
+  .lc-bk-foot > .lc-btn[data-foot="next"] {
+    min-width: 0;
+    padding: 0 8px;
+  }
+  .lc-bk-foot > .lc-grow {
+    margin-inline: -4px 0;
+  }
+  .lc-bk-foot > .lc-bk-dots {
+    gap: 4px;
+  }
+}
+.lc-bk-dots > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--l-ink) 20%, transparent);
+  transition: background 160ms ease;
+}
+.lc-bk-dots > i[data-on] {
+  background: var(--l-ink);
+}
+.lc-bk-fail {
+  min-width: 0;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-2);
 }
 .lc-bk-mine {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 0 8px 32px;
-}
-/* Two questions on one card, each with its answers as pills. Theirs is the box they move in (BotCards.tsx Pills). */
-.lc-bk-two {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px 14px;
-}
-.lc-bk-two-q > p {
-  margin: 0 0 6px;
-  padding-right: 48px;
-  font-weight: 500;
+  padding: 4px 0 8px 36px;
 }
 .lc-bk-pills {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.lc-bk-pill,
 .lc-bk-cp {
   display: inline-flex;
   align-items: center;
@@ -551,20 +595,6 @@ label.lc-bk-own:is(:hover, :focus-within) {
   font: inherit;
   color: var(--l-ink-2);
   cursor: pointer;
-}
-.lc-bk-pill[aria-pressed="true"] {
-  box-shadow: 0 0 0 1.5px var(--l-ink);
-  color: var(--l-ink);
-}
-.lc-bk-pill:not(:disabled):hover {
-  background: var(--l-wash);
-}
-.lc-bk-pill:disabled {
-  cursor: default;
-}
-.lc-bk-said {
-  align-self: center;
-  color: var(--l-ink-2);
 }
 /* A quiet centred line: what came of a card. */
 .lc-bk-line {

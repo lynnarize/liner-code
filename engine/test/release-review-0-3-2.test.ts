@@ -100,7 +100,8 @@ test("Split view's Previous and Next and its line asks find what CodeDiff draws"
   assert.equal(SPLIT_CHANGE, ".l-cdiff__pair[data-change]", "Previous and Next look for rows CodeDiff never draws");
   assert.equal(SPLIT_LINE, ".l-cdiff__pair > .l-cdiff__line:last-child > .l-cdiff__n", "a line ask looks for numbers CodeDiff never draws, or takes the old file's");
   const review = app("Review.tsx");
-  assert.match(review, /querySelectorAll<HTMLElement>\(SPLIT_CHANGE\)/);
+  // And, where there is no room for two sides, CodeDiff's one column, whose changes start on a line.
+  assert.match(review, /querySelectorAll<HTMLElement>\(`\$\{SPLIT_CHANGE\}, \.l-cdiff__line\[data-change\]`\)/);
   assert.match(review, /closest<HTMLElement>\(SPLIT_LINE\)/);
 });
 

@@ -216,7 +216,7 @@ test("Start a scan's picked card and tool are the second wash with an ink radio,
 
 test("A finished scan's result card follows its words, as Code ends a turn with its cards after the answer", () => {
   const s = read("security/ScanSession.tsx");
-  const done = span(s, '<div className="lc-tl lsc-done">', "</div>\n                  ) : null}");
+  const done = span(s, 'className="lc-tl lsc-done">', "</div>\n                  ) : null}");
   const at = (x: string) => done.indexOf(x);
   assert.ok(at("<Worked ") < at("<Closing ") && at("<Closing ") < at("<Result "), "the result card comes before the scan's words");
   assert.ok(at("<Voice ") < at("<Result "), "the result card comes before the double-check's words");

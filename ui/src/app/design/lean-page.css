@@ -26,7 +26,7 @@
   /* The sheet's own corners, so its square ones never show past the sheet's round ones. */
   border-radius: var(--lc-paper-r, 12px);
   background: var(--lc-paper);
-  animation: l-swap-in 220ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 160ms var(--lc-ease-out) backwards;
 }
 html[data-motion="quick"] .ld-lp {
   animation: none;

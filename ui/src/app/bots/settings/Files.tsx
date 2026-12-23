@@ -9,6 +9,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
 import { MenuList, Pop, Row } from "../../ui";
+import { FoldsAway } from "../leaving";
 import { serverName } from "../server-words";
 import { agoWords, fileLine, sizeWords } from "./kit-words";
 import { fileData } from "./file-data";
@@ -86,6 +87,7 @@ export function Files({ bot, list, onList }: { bot: Bot; list?: BotFile[]; onLis
                   </MenuList>
                 )}
               </Pop>
+              <FoldsAway />
             </li>
           ))}
         </ul>

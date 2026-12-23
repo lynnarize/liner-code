@@ -16,9 +16,6 @@
   .lc-onebot[data-page] .lc-bc-body {
     grid-template-columns: minmax(0px, 1fr) 0px;
   }
-  .lc-onebot .lc-bc-body > .lc-botpage {
-    width: min(340px, 100%);
-  }
 }
 
 /* ---------- The top row: the pill in the middle whatever stands at its sides ---------- */
@@ -90,6 +87,12 @@
   max-width: var(--lc-bk-wide);
   padding: 8px 14px;
   border-radius: 19px;
+}
+/* One line high before its first word is in, and "Thinking" as high as that, so one takes the other's place. */
+.lc-onebot .lc-bc-b1,
+.lc-onebot .lc-bc-think {
+  min-height: calc(var(--lc-line-chat) + 16px);
+  box-sizing: border-box;
 }
 /* What it writes is set as a message, not as a page: paragraphs and lists close together, and a list whose rows are paragraphs of
    their own (a blank line between them) no further apart than any other. */
@@ -333,6 +336,30 @@ button.lc-bk-opt {
 button.lc-bk-opt:hover:not(:disabled) {
   background: var(--l-wash);
 }
+/*
+  Pressed, the row is marked before anything else happens and the others step back; once the engine has the answer they fold away
+  (BotCards.tsx Answer) and the card's amber edge goes. The fold clips a hair past the card's text, and a row reaches 8 past it.
+*/
+.lc-bk-q,
+.lc-bk-two {
+  transition: box-shadow 160ms ease;
+}
+.lc-bk-opt {
+  transition:
+    background 160ms ease,
+    opacity 120ms ease;
+}
+.lc-bk-opt[data-picked]:not([data-picked="kept"]) {
+  background: var(--l-wash-2);
+  transition: none;
+}
+.lc-bk[data-answered] .lc-bk-opt:not([data-picked]) {
+  opacity: 0.45;
+}
+.lc-bk-ans > .lc-fold > div {
+  margin: 0 -8px;
+  padding: 0 8px;
+}
 .lc-bk-ltr {
   flex: none;
   width: 22px;
@@ -480,13 +507,17 @@ label.lc-bk-own:is(:hover, :focus-within) {
 .lc-bk-skip:hover {
   color: var(--l-ink);
 }
+.lc-bk-skip[data-gone] {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
 .lc-bk-mine {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 0 8px 32px;
 }
-/* Two questions on one card, each with its answers as pills. */
+/* Two questions on one card, each with its answers as pills. Theirs is the box they move in (BotCards.tsx Pills). */
 .lc-bk-two {
   position: relative;
   display: flex;
@@ -501,6 +532,7 @@ label.lc-bk-own:is(:hover, :focus-within) {
   font-weight: 500;
 }
 .lc-bk-pills {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -544,6 +576,10 @@ label.lc-bk-own:is(:hover, :focus-within) {
   margin: 4px 0;
   font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
+}
+/* The line of a card answered a moment ago comes in as the card folds away over it. */
+.lc-bk-line[data-came] {
+  animation: lc-fade 160ms ease 60ms backwards;
 }
 .lc-bk-who {
   display: inline-flex;
@@ -850,7 +886,8 @@ label.lc-bk-own:is(:hover, :focus-within) {
 .lc-pf-set {
   padding-right: 10px;
 }
-.lc-pf-card > :is(.lc-pf-row, .lc-pf-set) + :is(.lc-pf-row, .lc-pf-set) {
+.lc-pf-card > :is(.lc-pf-row, .lc-pf-set) + :is(.lc-pf-row, .lc-pf-set),
+.lc-pf-rest .lc-pf-row {
   background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
 }
 .lc-pf-row[data-two] {

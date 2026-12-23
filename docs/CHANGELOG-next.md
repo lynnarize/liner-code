@@ -144,3 +144,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - When a server runs a newer copy of a bot than this Mac, the bot's chat asks which one stays.
 - Add your server again after its address changed and it stays the same server, with its bots.
 - Fixed: a move that was kept where it was, with the answer lost on the way, could not be settled any more. Try again finishes it.
+- Smoother all through: the lists on the left and the panel on the right slide open and shut, with the message box and the page moving along with them, and pressing again halfway turns them round. The terminal rises and falls the same way, projects and folders fold, and rows glide to their new places when you archive, pin or move one.
+- Everything you press answers at once: rows and buttons darken under the pointer, Copy turns into a tick where you pressed it, Stop goes quiet as soon as you press it, and Send and Stop trade places without overlapping.
+- Menus, lists and dialogs all fade as they close, whichever button closed them, and one closed while it is still opening turns back from where it is. An answered permission card fades while the chat settles into its room.
+- Fixed: a session started from Home could leave you on Home, with the session only in the list.
+- Fixed: a double-click on Merge in the Inbox merged the pull request. The first press only asks now, and the second click of a double-click doesn't count.
+- Fixed: undoing or looking again in Changes blanked what you were reading for a moment, and a bot deleted from its own chat just after you made it left an empty page.
+- The tab open in the panel has an × of its own, Changes, Files, Browser and Design too; closing the only one shuts the panel.
+- Fixed: switching Fusion on at the bottom of a long list of models showed an empty card.

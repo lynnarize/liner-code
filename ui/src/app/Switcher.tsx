@@ -9,7 +9,7 @@
   whatever else is open, by name and a count where there is one, the one showing filled; then +, the start page as a menu (board 4 topic 3): the surfaces that hold
   something now with their keys, a tick on the open ones, More for the rest, and what listens. At its right end: fill the
   window, and × to close the panel (⌥⌘\ too). Over the whole window the row goes into the session's top row (board 4 topic 1).
-  Pressing a tab shows it. One of the five is put away from + (its ticked row), any other from its own ×. Every surface is reachable from + (at
+  Pressing a tab shows it. The one on screen has its ×, one of the five too (its name stays), and + puts any away (its ticked row). Every surface is reachable from + (at
   most through More) and by its key (Session.tsx).
 */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -26,6 +26,7 @@ import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
 import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, PANEL_FIRST, pickOf, scrollToShow, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
 import { Kbd, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
+import { followTabs } from "./session-moves.ts";
 import * as os from "./os";
 
 export const keys = (id: string) => os.keys(shortcutOf(id) ?? []) || undefined;
@@ -86,16 +87,23 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   const list = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState<ReturnType<typeof fadeOf>>(undefined);
   const key = tabs.join("|");
+  const [follow] = useState(followTabs);
+  const PICK = ".lc-ptab, .lc-ptab-plus";
+  // By the tabs' own places: a tab on its way to its place reaches past them, and counted as more to scroll to.
+  const wideOf = (el: HTMLElement) => {
+    const [first, last] = [el.firstElementChild, el.lastElementChild] as (HTMLElement | null)[];
+    return first && last ? last.offsetLeft + last.offsetWidth - first.offsetLeft : 0;
+  };
   const fit = () => {
     const el = list.current;
     if (!el) return;
-    setFade(fadeOf(el.scrollLeft, el.scrollWidth, el.clientWidth));
+    setFade(fadeOf(el.scrollLeft, wideOf(el), el.clientWidth));
   };
   useLayoutEffect(fit);
   useEffect(() => {
     const el = list.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => fit());
+    const ro = new ResizeObserver(() => (fit(), follow.keep(el.parentElement, PICK)));
     ro.observe(el.parentElement ?? el);
     return () => ro.disconnect();
   }, [key, shown, dock.full, into]);
@@ -104,10 +112,12 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     const tab = el?.querySelector<HTMLElement>(":scope > .lc-ptab[data-on]");
     if (!el || !tab) return;
     el.scrollLeft = scrollToShow(tab.offsetLeft, tab.offsetWidth, el.scrollLeft, el.clientWidth);
-    setFade(fadeOf(el.scrollLeft, el.scrollWidth, el.clientWidth));
+    setFade(fadeOf(el.scrollLeft, wideOf(el), el.clientWidth));
   }, [shown, key]);
+  // A tab opened fades in, one closed fades where it stood, and what is after it, + too, moves up; into the top row and back they are simply there.
+  useLayoutEffect(() => follow.pass(list.current?.parentElement ?? null, PICK), [key, shown, dock.full, into]);
   const tabList = (
-    <div ref={list} className="lc-ptabs-list" role="tablist" aria-label="Surfaces" data-fade={fade} onScroll={(e) => setFade(fadeOf(e.currentTarget.scrollLeft, e.currentTarget.scrollWidth, e.currentTarget.clientWidth))}>
+    <div ref={list} className="lc-ptabs-list" role="tablist" aria-label="Surfaces" data-fade={fade} onScroll={(e) => (fit(), follow.keep(e.currentTarget.parentElement, PICK))}>
         {tabs.map((t) => {
           const name = nameOf(t);
           const n = counts[t];
@@ -120,7 +130,8 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
                 <span className="lc-ptab-n">{name}</span>
                 {n ? <span className="lc-ptab-ct l-num">{n}</span> : null}
               </button>
-              {own && (
+              {/* The five keep their names here when shut; the one on screen has its × all the same, to be done with it (the owner's ask, 2026-12-23). */}
+              {(own || on) && (
                 <button type="button" className="lc-ptab-x l-focus" aria-label={`Close ${name}`} title={`Close ${name}`} onClick={() => onDock(closeTab(dock, t))}>
                   <I.close size={12} />
                 </button>

@@ -7,8 +7,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ARRIVE, ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, leaveHome, shiftOf } from "../../ui/src/app/arrive.ts";
 
+// By its address: the engine's own check has no page's types, which this file's are.
+const { ARRIVE, ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, leaveHome, shiftOf } = await import(new URL("../../ui/src/app/arrive.ts", import.meta.url).href);
 const src = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 /** A sheet with its comments out, so a rule's words can't pass for the rule. */
 const sheet = (path: string) => src(path).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -72,7 +73,7 @@ test("The way takes 460ms on the app's ease-out, half that at Quick, and plays a
   assert.equal(arriveMs("quick"), 230);
   assert.equal(ARRIVE_EASE, "cubic-bezier(0.22, 1, 0.36, 1)");
   const look = src("look.ts");
-  assert.match(look, /const HINTS = "[^"]*\[data-travel\], \[data-arrive\] \.lc-you > p";/, "Quick ends the box's way as the session opens");
+  assert.match(look, /const HINTS = "[^"]*\[data-travel\], \[data-arrive\] \.lc-you > p, \[data-arrive\] \.lc-bc-you > p[,"]/, "Quick ends the box's way as the session opens");
   const box = src("Composer.tsx");
   assert.match(box, /if \(prefersReducedMotion\(\)\) return arrived\(arriveId\);/, "the box travels under Reduce motion");
   assert.match(box, /const timing = \{ duration: arriveMs\(document\.documentElement\.dataset\.motion\), easing: ARRIVE_EASE \};/);

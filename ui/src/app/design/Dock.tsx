@@ -12,15 +12,18 @@
   The other side of it, "Watch on the canvas" in Liner Code's own composer, is Composer.tsx's,
   with face.ts, so the Code face loads nothing of Liner Design's.
 */
-import { Component, useContext, useEffect, useState, type ReactNode } from "react";
+import { Component, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { DesignSelection, Project, ShownChip, Thread } from "@contracts";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { toast } from "@liner/components/toast/toast";
 import { Composer, type PlusChoice, type RunSettings } from "../Composer";
 import { pairOf } from "../Crew";
 import { loadItems, rpc, useEngine } from "../engine";
+import { fadeOut, pictureOf } from "../glide";
 import { I } from "../icons";
 import { agentOf } from "../model";
+import { MOTION } from "../motion.ts";
 import { type DesignTab } from "../face";
 import { AskDock, useDockAsk } from "../Ask";
 import { makeSession, runFor } from "./session";
@@ -31,7 +34,7 @@ import { DockRows, LeanChip, onDockText, SkillRows, SkillsChip, SkillsValue, use
 import { useLean } from "./lean";
 import { leanName } from "./chat-words";
 import { openPanelTab } from "./panel/tabs";
-import { Row } from "../ui";
+import { Row, Unfold } from "../ui";
 import { PictureAsk, PicturesChip, PicturesPanel, PicturesRow, usePictureLayer, usePicturesNow } from "./Pictures";
 import { WaysRow } from "./Ways";
 import { D } from "./Rail";
@@ -60,10 +63,11 @@ function Chips() {
   const file = useDesign((s) => s.file);
   const node = useDesign((s) => s.node);
   const tree = useDesign((s) => s.tree);
-  if (!sel.length || !file) return null;
   const nameOf = (frame: string, id?: string) => selName({ file, node, tree }, frame, id);
   return (
-    <>
+    // The row opens over the words with the first pick and folds away with the last, so the box never changes its height in one frame.
+    <Unfold open={sel.length > 0 && Boolean(file)}>
+      <div className="ld-chips">
       {sel.slice(0, 3).map((x) => {
         const Icon = x.node ? (KIND_ICON[node?.id === x.node ? node.kind : "box"] ?? I.box) : I.page;
         return (
@@ -77,7 +81,8 @@ function Chips() {
         );
       })}
       {sel.length > 3 && <span className="ld-chip">+{sel.length - 3}</span>}
-    </>
+      </div>
+    </Unfold>
   );
 }
 
@@ -194,10 +199,31 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
   const picture = Boolean(usePictureLayer());
   return (
     <>
-      {createPortal(picture ? <PictureBox thread={thread} project={project} tab={tab} top={top} fallback={composer} /> : composer, hosts.composer)}
+      {createPortal(picture ? <Swaps key="picture" host={hosts.composer}><PictureBox thread={thread} project={project} tab={tab} top={top} fallback={composer} /></Swaps> : <Swaps key="words" host={hosts.composer}>{composer}</Swaps>, hosts.composer)}
       {thread && (size !== "min" || shownOnce === thread.id) && createPortal(<ChatBody key={thread.id} thread={thread} visible={size !== "min"} />, hosts.body)}
     </>
   );
+}
+
+/**
+  The plain box and a picked picture's box stand in each other's place and aren't one height, so the one that goes fades where
+  it stood, its foot on the other's, while the other fades in. The first one is simply there.
+*/
+function Swaps({ host, children }: { host: HTMLElement; children: ReactNode }) {
+  useLayoutEffect(() => {
+    const box = () => [...host.children].find((c): c is HTMLElement => c instanceof HTMLElement && !c.hasAttribute("data-picture"));
+    if (host.querySelector(":scope > [data-picture]")) box()?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    return () => {
+      const el = box();
+      if (!el || !host.isConnected || prefersReducedMotion()) return;
+      const { el: picture, at } = pictureOf(el);
+      Object.assign(picture.style, { position: "absolute", left: "0", bottom: "0", width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px`, margin: "0", zIndex: "1", pointerEvents: "none" });
+      host.append(picture);
+      at();
+      fadeOut(picture, MOTION.menuOut);
+    };
+  }, []);
+  return <>{children}</>;
 }
 
 /*

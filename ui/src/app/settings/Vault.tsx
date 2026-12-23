@@ -17,7 +17,8 @@ import { I } from "../icons";
 import { ago } from "../model";
 import * as os from "../os";
 import { projectTint } from "../project-tint";
-import { ConfirmDialog, Dialog, Empty } from "../system";
+import { ConfirmDialog, Dialog, Empty, type Done } from "../system";
+import { MOTION } from "../motion";
 import { NamedSwitch, Pop, Row as MenuRow } from "../ui";
 import { HOW, keeperLine, keyUsed, READS, rowsOf, siteNote, TAB_NAMES, usedBy, valueWarning, whoLine, type VaultTab } from "./vault-words";
 import { Row, Section } from "./parts";
@@ -119,13 +120,25 @@ export function VaultPlace({ open: openAt, onOpen, heading }: { open?: string | 
   const go = onOpen ?? setOwn;
   const { view, failed } = useVault();
   const away = keyRefused();
+  // What is open stays drawn once it is removed, until its dialog has faded and the way back is taken: the list came up under the
+  // dialog, under the removed one's own name, and moved again when the page went back.
+  const held = useRef<{ entry?: VaultEntry; login?: VaultLogin }>({});
+  const entry = open ? view?.entries.find((e) => e.id === open) : undefined;
+  const login = open ? view?.logins.find((l) => l.id === open) : undefined;
+  if (entry || login || !open) held.current = { entry, login };
+  const kept = held.current;
+  const gone = Boolean(open && view && !entry && !login && (kept.entry ?? kept.login)?.id === open);
+  // Removed in another window there is no dialog to wait for: back to the list all the same.
+  useEffect(() => {
+    if (!gone) return;
+    const t = window.setTimeout(() => go(null), 2 * MOTION.sheetOut);
+    return () => window.clearTimeout(t);
+  }, [gone]);
   if (away) return <Empty title="Vault is on your own computer" line="A server keeps none of your secrets: go back to your computer to see or change them." />;
   if (failed && !view) return <Empty title="Vault can't be read" line={failed} />;
   if (!view) return null;
-  const entry = open ? view.entries.find((e) => e.id === open) : undefined;
-  if (entry) return <SecretPage key={entry.id} e={entry} heading={heading} onBack={() => go(null)} />;
-  const login = open ? view.logins.find((l) => l.id === open) : undefined;
-  if (login) return <LoginPage key={login.id} l={login} heading={heading} onBack={() => go(null)} />;
+  if (kept.entry && kept.entry.id === open) return <SecretPage key={kept.entry.id} e={kept.entry} heading={heading} onBack={() => go(null)} />;
+  if (kept.login && kept.login.id === open) return <LoginPage key={kept.login.id} l={kept.login} heading={heading} onBack={() => go(null)} />;
   return <SecretList view={view} onOpen={go} />;
 }
 
@@ -221,15 +234,15 @@ function SecretList({ view, onOpen }: { view: VaultView; onOpen: (id: string) =>
           {keeperLine(view.keeper, os.keyStore(`${os.here}'s keychain`))} {READS} Vault is a choice: a project with its own .env or password manager works as before.
         </span>
       </p>
-      {adding === "secret" && <AddSecret onClose={() => setAdding(null)} onAdded={(id) => (setAdding(null), id && onOpen(id))} />}
-      {adding === "login" && <AddLogin onClose={() => setAdding(null)} onAdded={(id) => (setAdding(null), id && onOpen(id))} />}
+      {adding === "secret" && <AddSecret onClose={() => setAdding(null)} onAdded={(id) => id && onOpen(id)} />}
+      {adding === "login" && <AddLogin onClose={() => setAdding(null)} onAdded={(id) => id && onOpen(id)} />}
       {starting && (
         <ConfirmDialog
           title="Start Vault over?"
           description="Vault begins empty. The file that can't be opened is kept beside it, not deleted, in case its key comes back."
           confirm="Start over"
           keep="Leave it"
-          onConfirm={() => void rpc("vault.startOver", {}).then(() => setStarting(false), fail)}
+          onConfirm={(done) => void rpc("vault.startOver", {}).then(() => done(), fail)}
           onClose={() => setStarting(false)}
         />
       )}
@@ -305,17 +318,17 @@ function AddSecret({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: s
   const [busy, setBusy] = useState(false);
   const problem = name ? vaultNameProblem(name) : undefined;
   const ready = Boolean(name && !problem && value.trim()) && !busy;
-  const save = () => {
+  const save = (done: Done) => {
     if (!ready) return;
     setBusy(true);
     const had = new Set(last?.entries.map((e) => e.id));
     void rpc("vault.add", { name, value, note, projects: picked, mine: true })
-      .then((r) => (setValue(""), (last = r.view), onAdded(r.view.entries.find((e) => !had.has(e.id))?.id)), (e) => setWrong(said(e)))
+      .then((r) => (setValue(""), (last = r.view), done(() => onAdded(r.view.entries.find((e) => !had.has(e.id))?.id))), (e) => setWrong(said(e)))
       .finally(() => setBusy(false));
   };
   return (
     <Dialog onClose={onClose} title="Add a secret" description="A value your commands need, by the name of its variable." width={480} primary={{ label: "Save", onClick: save, disabled: !ready }}>
-      <div className="lc-vlt-form">
+      {(done) => <div className="lc-vlt-form">
         <label>
           <span>Name</span>
           <input className="lc-input lc-mono" autoFocus data-autofocus value={name} placeholder="STRIPE_TEST_KEY" spellCheck={false} autoCapitalize="characters" aria-invalid={Boolean(problem) || undefined} aria-describedby="lc-vlt-name" onChange={(e) => (setName(/^[A-Z0-9_]*$/.test(e.target.value) ? e.target.value : /[_ -]$/.test(e.target.value) ? `${toVaultName(e.target.value.slice(0, -1))}_` : toVaultName(e.target.value)), setWrong(""))} />
@@ -323,7 +336,7 @@ function AddSecret({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: s
         </label>
         <label>
           <span>Value</span>
-          <SecretField label="Value" value={value} onChange={(v) => (setValue(v), setWrong(""))} onEnter={save} />
+          <SecretField label="Value" value={value} onChange={(v) => (setValue(v), setWrong(""))} onEnter={() => save(done)} />
           {valueWarning(value) && <small>{valueWarning(value)}</small>}
         </label>
         <label>
@@ -340,7 +353,7 @@ function AddSecret({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: s
             {wrong}
           </p>
         )}
-      </div>
+      </div>}
     </Dialog>
   );
 }
@@ -437,7 +450,7 @@ function SecretPage({ e, heading, onBack }: { e: VaultEntry; heading?: RefObject
           </button>
         </Row>
       </div>
-      {removing && <ConfirmDialog title={`Remove ${e.name}?`} description="Its value is deleted from Vault and can't be brought back." confirm="Remove" onConfirm={() => void rpc("vault.remove", { id: e.id }).then(onBack, fail)} onClose={() => setRemoving(false)} />}
+      {removing && <ConfirmDialog title={`Remove ${e.name}?`} description="Its value is deleted from Vault and can't be brought back." confirm="Remove" onConfirm={(done) => void rpc("vault.remove", { id: e.id }).then(() => done(onBack), fail)} onClose={() => setRemoving(false)} />}
     </div>
   );
 }
@@ -454,20 +467,20 @@ function AddLogin({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: st
   const at = loginOrigin(site);
   const origin = "origin" in at ? at.origin : undefined;
   const ready = Boolean(site.trim() && user.trim() && password) && !busy;
-  const save = () => {
+  const save = (done: Done) => {
     if (!ready) return;
     const problem = ("problem" in at ? at.problem : undefined) ?? passwordProblem(password);
     if (problem) return setWrong(problem);
     setBusy(true);
     const had = new Set(last?.logins.map((l) => l.id));
     void rpc("vault.login.add", { site, user, password, projects: picked, mine: true })
-      .then((v) => (setPassword(""), (last = v), onAdded(v.logins.find((l) => !had.has(l.id))?.id)), (e) => setWrong(said(e)))
+      .then((v) => (setPassword(""), (last = v), done(() => onAdded(v.logins.find((l) => !had.has(l.id))?.id))), (e) => setWrong(said(e)))
       .finally(() => setBusy(false));
   };
   const plain = { autoComplete: "off", autoCapitalize: "off", spellCheck: false, "data-1p-ignore": true, "data-lpignore": "true" } as const;
   return (
     <Dialog onClose={onClose} title="Add a login" description="An agent on its sign-in page asks you, and after your yes Liner Code types it in." width={480} primary={{ label: "Save", onClick: save, disabled: !ready }}>
-      <div className="lc-vlt-form">
+      {(done) => <div className="lc-vlt-form">
         <label>
           <span>Site</span>
           <input className="lc-input" autoFocus data-autofocus value={site} placeholder="localhost:5173" {...plain} onChange={(e) => (setSite(e.target.value), setWrong(""))} />
@@ -479,7 +492,7 @@ function AddLogin({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: st
         </label>
         <label>
           <span>Password</span>
-          <SecretField label="Password" placeholder="Type or paste the password" value={password} onChange={(v) => (setPassword(v), setWrong(""))} onEnter={save} />
+          <SecretField label="Password" placeholder="Type or paste the password" value={password} onChange={(v) => (setPassword(v), setWrong(""))} onEnter={() => save(done)} />
         </label>
         <MadeUp value={password} onMake={(v) => (setPassword(v), setWrong(""))} />
         <div>
@@ -492,7 +505,7 @@ function AddLogin({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: st
             {wrong}
           </p>
         )}
-      </div>
+      </div>}
     </Dialog>
   );
 }
@@ -583,7 +596,7 @@ function LoginPage({ l, heading, onBack }: { l: VaultLogin; heading?: RefObject<
           </button>
         </Row>
       </div>
-      {removing && <ConfirmDialog title={`Remove the login for ${site}?`} description="Its password is deleted from Vault and can't be brought back." confirm="Remove" onConfirm={() => void rpc("vault.login.remove", { id: l.id }).then(onBack, fail)} onClose={() => setRemoving(false)} />}
+      {removing && <ConfirmDialog title={`Remove the login for ${site}?`} description="Its password is deleted from Vault and can't be brought back." confirm="Remove" onConfirm={(done) => void rpc("vault.login.remove", { id: l.id }).then(() => done(onBack), fail)} onClose={() => setRemoving(false)} />}
     </div>
   );
 }

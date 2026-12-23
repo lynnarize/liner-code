@@ -15,9 +15,10 @@ import { toast } from "@liner/components/toast/toast";
 import { useFreshPress } from "../fresh-press";
 import { rpc, threadOf, useEngine } from "../engine";
 import { I, StateMark } from "../icons";
-import { Lines } from "../ui";
+import { CopyIcon, Lines } from "../ui";
 import { Attachments } from "../Timeline";
 import { BotFace } from "./Face";
+import { useGrow } from "./leaving";
 import { botById, copyNote, taskMark, taskWords } from "./words";
 import { againOn, groupTaskWords } from "./groups";
 import { clockOf, commandLine, routineIcon, waitWords, whenWords, type WakeLabel as WakeLabelOf } from "./wake-words";
@@ -141,6 +142,7 @@ export function ResultCard({ it, who, bot }: { it: Extract<Item, { kind: "result
     ro.observe(el);
     return () => ro.disconnect();
   }, [it.text]);
+  useGrow(() => body.current, String(all));
   return (
     <section className="lc-ccard lc-bc-res" aria-label={`${who ? `From ${who.name}'s work` : "From the work"}: ${it.title}`} data-state={it.state}>
       <div className="lc-bc-rh">
@@ -355,9 +357,7 @@ export function WaitRow({ it }: { it: Extract<Item, { kind: "botwait" }> }) {
       </div>
       <div className="lc-bc-wcmd">
         <code className="lc-mono">{wait.command}</code>
-        <button type="button" className="lc-ib l-focus" aria-label="Copy the command" title="Copy the command" onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: `Put it after your command, on ${runsOn ?? "this Mac"}.`, duration: 3000 }), fail)}>
-          <I.copy size={16} />
-        </button>
+        <CopyIcon text={wait.command} label="Copy the command" title={`Copy it, to put after your command on ${runsOn ?? "this Mac"}`} />
       </div>
       {wait.state === "waiting" && (
         <div className="lc-bc-rf">

@@ -7,9 +7,11 @@
   foot (the file the frame was built as, and whether they are in step). Nothing picked, Style says how
   to pick. The panel round it (panel/Panel.tsx) holds the tabs and the foot.
 */
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { NodeRef } from "@contracts";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { I } from "../icons";
+import { MOTION, SETTLE } from "../motion.ts";
 import { PaneTool } from "../Pane";
 import { LayerList } from "./Layers";
 import { design, frameOf, useDesign } from "./store";
@@ -43,7 +45,23 @@ export function DesignTab() {
       return false;
     }
   });
+  // The list goes and comes at once and Style, under it, glides to its new place: neither is laid out on every frame of the move.
+  const style = useRef<HTMLElement>(null);
+  const layers = useRef<HTMLDivElement>(null);
+  const styleAt = useRef<number | null>(null);
+  const run = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const was = styleAt.current;
+    styleAt.current = null;
+    const el = style.current;
+    if (was === null || !el || prefersReducedMotion()) return;
+    run.current?.cancel();
+    run.current = el.animate([{ translate: `0 ${was - el.getBoundingClientRect().top}px` }, { translate: "0 0" }], { duration: MOTION.fold, easing: SETTLE });
+    layers.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 120, easing: "ease-out", fill: "backwards" });
+  }, [folded]);
   const fold = () => {
+    // As it is seen now, a glide under way counted.
+    styleAt.current = style.current?.getBoundingClientRect().top ?? null;
     setFolded(!folded);
     try {
       sessionStorage.setItem(FOLD_KEY, folded ? "0" : "1");
@@ -67,12 +85,12 @@ export function DesignTab() {
           <PaneTool label={`Add a page (there ${pages === 1 ? "is 1" : `are ${pages}`})`} icon={<I.plus size={16} />} disabled={old} onClick={() => design.addPage(`Page ${pages + 1}`)} />
         </div>
         {!folded && (
-          <div className="ld-pn-scroll">
+          <div ref={layers} className="ld-pn-scroll">
             <LayerList />
           </div>
         )}
       </section>
-      <section className="ld-pn-pane ld-pn-style" aria-label="Style">
+      <section ref={style} className="ld-pn-pane ld-pn-style" aria-label="Style">
         <div className="ld-pn-h">
           <span className="ld-pn-t">Style</span>
           <About />

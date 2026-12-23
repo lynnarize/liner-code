@@ -281,7 +281,7 @@ html[data-motion="quick"] .lc-tm-x {
     opacity: 1;
   }
 }
-.lc-tm-back > .lc-bc-res {
+.lc-tm-back .lc-bc-res {
   margin: 4px auto 6px;
 }
 .lc-tm-bar {

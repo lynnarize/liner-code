@@ -404,7 +404,7 @@
   margin-left: 0;
 }
 /* In the turn (Timeline.tsx TurnLive) the steps so far open under the row, as the folded line's do. */
-.lc-ll[data-in-turn] > .lc-steps {
+.lc-ll[data-in-turn] .lc-steps {
   margin: 2px -6px 4px 7px;
 }
 /* Under the hairline: one step, in a box one line high that never grows. */
@@ -541,7 +541,7 @@ html[data-bg] .lc-thread-foot > .lc-ll {
 .lc-sum-chev {
   flex: none;
   color: var(--l-ink-4);
-  transition: rotate 160ms ease;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 [aria-expanded="true"] > .lc-sum-chev {
   rotate: 90deg;

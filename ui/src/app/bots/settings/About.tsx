@@ -11,7 +11,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../../engine";
 import { I } from "../../icons";
 import { TwoPress } from "../../system";
-import { Tag } from "../../ui";
+import { Tag, Unfold } from "../../ui";
 import { jobEdit } from "../words";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -77,8 +77,8 @@ function Job({ bot }: { bot: Bot }) {
     <>
       <div className="lc-bs-sl">
         <h3 id="lc-bs-job">Its job</h3>
-        {!edit && bot.jobBefore !== undefined && (
-          <button type="button" className="lc-bs-act l-focus" title="Put back what its job said before" onClick={() => void rpc("bots.undoJob", { id: bot.id }).catch(fail)}>
+        {bot.jobBefore !== undefined && (
+          <button type="button" className="lc-bs-act l-focus" style={edit ? { visibility: "hidden" } : undefined} title="Put back what its job said before" onClick={() => void rpc("bots.undoJob", { id: bot.id }).catch(fail)}>
             Undo the last change
           </button>
         )}
@@ -104,7 +104,7 @@ function Job({ bot }: { bot: Bot }) {
             <p>{bot.job.trim() || "It has no job now."}</p>
           </div>
         )}
-        {edit && (
+        <Unfold open={edit !== null} className="lc-bs-more">
           <div className="lc-bs-acts">
             <span className="lc-grow" />
             <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => setEdit(null)}>
@@ -114,7 +114,7 @@ function Job({ bot }: { bot: Bot }) {
               {st?.label ?? "Save"}
             </button>
           </div>
-        )}
+        </Unfold>
       </section>
     </>
   );
@@ -126,6 +126,10 @@ function Quick({ bot }: { bot: Bot }) {
   // The one being written: a new one at the end, or one of the list.
   const [at, setAt] = useState<{ i: number; text: string } | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  // The caret goes to it, a new one or another of the list, and the page doesn't scroll to a field that is still unfolding.
+  useEffect(() => {
+    if (at) field.current?.focus({ preventScroll: true });
+  }, [at?.i]);
   const save = (next: string[]) => void rpc("bots.update", { id: bot.id, quick: next }).then(() => setAt(null), fail);
   const done = () => {
     if (!at) return;
@@ -138,8 +142,9 @@ function Quick({ bot }: { bot: Bot }) {
     <>
       <div className="lc-bs-sl">
         <h3 id="lc-bs-quick">Quick asks</h3>
-        {list.length < QUICK_MAX && !at && (
-          <button type="button" className="lc-bs-act l-focus" aria-label="Add a quick ask" onClick={() => setAt({ i: list.length, text: "" })}>
+        {list.length < QUICK_MAX && (
+          // While one is written it is out of sight and keeps its room, so the card under it stays where it is.
+          <button type="button" className="lc-bs-act l-focus" aria-label="Add a quick ask" style={at ? { visibility: "hidden" } : undefined} onClick={() => setAt({ i: list.length, text: "" })}>
             <I.plus size={12} />
             Add
           </button>
@@ -156,33 +161,34 @@ function Quick({ bot }: { bot: Bot }) {
             ))}
           </div>
         )}
-        {at && (
-          <div className="lc-bs-inline">
-            <input
-              ref={field}
-              className="lc-bs-in l-focus"
-              aria-label={at.i < list.length ? "The quick ask's words" : "A new quick ask"}
-              value={at.text}
-              maxLength={QUICK_LEN}
-              autoFocus
-              placeholder="What's left for Friday?"
-              onChange={(e) => setAt({ ...at, text: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                if (e.key === "Enter") (e.preventDefault(), done());
-                if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), setAt(null));
-              }}
-            />
-            {at.i < list.length && (
-              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => save(list.filter((_, i) => i !== at.i))}>
-                Remove
+        <Unfold open={at !== null} className="lc-bs-more">
+          {at && (
+            <div className="lc-bs-inline">
+              <input
+                ref={field}
+                className="lc-bs-in l-focus"
+                aria-label={at.i < list.length ? "The quick ask's words" : "A new quick ask"}
+                value={at.text}
+                maxLength={QUICK_LEN}
+                placeholder="What's left for Friday?"
+                onChange={(e) => setAt({ ...at, text: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (e.key === "Enter") (e.preventDefault(), done());
+                  if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), setAt(null));
+                }}
+              />
+              {at.i < list.length && (
+                <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => save(list.filter((_, i) => i !== at.i))}>
+                  Remove
+                </button>
+              )}
+              <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={!at.text.trim()} onClick={done}>
+                Save
               </button>
-            )}
-            <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={!at.text.trim()} onClick={done}>
-              Save
-            </button>
-          </div>
-        )}
+            </div>
+          )}
+        </Unfold>
       </section>
     </>
   );

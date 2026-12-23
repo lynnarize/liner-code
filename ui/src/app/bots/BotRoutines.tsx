@@ -14,7 +14,8 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
-import { NamedSwitch } from "../ui";
+import { copyText, NamedSwitch, saidCopied, Unfold } from "../ui";
+import { FoldsAway } from "./leaving";
 import { BotFace } from "./Face";
 import { tintColour } from "./faces";
 import { botById } from "./words";
@@ -131,12 +132,15 @@ function RoutineRow({ r, last, now, held, runsOn, onEdit }: { r: BotRoutine; las
           </button>
         )}
       </div>
-      {why && paused && (
-        <div className="lc-sf-why">
-          <p>{paused.by === "failures" ? `Its last ${WAKE_FAILS_MAX} runs failed the same way: ${paused.why}` : paused.why}</p>
-          {again}
-        </div>
-      )}
+      <Unfold open={Boolean(why && paused)}>
+        {paused && (
+          <div className="lc-sf-why">
+            <p>{paused.by === "failures" ? `Its last ${WAKE_FAILS_MAX} runs failed the same way: ${paused.why}` : paused.why}</p>
+            {again}
+          </div>
+        )}
+      </Unfold>
+      <FoldsAway />
     </li>
   );
 }
@@ -173,12 +177,13 @@ function WaitLine({ wait, now, runsOn }: { wait: BotWait; now: number; /** The s
           End it now
         </button>
       )}
-      <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label={`Copy the command that ends it: ${words.title}`} onClick={() => void navigator.clipboard.writeText(wait.command).then(() => toast("Copied", { description: `Put it after your command, on ${runsOn ?? "this Mac"}.`, duration: 3000 }), fail)}>
+      <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label={`Copy the command that ends it: ${words.title}`} onClick={() => void copyText(wait.command).then((ok) => ok && saidCopied("Copied", { description: `Put it after your command, on ${runsOn ?? "this Mac"}.`, duration: 3000 }))}>
         Copy command
       </button>
       <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} aria-label={`Drop: ${words.title}`} onClick={() => (setBusy(true), void rpc("bots.dropWait", { id: wait.id }).catch(fail).finally(() => setBusy(false)))}>
         Drop
       </button>
+      <FoldsAway />
     </li>
   );
 }

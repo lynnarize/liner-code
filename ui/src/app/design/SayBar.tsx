@@ -9,8 +9,9 @@
   frame on the side with more empty canvas. Then it is kept inside what of the canvas can be seen:
   the canvas's edges and the dock at the foot.
 */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type TransitionEvent } from "react";
 import { I } from "../icons";
+import { usePresence } from "../ui";
 import { getDesign, selectionOf } from "./store";
 
 /** Who answers "3 more like this": set by Ways when it's built; until then the button sends the event only. */
@@ -61,7 +62,16 @@ export function useInCanvas(x: number, y: number, above?: number, from: "centre"
   return { ref: el, style };
 }
 
-export function SayBar({ x, y, above }: { x: number; y: number; above?: number }) {
+/** How long the bars on the canvas (this one and Ways' keep bar) take to go, a little under the 120 they come over (design-face.css .ld-say). */
+export const BAR_OUT = 80;
+
+/** `open`: something is picked. `away`: it is being dragged, so the bar is out of sight, but there. */
+export function SayBar({ open, ...bar }: { open: boolean; away: boolean; x: number; y: number; above?: number }) {
+  const life = usePresence(open, BAR_OUT);
+  return life.mounted ? <Bar {...bar} closing={life.closing} onEnd={life.onEnd} /> : null;
+}
+
+function Bar({ x, y, above, away, closing, onEnd }: { x: number; y: number; above?: number; away: boolean; closing: boolean; onEnd: (e: TransitionEvent) => void }) {
   const { ref: el, style } = useInCanvas(x, y, above);
   const say = () => document.querySelector<HTMLTextAreaElement>(".ld-dock textarea")?.focus();
   const more = () => {
@@ -69,9 +79,8 @@ export function SayBar({ x, y, above }: { x: number; y: number; above?: number }
     if (sayBar.more) sayBar.more(sel);
     else window.dispatchEvent(new CustomEvent("ld:more-like-this", { detail: sel }));
   };
-  if (sayBar.hidden?.()) return null;
   return (
-    <div ref={el} className="ld-say" data-ld-ui style={style} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={el} className="ld-say" data-ld-ui data-closing={closing || away || undefined} inert={closing || away || undefined} style={style} onPointerDown={(e) => e.stopPropagation()} onTransitionEnd={onEnd}>
       <button type="button" className="ld-say-b l-focus" onClick={say}>
         <I.sparkle size={14} />
         Say what should change

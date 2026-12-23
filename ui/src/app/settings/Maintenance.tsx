@@ -9,13 +9,13 @@
 import { useEffect, useState } from "react";
 import type { BackgroundPolicy, CleanupReport, CleanupRules, MachineLoad, MaintenanceFailure, RunningProcess, Settings as EngineSettings } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { plural, since } from "../model";
 import * as os from "../os";
-import { LookAgain, NamedSwitch, Pop } from "../ui";
+import { Select } from "../Select";
+import { LookAgain, NamedSwitch, Pop, Unfold, UnfoldRows } from "../ui";
 import { CleanWorktrees } from "./CleanWorktrees";
 import { Row, Section } from "./parts";
 import { bytesOf, cleanStatus, cpuWords, flipRule, freedLine, isDayRule, lastRunWords, loadWords, MORE_RULES, ruleOn, rulesOn, stepDays, RULE_NOTES, RULE_WORDS, WORKTREE_RULES, type RuleKey } from "./upkeep";
@@ -154,7 +154,7 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
             {cleaning ? "Cleaning…" : "Clean up now"}
           </button>
         </Row>
-        {freed && items.length > 0 && (
+        <Unfold open={freed && items.length > 0}>
           <ul className="lc-mt-freed" aria-label="What the last clean-up freed">
             {items.map((it, i) => {
               const f = freedLine(it);
@@ -168,15 +168,14 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
               );
             })}
           </ul>
-        )}
+        </Unfold>
         <p className="lc-mt-label">Delete a worktree when</p>
         <RuleRows rules={rules} keys={["merged", "deleted", "idleDays"]} onChange={setRules} />
-        {more && (
-          <>
+        <Unfold open={more} className="lc-st-unrows">
             <RuleRows rules={rules} keys={["settledDays", "unchanged"]} onChange={setRules} />
             <Row title={<span className="lc-mt-rule">…but keep it if it has</span>}>
               <span className="lc-mt-sel">
-                <Select options={KEEP} value={rules?.keep ?? "uncommitted"} onValueChange={(keep) => setRules({ ...rules, keep: keep as NonNullable<CleanupRules["keep"]> })} placeholder="Uncommitted changes" />
+                <Select name="Keep a worktree if it has" options={KEEP} value={rules?.keep ?? "uncommitted"} onValueChange={(keep) => setRules({ ...rules, keep: keep as NonNullable<CleanupRules["keep"]> })} placeholder="Uncommitted changes" />
               </span>
             </Row>
             <p className="lc-mt-label">Delete Liner's own</p>
@@ -187,8 +186,7 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
                 <I.chevR size={14} />
               </button>
             </Row>
-          </>
-        )}
+        </Unfold>
         <div className="lc-mt-foot">
           <button type="button" className="lc-mt-more l-focus" aria-expanded={more} onClick={() => setMore(!more)}>
             <I.chevR size={12} />
@@ -230,7 +228,7 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
         ) : m.running.length === 0 ? (
           <Row title="Nothing running" note="No agent tool Liner started is running now." />
         ) : (
-          m.running.map((p) => {
+          <UnfoldRows className="lc-st-unrows">{m.running.map((p) => {
             const name = nameOf(p);
             const what = whatOf(p);
             return (
@@ -258,7 +256,7 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
                 </span>
               </Row>
             );
-          })
+          })}</UnfoldRows>
         )}
       </Section>
 

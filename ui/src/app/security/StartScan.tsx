@@ -24,7 +24,8 @@ import { EffortPick, ModelPicker, ModelPop } from "../Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
 import { agentOf, effortIn, effortsFor, levelName, markOf, modelLabel, plural, toolMarkOf } from "../model";
 import { PaneNote } from "../Pane";
-import { LookAgain, Pop, Row, Sep } from "../ui";
+import { useGlide, type GlideOptions } from "../glide";
+import { LookAgain, Pop, Row, Sep, Unfold } from "../ui";
 import { OnOff, PageTop, toolName } from "./parts";
 import { mockChoices, mockMode } from "./scan-mock";
 import { addSecurityFolder, goSecurity, getSecurityScope, useSecurity, useSecurityProjects } from "./store";
@@ -69,6 +70,12 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   const choices = asked.data && project && asked.data.projectId === project.id ? (import.meta.env.DEV && (mock === "c" || mock === "c2") ? mockChoices(asked.data, mock) : asked.data) : null;
 
   const [depth, setDepth] = useState<ScanDepth>("branch");
+  // Quick checks need no reader, so Who scans it and More options leave the page: the button under them glides up into their place, or down for them.
+  const col = useRef<HTMLDivElement>(null);
+  const parts = (still = false): GlideOptions => ({ pick: ":scope > *", key: (el) => el.getAttribute("aria-labelledby") ?? (el.className || (el.previousElementSibling ? "go" : "head")), scroller: col.current?.parentElement, still, came: { wait: 120 } });
+  const glide = useGlide(() => col.current, () => parts(), [depth === "checks"]);
+  /** Read afresh first: More options may have opened, or the window changed, since. */
+  const pickDepth = (d: ScanDepth) => (glide.pass(col.current, parts(true)), setDepth(d));
   const [who, setWho] = useState<"own" | "specialist">("own");
   const [agent, setAgent] = useState<string>("");
   const [source, setSource] = useState<string | undefined>();
@@ -356,7 +363,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
     <div className="ls-page">
       <PageTop title="Start a scan" sidebar={sidebar} onSidebar={onSidebar} />
       <div className="ls-scroll">
-        <div className="lsc-start">
+        <div ref={col} className="lsc-start">
           <div>
             <h1 className="lsc-h1-wrap">{projectMenu}</h1>
             <p className="lsc-sub">A scan only reads your code. It never changes a file; fixing is a separate step, one problem at a time.</p>
@@ -371,7 +378,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                 ORDER.map((d) => {
                   const b = boxes[d];
                   if (!b) return null;
-                  return <Option key={d} on={depth === d} off={b.off} onPick={() => setDepth(d)} title={b.title} note={b.note} foot={b.foot} />;
+                  return <Option key={d} on={depth === d} off={b.off} onPick={() => pickDepth(d)} title={b.title} note={b.note} foot={b.foot} />;
                 })
               ) : (
                 <div className="lsc-wait">{asked.error ?? <span className="l-shimmer">Reading the project</span>}</div>
@@ -452,7 +459,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                 <span className="lc-grow" />
                 <I.chevD size={14} className="lsc-more-cv" />
               </button>
-              {more && (
+              <Unfold open={more}>
                 <div className="lsc-more-b">
                   <div className="lsc-kvr">
                     <span className="lsc-k">Double-check</span>
@@ -511,7 +518,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     )}
                   </div>
                 </div>
-              )}
+              </Unfold>
             </section>
           )}
 

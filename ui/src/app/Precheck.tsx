@@ -14,7 +14,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, StateMark } from "./icons";
 import type { Outgoing, RunSettings } from "./Composer";
-import { DraftMemory } from "./precheck-state";
+import { DraftMemory, sayWait } from "./precheck-state";
 import "./precheck.css";
 
 /** Opens a session, as the app's own lc:open-session does (Addon.tsx openSession), without bringing the add-on code along. */
@@ -48,12 +48,26 @@ const HOLD_MS = 3600;
 /** The draft as one key: a draft is the same while its words are, whatever the spaces round them. */
 const keyOf = (text: string) => text.trim();
 
+/** Whether the row shows for a reading under way (`on`), and the way to put it away at once (Send pressed past it). What the reading found takes its place at once. */
+function useSaid(on: boolean, answered: boolean): [boolean, () => void] {
+  const [said, setSaid] = useState(false);
+  const since = useRef(0);
+  useEffect(() => {
+    if (answered) return setSaid(false);
+    if (on === said) return;
+    const t = setTimeout(() => ((since.current = performance.now()), setSaid(on)), sayWait(on, performance.now() - since.current));
+    return () => clearTimeout(t);
+  }, [on, said, answered]);
+  return [said && !answered, () => setSaid(false)];
+}
+
 export function usePrecheck(env: Env) {
   const { variant, project, thread, settings, off, busy, files, text } = env;
   const on = useEngine((s) => s.settings.precheck !== false);
   const worktrees = useEngine((s) => s.settings.worktrees);
   const [found, setFound] = useState<Precheck | null>(null);
-  const [holding, setHolding] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [holding, putAway] = useSaid(reading, found !== null);
   // What's closed on this draft, and the words the Send check read (precheck-state.ts).
   const memory = useRef(new DraftMemory()).current;
   // The Send check under way, and whether a second Send went past it.
@@ -99,19 +113,20 @@ export function usePrecheck(env: Env) {
     if (!live || variant !== "session" || !thread || busy || !draft || draft.startsWith("/")) return true;
     if (pending.current) {
       pending.current.passed = true;
-      setHolding(false);
+      setReading(false);
+      putAway();
       return true;
     }
     if (memory.passes(draft)) return true;
     const mine = { draft, passed: false };
     pending.current = mine;
-    setHolding(true);
+    setReading(true);
     let p: Precheck | null = null;
     try {
       p = await Promise.race([rpc("precheck.send", { threadId: thread.id, text: draft }).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), HOLD_MS))]);
     } finally {
       if (pending.current === mine) pending.current = null;
-      setHolding(false);
+      setReading(false);
     }
     memory.read(draft);
     // Sent already by a second Send; or the words changed while it read.
@@ -186,7 +201,8 @@ export function usePrecheck(env: Env) {
       <StateMark state="working" size={14} />
       <span className="lc-trow-t">Reading whether this belongs here</span>
       <span className="lc-grow" />
-      <span className="lc-pcheck-key">Send again to send now</span>
+      {/* Read already, the row only stays to be read itself: there is nothing left to press for. */}
+      {reading && <span className="lc-pcheck-key">Send again to send now</span>}
     </div>
   ) : found ? (
     <div className="lc-pcheck-box" role="status" aria-live="polite">

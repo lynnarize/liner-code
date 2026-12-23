@@ -217,7 +217,8 @@ test("The box's mark goes when its way ends, is stopped, or is cancelled by some
   assert.ok(!("turning" in box.dataset) && box.ways[1].cancelled);
   // Composer stops it as it leaves the page and whenever the box turns with no way to take, and marks the box nowhere else.
   assert.match(composer, /useEffect\(\(\) => turn\.stop, \[turn\]\);/);
-  assert.match(composer, /dataset\.motion !== "full"\) return turn\.stop\(\);/);
+  assert.match(composer, /turn\.stop\(\);[^;]*if \(go\) fit\(false\);\s*const by = box\.offsetHeight - from;/);
+  assert.match(composer, /if \(go\) turn\.start\(box, from, ARRIVE_EASE\);/);
   assert.doesNotMatch(composer, /dataset\.turning/);
 });
 
@@ -244,9 +245,10 @@ test("Only a session's box, a bot's chat and a group's are ever one line: Home, 
   assert.match(src("security/ScanSession.tsx"), /checkOff/, "a scan's box no longer says it has no prompt check, which is what keeps it tall");
 });
 
-test("The box measures its words without laying out the page on each key, and grows at once unless Motion is Full", () => {
+test("The box measures its words without laying out the page on each key, and typed past its line it grows at once unless Motion is Full", () => {
   const settle = composer.slice(composer.indexOf("settle.current = () => {"), composer.indexOf("useLayoutEffect", composer.indexOf("settle.current = () => {")));
   assert.match(settle, /wordsWide\(text \|\| suggested!, r\.font\)/);
   assert.doesNotMatch(settle, /clientWidth|offsetWidth|offsetHeight|scrollHeight|getBoundingClientRect|getComputedStyle/, "a key reads the page's layout");
-  assert.match(composer, /prefersReducedMotion\(\) \|\| document\.documentElement\.dataset\.motion !== "full"\) return turn\.stop\(\);/);
+  // Everything else that makes it grow or shrink (a file, a queued message opened, a message sent) eases at Quick too (motion-box.test.ts).
+  assert.match(composer, /if \(byHand\.current === text && document\.documentElement\.dataset\.motion !== "full"\) turn\.stop\(\);\s*else moveBox\.current\(\);/);
 });

@@ -10,7 +10,7 @@
 
   The timeline's card for each version (DesignCard) draws a small picture of it and opens it here.
 */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TransitionEvent } from "react";
 import { createPortal } from "react-dom";
 import type { DesignInfo, DesignSize, Item, Thread } from "@contracts";
 import { DESIGN_FRAME_STYLE, DESIGNS_FOLDER } from "@contracts";
@@ -25,8 +25,9 @@ import { setFace } from "./face";
 import { agentOf } from "./model";
 import { updateLook, useLook } from "./look";
 import { SurfaceNote, useCwd, useKeptDock } from "./Surfaces";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
+import { copyText, MenuFoot, PanelHead, Pop, Row, saidCopied, Sep, SubMenu, usePresence } from "./ui";
+import { MOTION } from "./motion.ts";
+import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
 import * as os from "./os";
 import { SendBox } from "./Composer";
 import "./design.css";
@@ -512,8 +513,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
     if (!latest) return;
     try {
       const html = shownVersion ? await versionHtml(thread.id, latest.design, shownVersion.version) : (await rpc("design.read", { threadId: thread.id, design: latest.design })).html;
-      await navigator.clipboard.writeText(html);
-      toast.success("Copied the design's HTML");
+      if (await copyText(html)) saidCopied("Copied the design's HTML");
     } catch {
       toast.error("Couldn't copy it");
     }
@@ -704,20 +704,24 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                 {sizeLabel} · {W} × {H}
               </span>
             </div>
-            {picking && <span className="lc-br-hint l-glass">Point at a part of the design and click it. Escape stops.</span>}
-            {picked && card && (
-              <div className="lc-br-ask l-glass" style={{ left: card.left, top: card.top }} role="dialog" aria-label={`Comment on this part for ${agentName}`}>
-                <div className="lc-br-ask-h">
-                  <span className="lc-code">{picked.selector}</span>
-                  <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
-                  <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                    <I.close size={16} />
-                  </button>
-                </div>
-                {/* The message box's field and Send: the part goes with your words. */}
-                <SendBox autoFocus value={comment} onChange={setComment} label={`What should change here? Sends the part with your comment to ${agentName}`} placeholder="What should change here?" onSend={() => void ask()} onEscape={() => setPicked(null)} />
-              </div>
-            )}
+            <Over plain open={picking} className="lc-br-hint l-glass">
+              Point at a part of the design and click it. Escape stops.
+            </Over>
+            <Over open={Boolean(picked && card)} className="lc-br-ask l-glass" style={card ? { left: card.left, top: card.top } : undefined} role="dialog" aria-label={`Comment on this part for ${agentName}`}>
+              {picked && (
+                <>
+                  <div className="lc-br-ask-h">
+                    <span className="lc-code">{picked.selector}</span>
+                    <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
+                    <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
+                      <I.close size={16} />
+                    </button>
+                  </div>
+                  {/* The message box's field and Send: the part goes with your words. */}
+                  <SendBox autoFocus value={comment} onChange={setComment} label={`What should change here? Sends the part with your comment to ${agentName}`} placeholder="What should change here?" onSend={() => void ask()} onEscape={() => setPicked(null)} />
+                </>
+              )}
+            </Over>
           </div>
           <div className="lc-dz-zoom" role="group" aria-label="Zoom">
             <button type="button" className="l-focus" aria-label="Zoom out" title="Zoom out" disabled={scale <= ZOOMS[0] + 0.001} onClick={() => zoomBy(-1)}>
@@ -865,7 +869,7 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
           {toLiner}
           {toBuild}
         </figcaption>
-        {full && html !== null && <DesignFull it={it} html={html} onOpen={() => (setFull(false), open())} onClose={() => setFull(false)} />}
+        <DesignFull show={full && html !== null} it={it} html={html ?? ""} onOpen={() => (setFull(false), open())} onClose={() => setFull(false)} />
       </figure>
     );
   }
@@ -903,12 +907,18 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
   );
 }
 
-/** A design over the whole window, fitted to it; Escape or the close button puts it back. */
-function DesignFull({ it, html, onOpen, onClose }: { it: DesignItem; html: string; onOpen: () => void; onClose: () => void }) {
+/** A design over the whole window, fitted to it; Escape or the close button puts it back. It fades in and out as a dialog does. */
+function DesignFull({ show, ...p }: { show: boolean; it: DesignItem; html: string; onOpen: () => void; onClose: () => void }) {
+  const life = usePresence(show, MOTION.sheetOut);
+  return life.mounted ? <FullView {...p} closing={life.closing} onEnd={life.onEnd} /> : null;
+}
+function FullView({ it, html, closing, onEnd, onOpen, onClose }: { it: DesignItem; html: string; closing: boolean; onEnd: (e: TransitionEvent) => void; onOpen: () => void; onClose: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  // Closing, it gives the keyboard back at the press and hears no more keys: Escape is the app's again while it fades.
+  useLayoutEffect(() => {
+    if (closing) return;
     const el = stage.current;
     if (!el) return;
     const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
@@ -924,11 +934,11 @@ function DesignFull({ it, html, onOpen, onClose }: { it: DesignItem; html: strin
     };
     window.addEventListener("keydown", onKey, true);
     return () => (ro.disconnect(), window.removeEventListener("keydown", onKey, true), was?.focus?.());
-  }, []);
+  }, [closing]);
   const { width: W, height: H } = FRAME[it.size];
   const scale = box.w ? Math.min(1, (box.w - 48) / W, (box.h - 48) / H) : 0;
   return createPortal(
-    <div className="lc-dz-full" role="dialog" aria-modal="true" aria-label={`${it.title}, full screen`}>
+    <div className="lc-dz-full" role="dialog" aria-modal="true" aria-label={`${it.title}, full screen`} data-closing={closing || undefined} inert={closing || undefined} onTransitionEnd={onEnd}>
       <div className="lc-dz-full-bar">
         <I.design size={14} />
         <b>{it.title}</b>

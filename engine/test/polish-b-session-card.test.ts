@@ -23,7 +23,8 @@ const one = (css: string, selector: string) => {
 /** The card's room as the stylesheet says it, in a thread `w` wide whose measure is `m`, in px. */
 const roomAt = (expr: string, w: number, m: number, pin = 284) => {
   const js = expr
-    .replace(/var\(--lc-pin-w\)/g, String(pin))
+    .replace(/var\(--lc-room-w\)/g, String(pin))
+    .replace(/var\(--lc-room-at\)/g, "100cqi")
     .replace(/var\(--lc-measure\)/g, String(m))
     .replace(/(\d+(?:\.\d+)?)cqi/g, (_, n) => `(${n} * ${w} / 100)`)
     .replace(/(\d+(?:\.\d+)?)px/g, "$1")
@@ -66,24 +67,29 @@ test("The thread says the card is up by an attribute, and only a card opened or 
   assert.match(session, /const cardRoom = roomOf \? \(cardMoved\.current \? "open" : "on"\) : cardMoved\.current \? "shut" : undefined;/);
   const css = sheet("app.css");
   assert.doesNotMatch(css, /\.lc-thread:has\(|:has\([^)]*\.lc-(pin|dcard)/, "a rule asks the thread with :has() whether the card is up");
-  // While it is up (opened here or already up as the session opened) the scroller and the box's foot keep the room free.
-  assert.match(css, /\n\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-stage > \.lc-scroll \{\s*padding-right: var\(--lc-card-room\);\s*\}/);
-  assert.match(css, /\n\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{\s*right: var\(--lc-card-room\);\s*\}/);
-  // The new place is laid out once and eased to as a move (no width laid out on each frame), on the panel's own open and shut.
-  assert.equal(value(one(css, '.lc-thread[data-card="open"] > .lc-thread-foot'), "animation"), "lc-room-in var(--lc-side-open) var(--lc-ease-settle)");
-  assert.equal(value(one(css, '.lc-thread[data-card="shut"] > .lc-thread-foot'), "animation"), "lc-room-out var(--lc-side-shut) var(--lc-ease-settle)");
-  assert.match(css, /@keyframes lc-room-in \{\s*from \{\s*translate: calc\(var\(--lc-card-room\) \/ 2\) 0;/);
-  assert.match(css, /@keyframes lc-room-out \{\s*from \{\s*translate: calc\(var\(--lc-card-room\) \/ -2\) 0;/);
-  assert.doesNotMatch(css, /transition:[^;]*padding-right/, "the chat's width is laid out again on every frame of the move");
+  // While it is up (opened here or already up as the session opened) the scroller and the box's foot keep the room free: the
+  // whole of it (--lc-room-k 1), else none (its initial 0).
+  const up = /\n\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-stage > \.lc-scroll,\n\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{\s*--lc-room-k: 1;\s*\}/;
+  assert.match(css, up);
+  assert.match(css, /\n\.lc-thread > \.lc-stage > \.lc-scroll \{\s*padding-right: calc\(var\(--lc-room-k\) \* var\(--lc-card-room\)\);\s*\}/);
+  assert.match(css, /\n\.lc-thread > \.lc-thread-foot \{\s*right: calc\(var\(--lc-room-k\) \* var\(--lc-card-room\)\);\s*\}/);
+  // Changed on purpose, 2026-12-23: the room comes and goes on the panel's own clock and curve, where a move of the whole chat ran
+  // beside the column's and the two swung the message box past the sheet's edge and back (motion-session.test.ts has the sums).
+  assert.doesNotMatch(css, /lc-room-in|lc-room-out/, "the chat is moved beside its column again");
+  // Only a card opened or shut here moves it: the one that was up as the session opened ("on") has no transition.
+  assert.match(css, /\n\.lc-thread:is\(\[data-card="open"\], \[data-card="shut"\]\) > \.lc-stage > \.lc-scroll,\n[^{]*\{\s*transition:\s*--lc-room-k var\(--lc-side-shut\) var\(--lc-ease-settle\),/);
+  assert.doesNotMatch(css, /\[data-card="on"\][^{]*\{[^}]*transition/);
   // Escape inside the card and the toggle still put it away; a press in the chat no longer does (popup-stays.test.ts).
   assert.match(session, /if \(!\(e\.target instanceof Element && e\.target\.closest\("\.lc-pin"\)\)\) return;/);
 });
 
 test("The open card gives the chat a right gutter of its width and a gap: the 720 measure kept while there is room, and never under 420", () => {
   const css = sheet("app.css");
-  const expr = value(one(css, ".lc-thread > .lc-thread-foot"), "--lc-card-room");
+  const roomOf = (sel: string) => blocks(css, sel).map((b) => value(b, "--lc-card-room")).find(Boolean);
+  const expr = roomOf(".lc-thread > .lc-thread-foot");
   assert.ok(expr, "the card's room isn't worked out where the chat and the box are");
-  assert.equal(value(one(css, ".lc-thread > .lc-stage"), "--lc-card-room"), expr, "the chat and the box make different room");
+  assert.equal(roomOf(".lc-thread > .lc-stage > .lc-scroll"), expr, "the chat and the box make different room");
+  assert.match(css, /@property --lc-room-w \{\s*syntax: "<length>";\s*inherits: false;\s*initial-value: 284px;/, "the room is not the card's 284");
   assert.match(css, /\n\.lc-thread \{\s*--lc-pin-w: 284px;/, "the card is not 284 wide");
   for (const w of [1600, 1400, 1184, 1100, 1000, 900, 844, 760]) {
     const m = w >= 1120 ? Math.min(840, Math.max(720, 0.58 * w)) : 720;

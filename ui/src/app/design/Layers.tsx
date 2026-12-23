@@ -9,15 +9,17 @@
   one ··· with Rename, Duplicate and Delete (the canvas's label, ⌘D and Delete). A press
   picks; ⌘[ and ⌘] move what's picked up or down in its stack, here or on the canvas.
 */
-import { useEffect, useMemo, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "@liner/components/toast/toast";
 import type { DesignFile, DesignFrame, TreeNode } from "@contracts";
 import { I, StateMark } from "../icons";
+import { useGlide } from "../glide";
 import { ConfirmRow, Pop, Row, Sep } from "../ui";
 import { parentIn } from "./Canvas";
 import { LayerMark } from "./BuildTab";
 import { LayerChecks } from "./ChecksTab";
 import { D } from "./Rail";
+import { pickAndShow } from "./travel";
 import { design, exportFrameHtml, getDesign, isBlank, isGone, useDesign, type DesignState } from "./store";
 
 /**
@@ -106,10 +108,10 @@ function Nodes({ frame, node, depth, open, onToggle, picked }: { frame: string; 
         const on = open.has(k);
         return (
           <div key={c.id} role="none">
-            <div className="ld-ly l-focus" role="treeitem" tabIndex={picked.has(k) ? 0 : -1} aria-level={depth + 1} aria-selected={picked.has(k)} aria-expanded={has ? on : undefined} data-on={picked.has(k) || undefined} style={{ paddingLeft: 8 + depth * 14 }} onClick={(e) => design.select(e.shiftKey ? [...getDesign().sel, { frame, node: c.id }] : [{ frame, node: c.id }])}>
+            <div className="ld-ly l-focus" data-ly={k} role="treeitem" tabIndex={picked.has(k) ? 0 : -1} aria-level={depth + 1} aria-selected={picked.has(k)} aria-expanded={has ? on : undefined} data-on={picked.has(k) || undefined} style={{ paddingLeft: 8 + depth * 14 }} onClick={(e) => pickAndShow(e.shiftKey ? [...getDesign().sel, { frame, node: c.id }] : [{ frame, node: c.id }])}>
               {has ? (
                 <button type="button" className="ld-ly-tw" tabIndex={-1} aria-label={on ? "Fold" : "Open"} onClick={(e) => (e.stopPropagation(), onToggle(k))}>
-                  {on ? <I.chevD size={12} /> : <I.chevR size={12} />}
+                  <I.chevR size={12} />
                 </button>
               ) : (
                 <span className="ld-ly-tw" />
@@ -155,7 +157,17 @@ export function LayerList() {
     });
   }, [selKey, tree]);
   const picked = useMemo(() => new Set(sel.filter((x) => x.node).map((x) => layerKey(x.frame, x.node!))), [selKey]);
-  const toggle = (id: string) => setOpen((was) => {
+  // A row you fold or open: what stands under it glides to its new place and what it holds fades in, as in the Files tree. One
+  // opened for a pick on the canvas is simply open: your eyes are over there.
+  const pressed = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
+  useGlide(
+    () => list.current,
+    () => ({ pick: ".ld-ly", key: (el) => el.dataset.ly, view: page, scroller: list.current?.parentElement, still: !pressed.current, came: { most: 60, wait: 120 } }),
+    [open, tree, file, page],
+  );
+  useLayoutEffect(() => void (pressed.current = false), [open]);
+  const toggle = (id: string) => (pressed.current = true) && setOpen((was) => {
     const next = new Set(was);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -165,7 +177,7 @@ export function LayerList() {
   const tabTo = frames.find((f) => sel.some((x) => x.frame === f.id))?.id;
   if (!frames.length) return <div className="ld-none">No frames on this page yet. Press F for one, or ask in the message box.</div>;
   return (
-    <div className="ld-layers" role="tree" aria-label="Layers" onKeyDown={treeKeys} onMouseDown={pressOnly}>
+    <div ref={list} className="ld-layers" role="tree" aria-label="Layers" onKeyDown={treeKeys} onMouseDown={pressOnly}>
       {frames.map((f, i) => {
         const root = tree[f.id];
         // Open only when its outline is there to show: a frame picked a moment ago is marked open
@@ -176,6 +188,7 @@ export function LayerList() {
           <div key={f.id} role="none">
             <div
               className="ld-ly l-focus"
+              data-ly={f.id}
               data-top
               role="treeitem"
               tabIndex={(tabTo ? tabTo === f.id : i === 0) ? 0 : -1}
@@ -184,7 +197,7 @@ export function LayerList() {
               aria-selected={sel.some((x) => x.frame === f.id && !x.node)}
               data-on={sel.some((x) => x.frame === f.id && !x.node) || undefined}
               onClick={(e) => {
-                if (!e.shiftKey) return design.select([{ frame: f.id }]);
+                if (!e.shiftKey) return pickAndShow([{ frame: f.id }]);
                 const cur = getDesign().sel;
                 const has = cur.some((x) => x.frame === f.id && !x.node);
                 design.select(has ? cur.filter((x) => !(x.frame === f.id && !x.node)) : [...cur, { frame: f.id }]);
@@ -198,11 +211,12 @@ export function LayerList() {
                 onClick={(e) => {
                   e.stopPropagation();
                   if (on) return toggle(f.id);
+                  pressed.current = true;
                   if (!root) void design.refreshTree(f.id);
                   setOpen((was) => new Set(was).add(f.id));
                 }}
               >
-                {on ? <I.chevD size={12} /> : <I.chevR size={12} />}
+                <I.chevR size={12} />
               </button>
               {/* The mark column: the frame, or the working mark while an agent draws it (who it is shows in its ring's colour on the canvas). */}
               <span className="ld-ly-mk">{p ? <StateMark state="working" label={`${p.name} is drawing this`} /> : <D.frame size={14} />}</span>

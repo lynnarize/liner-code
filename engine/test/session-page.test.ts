@@ -304,8 +304,8 @@ test("The panel's head and On this session name the same five surfaces, whether 
   assert.match(code("Switcher.tsx"), /\[\.\.\.PANEL_FIRST, \.\.\.open\.filter\(/);
   // One place at a time: the list gives way to the card and the panel, and to an add-on's view in the chat's place.
   assert.match(code("Session.tsx"), /const listed = !cardShown && !dock\.open && !thread\.remote && view === "chat" && !slot;/);
-  // Too narrow for both, the chat has the room and the list isn't drawn.
-  assert.match(read("session-page.css"), /@container lc-thread \(max-width: 860px\) \{\s*\.lc-on \{\s*display: none;/);
+  // Too narrow for both, the chat has the room and the list isn't drawn. By the page's width, which the panel doesn't take past it on its way (2026-12-23).
+  assert.match(read("session-page.css"), /@container lc-session \(max-width: 860px\) \{\s*\.lc-on \{\s*display: none;/);
 });
 
 test("The top row's height is one variable, and nothing on the page moves with motion off", () => {

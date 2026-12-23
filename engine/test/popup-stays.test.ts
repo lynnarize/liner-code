@@ -50,7 +50,7 @@ test("In a chat narrower than the details card the card keeps its whole width an
   assert.equal(value(pin, "right"), "min(0px, 100cqi - var(--lc-pin-w) - 20px)", "a card wider than the thread is cut at the thread's left end rather than run on over the panel");
   assert.equal(value(pin, "overflow"), "visible", "the column clips the card");
   // Beside the panel the thread is drawn over it while the card is up, so the card is not under the panel where they meet.
-  assert.equal(value(rule(css, '.lc-session .lc-body > .lc-thread:is([data-card="on"], [data-card="open"])'), "z-index"), "3", "the panel is drawn over the card");
+  assert.equal(value(rule(css, '.lc-session .lc-body > .lc-thread[data-room="card"]:is([data-card="on"], [data-card="open"])'), "z-index"), "3", "the panel is drawn over the card");
   // With the panel over the paper (a session under 786) the card still floats over it, as over the whole window.
   const narrow = [...css.matchAll(/@container lc-session \(max-width: 786px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
   assert.match(narrow, /\.lc-session\[data-panel\] \.lc-thread > :not\(\.lc-top\):not\(\.lc-pin\) \{\s*visibility: hidden;/, "the card is hidden with the chat under a narrow session's panel");

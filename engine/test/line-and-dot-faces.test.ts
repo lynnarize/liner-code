@@ -110,7 +110,7 @@ test("Design's tools are an upright rail on the canvas's left edge, the panel ru
   // A fitted design starts past the rail, so neither the say bar nor a frame's name sits under it.
   assert.match(read("design/Canvas.tsx"), /x: 70 \+ RAIL_W \+/, "a fit lays the design under the rail");
   // The panel is beside the canvas's column, not under its top row: the row is the column's own.
-  assert.ok(face.indexOf("<TopRow ") > face.indexOf('<div className="ld-col">') && face.indexOf('<div className="ld-insp-col">') > face.indexOf("<TopRow "), "the top row still runs over the panel");
+  assert.ok(face.indexOf("<TopRow ") > face.indexOf('<div className="ld-col">') && face.indexOf("<PanelCol>") > face.indexOf("<TopRow "), "the top row still runs over the panel");
   assert.equal(value(blocks(css, ".ld-bar")[0], "grid-template-columns"), undefined, "the row still centres something between its ends");
   // The panel's tab row is Code's (dock.css .lc-ptabs), not a strip of the inspector's own, and ends in the panel's button.
   const panel = read("design/panel/Panel.tsx");

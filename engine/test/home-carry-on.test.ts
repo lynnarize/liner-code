@@ -54,7 +54,9 @@ test("Closing Home's import banner keeps it away until a session it hasn't offer
   // By which sessions it offered, never by time: a Claude Code session still going on moves on every turn.
   assert.match(banner, /const fresh_ = c\.theirs\.filter\(\(x\) => !shut\.has\(keyOf\(x\)\)\);/, "the banner isn't kept away by the sessions it offered");
   assert.doesNotMatch(banner, /x\.at > shut/, "a session that moves on brings the closed banner back");
-  assert.match(banner, /if \(!fresh_\.length && !open\) return null;/);
+  // Kept away, it fades from its place before it goes (usePresence), and the pop-up holds the part up while it is open.
+  assert.match(banner, /usePresence\(fresh_\.length > 0, MOTION\.menuOut\)/);
+  assert.match(banner, /if \(!life\.mounted && !open\) return null;/);
   assert.match(banner, /localStorage\.setItem\(SHUT, JSON\.stringify\(ones\)\)/, "closing doesn't keep the sessions it offered");
 });
 

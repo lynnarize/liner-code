@@ -6,7 +6,7 @@
   plain verdict against what that model usually does on this Mac, the last turn's lines, and your models side by side over
   the last 7 days. It has no foot, and no chart of turns (the owner: "meaningless", so the verdict took its place).
 */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 import { speedVerdict, type SpeedInsight, type Thread } from "@contracts";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
@@ -19,18 +19,25 @@ const MODELS_SHOWN = 5;
 
 export function Speed({ thread, model }: { thread: Thread; model?: string }) {
   const s = thread.speed;
+  // Asked for as the pointer or the keyboard reaches it, so what it opens has its rows from the first frame: asked for once open,
+  // the pop-up came in at a third of its height and grew over the chat while you looked.
+  const [info, setInfo] = useState<SpeedInsight | null>(null);
+  const ask = (e: SyntheticEvent) => void (e.currentTarget.contains(e.target as Node) && rpc("usage.speed", { threadId: thread.id }).then(setInfo, () => {}));
   if (!s) return null;
   const tip = s.live ? `Writing about ${s.tps} tokens a second now` : s.whole ? `${s.tps} tokens a second over its last turn, tool runs and all` : `${s.tps} tokens a second while it wrote its last turn`;
   return (
+    <span className="lc-under-pre" onPointerEnter={ask} onFocus={ask}>
     <Pop label={`${tip}. How fast it writes`} tip={tip} side="top" align="end" width={330} triggerClass="lc-speed" trigger={<><I.speed size={12} /><b>{s.tps}</b>tok/s</>}>
-      {() => <SpeedPop thread={thread} model={model} />}
+      {() => <SpeedPop thread={thread} model={model} from={info} />}
     </Pop>
+    </span>
   );
 }
 
-export function SpeedPop({ thread, model }: { thread: Thread; model?: string }) {
+export function SpeedPop({ thread, model, from = null }: { thread: Thread; model?: string; /** What was asked for before it opened. */ from?: SpeedInsight | null }) {
   const providers = useEngine((s) => s.providers);
-  const [info, setInfo] = useState<SpeedInsight | null>(null);
+  const [read, setInfo] = useState<SpeedInsight | null>(null);
+  const info = read ?? from;
   const s = thread.speed;
   const live = Boolean(s?.live);
   // Asked again as a turn ends while it's open: the live figure becomes the last turn's, with its lines.

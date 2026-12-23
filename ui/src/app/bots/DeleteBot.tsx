@@ -19,7 +19,8 @@ export function DeleteBot({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       title={`Delete ${bot.name}?`}
       description={[`Its chat, job, memory, skills, files and routines go. The work it did stays under Sessions, with its name.${working ? ` ${working.title} stops where it is.` : ""}`, GROUPS_ON ? leavesWords(bot, groups, bots) : ""].filter(Boolean).join(" ")}
       confirm="Delete"
-      onConfirm={() => void rpc("bots.remove", { id: bot.id }).then(onClose, (e: unknown) => void toast.error(e instanceof Error ? e.message : String(e)))}
+      // Closed at the press: a bot at work takes about a second to stop, and the dialog stood there all that time as if it hadn't heard.
+      onConfirm={(done) => (done(), void rpc("bots.remove", { id: bot.id }).catch((e: unknown) => void toast.error(e instanceof Error ? e.message : String(e))))}
       onClose={onClose}
     />
   );

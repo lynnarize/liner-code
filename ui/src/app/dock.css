@@ -67,6 +67,7 @@
    tab chip), the row corner, the open one filled; each with its × while you point at it or it is open. The list scrolls
    sideways rather than wrap. */
 .lc-ptabs {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -85,6 +86,25 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+}
+/* With room for them all nothing is cut, so a tab on its way to a new place is seen whole. */
+.lc-ptabs-list:not([data-fade]) {
+  overflow: visible;
+}
+/* One closed fades where it stood, under those moving up over it, whose fills are whole for that moment so no two names mix. */
+:is(.lc-ptabs, .lc-top-tabs, .lc-terms) > [data-picture] {
+  z-index: 0;
+}
+:is(.lc-ptabs, .lc-top-tabs):has(> [data-picture]) > .lc-ptabs-list {
+  z-index: 1;
+}
+:is(.lc-ptabs, .lc-top-tabs, .lc-terms):has(> [data-picture]) :is(.lc-ptab, .lc-ptab-plus, .lc-terms-tab, .lc-terms-tabs > .lc-pane-tool):not([data-picture]) {
+  position: relative;
+  z-index: 1;
+  background-color: var(--lc-paper);
+}
+:is(.lc-ptabs, .lc-top-tabs, .lc-terms):has(> [data-picture]) :is(.lc-ptab, .lc-terms-tab)[data-on]:not([data-picture]) {
+  background: linear-gradient(var(--l-wash-2) 0 0), var(--lc-paper);
 }
 /* +, Fill the window and Hide the panel never shrink or scroll: only the tabs before them give way. */
 .lc-ptabs > :not(.lc-ptabs-list, .lc-grow) {

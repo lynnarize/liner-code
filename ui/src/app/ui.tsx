@@ -2,8 +2,8 @@
   Small pieces the screens share: an anchored glass panel with rich rows, agent discs, the
   model chip, badges and the session's status mark.
 */
-import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { Children, Component, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { useDismiss } from "@liner/lib/overlay";
 import { cx } from "@liner/lib/hooks";
 import type { AgentProfile, LimitWindow } from "@contracts";
@@ -14,9 +14,11 @@ import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
 import { panelLeft, panelSide, placeMenu, sideMenuLeft, TOP_ROW, type Box } from "./menu-place";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "./menu-keys";
-import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, stageAfter, type CardStage, type Stage } from "./motion";
+import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, rowsAfter, stageAfter, type CardStage, type Stage } from "./motion";
 import { RollingNumber } from "@liner/components/rolling-number/rolling-number";
 import { Switch, type SwitchProps } from "@liner/components/switch/switch";
+import { toast, type ToastOptions } from "@liner/components/toast/toast";
+import { partingOf } from "./glide";
 
 /** A callback that keeps one identity while it calls the latest one given, so it doesn't redraw what it's handed to (a memoised Turn, Session, a sidebar row). */
 export function useSteady<A extends unknown[], R = void>(fn: ((...a: A) => R) | undefined) {
@@ -35,16 +37,13 @@ const samePlace = (a: Place, b: Place) => a.ready === b.ready && a.side === b.si
 /**
   A part that closes with a motion (a menu, a side menu, a tip): it stays on screen in its closing state until its exit
   ends (`end`, from its transitionend) or, if that never comes (a hidden window, Reduce motion, nothing animated), until a
-  timer a little past `ms` (motion.ts stageAfter). `again`: open once more after an exit began, so it doesn't replay its
-  entrance from nothing and flash; it goes back from where the exit had got to.
+  timer a little past `ms` (motion.ts stageAfter). Open once more after an exit began it is the same element still, so it goes
+  back from where the exit had got to, as long as it comes in by a transition and not by an animation (app.css, .lc-pop-panel).
 */
 export function usePresence(open: boolean, ms: number) {
   const [stage, setStage] = useState<Stage>(open ? "open" : "shut");
   const now = stageAfter(stage, open ? "open" : "close");
   if (now !== stage) setStage(now);
-  const back = useRef(false);
-  if (now === "closing") back.current = true;
-  if (now === "shut") back.current = false;
   const end = useCallback(() => setStage((s) => stageAfter(s, "ended")), []);
   const closing = now === "closing";
   useEffect(() => {
@@ -56,7 +55,30 @@ export function usePresence(open: boolean, ms: number) {
   const onEnd = (e: { target: EventTarget; currentTarget: EventTarget; propertyName?: string }) => {
     if (closing && e.target === e.currentTarget && (e.propertyName === undefined || e.propertyName === "opacity")) end();
   };
-  return { mounted: now !== "shut", closing, again: now === "open" && back.current, onEnd };
+  return { mounted: now !== "shut", closing, onEnd };
+}
+
+/**
+  For a part over the page that its owner may take away while it shows (a row deleted under its own open menu, a page left with
+  a menu up): it would go in one frame, its exit cut or never begun. Drawn inside it, this leaves a still picture as it goes, which
+  finishes the fade in its place (glide.ts partingOf). One that closes in its own time has faded already and leaves nothing.
+  (A part of its own, since only something inside what is being removed is told before it is out of the page.)
+*/
+export function Parting({ of, ms = MOTION.menuOut }: { of: RefObject<HTMLElement | null>; ms?: number }) {
+  const el = useRef<HTMLElement | null>(null);
+  useEffect(() => void (el.current = of.current), []);
+  useLayoutEffect(() => () => void (el.current && partingOf(el.current, ms)), []);
+  return null;
+}
+
+/**
+  Stands a menu where it comes in from, in the frame before it shows: placed and measured but not yet ready, it is held 4px off
+  and at 96% on the side it opens to (app.css), and its styles are worked out there, so becoming ready moves it to rest from
+  that side. A transition and not an animation, so closed halfway in it turns round from where it is.
+*/
+function standOff(p: HTMLElement, side: string) {
+  p.dataset.side = side;
+  void getComputedStyle(p).transform;
 }
 
 /** A closing panel's parts: a side menu opened from it closes with it. */
@@ -65,9 +87,9 @@ const Closing = createContext(false);
 /**
   What a panel holds while it closes: drawn as it was when it closed and not again from its caller, whose rows may be gone by
   then (a menu for a row just deleted). Parts inside that redraw on their own and fail meanwhile draw nothing rather than take
-  the window down; a failure while it is open is passed on as ever.
+  the window down; a failure while it is open is passed on as ever. Give it `closing ? null : children`: what it held stays.
 */
-class Held extends Component<{ hold: boolean; children: ReactNode }, { error: unknown; wasHold: boolean }> {
+export class Held extends Component<{ hold: boolean; children: ReactNode }, { error: unknown; wasHold: boolean }> {
   state = { error: undefined as unknown, wasHold: false };
   static getDerivedStateFromError(error: unknown) {
     return { error: error ?? new Error("A closing panel failed") };
@@ -102,12 +124,15 @@ const KEEP_MIN = 260;
   opens beside the sidebar, never over your sessions), its top a little above the trigger's so
   its title sits level with it; with no room there it opens under the trigger as any other.
 */
-function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>, prefer: Side, align: "start" | "end" | "center", width: number | "trigger" | "within", keep: boolean, beside: "left" | "right" | false = false, within?: () => HTMLElement | null, whole = false, out = 0) {
+function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>, prefer: Side, align: "start" | "end" | "center", width: number | "trigger" | "within", keep: boolean, beside: "left" | "right" | false = false, within?: () => HTMLElement | null, whole = false, out = 0, least = 0) {
   const [at, setAt] = useState<Place>({ side: prefer, top: -9999, left: -9999, ready: false });
   useLayoutEffect(() => {
     if (!open) return setAt((a) => ({ ...a, ready: false }));
     // A place measured again the same keeps the one it has, so the panel isn't drawn again for nothing.
-    const settle = (next: Place) => setAt((was) => (samePlace(was, next) ? was : next));
+    const settle = (next: Place) => {
+      if (panel.current && !panel.current.hasAttribute("data-ready")) standOff(panel.current, next.side);
+      setAt((was) => (samePlace(was, next) ? was : next));
+    };
     const place = () => {
       const a = anchor.current;
       const p = panel.current;
@@ -128,7 +153,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       const from = Math.round((b ? b.right : r.right) + GAP + 2);
       const wide = typeof width === "number" ? Math.min(width, vw - EDGE - from) : 0;
       const right = beside === "right" && wide >= Math.min(220, typeof width === "number" ? width : 220);
-      const w = Math.min(width === "trigger" ? r.width : width === "within" ? hi - lo : width, hi - lo);
+      const w = Math.min(width === "trigger" ? Math.max(r.width, least) : width === "within" ? hi - lo : width, hi - lo);
       // Measured at the width it will have: one first drawn at its own width wraps otherwise, and its
       // height (and so where a panel over its trigger starts) would be a line out until it settled.
       p.style.width = `${right ? wide : w}px`;
@@ -148,7 +173,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       const max = slide ? Math.min(room!, vh - EDGE - TOP_ROW) : room;
       const tall = Math.min(h, max ?? h);
       // It grows out of its trigger, from the edge it hangs from, wherever it was placed (above, below, beside).
-      const grow = (s: Place["side"], left: number, top: number, width: number, height: number) => originCss(originOf(s, { left, top, width, height }, r));
+      const grow = (s: Place["side"] | "over", left: number, top: number, width: number, height: number) => originCss(originOf(s, { left, top, width, height }, r));
       if (right) {
         const fit = Math.min(h, vh - EDGE - TOP_ROW);
         const top = Math.max(TOP_ROW, Math.min(r.top - 8, vh - EDGE - fit));
@@ -165,7 +190,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       }
       const left = panelLeft(align, r, w, lo, hi, out);
       const top = slide ? vh - EDGE - tall : side === "bottom" ? r.bottom + GAP : Math.max(TOP_ROW, r.top - GAP - tall);
-      settle({ side, top: Math.round(top), left: Math.round(left), max, w, origin: grow(side, Math.round(left), Math.round(top), w, tall), ready: true });
+      settle({ side, top: Math.round(top), left: Math.round(left), max, w, origin: grow(slide ? "over" : side, Math.round(left), Math.round(top), w, tall), ready: true });
     };
     place();
     window.addEventListener("resize", place);
@@ -178,8 +203,9 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       if (anchor.current && t.contains(anchor.current)) place();
     };
     window.addEventListener("scroll", moved, true);
-    // Content that arrives after it opens (a list still loading) gets room, or the other side.
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => place());
+    // Content that arrives after it opens (a list still loading) gets room, or the other side. Drawn before the frame it came in is
+    // shown (flushSync): left to React's own time, the menu stood one frame where its old height had put it.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(place));
     const watch = () => {
       ro?.disconnect();
       for (const c of panel.current?.children ?? []) ro?.observe(c);
@@ -190,7 +216,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
     // place and the levels ran down over the message box and off the window. Only its own parts: what changes deeper in
     // (a long list's rows as it scrolls) is not watched, as measuring would put that list back at its top.
     // A closing panel stays where it was for its exit.
-    const mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => panel.current?.hasAttribute("data-closing") || (watch(), place()));
+    const mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => panel.current?.hasAttribute("data-closing") || (watch(), flushSync(place)));
     if (panel.current) mo?.observe(panel.current, { childList: true });
     return () => {
       mo?.disconnect();
@@ -230,6 +256,7 @@ export function Pop({
   align = "start",
   side = "bottom",
   width = 300,
+  least,
   className,
   triggerClass,
   disabled,
@@ -253,6 +280,8 @@ export function Pop({
   side?: "top" | "bottom" | "left" | "right";
   /** Its width, or the trigger's own ("trigger"), as a menu under a sidebar entry, or all of `within`'s ("within"). */
   width?: number | "trigger" | "within";
+  /** With "trigger": never narrower than this, for a field too short for its own choices. */
+  least?: number;
   className?: string;
   triggerClass?: string;
   disabled?: boolean;
@@ -299,7 +328,7 @@ export function Pop({
   }, [open]);
   // Shut, it stays on screen for its exit (usePresence), placed where it was, then goes.
   const life = usePresence(open, MOTION.menuOut);
-  const at = usePlace(life.mounted, btn, panel, side === "left" || side === "right" ? "bottom" : side, align, width, keep, side === "left" || side === "right" ? side : false, within, bare, out);
+  const at = usePlace(life.mounted, btn, panel, side === "left" || side === "right" ? "bottom" : side, align, width, keep, side === "left" || side === "right" ? side : false, within, bare, out, least);
   useDismiss(open, () => setOpen(false), [wrap, panel, inside], btn);
   const close = () => {
     setOpen(false);
@@ -330,7 +359,6 @@ export function Pop({
             data-align={align}
             data-ready={at.ready || undefined}
             data-closing={life.closing || undefined}
-            data-again={life.again || undefined}
             data-over={(over && !life.closing) || undefined}
             // Closing, it takes no presses and a screen reader no longer finds it; the trigger has the keyboard already.
             inert={life.closing || undefined}
@@ -357,6 +385,7 @@ export function Pop({
               }
             }}
           >
+            <Parting of={panel} />
             <Closing.Provider value={life.closing}>
               <Subs.Provider value={subs}>
                 <InMenu.Provider value={menu}>
@@ -378,7 +407,7 @@ export function Pop({
 */
 export function ContextMenu({ at, label, onClose, children, width = 240 }: { at: { x: number; y: number; under?: Box; row?: Box } | null; label: string; onClose: () => void; children: (close: () => void) => ReactNode; width?: number }) {
   const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; max?: number; side: "top" | "bottom"; origin: string } | null>(null);
+  const [put, setPos] = useState<{ n: number; top: number; left: number; max?: number; side: "top" | "bottom"; origin: string } | null>(null);
   const { subs, inside } = useSubs();
   useDismiss(Boolean(at), onClose, [panel, inside]);
   // Focus goes back where it was when the menu goes: a row whose menu the keyboard opened keeps the keyboard.
@@ -390,8 +419,15 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
   }, [shown]);
   // Shut, it stays where it was for its exit (usePresence): the place it was opened at is kept until it has gone.
   const life = usePresence(shown, MOTION.menuOut);
+  // Asked for at another place while it shows or fades (a right-click on another row), it comes in there as a new menu, and the old
+  // one fades where it was: one panel carried across the window in a frame read as a jump.
   const last = useRef(at);
+  const n = useRef(1);
+  if (!life.mounted) last.current = null;
+  if (at && last.current && (at.x !== last.current.x || at.y !== last.current.y)) n.current++;
   if (at) last.current = at;
+  const nth = n.current;
+  const pos = put?.n === nth ? put : null;
   const held = at ?? (life.mounted ? last.current : null);
   useLayoutEffect(() => {
     const p = panel.current;
@@ -408,33 +444,34 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
       // It grows from what opened it: the ··· it hangs from, else the pointer, on the side it was put (over it or under it).
       const from = at.under ? { left: at.under.left, top: at.under.top, width: at.under.right - at.under.left, height: at.under.bottom - at.under.top } : { left: at.x, top: at.y, width: 0, height: 0 };
       const origin = originCss(originOf(to.side, { left: to.left, top: to.top, width: w, height: to.max ?? h }, from));
-      setPos((was) => (was && was.top === to.top && was.left === to.left && was.max === to.max && was.side === to.side && was.origin === origin ? was : { top: to.top, left: to.left, max: to.max, side: to.side, origin }));
+      if (!p.hasAttribute("data-ready")) standOff(p, to.side);
+      setPos((was) => (was && was.n === nth && was.top === to.top && was.left === to.left && was.max === to.max && was.side === to.side && was.origin === origin ? was : { n: nth, top: to.top, left: to.left, max: to.max, side: to.side, origin }));
     };
     place();
     // A list that opens in the menu's place (Snooze until, Move to a group) is another height: the menu keeps to its button, above or below.
     // The panel itself is watched, since its rows may sit in a part that draws no box of its own (display: contents).
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(place));
     ro?.observe(p);
     window.addEventListener("resize", place);
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", place);
     };
-  }, [held?.x, held?.y, width]);
+  }, [held?.x, held?.y, width, nth]);
   // The first row has the keyboard once it is placed; placed again (a list opened in it), the focus stays where the list put it.
   useEffect(() => {
     if (pos && at) panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
-  }, [Boolean(pos)]);
+  }, [pos?.n]);
   if (!held) return null;
   return createPortal(
     <div
+      key={nth}
       ref={panel}
       className="l-pop lc-pop-panel lc-layer"
       // The side it was put on, over the pointer or under it, so it grows from that edge (it said "bottom" whatever happened).
       data-side={pos?.side ?? "bottom"}
       data-ready={pos ? true : undefined}
       data-closing={life.closing || undefined}
-      data-again={life.again || undefined}
       inert={life.closing || undefined}
       aria-hidden={life.closing || undefined}
       role="menu"
@@ -450,6 +487,7 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
         }
       }}
     >
+      <Parting of={panel} />
       <Closing.Provider value={life.closing}>
         <Subs.Provider value={subs}>
           <InMenu.Provider value>
@@ -504,12 +542,13 @@ export function MenuList({ className, label, children }: { className?: string; l
   (from the left for a path, `whichPath`, so its end shows) and whole in its tooltip. A note that isn't words (code, two
   lines) can't be a tooltip, so without `keepNote` it shows there too rather than being dropped.
   `rove`: one of the rows the arrow keys walk in a place that walks them (the model picker's pinned rows, Models.tsx rove).
+  `first`: the row the keyboard starts on as the menu opens (a Select's own pick), in place of the menu's first.
   Picked, its tick goes at the end and the icon stays (`keepIcon` is how that was asked for once; it is the
   rule now, and the prop stays so the rows that pass it need no change).
   `danger`: the confirm's look, a row about to do what can't be undone (ConfirmRow). `forGood`: a row
   that deletes for good is red from the start; one that can be undone (Archive) never is.
 */
-export function Row({ title, note, keepNote, which, whichPath, rove, on, icon, end, opens, chevron, disabled, keepIcon: _keepIcon, danger, forGood, red, label, back, onPick, onBlur }: { title: ReactNode; note?: ReactNode; keepNote?: boolean; which?: string; whichPath?: boolean; rove?: boolean; on?: boolean; icon?: ReactNode; end?: ReactNode; opens?: string; chevron?: boolean; disabled?: boolean; keepIcon?: boolean; danger?: boolean; forGood?: boolean; red?: boolean; label?: string; back?: boolean; onPick?: () => void; onBlur?: () => void }) {
+export function Row({ title, note, keepNote, which, whichPath, rove, first, on, icon, end, opens, chevron, disabled, keepIcon: _keepIcon, danger, forGood, red, label, back, onPick, onBlur }: { title: ReactNode; note?: ReactNode; keepNote?: boolean; which?: string; whichPath?: boolean; rove?: boolean; first?: boolean; on?: boolean; icon?: ReactNode; end?: ReactNode; opens?: string; chevron?: boolean; disabled?: boolean; keepIcon?: boolean; danger?: boolean; forGood?: boolean; red?: boolean; label?: string; back?: boolean; onPick?: () => void; onBlur?: () => void }) {
   const tickEnd = Boolean(on);
   const inMenu = useContext(InMenu);
   const shown = keepNote && note;
@@ -524,7 +563,7 @@ export function Row({ title, note, keepNote, which, whichPath, rove, on, icon, e
     <span className="lc-row-which">{loose}</span>
   ) : undefined;
   return (
-    <button type="button" className="lc-row l-focus" role={inMenu ? (on === undefined ? "menuitem" : "menuitemcheckbox") : undefined} aria-label={label} aria-haspopup={opens ? "menu" : undefined} data-opens={opens} data-back={back || undefined} data-rove={rove || undefined} title={tip} data-on={on || undefined} data-danger={danger || undefined} data-for-good={forGood || red || undefined} data-bare={icon ? undefined : true} disabled={disabled} aria-pressed={inMenu ? undefined : on} aria-checked={inMenu ? on : undefined} onClick={onPick} onBlur={onBlur}>
+    <button type="button" className="lc-row l-focus" role={inMenu ? (on === undefined ? "menuitem" : "menuitemcheckbox") : undefined} aria-label={label} aria-haspopup={opens ? "menu" : undefined} data-opens={opens} data-back={back || undefined} data-rove={rove || undefined} data-autofocus={first || undefined} title={tip} data-on={on || undefined} data-danger={danger || undefined} data-for-good={forGood || red || undefined} data-bare={icon ? undefined : true} disabled={disabled} aria-pressed={inMenu ? undefined : on} aria-checked={inMenu ? on : undefined} onClick={onPick} onBlur={onBlur}>
       {icon && <span className="lc-row-tick">{icon}</span>}
       <span className="lc-row-t">
         {aside ? (
@@ -599,11 +638,6 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
   const life = usePresence(open, MOTION.menuOut);
   const outerClosing = useContext(Closing);
   const closing = life.closing || outerClosing;
-  // Back from an exit (its own or its menu's), it goes back from where that had got to rather than entering again.
-  const exited = useRef(false);
-  if (closing) exited.current = true;
-  if (!life.mounted) exited.current = false;
-  const again = !closing && exited.current;
   // Counted as the menu's own while it shows, so a press in it doesn't close the menu.
   useLayoutEffect(() => {
     const p = panel.current;
@@ -633,6 +667,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
     const side = left < m.left ? "left" : "right";
     // It grows out of its row, from the edge it opened beside.
     const origin = originCss(originOf(side, { left: Math.round(left), top: Math.round(top), width: w, height: fit }, rr));
+    if (!p.hasAttribute("data-ready")) standOff(p, side);
     setPos({ top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, origin });
     setLeftward(side === "left");
   }, [open, life.mounted, width]);
@@ -689,7 +724,6 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
             data-side={pos?.side ?? "right"}
             data-ready={pos ? true : undefined}
             data-closing={closing || undefined}
-            data-again={again || undefined}
             inert={closing || undefined}
             aria-hidden={closing || undefined}
             role="menu"
@@ -714,6 +748,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
               }
             }}
           >
+            <Parting of={panel} />
             <Closing.Provider value={closing}>
               <InMenu.Provider value>
                 <Held hold={closing}>{closing ? null : children(done)}</Held>
@@ -788,10 +823,144 @@ export function SureButton({ className, attrs, sure, onConfirm, children }: { cl
   const c = useConfirm();
   return (
     <button type="button" className={className} {...attrs} data-danger={c.asked || undefined} aria-live="polite" onBlur={c.reset} onClick={() => c.press(onConfirm)}>
-      {c.asked ? sure : children}
+      <AskWords asked={c.asked}>{c.asked ? sure : children}</AskWords>
     </button>
   );
 }
+/** The words of a button that asks before it acts: as they turn into the question, and back, the new ones fade in. As first drawn they are just there. */
+export function AskWords({ asked, children }: { asked: boolean; children: ReactNode }) {
+  const was = useRef(asked);
+  const turned = useRef(false);
+  if (was.current !== asked) (was.current = asked), (turned.current = true);
+  return (
+    <span key={String(asked)} className="lc-ask-w" data-turned={turned.current || undefined}>
+      {children}
+    </span>
+  );
+}
+/* ---------- Copy ---------- */
+
+/** The one "Copied" toast: said again, it takes the last one's place rather than stacking under it. */
+const COPIED = -1;
+/** Says a copy worked, for one made from a menu row or a command, where no button stays to show it (CopyIcon does). */
+export function saidCopied(words = "Copied", opts?: ToastOptions) {
+  // One on its way out would go on leaving with the new words in it.
+  if (toast.get().some((t) => t.id === COPIED && t.removing)) toast.remove(COPIED);
+  toast(words, { ...opts, id: COPIED });
+}
+/** Puts words on the clipboard and says in words when it couldn't. True once they are there. */
+export async function copyText(text: string | (() => string | Promise<string>)): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(typeof text === "string" ? text : await text());
+    return true;
+  } catch (e) {
+    toast.error("Couldn't copy it", { description: e instanceof Error ? e.message : String(e) });
+    return false;
+  }
+}
+/** Whether a copy worked a moment ago (MOTION.copied), and what to call once one did. A second copy starts the moment afresh. */
+export function useCopied() {
+  const [on, setOn] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const mark = () => {
+    window.clearTimeout(timer.current);
+    setOn(true);
+    timer.current = window.setTimeout(() => setOn(false), MOTION.copied);
+  };
+  return [on, mark] as const;
+}
+/**
+  The one Copy button: an icon button whose own icon turns into a tick, in ink, once the clipboard has the words, and back after
+  a moment. So the answer is where you pressed, and no toast says it across the window. Its name never changes (a button renamed
+  under the focus is read twice); a line only a screen reader hears says "Copied". A copy that fails says so in a toast. `label` is
+  its name and its tip (`title` for another tip, or a key). `text` may be a function, for words that take time to get.
+  While it says so it has data-copied, for a row that hides its buttons when the pointer leaves (app.css keeps two such rows up).
+*/
+export function CopyIcon({ text, label, title = label, size = 16, className, small, disabled, onCopied }: { text: string | (() => string | Promise<string>); label: string; title?: string; size?: number; className?: string; small?: boolean; disabled?: boolean; onCopied?: () => void }) {
+  const [on, mark] = useCopied();
+  const here = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={here} type="button" className={cx("lc-ib lc-copy l-focus", className)} data-size={small ? "sm" : undefined} data-copied={on || undefined} aria-label={label} title={title} disabled={disabled} onClick={() => void copyText(text).then((ok) => ok && here.current && (mark(), onCopied?.()))}>
+        <I.copy size={size} />
+        <I.check size={size} />
+      </button>
+      <span className="l-sr-only" role="status">
+        {on ? "Copied" : ""}
+      </span>
+    </>
+  );
+}
+
+/* ---------- Unfold ---------- */
+
+/**
+  Something that opens in place under what was pressed: it unrolls on the app's fold (.lc-fold, 240ms both ways), and is in the page
+  only while it is open or folding. Folding, it is drawn as it was (Held: what it shows may be gone by then) and takes no press or key.
+  Pressed again halfway it turns round from where it is. There as the page opens, it is simply there. A caller whose own root has
+  data-open and wants the .lc-fold itself does the same with usePresence(open, MOTION.fold). A field in it that takes the focus as it
+  opens must do so with preventScroll, or the browser scrolls to it mid-fold.
+*/
+export function Unfold({ open, className, still: there = open, onGone, children }: { open: boolean; className?: string; /** Simply there on its first draw, not unrolled (what is open from the start is, unless said). */ still?: boolean; /** Once it has folded away. */ onGone?: () => void; children: ReactNode }) {
+  const life = usePresence(open, MOTION.fold);
+  // Still until it has been shut once: what is open on the first draw was not opened by anybody.
+  const still = useRef(there);
+  if (!open) still.current = false;
+  const box = useRef<HTMLDivElement>(null);
+  // Unrolled, it is simply there from then on: a chat hidden behind an add-on's tab and shown again starts its styles anew, and
+  // every fold you had opened unrolled again.
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => {
+      still.current = true;
+      box.current?.setAttribute("data-still", "true");
+    }, MOTION.fold + EXIT_SLACK);
+    return () => window.clearTimeout(t);
+  }, [open]);
+  useEffect(() => {
+    if (!life.mounted) onGone?.();
+  }, [life.mounted]);
+  if (!life.mounted) return null;
+  return (
+    <div ref={box} className={cx("lc-unfold", className)} data-open={open || undefined} data-still={still.current || undefined}>
+      <div className="lc-fold">
+        <div inert={life.closing || undefined} aria-hidden={life.closing || undefined}>
+          <Held hold={life.closing}>{life.closing ? null : children}</Held>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+  Rows that come and go one at a time under your hand (a rule removed, a model added): one that goes folds away where it stood and
+  one that comes unrolls, so the rows under it slide rather than jump. Give it the rows with their keys. A change of `view` (what is
+  searched for, another list), or more than `most` rows at once, is a new list, not a change to this one, and is simply there. Each
+  row stands in a wrapper of its own (`className`), which is what the list's own rules see.
+*/
+export function UnfoldRows({ className, view, most = 3, children }: { className?: string; view?: unknown; most?: number; children: ReactNode }) {
+  const [, redraw] = useState(0);
+  const kids = Children.toArray(children).filter(isValidElement) as ReactElement[];
+  const was = useRef<{ view: unknown; rows: { key: string; here: boolean; still: boolean }[] } | null>(null);
+  const keys = kids.map((k) => String(k.key));
+  const before = was.current;
+  const rows = rowsAfter(before && before.view === view ? before.rows : null, keys, most);
+  was.current = { view, rows };
+  return (
+    <>
+      {rows.map((r) => (
+        <Unfold key={r.key} open={r.here} still={r.still} className={className} onGone={() => was.current && ((was.current.rows = was.current.rows.filter((x) => x.key !== r.key || x.here)), redraw((n) => n + 1))}>
+          {kids[keys.indexOf(r.key)]}
+        </Unfold>
+      ))}
+    </>
+  );
+}
+
+/** For a field in something that unrolls (`ref={takeFocus}` in place of autoFocus): the browser would scroll to it while its box is still shut. */
+export const takeFocus = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
+
 /**
   A menu's grey label (12px, fourth ink, 26 high, 10 in), over the rows it names: "Dev servers", "This session". A menu
   with more than one kind of choice names each group with one, a Sep between groups (lit sheets, 2026-12-12).
@@ -947,9 +1116,11 @@ export function HoverNote({ note, children, className, width = 280 }: { note: Re
   const timer = useRef<number | undefined>(undefined);
   const stage = useRef<CardStage>("hidden");
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
-  // Fading out (data-closing), and back from a fade (data-again), so it returns from where the fade had got to.
+  // Fading out (data-closing); reached again it returns from where the fade had got to.
   const [fading, setFading] = useState(false);
-  const [again, setAgain] = useState(false);
+  // Taking over from another note, it is there at once: the two trade places in one frame rather than one going and one coming.
+  const [swap, setSwap] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
   const me = useRef({ drop: () => {} });
   const place = () => {
     const r = at.current?.getBoundingClientRect();
@@ -960,26 +1131,26 @@ export function HoverNote({ note, children, className, width = 280 }: { note: Re
   /** Where motion.ts cardAfter says it goes next, with its timer. */
   const to = (n: { to: CardStage; wait?: number; swap?: boolean }) => {
     window.clearTimeout(timer.current);
-    const was = stage.current;
     stage.current = n.to;
     if (n.to === "shown") {
       place();
-      if (was === "fading") setAgain(true);
       setFading(false);
       // One note at a time: another still up gives way at once, so moving along goes from one to the next with no wait and no blink.
-      if (notesUp && notesUp !== me.current) notesUp.drop();
+      const over = notesUp !== null && notesUp !== me.current;
+      if (over) notesUp!.drop();
+      setSwap(over);
       notesUp = me.current;
     }
     if (n.to === "fading") setFading(true);
     if (n.to === "hidden") {
       setPos(null);
       setFading(false);
-      setAgain(false);
       if (notesUp === me.current) notesUp = null;
     }
     if (n.wait !== undefined) timer.current = window.setTimeout(() => to(cardAfter(stage.current, "timer")), n.wait);
   };
-  me.current.drop = () => to({ to: "hidden" });
+  // Hidden first, so no picture of it is left fading beside the one that takes over.
+  me.current.drop = () => (box.current?.style.setProperty("visibility", "hidden"), to({ to: "hidden" }));
   useEffect(
     () => () => {
       window.clearTimeout(timer.current);
@@ -1004,7 +1175,7 @@ export function HoverNote({ note, children, className, width = 280 }: { note: Re
       onKeyDown={(e) => e.key === "Escape" && pos && !fading && (e.stopPropagation(), fade())}
     >
       {children}
-      {pos && createPortal(<span role="tooltip" className="lc-hnote" data-closing={fading || undefined} data-again={again || undefined} aria-hidden={fading || undefined} style={{ ...pos, width }}>{note}</span>, document.body)}
+      {pos && createPortal(<span ref={box} role="tooltip" className="lc-hnote" data-closing={fading || undefined} data-swap={swap || undefined} aria-hidden={fading || undefined} style={{ ...pos, width }}><Parting of={box} ms={MOTION.cardFade} />{note}</span>, document.body)}
     </span>
   );
 }

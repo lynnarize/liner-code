@@ -26,6 +26,8 @@ export const MOTION = {
   /** The sidebar's and the panel's width with Motion set to Full. */
   sideOpen: 300,
   sideShut: 240,
+  /** How long a Copy button shows its tick before its own icon comes back. */
+  copied: 1400,
   /** Under the system's Reduce motion, what still fades. */
   reduced: 100,
 } as const;
@@ -60,13 +62,15 @@ export type Rect = { left: number; top: number; width: number; height: number };
 /**
   The point a panel grows out of and shrinks back into, in px from its own top left: the trigger's centre on the edge the
   panel hangs from. Under its trigger, the panel's top edge at the trigger's centre across; over it, its bottom edge; opened
-  to the trigger's left, its right edge level with the trigger's middle; to its right, its left edge. The point stays on the
+  to the trigger's left, its right edge level with the trigger's middle; to its right, its left edge; slid over its trigger for want
+  of room on either side ("over"), the trigger's own middle, wherever that is in it. The point stays on the
   panel, so one pushed along by the window's edge still grows from its own edge nearest the trigger.
 */
-export function originOf(side: "top" | "bottom" | "left" | "right", panel: Rect, trigger: Rect): { x: number; y: number } {
+export function originOf(side: "top" | "bottom" | "left" | "right" | "over", panel: Rect, trigger: Rect): { x: number; y: number } {
   const clamp = (v: number, max: number) => Math.round(Math.max(0, Math.min(max, v)));
   const cx = clamp(trigger.left + trigger.width / 2 - panel.left, panel.width);
   const cy = clamp(trigger.top + trigger.height / 2 - panel.top, panel.height);
+  if (side === "over") return { x: cx, y: cy };
   if (side === "bottom") return { x: cx, y: 0 };
   if (side === "top") return { x: cx, y: Math.round(panel.height) };
   if (side === "left") return { x: Math.round(panel.width), y: cy };
@@ -141,4 +145,84 @@ export function cardAfter(s: CardStage, e: "enter" | "leave" | "timer"): { to: C
   if (s === "lingering") return { to: "fading", wait: MOTION.cardFade };
   if (s === "fading") return { to: "hidden" };
   return { to: s };
+}
+
+/* ---------- Lists that move (glide.ts) ---------- */
+
+/** The settling curve (app.css --lc-ease-settle) and the closing one (--lc-ease-in), for motion set from script. */
+export const SETTLE = "cubic-bezier(0.2, 0, 0, 1)";
+export const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
+
+/** Where a part sits in its list by the layout, and its size. */
+export type Spot = { x: number; y: number; w: number; h: number };
+/** What the scroller shows of the list: how far it is scrolled, how tall it is, and whether it is at its end. */
+export type View = { top: number; height: number; atEnd: boolean };
+/** What changed between two layouts of a list. `dx`, `dy`: from a part's new place back to where it was seen. `there`: parts with a new place and no way to go to it (out of sight, or seen there already). */
+export type Moves = { moved: { key: string; dx: number; dy: number }[]; there: string[]; came: string[]; went: string[] };
+
+/**
+  How far the scroller moved the list by itself between two layouts: a list that got shorter near its end is pulled down by
+  the browser, and a glide that didn't count it would start from the wrong place. A scroll of the person's own is not this.
+*/
+export const pulled = (was: View | undefined, now: View | undefined): number => (was && now && now.atEnd && now.top < was.top ? now.top - was.top : 0);
+
+/**
+  What stayed and moved (by a pixel or more), what is new, and what went. `on`: how far a part's running glide holds it from
+  its place now, so one that is moved again starts from where it is seen and never jumps. A part out of sight both before and
+  after doesn't travel, since nobody sees it; one that kept its place is in neither list, and a glide it is on runs on.
+*/
+export function movesOf(was: ReadonlyMap<string, Spot>, now: ReadonlyMap<string, Spot>, o: { was?: View; now?: View; on?: (key: string) => { x: number; y: number } } = {}): Moves {
+  const shift = pulled(o.was, o.now);
+  const seen = (s: Spot, v: View | undefined, off = 0) => !v || (s.y + off + s.h > v.top && s.y + off < v.top + v.height);
+  const moved: Moves["moved"] = [];
+  const there: string[] = [];
+  const came: string[] = [];
+  for (const [key, to] of now) {
+    const from = was.get(key);
+    if (!from) {
+      came.push(key);
+      continue;
+    }
+    if (Math.abs(from.x - to.x) < 1 && Math.abs(from.y - to.y + shift) < 1) continue;
+    const held = o.on?.(key) ?? { x: 0, y: 0 };
+    const dx = from.x + held.x - to.x;
+    const dy = from.y + held.y - to.y + shift;
+    if ((Math.abs(dx) < 1 && Math.abs(dy) < 1) || (!seen(from, o.was, held.y) && !seen(to, o.now))) there.push(key);
+    else moved.push({ key, dx, dy });
+  }
+  return { moved, there, came, went: [...was.keys()].filter((k) => !now.has(k)) };
+}
+
+/** Whether two layouts put the same parts in the same places. */
+export function sameSpots(a: ReadonlyMap<string, Spot>, b: ReadonlyMap<string, Spot>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, s] of a) {
+    const t = b.get(k);
+    if (!t || Math.abs(t.x - s.x) >= 1 || Math.abs(t.y - s.y) >= 1) return false;
+  }
+  return true;
+}
+
+/* ---------- Rows that fold in and out (ui.tsx UnfoldRows) ---------- */
+
+export type FoldRow = { key: string; /** In the list now; one that isn't is folding away. */ here: boolean; /** Simply there, not unrolled. */ still: boolean };
+
+/**
+  A list's rows after a change, those on their way out still among them, each after the row it stood under. `was` null is a new list:
+  its rows are simply there. So is a change of more than `most` rows at once, with nothing left folding: that is another list too.
+*/
+export function rowsAfter(was: readonly FoldRow[] | null, now: readonly string[], most = 3): FoldRow[] {
+  const known = new Map((was ?? []).map((r) => [r.key, r]));
+  const came = now.filter((k) => !known.get(k)?.here).length;
+  const went = (was ?? []).filter((r) => r.here && !now.includes(r.key)).length;
+  if (!was || came + went > most) return now.map((key) => ({ key, here: true, still: true }));
+  const rows: FoldRow[] = now.map((key) => ({ key, here: true, still: known.get(key)?.still ?? false }));
+  was.forEach((r, i) => {
+    if (now.includes(r.key)) return;
+    // After the nearest row over it that is still drawn, or at the top.
+    let at = 0;
+    for (let j = i - 1; j >= 0 && !at; j--) at = rows.findIndex((x) => x.key === was[j].key) + 1;
+    rows.splice(at, 0, { ...r, here: false });
+  });
+  return rows;
 }

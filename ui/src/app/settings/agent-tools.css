@@ -168,10 +168,10 @@
   min-width: 0;
 }
 /* A check tier's results under its row, a step in. */
-.lc-st-paper .lc-st-card > .lc-at-sub {
+.lc-st-paper .lc-at-sub {
   padding-left: 36px;
 }
-.lc-st-paper .lc-st-card > .lc-at-sub::before {
+.lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-at-sub::before {
   content: none;
 }
 /* Its rules are the card's (settings.css): a 1px line scaled to half, which a 1x screen still draws. */

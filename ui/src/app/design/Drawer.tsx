@@ -34,7 +34,9 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { getState, onStream, rpc, subscribe as subscribeEngine, useEngine } from "../engine";
 import { currentTab, getTabs, HOME_TAB, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
+import { useGlide } from "../glide";
 import { I, ModelMark, N } from "../icons";
+import { Late } from "../Late";
 import { codeProjects, markOf, plural, threadModel } from "../model";
 import * as os from "../os";
 import { PaneField } from "../Pane";
@@ -702,6 +704,13 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
   // The open design is always one of them: past the cut, it takes the last place.
   const openOne = found.find((e) => e.k === at);
   if (openOne && !rows.includes(openOne)) rows = [...rows.slice(0, fit - 1), openOne];
+  // A design that changes goes to the top, and one deleted or settled leaves: the rows under it glide to their new places.
+  const recent = useRef<HTMLElement>(null);
+  useGlide(
+    () => recent.current,
+    () => ({ pick: ".ld-dr-row, .ld-dr-all", key: (el) => el.dataset.dr ?? "all", view: `${sort}|${q}`, scroller: box.current, went: {} }),
+    [rows.map((e) => e.k).join("|"), sort, q],
+  );
   const designs = entries.filter((e) => !e.code).length;
   // Every row is in view (the list is cut to fit); only while the sidebar shows, and at most MAX_THUMBS, do they hold a page.
   const liveThumbs = new Set(shown ? rows.slice(0, MAX_THUMBS).map((e) => e.k) : []);
@@ -722,14 +731,16 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
           </p>
         </div>
       ) : (
-        <div className="ld-dr-none l-shimmer">Looking for designs</div>
+        <Late>
+          <div className="ld-dr-none l-shimmer">Looking for designs</div>
+        </Late>
       )
     ) : !entries.length ? (
       none
     ) : !found.length ? (
       <p className="ld-dr-none">{q ? "No design has that in its name." : "Every design is settled. The Library has them."}</p>
     ) : (
-      <section className="ld-dr-rows" aria-label="Recent designs">
+      <section ref={recent} className="ld-dr-rows" aria-label="Recent designs">
         {rows.map((e) => (
           <DesignRow key={e.k} e={e} current={e.k === at} live={liveThumbs.has(e.k)} inView={shown} looking={focused && e.k === at} fix={e.k === at && checksOn && checksFile === e.f.id ? toFixNow : 0} menu={menu} now={now} />
         ))}

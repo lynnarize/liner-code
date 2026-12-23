@@ -5,7 +5,7 @@ import { toast } from "@liner/components/toast/toast";
 import { I } from "../icons";
 import type { Look } from "../look";
 import { current, fromVSCode, readThemes, saveThemes, type Theme } from "../themes";
-import { Badge } from "../ui";
+import { Badge, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { Row as Field, Section as Group } from "./parts";
 
 export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => void }) {
@@ -54,7 +54,7 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
       }
     >
       <ThemeRow name="Liner" note="Light, dark and the accent above" colors={null} liner={liner} on={!look.custom} onUse={() => set({ custom: undefined })} />
-      {list.map((t) => (
+      <UnfoldRows className="lc-st-unrows">{list.map((t) => (
         <ThemeRow
           key={t.id}
           name={t.name}
@@ -68,13 +68,14 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
             if (look.custom === t.id) set({ custom: undefined });
           }}
         />
-      ))}
-      {making && (
+      ))}</UnfoldRows>
+      <Unfold open={Boolean(making)}>
+        {making && (
         <div className="lc-st-form lc-th-make">
           <div className="lc-st-form-g">
             <label>
               <span>Name</span>
-              <input className="lc-input" autoFocus value={making.name} onChange={(e) => setMaking({ ...making, name: e.target.value })} placeholder="Evening" />
+              <input className="lc-input" ref={takeFocus} value={making.name} onChange={(e) => setMaking({ ...making, name: e.target.value })} placeholder="Evening" />
             </label>
             <label>
               <span>Base</span>
@@ -110,10 +111,11 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
             </button>
           </div>
         </div>
-      )}
-      {pasting ? (
+        )}
+      </Unfold>
+      <Unfold open={pasting}>
         <div className="lc-st-form">
-          <textarea className="lc-input lc-mono" rows={6} autoFocus value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder='{ "name": "My theme", "type": "dark", "colors": { "editor.background": "#1e1e2e", … } }' spellCheck={false} aria-label="A VS Code theme's JSON" />
+          <textarea className="lc-input lc-mono" rows={6} ref={takeFocus} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder='{ "name": "My theme", "type": "dark", "colors": { "editor.background": "#1e1e2e", … } }' spellCheck={false} aria-label="A VS Code theme's JSON" />
           <div className="lc-st-form-f">
             <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setPasting(false)}>
               Cancel
@@ -123,7 +125,8 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
             </button>
           </div>
         </div>
-      ) : (
+      </Unfold>
+      {!pasting && (
         <p className="lc-st-none lc-quiet">
           Or{" "}
           <button type="button" className="lc-linkbtn l-focus" onClick={() => setPasting(true)}>

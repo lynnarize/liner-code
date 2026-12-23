@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { I } from "../../icons";
 import { PaneSection } from "../../Pane";
-import { NamedSwitch } from "../../ui";
+import { NamedSwitch, Unfold } from "../../ui";
 import { fmt } from "./css";
 
 // ---------- Which sections are open, per window
@@ -79,7 +79,7 @@ export function Section({ id, title, action = "open", onAction, actionLabel, chi
       }
     >
       {children}
-      {isOpen && more && <div className="ld-more">{more}</div>}
+      {more && <Unfold open={isOpen}>{more}</Unfold>}
     </PaneSection>
   );
 }

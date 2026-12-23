@@ -3,6 +3,10 @@
   a row's thumb and opened, and the opened thing's header, stage and box. The app's tokens only; a thing's own paper is white
   in either look, as a page or a sheet of paper is.
 */
+/* From one of the Library's pages to another (shelf.tsx ShelfPage). */
+.lc-apppage[data-still] {
+  animation: none;
+}
 .lc-lib-list {
   display: flex;
   flex-direction: column;

@@ -50,3 +50,12 @@ export class DraftMemory {
     this.checked = "";
   }
 }
+
+/**
+  The row that says the words are being read: only once the reading has taken SAY_AFTER, since the rules alone answer in a few
+  milliseconds and the row came and went in two frames on every send, the box jumping with it; then up for SAY_LEAST at least.
+*/
+export const SAY_AFTER = 200;
+export const SAY_LEAST = 600;
+/** How long until the row comes (`on`) or goes, given how long it has shown. */
+export const sayWait = (on: boolean, shownFor: number) => (on ? SAY_AFTER : Math.max(0, SAY_LEAST - shownFor));

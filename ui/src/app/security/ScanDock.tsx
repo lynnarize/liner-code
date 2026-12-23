@@ -17,7 +17,11 @@ import { loadItems, rpc, useEngine, useItems } from "../engine";
 import { setFace, useFace } from "../face";
 import { I, ModelMark, StateMark, StepMark, type StepState } from "../icons";
 import { duration, plural, toolMarkOf } from "../model";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { confirmPress } from "../confirm";
+import { partingOf } from "../glide";
+import { MOTION, SETTLE } from "../motion.ts";
+import { PaneFold } from "../Pane";
 import { goSecurity, useScan, useSecurity, useSecurityPage } from "./store";
 import { closeScan, foldScan, useDock, watchScans } from "./target-store";
 import { fixThemAsk } from "./target-summary";
@@ -29,6 +33,23 @@ const GAP = 16;
   which the Code face loads, doesn't bring Security's sheet and parts with it.
 */
 const toolName = (label: string) => label.replace(/\s+CLI$/i, "").trim() || label;
+
+/** Where each card and pill stands over the dock's foot, which is what holds still as they come and go. */
+const placesOf = (dock: HTMLElement | null) => new Map(dock ? [...dock.querySelectorAll<HTMLElement>(":scope > [data-dock]")].map((el) => [el.dataset.dock!, el.offsetTop - dock.offsetHeight]) : []);
+
+/** A card or a pill that goes (closed, folded into the other) leaves a still picture that fades where it stood: the dock is as small as what is left in it, so it can't fade in there. */
+function useParts(there: boolean) {
+  const me = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = me.current;
+    if (!el) return;
+    return () => {
+      const r = el.getBoundingClientRect();
+      partingOf(el, MOTION.menuOut, { into: document.body, put: (picture) => (Object.assign(picture.style, { position: "fixed", zIndex: "60", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0" }), picture) });
+    };
+  }, [there]);
+  return me;
+}
 
 export function ScanDock() {
   const list = useDock();
@@ -72,6 +93,21 @@ export function ScanDock() {
       root.style.removeProperty("--lc-scan-dock");
     };
   }, [list.length, lift]);
+  // Read as the dock is drawn again, before it changes: what stays glides from there to its new place.
+  const was = placesOf(box.current);
+  const dockKey = list.map((d) => `${d.scanId}:${d.folded}`).join("|");
+  useLayoutEffect(() => {
+    if (!box.current || prefersReducedMotion()) return;
+    const now = placesOf(box.current);
+    for (const el of box.current.querySelectorAll<HTMLElement>(":scope > [data-dock]")) {
+      const from = was.get(el.dataset.dock!);
+      const to = now.get(el.dataset.dock!)!;
+      if (from === undefined || Math.abs(from - to) < 1) continue;
+      // What a glide still on its way holds it off its place by, so the next one starts from where it is seen.
+      const held = parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "0") || 0;
+      el.animate([{ translate: `0 ${from - to + held}px` }, { translate: "0 0" }], { duration: MOTION.fold, easing: SETTLE });
+    }
+  }, [dockKey]);
   if (!list.length) return null;
   const open = [...list].reverse().find((d) => !d.folded);
   const pills = list.filter((d) => d !== open);
@@ -133,12 +169,13 @@ function Pill({ scanId }: { scanId: string }) {
   const running = r ? r.state === "running" || r.state === "asking" : false;
   const now = useNow(running);
   const { data: found } = useSecurity("security.findings.list", { ...(r ? { projectId: r.projectId } : {}), scan: scanId }, ["findings"]);
+  const me = useParts(Boolean(r));
   if (!r) return null;
   const open = (found ?? []).filter((f) => f.state === "open");
   const live = liveOf(items).words;
   const what = running ? `${live ? `${live.charAt(0).toLowerCase()}${live.slice(1)} · ` : ""}${duration(took(r, now))}` : r.target?.kind === "issue" && r.verdict ? (r.verdict === "real" ? "real" : r.verdict === "not-real" ? "not real" : "couldn't tell") : open.length ? plural(open.length, "problem") : r.state === "done" ? "clean" : "";
   return (
-    <div className="lst-pill" data-running={running || undefined}>
+    <div ref={me} className="lst-pill" data-dock={`pill:${scanId}`} data-running={running || undefined}>
       {running ? <StateMark state="working" size={12} /> : <I.shield size={14} />}
       <b>{headWords(r)}</b>
       {what && <span className="lst-pill-what">{what}</span>}
@@ -171,8 +208,10 @@ function CardBody({ scanId }: { scanId: string }) {
   const { data: found } = useSecurity("security.findings.list", { ...(r ? { projectId: r.projectId } : {}), scan: scanId }, ["findings"]);
   // Fix them asks first: its ask takes the foot's place until you start the fix or cancel.
   const [fixAsk, setFixAsk] = useState(false);
+  const me = useParts(Boolean(r));
   if (!r) return null;
   const open = (found ?? []).filter((f) => f.state === "open");
+  const asks = fixAsk && !running && Boolean(r.target) && open.length > 0;
   const issue = r.target?.kind === "issue";
   // Who reads it: the scan's lead, as its tool and model name it.
   const ref = r.reader ? (r.reader.kind === "own" ? r.reader.agent : r.reader.model) : "";
@@ -184,7 +223,7 @@ function CardBody({ scanId }: { scanId: string }) {
   const lookBy = r.secondLook ? (lookTool ? toolName(lookTool.label) : r.secondLook) : undefined;
   return (
     // A region, not a dialog: the card floats beside your work, and a dialog would hold every shortcut while it shows (hasOpenModal).
-    <div className="lst-card" data-scan={r.id} role="region" aria-label={`Liner Security scan of ${r.target ? targetName(r.target) : r.title}`}>
+    <div className="lst-card" ref={me} data-dock={`card:${scanId}`} data-scan={r.id} role="region" aria-label={`Liner Security scan of ${r.target ? targetName(r.target) : r.title}`}>
       <div className="lst-head">
         <I.shield size={14} />
         <b>{headWords(r)}</b>
@@ -215,14 +254,18 @@ function CardBody({ scanId }: { scanId: string }) {
         )}
       </div>
       {r.threadId && <Ask threadId={r.threadId} running={running} />}
-      {fixAsk && !running && r.target && open.length > 0 ? (
-        <FixAsk
-          r={r}
-          n={open.length}
-          // Back from the ask, the keyboard goes back to Fix them.
-          onCancel={() => (setFixAsk(false), requestAnimationFrame(() => document.querySelector<HTMLElement>(`.lst-card[data-scan="${CSS.escape(r.id)}"] .lst-fix`)?.focus({ preventScroll: true })))}
-        />
-      ) : (
+      {/* The ask and the foot change places on one fold, as on a problem's own panel. */}
+      <PaneFold open={asks}>
+        {r.target && (
+          <FixAsk
+            r={r}
+            n={open.length}
+            // Back from the ask, the keyboard goes back to Fix them.
+            onCancel={() => (setFixAsk(false), requestAnimationFrame(() => document.querySelector<HTMLElement>(`.lst-card[data-scan="${CSS.escape(r.id)}"] .lst-fix`)?.focus({ preventScroll: true })))}
+          />
+        )}
+      </PaneFold>
+      <PaneFold open={!asks} still>
       <div className="lst-foot">
         <button type="button" className="lst-btn l-focus" onClick={() => showIn(r)} disabled={!r.threadId}>
           <I.external size={14} />
@@ -240,7 +283,7 @@ function CardBody({ scanId }: { scanId: string }) {
           </>
         )}
       </div>
-      )}
+      </PaneFold>
     </div>
   );
 }
@@ -401,7 +444,7 @@ function FixAsk({ r, n, onCancel }: { r: ScanRecord; n: number; onCancel: () => 
         onCancel();
       }}
     >
-      <h3 ref={head} id={`lst-ask-${r.id}`} tabIndex={-1}>
+      <h3 ref={head} id={`lst-ask-${r.id}`} tabIndex={-1} data-back>
         {ask.head}
       </h3>
       {ask.lines.map((l) => (

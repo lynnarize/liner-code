@@ -447,16 +447,29 @@ pre {
   box-sizing: border-box;
   padding: var(--lc-gap) var(--lc-gap) var(--lc-gap) 0;
   background: var(--lc-ground);
-  /* With Motion set to Full the page's left edge moves over 300ms to open the list and 240 to hide it, on a curve that starts at
-     once and settles (the motion study); with Quick it is there at once (the Motion section below). */
-  transition: grid-template-columns var(--lc-side-shut) var(--lc-ease-settle);
+  /* The page's left edge moves over 300ms to open the list and 240 to hide it with Motion set to Full, 240 and 200 with Quick (the
+     Motion section below), on a curve that starts at once and settles (the motion study). The rail and its icons, the window's four
+     buttons and the start of the page's top row all take this one time and that one curve, so they and the edge move as one thing. */
+  --lc-list-ms: var(--lc-side-shut);
+  transition: grid-template-columns var(--lc-list-ms) var(--lc-ease-settle);
 }
 html[data-native="mac"] .lc-app {
   --lc-rail-hid: max(68px, calc(var(--lc-lights-x, 74px) + 18px));
 }
 .lc-app[data-sidebar] {
   --lc-left: calc(var(--lc-rail) + var(--lc-side-now));
-  transition-duration: var(--lc-side-open);
+  --lc-list-ms: var(--lc-side-open);
+}
+/*
+  While the edge moves, a chat that gets narrower or wider with it has its words laid out once, at the width they end with
+  (list-move.ts sets it): a line that breaks in another place on every frame can't be read, and a long chat was measured again
+  each time. The page's own edge covers what stands past it.
+*/
+.lc-app[data-lists] .lc-tl[data-words] .lc-blk > .lc-md {
+  width: var(--lc-words);
+}
+.lc-app[data-lists] .lc-tl[data-words] .lc-you > p {
+  max-width: calc(var(--lc-words) * 0.84);
 }
 /* While you drag the edge the column follows the pointer: no glide behind it. */
 .lc-app[data-sizing],
@@ -520,13 +533,13 @@ html[data-native="mac"] .lc-app {
   width: var(--lc-side-now);
   transition:
     opacity var(--lc-side-fade) ease,
-    transform var(--lc-side-shut) var(--lc-ease-settle),
+    transform var(--lc-list-ms) var(--lc-ease-settle),
     visibility 0s;
 }
 .lc-list[data-as="column"]:not([data-open]) {
   visibility: hidden;
   opacity: 0;
-  transform: translateX(-20px);
+  transform: translateX(-12px);
   transition-delay: 0s, 0s, var(--lc-side-fade);
 }
 .lc-list[data-as="pop"] {
@@ -684,10 +697,7 @@ html[data-shell="electron"] body > :not(#root) {
   another, only the left one's row is under them. A bot's row has nothing at its start: its name is in its middle, and stays there.
 */
 html body .lc-app :is(.lc-top, .ld-bar) {
-  transition: padding-left var(--lc-side-shut) var(--lc-ease-settle);
-}
-html body .lc-app[data-sidebar] :is(.lc-top, .ld-bar) {
-  transition-duration: var(--lc-side-open);
+  transition: padding-left var(--lc-list-ms) var(--lc-ease-settle);
 }
 html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top, .lc-bc-top), .ld-bar) {
   padding-left: var(--lc-wb-in);
@@ -735,6 +745,26 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
   color: var(--l-ink-3);
   opacity: 0.45;
   cursor: default;
+}
+/* The Copy button (ui.tsx CopyIcon): its icon and a tick share one square and trade places, both in the button's ink. */
+.lc-copy > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--lc-menu-out) var(--lc-ease-out),
+    scale var(--lc-menu-out) var(--lc-ease-out);
+}
+.lc-copy:not([data-copied]) > svg:last-child,
+.lc-copy[data-copied] > svg:first-child {
+  opacity: 0;
+  scale: 0.8;
+}
+.lc-copy[data-copied] {
+  color: var(--l-ink);
+}
+/* Rows that show their buttons only under the pointer stay up while one of them says Copied. */
+.lc-you > .lc-you-more:has([data-copied]),
+.lc-ib.lc-bc-copy[data-copied] {
+  opacity: 1;
 }
 /* A header's button: 28 square as every icon button is since line and dot (30 before), its 16px icon in every face's top row. */
 .lc-tb {
@@ -824,6 +854,10 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
   white-space: nowrap;
   color: var(--l-ink-2);
   animation: l-swap-in 280ms var(--l-ease-out) backwards;
+}
+/* In a menu it opens with the menu: coming into focus by itself it was still blurred when the row beside it could be read. */
+.lc-pop-panel .lc-badge {
+  animation: none;
 }
 .lc-badge:not([data-tone="neutral"], [data-tone="muted"]) {
   box-shadow: none;
@@ -1078,6 +1112,12 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
   background: var(--lc-act);
   box-shadow: none;
 }
+/* Its thumb crosses in 220ms, as its colour does: Liner's spring took 730, still creeping long after the setting had changed. */
+.l-scope .l-switch:not([data-dragging]) .l-switch__thumb {
+  transition:
+    transform 220ms var(--lc-ease-settle),
+    width 160ms var(--lc-ease-out);
+}
 .l-scope .l-switch .l-switch__thumb {
   background: #fff;
   box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.35);
@@ -1111,6 +1151,24 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
 .l-scope .l-seg .l-seg__pill {
   background: var(--lc-plate);
   box-shadow: 0 0 0 0.5px var(--lc-pill-ring);
+}
+/* The pill reaches its new option in 220ms, its leading edge a little ahead: Liner's took up to 420. */
+.l-scope .l-seg[data-ready] .l-seg__pill {
+  transition-duration: 220ms, 220ms, 220ms, 220ms, 160ms, 160ms;
+  transition-timing-function: var(--lc-ease-settle);
+}
+.l-scope .l-seg[data-ready] .l-seg__pill[data-dir="right"] {
+  transition-duration: 240ms, 180ms, 220ms, 220ms, 160ms, 160ms;
+}
+.l-scope .l-seg[data-ready] .l-seg__pill[data-dir="left"] {
+  transition-duration: 180ms, 240ms, 220ms, 220ms, 160ms, 160ms;
+}
+/* A count is there with its option; it came into focus again each time the row was drawn. */
+.l-scope .l-seg .l-seg__count {
+  animation: none;
+}
+.l-scope .l-seg :is(.l-seg__opt, .l-seg__text, .l-seg__text-on) {
+  transition-duration: 140ms;
 }
 .l-scope .l-seg[data-variant="underline"] .l-seg__pill {
   background: var(--l-ink);
@@ -1185,27 +1243,34 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
   Menus and pop-ups out of their button and back into it (the motion study, 2026-11-27). In over 200ms, settling: a fade,
   4px and 96% to rest, no blur, from the point Pop, ContextMenu and SubMenu set as transform-origin (the trigger's centre on
   the edge the panel hangs from, motion.ts originOf). Out over 140ms, quicker: a fade and 96%, into the same point, through
-  the closing state they keep it mounted in (usePresence); closing, it takes no presses. Opened again while it closes
-  (data-again), it goes back from where it had got to, by the same transition, rather than starting its entrance from
-  nothing. Liner's own sheet loads after this one, so these carry three classes and data-ready to outweigh its l-pop-in.
+  the closing state they keep it mounted in (usePresence); closing, it takes no presses. Both ways are one transition between
+  states, never an animation: before it is ready the panel is held where it comes in from (ui.tsx standOff), and closed halfway
+  in, or opened again halfway out, it turns round from where it is. (An entrance played as an animation was dropped the moment
+  the closing state took it off, and the menu went in one frame, 2026-12-23.) Liner's own sheet loads after this one, so these
+  carry three classes and data-ready to outweigh its l-pop-in.
 */
+/* Clear and off the window rather than hidden: under Reduce motion every part's change takes 1ms, its rows still counted as hidden
+   when the keyboard was sent to the first of them, and it never arrived. */
+.l-pop.lc-pop-panel.lc-layer:not([data-ready]) {
+  visibility: visible;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transition: none;
+}
+.l-pop.lc-pop-panel.lc-layer:not([data-ready])[data-side="top"] {
+  transform: translateY(4px) scale(0.96);
+}
+.l-pop.lc-pop-panel.lc-layer:not([data-ready])[data-side="left"] {
+  transform: translateX(4px) scale(0.96);
+}
+.l-pop.lc-pop-panel.lc-layer:not([data-ready])[data-side="right"] {
+  transform: translateX(-4px) scale(0.96);
+}
 .l-pop.lc-pop-panel.lc-layer[data-ready] {
-  animation: lc-menu-in var(--lc-menu-in) var(--lc-ease-out) backwards;
+  animation: none;
   transition:
     opacity var(--lc-menu-in) var(--lc-ease-out),
     transform var(--lc-menu-in) var(--lc-ease-out);
-}
-.l-pop.lc-pop-panel.lc-layer[data-ready][data-side="top"] {
-  animation-name: lc-menu-up;
-}
-.l-pop.lc-pop-panel.lc-layer[data-ready][data-side="left"] {
-  animation-name: lc-menu-left;
-}
-.l-pop.lc-pop-panel.lc-layer[data-ready][data-side="right"] {
-  animation-name: lc-menu-right;
-}
-.l-pop.lc-pop-panel.lc-layer[data-ready][data-again] {
-  animation: none;
 }
 .l-pop.lc-pop-panel.lc-layer[data-ready][data-closing] {
   opacity: 0;
@@ -1216,29 +1281,25 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
     opacity var(--lc-menu-out) var(--lc-ease-in),
     transform var(--lc-menu-out) var(--lc-ease-in);
 }
-@keyframes lc-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.96);
-  }
+/*
+  A still picture of a part whose owner took it away while it showed (glide.ts pictureOf): it fades where the part stood and then goes.
+  Nothing in it plays again, moves or takes a press. `.lc-parting` is a dialog's, its sheet on the same scrim (sheet.ts).
+*/
+[data-picture],
+[data-picture] *,
+[data-picture]::before,
+[data-picture]::after,
+[data-picture] *::before,
+[data-picture] *::after {
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none !important;
 }
-@keyframes lc-menu-up {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.96);
-  }
-}
-@keyframes lc-menu-left {
-  from {
-    opacity: 0;
-    transform: translateX(4px) scale(0.96);
-  }
-}
-@keyframes lc-menu-right {
-  from {
-    opacity: 0;
-    transform: translateX(-4px) scale(0.96);
-  }
+.lc-parting {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  background: var(--l-scrim);
 }
 /* A menu's grey label: 12px, at least 22 high and 4 under what is over it, its words on the rows' words (8 in from the
    4px edge), one line cut with an ellipsis (a long session title never takes two); a live note at its right end in the same grey. */
@@ -1619,6 +1680,7 @@ svg.lc-mark {
   /* Its last row stands clear of the window's foot; it scrolls with the list. */
   padding-bottom: 12px;
 }
+/* The new group's field comes with its place in the list (Sidebar.tsx), with no growing of its own on top. */
 .lc-sb-sec {
   display: flex;
   flex-direction: column;
@@ -1716,7 +1778,6 @@ svg.lc-mark {
 .lc-empty.lc-sb-none[data-align] {
   margin: 12px 0 0;
   padding: 0 8px;
-  animation: lc-row-in 220ms ease-out backwards;
 }
 /* The sidebar's menus: their icons in the muted grey as every menu's (.lc-row-tick), the picked one's icon in full ink. */
 .lc-sb-menu {
@@ -2292,7 +2353,7 @@ svg.lc-mark {
   width: 12px;
   height: 12px;
   color: var(--l-ink-4);
-  transition: rotate 220ms var(--l-ease-out);
+  transition: rotate var(--lc-menu-in) var(--lc-ease-settle);
 }
 .lc-tt[data-open] {
   background: var(--l-wash-2);
@@ -2367,6 +2428,8 @@ svg.lc-mark {
   flex: 1;
   grid-template-columns: minmax(0px, 1fr) 0px;
   grid-template-rows: minmax(0px, 1fr) 0px;
+  /* "On this session" is placed in it, at its right end. */
+  position: relative;
   min-height: 0;
   transition:
     grid-template-columns var(--lc-side-shut) var(--lc-ease-settle),
@@ -2427,6 +2490,11 @@ svg.lc-mark {
   user-select: none;
 }
 .lc-session[data-resizing] .lc-body {
+  transition: none;
+}
+/* From beside the chat to the whole window and back, the columns are there in the first frame (Session.tsx, for that change
+   alone): the top row, which takes the panel's tabs, Back and Hide, is in its place with them, and nothing slides under the pointer. */
+.lc-session[data-panel][data-refit] .lc-body {
   transition: none;
 }
 /* A page in the Browser would take the pointer while it crosses. */
@@ -2504,12 +2572,19 @@ svg.lc-mark {
   display: none;
 }
 /* While the card is up the thread is drawn over the panel beside it, so the card and its shadow lie over the panel where they
-   reach it rather than under it. Only the card reaches past the thread's cell; the rest of the thread stays in it. */
-.lc-session .lc-body > .lc-thread:is([data-card="on"], [data-card="open"]) {
+   reach it rather than under it. Only the card reaches past the thread's cell; the rest of the thread stays in it. The card alone:
+   "On this session" stands beside the thread, not in it (session-page.css .lc-on), and a thread drawn over that took its presses. */
+.lc-session .lc-body > .lc-thread[data-room="card"]:is([data-card="on"], [data-card="open"]) {
   z-index: 3;
 }
+/* While the panel moves with the card coming or going, the thread's right end does too: the card stands at the sheet's, where it is
+   with the panel away (Session.tsx says how far across that is), and only fades. */
+.lc-pin[data-at] {
+  right: auto;
+  left: calc(var(--lc-pin-at) - var(--lc-pin-w) - 20px);
+}
 /* With the terminal up, the column ends where the terminal starts (surfaces.css .lc-below's height). */
-.lc-thread[data-below] > .lc-pin {
+.lc-thread[data-below="up"] > .lc-pin {
   bottom: max(120px, round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px));
 }
 /*
@@ -2520,43 +2595,63 @@ svg.lc-mark {
   narrower one gives up the measure next. The chat never goes under 420 (456 with its 18 a side): past that the room shrinks
   and the card floats over the chat's right end as it did, wholly so in a thread under 456. The room is worked out whether
   or not the card is up, so the chat can ease back from it as the card shuts.
+  The room comes and goes as a share of itself (--lc-room-k, 0 to 1) and as the width it is worked out from (--lc-room-w, the
+  card's or the list's), on the clock and the curve of the panel's column: so when both change at one press the chat's left edge
+  stays where it is or goes one way, and its right edge follows the panel's. (It was a move of the whole chat beside the column's
+  own, and the two together swung the chat past the sheet's edge and back.) Turned round halfway, both go back from where they are.
 */
-.lc-thread > .lc-stage,
+@property --lc-room-k {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --lc-room-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 284px;
+}
+@property --lc-room-at {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --lc-card-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The thread's width it is worked out from (100cqi). While the panel moves that is the width with the panel away, said by Session.tsx on
+   the two parts themselves: worked out again from each width on the way, the room of a narrower page turned the edge back by some pixels. */
+.lc-thread > .lc-stage > .lc-scroll,
 .lc-thread > .lc-thread-foot {
-  --lc-card-room: max(0px, min(var(--lc-pin-w) + 12px, var(--lc-measure) + 60px + 2 * (var(--lc-pin-w) + 12px) - 100cqi, 100cqi - 456px));
+  --lc-room-at: 100cqi;
+  --lc-card-room: max(0px, min(var(--lc-room-w) + 12px, var(--lc-measure) + 60px + 2 * (var(--lc-room-w) + 12px) - var(--lc-room-at), var(--lc-room-at) - 456px));
 }
-.lc-thread:is([data-card="on"], [data-card="open"]) > .lc-stage > .lc-scroll {
-  padding-right: var(--lc-card-room);
+.lc-thread > .lc-stage > .lc-scroll {
+  padding-right: calc(var(--lc-room-k) * var(--lc-card-room));
 }
+.lc-thread > .lc-thread-foot {
+  right: calc(var(--lc-room-k) * var(--lc-card-room));
+}
+.lc-thread:is([data-card="on"], [data-card="open"]) > .lc-stage > .lc-scroll,
 .lc-thread:is([data-card="on"], [data-card="open"]) > .lc-thread-foot {
-  right: var(--lc-card-room);
+  --lc-room-k: 1;
 }
-/* The new place is laid out at once, so the lines break once, and the chat eases over to it as the panel's column opens (and
-   back as it shuts): a move drawn on the compositor, never a width laid out again on each frame. A card that was up as the
-   session opened ("on") moves nothing. */
-.lc-thread[data-card="open"] > .lc-stage > .lc-scroll > .lc-scroll-in,
-.lc-thread[data-card="open"] > .lc-thread-foot {
-  animation: lc-room-in var(--lc-side-open) var(--lc-ease-settle);
+/* A card that was up as the session opened ("on") moves nothing. */
+.lc-thread:is([data-card="open"], [data-card="shut"]) > .lc-stage > .lc-scroll,
+.lc-thread:is([data-card="open"], [data-card="shut"]) > .lc-thread-foot {
+  transition:
+    --lc-room-k var(--lc-side-shut) var(--lc-ease-settle),
+    --lc-room-w var(--lc-side-shut) var(--lc-ease-settle);
 }
-.lc-thread[data-card="shut"] > .lc-stage > .lc-scroll > .lc-scroll-in,
-.lc-thread[data-card="shut"] > .lc-thread-foot {
-  animation: lc-room-out var(--lc-side-shut) var(--lc-ease-settle);
+.lc-session[data-panel] .lc-thread:is([data-card="open"], [data-card="shut"]) > .lc-stage > .lc-scroll,
+.lc-session[data-panel] .lc-thread:is([data-card="open"], [data-card="shut"]) > .lc-thread-foot {
+  transition-duration: var(--lc-side-open);
 }
-@keyframes lc-room-in {
-  from {
-    translate: calc(var(--lc-card-room) / 2) 0;
-  }
-}
-@keyframes lc-room-out {
-  from {
-    translate: calc(var(--lc-card-room) / -2) 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-thread[data-card] > .lc-stage > .lc-scroll > .lc-scroll-in,
-  .lc-thread[data-card] > .lc-thread-foot {
-    animation: none;
-  }
+/* From the whole window the chat is back at once, in its place, under the panel that fades over it. */
+.lc-session[data-left-wide] .lc-thread > .lc-stage > .lc-scroll,
+.lc-session[data-left-wide] .lc-thread > .lc-thread-foot {
+  transition: none;
 }
 /* The card is as tall as its rows up to the room the column leaves it, and scrolls inside past that: its own overflow clips
    its rows at its corner (a small pop-up's 16, One card), and its shadow, ring included, is drawn outside it, which nothing
@@ -2577,12 +2672,18 @@ svg.lc-mark {
   box-shadow: var(--lc-float-shadow);
   text-align: left;
   pointer-events: auto;
-  animation: lc-dcard-in 200ms var(--l-ease-out) backwards;
+  transition: opacity 200ms var(--lc-ease-out);
 }
-@keyframes lc-dcard-in {
-  from {
+/* Up as the session opened it is simply there; brought up here it fades in, and it goes as the chat glides back into its room. */
+@starting-style {
+  .lc-pin[data-in] > .lc-dcard {
     opacity: 0;
   }
+}
+.lc-pin[data-closing] > .lc-dcard {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-dcard :is(.lc-dr-main, .lc-da-main, .lc-dc-ctx) {
   border-radius: var(--lc-r-menu-row);
@@ -2828,7 +2929,7 @@ button.lc-dr-main {
 }
 .lc-da-fold > svg {
   color: var(--lc-icon-faint);
-  transition: rotate 180ms var(--l-ease-out);
+  transition: rotate 160ms var(--lc-ease-settle);
 }
 .lc-da-fold[aria-expanded="false"] > svg {
   rotate: -90deg;
@@ -3117,7 +3218,27 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  animation: l-pop-in 220ms var(--l-ease-enter) backwards;
+}
+/* It fades in where it stands, and goes down towards the box, the way the chat is going. (Its press is with the others', at the end.) */
+.lc-jump.l-glass {
+  transition:
+    opacity var(--lc-menu-in) var(--lc-ease-out),
+    background 140ms ease,
+    color 140ms ease,
+    transform 160ms var(--l-spring-snappy);
+}
+@starting-style {
+  .lc-jump.l-glass {
+    opacity: 0;
+  }
+}
+.lc-jump.l-glass[data-closing] {
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition:
+    opacity var(--lc-menu-out) var(--lc-ease-in),
+    transform var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-fresh {
   display: grid;
@@ -3697,6 +3818,8 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   transition: grid-template-rows var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-fold > div {
+  /* As wide as its place, not as its widest line: a code block in it scrolls, and a long row ends in an ellipsis. */
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   opacity: 0;
@@ -3716,6 +3839,15 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 [data-open] > .lc-fcard > .lc-fold > div {
   overflow: clip;
   overflow-clip-margin: var(--lc-ring);
+}
+/* One put in the page as it opens (ui.tsx Unfold) unrolls from nothing; there from the first draw (data-still) it is just open. */
+@starting-style {
+  .lc-unfold[data-open]:not([data-still]) > .lc-fold {
+    grid-template-rows: 0fr;
+  }
+  .lc-unfold[data-open]:not([data-still]) > .lc-fold > div {
+    opacity: 0;
+  }
 }
 /* Thinking: a grey row like the steps', "Thought for 9s", its chevron after the words. */
 .lc-thought-h {
@@ -4314,7 +4446,22 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
      edge is a property (--lc-tray-ring) that waiting and a drop set, so a dock that floats keeps its shadow under it. */
   background: var(--lc-card);
   box-shadow: var(--lc-tray-ring, var(--lc-card-ring));
-  transition: box-shadow 200ms ease;
+  transition:
+    box-shadow 200ms ease,
+    border-radius 200ms var(--l-ease-out);
+}
+/* What has just left the card (a row over the field, a file) fades here, where it stood, while the card closes over its place
+   (arrive.ts makeStack): a layer over the whole card that takes no press. */
+.lc-tray-gone {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* The card over the box stands here (Composer.tsx DockPlace), a place of no height without one. Answered, its picture stays for
+   the moment of its fade, sinking 4px, under the next one if there is a next one. */
+.lc-dock-at {
+  position: relative;
+  min-width: 0;
 }
 /* Its rows over the field (board One card): no fill, edge or corner of their own, the card's width. */
 .lc-tray-head {
@@ -4361,7 +4508,8 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   padding: 0 6px 0 14px;
   font-size: 13px;
   color: var(--l-ink-2);
-  animation: l-swap-in 240ms var(--l-ease-out) backwards;
+  /* A plain fade a moment after the box begins to make room for it (Composer.tsx moveBox): blurred, words of 13px came out of a smear. */
+  animation: lc-chunk-in var(--lc-fold-show) var(--lc-ease-out) var(--lc-fold-show-after) backwards;
 }
 .lc-trow b {
   font-weight: 500;
@@ -4521,8 +4669,12 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
     background: var(--l-wash-2);
   }
 }
-/* Files carried over the box: the whole card's edge in the accent, over a waiting ask's amber too. */
-.lc-composer[data-drag] .lc-tray {
+/* Files carried anywhere over the window: the edge of the box that takes them goes to the accent, thin, to say where they can go. */
+.lc-composer[data-drag="near"] .lc-tray {
+  --lc-tray-ring: 0 0 0 1px color-mix(in oklab, var(--l-accent) 55%, var(--lc-line2));
+}
+/* And over the box itself: the whole card's edge in the accent, over a waiting ask's amber too. */
+.lc-composer[data-drag="over"] .lc-tray {
   --lc-tray-ring:
     0 0 0 1.5px var(--l-accent),
     0 0 0 5px var(--l-accent-soft);
@@ -4809,6 +4961,24 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-card-row > .lc-send[data-clock] > .lc-send-sq {
   color: inherit;
 }
+/* The arrow stays in its cell under the square (the clock pill above takes it out), so the two trade places both ways. */
+.lc-card-row > .lc-send[data-clock] > .lc-send-up {
+  display: block;
+}
+/* Sent, the box is empty for the moment before the turn is known to run: the colour waits that long before it goes, so Send
+   turns into Stop without a dip to grey between them. */
+.lc-card-row > .lc-send:not([data-ready], [data-stop]) {
+  transition-delay: 120ms, 120ms, 0s, 0s;
+}
+/* Stop pressed and the tool still winding down: grey, its square a little smaller, so the press is seen to have been heard. */
+.lc-card-row > .lc-send.lc-halting[data-stop][data-clock],
+.lc-card-row > .lc-send.lc-halting[data-stop][data-clock]:hover {
+  background: var(--lc-round-send);
+  color: var(--l-ink-2);
+}
+.lc-card-row > .lc-send.lc-halting[data-stop] > .lc-send-sq {
+  scale: 0.86;
+}
 .lc-card-row > .lc-send[data-clock] > .lc-send-t {
   display: none;
 }
@@ -4932,6 +5102,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   white-space: nowrap;
   color: var(--l-ink-3);
   cursor: pointer;
+  animation: lc-chunk-in var(--lc-fold-show) var(--lc-ease-out) backwards;
 }
 .lc-tray-note > svg {
   display: none;
@@ -4984,11 +5155,14 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   flex-shrink: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lc-send[data-ready] .lc-send-up {
-    animation: none;
-  }
   .lc-send > svg {
     transition: none;
+  }
+  .lc-card-row > .lc-send.lc-halting[data-stop] > .lc-send-sq {
+    scale: 1;
+  }
+  .lc-card-row > .lc-send:not([data-ready], [data-stop]) {
+    transition-delay: 0s;
   }
 }
 /* The line under a session's box (board Main's .under, board Foot's "After"): 12px grey, where it runs and who works at the
@@ -4996,6 +5170,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
    It measures its own width, so in a narrow box the words give way and the counts stay. */
 .lc-under {
   container-type: inline-size;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -5019,6 +5194,10 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 }
 .lc-under-u:first-child {
   flex: 0 1 auto;
+}
+/* Round a figure that asks for its numbers as you reach it (Speed.tsx, ContextPop.tsx): no box of its own. */
+.lc-under-pre {
+  display: contents;
 }
 /* The pull request and a full context are buttons, quiet as the line, a wash on hover. */
 .lc-under-b {
@@ -5153,7 +5332,13 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: var(--l-wash);
   font-size: 13px;
   color: var(--l-ink-2);
-  animation: l-pop-in 240ms var(--l-ease-enter) backwards;
+  animation: lc-chip-in var(--lc-menu-in) var(--lc-ease-out) backwards;
+}
+@keyframes lc-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 .lc-file-chip > * {
   flex: none;
@@ -5206,8 +5391,29 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   max-width: 100%;
   padding: 4px;
   border-radius: var(--lc-r-menu);
-  /* Out of the message box as a menu comes out of its button, with no blur (lc-menu-up). */
-  animation: lc-menu-up var(--lc-menu-in) var(--lc-ease-out) backwards;
+  /* Out of the message box as a menu comes out of its button, and back into it: a transition both ways, so one closed halfway in
+     turns round from where it is. */
+  transform-origin: 0 100%;
+  transition:
+    opacity var(--lc-menu-in) var(--lc-ease-out),
+    transform var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .lc-mention {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  .lc-composer[data-variant="home"] .lc-mention {
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+.lc-mention[data-closing] {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity var(--lc-menu-out) var(--lc-ease-in),
+    transform var(--lc-menu-out) var(--lc-ease-in);
 }
 /* Its foot line alone (still asking, nothing matching) has no rows over it to rule off. */
 .lc-mention > .lc-pop-foot:first-child {
@@ -5219,7 +5425,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   top: calc(100% + 6px);
   bottom: auto;
   max-height: min(420px, 50vh);
-  animation-name: lc-menu-in;
+  transform-origin: 0 0;
 }
 /* A row as a menu's (.lc-row): 28 high, the menu row's corner (4 in from the list's 16), a 14px icon in the menu's icon grey,
    8 to the words; the lit one on the wash. */
@@ -5275,6 +5481,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 /* A queued message is a head row of the box's card (board One card): its handle, "Queued" in ink, the message in grey, then
    Send now and its buttons, 24 as every button in a card is, their icons 14; 38 high, the words 14 in. */
 .lc-queued-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -5284,7 +5491,29 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   padding: 0 6px 0 14px;
   font-size: 13px;
   color: var(--l-ink-2);
-  animation: lc-focus-in 320ms var(--l-ease-enter) backwards;
+  transition: opacity 120ms ease;
+}
+/* Its way in, its glide to another place and its fade are arrive.ts makeStack's: as an animation here, a row moved up or down in the
+   list played its entrance again. Dragged, it steps back, and a line in the accent says where it would land. */
+.lc-queued-row[data-dragging] {
+  opacity: 0.45;
+}
+.lc-queued-row::after {
+  content: "";
+  position: absolute;
+  inset: -0.75px 8px auto;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--l-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.lc-queued-row[data-over]::after {
+  opacity: 1;
+}
+.lc-queued-row[data-over="bottom"]::after {
+  inset: auto 8px -0.75px;
 }
 .lc-queued-row > .lc-ib {
   width: 24px;
@@ -5478,17 +5707,21 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   box-shadow: var(--lc-float-shadow);
   white-space: normal;
   pointer-events: none;
-  animation: lc-hnote-in 160ms var(--l-ease-out) backwards;
-  transition: opacity var(--lc-card-fade) var(--lc-ease-out);
+  transition:
+    opacity 160ms var(--l-ease-out),
+    transform 160ms var(--l-ease-out);
+}
+/* Where it comes in from; one that takes over from another note is there at once (HoverNote, data-swap). */
+@starting-style {
+  .lc-hnote:not([data-swap]) {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
 }
 /* Left, it waits 120ms (HoverNote) and then fades over 120; reached again meanwhile it comes back from where the fade was. */
 .lc-hnote[data-closing] {
   opacity: 0;
-  animation: none;
   transition: opacity var(--lc-card-fade) var(--lc-ease-in);
-}
-.lc-hnote[data-again] {
-  animation: none;
 }
 /*
   The app's tip on an icon button (Tips.tsx), in place of the system's: a small card in the menus' fill and edge, its words in
@@ -5519,16 +5752,21 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
     opacity var(--lc-tip-in) var(--lc-ease-out),
     transform var(--lc-tip-in) var(--lc-ease-out);
 }
+/* Held where it comes in from until it is placed (Tips.tsx), then by a transition, so one left halfway in turns round there. One
+   that takes over from the tip of the button beside it is simply there (data-swap). */
 .lc-tip:not([data-ready]) {
   visibility: hidden;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: none;
 }
-.lc-tip[data-ready]:not([data-again], [data-closing]) {
-  animation: lc-tip-in var(--lc-tip-in) var(--lc-ease-out) backwards;
+.lc-tip[data-swap]:not([data-ready]) {
+  opacity: 1;
+  transform: none;
 }
 .lc-tip[data-closing] {
   opacity: 0;
   transform: scale(0.85);
-  animation: none;
   transition:
     opacity var(--lc-tip-out) var(--lc-ease-in),
     transform var(--lc-tip-out) var(--lc-ease-in);
@@ -5537,18 +5775,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   font: inherit;
   font-weight: 400;
   color: var(--l-ink-4);
-}
-@keyframes lc-tip-in {
-  from {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-}
-@keyframes lc-hnote-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
 }
 /*
   How the pair works, opened from Fusion's card: the lines behind it in the card's own place. A line the session changed
@@ -5867,23 +6093,20 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-panel {
   min-width: 0;
   min-height: 0;
-  /* With Full, it waits a moment for its column to open first (the motion study); it never slides. */
-  animation: lc-panel-in var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after) backwards;
+  /* It waits a moment for its column to open first (the motion study); it never slides. A transition, so one shut and opened again
+     halfway turns round from how much of it shows. */
+  transition: opacity var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after);
 }
-@keyframes lc-panel-in {
-  from {
+@starting-style {
+  .lc-panel {
     opacity: 0;
   }
 }
 /* Shut: it fades as its column closes over it, quicker than it came (Session.tsx keeps it). */
 .lc-panel[data-leaving] {
   pointer-events: none;
-  animation: lc-panel-out var(--lc-panel-hide) var(--l-ease-out) forwards;
-}
-@keyframes lc-panel-out {
-  to {
-    opacity: 0;
-  }
+  opacity: 0;
+  transition: opacity var(--lc-panel-hide) var(--l-ease-out);
 }
 /* Beside the thread the panel is a card; over the whole paper it is flat with its row. */
 .lc-session[data-beside] .lc-panel {
@@ -6317,11 +6540,17 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 }
 /*
   A dialog comes in over 225ms on an even curve, a fade and 4px and nothing more, its scrim fading with it; it goes over 160ms
-  on the same curve, sheet and scrim together, through data-closing (sheet.ts closeSheet), and only then is it closed.
+  on the same curve, sheet and scrim together, through data-closing (sheet.ts closeSheet), and only then is it closed. Turned
+  round halfway, either starts from what the sheet shows then (--lc-sheet-at, sheet.ts keepAt), so it never flashes full or blinks out.
 */
 .lc-sheet::backdrop {
   background: var(--l-scrim);
-  animation: lc-fade var(--lc-sheet-in) var(--lc-ease-even);
+  animation: lc-scrim-in var(--lc-sheet-in) var(--lc-ease-even);
+}
+@keyframes lc-scrim-in {
+  from {
+    opacity: var(--lc-sheet-at, 0);
+  }
 }
 @keyframes lc-fade {
   from {
@@ -6333,7 +6562,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 }
 @keyframes lc-sheet-in {
   from {
-    opacity: 0;
+    opacity: var(--lc-sheet-at, 0);
     transform: translateY(4px);
   }
 }
@@ -6347,11 +6576,17 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   animation: lc-sheet-out var(--lc-sheet-out) var(--lc-ease-even) forwards;
 }
 @keyframes lc-fade-out {
+  from {
+    opacity: var(--lc-sheet-at, 1);
+  }
   to {
     opacity: 0;
   }
 }
 @keyframes lc-sheet-out {
+  from {
+    opacity: var(--lc-sheet-at, 1);
+  }
   to {
     opacity: 0;
   }
@@ -6939,6 +7174,111 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 :is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-trigger-value {
   font-size: 13px;
 }
+/* Its list is one of the app's menus (Select.tsx, a Pop), as wide as the field; its chevron turns with the menu, and its words are
+   just there: Liner blurred them in on every draw. Pressed with the pointer it isn't left ringed once a pick is made. */
+.l-select .lc-pick.l-in-box {
+  display: flex;
+  width: 100%;
+}
+.l-select .lc-pick.l-in-box:focus:not(:focus-visible) {
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.l-select .lc-pick .l-trigger-value {
+  animation: none;
+}
+.l-select .lc-pick .l-trigger-chev {
+  rotate: none;
+  transition: rotate var(--lc-menu-in) var(--lc-ease-settle);
+}
+/* By its own state alone: Liner turns it inside anything that is open, such as a form that unrolled. */
+.l-select .lc-pick[data-open] .l-trigger-chev {
+  rotate: 180deg;
+}
+/* A row of tabs whose fill is one pill behind the words (TabPill.tsx), so a pick travels rather than going out here and on there.
+   Inside the row, so it scrolls and wraps with the tabs; it takes no press. */
+.lc-tabpills {
+  position: relative;
+}
+.lc-tabpills > button {
+  position: relative;
+  z-index: 1;
+}
+.lc-tabpills > .lc-shelf-tab {
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.lc-tabpills > .lc-shelf-tab[aria-pressed="true"] {
+  background: none;
+}
+.lc-tabpill {
+  position: absolute;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-tabpill, var(--l-wash-3));
+  pointer-events: none;
+}
+/* What unrolls in an offer's card (Addon.tsx OfferCard): its chevron turns with it. */
+.lc-offer-chev {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+[aria-expanded="true"] > .lc-offer-chev {
+  rotate: 90deg;
+}
+.lc-offer-seed > .lc-offer-un {
+  flex-basis: 100%;
+}
+/* The card's gap over it is part of what unrolls: as columns, so it can be taken back (a grid keeps a gap for an empty row). */
+.lc-offer :is(.lc-offer-ask, .lc-offer-places) {
+  display: flex;
+  flex-direction: column;
+}
+.lc-offer-ask > .lc-offer-un {
+  margin-top: -12px;
+}
+.lc-offer-ask > .lc-offer-un > .lc-fold > div > * {
+  margin-top: 12px;
+}
+.lc-offer-places > .lc-offer-un {
+  margin-top: -6px;
+}
+.lc-offer-places > .lc-offer-un > .lc-fold > div > * {
+  margin-top: 6px;
+}
+/* A tick box: its fill comes over 120ms and its tick grows into it, and it gives a little under the press, as the library's does beside
+   it. The tick is always drawn (Pane.tsx PaneCheck, settings/Archive.tsx) and the state shows it. */
+.l-scope :is(.lc-pane-check, .lc-ar-cb) {
+  transition:
+    background-color 120ms ease,
+    box-shadow 120ms ease,
+    opacity 120ms ease,
+    scale 160ms var(--lc-ease-out);
+}
+.l-scope :is(.lc-pane-check, .lc-ar-cb) > svg {
+  opacity: 0;
+  scale: 0.7;
+  transition:
+    opacity 90ms var(--lc-ease-in),
+    scale 90ms var(--lc-ease-in);
+}
+.l-scope :is(.lc-pane-check[aria-checked="true"], .lc-ar-cb[data-on]) > svg {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 140ms;
+  transition-timing-function: var(--lc-ease-out);
+}
+.l-scope :is(button.lc-pane-check, .lc-ar-cb):active {
+  scale: 0.92;
+  transition-duration: 60ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .l-scope :is(button.lc-pane-check, .lc-ar-cb):active {
+    scale: none;
+  }
+}
+/* The words of a button that asks before it acts, as they turn into its question and back (ui.tsx AskWords). */
+.lc-ask-w[data-turned] {
+  animation: lc-fade 120ms var(--lc-ease-out) backwards;
+}
 /* A Settings field with something before its words (a lock, a prefix): the one field (.lc-input), 28 in a row. */
 .lc-st-input {
   display: inline-flex;
@@ -7302,6 +7642,7 @@ html[data-shell="electron"] .lc-boot-bar,
   .lc-body,
   .lc-stage > .lc-scroll,
   .lc-thread-foot,
+  .lc-panel,
   .lc-top,
   .lc-fold,
   .lc-fold > div {
@@ -7314,7 +7655,6 @@ html[data-shell="electron"] .lc-boot-bar,
   .lc-home,
   .lc-usage,
   .lc-panel,
-  .lc-queued-row,
   .lc-st-side,
   .lc-st-col,
   .lc-boot-wm,
@@ -7338,10 +7678,6 @@ html[data-shell="electron"] .lc-boot-bar,
   align-items: flex-start;
   gap: 10px;
   margin-top: 18px;
-  transition: opacity 220ms var(--l-ease-exit);
-}
-.lc-ship[data-out] {
-  opacity: 0;
 }
 .lc-ship-msg {
   display: grid;
@@ -7900,7 +8236,12 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 .lc-prc-fix {
   display: grid;
-  gap: 6px;
+}
+.lc-prc-fix > .lc-unfold > .lc-fold > div > .lc-prc-hunks {
+  margin-top: 6px;
+}
+.lc-prc-sum[aria-expanded="true"] .lc-sum-chev {
+  rotate: 90deg;
 }
 .lc-prc-sum {
   display: flex;
@@ -8059,7 +8400,8 @@ html[data-shell="electron"] .lc-boot-bar,
 
 /* A project's memory: one fact a row, forgotten from its end; a field to add one under them. */
 .lc-mem {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 2px;
   width: 100%;
 }
@@ -8075,6 +8417,13 @@ html[data-shell="electron"] .lc-boot-bar,
 }
 .lc-mem-row:hover {
   background: var(--l-wash);
+}
+/* A line that comes or goes (ui.tsx UnfoldRows) takes its 2px gap with it. */
+.lc-mem > .lc-mem-un {
+  margin-bottom: -2px;
+}
+.lc-mem-un > .lc-fold > div > * {
+  margin-bottom: 2px;
 }
 .lc-mem-row > span {
   flex: 1;
@@ -8128,7 +8477,7 @@ html[data-shell="electron"] .lc-boot-bar,
   min-height: 0;
 }
 /* In the bottom panel (the Terminal) it has no box either: words on the paper, as the panel's. */
-.lc-below > .lc-broke {
+.lc-below-in > .lc-broke {
   margin: 12px 16px;
   padding: 0;
   background: none;
@@ -8188,7 +8537,6 @@ html[data-shell="electron"] .lc-boot-bar,
   padding: 0 2px 0 12px;
   font-size: 13px;
   color: var(--l-ink-3);
-  animation: lc-focus-in 260ms var(--l-ease-out) backwards;
 }
 .lc-cold > svg {
   flex: none;
@@ -8331,6 +8679,49 @@ html[data-shell="electron"] .lc-boot-bar,
 .l-toaster.lc-toaster .l-toast[data-removing="down"] {
   transform: translate(var(--sx), -120%);
 }
+/*
+  Their motion is the app's: in as a dialog comes in, out as one leaves, the ones behind making room over a fold's time, and the
+  words come with their card rather than blurring in after it. The library's own (420ms, and a card's height eased from a guess
+  before it was measured) left the last toast standing twice its height for a moment as each new one came.
+*/
+.l-toaster.lc-toaster .l-toast {
+  transition:
+    transform var(--lc-fold) var(--lc-ease-settle),
+    opacity var(--lc-sheet-in) var(--lc-ease-out);
+}
+/* While the newest is not measured yet, the ones behind keep their own height. */
+.l-toaster.lc-toaster .l-toast:not([data-mounted]) ~ .l-toast {
+  height: auto;
+}
+.l-toaster.lc-toaster .l-toast[data-swiping] {
+  transition: none;
+}
+.l-toaster.lc-toaster .l-toast[data-removing] {
+  transition:
+    transform var(--lc-sheet-out) var(--lc-ease-in),
+    opacity var(--lc-sheet-out) var(--lc-ease-in);
+}
+.l-toaster.lc-toaster :is(.l-toast__title, .l-toast__icon) {
+  animation: none;
+}
+/* Spread out, one leaves from its own place in the row; the library sent it to the top, over the others. */
+.l-toaster.lc-toaster[data-expanded] .l-toast[data-removing="auto"] {
+  transform: translateY(var(--y)) scale(0.96);
+}
+/* An older one whose time is up while a newer one shows fades behind it. The library counts it as the front one from then on, which
+   brought it over the newer with its words back. */
+.l-toaster.lc-toaster:not([data-expanded]) .l-toast:not([data-removing]) ~ .l-toast[data-removing="auto"] {
+  z-index: 0;
+  height: var(--front-h);
+  transform: translateY(6px) scale(0.92);
+}
+.l-toaster.lc-toaster:not([data-expanded]) .l-toast:not([data-removing]) ~ .l-toast[data-removing="auto"] .l-toast__body {
+  height: 100%;
+}
+.l-toaster.lc-toaster:not([data-expanded]) .l-toast:not([data-removing]) ~ .l-toast[data-removing="auto"] :is(.l-toast__body > *, .l-toast__close) {
+  opacity: 0;
+  transition: none;
+}
 
 /* ---------- Sidebar: rows picked together, and the bar that acts on them ---------- */
 /* Picked together is ink, as every pick is (the owner's choice 3): the second wash, no accent tint or ring. */
@@ -8344,13 +8735,22 @@ html[data-shell="electron"] .lc-boot-bar,
   flex: none;
   align-items: center;
   gap: 2px;
-  margin-top: 8px;
+  margin: 8px 0;
   padding: 4px 6px 4px 12px;
   border-radius: var(--lc-r-card);
   background: var(--lc-float);
   box-shadow: 0 0 0 0.5px var(--lc-line2);
   font-size: 13px;
-  animation: lc-row-in 200ms var(--l-ease-out) backwards;
+  transition: opacity var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .lc-sb-bulk {
+    opacity: 0;
+  }
+}
+.lc-sb-bulk[data-closing] {
+  opacity: 0;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 /* The bar floats, so its buttons are the 28 icon buttons with 16px icons, not a row's 24 (Findings' bar is this one too). */
 .lc-sb-bulk .lc-sb-a {
@@ -8368,9 +8768,11 @@ html[data-shell="electron"] .lc-boot-bar,
   color: var(--l-ink);
 }
 @media (prefers-reduced-motion: reduce) {
-  .lc-cold,
-  .lc-sb-bulk {
+  .lc-cold {
     animation: none;
+  }
+  .lc-sb-bulk {
+    transition: none;
   }
 }
 /* Two sessions side by side (Open beside): each its own column, a hairline between. */
@@ -8520,33 +8922,20 @@ html[data-shell="electron"] .lc-boot-bar,
    watch: entering() in look.ts ends what a view starts as it opens, before its first frame. That is
    done from script, not from a rule here, because a rule on the view's root has to come off again,
    and both putting it on and taking it off restyle everything in the view (about twice what Full
-   costs a switch, measured). Hiding the lists and showing them again is at once (2026-12-22): the page's
-   edge, the rail and its icons are where they will be in the first frame. The panel shuts over 180ms and
-   opens as it does at Full (300ms on the settling curve, its content fading in 60ms after): at 180 on
-   the spring it covered half its way in the first 30ms and read as a jump (2026-12-03). Menus, tips, dialogs, hover cards and folds are short already and move the
+   costs a switch, measured). Hiding the lists and showing them again moves at Quick too, a little shorter than at Full
+   (2026-12-23, asked for; it was at once for a day): 240ms to show them, 200 to hide them. The panel opens and
+   shuts as it does at Full (300ms and 240 on the settling curve, its content fading in 60ms after): at 180 on
+   a spring it covered half its way in the first 30ms and read as a jump (2026-12-03 opening, 2026-12-23 shutting). Menus, tips, dialogs, hover cards and folds are short already and move the
    same at both levels (since 2026-11-27).
    The system's Reduce motion turns all of it off at either level (foundation.css, at the end), but
    for the 100ms fade what appears and goes keeps (Reduce motion, at the end of this sheet).
    Neither level stops the state mark (.lc-mk): its light and its change of state are how state is read. */
-html[data-motion="quick"] .lc-panel[data-leaving] {
-  animation-duration: 220ms;
+/* Everything that moves as the lists hide or show takes its time from the shell (.lc-app). */
+html[data-motion="quick"] .lc-app {
+  --lc-list-ms: 200ms;
 }
-/* The panel's width at Quick: 180ms on Liner's smooth spring. (A dialog takes the same 225ms at both levels.) */
-html[data-motion="quick"] .lc-session .lc-body {
-  transition-duration: 180ms;
-  transition-timing-function: var(--l-spring-smooth);
-}
-/* The rail and the lists are there at once. */
-html[data-motion="quick"] body :is(.lc-app, .lc-app .lc-wb, .lc-app .lc-list, .lc-app .lc-rail, .lc-app .lc-rail-b, .lc-app .lc-rail-b > svg, .lc-app .lc-rail-mark),
-html[data-motion="quick"] body .lc-app :is(.lc-top, .ld-bar),
-html[data-motion="quick"] body .lc-app .lc-list[data-as="pop"] {
-  transition: none;
-  animation: none;
-}
-/* But the panel's column opens as at Full, gliding in over 300ms on the settling curve (the block above says why). */
-html[data-motion="quick"] .lc-session[data-panel] .lc-body {
-  transition-duration: var(--lc-side-open);
-  transition-timing-function: var(--lc-ease-settle);
+html[data-motion="quick"] .lc-app[data-sidebar] {
+  --lc-list-ms: 240ms;
 }
 
 /* ---------- 0.2.7: Home ---------- */
@@ -8626,6 +9015,7 @@ body,
   font-weight: 500;
   color: var(--l-ink);
   text-align: left;
+  animation: none;
 }
 /* ⌘K's rows that stop a session or delete one for good are in the danger colour, as the row menu's Stop it is (each row's id ends in its own). */
 .l-cmd__item:is([id$="-stop"], [id$="-delete"]) :is(.l-cmd__label, .l-cmd__icon) {
@@ -8668,6 +9058,14 @@ body,
   }
 }
 html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
+  animation-duration: calc(var(--lc-arrive-you) / 2);
+  animation-delay: calc(var(--lc-arrive-wait) / 2);
+}
+/* The same in a bot's chat, written to from New: your newest bubble only, as the chat holds all the ones before it. */
+.lc-session[data-arrive] .lc-turn:last-of-type > .lc-blk:nth-last-child(1 of :has(> .lc-bc-you)) > .lc-bc-you > p {
+  animation: lc-arrive-you var(--lc-arrive-you) var(--l-ease-out) var(--lc-arrive-wait) backwards;
+}
+html[data-motion="quick"] .lc-session[data-arrive] .lc-turn:last-of-type > .lc-blk:nth-last-child(1 of :has(> .lc-bc-you)) > .lc-bc-you > p {
   animation-duration: calc(var(--lc-arrive-you) / 2);
   animation-delay: calc(var(--lc-arrive-wait) / 2);
 }
@@ -8719,6 +9117,11 @@ html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
   box-shadow: var(--lc-card-ring);
   animation: lc-focus-in 520ms 200ms var(--l-ease-enter) backwards;
   transition: background 140ms ease;
+}
+.lc-imp[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 @media (hover: hover) {
   .lc-imp:has(.lc-imp-open:hover) {
@@ -8970,6 +9373,21 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   visibility: hidden;
   pointer-events: none;
 }
+/* The panel coming up over the chat (the whole window, or a session too narrow for both) fades in where it stands: the chat fades out
+   under it, still in its place, rather than leave a blank page for it to come to. From beside the chat it is over it at once. */
+.lc-session[data-wide]:not([data-refit]) .lc-thread > :is(.lc-stage, .lc-thread-foot) {
+  opacity: 0;
+  transition:
+    opacity var(--lc-panel-hide) ease,
+    visibility 0s var(--lc-panel-hide),
+    --lc-room-k 0s var(--lc-panel-hide),
+    --lc-room-w 0s var(--lc-panel-hide);
+}
+.lc-session[data-wide] .lc-thread > .lc-stage > .lc-scroll {
+  transition:
+    --lc-room-k 0s var(--lc-panel-hide),
+    --lc-room-w 0s var(--lc-panel-hide);
+}
 /* Over the whole paper the details card still floats under its toggle, over the panel: the thread is drawn over the panel
    then, and takes no press but its top row's and the card's (board 4 topic 1: the top row's three buttons stay in reach). */
 .lc-session[data-wide] .lc-body > .lc-thread {
@@ -8999,6 +9417,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   background: linear-gradient(var(--l-line-2), var(--l-line-2)) 4px 50% / 1px 16px no-repeat;
 }
 .lc-top-tabs {
+  position: relative;
   flex: 1 1 0;
 }
 .lc-top-tabs > :not(.lc-ptabs-list, .lc-grow) {
@@ -9034,6 +9453,32 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   .lc-session[data-panel] .lc-thread > .lc-top {
     pointer-events: auto;
   }
+  /* The chat fades out under it, as under the whole window's; the card's room goes once the chat is out of sight, and is back at
+     once under the panel as it shuts. */
+  .lc-session[data-panel]:not([data-wide]) .lc-thread > :is(.lc-stage, .lc-thread-foot) {
+    opacity: 0;
+    transition:
+      opacity var(--lc-panel-hide) ease,
+      visibility 0s var(--lc-panel-hide),
+      --lc-room-k 0s var(--lc-panel-hide),
+      --lc-room-w 0s var(--lc-panel-hide);
+  }
+  .lc-session[data-panel] .lc-thread > .lc-stage > .lc-scroll {
+    transition:
+      --lc-room-k 0s var(--lc-panel-hide),
+      --lc-room-w 0s var(--lc-panel-hide);
+  }
+  /* Shut, it goes as it was, over the chat: the session's own width says so here, not the panel's last shape. */
+  .lc-session .lc-body > .lc-panel[data-leaving] {
+    z-index: 2;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    width: auto;
+    margin-top: var(--lc-head);
+  }
+  .lc-session:not([data-panel]) .lc-body > .lc-thread {
+    grid-area: 1 / 1;
+  }
 }
 /* A panel that was the whole paper closes as it was, under the header. The session has lost [data-wide] by then, so it says what it
    left (Session.tsx, data-left-wide). */
@@ -9043,8 +9488,13 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 .lc-session[data-left-wide] .lc-body > .lc-panel[data-leaving] {
   z-index: 2;
   grid-column: 1 / -1;
+  justify-self: stretch;
   width: auto;
   margin-top: var(--lc-head);
+}
+/* Its head was the top row's, which has let it go: no second one comes in to push what is fading down. */
+.lc-session[data-left-wide] .lc-body > .lc-panel[data-leaving] > .lc-ptabs {
+  display: none;
 }
 
 /* ---------- 0.2.8: a compact Home ---------- */
@@ -9729,11 +10179,6 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* New words fade in over the old ones' place: no letters sliding or popping. */
-  animation: lc-row-in 160ms ease-out backwards;
-}
-.lc-sb-ln[data-current] .lc-sb-ln-w {
-  animation: none;
 }
 /* What it asks of you in amber, what went wrong in red; what it does now stays grey, its sign says it works. */
 .lc-sb-ln-w[data-tone="warn"] {
@@ -9783,8 +10228,10 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   opacity: 1;
   pointer-events: auto;
 }
+/* The sign gives way at once, since the ··· is there at once: fading, the two were drawn over each other for a moment. It still fades back. */
 .lc-sb-ln:has(> .lc-sb-ln-acts):is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) > .lc-sb-ln-end {
   opacity: 0;
+  transition-duration: 0s;
 }
 /* How a session stands (SideList.tsx SideSign), in each state's colour; at rest in the fourth ink. */
 .lc-sign {
@@ -9843,7 +10290,8 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 }
 .lc-sb-forks > svg:first-child {
   color: var(--l-ink-4);
-  transition: transform 200ms var(--lc-ease-settle);
+  /* The arrow and the rows it stands for end together. */
+  transition: transform var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-sb-forks[aria-expanded="true"] > svg:first-child {
   transform: rotate(90deg);
@@ -10047,17 +10495,85 @@ button.lc-cardl-r {
   color: var(--l-ink-2);
 }
 
+/* ---------- The press ----------
+   Everything you press answers in the frame you press it: the tone goes one step deeper with no wait (0s), and eases back over the
+   control's own time when you let go. A row, a folder's line, a place in the rail or a pin takes the plate it will have once open, so
+   pressing and opening are one step. An icon's glyph gives a little too, not its button: a menu hung from the button measures it as it
+   opens, and a button still springing back would put the menu a pixel out. Full-width rows and tabs change tone and never size. One
+   block for the app: body's name and classes outweigh each control's hover rule, some in sheets that load after this one. */
+body.l-root.l-scope :is(.lc-ib, .lc-tb, .lc-sw-b, .lc-pane-tool, .lc-pane-pick, button.lc-chip, .lc-seg-b:not([aria-pressed="true"]), .lc-under-b, .lc-iw-tab, .lc-shelf-tab, .lc-pf-tab, .lc-st-place, .lc-st-jump, .lc-ibx-row):active:not(:disabled) {
+  background: var(--l-wash-3);
+  color: var(--l-ink);
+  transition-duration: 0s;
+}
+body.l-root.l-scope .lc-ptab:not([data-on]):has(> .lc-ptab-b:active) {
+  background: var(--l-wash-2);
+  transition-duration: 0s;
+}
+/* A menu's row: the highlight, one step deeper; a confirm about to act, its red one step deeper. */
+body.l-root.l-scope .lc-row:active:not(:disabled) {
+  background: color-mix(in oklab, var(--l-ink) 4%, var(--lc-menu-hl));
+  transition-duration: 0s;
+}
+body.l-root.l-scope .lc-row[data-danger]:active:not(:disabled) {
+  background: color-mix(in oklab, var(--l-danger) 20%, transparent);
+}
+/* Only a press on the row itself, not on Allow or the ··· inside it. */
+body.l-root.l-scope .lc-sb-ln:not([data-current]):has(> .lc-sb-pick:active),
+body.l-root.l-scope :is(.lc-sb-bot, .lc-bl-pin):active {
+  background: var(--lc-plate);
+  transition-duration: 0s;
+}
+body.l-root.l-scope :is(.lc-sb-fd-b, .lc-sb-more):active {
+  background: var(--l-wash-2);
+  transition-duration: 0s;
+}
+body.l-root.l-scope .lc-new:active {
+  background: color-mix(in oklab, var(--l-ink) 6%, var(--lc-pill));
+  color: var(--l-ink);
+}
+body.l-root.l-scope .lc-rail-b:active {
+  background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-ground));
+  color: var(--l-ink);
+  transition-duration: 0s;
+}
+:where(.lc-ib, .lc-tb, .lc-sw-b, .lc-pane-tool) > svg {
+  transition: scale 160ms var(--l-ease-out);
+}
+body.l-root.l-scope :is(.lc-ib, .lc-tb, .lc-sw-b, .lc-pane-tool):active:not(:disabled) > svg {
+  scale: 0.9;
+  transition-duration: 60ms;
+}
+/* Buttons with words give as .lc-btn does. */
+.lc-pane-btn,
+.lc-notice-stop,
+.lc-crs-stop,
+.lc-jump {
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 160ms var(--l-spring-snappy);
+}
+body.l-root.l-scope :is(.lc-pane-btn, .lc-notice-stop, .lc-crs-stop, .lc-jump):active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  body.l-root.l-scope :is(.lc-ib, .lc-tb, .lc-sw-b, .lc-pane-tool):active:not(:disabled) > svg {
+    scale: none;
+  }
+  body.l-root.l-scope :is(.lc-pane-btn, .lc-notice-stop, .lc-crs-stop, .lc-jump):active:not(:disabled) {
+    transform: none;
+  }
+}
+
 /* ---------- Reduce motion: what still fades ----------
    Under the system's Reduce motion foundation.css cuts every animation and transition to 1ms. What appears and goes over the
    page keeps a plain 100ms fade both ways (the motion study): menus and pop-ups, tips, hover cards, dialogs and their scrim.
    Nothing scales, slides or blurs; widths and folds change at once (their rules above). These carry body's two classes to
    outrank foundation's, which loads after this sheet. */
 @media (prefers-reduced-motion: reduce) {
-  .l-root.l-scope .l-pop.lc-pop-panel.lc-layer[data-ready]:not([data-closing], [data-again]),
-  .l-root.l-scope .lc-mention,
-  .l-root.l-scope .lc-tip[data-ready]:not([data-closing], [data-again]),
+  .l-root.l-scope .lc-dask,
   .l-root.l-scope .lc-sbc:not([data-closing], [data-again]),
-  .l-root.l-scope .lc-hnote:not([data-closing], [data-again]),
   .l-root.l-scope .lc-sheet[open]:not([data-closing]) .lc-sheet-frame {
     animation-name: lc-fade !important;
     animation-duration: var(--lc-reduced) !important;
@@ -10088,10 +10604,27 @@ button.lc-cardl-r {
   .l-root.l-scope .l-pop.lc-pop-panel.lc-layer,
   .l-root.l-scope .lc-tip,
   .l-root.l-scope .lc-sbc,
-  .l-root.l-scope .lc-hnote {
+  .l-root.l-scope .lc-hnote,
+  .l-root.l-scope .lc-mention,
+  .l-root.l-scope .lc-jump,
+  .l-root.l-scope .lc-find,
+  .l-root.l-scope .lc-pin > .lc-dcard {
     transform: none !important;
     transition-property: opacity !important;
     transition-duration: var(--lc-reduced) !important;
     transition-timing-function: linear !important;
+  }
+  /* A Copy button's tick, and a toast, which keeps its place in the pile and only fades. */
+  .l-root.l-scope .lc-copy > svg,
+  .l-root.l-scope .l-toaster.lc-toaster .l-toast:not([data-swiping]) {
+    transition-property: opacity !important;
+    transition-duration: var(--lc-reduced) !important;
+    transition-timing-function: linear !important;
+  }
+  .l-root.l-scope .lc-copy > svg {
+    scale: none;
+  }
+  .l-root.l-scope .l-toaster.lc-toaster:not([data-expanded]) .l-toast:is(:not([data-mounted]), [data-removing="auto"]) {
+    transform: none;
   }
 }

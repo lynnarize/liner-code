@@ -27,8 +27,9 @@ import { noPagesWords, PLACE } from "./place";
 import { I, StateMark } from "./icons";
 import { launchNote, useLaunch } from "./launch";
 import { SurfaceNote } from "./Surfaces";
-import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_TOOL, PaneButton, PaneField, PaneHead, PaneNote, PaneTool } from "./Pane";
+import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
+import { Over, PANE_TOOL, PaneButton, PaneDrawer, PaneField, PaneHead, PaneNote, PaneTool } from "./Pane";
+import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { elsewhere, runningNote, serverValue, sessionPorts } from "./browser-list.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
 import { ChoiceChip, SendBox } from "./Composer";
@@ -139,6 +140,15 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   const [address, setAddress] = useState("");
   // The panel's own width first: a page in a 500px panel reads as a page (board 4 topic 5); Desktop is one pick away.
   const [width, setWidth] = useState<Width>("panel");
+  // The page's box glides to a width you pick, and only then. While its edge is dragged, or the window's, it keeps to the
+  // panel frame for frame: eased towards each new width it trailed the drag, and the page inside was laid out too narrow or too wide.
+  const [easing, setEasing] = useState(0);
+  const pickWidth = (w: Width) => (setWidth(w), setEasing((n) => n + 1));
+  useEffect(() => {
+    if (!easing) return;
+    const t = window.setTimeout(() => setEasing(0), MOTION.fold + EXIT_SLACK);
+    return () => window.clearTimeout(t);
+  }, [easing]);
   const [offline, setOffline] = useState(false);
   const [picking, setPicking] = useState(false);
   // Where this server's page has been, so Back and Forward show only with somewhere to go (browser-trail.ts).
@@ -626,7 +636,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     const below = f.top - s.top + (picked.rect.y + picked.rect.h) * scale + 8;
     const top = below + 150 > s.height ? Math.max(8, f.top - s.top + picked.rect.y * scale - 158) : below;
     setCard({ left, top });
-  }, [picked, scale, width, room]);
+  }, [picked, scale, width, room, easing]);
   // The agent's pointer, from page pixels to the stage's, past its scroll.
   const pointerAt = useMemo(() => {
     const st = stage.current;
@@ -635,6 +645,11 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     const s = st.getBoundingClientRect();
     return { left: f.left - s.left + st.scrollLeft + pointer.x * scale, top: f.top - s.top + st.scrollTop + pointer.y * scale };
   }, [pointer, scale]);
+  // Let go of, it fades where it last stood.
+  const pointerLife = usePresence(pointerAt !== null, MOTION.menuOut);
+  const lastPointer = useRef(pointerAt);
+  if (pointerAt) lastPointer.current = pointerAt;
+  const drawnPointer = lastPointer.current;
 
   // What runs the page shown: the dot in the field, and the server ··· can stop.
   const up = target?.port != null && (shownServer ? shownServer.status === "running" : Boolean(own));
@@ -699,7 +714,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
             )}
           </Pop>
           {/* The message box's rule: a choice under the ··· that differs from its default shows as a chip you can cross off. Offline shows nowhere in the page, and a phone or tablet drawn smaller to fit looks like Desktop (browserFrame.ts widthUnseen); zoom and the theme show in the page. */}
-          {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to the panel's width", onClear: () => setWidth("panel") }} />}
+          {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to the panel's width", onClear: () => pickWidth("panel") }} />}
           {offline && <ChoiceChip className="lc-br-chip" icon={<I.offline size={14} />} label="Offline" clear={{ label: "Go back online", onClear: () => setOff(false) }} />}
         </PaneField>
       }
@@ -725,7 +740,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
                 <Sep />
                 {/* Each width with its size; one drawn smaller than its pixels says by how much, here and in Zoom, so no number in the menu is wrong. */}
                 <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width" width={220}>
-                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? `${room}px` : undefined) : `${WIDTH[v] ?? DESKTOP}px`} on={width === v} onPick={() => (close(), setWidth(v))} />)}
+                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? `${room}px` : undefined) : `${WIDTH[v] ?? DESKTOP}px`} on={width === v} onPick={() => (close(), pickWidth(v))} />)}
                 </SubMenu>
                 <SubMenu title="Theme" icon={<I.contrast size={14} />} value={SCHEME_WORD[scheme]} label="Page theme" width={220}>
                   {() => (
@@ -783,13 +798,11 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   return (
     <div className="lc-br">
       {head}
-      <div ref={stage} className="lc-br-stage" data-width={width}>
+      <div ref={stage} className="lc-br-stage" data-width={width} data-easing={easing > 0 || undefined}>
         {/* Over the page rather than in its place, so a No leaves it as it was. */}
-        {asked && (
-          <div className="lc-br-askover">
-            <RunAsk asked={asked} onYes={() => runServer(asked.name, asked.again, asked.ask.key)} onNo={() => setAsked(null)} />
-          </div>
-        )}
+        <Over plain open={asked !== null} className="lc-br-askover">
+          {asked && <RunAsk asked={asked} onYes={() => runServer(asked.name, asked.again, asked.ask.key)} onNo={() => setAsked(null)} />}
+        </Over>
         {shownServer && shownServer.status !== "running" ? (
           // Its server isn't up: why, and a press to run it again, in place of the proxy's "nothing answers".
           <ServerDown server={shownServer} pressing={pressing === shownServer.name} onRun={() => void runServer(shownServer.name)} />
@@ -816,42 +829,44 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
             {failed ? <span className="lc-quiet">{failed}</span> : <span className="l-shimmer">Opening {shown(target)}</span>}
           </div>
         )}
-        {pointerAt && pointer && (
-          <span className="lc-br-pointer" data-lit={pointerLit || undefined} style={{ transform: `translate3d(${pointerAt.left}px, ${pointerAt.top}px, 0)` }} aria-hidden>
-            {pointer.click && <span key={pointer.seq} className="lc-br-pointer-pulse" />}
+        {drawnPointer && pointerLife.mounted && (
+          <span className="lc-br-pointer" data-lit={pointerLit || undefined} data-closing={pointerLife.closing || undefined} style={{ transform: `translate3d(${drawnPointer.left}px, ${drawnPointer.top}px, 0)` }} aria-hidden>
+            {pointer?.click && <span key={pointer.seq} className="lc-br-pointer-pulse" />}
             <svg width="18" height="18" viewBox="0 0 18 18">
               <path d="M2.5 1.75 15 8.1l-5.6 1.45L6.9 15Z" />
             </svg>
           </span>
         )}
-        {picking && <span className="lc-br-hint l-glass">Point at an element and click it. Escape stops.</span>}
-        {driving > 0 && !picking && (
-          <span className="lc-br-hint lc-br-agent l-glass" role="status">
-            <StateMark state="working" size={12} />
-            {agentName} is using this page
-          </span>
-        )}
-        {picked && card && (
-          <div className="lc-br-ask l-glass" style={{ left: card.left, top: card.top }} role="dialog" aria-label={`Ask ${agentName} about this element`}>
-            <div className="lc-br-ask-h">
-              <span className="lc-code">{picked.selector}</span>
-              <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
-              <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                <I.close size={16} />
-              </button>
-            </div>
-            {/* The message box's field and Send, as the canvas's comment card has them: the element goes with your words. */}
-            <SendBox autoFocus value={question} onChange={setQuestion} label={`Ask ${agentName} about this. Sends the element and where it sits`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPicked(null)} />
-          </div>
-        )}
+        <Over plain open={picking} className="lc-br-hint l-glass">
+          Point at an element and click it. Escape stops.
+        </Over>
+        <Over plain open={driving > 0 && !picking} className="lc-br-hint lc-br-agent l-glass" role="status">
+          <StateMark state="working" size={12} />
+          {agentName} is using this page
+        </Over>
+        <Over open={Boolean(picked && card)} className="lc-br-ask l-glass" style={card ? { left: card.left, top: card.top } : undefined} role="dialog" aria-label={`Ask ${agentName} about this element`}>
+          {picked && (
+            <>
+              <div className="lc-br-ask-h">
+                <span className="lc-code">{picked.selector}</span>
+                <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
+                <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
+                  <I.close size={16} />
+                </button>
+              </div>
+              {/* The message box's field and Send, as the canvas's comment card has them: the element goes with your words. */}
+              <SendBox autoFocus value={question} onChange={setQuestion} label={`Ask ${agentName} about this. Sends the element and where it sits`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPicked(null)} />
+            </>
+          )}
+        </Over>
       </div>
       {/* The surface's foot is the Console's toggle: its name, its counts, its last line; its drawer opens upward, over the toggle. */}
       <div className="lc-br-console" data-open={consoleOpen || undefined}>
-        {consoleOpen && (
+        <PaneDrawer open={consoleOpen}>
           <div className="lc-br-logs" role="log" aria-label="Console">
             {logs.length === 0 ? <p className="lc-quiet">What the page logs shows up here.</p> : logs.map((l) => <LogLine key={l.n} l={l} />)}
           </div>
-        )}
+        </PaneDrawer>
         <button type="button" className="lc-br-console-h l-focus" aria-expanded={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
           <I.chevU size={12} />
           <b>Console</b>

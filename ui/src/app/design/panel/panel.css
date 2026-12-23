@@ -86,7 +86,7 @@
 .ld-pn-hb > svg {
   flex: none;
   color: var(--l-ink-4);
-  transition: rotate 140ms ease;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .ld-pn-design[data-folded] .ld-pn-hb > svg {
   rotate: -90deg;

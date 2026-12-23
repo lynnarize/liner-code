@@ -10,13 +10,13 @@
   frames' HTML), shown in the file's place without writing anything. A copy that can't be read is
   still named and can be brought back; the canvas then keeps showing the file as it is now.
 */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { CanvasVersion } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { onStream, rpc, useEngine } from "../engine";
 import { I } from "../icons";
-import { PaneButton, PaneNote, PaneRowIn, PaneSection } from "../Pane";
+import { Over, PaneButton, PaneNote, PaneRowIn, PaneSection } from "../Pane";
 import * as os from "../os";
 import { design, getDesign, onCanvasEvent, useDesign } from "./store";
 import "./build.css";
@@ -150,8 +150,10 @@ export function VersionsKeeper() {
     };
   }, [scrub]);
   const now = scrub === undefined ? undefined : list.find((v) => v.key === key);
-  if (!now || !threadId || !file) return null;
-  return <ScrubBar v={now} shown={shown} threadId={threadId} file={file} />;
+  // As it goes the bar says what it last said.
+  const last = useRef<{ v: CanvasVersion; shown: boolean; threadId: string; file: string } | null>(null);
+  if (now && threadId && file) last.current = { v: now, shown, threadId, file };
+  return last.current && <ScrubBar open={Boolean(now && threadId && file)} {...last.current} />;
 }
 
 /** The panel's Versions tab: the older and the newer copy, Now, and every kept copy by its turn, the one shown ticked. */
@@ -195,7 +197,7 @@ export function VersionsTab() {
 }
 
 /** Over the canvas while a kept copy is shown: which one, and the two ways out. */
-function ScrubBar({ v, shown, threadId, file }: { v: CanvasVersion; shown: boolean; threadId: string; file: string }) {
+function ScrubBar({ open, v, shown, threadId, file }: { open: boolean; v: CanvasVersion; shown: boolean; threadId: string; file: string }) {
   const [host, setHost] = useState<Element | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => setHost(document.querySelector(".ld-cv")), []);
@@ -211,7 +213,7 @@ function ScrubBar({ v, shown, threadId, file }: { v: CanvasVersion; shown: boole
     }
   };
   return createPortal(
-    <div className="ld-scrub" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
+    <Over plain open={open} className="ld-scrub" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
       <I.clock size={14} />
       <span className="ld-ell">
         <b>{nameOf(v)}</b>
@@ -222,7 +224,7 @@ function ScrubBar({ v, shown, threadId, file }: { v: CanvasVersion; shown: boole
       <PaneButton ink disabled={busy} onClick={() => void back()}>
         Bring it back
       </PaneButton>
-    </div>,
+    </Over>,
     host,
   );
 }

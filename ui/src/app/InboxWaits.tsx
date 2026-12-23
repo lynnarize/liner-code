@@ -21,6 +21,7 @@ import { clock, plural } from "./model";
 import { computerOf, useEvery } from "./mirror";
 import { SideSign } from "./SideList";
 import * as os from "./os";
+import { Unfold, UnfoldRows } from "./ui";
 import { endWords, markStateOf, type MarkState } from "./session-state";
 import { age } from "./worklists-logic";
 import { listKeys } from "./worklists-parts";
@@ -103,8 +104,10 @@ export function WaitList({ rows, view, onItem }: { rows: WaitRow[]; /** What the
   const at = useRef<{ key: string; i: number } | null>(null);
   useLayoutEffect(() => {
     const was = at.current;
-    if (!was || (document.activeElement && document.activeElement !== document.body)) return;
-    const titles = [...(box.current?.querySelectorAll<HTMLElement>("[data-pick]") ?? [])];
+    const on = document.activeElement;
+    // The row that went is still in the page while it folds away (UnfoldRows), out of reach: the keyboard on it is lost all the same.
+    if (!was || (on && on !== document.body && !on.closest("[inert]"))) return;
+    const titles = [...(box.current?.querySelectorAll<HTMLElement>("[data-pick]") ?? [])].filter((x) => !x.closest("[inert]"));
     at.current = null;
     (titles[Math.min(was.i, titles.length - 1)] ?? box.current)?.focus({ preventScroll: true });
   }, [keys]);
@@ -125,13 +128,18 @@ export function WaitList({ rows, view, onItem }: { rows: WaitRow[]; /** What the
       }}
       onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && (at.current = null)}
     >
-      {main.length > 0 && <ul className="lc-iw-card">{main.map(row)}</ul>}
-      {seen.length > 0 && (
+      {/* Let go, the rows that went fold away and those that came unroll, so the rest slide to their places (never under the pointer: held above). */}
+      <ul className="lc-iw-card">
+        <UnfoldRows>{main.map(row)}</UnfoldRows>
+      </ul>
+      <Unfold open={seen.length > 0}>
         <section className="lc-iw-early" aria-labelledby="lc-iw-early">
           <h2 id="lc-iw-early">Earlier</h2>
-          <ul className="lc-iw-card">{seen.map(row)}</ul>
+          <ul className="lc-iw-card">
+            <UnfoldRows>{seen.map(row)}</UnfoldRows>
+          </ul>
         </section>
-      )}
+      </Unfold>
       {/* Rows that came while the list is held: said over the page's foot, taking no room, and in their places as soon as you look away. */}
       <p className="lc-iw-fresh" role="status">
         {fresh > 0 && <span>{fresh} new, shown when you move off the list</span>}
@@ -231,7 +239,8 @@ function Session({ row, now, stood }: RowProps) {
   const over = row.gone ? (done ?? "Done") : done && between ? done : undefined;
   return (
     <RowFrame row={row} said={said} now={now} over={over} onOpen={open}>
-      {said.ask && <AskBody ask={said.ask} />}
+      {/* Let go, an answered row says what it is now, and what it asked folds away. */}
+      <Unfold open={Boolean(said.ask)}>{said.ask && <AskBody ask={said.ask} />}</Unfold>
       {!row.seen && (
         <div className="lc-iw-acts">
           {said.ask && said.ask.choices.length > 0 && <Choices ask={said.ask} tint={bot && chat ? tintColour(bot.face.tint) : undefined} off={Boolean(over)} stood={stood} title={said.title} onSent={setDone} />}

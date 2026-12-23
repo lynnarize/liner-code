@@ -27,14 +27,13 @@
   width: var(--lc-wb-w);
   height: 28px;
   transition:
-    left var(--lc-side-shut) var(--lc-ease-settle),
-    width var(--lc-side-shut) var(--lc-ease-settle);
+    left var(--lc-list-ms) var(--lc-ease-settle),
+    width var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-app[data-sidebar] .lc-wb {
   --lc-wb-x: max(12px, calc(var(--lc-lights-x, 0px) + 12px));
   left: var(--lc-wb-x);
   width: calc(var(--lc-left) - var(--lc-wb-x) - 8px);
-  transition-duration: var(--lc-side-open);
 }
 .lc-wb-gap {
   flex: 1;
@@ -69,7 +68,6 @@
 
 /* ---------- The rail ---------- */
 .lc-rail {
-  --lc-rail-e: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: absolute;
   z-index: 4;
   top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
@@ -81,8 +79,8 @@
   gap: 3px;
   width: var(--lc-rail);
   transition:
-    width var(--lc-side-shut) var(--lc-ease-settle),
-    gap 300ms var(--lc-rail-e);
+    width var(--lc-list-ms) var(--lc-ease-settle),
+    gap var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-app:not([data-sidebar]) .lc-rail {
   gap: 6px;
@@ -108,8 +106,8 @@
   display: contents;
 }
 /*
-  A place's button: 36 with a 19px icon, and hidden 52 with one of 27, the glyph's own line growing with it. They grow one just
-  after the other, a fortieth of a second apart, in about a third of a second in all, and never past their size.
+  A place's button: 36 with a 19px icon, and hidden 52 with one of 27, the glyph's own line growing with it. They grow together,
+  on the page's edge's own clock and curve (app.css --lc-list-ms), so the rail and the page move as one thing.
 */
 .lc-rail-b {
   position: relative;
@@ -126,9 +124,9 @@
   color: var(--l-ink-3);
   cursor: pointer;
   transition:
-    width 280ms var(--lc-rail-e) var(--d, 0ms),
-    height 280ms var(--lc-rail-e) var(--d, 0ms),
-    border-radius 280ms var(--lc-rail-e) var(--d, 0ms),
+    width var(--lc-list-ms) var(--lc-ease-settle),
+    height var(--lc-list-ms) var(--lc-ease-settle),
+    border-radius var(--lc-list-ms) var(--lc-ease-settle),
     background-color 140ms ease,
     color 140ms ease;
 }
@@ -136,18 +134,8 @@
   width: 19px;
   height: 19px;
   transition:
-    width 280ms var(--lc-rail-e) var(--d, 0ms),
-    height 280ms var(--lc-rail-e) var(--d, 0ms);
-}
-.lc-rail-top > .lc-rail-b:nth-child(2) {
-  --d: 25ms;
-}
-.lc-rail-top > .lc-rail-b:nth-child(n + 3) {
-  --d: 50ms;
-}
-.lc-rail > :not(.lc-rail-top),
-.lc-rail > .lc-pop .lc-rail-b {
-  --d: 60ms;
+    width var(--lc-list-ms) var(--lc-ease-settle),
+    height var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-app:not([data-sidebar]) .lc-rail-b {
   width: 52px;
@@ -179,6 +167,11 @@
   background: var(--lc-amber);
   box-shadow: 0 0 0 2px var(--lc-ground);
   pointer-events: none;
+  /* It comes up in its place, once, so a thing that finishes or asks is noticed and then rests; and it stays on its icon's corner as the icon grows. */
+  animation: lc-rail-dot var(--lc-menu-in) var(--lc-ease-out) backwards;
+  transition:
+    top var(--lc-list-ms) var(--lc-ease-settle),
+    right var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-rail-dot[data-k="new"] {
   top: 5px;
@@ -187,20 +180,17 @@
   height: 6px;
   background: var(--l-accent);
 }
-/* News on a place you can see from anywhere: it comes up from nothing, once, so a thing that finishes is noticed and then rests. */
+/* News on a place you can see from anywhere. */
 .lc-rail-b[data-place] > .lc-rail-dot {
   top: 6px;
   right: 6px;
   width: 8px;
   height: 8px;
-  animation: lc-rail-dot 420ms var(--l-ease-out) backwards;
 }
 @keyframes lc-rail-dot {
   from {
-    transform: scale(0);
-  }
-  60% {
-    transform: scale(1.35);
+    opacity: 0;
+    transform: scale(0.4);
   }
 }
 .lc-app:not([data-sidebar]) .lc-rail-dot {
@@ -254,9 +244,9 @@
   color: oklch(0.42 0.08 55);
   font: 600 12px/1 var(--l-font-body);
   transition:
-    width 280ms var(--lc-rail-e, ease) var(--d, 0ms),
-    height 280ms var(--lc-rail-e, ease) var(--d, 0ms),
-    font-size 280ms var(--lc-rail-e, ease) var(--d, 0ms);
+    width var(--lc-list-ms) var(--lc-ease-settle),
+    height var(--lc-list-ms) var(--lc-ease-settle),
+    font-size var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-rail-mark > svg {
   width: 62%;
@@ -413,8 +403,22 @@
   .lc-rail-b,
   .lc-rail-b > svg,
   .lc-rail-mark,
+  .lc-rail-dot,
   .lc-list,
   .lc-app :is(.lc-top, .ld-bar) {
     transition: none;
+  }
+  /* The list as a pop-up only fades, as every pop-up does then. */
+  .lc-app .lc-list[data-as="pop"],
+  .lc-app .lc-list[data-as="pop"]:not([data-open]) {
+    transform: none;
+  }
+  .l-root.l-scope .lc-app .lc-list[data-as="pop"] {
+    transition:
+      opacity var(--lc-reduced) linear,
+      visibility 0s !important;
+  }
+  .l-root.l-scope .lc-app .lc-list[data-as="pop"]:not([data-open]) {
+    transition-delay: 0s, var(--lc-reduced) !important;
   }
 }

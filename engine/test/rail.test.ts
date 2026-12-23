@@ -116,8 +116,9 @@ test("Home and Bots wear a small dot for what finished while you were elsewhere,
   assert.equal(placeSays("bots", 2), "Bots, 2 finished");
   assert.match(rail, /dot: \(k === "code" && done\.code\) \|\| \(k === "bots" && done\.bots\) \? "new" : undefined/);
   assert.match(app, /done: railDone,/);
-  // It comes up once; reduced motion is the app's one rule for every animation.
-  assert.match(railCss, /\.lc-rail-b\[data-place\] > \.lc-rail-dot \{[^}]*animation: lc-rail-dot 420ms/);
+  // It comes up once, never past its size, and so does Inbox's; reduced motion is the app's one rule for every animation.
+  assert.match(railCss, /\.lc-rail-dot \{[^}]*animation: lc-rail-dot var\(--lc-menu-in\) var\(--lc-ease-out\) backwards;/);
+  assert.match(railCss, /@keyframes lc-rail-dot \{\s*from \{\s*opacity: 0;\s*transform: scale\(0\.4\);\s*\}\s*\}/);
 });
 
 test("A finished session you have opened has nothing at its row's end: its tick goes with your opening it, and the words stay", () => {
@@ -259,8 +260,10 @@ test("The window's four buttons share the page's one line 31 from the top, stand
   assert.equal(Math.max(68, 74 + 18), 92);
 });
 
-test("With Motion on Quick or Reduce motion on, hiding the lists is there at once", () => {
-  assert.match(css, /html\[data-motion="quick"\] body :is\(\.lc-app, \.lc-app \.lc-wb, \.lc-app \.lc-list, \.lc-app \.lc-rail, \.lc-app \.lc-rail-b, \.lc-app \.lc-rail-b > svg, \.lc-app \.lc-rail-mark\),[^{]*\{\s*transition: none;\s*animation: none;/);
+test("Hiding the lists moves at Quick too, and with Reduce motion on it is there at once", () => {
+  // Asked for on 2026-12-23; it had been at once at Quick for a day. How the parts keep together is in motion-left.test.ts.
+  assert.match(css, /html\[data-motion="quick"\] \.lc-app \{\s*--lc-list-ms: 200ms;\s*\}\s*html\[data-motion="quick"\] \.lc-app\[data-sidebar\] \{\s*--lc-list-ms: 240ms;/);
+  assert.doesNotMatch(css, /html\[data-motion="quick"\][^{]*\.lc-(?:list|rail|wb)[^{]*\{\s*transition: none;/, "Quick still cuts the lists' way short");
   assert.match(railCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-wb,\s*\.lc-rail,\s*\.lc-rail-b,/);
 });
 

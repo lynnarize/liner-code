@@ -20,7 +20,7 @@ import { documentOf } from "./page-doc";
 import { settingsOver } from "./menu-keys";
 import { theme, THEME_ATTRS } from "./Page";
 import { ShowSidebar } from "./ui";
-import { Plate, Plates, Shelf, ShelfPick, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
+import { Plate, Plates, Shelf, ShelfPage, ShelfPick, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
 import { AddonsPage, MyAddons, type LibraryTabs } from "./AddonsPage";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
@@ -367,9 +367,9 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession, part, on
   if (part === "addons" || addon) return <AddonsPage sidebar={sidebar} onSidebar={onSidebar} onMake={onMake} part={tabsRow} open={addon} onOpen={setAddon} />;
   if (opened)
     return (
-      <div ref={root} className="lc-apppage lc-lib-page">
+      <ShelfPage root={root} className="lc-lib-page">
         <Opened t={opened} lead={lead} projectName={projectName(opened.projectId)} bot={botName(opened.botId)} changing={changing(opened.id)} changeLine={changeWords(changing(opened.id), sessionOf(opened.id))} onBack={close} onOpenSession={onOpenSession} onSent={() => redraw((n) => n + 1)} />
-      </div>
+      </ShelfPage>
     );
 
   const word = (t: LibraryItem) => <Word s={stateOf(t, changing(t.id))} />;

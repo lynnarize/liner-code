@@ -12,7 +12,7 @@ import { I } from "./icons";
 import { PanelHead, Pop, Row, Sep } from "./ui";
 import { SurfaceNote } from "./Surfaces";
 import { SendBox } from "./Composer";
-import { PANE_PICK, PANE_TOOL, PaneButton, PaneHead, PaneTool } from "./Pane";
+import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneDrawer, PaneHead, PaneTool } from "./Pane";
 import { textRead, wordWrite } from "./kept.ts";
 
 export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; agentName: string; visible: boolean }) {
@@ -262,28 +262,30 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
           </div>
         )}
         {/* The Browser's ask, the same shape: where you pointed and a way to close, then the message box's field and Send. */}
-        {point && (
-          <div className="lc-br-ask lc-dev-ask l-glass" role="dialog" aria-label={`Ask ${agentName} about the screen`}>
-            <div className="lc-br-ask-h">
-              <I.target size={14} />
-              <span className="lc-quiet lc-br-ask-p">
-                {Math.round(point.x * 100)}% across, {Math.round(point.y * 100)}% down · click the screen to move it
-              </span>
-              <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPoint(null)}>
-                <I.close size={16} />
-              </button>
-            </div>
-            <SendBox autoFocus value={question} onChange={setQuestion} disabled={asking} label={`Ask ${agentName} about the screen. Sends a screenshot and where you pointed`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPoint(null)} />
-          </div>
-        )}
+        <Over open={point !== null} className="lc-br-ask lc-dev-ask l-glass" role="dialog" aria-label={`Ask ${agentName} about the screen`}>
+          {point && (
+            <>
+              <div className="lc-br-ask-h">
+                <I.target size={14} />
+                <span className="lc-quiet lc-br-ask-p">
+                  {Math.round(point.x * 100)}% across, {Math.round(point.y * 100)}% down · click the screen to move it
+                </span>
+                <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPoint(null)}>
+                  <I.close size={16} />
+                </button>
+              </div>
+              <SendBox autoFocus value={question} onChange={setQuestion} disabled={asking} label={`Ask ${agentName} about the screen. Sends a screenshot and where you pointed`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPoint(null)} />
+            </>
+          )}
+        </Over>
       </div>
       {/* The foot: the Device log's toggle, shaped as the Browser's Console; it opens upward. */}
       <div className="lc-dev-log" data-open={logOn || undefined}>
-        {logOn && (
+        <PaneDrawer open={logOn}>
           <div ref={logBox} className="lc-br-logs lc-mono" role="log" aria-label="Device log">
             {lines.length ? lines.map((l, i) => <div key={i} className="lc-br-log">{l}</div>) : <p className="lc-quiet">Waiting for the device to say something.</p>}
           </div>
-        )}
+        </PaneDrawer>
         <div className="lc-dev-log-h">
           <button type="button" className="lc-br-console-h l-focus" aria-expanded={logOn} disabled={!booted} onClick={() => (setLogOn((o) => !o), setLines([]))}>
             <I.chevU size={12} />

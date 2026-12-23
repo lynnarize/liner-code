@@ -21,7 +21,7 @@ import { agentsWorked, folderName } from "./session-pop";
 import { runScript } from "./Surfaces";
 import { prEnd } from "./surface-row";
 import { CardContext, CardFold, CardSetup } from "./DetailsParts";
-import { Lines, MenuFoot, PanelHead, Pop, Row, Sep, useConfirm } from "./ui";
+import { copyText, Lines, MenuFoot, PanelHead, Pop, Row, saidCopied, Sep, useConfirm } from "./ui";
 import * as os from "./os";
 
 /** A row of the card whose own list unfolds under it. */
@@ -160,7 +160,7 @@ function EnvPanel({ thread, project, close, only, look }: { thread: Thread; proj
       {only === "mac" ? (
         <>
           <Row title={`Show in ${os.fileManager}`} icon={<I.folder size={14} />} onPick={() => (close(), bridge.openIn(cwd, "finder"))} />
-          <Row title="Copy the path" icon={<I.copy size={14} />} onPick={() => (void navigator.clipboard?.writeText(cwd), toast("Copied the path"), close())} />
+          <Row title="Copy the path" icon={<I.copy size={14} />} onPick={() => (void copyText(cwd).then((ok) => ok && saidCopied("Copied the path")), close())} />
           <Row title="Open it in Terminal" icon={<I.terminal size={14} />} onPick={() => (close(), bridge.openIn(cwd, "terminal"))} />
           {look && <Row title="Look again" note="Reads where it runs, its context and its pull request again" icon={<I.refresh size={14} />} disabled={look.looking} onPick={() => (close(), look.onLook())} />}
           <MenuFoot>

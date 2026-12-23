@@ -216,6 +216,9 @@
 }
 
 /* A row opened in place (Peek): its last few steps hang under its mark. */
+.lc-fan-ag {
+  transition: background 140ms ease;
+}
 .lc-fan-ag[data-open] {
   background: var(--l-wash);
 }
@@ -429,7 +432,9 @@ button.lc-cr-bg:hover {
   box-shadow: inset 0.5px 0 0 var(--lc-line2);
   font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
-  animation: lc-row-in var(--lc-fold-show) var(--lc-ease-out);
+}
+.lc-pane-row[aria-expanded="true"] .lc-sum-chev {
+  rotate: 90deg;
 }
 .lc-cr-line,
 .lc-cr-inspect {
@@ -1077,7 +1082,8 @@ button.lc-cr-bg:hover {
 }
 /* The rule under the head, over what follows it: 0.5px in the hairline, 8 in from the card's sides so it never runs under
    the rounded corner. A painted line, as the message box's rules are: what is under the head paints no fill of its own. */
-.lc-ccard-h + * {
+.lc-ccard-h + :not(.lc-unfold),
+.lc-ccard-h + .lc-unfold > .lc-fold > div > :first-child {
   background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
 .lc-ccard-ic {
@@ -1089,6 +1095,7 @@ button.lc-cr-bg:hover {
   flex: none;
   margin-right: 2px;
   color: var(--l-ink-3);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-ccard-fold[aria-expanded="false"] > .lc-ccard-chev {
   rotate: 180deg;

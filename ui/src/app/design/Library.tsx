@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { CodeDesignInfo, DesignFileInfo } from "@contracts";
 import { DESIGNS_FOLDER } from "@contracts";
 import { useTabs } from "../face";
+import { useGlide } from "../glide";
 import { I, N } from "../icons";
 import { plural } from "../model";
 import * as os from "../os";
@@ -217,6 +218,13 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
   const items = entries.filter((e) => keeps[filter](e) && (!q || e.f.title.toLowerCase().includes(q.toLowerCase()))).sort(bySort(sort));
   // The cards in view hold their covers, in the list's order, MAX_COVERS at most.
   const live = new Set(items.filter((e) => inView.has(e.k)).slice(0, MAX_COVERS).map((e) => e.k));
+  // One settled, deleted, brought back or made: the rest glide to their new places. Another filter, order or look is another list, there at once.
+  const grid = useRef<HTMLDivElement>(null);
+  useGlide(
+    () => grid.current,
+    () => ({ pick: ":scope > [data-dr]", key: (el) => el.dataset.dr, view: [filter, sort, look, q].join("|"), scroller: root.current, went: {} }),
+    [items.map((e) => e.k).join("|"), filter, sort, look, q],
+  );
   if (list === null || !entries.length) return null;
 
   const designs = entries.filter((e) => !e.code);
@@ -263,13 +271,13 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
       {!items.length ? (
         <p className="ld-lib-none">{q ? "No design has that in its name." : filter === "pictures" ? "No design has pictures yet." : filter === "project" ? "No design is in a project yet." : filter === "own" ? "Every design is in a project." : "Nothing here."}</p>
       ) : look === "cards" ? (
-        <div className="ld-lib-cards">
+        <div ref={grid} className="ld-lib-cards">
           {items.map((e) => (
             <Card key={e.k} e={e} live={live.has(e.k)} menu={menu} watch={watch} />
           ))}
         </div>
       ) : (
-        <div className="ld-lib-rows">
+        <div ref={grid} className="ld-lib-rows">
           {items.map((e) => (
             <div key={e.k} ref={watch} data-dr={e.k}>
               <DesignRow e={e} current={e.k === at} live={live.has(e.k)} inView={inView.has(e.k)} looking={focused && e.k === at} menu={menu} now={now} />

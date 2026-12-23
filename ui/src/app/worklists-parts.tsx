@@ -12,7 +12,7 @@ import { toast } from "@liner/components/toast/toast";
 import { getState, onStream, rpc, subscribe, useEngine } from "./engine";
 import { I } from "./icons";
 import { codeProjects, since } from "./model";
-import { PanelHead, Pop, Row, Sep } from "./ui";
+import { copyText, PanelHead, Pop, Row, saidCopied, Sep } from "./ui";
 import { ChipFace, Empty } from "./system";
 import { openSession } from "./Addon";
 import { avatarOf, headShaOf, labelColor, prStart } from "./worklists-logic";
@@ -171,7 +171,8 @@ export const GroupHead = ({ name, count }: { name: string; count: number }) => (
 export function listKeys(e: React.KeyboardEvent<HTMLElement>) {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-pick]")];
+  // A row folding away is still in the page, out of reach.
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-pick]")].filter((x) => !x.closest("[inert]"));
   const at = rows.indexOf(document.activeElement as HTMLElement);
   const to = rows[at < 0 ? (e.key === "ArrowDown" ? 0 : rows.length - 1) : at + (e.key === "ArrowDown" ? 1 : -1)];
   if (!to) return;
@@ -233,10 +234,7 @@ export function Body({ text }: { text?: string }) {
 
 /** Copies a link, and says so. */
 export const copyLink = (url: string) =>
-  void navigator.clipboard.writeText(url).then(
-    () => toast("Copied the link"),
-    () => toast.error("Couldn't copy the link"),
-  );
+  void copyText(url).then((ok) => ok && saidCopied("Copied the link"));
 
 /* ---------- Security, from Liner Security's scans of a target ---------- */
 

@@ -16,8 +16,9 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { ago, codeProjects, plural, since } from "./model";
-import { Pop } from "./ui";
-import { Chip, Dialog } from "./system";
+import { MOTION } from "./motion";
+import { Pop, usePresence } from "./ui";
+import { Chip, Dialog, type Done } from "./system";
 
 /**
   What Carry on found last, kept while the app is open: within a minute nothing is asked again. The
@@ -475,8 +476,10 @@ export function HomeImport({ projectId, onOpen }: { projectId?: string; onOpen: 
   const [open, setOpen] = useState(false);
   const keyOf = (x: RecentSession) => `${x.tool}:${x.id}`;
   const fresh_ = c.theirs.filter((x) => !shut.has(keyOf(x)));
+  // Closed, or everything in it brought in: the banner fades from its place.
+  const life = usePresence(fresh_.length > 0, MOTION.menuOut);
   // The pop-up stays while it is open, even once everything in it has been brought in.
-  if (!fresh_.length && !open) return null;
+  if (!life.mounted && !open) return null;
   const tools = toolsIn(c.theirs);
   const close = () => {
     const ones = [...new Set([...c.theirs.map(keyOf), ...shut])].slice(0, SHUT_MAX);
@@ -487,8 +490,8 @@ export function HomeImport({ projectId, onOpen }: { projectId?: string; onOpen: 
   };
   return (
     <>
-      {fresh_.length > 0 && (
-        <section className="lc-imp" aria-label="Import sessions">
+      {life.mounted && (
+        <section className="lc-imp" aria-label="Import sessions" data-closing={life.closing || undefined} inert={life.closing || undefined} onTransitionEnd={life.onEnd}>
           <button type="button" className="lc-imp-open l-focus" onClick={() => setOpen(true)}>
             <ImportPair tools={tools} size="sm" />
             <span className="lc-imp-words">
@@ -549,11 +552,11 @@ function ImportDialog({ c, here, picked, onClose }: { c: Carry; here?: string; p
       for (const k of ks) yes ? n.add(k) : n.delete(k);
       return n;
     });
-  const go = async () => {
+  const go = async (done: Done) => {
     setBusy(true);
-    const done = await c.bringAll(on);
+    const all = await c.bringAll(on);
     setBusy(false);
-    if (done) onClose();
+    if (all) done();
   };
   const chip = (id: string, icon: ReactNode, label: ReactNode, n: number, name?: string) => (
     <Chip key={id || "all"} icon={icon} count={n} on={tool === id} aria-pressed={tool === id} aria-label={name && `${name}, ${n}`} title={name} onClick={() => setOnly(id)}>
@@ -569,7 +572,7 @@ function ImportDialog({ c, here, picked, onClose }: { c: Carry; here?: string; p
       title="Import sessions"
       description="Bring sessions in from your other agent tools, then send a follow-up to carry on with the conversation so far."
       summary={on.length ? `${on.length} selected` : list ? plural(shown.length, "session") : ""}
-      primary={{ label: busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in", disabled: !on.length || busy, onClick: () => void go() }}
+      primary={{ label: busy ? "Bringing in…" : on.length ? `Bring in ${plural(on.length, "session")}` : "Bring in", disabled: !on.length || busy, onClick: (done) => void go(done) }}
     >
       {from.length > 1 && (
         <div className="lc-imp-chips" role="group" aria-label="Show sessions from">

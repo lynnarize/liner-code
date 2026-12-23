@@ -420,10 +420,12 @@ b > .lc-st-code {
     inset 0 0 0 1px var(--l-line-2),
     0 0 0 1px var(--l-line-strong);
 }
-/* A row that doesn't apply now (its switch is off too). */
+/* A row that doesn't apply now (its switch is off too): it fades down, and back up when it applies again. */
+.lc-st-row .lc-st-t {
+  transition: opacity 200ms ease;
+}
 .lc-st-row[data-off] .lc-st-t {
   opacity: 0.55;
-  transition: opacity 200ms ease;
 }
 /* Picture cards with two choices sit two to a row. */
 .lc-st-modes[data-n="2"] {
@@ -882,6 +884,50 @@ b > .lc-st-code {
 .lc-st-paper .lc-st-card > .lc-st-more::before {
   content: none;
 }
+/* The same when it unrolls (ui.tsx Unfold, which wraps it): the wrapper is what the card sees. */
+.lc-st-paper .lc-st-card > .lc-st-unfold::before {
+  content: none;
+}
+/*
+  Rows that unroll in a card, one (ui.tsx UnfoldRows) or several together (Unfold, "Show all 20"): the wrapper has the card's
+  hairline over it, and between the rows in it the same line runs, out to the card's edges, which the fold would cut at its own.
+*/
+.lc-st-unrows > .lc-fold > div {
+  margin: 0 -16px;
+  padding: 0 16px;
+}
+.lc-st-unrows > .lc-fold > div > * + * {
+  position: relative;
+}
+.lc-st-unrows > .lc-fold > div > * + *::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -16px;
+  left: -16px;
+  height: 1px;
+  background: var(--lc-hair);
+  transform: scaleY(0.5);
+  transform-origin: top;
+  pointer-events: none;
+}
+/* The room over what unrolls is part of what unrolls (a Box's gap taken back for it), or the last of it would go in one step at the end. */
+.lc-ungap > .lc-fold > div > * {
+  margin-top: 8px;
+}
+.lc-st-box > .lc-ungap {
+  margin-top: -10px;
+}
+.lc-st-box > .lc-ungap > .lc-fold > div > * {
+  margin-top: 10px;
+}
+/* The chevron of a row that opens what is under it: the one glyph, turned with the fold. */
+.lc-st-turn {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+[aria-expanded="true"] > .lc-st-turn {
+  rotate: 180deg;
+}
 .lc-st-paper .lc-st-row {
   gap: 12px;
   min-height: 50px;
@@ -944,7 +990,8 @@ b > .lc-st-code {
 
 /* ---------- 2026-12-02 simpler Settings: the shared parts (settings/parts.tsx) ---------- */
 /* A removed connection's line in a card takes the card's hairline, not a second one of its own. */
-.lc-st-paper .lc-st-card > .lc-st-removed {
+.lc-st-paper .lc-st-card > .lc-st-removed,
+.lc-st-unrows > .lc-fold > div > .lc-st-removed {
   box-shadow: none;
 }
 /* A Pill: grey words at 12.5, and a 7px dot before them when it says how something stands. */
@@ -1338,7 +1385,8 @@ b > .lc-st-code {
 }
 
 /* An empty card reads as a row (board 5, the app's empty state at the left): what is missing and one line, any action at its right. */
-.lc-st-paper .lc-st-card > .lc-empty {
+.lc-st-paper .lc-st-card > .lc-empty,
+.lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-empty {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1347,13 +1395,16 @@ b > .lc-st-code {
   box-sizing: border-box;
   padding: 7px 0;
 }
-.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-i {
+.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-i,
+.lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-empty > .lc-empty-i {
   display: none;
 }
-.lc-st-paper .lc-st-card > .lc-empty > :is(.lc-empty-t, .lc-empty-l) {
+.lc-st-paper .lc-st-card > .lc-empty > :is(.lc-empty-t, .lc-empty-l),
+.lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-empty > :is(.lc-empty-t, .lc-empty-l) {
   grid-column: 1;
 }
-.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-b {
+.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-b,
+.lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-empty > .lc-empty-b {
   grid-column: 2;
   grid-row: 1 / span 2;
   height: 28px;

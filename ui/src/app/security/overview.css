@@ -354,6 +354,12 @@
   height: 28px;
   color: var(--l-ink-3);
 }
+.lo-chev > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lo-tr-wrap[data-open] .lo-chev > svg {
+  rotate: 180deg;
+}
 .lo-tr-in {
   padding: 8px 10px 10px;
 }

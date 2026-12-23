@@ -22,7 +22,7 @@ import { useLaunch } from "./launch";
 import { agentOf, compact, duration, isModelAgent, markOf, modelLabel, planEnd, planStatus, plural, sumLines, type PlanEnd } from "./model";
 import { ModelPop } from "./Models";
 import { openSurface } from "./TopBar";
-import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep } from "./ui";
+import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep, Unfold } from "./ui";
 import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn, PaneTool, PaneWords } from "./Pane";
 import { agentsReach, crewCounts, teamCounts, teamLine, teamTree, type TeamLevel } from "./chat-cards";
 import { crewMessages } from "./crew-messages.ts";
@@ -695,12 +695,12 @@ function TeamCard({ thread, swarm }: { thread: Thread; swarm: SwarmSnapshot }) {
           </>
         }
       />
-      {open && (
+      <Unfold open={open}>
         <ul className="lc-ccard-rows" data-tree={!swarmMode || undefined}>
           {coord && row(coord, 0)}
           {rows(tree, swarmMode ? 0 : 1)}
         </ul>
-      )}
+      </Unfold>
     </section>
   );
 }
@@ -746,7 +746,7 @@ function AgentsCard({ thread, crew, working }: { thread: Thread; crew: Crew; wor
           )
         }
       />
-      {open && (
+      <Unfold open={open}>
         <ul className="lc-ccard-rows">
           {rows(
             crew.members.flatMap((m) => m.agents),
@@ -757,7 +757,7 @@ function AgentsCard({ thread, crew, working }: { thread: Thread; crew: Crew; wor
             0,
           )}
         </ul>
-      )}
+      </Unfold>
     </section>
   );
 }
@@ -788,9 +788,9 @@ function PairTokens({ thread, total }: { thread: Thread; total: ReactNode }) {
   return (
     <>
       <button type="button" className="lc-pane-row l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <PaneRowIn icon={<I.usage size={14} />} value={<>{total}{open ? <I.chevD size={12} /> : <I.chevR size={12} />}</>}>Tokens</PaneRowIn>
+        <PaneRowIn icon={<I.usage size={14} />} value={<>{total}<I.chevR size={12} className="lc-sum-chev" /></>}>Tokens</PaneRowIn>
       </button>
-      {open && (
+      <Unfold open={open}>
         <div className="lc-crp">
           {shares.models.map((m) => {
             const name = modelLabel(m.ref.replace(/^@/, ""), providers);
@@ -812,7 +812,7 @@ function PairTokens({ thread, total }: { thread: Thread; total: ReactNode }) {
           {live && <div>Through the last finished turn.</div>}
           {shares.estimated && <div>Includes estimates for unreported tokens.</div>}
         </div>
-      )}
+      </Unfold>
     </>
   );
 }
@@ -932,7 +932,9 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
               </span>
             )}
           </button>
-          {peeked.has(t.id) && <Peek threadId={threadId} t={t} />}
+          <Unfold open={peeked.has(t.id)}>
+            <Peek threadId={threadId} t={t} />
+          </Unfold>
           {n.kids.length > 0 && <div className="lc-fan-kids">{branch(n.kids)}</div>}
         </div>
       );
@@ -952,7 +954,9 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
         <span className="lc-quiet">· {ongoing ? (handed && tools.length === 1 ? "at work" : [done && `${done} finished`, working && `${plural(working, "agent")} working`, back && `${back} in the background`].filter(Boolean).join(", ")) : tools.length === 1 ? "what it sent back" : "what each sent back"}</span>
         <I.chevR size={12} className="lc-sum-chev" />
       </button>
-      {open && <div className="lc-fan-kids">{branch(roots)}</div>}
+      <Unfold open={open}>
+        <div className="lc-fan-kids">{branch(roots)}</div>
+      </Unfold>
     </div>
   );
 }
@@ -1140,11 +1144,11 @@ function ModelRow({ run, threadId }: { run: Run; threadId: string }) {
   return (
     <>
       <button type="button" className="lc-pane-row lc-cr-model l-focus" title={title} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <PaneRowIn icon={icon} value={<><RunStatus state={state} />{open ? <I.chevD size={12} /> : <I.chevR size={12} />}</>}>
+        <PaneRowIn icon={icon} value={<><RunStatus state={state} /><I.chevR size={12} className="lc-sum-chev" /></>}>
           {name} {role && <span className="lc-cr-role">{role}</span>}
         </PaneRowIn>
       </button>
-      {open && (
+      <Unfold open={open}>
         <div className="lc-cr-trace">
           {run.at !== undefined && (!tool || !unstarted(tool)) && (
             <div className="lc-cr-line"><span>{sender ? `Sent by ${sender}` : "Started work"}</span><span className="lc-cr-n">0s</span></div>
@@ -1156,7 +1160,7 @@ function ModelRow({ run, threadId }: { run: Run; threadId: string }) {
             </button>
           )}
         </div>
-      )}
+      </Unfold>
     </>
   );
 }

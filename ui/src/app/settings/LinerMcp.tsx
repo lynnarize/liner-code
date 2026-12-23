@@ -17,15 +17,15 @@ import { onStream, rpc, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
 import { ago, plural } from "../model";
 import * as os from "../os";
-import { ConfirmRow, MenuFoot, NamedSwitch, Pop, Row as MenuRow } from "../ui";
-import { Dialog, Empty } from "../system";
+import { ConfirmRow, CopyIcon, copyText, MenuFoot, NamedSwitch, Pop, Row as MenuRow, saidCopied, takeFocus, Unfold, UnfoldRows } from "../ui";
+import { Dialog, type Done, Empty } from "../system";
 import { wordRead, wordWrite } from "../kept";
 import { Box, Boxes, Fold, HostTile, Mono, Pill, Row, RowMore, Section, SubRow, Tag } from "./parts";
 import "./liner-mcp.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const save = (patch: Partial<Settings>) => rpc("settings.save", patch).catch((e) => (fail(e), null));
-const copy = (text: string, said = "Copied") => void navigator.clipboard.writeText(text).then(() => toast(said));
+const copy = (text: string, said?: string) => void copyText(text).then((ok) => ok && saidCopied(said));
 
 /** An app's logo on a tile: the pictures for the four apps (app-logos.ts), an icon for a terminal agent or another app. */
 export function AppLogo({ kind, size = 18 }: { kind: McpAppKind; size?: number }) {
@@ -140,6 +140,7 @@ export function LinerMcpPlace() {
       </Card>
 
       <Section title="How they reach it" bare>
+        <div>
         <div className="lc-mcp-ways" data-off={!on || undefined}>
           <Boxes>
             <Box
@@ -185,19 +186,20 @@ export function LinerMcpPlace() {
               }
             >
               <ReachPill s={s} on={on} reach={reach} />
-              {reach === "own" && <OwnAddress />}
-              {tunnel?.publicUrl && (
+              <Unfold open={reach === "own"} className="lc-ungap">
+                <OwnAddress />
+              </Unfold>
+              <Unfold open={Boolean(tunnel?.publicUrl)} className="lc-ungap">
                 <span className="lc-mcp-field">
-                  <Mono>{tunnel.publicUrl}</Mono>
-                  <button type="button" className="lc-ib l-focus" aria-label="Copy the address" onClick={() => copy(tunnel.publicUrl!)}>
-                    <I.copy size={16} />
-                  </button>
+                  <Mono>{tunnel?.publicUrl}</Mono>
+                  <CopyIcon text={tunnel?.publicUrl ?? ""} label="Copy the address" />
                 </span>
-              )}
+              </Unfold>
             </Box>
           </Boxes>
         </div>
-        {tunnel && showSteps && <Reach s={tunnel} onRetry={() => void rpc("mcp.retry", {}).then(setS).catch(fail)} onCheck={() => void rpc("mcp.checkAgain", {}).then(setS).catch(fail)} onHalt={() => void rpc("mcp.halt", {}).then(setS).catch(fail)} />}
+        <Unfold open={Boolean(tunnel) && showSteps} className="lc-ungap">{tunnel && <Reach s={tunnel} onRetry={() => void rpc("mcp.retry", {}).then(setS).catch(fail)} onCheck={() => void rpc("mcp.checkAgain", {}).then(setS).catch(fail)} onHalt={() => void rpc("mcp.halt", {}).then(setS).catch(fail)} />}</Unfold>
+        </div>
       </Section>
 
       <Section
@@ -210,7 +212,9 @@ export function LinerMcpPlace() {
           </button>
         }
       >
-        {s?.apps.length ? s.apps.map((a) => <AppRow key={a.id} a={a} stdioLevel={s.stdioLevel} publicUp={Boolean(s.publicUrl)} />) : <Empty align="left" title="No apps yet" line={on ? "Add one, or start Liner's server from a terminal agent with the setup command." : "Let other apps in first, then add one."} />}
+        <UnfoldRows className="lc-st-unrows" view={Boolean(s)}>
+          {s?.apps.length ? s.apps.map((a) => <AppRow key={a.id} a={a} stdioLevel={s.stdioLevel} publicUp={Boolean(s.publicUrl)} />) : <Empty align="left" title="No apps yet" line={on ? "Add one, or start Liner's server from a terminal agent with the setup command." : "Let other apps in first, then add one."} key="none" />}
+        </UnfoldRows>
       </Section>
 
       <Section title="What each level allows" bare>
@@ -424,9 +428,7 @@ function CheckRow({ c, after, now, s, onRetry, onCheck, onHalt }: { c: Step; aft
           {c.fix && (
             <span className="lc-mcp-addr">
               <Mono>{c.fix}</Mono>
-              <button type="button" className="lc-ib l-focus" aria-label="Copy the command" onClick={() => copy(c.fix!, "Command copied")}>
-                <I.copy size={16} />
-              </button>
+              <CopyIcon text={c.fix} label="Copy the command" />
             </span>
           )}
           <span className="lc-mcp-acts">
@@ -645,11 +647,11 @@ function TellAnApp() {
           {url ? "Change" : "Set up"}
         </button>
       </Row>
-      {open && (
+      <Unfold open={open} className="lc-st-unfold">
         <RowMore>
           <SubRow title="Address">
             <span className="lc-st-input lc-mcp-own">
-              <input autoFocus value={u} onChange={(e) => setU(e.target.value)} placeholder="https://…" spellCheck={false} autoComplete="off" aria-label="The webhook's https address" />
+              <input ref={takeFocus} value={u} onChange={(e) => setU(e.target.value)} placeholder="https://…" spellCheck={false} autoComplete="off" aria-label="The webhook's https address" />
             </span>
           </SubRow>
           <SubRow title="Secret, if it wants one">
@@ -671,7 +673,7 @@ function TellAnApp() {
             </span>
           </SubRow>
         </RowMore>
-      )}
+      </Unfold>
     </>
   );
 }
@@ -740,16 +742,15 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
     From the internet, on: the way you used last (kept on this Mac as you pick one), and apps let in with it. With none
     used yet, the choice is yours: the sheet closes onto that row with its menu open.
   */
-  const turnOn = async () => {
+  const turnOn = async (done: Done) => {
     const last = wordRead(localStorage, REACH_KEY, ["tailscale", "cloudflare", "own"], "");
     if (!last) {
-      // The dialog goes at once, so the menu opens on the page rather than under a dialog still leaving.
-      closed();
-      window.setTimeout(() => {
+      // Once the dialog has gone, so the menu opens on the page rather than under one still leaving.
+      done(() => {
         const b = document.querySelector<HTMLElement>('[aria-label="From the internet"]');
-        b?.scrollIntoView({ block: "center", behavior: "smooth" });
+        b?.scrollIntoView({ block: "center" });
         b?.click();
-      }, 80);
+      });
       return;
     }
     setTurning(true);
@@ -761,7 +762,7 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
   const message = kind === "grokbot" ? `Add the MCP server ${url} with the header Authorization: Bearer ${made?.key ?? "<key>"} and connect it.` : kind === "muse" ? `Create a custom connector for the MCP server ${url}.` : `Add the MCP server ${url} with the header Authorization: Bearer ${made?.key ?? "<key>"}.`;
   return (
     <Dialog onClose={closed} width={620} className="lc-mcp-add" title="Add an app" summary={oauth ? "A sign-in lasts 30 days. Revoke it in Liner MCP." : "The key shows once and lasts 30 days. Revoke it in Liner MCP."} cancel="Done">
-        <div className="lc-mcp-add-body">
+        {(done) => <div className="lc-mcp-add-body">
           <h3>
             <i>1</i>Which app
           </h3>
@@ -805,7 +806,7 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
           {!internet && kind !== "other" ? (
             <div className="lc-mcp-step">
               <p>{name} works from the cloud, so it reaches Liner through an address from the internet. Turn From the internet on first, in Liner MCP.</p>
-              <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={turning} onClick={() => void turnOn()}>
+              <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={turning} onClick={() => void turnOn(done)}>
                 {turning ? "Turning it on" : "Turn it on"}
               </button>
             </div>
@@ -872,7 +873,7 @@ function AddApp({ status, onClose: closed }: { status: McpStatus | null; onClose
               <small className="lc-mcp-quiet">{kind === "grokbot" ? "By hand: in Grok Bot, Connect apps › Add a custom connector › Remote HTTPS, with the address and that header." : kind === "muse" ? "Muse sends it as a bearer token. Paste it only into Muse's own prompt, never into the chat." : "Keep the key out of chats and files others can read."}</small>
             </div>
           )}
-        </div>
+        </div>}
     </Dialog>
   );
 }

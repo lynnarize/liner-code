@@ -41,9 +41,11 @@
 }
 
 /* How they reach it: the two boxes go quiet while other apps are kept out, all but their controls. */
+.lc-mcp-ways .lc-st-box > :not(.lc-st-box-foot) {
+  transition: opacity 200ms ease;
+}
 .lc-mcp-ways[data-off] .lc-st-box > :not(.lc-st-box-foot) {
   opacity: 0.55;
-  transition: opacity 200ms ease;
 }
 .lc-mcp-ways .lc-st-box-foot {
   flex-wrap: nowrap;

@@ -4,16 +4,18 @@
   went to, and what comes back from another bot's part is a line too ("Message from Pilot"), whose report opens under it.
   TalkBar is the one place with Stop, and Go on, for messages between bots when no plan's card has them.
 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Bot, Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { ColourMark } from "../colour-logos";
+import { Unfold } from "../ui";
 import { ResultCard } from "./ChatItems";
 import { openTalk, useTalk } from "./Chain";
 import { BotFace, helperMark } from "./Face";
 import { joinNames } from "./groups";
+import { FoldsAway } from "./leaving";
 import { chainOthers, goingPlan, heldNote, sentState, talking, waitingFor } from "./plan-words";
 import { botById } from "./words";
 import "./team.css";
@@ -104,7 +106,9 @@ export function CameBack({ it, bot }: { it: Extract<Item, { kind: "result" }>; b
           <I.chevR size={11} data-open={open || undefined} />
         </button>
       </p>
-      {open && <ResultCard it={it} />}
+      <Unfold open={open}>
+        <ResultCard it={it} />
+      </Unfold>
     </div>
   );
 }
@@ -117,6 +121,7 @@ export function TalkBar({ botId }: { botId: string }) {
   const talk = useEngine((s) => s.botTalks.find((t) => t.botId === botId));
   const work = useEngine((s) => s.botTasks.some((t) => t.held && t.chain?.origin === botId));
   const [busy, setBusy] = useState(false);
+  const bar = useRef<HTMLElement>(null);
   const held = talk?.heldBy;
   const out = talking(botId, asks).length > 0;
   if (plan || botById(bots, botId)?.lives || (!held && !out)) return null;
@@ -127,11 +132,12 @@ export function TalkBar({ botId }: { botId: string }) {
       .finally(() => setBusy(false));
   };
   return (
-    <section className="lc-tm-bar" aria-label="Messages between bots">
+    <section ref={bar} className="lc-tm-bar" aria-label="Messages between bots">
       <span role="status">{held ? heldNote(talk) || (out || work ? "Stopped. What bots were saying to each other waits." : "Bots don't write to each other from here until you go on.") : `Waiting for ${waitingFor(botId, asks, bots) || "an answer"}`}</span>
       <button type="button" className="lc-btn l-focus" data-kind={held ? "ink" : "plain"} data-size="sm" disabled={busy} onClick={press}>
         {held ? "Go on" : "Stop"}
       </button>
+      <FoldsAway of={bar} />
     </section>
   );
 }

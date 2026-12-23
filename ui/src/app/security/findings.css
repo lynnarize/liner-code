@@ -120,6 +120,8 @@
 /* The picked problems' bar: the sidebar's own (lc-sb-bulk), here over the list. */
 .lf-bulk {
   margin: 0 0 12px;
+  /* It unrolls over the list it acts on (ui.tsx Unfold), its fade the fold's. */
+  animation: none;
 }
 /* Import, over a list narrowed to GitHub's alerts or report files: the panel's card. */
 .lf-bring {
@@ -138,6 +140,11 @@
 }
 
 /* The list: a card per severity (pr-over.css .lc-pov-card), 12 apart, its mark, word and count in its head. */
+/* Placed, both, as what their parts' places are read from (glide.ts). */
+.lf-list,
+.lf-card > [role="list"] {
+  position: relative;
+}
 .lf-list {
   display: flex;
   flex-direction: column;
@@ -314,7 +321,11 @@ span.lc-chip.lf-sevchip:hover {
   box-sizing: border-box;
   border-left: 0.5px solid var(--lc-line2);
   container: lf-x / inline-size;
-  animation: l-swap-in 220ms var(--l-ease-out) backwards;
+  /* A fade where it stands, and no blur: it is the window's height. The list gives it its room at once and takes it back at once. */
+  animation: lc-chunk-in 160ms var(--lc-ease-out) backwards;
+}
+.lf-x > .lc-unfold {
+  flex: none;
 }
 /* Its head (the Inbox's detail top): the project in the quiet mono line, then its place in the list, the arrows and Close. No rule under it. */
 .lf-x > .lc-pane-head {
@@ -655,7 +666,7 @@ span.lc-chip.lf-sevchip:hover {
 .lf-x-frow > svg {
   flex: none;
   color: var(--l-ink-3);
-  transition: transform 160ms var(--l-ease-out);
+  transition: transform var(--lc-fold) var(--lc-ease-settle);
 }
 .lf-x-fold[data-open] > .lf-x-frow > svg {
   transform: rotate(90deg);
@@ -721,7 +732,7 @@ span.lc-chip.lf-sevchip:hover {
 
 /* Its foot (board B's .pfoot): Not a problem and Ask about it at the left, the one ink action at the right; the frame's
    words' place is the gap between them. A closed problem's foot keeps the frame's order: how it closed, then Reopen. */
-.lf-x > .lc-pane-foot {
+.lf-x .lc-pane-foot {
   height: 60px;
   gap: 8px;
   padding: 0 16px 0 20px;
@@ -752,7 +763,6 @@ span.lc-chip.lf-sevchip:hover {
   padding: 16px 16px 16px 24px;
   border-top: 0.5px solid var(--ls-line);
   background: var(--lc-card);
-  animation: l-swap-in 180ms var(--l-ease-out) backwards;
 }
 .lf-x-ask-h {
   display: flex;

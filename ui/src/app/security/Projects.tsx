@@ -16,6 +16,7 @@ import { bridge } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I, MARK_WORD, ModelMark, StepMark, type StepState } from "../icons";
 import { PaneField, PaneNote, PaneTool } from "../Pane";
+import { Unfold } from "../ui";
 import { modelLabel, plural, providerLabel, shortName, toolMarkOf } from "../model";
 import { ProjectTile } from "../SideCards";
 import { useSec } from "./data";
@@ -157,14 +158,14 @@ function ProjectRow({ p, open, onToggle }: { p: SecurityProject; open: boolean; 
           <button type="button" className="lc-btn lo-scan l-focus" data-size="sm" aria-label={`Scan ${p.name}`} onClick={() => goSecurity({ kind: "start", projectId: p.projectId })}>
             Scan
           </button>
-          <span className="lo-chev" aria-hidden>{open ? <I.chevU size={14} /> : <I.chevD size={14} />}</span>
+          <span className="lo-chev" aria-hidden><I.chevD size={14} /></span>
         </span>
       </div>
-      {open && (
+      <Unfold open={open}>
         <div className="lo-tr-in" role="row">
           <Inside p={p} />
         </div>
-      )}
+      </Unfold>
     </div>
   );
 }

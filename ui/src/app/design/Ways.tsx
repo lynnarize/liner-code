@@ -14,15 +14,15 @@
   starts the ask in the dock; Drop the others keeps the picked take beside the original.
   "3 more like this" on a picture box asks its maker for more takes instead (Pictures.tsx moreTakes).
 */
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type TransitionEvent } from "react";
 import type { DesignFrame, FrameBy, LeanTokens, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, loadItems, rpc, useEngine, useHoldItems } from "../engine";
 import { I, MARK_WORD, ModelMark, StateMark } from "../icons";
 import { duration, markOf, modelLabel, money, plural } from "../model";
-import { ContextMenu, PanelHead, Row } from "../ui";
+import { ContextMenu, PanelHead, Row, usePresence } from "../ui";
 import { countFor, fixerName, leanSeen, useChecksOn } from "./checks";
-import { sayBar, useInCanvas } from "./SayBar";
+import { BAR_OUT, sayBar, useInCanvas } from "./SayBar";
 import { design, getDesign, onCanvasEvent, selectionOf, useDesign } from "./store";
 import { useTrayInk } from "./tray-ink";
 import "./ways.css";
@@ -439,7 +439,7 @@ export function WaysOver({ frames, boxOf }: { frames: DesignFrame[]; boxOf: BoxO
                 </div>
               );
             })}
-            {picked && <KeepBar way={w} picked={picked} box={boxOf(picked)} />}
+            <KeepBars way={w} picked={picked} boxOf={boxOf} />
           </div>
         );
       })}
@@ -447,13 +447,21 @@ export function WaysOver({ frames, boxOf }: { frames: DesignFrame[]; boxOf: BoxO
   );
 }
 
-function KeepBar({ way, picked, box }: { way: Way; picked: DesignFrame; box: { left: number; top: number; width: number; height: number } }) {
+/** The keep bar comes and goes as the say bar does, in whose place it stands (SayBar.tsx). */
+function KeepBars({ way, picked, boxOf }: { way: Way; picked?: DesignFrame; boxOf: BoxOf }) {
+  const life = usePresence(Boolean(picked), BAR_OUT);
+  const last = useRef(picked);
+  if (picked) last.current = picked;
+  return life.mounted && last.current ? <KeepBar way={way} picked={last.current} box={boxOf(last.current)} closing={life.closing} onEnd={life.onEnd} /> : null;
+}
+
+function KeepBar({ way, picked, box, closing, onEnd }: { way: Way; picked: DesignFrame; box: { left: number; top: number; width: number; height: number }; closing: boolean; onEnd: (e: TransitionEvent) => void }) {
   const [mixing, setMixing] = useState<{ x: number; y: number } | null>(null);
   const others = [...way.takes, ...(way.orig ? [way.orig] : [])].filter((f) => f.id !== picked.id);
   // Kept inside what of the canvas can be seen, as the say bar is: above the takes when the dock is in the way.
   const { ref, style } = useInCanvas(box.left, box.top + box.height + 34, box.top - 30, "start");
   return (
-    <div ref={ref} className="ld-way-keep" data-ld-ui style={style} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={ref} className="ld-way-keep" data-ld-ui data-closing={closing || undefined} inert={closing || undefined} style={style} onPointerDown={(e) => e.stopPropagation()} onTransitionEnd={onEnd}>
       <button type="button" className="ld-say-b l-focus" data-strong onClick={() => void keep(way, picked)}>
         <I.check size={14} />
         Keep this one

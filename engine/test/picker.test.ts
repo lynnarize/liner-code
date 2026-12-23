@@ -31,6 +31,7 @@ test("The list starts again at its top whenever what it shows changes, and keeps
   assert.notEqual(listShown({ ...at, source: "OpenCode Go" }), base, "the source chip's choice keeps the old scroll");
   assert.notEqual(listShown({ ...at, inList: "Find a sidekick" }), base, "a list opened in place keeps the old scroll");
   assert.equal(listShown({ ...at, inList: undefined }), base, "nothing changed and the list jumped to its top");
+  assert.notEqual(listShown({ ...at, pair: true }), base, "Fusion switched on at the foot of a long list shows nothing: the scroll of the list it took the place of stays");
   // Two parts that could run together are told apart.
   assert.notEqual(listShown({ ...at, tool: "a/b", view: "" }), listShown({ ...at, tool: "a", view: "b" }));
 });

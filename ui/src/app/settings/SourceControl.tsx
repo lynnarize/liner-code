@@ -8,14 +8,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ScmTool, ScmTokenId, Settings } from "@contracts";
 import { hostOn, scmKey, scmSettings, trackerOn } from "@contracts";
-import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, keyRefused } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
+import { Select } from "../Select";
 import { ScmIcon, SCM_NAME, type ScmMark } from "../scm-icons";
-import { LookAgain, NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { LookAgain, NamedSwitch, Pop, Row as MenuRow, takeFocus, Unfold } from "../ui";
 import { TwoPress } from "../system";
 import { HostTile, Mono, Row, RowMore, Section, SubRow, Tag } from "./parts";
 import "./source-control.css";
@@ -119,7 +119,7 @@ function KeyField({ id, onDone }: { id: ScmTokenId; onDone: () => void }) {
     <span className="lc-sc-key">
       <span className="lc-st-input">
         <I.lock size={14} />
-        <input type="password" autoFocus value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void go() : e.key === "Escape" ? onDone() : undefined)} placeholder={id === "linear" ? "lin_api_…" : "App password"} spellCheck={false} autoComplete="off" aria-label={id === "linear" ? "Linear API key" : "Bitbucket app password"} />
+        <input type="password" ref={takeFocus} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void go() : e.key === "Escape" ? onDone() : undefined)} placeholder={id === "linear" ? "lin_api_…" : "App password"} spellCheck={false} autoComplete="off" aria-label={id === "linear" ? "Linear API key" : "Bitbucket app password"} />
       </span>
       <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
         Cancel
@@ -219,12 +219,12 @@ export function SourceControlPlace() {
         <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={said(gh)} />)}>
           {gh?.found && (
             <button type="button" className="lc-ib l-focus" aria-label={openGh ? "Hide GitHub's details" : "Show GitHub's details"} aria-expanded={openGh} onClick={() => setOpenGh(!openGh)}>
-              {openGh ? <I.chevU size={16} /> : <I.chevD size={16} />}
+              <I.chevD size={16} className="lc-st-turn" />
             </button>
           )}
           <HostSwitch t={gh} name="Use GitHub" checked={hostOn(s, "github")} onChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
         </Row>
-        {openGh && gh?.found && (
+        <Unfold open={openGh && Boolean(gh?.found)} className="lc-st-unfold">
           <RowMore>
             <SubRow title="Projects on GitHub">{`${onGithub} of ${projects.length}`}</SubRow>
             <SubRow title="Pull requests and issues refresh">
@@ -234,7 +234,7 @@ export function SourceControlPlace() {
               <Mono>gh auth login</Mono>
             </SubRow>
           </RowMore>
-        )}
+        </Unfold>
         {OTHERS.slice(0, 1).map(({ id, cmds }) => {
           const t = tool(id);
           return (
@@ -243,10 +243,8 @@ export function SourceControlPlace() {
             </Row>
           );
         })}
-        <Row lead={tile("bitbucket", bb)} title={<>Bitbucket {bb?.signedIn ? <Mono>{bb.account ?? ""}</Mono> : <Tag>No token</Tag>}</>} note={keyFor === "bitbucket" ? undefined : bb?.signedIn ? <Hint text={bb.how} /> : "Kept in your keychain. Pull requests from Bitbucket come later."} below={keyFor === "bitbucket"}>
-          {keyFor === "bitbucket" ? (
-            <KeyField id="bitbucket" onDone={() => setKeyFor(null)} />
-          ) : bb?.signedIn ? (
+        <Row lead={tile("bitbucket", bb)} title={<>Bitbucket {bb?.signedIn ? <Mono>{bb.account ?? ""}</Mono> : <Tag>No token</Tag>}</>} note={bb?.signedIn ? <Hint text={bb.how} /> : "Kept in your keychain. Pull requests from Bitbucket come later."}>
+          {keyFor === "bitbucket" ? null : bb?.signedIn ? (
             <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget("bitbucket")}>
               Remove
             </TwoPress>
@@ -256,6 +254,11 @@ export function SourceControlPlace() {
             </button>
           )}
         </Row>
+        <Unfold open={keyFor === "bitbucket"} className="lc-st-unfold">
+          <RowMore>
+            <KeyField id="bitbucket" onDone={() => setKeyFor(null)} />
+          </RowMore>
+        </Unfold>
         {OTHERS.slice(1).map(({ id, cmds }) => {
           const t = tool(id);
           return (
@@ -277,7 +280,7 @@ export function SourceControlPlace() {
         </Row>
         <Row title="Default merge method" note="What Merge does on a pull request.">
           <span className="lc-st-sel lc-sc-sel">
-            <Select options={MERGES} value={c.mergeMethod} onValueChange={(v) => save({ mergeMethod: v as NonNullable<Settings["mergeMethod"]> })} placeholder="Merge method" />
+            <Select name="Default merge method" options={MERGES} value={c.mergeMethod} onValueChange={(v) => save({ mergeMethod: v as NonNullable<Settings["mergeMethod"]> })} placeholder="Merge method" />
           </span>
         </Row>
       </Section>
@@ -287,10 +290,8 @@ export function SourceControlPlace() {
           {/* Without a signed-in gh there's nothing to switch on: a quiet word says what it waits for, as a host that isn't found does. */}
           {gh && !ghUsable ? <Tag>{gh.found ? "Needs sign-in" : "Needs gh"}</Tag> : <NamedSwitch name="Use GitHub Issues" disabled={!ghUsable} checked={ghUsable && trackerOn(s, "github")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />}
         </Row>
-        <Row lead={tile("linear", lin)} title={<>Linear {lin?.signedIn && <Mono>{lin.account ?? ""}</Mono>}</>} note={keyFor === "linear" ? undefined : lin?.signedIn ? "Your teams' issues, through the key you added. It goes to linear.app and nowhere else." : "A Linear team's issues, with a key you make in Linear. The key goes to linear.app and nowhere else."} below={keyFor === "linear"}>
-          {keyFor === "linear" ? (
-            <KeyField id="linear" onDone={() => setKeyFor(null)} />
-          ) : lin?.signedIn ? (
+        <Row lead={tile("linear", lin)} title={<>Linear {lin?.signedIn && <Mono>{lin.account ?? ""}</Mono>}</>} note={lin?.signedIn ? "Your teams' issues, through the key you added. It goes to linear.app and nowhere else." : "A Linear team's issues, with a key you make in Linear. The key goes to linear.app and nowhere else."}>
+          {keyFor === "linear" ? null : lin?.signedIn ? (
             <>
               <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget("linear")}>
                 Remove
@@ -303,19 +304,24 @@ export function SourceControlPlace() {
             </button>
           )}
         </Row>
+        <Unfold open={keyFor === "linear"} className="lc-st-unfold">
+          <RowMore>
+            <KeyField id="linear" onDone={() => setKeyFor(null)} />
+          </RowMore>
+        </Unfold>
       </Section>
 
       <Section title="Commits and pull requests">
         <Row title="How commit messages are written" note="The agent that made the change writes the message, in this style.">
           <span className="lc-st-sel">
-            <Select options={STYLES} value={c.commitStyle} onValueChange={(v) => save({ commitStyle: v as (typeof STYLES)[number]["value"] })} placeholder="Style" />
+            <Select name="How commit messages are written" options={STYLES} value={c.commitStyle} onValueChange={(v) => save({ commitStyle: v as (typeof STYLES)[number]["value"] })} placeholder="Style" />
           </span>
         </Row>
-        {c.commitStyle === "custom" && (
+        <Unfold open={c.commitStyle === "custom"}>
           <Row title="Your words" note="Told to the agent each time it writes a commit message." below>
             <textarea className="lc-input lc-sc-words" rows={3} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => words !== (s.commitInstructions ?? "") && save({ commitInstructions: words })} placeholder="Start with the ticket number, then what changed." maxLength={2000} aria-label="How commit messages are written, in your words" />
           </Row>
-        )}
+        </Unfold>
         <Row title="Follow pull request templates" note="A new pull request uses the repository's template when it has one.">
           <NamedSwitch name="Follow pull request templates" checked={c.followPrTemplates} onCheckedChange={(followPrTemplates) => save({ followPrTemplates })} />
         </Row>

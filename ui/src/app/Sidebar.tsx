@@ -16,7 +16,6 @@
   and ⇧-click a run of them; with more than one picked, a bar settles, snoozes, archives or moves them all at once.
 */
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
-import { prefersReducedMotion } from "@liner/lib/spring";
 import { createPortal } from "react-dom";
 import type { AgentProfile, McpAsk, ProviderInfo, RoutineRun, Thread } from "@contracts";
 import { bridge } from "./bridge";
@@ -24,7 +23,7 @@ import { getState, isSubagent, itemsWhere, rpc, useEngine } from "./engine";
 import { useMcpCards } from "./mcp-cards";
 import { I, MARK_WORD, ModelMark, N } from "./icons";
 import { agentOf, bucketOf, designWhere, markOf, modelLabel, money, plural, since, type Bucket } from "./model";
-import { ContextMenu, Num, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
+import { ContextMenu, Held, Num, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
 import { Empty } from "./system";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import { snoozeTimes, snoozeWhere } from "./snooze.ts";
@@ -41,6 +40,8 @@ import * as os from "./os";
 import { APP_LOGO } from "./app-logos";
 import { appAskWords } from "./worklists-logic";
 import { MOTION } from "./motion";
+import { makeGlider } from "./glide";
+import { comesAsColumn } from "./list-move";
 import { look } from "./project-mark";
 import { useProjectLook } from "./ProjectMark";
 import { projectTint } from "./project-tint";
@@ -178,6 +179,11 @@ export function Sidebar(p: Props) {
   const col = usePresence(p.shown, MOTION.sideShut);
   const floats = !p.shown && (popLife.mounted || !col.mounted);
   useListPop(list, p.pop, p.onPop);
+  const formWas = useRef(floats);
+  useLayoutEffect(() => {
+    if (formWas.current && !floats && list.current) comesAsColumn(list.current);
+    formWas.current = floats;
+  }, [floats]);
 
   const listOf = (place: RailPlace, top: ReactNode) =>
     place === "code" ? (
@@ -526,7 +532,8 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     sc.scrollTop = scrolled.get("code") ?? 0;
     look();
     sc.addEventListener("scroll", look, { passive: true });
-    const ro = new ResizeObserver(look);
+    // Its height changing on its own (a row's answers coming or going) moves the rows under it as a change of order does.
+    const ro = new ResizeObserver(() => (follow.current(), look()));
     ro.observe(sc);
     ro.observe(sc.firstElementChild as HTMLElement);
     return () => {
@@ -597,6 +604,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
 
   // Only sessions still in the list count: one archived elsewhere leaves the pick.
   const pickedThreads = useMemo(() => threads.filter((t) => picked.has(t.id) && !t.archived), [threads, picked]);
+  const bulkBar = usePresence(pickedThreads.length > 1, MOTION.menuOut);
   const clearPicked = () => {
     setPicked((p) => (p.size ? new Set() : p));
     setAnchor(null);
@@ -956,7 +964,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         {open && f.gone}
         {!open ? null : f.top.length ? f.top.map((t) => branch(t)) : f.empty}
         {open && f.whole && (
-          <button type="button" className="lc-sb-more lc-sb-stop l-focus" onClick={() => (f.whole!.more ? wholeProjects.add(f.id) : wholeProjects.delete(f.id), (still.current = true), setNow(Date.now()))} onKeyDown={listArrows}>
+          <button type="button" className="lc-sb-more lc-sb-stop l-focus" onClick={() => (f.whole!.more ? wholeProjects.add(f.id) : wholeProjects.delete(f.id), (folding.current = FOLD_WAIT), setNow(Date.now()))} onKeyDown={listArrows}>
             {f.whole.more ? `Show ${f.whole.more} more` : "Show fewer"}
           </button>
         )}
@@ -1287,8 +1295,10 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
       </div>
 
       {/* Several rows picked: one action for them all, as their own rows' buttons would do it one by one. */}
-      {pickedThreads.length > 1 && (
-        <div className="lc-sb-bulk" role="toolbar" aria-label={`${pickedThreads.length} sessions picked`}>
+      {bulkBar.mounted && (
+        <div className="lc-sb-bulk" role="toolbar" aria-label={`${pickedThreads.length} sessions picked`} data-closing={bulkBar.closing || undefined} inert={bulkBar.closing} onTransitionEnd={bulkBar.onEnd}>
+          {/* Let go of or acted on, it fades as it was, with the count it had. */}
+          <Held hold={bulkBar.closing}>
           <span className="lc-sb-bulk-n">{pickedThreads.length} picked</span>
           <button type="button" className="lc-sb-a l-focus" aria-label="Settle them" title="Settle them" onClick={() => void bulk("Settled", { done: true, unread: false, pinned: false })}>
             <I.settle size={16} />
@@ -1329,6 +1339,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
           <button type="button" className="lc-sb-a l-focus" aria-label="Let go of them" title="Let go of them (Esc)" onClick={clearPicked}>
             <I.close size={16} />
           </button>
+          </Held>
         </div>
       )}
 
@@ -1428,41 +1439,49 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     (rowOf(done.threadId) ?? done.after.map(rowOf).find(Boolean) ?? side.querySelector<HTMLElement>(".lc-new"))?.focus();
   });
 
-  const layout = drawn.join("\n");
+  // The rows that wait on you, too: one's answers going as another's come leaves the list as tall as it was.
+  const layout = `${drawn.join("\n")}\n?${threads.filter((t) => t.status === "waiting" || askFor.has(t.id)).map((t) => t.id).join()}`;
   /*
-    Rows move rather than jump: one that changes place (it starts or stops working, a session is new
-    or gone) glides from where it was. Not when the view changes or a folder or forks fold (those are new
-    places, not moves), and not with Reduce motion.
+    The list moves rather than jumps (glide.ts): a row that changes place (it starts or stops working, a session is new or gone,
+    a folder over it folds) glides from where it was, and so do the folders' labels, the status headings and Show N more, so a
+    folder never comes apart from its rows. A row that is new fades in, and one you just settled, put away or snoozed fades out
+    where it stood. A folder that opens fades its rows in once what stood there has moved on; folded, they go at once and the
+    rest closes up, or fade when nothing stands under them. Not when the view changes, which is another list, and not with Reduce motion.
   */
-  const tops = useRef<{ key: string; at: Map<string, number> } | null>(null);
-  const still = useRef(false);
+  const glider = useRef<ReturnType<typeof makeGlider> | null>(null);
+  glider.current ??= makeGlider();
+  /** A fold was pressed (a folder, a session's forks, Show N more), and the next draw is its answer: how long its new rows wait for what stood there to move on. */
+  const folding = useRef<number | null>(null);
+  const follow = useRef(() => {});
+  follow.current = () => {
+    const inner = scroller.current?.firstElementChild as HTMLElement | null;
+    const fold = folding.current;
+    folding.current = null;
+    return void glider.current!.pass(inner, {
+      pick: "[data-row], .lc-sb-fd-h, .lc-sb-bh, .lc-sb-more, .lc-sb-hint, .lc-sb-newg, .lc-sb-none",
+      key: placeKey,
+      view,
+      scroller: scroller.current,
+      // The edge being dragged: every name is cut again under the pointer, and nothing glides for that.
+      still: Boolean(inner?.closest(".lc-app[data-sizing]")),
+      came: fold !== null ? { most: Infinity, wait: fold } : {},
+      went: fold !== null ? { most: Infinity, alone: true } : Date.now() - actedAt.current < HOLD_MS ? {} : false,
+    });
+  };
   useLayoutEffect(() => {
     const inner = scroller.current?.firstElementChild as HTMLElement | null;
-    if (!inner) return void (tops.current = null);
-    for (const a of inner.getAnimations({ subtree: true })) if (a.id === GLIDE) a.finish();
-    const at = new Map<string, number>();
-    for (const el of inner.querySelectorAll<HTMLElement>("[data-row]")) at.set(el.dataset.row ?? "", boxIn(el, inner).y);
+    if (!inner) return;
+    follow.current();
     // What is on screen now, top to bottom, and the heading each row is under: the order a hold keeps (above).
     const bands = new Map<string, StatusKind>();
     for (const sec of inner.querySelectorAll<HTMLElement>("[data-band]")) for (const el of sec.querySelectorAll<HTMLElement>("[data-row]")) bands.set(el.dataset.row ?? "", sec.dataset.band as StatusKind);
-    shown.current = { rows: [...at.keys()], folders: [...inner.querySelectorAll<HTMLElement>("[data-fd]")].map((el) => el.dataset.fd ?? ""), bands };
-    const key = view;
-    const was = tops.current;
-    tops.current = { key, at };
-    const skip = still.current;
-    still.current = false;
-    if (!was || was.key !== key || skip || prefersReducedMotion()) return;
-    const glide = (el: Element, dy: number) => el.animate([{ translate: `0 ${dy}px` }, { translate: "0 0" }], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)", id: GLIDE });
-    for (const [id, y] of at) {
-      const from = was.at.get(id);
-      if (from === undefined || Math.abs(from - y) < 1) continue;
-      const el = inner.querySelector(`[data-row="${CSS.escape(id)}"]`);
-      if (el) glide(el, from - y);
-    }
+    shown.current = { rows: [...inner.querySelectorAll<HTMLElement>("[data-row]")].map((el) => el.dataset.row ?? ""), folders: [...inner.querySelectorAll<HTMLElement>("[data-fd]")].map((el) => el.dataset.fd ?? ""), bands };
   }, [layout, view]);
-  /** A folder opened or shut: its rows are new there, and nothing glides for it. The choice sticks (side-folders.ts flipFolder). */
+  useLayoutEffect(() => () => glider.current!.forget(), []);
+  /** A folder opened or shut: what stands under it moves over for its rows, or up after them. The choice sticks (side-folders.ts flipFolder). */
   const foldProject = (id: string, shown: boolean) => {
-    still.current = true;
+    // With no folder under it there is nothing to wait for.
+    folding.current = nav.current?.querySelector(`.lc-sb-fd[data-fd="${CSS.escape(id)}"] + *`) ? FOLD_WAIT : 0;
     // If the label is drawn anew, the keyboard goes back to it (only while it had nowhere else to be: focusNext).
     focusNext.current = `.lc-sb-fd[data-fd="${CSS.escape(id)}"] > .lc-sb-fd-h > .lc-sb-fd-b`;
     const next = flipFolder(folds, id, shown);
@@ -1485,7 +1504,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     keys: rowKeys,
     rename: setRenaming,
     toggleForks: (id) => {
-      still.current = true;
+      folding.current = FOLD_WAIT;
       toggleForks(id);
     },
   };
@@ -1503,17 +1522,13 @@ const BANDS: readonly { kind: StatusKind; name: string }[] = [
   { kind: "working", name: "Working" },
   { kind: "done", name: "Done" },
 ];
-/** The rows' glide (WAAPI's id for it), so a new one finishes the last first. */
-const GLIDE = "lc-sb-glide";
-/** Where an element sits in `root` by the layout (offsets, which a glide's translate doesn't move), with its size. */
-function boxIn(el: HTMLElement, root: HTMLElement) {
-  let x = 0;
-  let y = 0;
-  for (let n: HTMLElement | null = el; n && n !== root; n = n.offsetParent as HTMLElement | null) {
-    x += n.offsetLeft;
-    y += n.offsetTop;
-  }
-  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+/** How long the rows of a fold that opens wait, so the labels passing over their place have cleared it. */
+const FOLD_WAIT = 120;
+/** What a part of the list is to the glide, for as long as it is the same thing: a session's row, a folder's label or its Show N more, a status heading, a line of words. */
+function placeKey(el: HTMLElement) {
+  if (el.dataset.row !== undefined) return `row:${el.dataset.row}`;
+  const part = el.classList.contains("lc-sb-bh") ? "band" : el.classList.contains("lc-sb-more") ? "more" : el.classList.contains("lc-sb-hint") ? "hint" : el.classList.contains("lc-sb-newg") ? "name" : el.classList.contains("lc-sb-none") ? "none" : "fd";
+  return `${part}:${el.closest<HTMLElement>("[data-band]")?.dataset.band ?? el.closest<HTMLElement>("[data-fd]")?.dataset.fd ?? ""}`;
 }
 
 /*
@@ -1799,6 +1814,9 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working
     },
     onDoubleClick: (e) => !(e.metaKey || e.ctrlKey || e.shiftKey) && ctl.current.rename(t.id),
   };
+  // In the list already, so answers it comes to offer are news (CardLive).
+  const here = useRef(false);
+  useEffect(() => void (here.current = true), []);
   const forksButton = forks !== undefined && (
     <button type="button" className="lc-sb-forks l-focus" aria-expanded={forksOpen} aria-label={`${plural(forks, "fork")} of ${t.title}`} title={forksOpen ? "Fold its forks" : "Show its forks"} onClick={() => ctl.current.toggleForks(t.id)}>
       <I.chevR size={12} />
@@ -1807,7 +1825,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working
     </button>
   );
   return (
-    <LineRow className="lc-sb-row" {...root} data-forks={forks !== undefined ? "" : undefined} live={live} current={current} title={title} words={line.text} tone={line.tone} sign={sign} third={asksNow ? <CardLive t={t} appAsk={appAsk} title={t.title || "New session"} /> : undefined} acts={renaming ? undefined : acts} pick={pick}>
+    <LineRow className="lc-sb-row" {...root} data-forks={forks !== undefined ? "" : undefined} live={live} current={current} title={title} words={line.text} tone={line.tone} sign={sign} third={asksNow ? <CardLive t={t} appAsk={appAsk} title={t.title || "New session"} arrives={here.current} /> : undefined} acts={renaming ? undefined : acts} pick={pick}>
       {forksButton}
     </LineRow>
   );

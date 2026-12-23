@@ -24,6 +24,7 @@
   With ?ls-mock=d, e or f in the dev URL, a scan session shows the mockup's data from scan-mock.ts instead of its timeline.
 */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import type { Item, ScanRecord, SecurityFinding, SecurityItem, Severity, Thread } from "@contracts";
 import { askName, DEPTH_LABEL, DISMISS_LABEL, fixName, lookText, scanName, SECOND_LOOK_LABEL, SEVERITIES, splitModel, targetName } from "@contracts";
 import { useStickToBottom } from "@liner/pro/agents/agents";
@@ -34,9 +35,12 @@ import { Composer, type Outgoing, type RunSettings } from "../Composer";
 import { useSpot } from "../use-spot";
 import { getState, isCheckpoint, loadItems, rpc, threadOf, useEngine, useItems, useItemsWhere } from "../engine";
 import { I, MARK_WORD, ModelMark, N, StateMark, StepMark, type MarkKind } from "../icons";
-import { Pop, Row, ShowSidebar } from "../ui";
+import { useGlide, type GlideOptions } from "../glide";
+import { MOTION } from "../motion.ts";
+import { Pop, Row, ShowSidebar, Unfold, usePresence } from "../ui";
 import { agentOf, checkpointsOf, markOf, modelLabel, plural, toolMarkOf, turnsOf } from "../model";
 import { Session, type SessionSlot } from "../Session";
+import { watchFoot } from "../session-moves.ts";
 import { LiveLine, Timeline } from "../Timeline";
 import { FoundPanel, placeOf, type FoundData } from "./FoundPanel";
 import { askToFix, SevMark, Tag, toolName, TwoLines } from "./parts";
@@ -233,20 +237,22 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
     if (q && narrow) setPanel(null);
   }, [q?.id, narrow]);
   const { ref: scroller, contentRef, away, jump, stick, follow } = useStickToBottom();
+  const jumpLife = usePresence(away, MOTION.menuOut);
+  // Shut, by you or as the scan ends, the panel stays as it was drawn while its column closes over it, then goes, as a session's
+  // does: taken away in the frame it shut, the chat slid over an empty strip.
+  const panelLife = usePresence(panel, MOTION.sideShut);
+  const panelStays = panelLife.closing && !prefersReducedMotion();
   const foot = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const d = foot.current;
     if (!d) return;
-    // The composer's height, for the text to scroll clear of it and for the narrow panel to end above it.
-    // Hidden while another page shows it measures 0; the last real height stands until it shows again.
-    const ro = new ResizeObserver(() => {
-      if (d.offsetHeight <= 0) return;
-      threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
-      root.current?.style.setProperty("--lsc-dock-h", `${d.offsetHeight}px`);
-    });
+    // The composer's height, for the text to scroll clear of it, its end moving with the box as a session's does.
+    const unwatch = watchFoot({ foot: d, thread: () => threadRef.current, chat: () => scroller.current, follow });
+    // And for the narrow panel to end above it. Hidden while another page shows it measures 0; the last real height stands until it shows again.
+    const ro = new ResizeObserver(() => d.offsetHeight > 0 && root.current?.style.setProperty("--lsc-dock-h", `${d.offsetHeight}px`));
     ro.observe(d);
-    return () => ro.disconnect();
+    return () => (unwatch(), ro.disconnect());
   }, []);
 
   // The first message, which Start a scan wrote: drawn with where it came from.
@@ -287,6 +293,19 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
   const work = useMemo(() => (folded ? (doneAt >= 0 ? items.slice(0, doneAt + 1) : items) : items), [items, folded, doneAt]);
   const after = useMemo(() => (folded && doneAt >= 0 ? items.slice(doneAt + 1) : []), [items, folded, doneAt]);
   const [workOpen, setWorkOpen] = useState(false);
+  // A long timeline is laid out once: what is under it glides over to make room for it, or back, and it fades in once that has passed.
+  const doneBox = useRef<HTMLDivElement>(null);
+  const doneParts = (still = false): GlideOptions => ({
+    pick: ":scope > *",
+    // Each by its class, the second voice apart from the first.
+    key: (el) => `${el.classList[0]}:${[...el.parentElement!.children].slice(0, [...el.parentElement!.children].indexOf(el)).filter((x) => x.classList[0] === el.classList[0]).length}`,
+    scroller: scroller.current,
+    still,
+    came: { wait: 120 },
+  });
+  const doneGlide = useGlide(() => doneBox.current, () => doneParts(), [workOpen]);
+  /** Read afresh before it changes: the words wrap anew with the window's width, which moves every part. */
+  const openWork = (on: boolean) => (doneGlide.pass(doneBox.current, doneParts(true)), setWorkOpen(on));
   const drawWork = useCallback((it: Item): ReactNode | null | undefined => {
     if (it.kind === "user" && it.id === first) return null;
     if (it.kind === "security" && (it.event.type === "look" || it.event.type === "done")) return null;
@@ -414,13 +433,13 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
               <div ref={scroller} className="lc-scroll">
                 <div ref={contentRef} className="lc-scroll-in">
                   {folded && scan ? (
-                    <div className="lc-tl lsc-done">
+                    <div ref={doneBox} className="lc-tl lsc-done">
                       {/* Your choices, as the first message: they stay. */}
                       {(() => {
                         const you = work.find((x): x is Extract<Item, { kind: "user" }> => x.kind === "user");
                         return you ? <FirstMessage it={you} plain /> : null;
                       })()}
-                      <Worked scan={scan} ended={ended} work={work} open={workOpen} onOpen={() => setWorkOpen(!workOpen)} />
+                      <Worked scan={scan} ended={ended} work={work} open={workOpen} onOpen={() => openWork(!workOpen)} />
                       {workOpen && <Timeline threadId={thread.id} items={work} docked seen={seen.current ?? NONE_SEEN} onGrow={follow} draw={drawWork} />}
                       {/* The words, then the card (board 6, FACES-50), as Code ends a turn with its cards after the answer: the next step sits by the message box. */}
                       <Closing work={work} scan={scan} ended={ended} reader={reader} />
@@ -437,8 +456,8 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
               </div>
             </div>
             <div ref={foot} className="lc-thread-foot">
-              {away && (
-                <button type="button" className="lc-jump l-glass l-focus" onClick={jump}>
+              {jumpLife.mounted && (
+                <button type="button" className="lc-jump l-glass l-focus" data-closing={jumpLife.closing || undefined} inert={jumpLife.closing || undefined} onTransitionEnd={jumpLife.onEnd} onClick={jump}>
                   <I.chevD size={14} />
                   Latest
                 </button>
@@ -468,7 +487,9 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
               )}
             </div>
           </section>
-          {panel && <FoundPanel scanId={isScan ? (scan?.id ?? tag?.scan) : undefined} finding={tag?.finding} threadId={thread.id} projectId={thread.projectId} paused={Boolean(q)} left={left} data={data} onClose={() => setPanel(false)} />}
+          {(panel || panelStays) && (
+            <FoundPanel leaving={panelStays} onLeft={panelLife.onEnd} scanId={isScan ? (scan?.id ?? tag?.scan) : undefined} finding={tag?.finding} threadId={thread.id} projectId={thread.projectId} paused={Boolean(q)} left={left} data={data} onClose={() => setPanel(false)} />
+          )}
         </div>
       </div>
     </View.Provider>
@@ -511,7 +532,9 @@ function FirstMessage({ it, plain }: { it: Extract<Item, { kind: "user" }>; plai
           )}
         </div>
       )}
-      {told && <pre className="lc-you-toldbox">{it.text}</pre>}
+      <Unfold open={told}>
+        <pre className="lc-you-toldbox">{it.text}</pre>
+      </Unfold>
     </div>
   );
 }
@@ -683,7 +706,7 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
           </button>
         )}
       </div>
-      {answersOpen && (
+      <Unfold open={answersOpen}>
         <dl className="lsr-qa">
           {given.map((l) => (
             <div key={l.question}>
@@ -695,7 +718,7 @@ function Result({ scan, ended, lines, findings, project, reader, lookName }: { s
             </div>
           ))}
         </dl>
-      )}
+      </Unfold>
     </section>
   );
 }

@@ -35,4 +35,6 @@
 .l-root .l-cmd .lc-find-wait {
   font-weight: 400;
   color: var(--l-ink-3);
+  /* Only for a wait there really is: most answers come before these words, and they flashed between two letters. */
+  animation: lc-fade 140ms ease-out 200ms backwards;
 }

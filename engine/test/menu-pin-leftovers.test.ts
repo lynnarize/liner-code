@@ -37,7 +37,7 @@ test("The findings at one spot on the design canvas are a menu whose rows are it
   assert.match(list, /querySelectorAll<HTMLElement>\("\[role\^='menuitem'\]:not\(:disabled\)"\)/, "the shared menu list doesn't walk its items");
   const checks = app("design/ChecksTab.tsx");
   assert.doesNotMatch(checks, /role="menu"/, "the Checks tab still draws a menu of its own whose rows are plain buttons");
-  assert.match(checks, /<MenuList className="ld-ck-spot-list" label="The findings here">[\s\S]*?<Row key=\{x\.f\.key\}/, "the findings at a spot aren't the shared menu list");
+  assert.match(checks, /className="ld-ck-spot-list">\s*<MenuList label="The findings here">[\s\S]*?<Row key=\{x\.f\.key\}/, "the findings at a spot aren't the shared menu list");
 });
 
 test("A row that opens a menu to its side is a menu item only inside a menu, as every other row is", () => {

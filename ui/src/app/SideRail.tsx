@@ -27,7 +27,8 @@ export function SideRail({ off }: { off?: boolean }) {
   useLayoutEffect(() => set(sideRead(globalThis.localStorage)), []);
 
   // What it is drawn at now: the kept width held to this window, as the stylesheet holds it (app.css .lc-app's --lc-side-now).
-  const drawn = () => shell.current?.querySelector<HTMLElement>(":scope > .lc-side")?.getBoundingClientRect().width || SIDE_DEFAULT;
+  // The list's own, without the rail beside it: read off the whole column, a drag began by making the list wider by the rail.
+  const drawn = () => shell.current?.querySelector<HTMLElement>(".lc-list")?.offsetWidth || SIDE_DEFAULT;
   const done = (keep: boolean) => {
     const d = drag.current;
     if (!d) return;

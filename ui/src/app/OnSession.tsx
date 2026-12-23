@@ -8,9 +8,10 @@ import { I } from "./icons";
 import { surfaceOf, type Tab } from "./Surfaces";
 import { PANEL_FIRST } from "./surface-row";
 
-export function OnSession({ changes, onOpen }: { changes: number; onOpen: (t: Tab) => void }) {
+/** `came`: it takes its place while you watch, so it fades in; there as the session opens, it is simply there. `closing`: on its way out, and takes no press. */
+export function OnSession({ changes, onOpen, came, closing }: { changes: number; onOpen: (t: Tab) => void; came?: boolean; closing?: boolean }) {
   return (
-    <nav className="lc-on" aria-label="On this session">
+    <nav className="lc-on" aria-label="On this session" data-came={came || undefined} data-closing={closing || undefined} inert={closing || undefined}>
       <div className="lc-on-h" aria-hidden>
         On this session
       </div>

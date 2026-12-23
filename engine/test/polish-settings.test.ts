@@ -215,7 +215,12 @@ test("The hairlines between a Settings card's rows are drawn so a 1x screen keep
   // What drew no rule before still draws none, and a fold, already the card's whole width, reaches no further.
   assert.ok(has(settings, ".lc-st-paper .lc-st-card > .lc-st-more::before", "content", "none"));
   assert.ok(has(settings, ".lc-st-paper .lc-st-card > .lc-st-fold::before", "left", "0"));
-  assert.ok(has(sheet("settings/agent-tools.css"), ".lc-st-paper .lc-st-card > .lc-at-sub::before", "content", "none"));
+  // What unrolls stands in a wrapper of its own (ui.tsx Unfold, 2026-12-23): a check's results still draw no rule over them, in the
+  // card or after the row they unroll with, and rows that unroll together have the card's rule between them.
+  assert.ok(has(settings, ".lc-st-paper .lc-st-card > .lc-st-unfold::before", "content", "none"));
+  assert.ok(has(sheet("settings/agent-tools.css"), ".lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-at-sub::before", "content", "none"));
+  assert.ok(has(settings, ".lc-st-unrows > .lc-fold > div > * + *::before", "transform", "scaleY(0.5)"));
+  assert.ok(has(settings, ".lc-st-unrows > .lc-fold > div > * + *::before", "left", "-16px"));
   assert.ok(has(sheet("settings/agent-tools.css"), ".lc-st-paper .lc-st-card.lc-at-note > p + p::before", "content", "none"));
 });
 

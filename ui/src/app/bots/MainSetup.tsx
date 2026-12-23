@@ -7,7 +7,7 @@
 
   <MainSetup sidebar onSidebar onMade /> is the page; firstRunRow (first-run.ts) is what the Bots list shows meanwhile.
 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BotPick } from "@contracts";
 import { splitModel, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -20,6 +20,7 @@ import * as os from "../os";
 import { ShowSidebar } from "../ui";
 import { BotFace } from "./Face";
 import { firstTool, MAIN_FACE, wakeRows, wakeTools, wakeWords } from "./first-run";
+import { useGrow } from "./leaving";
 import { PickChip } from "./PickChip";
 import { openBotPlaces } from "./places-nav";
 import { serverName } from "./server-words";
@@ -45,6 +46,8 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
   const tool = ready.find((t) => t.id === mine.tool) ?? firstTool(tools.here, lead);
   const [all, setAll] = useState(false);
   const list = wakeRows(tools.here, tool?.id, all);
+  const card = useRef<HTMLDivElement>(null);
+  useGrow(() => card.current, String(all));
   const pickOf = (t: { id: string; model?: string }): BotPick | undefined => mine.picks[t.id] ?? (t.model ? { agent: `@${t.model}` } : undefined);
   const words = wakeWords(tools, at);
   const look = () => {
@@ -80,7 +83,7 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
           {!sidebar && <ShowSidebar onShow={onSidebar} />}
         </span>
         <span className="lc-ms-pill">
-          <BotFace face={MAIN_FACE} state="asleep" size={20} />
+          <BotFace face={MAIN_FACE} state={busy ? "awake" : "asleep"} size={20} />
           Your bot
         </span>
         <span className="lc-bc-side" data-drag />
@@ -92,10 +95,11 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
         </div>
       ) : (
         <div className="lc-ms-in">
-          <BotFace face={MAIN_FACE} state="asleep" size={68} />
+          {/* Its eyes open under the press, not once its chat has. */}
+          <BotFace face={MAIN_FACE} state={busy ? "awake" : "asleep"} size={68} />
           <h1>{words.title}</h1>
           <p>{words.line}</p>
-          <div className="lc-ms-card" role={ready.length ? "radiogroup" : undefined} aria-label={ready.length ? "What it thinks with" : undefined}>
+          <div ref={card} className="lc-ms-card" role={ready.length ? "radiogroup" : undefined} aria-label={ready.length ? "What it thinks with" : undefined}>
             {tools.here.length > 0 && <div className="lc-ms-ch">Found on {at}</div>}
             {list.rows.map((t) => {
               const p = pickOf(t);

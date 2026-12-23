@@ -15,6 +15,8 @@ import { I } from "../icons";
 import { codeProjects } from "../model";
 import { Dialog, TwoPress } from "../system";
 import { macKeys } from "../os";
+import { Unfold } from "../ui";
+import { useSheetGrow } from "./leaving";
 import { serverName } from "./server-words";
 import { appZone, zoned } from "./zone";
 import { testWords } from "./safety-words";
@@ -71,6 +73,9 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
   const last = useRef<Record<Way, WhenPick>>({ time: way === "time" ? form.pick : "weekdays", watch: way === "watch" ? form.pick : "build", reset: "reset" });
   last.current[way] = form.pick;
   const check = isCheck(form.pick, form.kept);
+  // Another way or rhythm changes the rows under it, and the pop-up goes from one height to the other.
+  const box = useRef<HTMLDivElement>(null);
+  useSheetGrow(box, `${way} ${form.pick} ${error !== null}`);
   const project = needsProject(form.pick, form.kept);
   const when = whenOf(form);
   const shownTitle = titled ? title : titleFrom(what);
@@ -140,7 +145,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
         )
       }
     >
-      <div className="lc-nb lc-rt">
+      <div ref={box} className="lc-nb lc-rt">
         <label className="lc-nb-l lc-wr-first" htmlFor="lc-wr-what">
           What should {bot.name} do?
         </label>
@@ -289,7 +294,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             <span className="lc-grow" />
             <I.chevD size={12} className="lc-nb-chev" />
           </button>
-          {more && (
+          <Unfold open={more}>
             <div className="lc-wr-more">
               <label className="lc-nb-row">
                 <span className="lc-nb-rk">At a limit</span>
@@ -320,7 +325,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
               </label>
               {routine && <p className="lc-nb-hint lc-wr-used">{routineWeek(routine)}</p>}
             </div>
-          )}
+          </Unfold>
         </div>
         {check && (
           <div className="lc-sf-test" role="status">

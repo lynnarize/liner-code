@@ -19,6 +19,7 @@ import { OTHER_TOOL } from "./once";
 import { ADD_TOOL_PLACE, clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fillOf, footOf, LEVEL_SAID, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, sourcesAsChip, pickerOut, pickSends, pressPicks, releaseStop, sliderNow, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
 import { WHOLE_MIN } from "./menu-place";
 import { BackRow, ModelTag, Pop } from "./ui";
+import { freshen } from "./arrive";
 import { ColourMark } from "./colour-logos";
 import "./models.css";
 
@@ -1051,7 +1052,15 @@ export function ModelPicker({ value, also = [], onPick, only, height = PICKER.he
   );
   const pinned = typeof first === "function" ? first(toolId) : first;
   // What the list shows (picker.ts listShown): when it is something else, it starts at its top.
-  const shownList = listShown({ tool: toolId, view, finding: Boolean(query.trim()), source, inList: inList?.title });
+  // What stands in the list's place, when it isn't a tool's models (which fade in by themselves, .lc-pk-fade): a list opened there or left fades in, its head with it.
+  const page = inList ? inList.title : form ? "pair" : view;
+  const pageWas = useRef(page);
+  useLayoutEffect(() => {
+    if (pageWas.current === page) return;
+    pageWas.current = page;
+    freshen(mid.current?.querySelectorAll(":scope > .lc-pk-top, :scope > .lc-pk-scroll > :not(.lc-pk-plate, .lc-pk-fade)") ?? []);
+  }, [page]);
+  const shownList = listShown({ tool: toolId, view, finding: Boolean(query.trim()), source, inList: inList?.title, pair: form });
   // The pair's rows and a list opened in place have the room to themselves: no older versions of a tool that isn't shown, and no foot about the model picked.
   const olderHere = older.length > 0 && !form && !inList;
   const hasFoot = olderHere || Boolean(footEnd);

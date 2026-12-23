@@ -26,7 +26,7 @@ import { toComposer } from "./Find";
 import { I, StateMark, StepMark } from "./icons";
 import { modelLabel } from "./model";
 import { THEME_ATTRS, theme } from "./Page";
-import { ConfirmRow, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { ConfirmRow, PanelHead, Pop, Row, Sep, ShowSidebar, Unfold } from "./ui";
 import { PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneNote, usePaneFrame } from "./Pane";
 import { pin, usePins } from "./TopBar";
 import * as os from "./os";
@@ -627,13 +627,13 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
               <button type="button" className="lc-offer-link l-focus" aria-expanded={seed} onClick={() => setSeed((s) => !s)}>
                 {seed ? "Fold it" : "See all"}
               </button>
-              {seed && (
+              <Unfold open={seed} className="lc-offer-un">
                 <ul>
                   {it.seed.map((x, i) => (
                     <li key={i}>{x}</li>
                   ))}
                 </ul>
-              )}
+              </Unfold>
             </div>
           )}
           <div className="lc-offer-places" role="radiogroup" aria-label="Add to">
@@ -649,12 +649,12 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
                 </button>
               ))}
             </div>
-            {place === "custom" && (
+            <Unfold open={place === "custom"} className="lc-offer-un">
               <label className="lc-offer-custom">
                 Where should it appear?
                 <textarea rows={2} maxLength={1000} value={custom} placeholder="For example, a left sidebar entry that opens a full-page calendar" onChange={(e) => setCustom(e.target.value)} />
               </label>
-            )}
+            </Unfold>
           </div>
           <div className="lc-offer-touch">
             <I.shield size={14} />
@@ -662,7 +662,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
           </div>
           <div className="lc-offer-acts">
             <button type="button" className="lc-offer-link l-focus" aria-expanded={info} onClick={() => setInfo((s) => !s)}>
-              {info ? <I.chevD size={12} /> : <I.chevR size={12} />}
+              <I.chevR size={12} className="lc-offer-chev" />
               How making it works, and token use
             </button>
             <span className="lc-grow" />
@@ -680,13 +680,13 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
               </button>
             )}
           </div>
-          {info && (
+          <Unfold open={info} className="lc-offer-un">
             <ul className="lc-offer-info">
               <li>{who} makes it in the background, as a new app you can remove at any time.</li>
               <li>Making it can take a while and use a lot of tokens.</li>
               <li>Press Create and keep chatting here.</li>
             </ul>
-          )}
+          </Unfold>
         </div>
       )}
       {working && (

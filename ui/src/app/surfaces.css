@@ -88,6 +88,11 @@
 }
 
 /* ---------- Browser ---------- */
+/* Placed, so the drawer over the foot is measured against the whole surface while it moves (pane.css .lc-drawer). */
+.lc-br,
+.lc-dev {
+  position: relative;
+}
 .lc-br {
   display: flex;
   flex: 1;
@@ -174,7 +179,6 @@
   border: 0;
   border-radius: var(--lc-r-card);
   background: #fff;
-  transition: width 420ms var(--l-spring-smooth);
 }
 /* A tablet or a phone is a card on the stage: the card's corner and its ring, no shadow (it lies in the page). */
 .lc-br-stage[data-width="tablet"] .lc-br-frame,
@@ -194,7 +198,6 @@
   color: var(--l-ink-2);
   white-space: nowrap;
   pointer-events: none;
-  animation: lc-focus-in 260ms var(--l-ease-out) backwards;
 }
 .lc-br-ask {
   position: absolute;
@@ -205,7 +208,6 @@
   box-sizing: border-box;
   padding: 10px;
   border-radius: var(--lc-r-card);
-  animation: l-pop-in 240ms var(--l-ease-enter) backwards;
 }
 .lc-br-ask-h {
   display: flex;
@@ -254,7 +256,7 @@
 }
 .lc-br-console-h > svg {
   flex: none;
-  transition: rotate 280ms var(--l-spring-smooth);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 [data-open] > .lc-br-console-h > svg,
 [data-open] > .lc-dev-log-h .lc-br-console-h > svg {
@@ -424,6 +426,21 @@
   width: 100%;
   font-size: 13px;
 }
+/* Rows glide to their new places when a folder opens or shuts (FileTree.tsx), so what holds them doesn't clip them on the way,
+   and a folder's arrow turns in the same time. */
+.lc-files-list {
+  position: relative;
+}
+.lc-files-tree .l-tree__group {
+  overflow: visible;
+}
+.lc-files-tree .l-tree__group > .l-tree__item {
+  opacity: 1;
+  transition: none;
+}
+.lc-files-tree .l-tree__chev {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
 /* A row of the tree is a row of the panel (Pane.tsx PaneRow): 30 high, a row's corner, 10 between its parts, a 14px icon; a
    changed file ends in the same status letter its strip shows (FileTree.tsx draws PaneStatus). */
 .lc-files-tree .l-tree__row {
@@ -469,6 +486,10 @@
   display: block;
   margin: 10px 8px;
   font-size: 13px;
+}
+/* What is being read, in Files and in Changes: said only once it has taken a moment, so a read that is over before then never flashes the words. */
+.lc-late {
+  animation: lc-chunk-in 120ms var(--lc-ease-out) 150ms backwards;
 }
 /* A find that matched nothing: the panel's empty note, in the tree's column, with less room round it than a whole surface's. */
 .lc-files-tree > .lc-empty {
@@ -1607,7 +1628,6 @@
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
   white-space: normal;
-  animation: lc-focus-in 320ms var(--l-ease-out) backwards;
 }
 .lc-rv-q {
   display: flex;
@@ -1656,7 +1676,6 @@
   border-radius: var(--lc-r-card);
   background: var(--l-surface);
   box-shadow: var(--lc-card-ring);
-  animation: l-pop-in 240ms var(--l-ease-enter) backwards;
 }
 .lc-rv-ask .lc-sbox {
   flex: 1;
@@ -1802,7 +1821,7 @@
   transition: color 140ms ease;
 }
 .lc-you-told > svg {
-  transition: transform 160ms var(--l-ease-out);
+  transition: transform var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-you-told[aria-expanded="true"] > svg {
   transform: rotate(90deg);
@@ -1849,6 +1868,12 @@
   border-radius: var(--lc-r-card);
   background: var(--l-wash);
 }
+.lc-esc > .lc-unfold {
+  margin-top: -2px;
+}
+.lc-esc > .lc-unfold > .lc-fold > div > .lc-esc-b {
+  margin-top: 2px;
+}
 .lc-esc-h {
   display: flex;
   align-items: center;
@@ -1880,7 +1905,6 @@
   border-radius: var(--lc-r-card);
   background: var(--lc-plate);
   box-shadow: none;
-  animation: lc-focus-in 300ms var(--l-ease-out) backwards;
 }
 
 /* The Reviewer's word in the session's bar: quiet text in its colour beside a small mark, no pill. */
@@ -1994,7 +2018,6 @@
   font: inherit;
   font-size: 13px;
   color: var(--l-ink);
-  animation: l-pop-in 220ms var(--l-ease-enter) backwards;
 }
 .lc-sb-hint {
   margin: 2px 8px 6px;
@@ -2017,21 +2040,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lc-rt-card,
-  .lc-rv-thread,
-  .lc-rv-ask,
   .lc-cmp-col,
   .lc-esc-b,
-  .lc-br-ask,
-  .lc-br-hint,
-  .lc-dev-ask,
   .lc-dev-screen img,
   .lc-rb,
   .lc-rb-last,
-  .lc-sb-newg input,
   .lc-pr-title b {
     animation: none !important;
   }
-  .lc-br-frame,
   .lc-dev-dot,
   .lc-br-console-h > svg {
     transition: none !important;
@@ -2242,6 +2258,34 @@ html[data-motion="full"] .lc-blk[data-spot] {
 .lc-you:hover .lc-you-more,
 .lc-you:focus-within .lc-you-more {
   opacity: 1;
+}
+/* The question under a message, and what the agent was told, unroll under it: across the turn, their words at the right. The column's
+   own gap is taken back while they are shut, or it would come and go in one step at either end. */
+.lc-you > .lc-unfold {
+  align-self: stretch;
+  margin-top: -4px;
+}
+.lc-you > .lc-unfold > .lc-fold > div > * {
+  margin-top: 4px;
+}
+.lc-you > .lc-you-un > .lc-fold > div > .lc-you-acts {
+  justify-content: flex-end;
+}
+.lc-you > .lc-you-toldw > .lc-fold > div > .lc-you-toldbox {
+  width: fit-content;
+  margin-left: auto;
+}
+/* What a yes to that question would take away stands faint while it is asked (Timeline.tsx You): the turns after it and what this one
+   said, and for an undo the message itself, which goes too. Back in full on Cancel. */
+.lc-turn,
+.lc-turn > .lc-blk,
+.lc-you > * {
+  transition: opacity 160ms ease;
+}
+.lc-turn[data-cut] ~ .lc-turn,
+.lc-turn[data-cut] > .lc-blk:has(.lc-you) ~ .lc-blk,
+.lc-turn[data-cut="undo"] .lc-you > :not(.lc-you-un, .lc-you-more) {
+  opacity: 0.4;
 }
 /* Editing a message in place: a flat card in the thread (the card's ring and corner, no lift), ringed as a box to write in
    (app.css .lc-sbox) only while its field has the focus. */
@@ -2480,6 +2524,7 @@ html[data-motion="full"] .lc-blk[data-spot] {
 
 /* Several shells in the Terminal surface. */
 .lc-terms {
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-rows: auto minmax(0, 1fr);
@@ -3187,7 +3232,7 @@ html[data-motion="full"] .lc-blk[data-spot] {
 .lc-prcon-h > svg:last-child {
   flex: none;
   color: var(--l-ink-3);
-  transition: rotate 240ms var(--l-spring-smooth);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-prcon[data-open] .lc-prcon-h > svg:last-child {
   rotate: 90deg;
@@ -3495,7 +3540,7 @@ html[data-motion="full"] .lc-blk[data-spot] {
 }
 .lc-appr-more > svg {
   color: var(--l-ink-4);
-  transition: rotate 260ms var(--l-spring-smooth);
+  transition: rotate 160ms var(--lc-ease-settle);
 }
 .lc-appr-more[aria-expanded="true"] > svg {
   rotate: 90deg;
@@ -3649,14 +3694,14 @@ html[data-motion="full"] .lc-blk[data-spot] {
   width: 14px;
   height: 14px;
   color: var(--l-ink-4);
-  transition: rotate 320ms var(--l-spring-smooth);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 /* A folded row's chevron, after its words: it points at them shut and turns down open. */
 .lc-row-chev {
   flex: none;
   color: var(--l-ink-4);
   rotate: -90deg;
-  transition: rotate 320ms var(--l-spring-smooth);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 [aria-expanded="true"] > .lc-row-chev,
 [open] > summary > .lc-row-chev {
@@ -3676,10 +3721,19 @@ html[data-motion="full"] .lc-blk[data-spot] {
 .lc-bad {
   color: var(--l-danger-text);
 }
+/* A card in the chat growing or shrinking to what Details shows (bots/leaving.tsx useGrow): cut at its new edge as it goes. */
+.lc-tl [data-growing] {
+  overflow: clip;
+  overflow-clip-margin: 1px;
+}
 .lc-tstep-more {
   display: grid;
   gap: 6px;
   margin: 4px 0 6px 24px;
+}
+/* A step that printed hundreds of lines opens at once (Timeline.tsx LONG_OUT), rather than lay them all out on every frame. */
+.lc-wk-row[data-long] > .lc-unfold > .lc-fold {
+  transition: none;
 }
 /* What a step printed opens in full: the steps' list is its one scroller (timeline.css .lc-steps), so no line of it is
    cut inside a smaller box, and where it runs on the list's foot fades. */
@@ -3905,10 +3959,14 @@ html[data-motion="full"] .lc-blk[data-spot] {
   min-width: 0;
   outline: 0;
   container: lc-dask / inline-size;
-  animation: lc-row-in 180ms ease-out backwards;
+  /* It fades in where it stands, at Quick too: it comes by itself while you watch. One that already waits as a session opens is
+     there at once all the same (look.ts entering). How it leaves is arrive.ts partCard. */
+  animation: lc-row-in var(--lc-fold-show) var(--lc-ease-out) backwards;
 }
-html[data-motion="quick"] .lc-dask {
-  animation: none;
+/* The next ask in line is another height (Ask.tsx): its answers stay where they are and its top edge moves. */
+.lc-dask[data-turning] {
+  justify-content: flex-end;
+  overflow: clip;
 }
 /* Its words start 16 in, on the message box's own text edge (.lc-card), so the ask and what you type under it line up. */
 .lc-dask-top {
@@ -4261,7 +4319,7 @@ html[data-motion="quick"] .lc-dask {
     color: var(--l-ink);
   }
 }
-/* Which of several asks this is ("1 of 3"): plain words in the third ink. */
+/* How many asks wait after this one ("2 more waiting"): plain words in the third ink. */
 .lc-dask-n {
   font-size: 13px;
   color: var(--l-ink-3);
@@ -4335,7 +4393,7 @@ html[data-motion="quick"] .lc-dask {
   width: 14px;
   height: 14px;
   color: var(--l-ink-4);
-  transition: rotate 320ms var(--l-spring-smooth);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-foot-chip[aria-expanded="true"] .lc-foot-chev {
   rotate: 180deg;
@@ -4347,7 +4405,12 @@ html[data-motion="quick"] .lc-dask {
   border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-  animation: lc-focus-in 200ms var(--l-ease-out) backwards;
+}
+.lc-foot > .lc-foot-un {
+  margin-top: -8px;
+}
+.lc-foot-un > .lc-fold > div > .lc-foot-findings {
+  margin-top: 8px;
 }
 .lc-foot-findings > p {
   margin: 2px 6px 6px;
@@ -4403,7 +4466,10 @@ html[data-motion="quick"] .lc-dask {
 @media (prefers-reduced-motion: reduce) {
   .lc-trail-chev,
   .lc-row-chev,
-  .lc-foot-chev {
+  .lc-foot-chev,
+  .lc-sum-chev,
+  .lc-ccard-chev,
+  .lc-you-told > svg {
     transition: none;
   }
   .lc-wk-row[data-new],
@@ -4434,7 +4500,13 @@ html[data-motion="quick"] .lc-dask {
   height: 100%;
   overflow: hidden;
   border-radius: var(--lc-r-card);
-  transition: width 420ms var(--l-spring-smooth);
+}
+/* It glides to a width you picked, in step with the panel; while an edge is dragged it keeps to it (Browser.tsx pickWidth). */
+.lc-br-stage[data-easing] .lc-br-zoom {
+  transition: width var(--lc-side-shut) var(--lc-ease-settle);
+}
+.lc-session[data-resizing] .lc-br-zoom {
+  transition: none;
 }
 html:not([data-bg]) .lc-br-zoom {
   --lc-br-caps: 0 0 0 14px var(--lc-paper);
@@ -4511,6 +4583,11 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
 }
 .lc-br-pointer[data-lit] {
   opacity: 1;
+}
+/* The agent let go of the page: it fades where it last stood. */
+.lc-br-pointer[data-closing] {
+  opacity: 0;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-br-pointer svg {
   position: absolute;
@@ -4660,17 +4737,17 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
 .lc-thread[data-below] {
   --lc-below-h: clamp(140px, 34%, 340px);
 }
-.lc-thread[data-below] > .lc-thread-foot {
+.lc-thread[data-below="up"] > .lc-thread-foot {
   bottom: round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px);
 }
 /* Over the bottom panel's top line the thread doesn't run on to the window's edge, so nothing of it
    shows in the strip under the composer: the fade ends solid at the card's foot, over the line under the box and the 8
    below it (38), as it does without the panel; at 14 up the chat still read through beside "This Mac". */
-html:not([data-bg]) .lc-thread[data-below] .lc-stage::after {
+html:not([data-bg]) .lc-thread[data-below="up"] .lc-stage::after {
   height: 52px;
   background: linear-gradient(transparent, var(--lc-paper) 14px);
 }
-html[data-bg] .lc-thread[data-below] .lc-scroll {
+html[data-bg] .lc-thread[data-below="up"] .lc-scroll {
   mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 52px), transparent calc(100% - 38px));
 }
 .lc-below {
@@ -4681,7 +4758,26 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
   height: round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px);
   min-height: 120px;
   border-top: 0.5px solid var(--lc-hair);
-  animation: lc-below-in 260ms var(--l-ease-out) backwards;
+}
+/* Coming up or going down (session-moves.ts rideBelow) it lies over the foot of the page, which is laid out as it is without it;
+   the message box and the chat's end ride on it. The sheet cuts what is still below. */
+.lc-thread[data-below="over"] > .lc-below {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--lc-paper);
+}
+.lc-below-in {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* What scrolls may stand a little above its place while it glides down to it (session-moves.ts): cut at the top row, as ever. */
+.lc-thread > .lc-stage {
+  overflow-y: clip;
 }
 .lc-below-grip {
   position: absolute;
@@ -4706,11 +4802,6 @@ html[data-bg] .lc-thread[data-below] .lc-scroll {
 .lc-below-grip:hover::after,
 .lc-below-grip:focus-visible::after {
   background: var(--l-accent);
-}
-@keyframes lc-below-in {
-  from {
-    opacity: 0;
-  }
 }
 /* Its row is the right panel's head row (dock.css .lc-ptabs): 44 high, a hairline under it (over the shell's output), tabs
    the app's one tab chip (28 high at 13/500, 10 in, 6 between icon and name) with the 18px ×, which sits 4 after the name

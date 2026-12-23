@@ -58,24 +58,7 @@
   background: var(--lc-plate);
   color: var(--l-ink);
 }
-.ld-more {
-  animation: ld-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes ld-in {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ld-more {
-    animation-name: ld-fade;
-  }
-  @keyframes ld-fade {
-    from {
-      opacity: 0;
-    }
-  }
-}
+
 
 /* A row: a quiet label, then the control. */
 .ld-r {

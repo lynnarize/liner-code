@@ -29,6 +29,7 @@ import { PanelTabs } from "./Switcher";
 import { PanelStart } from "./PanelStart";
 import { entering } from "./look";
 import { early, lazyAgain } from "./early";
+import { Late } from "./Late";
 import "./dock.css";
 // The terminal brings xterm.js; it loads the first time you open one.
 const TerminalSurface = lazyAgain(() => import("./Terminal").then((m) => m.TerminalSurface));
@@ -57,9 +58,11 @@ function preload() {
 }
 /** A surface's wait while its code arrives: the panel's own quiet line. */
 const waitFor = (what: string) => (
-  <div className="lc-diff-wait">
-    <span className="l-shimmer">{what}</span>
-  </div>
+  <Late>
+    <div className="lc-diff-wait">
+      <span className="l-shimmer">{what}</span>
+    </div>
+  </Late>
 );
 
 /*
@@ -168,7 +171,7 @@ export function Panel({
     if (t === "agents") return <AgentsSurface thread={thread} />;
     if (t === "terminal")
       return (
-        <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening a terminal</span></div>}>
+        <Suspense fallback={waitFor("Opening a terminal")}>
           <TerminalSurface thread={thread} visible={visible} />
         </Suspense>
       );

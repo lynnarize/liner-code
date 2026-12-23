@@ -5,7 +5,7 @@
   that waits for you has an amber edge, and what each button says is all it does. Only these presses do it: no agent can
   (engine/src/bot-main.ts).
 */
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Bot, BotPick, BotTask, Item, Thread } from "@contracts";
 import { BOT_LIMITS, isOwnProject, pickWords, strongerThan } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -20,9 +20,13 @@ import { lettersOn } from "../letter-keys";
 import { toolMarkOn } from "../model";
 import * as os from "../os";
 import { useFreshPress } from "../fresh-press";
+import { useGlide } from "../glide";
+import { MOTION } from "../motion";
+import { Unfold, usePresence } from "../ui";
 import { LoginAskCard } from "../VaultLogin";
 import { PushedLine } from "./BotWork";
 import { BotFace } from "./Face";
+import { FoldsAway } from "./leaving";
 import { askButtons, firstAnswers, foldersAfter, foldersWith, letterOf, goneNote, questionRows, strongerNote, workAskWords, workHead, workLine } from "./page-words";
 import { PickChip } from "./PickChip";
 import { serverName } from "./server-words";
@@ -163,17 +167,20 @@ function FirstPick({ task, ask, bot }: { task: BotTask; ask: NonNullable<BotTask
   const [busy, setBusy] = useState(false);
   const [mine, setMine] = useState<BotPick | null>(null);
   const answers = firstAnswers(bot, ask, settings, providers);
-  const say = (pick: BotPick) => {
+  const [pressed, setPressed] = useState<string | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const say = (pick: BotPick, label: string) => {
     setBusy(true);
+    setPressed(label);
     void rpc("bots.answerModel", { taskId: task.id, pick })
-      .catch(fail)
+      .catch((e: unknown) => (setPressed(null), fail(e)))
       .finally(() => setBusy(false));
   };
   return (
-    <section className="lc-bk lc-bk-q" data-letters="" data-now aria-label="Which model should my sessions use?" onKeyDown={byLetter}>
+    <section ref={card} className="lc-bk lc-bk-q" data-letters="" data-now data-answered={pressed !== null || undefined} aria-label="Which model should my sessions use?" onKeyDown={byLetter}>
       <p className="lc-bk-ask">Which model should my sessions use?</p>
       {answers.map((a, i) => (
-        <button key={a.label} type="button" className="lc-bk-opt l-focus" data-letter={letterOf(i)} disabled={busy} aria-expanded={a.pick ? undefined : mine !== null} onClick={() => (a.pick ? say(a.pick) : setMine(mine ? null : ask.usual))}>
+        <button key={a.label} type="button" className="lc-bk-opt l-focus" data-letter={letterOf(i)} data-picked={pressed === a.label || undefined} disabled={busy} aria-expanded={a.pick ? undefined : mine !== null} onClick={() => (a.pick ? say(a.pick, a.label) : setMine(mine ? null : ask.usual))}>
           <span className="lc-bk-ltr" aria-hidden>
             {letterOf(i)}
           </span>
@@ -181,24 +188,36 @@ function FirstPick({ task, ask, bot }: { task: BotTask; ask: NonNullable<BotTask
           {a.best && <span className="lc-bk-rec">Recommended</span>}
         </button>
       ))}
-      {mine && (
-        <div className="lc-bk-mine">
-          <PickChip label="Its sessions' model" value={mine} align="start" onPick={setMine} />
-          <span className="lc-grow" />
-          <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => say(mine)}>
-            Use {pickWords(mine, providers)}
-          </button>
-        </div>
-      )}
+      <Unfold open={mine !== null}>
+        {mine && (
+          <div className="lc-bk-mine">
+            <PickChip label="Its sessions' model" value={mine} align="start" onPick={setMine} />
+            <span className="lc-grow" />
+            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => say(mine, answers.find((a) => !a.pick)?.label ?? "")}>
+              Use {pickWords(mine, providers)}
+            </button>
+          </div>
+        )}
+      </Unfold>
       <p className="lc-bk-n">{answers.some((a) => a.label.includes("stronger")) ? `${strongerNote(ask.usual)} ` : ""}You can change it later in my profile.</p>
       <button type="button" className="lc-bk-skip l-focus" disabled={busy} title={`“${task.title}” doesn't start`} onClick={() => (setBusy(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setBusy(false)))}>
         Not now
       </button>
+      <FoldsAway of={card} />
     </section>
   );
 }
 
 /* ---------- Its question ---------- */
+
+/** A row of a question: it folds away once another one was picked. The row you picked stays. */
+const Answer = ({ stays, children }: { stays: boolean; children: ReactNode }) => (
+  <div className="lc-bk-ans" data-open={stays || undefined}>
+    <div className="lc-fold">
+      <div>{children}</div>
+    </div>
+  </div>
+);
 
 /** Once the keyboard went to a card by itself (letter-focus.ts), a letter presses the answer it stands for. A held one answers once. */
 const byLetter = (e: KeyboardEvent<HTMLElement>) => {
@@ -211,21 +230,27 @@ const byLetter = (e: KeyboardEvent<HTMLElement>) => {
 /**
   A question it asks. One: its answers in rows with their letters. Two on one card: each with its answers as pills, sent together
   once both have one. The last answer is always your own, typed in its row (the owner's ask, 2026-12-23); the box under the chat takes
-  your own words too (BotChat). Answered, only what you picked stays.
+  your own words too (BotChat). Answered, only what you picked stays: the row you press is marked at once, and once the engine has it
+  the others fold away under it. One that was answered before the chat opened is drawn with that row alone.
 */
 export function QuestionCard({ it, threadId }: { it: Of<"question">; threadId: string }) {
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Record<string, string>>({});
   const asking = it.state === "asking";
   const rows = questionRows(it);
+  // The row that was pressed, before the engine has said yes: an option's words, or your own.
+  const [pressed, setPressed] = useState<string | null>(null);
+  // While it asks, and while the rows you didn't pick fold away.
+  const life = usePresence(asking, MOTION.fold);
   const answer = (answers?: Record<string, string>) => {
     setBusy(true);
+    if (it.questions.length === 1) setPressed(answers ? Object.values(answers)[0] : "");
     void rpc("question.answer", { threadId, itemId: it.id, ...(answers ? { answers } : {}) })
-      .catch(fail)
+      .catch((e: unknown) => (setPressed(null), fail(e)))
       .finally(() => setBusy(false));
   };
-  const skip = asking && (
-    <button type="button" className="lc-bk-skip l-focus" disabled={busy} onClick={() => answer()}>
+  const skip = life.mounted && (
+    <button type="button" className="lc-bk-skip l-focus" data-gone={!asking || undefined} disabled={busy || !asking} onClick={() => answer()}>
       Skip
     </button>
   );
@@ -235,7 +260,7 @@ export function QuestionCard({ it, threadId }: { it: Of<"question">; threadId: s
         {rows.map((r) => (
           <div key={r.question} className="lc-bk-two-q" role="group" aria-label={r.question}>
             <p>{r.question}</p>
-            <div className="lc-bk-pills">
+            <Pills asking={asking}>
               {r.options.map((o) => {
                 const on = asking ? picked[r.question] === o.label : true;
                 return (
@@ -243,6 +268,7 @@ export function QuestionCard({ it, threadId }: { it: Of<"question">; threadId: s
                     key={o.label}
                     type="button"
                     className="lc-bk-pill l-focus"
+                    data-pill={o.label}
                     aria-pressed={on}
                     disabled={busy || !asking}
                     onClick={() => {
@@ -261,50 +287,70 @@ export function QuestionCard({ it, threadId }: { it: Of<"question">; threadId: s
                 setPicked(next);
                 if (rows.every((x) => next[x.question])) answer(next);
               }} />}
-              {r.said && <span className="lc-bk-said">{r.said}</span>}
-            </div>
+              {r.said && <span className="lc-bk-said" data-pill={r.said}>{r.said}</span>}
+            </Pills>
           </div>
         ))}
         {skip}
       </section>
     );
   const [q] = rows;
+  // All its answers while the others leave, not only the one it keeps.
+  const all = life.mounted ? it.questions[0].options.map((o, i) => ({ label: o.label, letter: letterOf(i), note: o.description })) : [];
   return (
-    <section className="lc-bk lc-bk-q" data-letters="" data-now={asking || undefined} aria-label={q.question} onKeyDown={asking ? byLetter : undefined}>
+    <section className="lc-bk lc-bk-q" data-letters="" data-now={asking || undefined} data-answered={(life.mounted && pressed !== null) || undefined} aria-label={q.question} onKeyDown={asking ? byLetter : undefined}>
       <p className="lc-bk-ask">{q.question}</p>
-      {q.options.map((o) =>
-        asking ? (
-          <button key={o.label} type="button" className="lc-bk-opt l-focus" data-letter={o.letter} disabled={busy} title={it.questions[0].options.find((x) => x.label === o.label)?.description} onClick={() => answer({ [q.question]: o.label })}>
-            <span className="lc-bk-ltr" aria-hidden>
-              {o.letter}
-            </span>
-            <span className="lc-bk-ol">{o.label}</span>
-          </button>
-        ) : (
-          <p key={o.label} className="lc-bk-opt">
-            <span className="lc-bk-ltr" aria-hidden>
-              {o.letter}
-            </span>
-            <span className="lc-bk-ol">
-              <span className="l-sr-only">You picked </span>
-              {o.label}
-            </span>
-          </p>
-        ),
+      {life.mounted
+        ? all.map((o) => (
+            <Answer key={o.label} stays={asking || q.options.some((x) => x.label === o.label)}>
+              <button type="button" className="lc-bk-opt l-focus" data-letter={o.letter} data-picked={pressed !== o.label ? undefined : asking ? "" : "kept"} disabled={busy || !asking} title={o.note} onClick={() => answer({ [q.question]: o.label })}>
+                <span className="lc-bk-ltr" aria-hidden>
+                  {o.letter}
+                </span>
+                <span className="lc-bk-ol">{o.label}</span>
+              </button>
+            </Answer>
+          ))
+        : q.options.map((o) => (
+            <p key={o.label} className="lc-bk-opt">
+              <span className="lc-bk-ltr" aria-hidden>
+                {o.letter}
+              </span>
+              <span className="lc-bk-ol">
+                <span className="l-sr-only">You picked </span>
+                {o.label}
+              </span>
+            </p>
+          ))}
+      {life.mounted && (
+        <Answer stays={asking}>
+          <OwnAnswer letter={letterOf(all.length)} question={q.question} busy={busy || !asking} picked={asking && pressed !== null && pressed !== "" && !all.some((o) => o.label === pressed)} onSay={(text) => answer({ [q.question]: text })} />
+        </Answer>
       )}
-      {asking && <OwnAnswer letter={letterOf(q.options.length)} question={q.question} busy={busy} onSay={(text) => answer({ [q.question]: text })} />}
       {it.state === "skipped" && <p className="lc-bk-n">Skipped</p>}
       {skip}
     </section>
   );
 }
 
+/** One question's pills. Answered, the ones you didn't pick fade where they were and yours go to the front of the row. */
+function Pills({ asking, children }: { asking: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Looked at each time they are drawn: a pick widens its pill, and they set off from where they stood last.
+  useGlide(() => box.current, () => ({ pick: "[data-pill]", key: (e) => e.dataset.pill, still: asking, came: false, went: { most: 8 } }), [asking, children]);
+  return (
+    <div ref={box} className="lc-bk-pills">
+      {children}
+    </div>
+  );
+}
+
 /** Your own answer, the last row of a question: a line to type in with the next letter, sent by Enter or the arrow that comes with your words. */
-function OwnAnswer({ letter, question, busy, onSay }: { letter: string; question: string; busy: boolean; onSay: (text: string) => void }) {
+function OwnAnswer({ letter, question, busy, picked, onSay }: { letter: string; question: string; busy: boolean; /** It was sent, and the engine has it soon. */ picked: boolean; onSay: (text: string) => void }) {
   const [text, setText] = useState("");
   const say = () => text.trim() && !busy && onSay(text.trim());
   return (
-    <label className="lc-bk-opt lc-bk-own">
+    <label className="lc-bk-opt lc-bk-own" data-picked={picked || undefined}>
       <span className="lc-bk-ltr" aria-hidden>
         {letter}
       </span>
@@ -337,7 +383,7 @@ function OwnPill({ said, busy, onSay }: { said?: string; busy: boolean; onSay: (
   const [text, setText] = useState<string | null>(null);
   if (text === null)
     return (
-      <button type="button" className="lc-bk-pill l-focus" aria-pressed={said !== undefined} disabled={busy} title="Type your own answer" onClick={() => setText(said ?? "")}>
+      <button type="button" className="lc-bk-pill l-focus" data-pill={said ?? "own"} aria-pressed={said !== undefined} disabled={busy} title="Type your own answer" onClick={() => setText(said ?? "")}>
         {said ?? "Your own"}
         {said !== undefined && <I.check size={12} />}
       </button>
@@ -346,6 +392,7 @@ function OwnPill({ said, busy, onSay }: { said?: string; busy: boolean; onSay: (
   return (
     <input
       className="lc-bk-pill lc-bk-pill-in"
+      data-pill="own"
       autoFocus
       value={text}
       maxLength={500}
@@ -391,7 +438,8 @@ function WorkAsk({ bot, task, thread }: { bot: Bot; task: BotTask; thread: Threa
     if (!getState().items[thread.id]) void loadItems(thread.id).catch(() => {});
   }, [thread.id]);
   const ask = useMemo(() => rowAskOf(thread, items), [thread, items]);
-  const [sent, setSent] = useState<string | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const [sent, setSent] = useState<{ item: string; label: string } | null>(null);
   const [seen, setSeen] = useState<{ id: string; open: boolean } | null>(null);
   const fresh = useFreshPress(ask?.itemId ?? "");
   if (!ask) return null;
@@ -401,13 +449,14 @@ function WorkAsk({ bot, task, thread }: { bot: Bot; task: BotTask; thread: Threa
     return (
       <div className="lc-bk lc-bk-login" data-now>
         <LoginAskCard key={it.id} threadId={thread.id} it={it} login={it.login} who={bot.name} />
+        <FoldsAway />
       </div>
     );
   const words = workAskWords(task.title, ask, thread.asking?.text);
   const shown = seen?.id === ask.itemId ? seen.open : Boolean(ask.high);
-  const busy = sent === ask.itemId;
-  const press = (call: CardCall) => {
-    setSent(ask.itemId);
+  const busy = sent?.item === ask.itemId;
+  const press = ({ label, call }: { label: string; call: CardCall }) => {
+    setSent({ item: ask.itemId, label });
     void sendCall(call).catch((e: unknown) => (setSent(null), fail(e)));
   };
   // A no is there whatever the ask is; a yes only where the row could show all of it (inbox-list.ts).
@@ -415,18 +464,19 @@ function WorkAsk({ bot, task, thread }: { bot: Bot; task: BotTask; thread: Threa
   const answers = ask.kind === "approval" ? [...ask.choices, { label: NO_WORD, call: no }] : ask.choices;
   const more = ask.command !== undefined || ask.facts.length > 0 || Boolean(ask.why);
   return (
-    <section {...fresh} className="lc-bk lc-bk-q lc-bk-asks" data-letters="" data-now aria-label={words.question} onKeyDown={byLetter}>
+    <section ref={card} {...fresh} className="lc-bk lc-bk-q lc-bk-asks" data-letters="" data-now data-answered={busy || undefined} aria-label={words.question} onKeyDown={byLetter}>
       <p className="lc-bk-ask">{words.question}</p>
       {ask.says && <p className="lc-bk-n">It says: {ask.says}</p>}
       {answers.map((a, i) => (
-        <button key={a.label} type="button" className="lc-bk-opt l-focus" data-letter={letterOf(i)} disabled={busy} onClick={() => press(a.call)}>
+        <button key={a.label} type="button" className="lc-bk-opt l-focus" data-letter={letterOf(i)} data-picked={(busy && sent?.label === a.label) || undefined} disabled={busy} onClick={() => press(a)}>
           <span className="lc-bk-ltr" aria-hidden>
             {letterOf(i)}
           </span>
           <span className="lc-bk-ol">{a.label}</span>
         </button>
       ))}
-      {words.see && more && shown && (
+      {/* By its ask, so the next one's is drawn as it stands and not folded into this one's place. */}
+      <Unfold key={ask.itemId} open={Boolean(words.see && more && shown)}>
         <div className="lc-bk-runs" id={`runs-${ask.itemId}`}>
           {ask.command !== undefined && (
             <pre className="lc-mono" tabIndex={0} aria-label="The command">
@@ -444,7 +494,7 @@ function WorkAsk({ bot, task, thread }: { bot: Bot; task: BotTask; thread: Threa
             </p>
           )}
         </div>
-      )}
+      </Unfold>
       <div className="lc-bk-see">
         {words.see && more && (
           <button type="button" className="lc-bk-link l-focus" aria-expanded={shown} aria-controls={shown ? `runs-${ask.itemId}` : undefined} onClick={() => setSeen({ id: ask.itemId, open: !shown })}>
@@ -457,6 +507,7 @@ function WorkAsk({ bot, task, thread }: { bot: Bot; task: BotTask; thread: Threa
           Open its session
         </button>
       </div>
+      <FoldsAway of={card} />
     </section>
   );
 }
@@ -469,11 +520,14 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
   const [out, setOut] = useState<Set<number>>(() => new Set());
   const [models, setModels] = useState<Record<number, BotPick>>({});
   const [busy, setBusy] = useState(false);
-  if (it.state === "declined") return <p className="lc-bk-line">Not now to {it.drafts.map((d) => d.name).join(", ")}</p>;
+  const card = useRef<HTMLElement>(null);
+  // Answered while it shows, the line that says so comes in as the card goes.
+  const [asked] = useState(it.state !== "declined" && it.state !== "made");
+  if (it.state === "declined") return <p className="lc-bk-line" data-came={asked || undefined}>Not now to {it.drafts.map((d) => d.name).join(", ")}</p>;
   if (it.state === "made") {
     const made = (it.made ?? []).map((id) => botById(bots, id)).filter((b): b is Bot => Boolean(b));
     return (
-      <p className="lc-bk-line">
+      <p className="lc-bk-line" data-came={asked || undefined}>
         <span>Made</span>
         {made.map((b) =>
           b.retired ? (
@@ -497,7 +551,7 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
   };
   const flip = (at: number) => setOut((was) => (was.has(at) ? new Set([...was].filter((x) => x !== at)) : new Set([...was, at])));
   return (
-    <section className="lc-bk lc-bk-team" data-now aria-label={`${bot.name} suggests ${it.drafts.length === 1 ? "a bot" : `${it.drafts.length} bots`}`}>
+    <section ref={card} className="lc-bk lc-bk-team" data-now aria-label={`${bot.name} suggests ${it.drafts.length === 1 ? "a bot" : `${it.drafts.length} bots`}`}>
       <div className="lc-bk-h">
         <I.agents size={13} />
         <span>
@@ -540,6 +594,7 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
           Not now
         </button>
       </div>
+      <FoldsAway of={card} />
     </section>
   );
 }

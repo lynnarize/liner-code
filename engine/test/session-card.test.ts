@@ -84,7 +84,7 @@ test("The card shows over the thread under its top row, and the chat steps left 
   // The card is in the thread, not the panel: a child of the thread itself, so over the whole window it still floats under
   // its toggle (board 4 topics 1 and 2); the chat makes room for it by the thread's data-card (polish-b-session-card.test.ts).
   const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
-  assert.match(thread, /<aside className="lc-pin" aria-label="Session details" hidden=\{view !== "chat"\}>\s*\{cardShown && project && \(\s*<DetailsCard/, "the card isn't in the thread, or shows over an add-on's view");
+  assert.match(thread, /<aside className="lc-pin" aria-label="Session details" hidden=\{view !== "chat"\}[^\n]*>\s*\{cardLife\.mounted && project && \(\s*<Held hold=\{cardLife\.closing\}>\s*\{cardLife\.closing \? null : \(\s*<DetailsCard/, "the card isn't in the thread, or shows over an add-on's view");
   assert.ok(thread.indexOf('<aside className="lc-pin"') < thread.indexOf('<div className="lc-stage"'), "the card is inside the stage, which steps away over the whole window");
   assert.doesNotMatch(read("app.css"), /--lc-pin-gutter/, "the old gutter is back beside the new room");
   assert.match(thread, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");

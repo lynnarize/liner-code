@@ -22,7 +22,9 @@ import { AskDock, useDockAsk } from "../Ask";
 import { StopCard, useStopCard } from "../StopCard";
 import { I } from "../icons";
 import { Timeline } from "../Timeline";
-import { ContextMenu, Row, Sep, ShowSidebar } from "../ui";
+import { ContextMenu, Held, Row, Sep, ShowSidebar, usePresence } from "../ui";
+import { MOTION } from "../motion";
+import { watchFoot } from "../session-moves.ts";
 import { useReadWhileShown } from "../unread";
 import { wordRead, wordWrite } from "../kept.ts";
 import { BotFace } from "./Face";
@@ -117,6 +119,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     seen.current = null;
   }, [chat.id]);
   const { ref: scroller, contentRef, away, jump, stick, follow } = useStickToBottom();
+  const jumpLife = usePresence(away, MOTION.menuOut);
   useEffect(() => stick(), [chat.id, loaded]);
   // A message found by the search, in place of the chat's end.
   useSpot(chat.id, scroller, loaded);
@@ -128,6 +131,8 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   // What bots said to each other, opened from a line of the chat, stands where the page does; leaving the chat lets go of it.
   const talk = useTalk(bot.id);
   useEffect(() => () => openTalk(null), [bot.id]);
+  // The column beside the chat: closed, it stays as it was, inert, while its room shuts (bots.css .lc-bc-col).
+  const column = usePresence(Boolean(talk) || pageOpen, MOTION.sideShut);
   // A plan of its waits for Start: writing asks for another.
   const plans = useEngine((s) => s.botPlans);
   const stops = useStops();
@@ -148,9 +153,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   useEffect(() => {
     const d = foot.current;
     if (!d) return;
-    const ro = new ResizeObserver(() => d.offsetHeight > 0 && threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`));
-    ro.observe(d);
-    return () => ro.disconnect();
+    return watchFoot({ foot: d, thread: () => threadRef.current, chat: () => scroller.current, follow });
   }, []);
 
   // It spoke first: its hello, a turn with no message of yours over it, whose mark carries the chat's first day line. A chat that
@@ -314,8 +317,8 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
           </div>
           <Said chat={chat} name={bot.name} items={items} />
           <div ref={foot} className="lc-thread-foot">
-            {away && (
-              <button type="button" className="lc-jump l-glass l-focus" aria-label="To the newest message" title="Newest" onClick={jump}>
+            {jumpLife.mounted && (
+              <button type="button" className="lc-jump l-glass l-focus" data-closing={jumpLife.closing || undefined} inert={jumpLife.closing || undefined} aria-label="To the newest message" title="Newest" onClick={jump}>
                 <I.down size={16} />
               </button>
             )}
@@ -339,13 +342,16 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                   dock={asking ? <AskDock dock={asking} /> : stop ? <StopCard thread={chat} card={stop} /> : undefined}
                   bot={{ name: bot.name, paused: bot.paused ? { onTurnOn: turnOn } : undefined }}
                 />
-                {/* Not while it asks you something: what you send then is your answer. */}
-                {!question && !asking && <QuickAsks bot={bot} onAsk={(text) => send({ text, files: [], mode: "queue" })} />}
+                <QuickAsks bot={bot} asks={Boolean(question || asking)} onAsk={(text) => send({ text, files: [], mode: "queue" })} />
               </div>
             )}
           </div>
         </section>
-        {talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : pageOpen && <BotPage bot={bot} chat={chat} sheet={sheet} onClose={() => (setSettings(false), closePage())} settings={settings} onSettings={setSettings} />}
+        {column.mounted && (
+          <div className="lc-bc-col" data-closing={column.closing || undefined} inert={column.closing || undefined} aria-hidden={column.closing || undefined}>
+            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={bot} chat={chat} sheet={sheet} onClose={() => (setSettings(false), closePage())} settings={settings} onSettings={setSettings} />}</Held>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../../engine";
 import { I } from "../../icons";
 import { MenuList, NamedSwitch, Pop, Row } from "../../ui";
+import { FoldsAway } from "../leaving";
 import { useInner, useLeaving } from "./inner";
 import { Leaving } from "./Leaving";
 import { agoWords, lastChange, lineFrom, memoryLines, memoryText, MEMORY_SHOWN_MAX, plural } from "./kit-words";
@@ -101,6 +102,7 @@ export function Memory({ bot, locked, inner, mem, onMem }: { bot: Bot; /** It li
                   </MenuList>
                 )}
               </Pop>}
+              <FoldsAway />
             </li>
           ))}
         </ul>

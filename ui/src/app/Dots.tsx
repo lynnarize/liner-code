@@ -27,12 +27,12 @@
 */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { Select } from "@liner/components/select/select";
 import { Slider } from "@liner/components/slider/slider";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "./engine";
 import { I } from "./icons";
-import { SureButton } from "./ui";
+import { Select } from "./Select";
+import { Parting, SureButton } from "./ui";
 import { darkNow, DOT_INKS, dotsOf, homeInOf, homeOf, homeShown, readLook, updateDots, updateLook, type BehindHome as Behind, type HomeIn, type DotLook, type DotMove, type DotSource, type DotStyle, type DotTone, type Look } from "./look";
 import "./dots.css";
 
@@ -1547,11 +1547,11 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
     window.addEventListener("pagehide", away);
     return () => window.removeEventListener("pagehide", away);
   }, []);
-  // A press anywhere else is a cancel, except in what floats over the page: a toast, or a dialog such as Settings.
+  // A press anywhere else is a cancel, except in what floats over the page: a toast, a menu (the Model list opens in the layer over the window), or a dialog such as Settings.
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const at = e.target instanceof Element ? e.target : null;
-      if (at && !at.closest(".lc-bh, .l-toaster, dialog, [role='dialog']")) cancelNow.current();
+      if (at && !at.closest(".lc-bh, .l-toaster, .lc-layer, dialog, [role='dialog']")) cancelNow.current();
     };
     document.addEventListener("pointerdown", down, true);
     return () => document.removeEventListener("pointerdown", down, true);
@@ -1709,6 +1709,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
 
   return (
     <section ref={panel} className="lc-bh" aria-label="Behind Home" tabIndex={-1} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), cancel())}>
+      <Parting of={panel} />
       <header className="lc-bh-head">
         <span>
           <h2>Behind Home</h2>
@@ -1788,7 +1789,7 @@ export function BehindHome({ look, onClose }: { look: Look; onClose: () => void 
                   info && (
                     <>
                       <textarea className="lc-bh-ta" rows={3} aria-label="What to draw" placeholder="Northern lights over a pine forest" value={d.prompt} onChange={(e) => set({ prompt: e.target.value })} />
-                      {models.length > 1 && <Select label="Model" options={models.map((m) => ({ value: m.id, label: m.name }))} value={drawWith?.id} onValueChange={setModel} />}
+                      {models.length > 1 && <Select name="Model" options={models.map((m) => ({ value: m.id, label: m.name }))} value={drawWith?.id} onValueChange={setModel} />}
                       <div className="lc-bh-row">
                         <button type="button" className="lc-btn" data-size="sm" data-kind="secondary" disabled={asking || !d.prompt.trim()} onClick={draw}>
                           {asking ? <span className="l-shimmer">Drawing…</span> : "Draw it"}

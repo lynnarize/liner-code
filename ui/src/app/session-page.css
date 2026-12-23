@@ -86,17 +86,30 @@
 /* ---------- On this session ---------- */
 /* The panel's five main surfaces while it is shut: a grey label and five rows of 28 under the top row's right end. The chat keeps
    its room free as it does for the details card (app.css data-card), only less of it: 168 wide, 18 from the edge. */
-.lc-thread[data-list] {
-  --lc-pin-w: 176px;
+.lc-thread[data-room="list"] > .lc-stage > .lc-scroll,
+.lc-thread[data-room="list"] > .lc-thread-foot {
+  --lc-room-w: 176px;
 }
+/* Placed in the session's body and not in the chat's column (Session.tsx), so it stands still while the panel moves the column's edge:
+   the panel comes over it as it fades out, and it fades in where the panel was. */
 .lc-on {
   position: absolute;
-  z-index: 4;
   top: calc(var(--lc-head) + 6px);
   right: 18px;
   display: flex;
   flex-direction: column;
   width: 168px;
+  transition: opacity var(--lc-fold-show) var(--lc-ease-out) var(--lc-fold-hide);
+}
+@starting-style {
+  .lc-on[data-came] {
+    opacity: 0;
+  }
+}
+.lc-on[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-on-h {
   padding: 0 10px 4px;
@@ -135,13 +148,15 @@
     color: var(--l-ink);
   }
 }
-/* A page too narrow for the chat at its reading width and the list beside it: the list goes, and the chat has its room back. */
-@container lc-thread (max-width: 860px) {
+/* A page too narrow for the chat at its reading width and the list beside it: the list goes, and the chat has its room back. The
+   page's own width decides, not the chat's, which the panel takes past this on its way. */
+@container lc-session (max-width: 860px) {
   .lc-on {
     display: none;
   }
-  .lc-thread[data-list] > :is(.lc-stage, .lc-thread-foot) {
-    --lc-card-room: 0px !important;
+  .lc-thread[data-room="list"] > .lc-stage > .lc-scroll,
+  .lc-thread[data-room="list"] > .lc-thread-foot {
+    --lc-room-w: -12px;
   }
 }
 
@@ -464,6 +479,9 @@
   gap: 5px;
   margin-bottom: 0;
 }
+.lc-session .lc-you > .lc-unfold {
+  margin-top: -5px;
+}
 .lc-session .lc-you > p {
   padding: 10px 15px;
   border-radius: var(--lc-r-box);
@@ -483,15 +501,27 @@
 }
 /* They stand where the line under the message ends, so what it says there steps aside while they show. */
 .lc-session .lc-turn:has(.lc-you:is(:hover, :focus-within) > .lc-you-more) .lc-trail-tags {
-  visibility: hidden;
+  opacity: 0;
+}
+.lc-session .lc-trail-tags {
+  transition: opacity 160ms ease;
 }
 /* A turn's one line, live or done: no rule under it, and what it did in plain grey words at its end instead of chips. */
 .lc-session .lc-stage .lc-trail {
   padding-bottom: 0;
   box-shadow: none;
 }
-.lc-session .lc-stage .lc-trail:not(:has(> [data-open], > .lc-fold > div > *)) {
+.lc-session .lc-stage .lc-trail:not([data-open], :has(> [data-open])) {
   margin-bottom: -6px;
+}
+/* With the fold, so the answer under it doesn't step 6px at either end of it. */
+.lc-session .lc-stage .lc-trail {
+  transition: margin-bottom var(--lc-fold) var(--lc-ease-settle);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-session .lc-stage .lc-trail {
+    transition: none;
+  }
 }
 .lc-session .lc-stage .lc-badge.lc-trail-tag {
   padding: 0 0 0 8px;
@@ -583,7 +613,24 @@ button.lc-did-r {
   display: none;
 }
 .lc-stopped-ch {
-  transition: rotate 180ms var(--l-ease-out);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+/* What the tool said unrolls under its line on the app's fold, as every fold of the chat does; the browser holds it (<details>). */
+:is(.lc-stopped, .lc-error-tail) {
+  interpolate-size: allow-keywords;
+}
+:is(.lc-stopped, .lc-error-tail)::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height var(--lc-fold) var(--lc-ease-settle),
+    opacity var(--lc-fold-hide) ease,
+    content-visibility var(--lc-fold) allow-discrete;
+}
+:is(.lc-stopped, .lc-error-tail)[open]::details-content {
+  height: auto;
+  opacity: 1;
 }
 .lc-stopped[open] .lc-stopped-ch {
   rotate: 90deg;
@@ -602,11 +649,12 @@ button.lc-did-r {
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-stopped-ch,
-  .lc-runby {
+  .lc-runby,
+  :is(.lc-stopped, .lc-error-tail)::details-content {
     transition: none;
   }
 }
-html[data-motion="quick"] :is(.lc-stopped-ch, .lc-runby) {
+html[data-motion="quick"] .lc-runby {
   transition: none;
 }
 /* The step at work is its verb and its file as code; its kind's icon is the open list's. */

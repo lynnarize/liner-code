@@ -1,4 +1,8 @@
 /* Import bots (ImportBots.tsx), in the small pop-up New bot has (newbot.css). */
+/* Its steps are of different widths (ImportBots.tsx), and it goes from one to the next as its height does. */
+.lc-sheet.lc-bim {
+  transition: width var(--lc-fold) var(--lc-ease-settle);
+}
 .lc-bim .lc-dlg-head {
   min-height: 44px;
 }

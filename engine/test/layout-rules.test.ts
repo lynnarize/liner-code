@@ -360,7 +360,7 @@ test("an add-on's story takes the page's place with the way back to Add-ons, and
   const page = readFileSync(new URL("../../ui/src/app/AddonsPage.tsx", import.meta.url), "utf8");
   const story = page.slice(page.indexOf("function Story("), page.indexOf("type Opened ="));
   assert.match(story, /className="lc-apppage-back l-focus" onClick=\{onClose\}/, "the story has no way back to Add-ons");
-  assert.match(page, /if \(picked && !picked\.removed\)\s*return \(\s*<div className="lc-apppage lc-ao-page">\s*<Story /, "the story doesn't take the page's place");
+  assert.match(page, /if \(picked && !picked\.removed\)\s*return \(\s*<ShelfPage className="lc-ao-page">\s*<Story /, "the story doesn't take the page's place");
   const confirm = story.match(/<ConfirmRow [^\n]*title="Remove" sure="Remove it"[^\n]*\/>/)?.[0];
   assert.ok(confirm, "Remove is not a confirm row in the story's ···");
   assert.ok(!/\b(red|forGood)\b/.test(confirm), "Remove keeps the files, so it should not be red from the start");

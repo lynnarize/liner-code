@@ -246,8 +246,12 @@
   opacity: 0.55;
   filter: grayscale(1);
 }
+.lc-shelf-tabs > .lc-ao-quiet > svg,
+.lc-ao-chev {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
 .lc-shelf-tabs > .lc-ao-quiet[aria-expanded="true"] > svg {
-  transform: rotate(180deg);
+  rotate: 180deg;
 }
 
 /* ---------- One add-on's story ---------- */
@@ -467,6 +471,13 @@
   gap: 16px;
   text-align: left;
 }
+/* The form's gap over what unrolls is part of what unrolls. */
+.lc-ao-from > .lc-ao-un {
+  margin-top: -16px;
+}
+.lc-ao-un > .lc-fold > div > p.lc-ao-about {
+  margin: 10px 0 0;
+}
 .lc-ao-from > p {
   margin: 0;
   font-size: var(--lc-t-read);
@@ -510,10 +521,9 @@
   color: var(--l-ink);
 }
 .lc-ao-quiet[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
+  rotate: 90deg;
 }
-.lc-ao-from > p.lc-ao-about {
-  margin: -6px 0 0;
+.lc-ao-from p.lc-ao-about {
   font-size: 14px;
   line-height: 20px;
   color: var(--l-ink-2);
@@ -555,7 +565,7 @@
 }
 .lc-ao-told > summary > svg {
   color: var(--l-ink-4);
-  transition: rotate 260ms var(--l-spring-smooth);
+  transition: rotate 160ms var(--lc-ease-settle);
 }
 .lc-ao-told[open] > summary > svg {
   rotate: 90deg;

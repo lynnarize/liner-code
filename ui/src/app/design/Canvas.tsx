@@ -30,7 +30,8 @@ import { editText, frames, onEdited, onReady } from "./bridge";
 import { carriesFiles, dropFiles } from "./Drop";
 import { Frame, takeMarks } from "./Frame";
 import "./live.css";
-import { SayBar } from "./SayBar";
+import { SayBar, sayBar } from "./SayBar";
+import { rectIn, stopTravel, travel } from "./travel";
 import { FrameMark } from "./BuildTab";
 import { CompareOver } from "./Compare";
 import { LiveMark } from "./Live";
@@ -87,18 +88,19 @@ export function boundsOf(list: DesignFrame[]): Box | undefined {
 /** The tools' rail on the canvas's left edge (design-face.css .ld-rail: 12 in, 36 wide), which a fit keeps clear of. */
 export const RAIL_W = 36;
 
-export function fit(el: HTMLElement | null, to?: "all" | "actual") {
+export function fit(el: HTMLElement | null, to?: "all" | "actual", /** You pressed for it: the canvas glides there (travel.ts). Opening a design, a page or a tab, it is simply there. */ glides = false) {
   const s = getDesign();
   if (!el || !s.file) return;
   const list = s.file.frames.filter((f) => f.page === (s.page ?? s.file!.pages[0]?.id));
   const r = el.getBoundingClientRect();
   const b = boundsOf(s.sel.length ? list.filter((f) => s.sel.some((x) => x.frame === f.id)) : list) ?? boundsOf(list);
-  if (!b) return design.view(1, { x: 60, y: 60 });
+  const go = (zoom: number, pan: { x: number; y: number }) => (glides ? travel({ zoom, pan }) : (stopTravel(), design.view(zoom, pan)));
+  if (!b) return go(1, { x: 60, y: 60 });
   // The dock covers the canvas's foot, the tools' rail its left edge: a fitted design starts past the rail, so neither the
   // say bar nor a frame's name sits under it.
   const room = { w: r.width - 120 - RAIL_W, h: r.height - 220 };
   const zoom = to === "actual" ? 1 : Math.min(2, Math.max(0.02, Math.min(room.w / b.w, room.h / b.h)));
-  design.view(zoom, { x: 70 + RAIL_W + (room.w - b.w * zoom) / 2 - b.x * zoom, y: 50 + (room.h - b.h * zoom) / 2 - b.y * zoom });
+  go(zoom, { x: 70 + RAIL_W + (room.w - b.w * zoom) / 2 - b.x * zoom, y: 50 + (room.h - b.h * zoom) / 2 - b.y * zoom });
 }
 
 export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
@@ -119,6 +121,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
   const [rects, setRects] = useState<Record<string, Rect>>({});
   const [hover, setHover] = useState<{ frame: string; rect: Rect } | null>(null);
   const [space, setSpace] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [drawBox, setDrawBox] = useState<Box | null>(null);
   const [guides, setGuides] = useState<{ axis: "x" | "y"; at: number }[]>([]);
   const [naming, setNaming] = useState<string | null>(null);
@@ -127,6 +130,10 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
   const fitted = useRef<string | undefined>(undefined);
   const onPage = useMemo(() => (file?.frames ?? []).filter((f) => f.page === page), [file, page]);
   const pins = usePins();
+  const tree = useDesign((s) => s.tree);
+
+  // Another design, another page, or the canvas gone: a glide under way was the old one's.
+  useLayoutEffect(() => stopTravel, [file?.id, page]);
 
   // A design file shown for the first time fits the canvas.
   useLayoutEffect(() => {
@@ -265,6 +272,8 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
     const wheel = (e: WheelEvent) => {
       if ((e.target as Element).closest(".ld-dock, .ld-rail, .lc-pop-panel")) return;
       e.preventDefault();
+      // Your own hand ends a glide where it is.
+      stopTravel();
       const s = getDesign();
       const r = el.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
@@ -276,7 +285,13 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
       } else design.view(s.zoom, { x: s.pan.x - e.deltaX, y: s.pan.y - e.deltaY });
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    // A key ends it too, but for the ones that ask for another view: those count from where this one is going (travel.ts).
+    const key = (e: KeyboardEvent) => ["Meta", "Control", "Shift", "Alt"].includes(e.key) || ((e.metaKey || e.ctrlKey) && ["=", "+", "-", "0", "1"].includes(e.key)) || stopTravel();
+    window.addEventListener("keydown", key, true);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      window.removeEventListener("keydown", key, true);
+    };
   }, []);
 
   const world = (e: { clientX: number; clientY: number }) => {
@@ -327,6 +342,9 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
         return;
       }
     }
+    // The press said where it is, so its ring and the bar under it are right in the first frame; the frame's own word (the watch above) corrects them.
+    const hitNode = next.node && path.find((n) => n.id === next!.node);
+    if (hitNode) setRects((was) => ({ ...was, [`${f.id}:${hitNode.id}`]: hitNode.rect }));
     if (e.shiftKey) {
       const there = s.sel.some((x) => x.frame === next!.frame && x.node === next!.node);
       design.select(there ? s.sel.filter((x) => !(x.frame === next!.frame && x.node === next!.node)) : [...s.sel, next]);
@@ -392,6 +410,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
     }
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
+    if (Math.hypot(dx, dy) >= DRAG) setDragging(true);
     if (d.kind === "pan") return design.view(s.zoom, { x: d.pan.x + dx, y: d.pan.y + dy });
     if (d.kind === "move") {
       if (!d.moved && Math.hypot(dx, dy) < DRAG) return;
@@ -464,6 +483,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
   const onUp = async (e: PE<HTMLDivElement>) => {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
     if (!d) return;
     const s = getDesign();
     if (d.kind === "move") {
@@ -605,9 +625,11 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
     if (dock) ro.observe(dock);
     return () => ro.disconnect();
   }, [picking]);
+  // Where a picked node is: as its frame says, or until it has said so (a pick in Layers), as its outline has it.
+  const rectOf = (x: Sel) => (x.node ? (rects[`${x.frame}:${x.node}`] ?? rectIn(tree[x.frame], x.node)) : undefined);
   const sayAt = (() => {
     if (!firstSel || !selFrame) return undefined;
-    const r = firstSel.node ? rects[`${firstSel.frame}:${firstSel.node}`] : undefined;
+    const r = rectOf(firstSel);
     if (firstSel.node && !r) return undefined;
     // Never on what it is about: not on the pick, not on another frame or any frame's name (say-place.ts).
     const others = onPage.flatMap((f, i) => {
@@ -618,6 +640,13 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
     const at = sayPlace({ pick: boxOf(selFrame, r), frame: boxOf(selFrame), whole: !firstSel.node, others, floor });
     return { x: at.x, y: at.top, above: at.above };
   })();
+  // The bar is one bar for as long as something is picked: from pick to pick it is simply at the new place, and it keeps the last
+  // one while a new pick's isn't known. While something is dragged it is out of sight where it stood, and isn't measured.
+  const saying = Boolean(firstSel && selFrame) && !editing && !sayBar.hidden?.();
+  const barAt = useRef(sayAt);
+  const barUp = useRef(false);
+  if (sayAt && !dragging) barAt.current = sayAt;
+  barUp.current = saying && (sayAt !== undefined || barUp.current);
   const cursor = space || tool === "hand" ? (drag.current?.kind === "pan" ? "grabbing" : "grab") : tool === "frame" ? "crosshair" : "default";
   const EDGES: Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
@@ -627,6 +656,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
       tabIndex={-1}
       className="ld-cv-hit"
       style={{ cursor }}
+      onPointerDownCapture={stopTravel}
       onPointerDown={(e) => void onDown(e)}
       onPointerMove={onMove}
       onPointerUp={(e) => void onUp(e)}
@@ -741,7 +771,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
         {sel.map((x) => {
           const f = frameOf({ file } as never, x.frame);
           if (!f || f.page !== page) return null;
-          const r = x.node ? rects[`${x.frame}:${x.node}`] : undefined;
+          const r = rectOf(x);
           if (x.node && !r) return null;
           const b = boxOf(f, r);
           const one = sel.length === 1 && !(editing && editing.node === x.node);
@@ -789,7 +819,7 @@ export function Canvas({ root }: { root: React.RefObject<HTMLDivElement | null> 
         )}
         {drawBox && <div className="ld-draw" style={boxOf({ ...drawBox, id: "", page: "", name: "", kind: "drawn" } as DesignFrame)} />}
       </div>
-      {sayAt && !editing && !drag.current && <SayBar x={sayAt.x} y={sayAt.y} above={sayAt.above} />}
+      {barAt.current && <SayBar open={barUp.current} away={dragging} {...barAt.current} />}
     </div>
   );
 }

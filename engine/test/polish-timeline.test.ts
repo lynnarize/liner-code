@@ -151,7 +151,7 @@ test("An error sets what to type as code and can be copied; Try again stays out 
   const box = fn(tl, "ErrorText");
   assert.match(box, /<div className="lc-error" role="alert">/);
   assert.match(box, /r\.code \? <code key=\{i\}>\{r\.text\}<\/code>/);
-  assert.match(box, /className="lc-ib l-focus" data-size="sm" aria-label="Copy the error"/, "the error has no Copy");
+  assert.match(box, /<CopyIcon text=\{message\} label="Copy the error" size=\{14\} small \/>/, "the error has no Copy");
   assert.doesNotMatch(box, /tryAgain/);
   // thread.tryAgain sends the failed message again only after a refused sign-in, a lost line or a failure that says nothing of why,
   // and those have a card of their own over the box with Go on (StopCard.tsx; the last while the tool says it is signed out); after any other error it would say "continue" to a tool that may not have heard.
@@ -195,8 +195,10 @@ test("Your message is set at the answers' 15/24 with the cards' ring, and its ho
   assert.equal(one(css, ".lc-you p", "box-shadow"), "var(--lc-card-ring)");
   const you = fn(src("Timeline.tsx"), "You");
   const more = you.slice(you.indexOf('<span className="lc-you-more">'), you.indexOf("</span>", you.indexOf('<span className="lc-you-more">')));
-  assert.equal((more.match(/className="lc-ib l-focus"/g) ?? []).length, 4, "the hover row isn't four icon buttons");
-  assert.equal((more.match(/size=\{16\}/g) ?? []).length, 4, "the hover icons aren't the 16 every icon-only button draws");
+  // Copy is the app's one Copy button since 2026-12-23 (ui.tsx CopyIcon), an icon button at the same 16 unless told otherwise.
+  assert.equal((more.match(/className="lc-ib l-focus"/g) ?? []).length + (more.match(/<CopyIcon /g) ?? []).length, 4, "the hover row isn't four icon buttons");
+  assert.equal((more.match(/size=\{16\}/g) ?? []).length, 3, "the hover icons aren't the 16 every icon-only button draws");
+  assert.doesNotMatch(more, /<CopyIcon [^>]*size=/, "Copy's icon isn't the 16 the others have");
   assert.doesNotMatch(src("Timeline.tsx"), /lc-you-btn/);
 });
 

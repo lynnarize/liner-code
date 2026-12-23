@@ -8,14 +8,16 @@
   Here: the rows Home's + menu opens, the chip beside a session's title, Settings › Modes,
   and the one way into a Workshop session from anywhere.
 */
-import { useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentProfile, SessionMode, Thread } from "@contracts";
 import { BUILTIN_MODES, modeName, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
 import { getState, rpc, useEngine } from "./engine";
 import { Glyph, I } from "./icons";
-import { Row, Sep, Tag } from "./ui";
+import { copyText, Row, Sep, Tag } from "./ui";
+import { freshen } from "./arrive";
+import { MOTION } from "./motion";
 import { Chip, Dialog } from "./system";
 import "./modes.css";
 
@@ -92,6 +94,18 @@ type Guide = { intro: string; details: { h: string; p: string }[]; examples: { h
 /** A mode's guide, opened from its card, on the one dialog (system.tsx): Mode details, or How to use with tasks to copy, picked by two chips. */
 function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide: Guide; tab: "details" | "how"; onTab: (t: "details" | "how") => void; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
+  // It says Copied for a moment and is ready to be pressed again, as every Copy is.
+  useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(null), MOTION.copied);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+  const panel = useRef<HTMLDivElement>(null);
+  const tabWas = useRef(tab);
+  useLayoutEffect(() => {
+    if (tabWas.current !== tab) freshen([...(panel.current?.children ?? [])]);
+    tabWas.current = tab;
+  }, [tab]);
   return (
     <Dialog onClose={onClose} title={name} description={guide.intro} width={600} className="lc-mode-guide">
       <div className="lc-mode-tabs" role="tablist" aria-label="Guide sections">
@@ -102,7 +116,7 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
           How to use
         </Chip>
       </div>
-      <div className="lc-mode-guide-body" role="tabpanel">
+      <div ref={panel} className="lc-mode-guide-body" role="tabpanel">
         {tab === "details"
           ? guide.details.map((d) => (
               <section key={d.h}>
@@ -120,12 +134,7 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
                     className="lc-mode-example l-focus"
                     aria-label={`Copy the example task: ${x.h}`}
                     data-copied={copied === x.h || undefined}
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(x.ask)
-                        .then(() => setCopied(x.h))
-                        .catch(() => toast.error("Couldn't copy it"))
-                    }
+                    onClick={() => void copyText(x.ask).then((ok) => ok && setCopied(x.h))}
                   >
                     <I.notes size={12} />
                     <span data-say="idle">Example task</span>

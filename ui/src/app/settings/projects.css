@@ -203,7 +203,7 @@
 }
 
 /* A project's memory, opened under its row. */
-.lc-st-paper .lc-st-card > .lc-pj-mem {
+.lc-st-paper .lc-pj-mem {
   padding: 6px 0 12px;
 }
 .lc-pj-mem .lc-mem-row {

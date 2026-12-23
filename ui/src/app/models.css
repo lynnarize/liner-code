@@ -282,7 +282,18 @@
   padding: 0 4px 0 12px;
   border-radius: var(--lc-r-field);
   color: var(--l-ink-3);
-  animation: l-pop-in 200ms var(--l-ease-enter) backwards;
+  transition: opacity var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .lc-find {
+    opacity: 0;
+  }
+}
+/* Shut, it fades: its matches and the keyboard have left it already (Find.tsx). */
+.lc-find[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-find input {
   flex: 1;
@@ -1529,6 +1540,8 @@
 .l-root .l-cmd::backdrop {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  animation: none;
+  transition: opacity var(--lc-sheet-in) var(--lc-ease-even);
 }
 .l-root .l-cmd__panel {
   --lc-stroke: var(--lc-menu-stroke);
@@ -1538,21 +1551,43 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: var(--lc-float-shadow);
-  /* A dialog's timing (app.css, .lc-sheet): in over 225ms, a fade and 4px; out over 160 on the same curve, which is as long as Liner keeps it for. */
-  animation: lc-cmd-in var(--lc-sheet-in) var(--lc-ease-even) both;
+  /* A dialog's timing (app.css, .lc-sheet): in over 225ms, a fade and 4px; out over 160 on the same curve, which is as long as
+     Search.tsx keeps it for. Transitions, so ⌘K pressed again half way either way turns it round from where it is. */
+  animation: none;
+  transition:
+    opacity var(--lc-sheet-in) var(--lc-ease-even),
+    transform var(--lc-sheet-in) var(--lc-ease-even);
 }
-.l-root .l-cmd[data-closing] .l-cmd__panel {
-  animation: lc-cmd-out var(--lc-sheet-out) var(--lc-ease-even) both;
-}
-@keyframes lc-cmd-in {
-  from {
+@starting-style {
+  .l-root .l-cmd[open] .l-cmd__panel {
     opacity: 0;
     transform: translateY(-4px);
   }
-}
-@keyframes lc-cmd-out {
-  to {
+  .l-root .l-cmd[open]::backdrop {
     opacity: 0;
+  }
+}
+.l-root .l-cmd[data-closing] .l-cmd__panel,
+.l-root .l-cmd[data-closing]::backdrop {
+  opacity: 0;
+  animation: none;
+  transition-duration: var(--lc-sheet-out);
+}
+/* The list is its new height soon enough to be still by the next letter. */
+.l-root .l-cmd__list {
+  transition: height var(--lc-menu-out) var(--lc-ease-settle);
+}
+@media (prefers-reduced-motion: reduce) {
+  .l-root .l-cmd__list {
+    transition: none;
+  }
+  /* Only the fade, as every dialog then. */
+  .l-root.l-scope .l-cmd .l-cmd__panel {
+    transform: none;
+    transition: opacity var(--lc-reduced) linear !important;
+  }
+  .l-root.l-scope .l-cmd::backdrop {
+    transition: opacity var(--lc-reduced) linear;
   }
 }
 .l-root .l-cmd__field {
@@ -1604,6 +1639,8 @@
   right: 4px;
   border-radius: var(--lc-r-menu-row);
   background: var(--lc-menu-hl);
+  /* On the row in the frame the key is pressed, as the lit row of every menu: gliding, a held arrow left it behind. */
+  transition: none;
 }
 .l-root .l-cmd__group + .l-cmd__group {
   margin-top: 0;

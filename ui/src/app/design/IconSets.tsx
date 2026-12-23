@@ -6,6 +6,8 @@ import { iconStart, takeIconStart } from "./icon-start";
 import { onStream, rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { allModels, threadModel } from "../model";
+import { Fades, Over } from "../Pane";
+import { copyText, saidCopied } from "../ui";
 import { toJsx } from "./inspect/convert";
 import { downloadIcons, faintAccent, importIcon } from "./icon-files";
 import { iconZip } from "./icon-zip";
@@ -16,7 +18,7 @@ import { noScripts } from "./thumb-doc";
 import "./icon-sets.css";
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast("Copied"), (e) => toast.error(message(e)));
+const copy = (text: string) => copyText(text).then((ok) => ok && saidCopied());
 const tones = ["#87c4ff", "#75d5ba", "#ffb365", "#ff8c82", "#b6a3fa", "none"];
 const blank = (): IconSet => ({ v: 1, title: "New icon set", style: iconDefault, icons: [], anchors: [] });
 // The panel unmounts on an empty canvas. Remember the last saved selection when going to pick a target.
@@ -68,6 +70,7 @@ function Workspace({ loc, host }: { loc: IconLocation; host: HTMLElement }) {
   const [skip, exclude] = useState<string[]>([]);
   const [inspecting, setInspecting] = useState(false);
   const kept = drafts.filter((d) => !skip.includes(d.id));
+  const board = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [manual, paste] = useState(false);
   const [reply, answer] = useState("");
@@ -262,7 +265,7 @@ function Workspace({ loc, host }: { loc: IconLocation; host: HTMLElement }) {
     finally { wait(""); }
   }
 
-  const gallery = <div className="ld-is ld-is-board" data-ld-ui data-inspecting={inspecting || undefined}>
+  const gallery = <Over plain open={shown} boxRef={board} className="ld-is ld-is-board" data-ld-ui data-inspecting={inspecting || undefined}>
     <div className="is-line">
       <button onClick={() => openPanelTab("design")}><I.back />Canvas</button>
       <button className="is-narrow" onClick={() => setInspecting(true)}>Inspector</button>
@@ -335,10 +338,11 @@ function Workspace({ loc, host }: { loc: IconLocation; host: HTMLElement }) {
       </div>
       <small aria-live="polite">{busy === "Drawing" ? "Drawing icons…" : "Sends names, guidance, style and reference paths to the selected model. Normal usage applies."}</small>
     </form>}
-  </div>;
+    <Fades of={board} />
+  </Over>;
 
   return <>
-    {shown && createPortal(gallery, host)}
+    {createPortal(gallery, host)}
     <div className="ld-is ld-is-panel">
       <button className="is-narrow" onClick={() => setInspecting(false)}><I.back />Back to icons</button>
       {icon && <>

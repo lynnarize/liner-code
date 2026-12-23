@@ -34,6 +34,9 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .lc-vlt-tabs button span {
   margin-left: 2px;

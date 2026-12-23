@@ -31,7 +31,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { I, N } from "../icons";
 import { matches } from "../keymap";
-import { PaneButton, PaneNote } from "../Pane";
+import { Over, PaneButton, PaneNote } from "../Pane";
 import { Pop, Row, Sep, SubMenu } from "../ui";
 import { bridge } from "../bridge";
 import { ProjectChooser } from "../Projects";
@@ -44,6 +44,7 @@ import { Dock } from "./Dock";
 import { DockFloat, DockHosts, useHosts, useShownSize } from "./Chat";
 import { DesignPanel } from "./panel/Panel";
 import { iconStart } from "./icon-start";
+import { useColumn } from "./panel/column";
 import { getPanel, setPanelShown, showPanelTab, usePanel, usePanelTab } from "./panel/tabs";
 import { TopBuild } from "./BuildTab";
 import { compareOn, openCompare } from "./Compare";
@@ -51,6 +52,7 @@ import { useBuilds } from "./BuildTab";
 import { setChecksOn, useChecksOn } from "./checks";
 import { PageChip, reorder } from "./Layers";
 import { insert, Rail } from "./Rail";
+import { zoomBy } from "./travel";
 import { adoptedOriginOf, design, exportFrameHtml, getDesign, isBlank, takeVanished, useDesign } from "./store";
 import { useLiveServer } from "./Live";
 import { VersionsKeeper } from "./Versions";
@@ -202,14 +204,6 @@ function up() {
   design.select([parent && parent.id !== s.tree[at.frame]?.id ? { frame: at.frame, node: parent.id } : { frame: at.frame }]);
 }
 
-function zoomBy(el: HTMLElement | null, k: number) {
-  const s = getDesign();
-  const r = el?.getBoundingClientRect();
-  const cx = (r?.width ?? 800) / 2;
-  const cy = (r?.height ?? 600) / 2;
-  const z = Math.min(8, Math.max(0.02, s.zoom * k));
-  design.view(z, { x: cx - ((cx - s.pan.x) * z) / s.zoom, y: cy - ((cy - s.pan.y) * z) / s.zoom });
-}
 
 /**
   What the top row's ··· held, now under the design's name in its menu (Tabs.tsx TabTitle `more`), after a separator: the
@@ -348,16 +342,15 @@ function PlayBar() {
     face?.toggleAttribute("data-ld-play", play);
     return () => face?.removeAttribute("data-ld-play");
   }, [play]);
-  if (!play) return null;
   return (
-    <div className="ld-scrub ld-play" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
+    <Over plain open={play} className="ld-scrub ld-play" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
       <I.play size={14} />
       <span className="ld-ell">
         <b>Playing:</b> try the screens as they would run.
       </span>
       <kbd className="ld-kc">esc</kbd>
       <PaneButton onClick={() => design.setTool("select")}>Stop</PaneButton>
-    </div>
+    </Over>
   );
 }
 
@@ -436,15 +429,15 @@ function ZoomChip({ cv }: { cv: React.RefObject<HTMLDivElement | null> }) {
             <Row title="Zoom in" icon={<I.plus size={16} />} end={os.keys("mod+=")} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
             <Row title="Zoom out" icon={<I.minus size={16} />} end={os.keys("mod+-")} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
             <Sep />
-            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={os.keys("mod+1")} onPick={() => (close(), fit(cv.current))} />
-            <Row title="Actual size" icon={<I.actual size={16} />} end={os.keys("mod+0")} onPick={() => (close(), fit(cv.current, "actual"))} />
+            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={os.keys("mod+1")} onPick={() => (close(), fit(cv.current, "all", true))} />
+            <Row title="Actual size" icon={<I.actual size={16} />} end={os.keys("mod+0")} onPick={() => (close(), fit(cv.current, "actual", true))} />
           </>
         )}
       </Pop>
       <button type="button" className="ld-corner-i l-focus" aria-label="Zoom in" title={`Zoom in (${os.keys("mod+=")})`} onClick={() => zoomBy(cv.current, 1.25)}>
         <I.plus size={16} />
       </button>
-      <button type="button" className="ld-corner-i l-focus" aria-label="Fit everything" title={`Fit everything (${os.keys("mod+1")})`} onClick={() => fit(cv.current)}>
+      <button type="button" className="ld-corner-i l-focus" aria-label="Fit everything" title={`Fit everything (${os.keys("mod+1")})`} onClick={() => fit(cv.current, "all", true)}>
         <I.fit size={16} />
       </button>
     </div>
@@ -503,11 +496,19 @@ function BuildPill() {
 /** Under an empty canvas: what to do first. */
 function EmptyHint() {
   const empty = useDesign((s) => Boolean(s.file) && s.scrub === undefined && (s.file!.frames.length === 0 || s.file!.frames.every((f) => isBlank(s, f))));
-  if (!empty) return null;
   return (
-    <p className="ld-hint" aria-live="polite">
+    <Over plain open={empty} className="ld-hint" aria-live="polite">
       <b>Nothing here yet.</b> Say what to make, or draw with the tools at the canvas's side.
-    </p>
+    </Over>
+  );
+}
+
+/** The panel's column, which opens as it comes and closes as it goes (panel/column.ts). */
+function PanelCol({ children }: { children: ReactNode }) {
+  return (
+    <div ref={useColumn()} className="ld-insp-col">
+      {children}
+    </div>
   );
 }
 
@@ -626,8 +627,8 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
       }
       if (matches(e, "mod+z")) return done(), design.undo();
       if (matches(e, "mod+shift+z") || matches(e, "mod+y")) return done(), design.redo();
-      if (matches(e, "mod+0")) return done(), fit(cv.current, "actual");
-      if (matches(e, "mod+1")) return done(), fit(cv.current);
+      if (matches(e, "mod+0")) return done(), fit(cv.current, "actual", true);
+      if (matches(e, "mod+1")) return done(), fit(cv.current, "all", true);
       if (matches(e, "mod+=") || matches(e, "mod+shift+=")) return done(), zoomBy(cv.current, 1.25);
       if (matches(e, "mod+-")) return done(), zoomBy(cv.current, 0.8);
       if (matches(e, "mod+d")) return done(), void duplicate();
@@ -711,17 +712,18 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
                 {fileId && mine && <ZoomChip cv={cv} />}
                 <DockFloat />
               </div>
-              <div id="ld-icons-host" hidden={!inspShown || tabAt !== "icons"} />
+              {/* The icon board's place, over the canvas (IconSets.tsx puts it there and takes it away, with its fade); empty, it takes no press. */}
+              <div id="ld-icons-host" />
             </div>
           </div>
           </div>
           {/* Its own tab row ends in the panel's button (Hide); hidden, the canvas's top row has it. */}
           {inspShown && (
-            <div className="ld-insp-col">
+            <PanelCol>
               <FaceBoundary what="panel">
                 <PanelPart />
               </FaceBoundary>
-            </div>
+            </PanelCol>
           )}
           {/* One composer and one conversation, whatever the size: they go into the hosts the places above hold. */}
           <FaceBoundary what="dock">

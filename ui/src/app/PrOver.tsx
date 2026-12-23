@@ -12,6 +12,8 @@ import type { Finding, Item } from "@contracts";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark, StepMark } from "./icons";
 import { markOf, modelLabel } from "./model";
+import { Late } from "./Late";
+import { Unfold } from "./ui";
 import { baseOf, dirOf, langOf, linesOf, tokensOf, Toks } from "./code";
 import { findingGroups, peekRange, rangeSaid, reviewCount, shared, whereSaid, type OverCheck, type Tone } from "./pr-over.ts";
 
@@ -177,7 +179,7 @@ function FindingRow({ threadId, f }: { threadId: string; f: Finding }) {
             </button>
           ) : null}
         </span>
-        {open && f.line ? <Peek threadId={threadId} file={f.file} line={f.line} endLine={f.endLine} /> : null}
+        <Unfold open={open}>{f.line ? <Peek threadId={threadId} file={f.file} line={f.line} endLine={f.endLine} /> : null}</Unfold>
       </div>
     </div>
   );
@@ -209,7 +211,9 @@ function Peek({ threadId, file, line, endLine }: { threadId: string; file: strin
         <span className="lc-pov-peek-l">{rangeSaid(line, endLine)}</span>
       </div>
       {!got ? (
-        <p className="lc-pov-peek-say l-shimmer">Reading the file</p>
+        <Late>
+          <p className="lc-pov-peek-say l-shimmer">Reading the file</p>
+        </Late>
       ) : "err" in got ? (
         <p className="lc-pov-peek-say">{got.err}</p>
       ) : !range ? (

@@ -43,5 +43,5 @@ test("A bot's chat says when over the first message of a day and again after a q
   assert.match(chat, /const QUIET_MS = 3_600_000;/);
   assert.match(chat, /if \(it\.kind === "text"\) at = it\.at;\s*continue;/, "an answer a minute ago doesn't count, so a time stands in the middle of a talk");
   assert.match(chat, /if \(day !== last \|\| it\.at - at >= QUIET_MS\) out\.set\(/);
-  assert.match(chat, /<button type="button" className="lc-jump l-glass l-focus" aria-label="To the newest message" title="Newest" onClick=\{jump\}>\s*<I\.down size=\{16\} \/>/);
+  assert.match(chat, /<button type="button" className="lc-jump l-glass l-focus" data-closing=\{jumpLife\.closing \|\| undefined\} inert=\{jumpLife\.closing \|\| undefined\} aria-label="To the newest message" title="Newest" onClick=\{jump\}>\s*<I\.down size=\{16\} \/>/);
 });

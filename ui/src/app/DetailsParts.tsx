@@ -60,6 +60,9 @@ const GROUP_COLOUR: Record<ContextSource["group"], string> = { setup: "var(--l-i
 /** The parts a tool lists, as sources, when it doesn't say more: used parts in the conversation's colour, past the first. */
 const asSources = (parts: ContextPart[]): ContextSource[] => parts.filter((p) => p.kind === "used").map((p, i) => ({ name: p.name, tokens: p.tokens, group: i === 0 ? "setup" : "talk" }));
 
+/** What fills each session's context, as its card last heard it, while the app runs. */
+const kept = new Map<string, SessionInfo["context"]>();
+
 /**
   The card's Context: its row, its bar of dots and, unfolded, its sources. `info` is the card's own thread.info (null until
   it answers, or when it couldn't). Folded or not is one choice while the app is open (pinned.ts).
@@ -75,7 +78,11 @@ export function CardContext({ thread, info }: { thread: Thread; info: SessionInf
     if (shown) box.current?.scrollIntoView({ block: "nearest" });
   }, [shown]);
   const running = thread.status === "running";
-  const ctx = info?.context;
+  // Until it answers, what it said last for this session, else the last turn's total: the bar has its line from the first frame, and
+  // the card doesn't grow under the pointer a moment after it opened.
+  if (info) kept.set(thread.id, info.context);
+  const { contextTokens: used, contextWindow: max } = thread.usage ?? {};
+  const ctx = info ? info.context : (kept.get(thread.id) ?? (used && max ? { used, max, parts: [], measured: false } : undefined));
   const share = ctx ? Math.min(100, Math.round((ctx.used / ctx.max) * 100)) : null;
   const compactNote = running ? "Once the turn ends" : ctx?.autoCompact === false ? "Auto-compact is off" : ctx?.compactAt && ctx.compactAt > ctx.used ? `${compact(ctx.compactAt - ctx.used)} until the tool compacts` : undefined;
   const sources = !ctx ? [] : ctx.sources?.length ? ctx.sources : ctx.measured ? asSources(ctx.parts) : [{ name: "Used", tokens: ctx.used, group: "talk" as const }];

@@ -11,6 +11,11 @@
   pointer-events: none;
   user-select: none;
 }
+/* The two that stand alone notice the mouse themselves (face-greet.ts); every other is part of what it belongs to. */
+.lc-ms-in > .lc-face,
+.lc-bc-fresh > .lc-face {
+  pointer-events: auto;
+}
 .lc-face > :is(img, i) {
   position: absolute;
   top: -18.75%;
@@ -147,6 +152,65 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
     box-shadow: var(--lc-float-shadow);
   }
 }
+/*
+  A bot's own chat (.lc-onebot) moves its column as the code panel moves its own: 300 open and 240 shut on the settling curve, at Quick
+  as at Full, since it answers a press. What stands in it (BotChat.tsx: the profile, or what two bots said) is laid out at its full
+  width from the first frame, so the column uncovers it and nothing in it re-wraps; shut, it fades as its room closes.
+*/
+.lc-onebot[data-page] .lc-bc-body {
+  transition-duration: var(--lc-side-open);
+}
+.lc-bc-col {
+  display: grid;
+  grid-area: 1 / 2;
+  grid-template-rows: minmax(0, 1fr);
+  justify-self: start;
+  width: 340px;
+  min-height: 0;
+  transition: opacity var(--lc-card-fade) var(--lc-ease-out);
+}
+.lc-bc-col[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-panel-hide) var(--lc-ease-in);
+}
+/* In a narrow chat it is a sheet over the chat: out of the grid's 0-wide column, and in from the side it stands at. */
+@container lc-session (max-width: 760px) {
+  .lc-bc-col {
+    grid-area: auto;
+    position: absolute;
+    z-index: 8;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 100%);
+    background: var(--lc-float);
+    box-shadow: var(--lc-float-shadow);
+    transition:
+      opacity var(--lc-menu-in) var(--lc-ease-out),
+      translate var(--lc-menu-in) var(--lc-ease-out);
+  }
+  .lc-bc-col[data-closing] {
+    opacity: 0;
+    translate: 12px 0;
+    transition:
+      opacity var(--lc-menu-out) var(--lc-ease-in),
+      translate var(--lc-menu-out) var(--lc-ease-in);
+  }
+  @starting-style {
+    .lc-bc-col {
+      opacity: 0;
+      translate: 12px 0;
+    }
+  }
+}
+/* Under Reduce motion it only fades, over 100ms (app.css, "what still fades"); beside the chat it comes and goes at once. */
+@media (prefers-reduced-motion: reduce) {
+  .l-root.l-scope .lc-bc-col {
+    translate: none !important;
+    transition: opacity var(--lc-reduced) linear !important;
+  }
+}
 /* The top row: the pill in the middle, with the face and the name, that shows or hides the page. */
 .lc-bc-top {
   justify-content: center;
@@ -180,7 +244,7 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
 .lc-bc-pc {
   flex: none;
   color: var(--l-ink-3);
-  transition: rotate 200ms var(--lc-ease-out);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-bc-pill[aria-expanded="true"] .lc-bc-pc {
   rotate: 180deg;
@@ -296,9 +360,54 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
 .lc-botchat .lc-blk:has(> .lc-bc-say) + .lc-blk:has(> .lc-bc-think) {
   margin-top: 2px;
 }
+/* A card that comes at the chat's end (what its work asks, a move, While you were away) fades in there, as a new message does. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc-onebot .lc-scroll-in > :is(.lc-bk, .lc-sf-card, .lc-sf-away, .lc-mvc, .lc-tm-bar, .lc-tm-card) {
+    animation: lc-fade 160ms ease backwards;
+  }
+}
+/* The reply that takes the row's place stands there at once (Thinking.tsx puts data-took on it), one line high from its first
+   word; only its words fade. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc-botchat .lc-blk[data-took] {
+    animation: none;
+  }
+}
 /* Before the row shows it takes no room, not even the gap. */
 .lc-botchat .lc-blk:empty {
   display: none;
+}
+/* A part that was taken away, folding (leaving.tsx): its picture keeps its size and is uncovered less and less. */
+.lc-gone {
+  display: flow-root;
+  flex: none;
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  list-style: none;
+}
+/* While a pop-up goes from one size to the next (leaving.tsx useGrow), what is in it is cut and gets no scrollbar. */
+[data-growing],
+[data-growing] > .lc-dlg-body,
+[data-growing] > .lc-env-body {
+  overflow: hidden;
+}
+/* A fold in a column that keeps its parts apart brings that gap and takes it away with it, so no step is left at its end
+   (settings/settings.css has the same for a bot's settings). */
+.lc-sf-card > .lc-unfold {
+  width: 100%;
+  transition: margin-top var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-sf-card > .lc-unfold:not([data-open]) {
+  margin-top: -8px;
+}
+@starting-style {
+  .lc-sf-card > .lc-unfold[data-open] {
+    margin-top: -8px;
+  }
+}
+.lc-unfold .lc-sf-cmd {
+  display: block;
 }
 /* A day line between days, quiet and centred. */
 .lc-bc-day {
@@ -1002,7 +1111,7 @@ button.lc-bp-task:hover {
 }
 .lc-nb-chev {
   color: var(--l-ink-3);
-  transition: rotate 200ms var(--lc-ease-out);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-nb-adv[aria-expanded="true"] .lc-nb-chev {
   rotate: 180deg;
@@ -1058,6 +1167,13 @@ button.lc-bp-task:hover {
   gap: 4px;
   margin: 18px 0 0;
   padding: 0 4px;
+}
+/* Sent: the faces go as the box leaves for the bot's chat, as Home's chips do (home.css). */
+.lc-wb-start > :is(.lc-wb-faces, .lc-wb-goes) {
+  transition: opacity var(--lc-arrive-head) var(--lc-ease-in);
+}
+.lc-wb-start[data-sending] > :is(.lc-wb-faces, .lc-wb-goes) {
+  opacity: 0;
 }
 .lc-wb-face {
   display: flex;

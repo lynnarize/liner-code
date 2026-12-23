@@ -851,9 +851,6 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
 @keyframes ld-in-ink-in {
   from { color: var(--l-ink-3); }
 }
-@keyframes ld-in-ink-out {
-  from { color: var(--l-ink); }
-}
 @keyframes ld-in-draw {
   0%, 3% { opacity: 1; clip-path: inset(0 100% 0 0); }
   20%, 94% { opacity: 1; clip-path: inset(0 0 0 0); }

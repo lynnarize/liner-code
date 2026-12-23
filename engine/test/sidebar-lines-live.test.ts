@@ -168,7 +168,7 @@ test("A live session is a row like any other, with no fill, ring or border of it
   assert.doesNotMatch(row.slice(row.indexOf("<LineRow"), row.indexOf("</LineRow>")), /ago=/, "a row shows a time");
   // Its answers (CardLive) sit outside the pick, so its buttons are never inside the control that opens the row, and only while it asks.
   assert.ok(lineRow.indexOf("{third}") > lineRow.indexOf("</div>"), "the answers are inside the pick");
-  assert.match(row, /third=\{asksNow \? <CardLive t=\{t\} appAsk=\{appAsk\} title=\{t\.title \|\| "New session"\} \/> : undefined\}/);
+  assert.match(row, /third=\{asksNow \? <CardLive t=\{t\} appAsk=\{appAsk\} title=\{t\.title \|\| "New session"\} arrives=\{here\.current\} \/> : undefined\}/);
   assert.match(row, /const asksNow = Boolean\(appAsk\) \|\| \(!busy && !t\.archived && waitsOnYou\(t, now\) && t\.status === "waiting"\);/);
   const live = parts.slice(parts.indexOf("export function CardLive("), parts.indexOf("\n}\n", parts.indexOf("export function CardLive(")));
   assert.match(live, /const ask = useCardAsk\(t, appAsk\);/);

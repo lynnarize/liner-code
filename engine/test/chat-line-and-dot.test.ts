@@ -23,9 +23,9 @@ test("Nothing in the Plan card moves: the step in work is the still ring, never 
   assert.doesNotMatch(plan, /<StateMark/, "the plan draws a 3x3 box");
   // No dots behind the head while a step is in work (the owner, 2026-12-04).
   assert.doesNotMatch(plan, /lc-ht/, "the plan carries dots again");
-  // No rule of the card or its rows animates or transitions.
+  // No rule of the card or its rows animates or transitions, but for the fold's arrow, which turns with the fold you press (2026-12-23).
   const crew = sheet("crew.css");
-  const card = [...crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(?:ccard|cards)\b/.test(m[1]) && !/:hover|lc-ccard-(?:rb|more|act|name)/.test(m[1]));
+  const card = [...crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(?:ccard|cards)\b/.test(m[1]) && !/:hover|lc-ccard-(?:rb|more|act|name|chev)/.test(m[1]));
   assert.ok(card.length > 5, "the plan card's rules are gone");
   for (const m of card) assert.doesNotMatch(m[2], /animation|transition/, `${m[1].trim()} moves`);
   assert.doesNotMatch(sheet("halftone.css"), /animation|transition/, "the halftone moves");
@@ -44,7 +44,8 @@ test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at t
   assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
   // The rule under the head is 8 in from the card's sides, a row's rule starts at its words (the body's 14, and 22 a level
   // in a team's tree): painted 0.5px lines, since a 0.5px border draws a whole pixel on a newer Chromium (CHAT-55).
-  assert.equal(one(crew, ".lc-ccard-h + *", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
+  // On the list itself and not on the fold round it, which has its own top edge while it opens (2026-12-23).
+  assert.equal(one(crew, ".lc-ccard-h + .lc-unfold > .lc-fold > div > :first-child", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
   assert.equal(one(crew, ".lc-ccard-rows", "padding"), "8px 14px 12px");
   assert.equal(one(crew, ".lc-ccard-r + .lc-ccard-r", "background"), "linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - var(--d) * 22px) 0.5px no-repeat");
   // Done in grey, the step in work in ink.
@@ -153,7 +154,7 @@ test("The ask is a card of its own over the message box with an amber edge, its 
   const page = sheet("session-page.css");
   assert.match(one(page, ".lc-dock > .lc-dask", "box-shadow") ?? "", /var\(--l-warn\)/, "the card's edge isn't amber");
   assert.match(one(page, ".lc-dock > .lc-dask[data-high]", "box-shadow") ?? "", /var\(--l-danger\)/, "what can't be undone has no red edge");
-  assert.match(src("Composer.tsx"), /\{dock && <div className="lc-dock">\{dock\}<\/div>\}\s*<div className="lc-tray"/, "the card isn't over the box");
+  assert.match(src("Composer.tsx"), /<DockPlace dock=\{dock\} ask=\{ask\} \/>\}\s*<div className="lc-tray"/, "the card isn't over the box");
   assert.equal(one(css, ".lc-dask-ghost", "box-shadow"), "var(--lc-pill-shadow)", "the question card's Skip isn't the neutral pill");
   // No other kind of ask in the chat carries dots either: questions, the plan's go-ahead and app asks.
   const tl = src("Timeline.tsx");

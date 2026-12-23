@@ -221,7 +221,21 @@
   background: var(--lc-float);
   box-shadow: 0 0 0 0.5px var(--lc-line2), var(--lc-float-shadow);
   color: var(--l-ink);
-  animation: l-pop-up 220ms var(--l-ease-enter) backwards;
+  /* In as the app's menus come, out of their corner of the window; going, a picture of it fades (ScanDock.tsx). */
+  transform-origin: 100% 100%;
+  transition:
+    opacity var(--lc-menu-in) var(--lc-ease-out),
+    transform var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .lst-card,
+  .lst-pill {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+}
+.lst-card > .lc-unfold {
+  flex: none;
 }
 .lst-card {
   width: 100%;
@@ -601,9 +615,5 @@
 @media (prefers-reduced-motion: reduce) {
   .lst-dock {
     transition: none;
-  }
-  .lst-card,
-  .lst-pill {
-    animation: none;
   }
 }

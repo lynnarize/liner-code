@@ -10,7 +10,7 @@
   (`wide`) the files keep a column of their own on the left with what the subagents checked, and the
   panel's tab row above is the paper's header; ··· and the right edge's menu lead back to the session.
 */
-import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { FileChange, FileDiff, Finding, Item, Thread } from "@contracts";
 import type { Token } from "@liner/components/code-block/tokenize";
 import { CodeDiff } from "@liner/pro/code-diff/code-diff";
@@ -36,7 +36,8 @@ import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { FindBar } from "./Find";
 import { MoreFiles, SurfaceNote, TurnPicker } from "./Surfaces";
 import { SideKeys } from "./TopBar";
-import { PANE_PICK, PANE_TOOL, PaneButton, PaneCheck, PaneFile, PaneFoot, PaneHead, PaneStatus, PaneTool, PaneWords, useWrap, WrapTool } from "./Pane";
+import { PANE_PICK, PANE_TOOL, PaneButton, PaneCheck, PaneFile, PaneFold, PaneFoot, PaneHead, PaneStatus, PaneTool, PaneWords, useWrap, WrapTool } from "./Pane";
+import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { linesSaid, moreFilesSaid, SPLIT_CHANGE, SPLIT_LINE, viewedSaid } from "./review-words.ts";
 import { firstLines, nearStep, roomOf } from "./review-draw.ts";
 import { undoTurn } from "./undo";
@@ -124,6 +125,18 @@ function writeViewed(all: Record<string, number>) {
   keptWrite(localStorage, VIEWED, Object.fromEntries(newest));
 }
 
+/** What was read last, and of which view (`of`): its files, null until they are here, how many there are in all, why it didn't open, and why a file in it may not have changed at all (checkpoint.diff's note). */
+type Read = { of: string; files: FileDiff[] | null; total: number; err: string | null; why?: string };
+const UNREAD: Read = { of: "", files: null, total: 0, err: null };
+/** The same files saying the same: a commit changes none of them, so the diff isn't drawn again for it. */
+const sameDiff = (a: FileDiff[] | null, b: FileDiff[]) => a !== null && a.length === b.length && a.every((f, i) => f.path === b[i].path && f.before === b[i].before && f.after === b[i].after && f.from === b[i].from && f.status === b[i].status);
+
+/** The mark on a change you step to: how long it stands (past the end of the scroll to it), how long it takes to go, and how many rows of a long run it takes. */
+const MARK_HOLD = 1000;
+const MARK_FADE = 300;
+const MARK_ROWS = 40;
+const CHANGED_SIDE = ':scope > .l-cdiff__line:is([data-kind="add"], [data-kind="del"])';
+
 type Anchor = { file: string; line: number; endLine?: number };
 /** A question on lines: its answer is read on its own (Answer), so a reply's words redraw that answer and not the diff. */
 type Thread_ = { id: string; anchor: Anchor; question: string; turn: number; who: string; model: string; at: number; running: boolean };
@@ -175,9 +188,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   const lineAsks = useItemsWhere(thread.id, isLineAsk);
   const reviews = useItemsWhere(thread.id, isReview) as Extract<Item, { kind: "review" }>[];
   const tasks = useItemsWhere(thread.id, isTask) as Extract<Item, { kind: "tool" }>[];
-  const [diff, setDiff] = useState<FileDiff[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [diffErr, setDiffErr] = useState<string | null>(null);
+  const [read, setRead] = useState<Read | null>(null);
   // Its own key: lc:view is the window's place (App.tsx, in sessionStorage). Released apps kept this choice under lc:view, so that is read when the new key is not there yet.
   const [view, setView] = useState<"unified" | "split">(() => wordRead(localStorage, "lc:changes-view", ["unified", "split"], wordRead(localStorage, "lc:view", ["unified", "split"], "unified")) as "unified" | "split");
   useEffect(() => wordWrite(localStorage, "lc:changes-view", view), [view]);
@@ -196,12 +207,12 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   // While something is searched for, every file is drawn whole, as the search reads what's drawn.
   const [findAll, setFindAll] = useState(false);
   const [at, setAt] = useState(0);
+  const stepped = useRef(false);
   const [busy, setBusy] = useState<"undo" | null>(null);
   const [finding, setFinding] = useState(false);
   const [wtStatus, setWtStatus] = useState<{ branch?: string; changes: FileChange[]; note?: string } | null>(null);
   const [wtTick, setWtTick] = useState(0);
-  // Why a file in this diff may not have changed at all (checkpoint.diff's note).
-  const [why, setWhy] = useState<string>();
+
   // The working tree is read whenever no turn has changes still to commit (none yet, or all committed or undone), as the
   // message box's commit tab counts it (Session.tsx): while Changes shows that tab steps aside, so Commit is here instead.
   const turnsOpen = cps.some((c) => !c.reverted && !c.committed);
@@ -234,33 +245,25 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   // rows count, asked again whenever what git.status says of it changes.
   const wtSaid = !cps.length ? (wtStatus?.changes ?? []).map((f) => `${f.path}:${f.added}:${f.removed}`).join("|") : "";
   const key = `${pick}:${cp?.reverted}:${cp?.committed}:${whole ? `${cps.length}:${cps.filter((c) => c.reverted).length}` : ""}:${wtSaid}`;
+  // Another turn's diff, or the working tree's, is something else to read, and what was drawn goes at once. The same one read
+  // again (a commit, an undo, a turn that ended) stays as it is drawn until the answer is here, and your place in it with it.
+  const showing = `${thread.id}:${cps.length ? pick : "worktree"}`;
+  const { files: diff, total, err: diffErr, why } = read?.of === showing ? read : UNREAD;
   useEffect(() => {
     // No turn has changed a file yet, and the working tree hasn't either: there's no diff to ask for.
-    if (!cps.length && !wtSaid) return setDiff([]);
+    if (!cps.length && !wtSaid) return setRead({ ...UNREAD, of: showing, files: [] });
     let live = true;
-    setDiff(null);
-    setDiffErr(null);
-    setWhy(undefined);
     void rpc("checkpoint.diff", { threadId: thread.id, itemId: cps.length ? pick : "worktree" })
-      .then((d) => {
-        if (!live) return;
-        setDiff(d.files);
-        setTotal(d.total);
-        setWhy(d.note);
-      })
-      .catch((e) => {
-        if (!live) return;
-        setDiff([]);
-        setTotal(0);
-        setDiffErr(e instanceof Error ? e.message : String(e));
-      });
+      .then((d) => live && setRead((was) => ({ of: showing, files: was?.of === showing && sameDiff(was.files, d.files) ? was.files : d.files, total: d.total, err: null, why: d.note })))
+      .catch((e) => live && setRead({ ...UNREAD, of: showing, files: [], err: e instanceof Error ? e.message : String(e) }));
     return () => {
       live = false;
     };
-  }, [thread.id, key, cps.length > 0]);
+  }, [showing, key]);
   // Another turn's diff: where you stepped to, what you unfolded and folded and the lines you picked were the old one's.
   useEffect(() => {
     setAt(0);
+    stepped.current = false;
     setOpen(new Set());
     setFolded(new Set());
     setInFull(new Set());
@@ -317,15 +320,37 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   });
   const unfold = (path: string) => setFolded((f) => (f.has(path) ? new Set([...f].filter((x) => x !== path)) : f));
   const showWhole = useStable((path: string) => setInFull((w) => new Set(w).add(path)));
-  const fold = useStable((path: string) => setFolded((f) => (f.has(path) ? new Set([...f].filter((x) => x !== path)) : new Set(f).add(path))));
+  /*
+    Folding takes away what may be thousands of lines over what you are looking at, and the scroll stayed as it was, so the
+    strip you pressed left from under the pointer and some later file stood there. The strip you pressed (for every file at
+    once, the topmost one in sight) is put back where it was seen, before the fold is drawn.
+  */
+  const strip = useRef<{ path: string; top: number } | null>(null);
+  const fileAt = (path: string) => box.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(path)}"]`);
+  const holdStrip = (path?: string) => {
+    const top = box.current?.getBoundingClientRect().top ?? 0;
+    const el = path ? fileAt(path) : [...(box.current?.querySelectorAll<HTMLElement>("[data-file]") ?? [])].find((f) => f.getBoundingClientRect().bottom > top);
+    // Pinned at the top, a strip is seen there however far over it its file starts.
+    strip.current = el ? { path: el.dataset.file!, top: Math.max(0, el.getBoundingClientRect().top - top) } : null;
+  };
+  useLayoutEffect(() => {
+    const was = strip.current;
+    strip.current = null;
+    const el = was && fileAt(was.path);
+    if (el && box.current) box.current.scrollTop += el.getBoundingClientRect().top - box.current.getBoundingClientRect().top - was.top;
+  }, [folded]);
+  const fold = useStable((path: string) => (holdStrip(path), setFolded((f) => (f.has(path) ? new Set([...f].filter((x) => x !== path)) : new Set(f).add(path)))));
   const allFolded = shown.length > 0 && shown.every((p) => folded.has(p.file.path));
   // In the desktop app a file of the turn opens in your editor; the shell checks it's inside the session's folder.
   const canOpen = bridge.opensFiles();
   const openFile = useStable((path: string) => void bridge.openFile({ threadId: thread.id }, path).catch((e) => toast.error(e instanceof Error ? e.message : String(e))));
 
-  // The file pressed elsewhere scrolls into view, unfolded; pressed again after scrolling away, it does again.
+  // The file pressed elsewhere scrolls into view, unfolded; pressed again after scrolling away, it does again. Once a press:
+  // the same diff read again leaves you where you are.
+  const wentTo = useRef<typeof focus>(null);
   useEffect(() => {
-    if (!diff || !focus?.path) return;
+    if (!diff || !focus?.path || wentTo.current === focus) return;
+    wentTo.current = focus;
     unfold(focus.path);
     const path = focus.path;
     // Split is CodeDiff's, whose files carry no path: there it's found by its place among the files shown.
@@ -334,26 +359,62 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     setViewed(focus.path, true);
   }, [diff, focus]);
 
+  /*
+    The change you land on takes a deeper tint for about a second: several are often on screen, and the next may be near the
+    middle already, where nothing scrolls. One at a time, the last one's ending at once with the next step, so holding J
+    leaves no trail. It is put on the rows themselves, as the diff isn't drawn again for it.
+  */
+  const lit = useRef<Animation[]>([]);
+  const light = (first: HTMLElement | null | undefined) => {
+    for (const a of lit.current) a.cancel();
+    lit.current = [];
+    if (!first) return;
+    // The run it starts, a long one's first rows only; a question or a note between two of its lines is passed over.
+    const rows = [first];
+    for (let el = first.nextElementSibling; el && rows.length < MARK_ROWS; el = el.nextElementSibling) {
+      const pair = el.classList.contains("l-cdiff__pair");
+      if (!(el instanceof HTMLElement) || (!pair && !el.dataset.kind)) continue;
+      if (el.hasAttribute("data-change") || (pair ? !el.querySelector(CHANGED_SIDE) : el.dataset.kind === "same")) break;
+      rows.push(el);
+    }
+    // Side by side, the tint is on each side of a pair.
+    lit.current = rows
+      .flatMap((r) => (r.classList.contains("l-cdiff__pair") ? [...r.querySelectorAll<HTMLElement>(CHANGED_SIDE)] : [r]))
+      .map((el) => [el, `color-mix(in oklab, var(--l-ink) 10%, ${getComputedStyle(el).backgroundColor})`] as const)
+      .map(([el, backgroundColor]) => (prefersReducedMotion() ? el.animate([{ backgroundColor }, { backgroundColor }], MARK_HOLD) : el.animate([{ backgroundColor }, { backgroundColor, offset: MARK_HOLD / (MARK_HOLD + MARK_FADE), easing: "cubic-bezier(0, 0, 0.2, 1)" }], MARK_HOLD + MARK_FADE)));
+  };
   const goChange = (i: number) => {
+    stepped.current = true;
     if (view === "split") {
-      const hunks = box.current?.querySelectorAll<HTMLElement>(SPLIT_CHANGE) ?? [];
+      // With no room for two sides CodeDiff draws one, whose changes start on a line and not on a pair.
+      const hunks = box.current?.querySelectorAll<HTMLElement>(`${SPLIT_CHANGE}, .l-cdiff__line[data-change]`) ?? [];
       if (!hunks.length) return;
       const n = ((i % hunks.length) + hunks.length) % hunks.length;
       setAt(n);
       hunks[n]?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      light(hunks[n]);
       return;
     }
     if (!changes.length) return;
     const n = (i + changes.length) % changes.length;
     setAt(n);
+    light(null);
     const c = changes[n];
     // A change in a folded file opens it first, and a file not drawn yet, or drawn only in part, is drawn whole; then it comes into view once it's drawn.
     unfold(c.path);
     setInFull((w) => (w.has(c.path) ? w : new Set(w).add(c.path)));
-    requestAnimationFrame(() => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(c.path)}"] [data-change="${c.change}"]`)?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" })));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const row = fileAt(c.path)?.querySelector<HTMLElement>(`[data-change="${c.change}"]`);
+        row?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+        light(row);
+      }),
+    );
   };
-  const stepTo = useRef(goChange);
-  stepTo.current = goChange;
+  // The first step goes to the first change: none is marked until then, so going straight to the second read as one skipped.
+  const nextChange = () => goChange(stepped.current ? at + 1 : 0);
+  const steps = useRef({ next: nextChange, back: () => goChange(at - 1) });
+  steps.current = { next: nextChange, back: () => goChange(at - 1) };
   // Beside another session, J, K and ⌘F are the side you're in. In the side panel they're Changes' only while you're in it
   // (a press anywhere on it puts you there), so the chat beside it keeps its own; the full canvas is all Changes.
   const keys = useContext(SideKeys);
@@ -370,13 +431,13 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
         return;
       }
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey) return;
-      if (e.key === "j") stepTo.current(at + 1);
-      else if (e.key === "k") stepTo.current(at - 1);
+      if (e.key === "j") steps.current.next();
+      else if (e.key === "k") steps.current.back();
       else if (e.key === "Escape" && sel) setSel(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [at, sel, keys, view, visible, wide]);
+  }, [sel, keys, visible, wide]);
 
   // Two quick Enters are one question.
   const sending = useRef(false);
@@ -457,7 +518,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               where a press takes it instead, and goes there (Files, on that file). */}
           <div ref={box} className="lc-rv-files" data-wrap={wrap || undefined}>
             {diff === null ? (
-              <div className="lc-diff-wait">
+              <div className="lc-diff-wait lc-late">
                 <span className="l-shimmer">Reading the changes</span>
               </div>
             ) : shown.length > 0 ? (
@@ -525,7 +586,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
           {/* One column or side by side, and Wrap, are on the bar itself (line and dot, board Main); both remembered.
               Split is drawn by CodeDiff, which doesn't mark spaces: there that row stands dimmed and says where it works. */}
           <MenuRow title="Previous change" icon={<I.chevU size={14} />} end="K" disabled={!shown.length} onPick={() => (close(), goChange(at - 1))} />
-          <MenuRow title="Next change" icon={<I.chevD size={14} />} end="J" disabled={!shown.length} onPick={() => (close(), goChange(at + 1))} />
+          <MenuRow title="Next change" icon={<I.chevD size={14} />} end="J" disabled={!shown.length} onPick={() => (close(), nextChange())} />
           <Sep />
           <MenuRow title="Spaces and tabs" note={view === "split" ? "In the unified view" : undefined} keepNote icon={<I.pilcrow size={14} />} on={spaces && view === "unified"} disabled={view === "split"} onPick={() => (close(), setSpaces(!spaces))} />
           {tests > 0 && (
@@ -540,7 +601,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
           )}
           <Sep />
           <MenuRow title="Find" icon={<I.search size={14} />} end={find?.join("")} onPick={() => (close(), setFinding(true))} />
-          <MenuRow title={allFolded ? "Unfold every file" : "Fold every file"} icon={<I.fold size={14} />} disabled={!shown.length} onPick={() => (close(), setFolded(allFolded ? new Set() : new Set(shown.map((p) => p.file.path))))} />
+          <MenuRow title={allFolded ? "Unfold every file" : "Fold every file"} icon={<I.fold size={14} />} disabled={!shown.length} onPick={() => (close(), holdStrip(), setFolded(allFolded ? new Set() : new Set(shown.map((p) => p.file.path))))} />
           <MenuRow title="Copy as a patch" icon={<I.copy size={14} />} disabled={!diff?.length} onPick={() => (close(), void copyPatch())} />
         </>
       )}
@@ -651,7 +712,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
           {why && <p className="lc-rv-why">{why}</p>}
           <div ref={box} className="lc-rv-files" data-wrap={wrap || undefined}>
             {diff === null ? (
-              <div className="lc-diff-wait">
+              <div className="lc-diff-wait lc-late">
                 <span className="l-shimmer">Reading the changes</span>
               </div>
             ) : diffErr ? (
@@ -680,12 +741,13 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               >
                 <CodeDiff key={`${wrap}:${[...folded].join("\n")}`} files={shown.map((p) => p.file)} view="split" maxHeight={100000} defaultWrap={wrap} defaultCollapsed={[...folded]} />
                 {/* The same ask as the unified view's: the lines, then the message box's field and Send. */}
-                {sel && (
-                  <div className="lc-rv-ask">
-                    <span className="lc-rv-lines">{linesSaid(sel)}</span>
-                    <SendBox autoFocus value={ask} onChange={setAsk} label={`Ask ${coder.name} about it`} placeholder={`Ask ${coder.name} about ${sel.endLine && sel.endLine !== sel.line ? "these lines" : "this line"} in ${baseOf(sel.file)}`} onSend={() => void send()} onEscape={() => setSel(null)} />
-                  </div>
-                )}
+                <PaneFold open={sel !== null}>
+                  {sel && (
+                    <LineAsk lines={linesSaid(sel)}>
+                      {(field) => <SendBox field={field} value={ask} onChange={setAsk} label={`Ask ${coder.name} about it`} placeholder={`Ask ${coder.name} about ${sel.endLine && sel.endLine !== sel.line ? "these lines" : "this line"} in ${baseOf(sel.file)}`} onSend={() => void send()} onEscape={() => setSel(null)} />}
+                    </LineAsk>
+                  )}
+                </PaneFold>
               </div>
             ) : (
               shown.map((p) => {
@@ -793,6 +855,12 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
   // Coloured once, the first time the file is drawn, and kept while it scrolls out and back.
   const toks = useRef<{ p: Prepared; tb: ReturnType<typeof tokensOf>; ta: ReturnType<typeof tokensOf> } | null>(null);
   const tokens = () => (toks.current?.p === p ? toks.current : (toks.current = { p, tb: p.binary ? [] : tokensOf(p.before, p.lang), ta: p.binary ? [] : tokensOf(p.after, p.lang) }));
+  // Questions here since before the file was drawn or unfolded are simply there; one you just sent opens under its line.
+  const known = useRef<Set<string> | null>(null);
+  const askIds = () => new Set([...(asks?.values() ?? [])].flat().map((t) => t.id));
+  known.current ??= askIds();
+  useEffect(() => void (known.current = askIds()), [folded, drawn, asks]);
+  const leaving = useLeaving(sel ? (sel.endLine ?? sel.line) : undefined);
   // A folded run doesn't hide what's on its lines: a finding, a question, the line you picked.
   const st = statusOf(p);
   const carries = (r: Row) => r.new !== undefined && (Boolean(asks?.has(r.new)) || Boolean(notes?.has(r.new)) || (sel !== null && (sel.endLine ?? sel.line) === r.new));
@@ -838,26 +906,31 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
           <Note key={`f${j}`} f={f} reviewer={reviewer} />
         ))}
         {here.map((t) => (
-          <div key={t.id} className="lc-rv-thread">
-            <div className="lc-rv-q">
-              <span className="lc-rv-lines">{linesSaid(t.anchor)}</span>
-              <span className="lc-quiet">You · {ago(t.at)}</span>
-              <p>{t.question}</p>
+          <PaneFold key={t.id} open still={known.current!.has(t.id)}>
+            <div className="lc-rv-thread">
+              <div className="lc-rv-q">
+                <span className="lc-rv-lines">{linesSaid(t.anchor)}</span>
+                <span className="lc-quiet">You · {ago(t.at)}</span>
+                <p>{t.question}</p>
+              </div>
+              <div className="lc-rv-a">
+                <b>
+                  {t.who} <ModelTag kind={markOf(t.model)} label={modelLabel(t.model, providers)} />
+                </b>
+                <Answer threadId={threadId} turn={t.turn} running={t.running} />
+              </div>
             </div>
-            <div className="lc-rv-a">
-              <b>
-                {t.who} <ModelTag kind={markOf(t.model)} label={modelLabel(t.model, providers)} />
-              </b>
-              <Answer threadId={threadId} turn={t.turn} running={t.running} />
-            </div>
-          </div>
+          </PaneFold>
         ))}
-        {endsSel && (
-          <div className="lc-rv-ask">
-            <span className="lc-rv-lines">{linesSaid(sel!)}</span>
-            {/* The message box's field and Send, as every place that writes to an agent has them. */}
-            <SendBox autoFocus value={ask} onChange={setAsk} label={`Ask ${coder} about it`} placeholder={`Ask ${coder} about ${sel!.endLine && sel!.endLine !== sel!.line ? "these lines" : "this line"}`} onSend={() => void send()} onEscape={() => setSel(() => null)} />
-          </div>
+        {(endsSel || (r.new !== undefined && leaving.includes(r.new))) && (
+          <PaneFold key="ask" open={Boolean(endsSel)}>
+            {endsSel && (
+              <LineAsk lines={linesSaid(sel!)}>
+                {/* The message box's field and Send, as every place that writes to an agent has them. */}
+                {(field) => <SendBox field={field} value={ask} onChange={setAsk} label={`Ask ${coder} about it`} placeholder={`Ask ${coder} about ${sel!.endLine && sel!.endLine !== sel!.line ? "these lines" : "this line"}`} onSend={() => void send()} onEscape={() => setSel(() => null)} />}
+              </LineAsk>
+            )}
+          </PaneFold>
         )}
       </Fragment>
     );
@@ -900,6 +973,43 @@ const FileBody = memo(function FileBody({ p, threadId, open, setOpen, sel, setSe
     </article>
   );
 });
+
+/** The lines a comment box has just left: each keeps its box until it has folded away. */
+function useLeaving(at: number | undefined) {
+  const [left, setLeft] = useState<number[]>([]);
+  const [was, setWas] = useState(at);
+  if (was !== at) {
+    setWas(at);
+    if (was !== undefined) setLeft((l) => [...l, was]);
+  }
+  useEffect(() => {
+    if (!left.length) return;
+    const t = window.setTimeout(() => setLeft([]), MOTION.fold + EXIT_SLACK * 2);
+    return () => window.clearTimeout(t);
+  }, [left]);
+  return left;
+}
+
+/**
+  The box a comment on lines is written in. It opens under its line, so the field takes the focus without the browser
+  scrolling to it while there is nothing of it to see yet; once it is open, one that runs past the foot of the list is
+  brought into view.
+*/
+function LineAsk({ lines, children }: { lines: string; children: (field: RefObject<HTMLInputElement | null>) => ReactNode }) {
+  const field = useRef<HTMLInputElement>(null);
+  const me = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    field.current?.focus({ preventScroll: true });
+    const t = window.setTimeout(() => me.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" }), prefersReducedMotion() ? 0 : MOTION.fold);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div ref={me} className="lc-rv-ask">
+      <span className="lc-rv-lines">{lines}</span>
+      {children(field)}
+    </div>
+  );
+}
 
 /** The answer to a question on lines: the words of its turn, read here alone, so they stream without redrawing the diff. */
 function Answer({ threadId, turn, running }: { threadId: string; turn: number; running: boolean }) {

@@ -25,9 +25,9 @@ test("Changes keeps a failed diff said, in the panel and the full canvas alike",
   // The docked Changes is Review now (Panel.tsx mounts it in both places).
   assert.ok(/<Review thread=\{thread\}/.test(span(app("Panel.tsx"), 'if (t === "changes")', 'if (t === "agents")')), "the docked Changes is not Review, so these checks read the wrong face");
   const changes = span(app("Review.tsx"), "export function Review(", "One file of the diff");
-  assert.ok(/setDiffErr\(/.test(changes), "Changes keeps no failed state for its diff read");
+  assert.ok(/err: diffErr/.test(changes), "Changes keeps no failed state for its diff read");
   assert.ok(changes.includes(`title="The changes didn't open"`), "a failed diff is not said");
-  assert.ok(/setDiffErr\(e instanceof Error \? e\.message : String\(e\)\)/.test(changes), "the failure keeps the engine's words");
+  assert.ok(/err: e instanceof Error \? e\.message : String\(e\)/.test(changes), "the failure keeps the engine's words");
   assert.ok(/Reading the changes/.test(changes), "the wait while the diff reads is gone");
 });
 

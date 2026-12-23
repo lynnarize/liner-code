@@ -19,7 +19,9 @@ test("The session details card floats from the session's ··· menu, one choice
   assert.match(read("Session.tsx"), /<SessionMore details=\{\{ on: detailsOn, onToggle: toggleDetails \}\}/);
   const session = read("Session.tsx");
   assert.match(session, /const sessionOpen = useSessionPinned\(\);/, "the card's state isn't the shared choice (pinned.ts)");
-  assert.match(session, /<aside className="lc-pin"[\s\S]*?\{cardShown && project && \([\s\S]*?<DetailsCard[\s\S]*?<\/aside>/, "the card isn't in the column under the top row");
+  assert.match(session, /<aside className="lc-pin"[\s\S]*?\{cardLife\.mounted && project && \([\s\S]*?<DetailsCard[\s\S]*?<\/aside>/, "the card isn't in the column under the top row");
+  // Drawn while it shows and for the moment it fades (2026-12-23), as every pop-up is.
+  assert.match(session, /const cardLife = usePresence\(cardShown, MOTION\.menuOut\);/);
   // Since 2026-12-15 the card steps aside while the panel is open (card-steps-aside.test.ts); its toggle is the card's alone.
   // A mirror (Thread.remote) never shows it: its details are on its own computer.
   assert.match(session, /const cardShown = cardShows\(\{ pinned: sessionOpen, panel: dock\.open, over: cardOver \}\) && !thread\.remote;/, "the card shows on another rule than the shared one (pinned.ts cardShows)");
@@ -35,7 +37,7 @@ test("While the details card shows, the chat and the message box step left of it
   const css = read("app.css");
   assert.doesNotMatch(css, /\[data-pinned\]|--lc-pin-gutter|--lc-pin-shift/, "the chat still keeps a gutter beside the card");
   assert.doesNotMatch(read("Session.tsx"), /data-pinned=/, "the thread still says the card is up by the old word");
-  assert.match(css, /\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{/, "the message box doesn't step left of the card");
+  assert.match(css, /\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{\s*--lc-room-k: 1;/, "the message box doesn't step left of the card");
   assert.match(css, /\n\.lc-thread \{\s*--lc-pin-w: 284px;/, "the card is not the board's 284 wide");
   assert.match(rule(css, ".lc-pin"), /z-index: 4;/, "the column isn't under the message box's 5");
 });

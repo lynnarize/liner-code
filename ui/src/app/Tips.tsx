@@ -59,7 +59,8 @@ function claim(t: EventTarget | null): HTMLElement | null {
   return b;
 }
 
-type Shown = { el: HTMLElement; words: string; keys?: string; n: number };
+/** `swap`: it took over from a tip still on screen, so it stands there at once: along a row of buttons one tip changes place, it doesn't go and come. */
+type Shown = { el: HTMLElement; words: string; keys?: string; n: number; swap: boolean };
 
 export function Tips() {
   const [tip, setTip] = useState<Shown | null>(null);
@@ -81,9 +82,12 @@ export function Tips() {
       window.clearTimeout(wait.current);
       current.current = b;
       const go = () => {
-        if (!b.isConnected || b.getAttribute("aria-expanded") === "true") return;
+        // Its own menu is open: the tip would lie over it. (A toggle that is on, as Hide the sidebar, has no menu and keeps its tip.)
+        if (!b.isConnected || (b.hasAttribute("aria-haspopup") && b.getAttribute("aria-expanded") === "true")) return;
         const { words, keys } = splitTip(b.dataset.tip ?? "");
-        setTip((was) => (was?.el === b ? { ...was, words, keys } : { el: b, words, keys, n: ++count.current }));
+        // Mostly there still, the last tip hands over in one frame; one that has all but faded has left nothing to take over from.
+        const swap = box.current !== null && Number(getComputedStyle(box.current).opacity) > 0.5;
+        setTip((was) => (was?.el === b ? { ...was, words, keys } : { el: b, words, keys, n: ++count.current, swap }));
         setOpen(true);
       };
       const ms = now ? 0 : tipDelay(performance.now(), lastHidden.current, showing.current);
@@ -146,14 +150,13 @@ export function Tips() {
     };
   }, []);
 
-  // Its button taken out of the page (a row that went, a toggle that turned into another) takes the tip with it, at once.
+  // Its button taken out of the page (a row that went, a toggle that turned into another) takes the tip with it, fading where it is.
   useEffect(() => {
     const el = tip?.el;
     if (!el || !life.mounted) return;
     const watch = new MutationObserver(() => {
       if (el.isConnected) return;
       setOpen(false);
-      setTip(null);
       current.current = null;
     });
     watch.observe(document.body, { childList: true, subtree: true });
@@ -165,21 +168,22 @@ export function Tips() {
     const t = box.current;
     if (!t || !tip || !open) return;
     const r = tip.el.getBoundingClientRect();
-    const size = t.getBoundingClientRect();
+    // Its size by the layout: it stands at 85% until it is ready.
+    const size = { width: t.offsetWidth, height: t.offsetHeight };
     const at = tipPlace(r, size, document.documentElement.clientWidth, window.innerHeight);
     t.style.left = `${at.left}px`;
     t.style.top = `${at.top}px`;
     t.style.transformOrigin = originCss(originOf(at.side, { left: at.left, top: at.top, width: size.width, height: size.height }, r));
     t.dataset.side = at.side;
+    // Its styles worked out where it comes in from, so becoming ready takes it to rest from there (app.css, .lc-tip).
+    void getComputedStyle(t).transform;
     t.dataset.ready = "";
   }, [tip, open]);
 
-  // Back on the button whose tip was fading, it returns from where the fade had got to; another button's comes in afresh (its own key).
-  const fadingN = useRef(0);
-  if (life.closing && tip) fadingN.current = tip.n;
+  // Back on the button whose tip was fading, it is the same element and returns from where the fade had got to; another button's is a new one (its own key).
   if (!tip || !life.mounted) return null;
   return createPortal(
-    <span key={tip.n} ref={box} className="lc-tip" aria-hidden data-closing={life.closing || undefined} data-again={(life.again && tip.n === fadingN.current) || undefined} onTransitionEnd={life.onEnd}>
+    <span key={tip.n} ref={box} className="lc-tip" aria-hidden data-closing={life.closing || undefined} data-swap={tip.swap || undefined} onTransitionEnd={life.onEnd}>
       {tip.words}
       {tip.keys && <kbd>{tip.keys}</kbd>}
     </span>,

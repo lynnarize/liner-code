@@ -17,7 +17,7 @@ test("No menu row, ask button, session card or plain tip in the app names a key"
   const files = ["Sidebar.tsx", "Composer.tsx", "Ask.tsx", "Session.tsx", "Terminal.tsx", "security/Questions.tsx", "design/Tabs.tsx", "design/Layers.tsx", "design/DesignFace.tsx", "design/Intro.tsx"];
   // Liner Design's Play banner is the other: board 6 (FACES-12) approved its Esc key cap beside Stop, as the way out of Play
   // isn't on the canvas while a press runs the screen. Only that one cap is let through.
-  const playCap = /(<div className="ld-scrub ld-play"[\s\S]*?)<kbd className="ld-kc">esc<\/kbd>/;
+  const playCap = /(<Over plain open=\{play\} className="ld-scrub ld-play"[\s\S]*?)<kbd className="ld-kc">esc<\/kbd>/;
   for (const f of files) {
     const src = read(f).replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "").replace(f === "design/DesignFace.tsx" ? playCap : /$^/, "$1");
     assert.doesNotMatch(src, /<kbd|<Kbd/, `${f} draws a key`);

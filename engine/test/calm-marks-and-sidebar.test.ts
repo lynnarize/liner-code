@@ -92,15 +92,15 @@ test("The live line's clock says whole seconds once a second, not tenths ten tim
 
 test("What enters the chat and the panel fades in short with no blur: blocks, streamed words, cards that ask, the panel, the hover card; Send no longer lifts", () => {
   const css = read("app.css");
-  for (const name of ["lc-focus-in", "lc-ask-in", "lc-sbc-in", "lc-panel-in", "lc-chunk-in"]) {
+  for (const name of ["lc-focus-in", "lc-ask-in", "lc-sbc-in", "lc-chunk-in"]) {
     const kf = css.slice(css.indexOf(`@keyframes ${name} {`), css.indexOf("}\n}", css.indexOf(`@keyframes ${name} {`)));
     assert.ok(kf.length > 0, `no ${name}`);
     assert.doesNotMatch(kf, /blur/, `${name} still blurs`);
   }
   assert.match(block(css, ".lc-blk[data-fresh]"), /animation: lc-focus-in 200ms/);
   assert.match(block(css, ".l-scope .l-chunk"), /animation: lc-chunk-in 180ms/);
-  // The panel's fade is the motion study's since 2026-11-27: 240ms from 60ms in, opacity only (its keyframe, above), never a slide.
-  assert.match(css, /\.lc-panel \{\s*min-width: 0;\s*min-height: 0;\s*(?:\/\*[^*]*\*\/\s*)?animation: lc-panel-in var\(--lc-panel-show\) var\(--lc-ease-out\) var\(--lc-panel-show-after\) backwards;/);
+  // The panel's fade is the motion study's since 2026-11-27: 240ms from 60ms in, opacity only, never a slide. A transition since 2026-12-23, so it can turn round.
+  assert.match(css, /\.lc-panel \{\s*min-width: 0;\s*min-height: 0;\s*(?:\/\*[^*]*\*\/\s*)?transition: opacity var\(--lc-panel-show\) var\(--lc-ease-out\) var\(--lc-panel-show-after\);/);
   assert.match(css, /--lc-panel-show: 240ms;/);
   assert.match(css, /--lc-panel-show-after: 60ms;/);
   assert.doesNotMatch(css, /lc-lift/, "Send still lifts each time the box gets words");
@@ -110,7 +110,9 @@ test("Things that said 'working' twice say it once: no flowing dash under a pull
   const css = read("app.css");
   assert.doesNotMatch(css, /lc-ship-flow/, "the line to the base still flows beside the card's moving mark");
   assert.doesNotMatch(read("surfaces.css"), /lc-commit-type/, "the commit message's lines still type themselves beside the mark");
-  assert.match(block(css, ".lc-sb-ln[data-current] .lc-sb-ln-w"), /animation: none;/);
+  // The fade is set going as the words change (SideCards.tsx), never by a rule on them, which played again as the row stopped being the open one (motion-left.test.ts).
+  assert.doesNotMatch(block(css, ".lc-sb-ln-w"), /animation/);
+  assert.match(read("SideCards.tsx"), /if \(!current && !prefersReducedMotion\(\)\) line\.current\?\.animate\(/);
   assert.doesNotMatch(read("design/Pictures.tsx"), /ld-pic-making l-shimmer/, "a picture's place shimmers beside the dock's moving row");
 });
 

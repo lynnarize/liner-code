@@ -1,6 +1,7 @@
 /* Cover the canvas without unmounting it. Going back keeps the selection and zoom. */
 .ldc-split:has(> #ld-icons-host) { position: relative; }
-#ld-icons-host { position: absolute; inset: 0; z-index: 21; container-type: inline-size; }
+#ld-icons-host { position: absolute; inset: 0; z-index: 21; container-type: inline-size; pointer-events: none; }
+#ld-icons-host > :not([data-closing]) { pointer-events: auto; }
 .ld-is {
   display: flex;
   flex-direction: column;

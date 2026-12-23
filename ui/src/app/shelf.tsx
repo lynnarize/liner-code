@@ -5,9 +5,10 @@
   no box round the list. Both halves use these, so they read as one place.
   Styles: shelf.css (class prefix lc-shelf-).
 */
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode, type Ref } from "react";
 import { I } from "./icons";
-import { Pop, Row } from "./ui";
+import { TabPill } from "./TabPill";
+import { Pop, Row, Unfold } from "./ui";
 import "./shelf.css";
 
 /** How many things stand on plates, and how many rows follow before the rest fold behind "Show N older". */
@@ -18,13 +19,32 @@ export function folded<T>(rows: T[], all: boolean, keep = ROWS): { rows: T[]; mo
   return all || rows.length <= keep + 1 ? { rows, more: 0 } : { rows: rows.slice(0, keep), more: rows.length - keep };
 }
 
+/** How many of the Library's pages are drawn now: two for the moment one takes another's place. */
+let up = 0;
+/**
+  The page's frame, for the Library's two halves, a thing opened in it and an add-on's story. Coming to the Library it enters as any page;
+  from one of its own pages to another it is simply there (data-still), or each tab and each way back played the page's entrance again.
+*/
+export function ShelfPage({ className, root, children }: { className: string; root?: Ref<HTMLDivElement>; children: ReactNode }) {
+  const [still] = useState(() => up > 0);
+  useLayoutEffect(() => {
+    up++;
+    return () => void up--;
+  }, []);
+  return (
+    <div ref={root} className={`lc-apppage ${className}`} data-still={still || undefined}>
+      {children}
+    </div>
+  );
+}
+
 /**
   The page: the empty top row, which moves the window and holds Show the sidebar while it is hidden (`lead`), then the one
   scroller with its column. `end`: the page's own controls, after the search.
 */
 export function Shelf({ title, lead, end, search, children }: { title: string; lead?: ReactNode; end?: ReactNode; search?: { value: string; onChange: (v: string) => void; label: string }; children: ReactNode }) {
   return (
-    <div className="lc-apppage lc-shelf">
+    <ShelfPage className="lc-shelf">
       <header className="lc-top lc-shelf-top" data-drag>
         {lead}
         <span className="lc-grow" data-drag />
@@ -64,7 +84,7 @@ export function Shelf({ title, lead, end, search, children }: { title: string; l
           {children}
         </div>
       </div>
-    </div>
+    </ShelfPage>
   );
 }
 
@@ -72,7 +92,8 @@ export function Shelf({ title, lead, end, search, children }: { title: string; l
 export function ShelfTabs<T extends string>({ label, tabs, value, onPick, end }: { label: string; tabs: { id: T; label: string }[]; value: T; onPick: (id: T) => void; end?: ReactNode }) {
   return (
     <div className="lc-shelf-tabs">
-      <div className="lc-shelf-tabset" role="group" aria-label={label}>
+      <div className="lc-shelf-tabset lc-tabpills" role="group" aria-label={label}>
+        <TabPill name={label} value={value} />
         {tabs.map((t) => (
           <button key={t.id} type="button" className="lc-shelf-tab l-focus" aria-pressed={t.id === value} onClick={() => onPick(t.id)}>
             {t.label}
@@ -144,12 +165,15 @@ export function Plate({ name, sub, word, act, open, label, dim, children }: { na
 /** The rows on hairlines, folded after a few so the page never runs on by itself. */
 export function ShelfRows<T>({ items, row, noun = "older", keep }: { items: T[]; row: (x: T) => ReactNode; noun?: string; keep?: number }) {
   const [all, setAll] = useState(false);
-  const { rows, more } = folded(items, all, keep);
+  const { rows, more } = folded(items, false, keep);
   if (!items.length) return null;
   return (
     <>
-      <div className="lc-shelf-rows">{rows.map(row)}</div>
-      {more > 0 && (
+      <div className="lc-shelf-rows">
+        {rows.map(row)}
+        <Unfold open={all && more > 0}>{items.slice(rows.length).map(row)}</Unfold>
+      </div>
+      {more > 0 && !all && (
         <button type="button" className="lc-shelf-more l-focus" onClick={() => setAll(true)}>
           Show {more} {noun}
           <I.chevD size={12} />

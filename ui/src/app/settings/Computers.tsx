@@ -28,7 +28,7 @@ import { AWAKE_MS, clockAt, useEvery } from "../mirror";
 import { I, StateMark } from "../icons";
 import { accessOf, ago, plural } from "../model";
 import * as os from "../os";
-import { NamedSwitch, Pop, Row as MenuRow, Tag } from "../ui";
+import { copyText, NamedSwitch, Pop, Row as MenuRow, saidCopied, Tag, Unfold, UnfoldRows } from "../ui";
 import { Choice } from "./LinerMcp";
 import { Box, Boxes, HostTile, Row, RowMore, Section, SubRow } from "./parts";
 import { AddEnvironment, type Way } from "./AddEnvironment";
@@ -39,7 +39,7 @@ import "./computers.css";
 import "./environments.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
-const copy = (text: string, said = "Copied") => void navigator.clipboard.writeText(text).then(() => toast(said));
+const copy = (text: string, said?: string) => void copyText(text).then((ok) => ok && saidCopied(said));
 /** Another place in Settings, opened over this one (Liner MCP, Agent tools). */
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 const NONE: never[] = [];
@@ -131,13 +131,13 @@ export function ComputersPlace() {
         <Row lead={<span className="lc-st-mark"><I.laptop size={16} /></span>} title={os.Here} note={thisMacLine(bots.filter((b) => !b.lives).map((b) => b.name), threads)}>
           <span className="lc-quiet">Here</span>
         </Row>
-        {rows.map(({ computer: c, server: s }) => c ? (
+        <UnfoldRows className="lc-st-unrows">{rows.map(({ computer: c, server: s }) => c ? (
           <div key={c.id} className="lc-cmp-one" data-computer={c.id}>
             <ComputerRow c={c} server={s} lives={s ? livesOn(s.id) : undefined} onBots={c.ssh && (bots.length > 0 || servers.length > 0) ? () => add(c.ssh!.target, "bots") : undefined} now={now} endpoints={endpoints} keys={keys} go={go} link={links[c.id]} working={workingOn(c.id, threads)} here={version} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} />
           </div>
         ) : s ? (
           <ServerRow key={s.id} s={s} link={serverLinks[s.id]?.state} error={serverLinks[s.id]?.error} bots={livesOn(s.id)} onSessions={() => add(s.target, "sessions")} />
-        ) : null)}
+        ) : null)}</UnfoldRows>
       </Section>
       <Section title="Ways to add one" anchor="add" bare>
         <Boxes>
@@ -507,15 +507,15 @@ function ComputerRow({ c, server, lives, onBots, now, endpoints, keys, go, link,
           </Pop>
         </span>
       </div>
-      {twice > 0 && !sure && (
+      <Unfold open={twice > 0 && !sure}>
         <div className="lc-mcp-fix lc-cmp-note lc-cmp-two" data-tone="warn">
           <span>Its key was used from two places at once at {clockAt(twice, now)}. If that wasn't you, Forget it and revoke its keys.</span>
           <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setSure(true)}>
             Forget
           </button>
         </div>
-      )}
-      {sure && (
+      </Unfold>
+      <Unfold open={sure}>
         <div className="lc-mcp-fix lc-cmp-note" role="alert">
           <span>
             <b>Forget {c.name}?</b> Its key stops working and its sessions here go. {heldLine}
@@ -529,8 +529,8 @@ function ComputerRow({ c, server, lives, onBots, now, endpoints, keys, go, link,
             </button>
           </span>
         </div>
-      )}
-      {open && (
+      </Unfold>
+      <Unfold open={open}>
       <RowMore>
         {server ? (
           <SubRow title={<Said t={lives?.length ? "Bots live here too" : "Bots can live here too"} n={lives?.length ? `${joinNames(lives)}. They carry on with ${os.here} closed.` : "Move one from its page. None does yet."} />}>
@@ -604,7 +604,7 @@ function ComputerRow({ c, server, lives, onBots, now, endpoints, keys, go, link,
           <Choice label={`Where ${c.name}'s sessions start`} value={c.access} options={LEVELS.map((l) => ({ value: l.id, label: l.label, note: l.note }))} onPick={(access) => update({ access })} />
         </SubRow>
       </RowMore>
-      )}
+      </Unfold>
     </>
   );
 }

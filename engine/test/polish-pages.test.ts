@@ -55,9 +55,9 @@ test("Behind Home is a preview: Escape, × and a press outside put back what was
   assert.match(panel, /className="lc-bh-x l-focus"[^>]*onClick=\{cancel\}/, "× closes without putting back what was there");
   assert.match(panel, /data-size="sm" disabled=\{keepingShown\} onClick=\{done\}>\s*\{keepingShown \? <span className="l-shimmer">Keeping it…<\/span> : "Done"\}/, "Done doesn't keep the choice");
   assert.doesNotMatch(panel, /onClick=\{onClose\}/, "a way out of the panel still keeps whatever was changed");
-  // A press outside the panel, but not in a toast or a dialog over the page, is a cancel; so is the panel going without Done.
+  // A press outside the panel, but not in a toast, a menu or a dialog over the page, is a cancel; so is the panel going without Done.
   assert.match(panel, /document\.addEventListener\("pointerdown", down, true\)/);
-  assert.match(panel, /at\.closest\("\.lc-bh, \.l-toaster, dialog, \[role='dialog'\]"\)\) cancelNow\.current\(\)/);
+  assert.match(panel, /at\.closest\("\.lc-bh, \.l-toaster, \.lc-layer, dialog, \[role='dialog'\]"\)\) cancelNow\.current\(\)/);
   assert.match(panel, /useEffect\(\(\) => \(\) => void \(kept\.current \|\| keeping\.current \|\| putBack\(\)\), \[\]\);/);
 });
 

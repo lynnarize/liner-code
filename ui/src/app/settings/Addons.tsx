@@ -7,7 +7,6 @@ import { useMemo, useState } from "react";
 import type { AddonInfo } from "@contracts";
 import { addonKey } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon, dayOf } from "../Addon";
 import { bridge, isNative } from "../bridge";
@@ -16,8 +15,9 @@ import { I } from "../icons";
 import { jsonFault } from "../json-words";
 import { listedProjects, plural, since } from "../model";
 import * as os from "../os";
+import { Select } from "../Select";
 import { Dialog, Empty } from "../system";
-import { NamedSwitch, Pop, Row } from "../ui";
+import { NamedSwitch, Pop, Row, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { Row as Field, Section as Group } from "./parts";
 import { fail, save } from "./shared";
 import { ALL_TOOLS } from "./tools";
@@ -73,8 +73,8 @@ export function AddonsPlace() {
           </button>
         }
       >
-        {adding && <AddByHand onDone={() => setAdding(false)} />}
-        {shown.map((a) => (
+        <Unfold open={adding}><AddByHand onDone={() => setAdding(false)} /></Unfold>
+        <UnfoldRows className="lc-st-unrows">{shown.map((a) => (
           <Field
             key={a.id}
             lead={
@@ -89,9 +89,9 @@ export function AddonsPlace() {
             {versions(a)}
             <NamedSwitch name={`${a.name} for every agent tool`} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
           </Field>
-        ))}
+        ))}</UnfoldRows>
         {!shown.length && !adding && <Empty align="left" title="No connections yet" line="Ask an agent to connect a service (“Connect Linear's MCP server”), and it asks you on a card in the session first." />}
-        {removed.map((a) => (
+        <UnfoldRows className="lc-st-unrows">{removed.map((a) => (
           <div key={a.id} className="lc-st-removed">
             <I.box size={14} />
             <span>
@@ -101,10 +101,10 @@ export function AddonsPlace() {
               Bring it back
             </button>
           </div>
-        ))}
+        ))}</UnfoldRows>
       </Group>
       <Group title="Panels and apps" anchor="panels" note="Beside your sessions or on pages of their own, each in a sealed frame with only what it asked for.">
-        {panels.map((a) => {
+        <UnfoldRows className="lc-st-unrows">{panels.map((a) => {
           const Icon = appIcon(a.panel?.icon);
           return (
             <Field
@@ -121,9 +121,9 @@ export function AddonsPlace() {
               <NamedSwitch name={a.name} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
             </Field>
           );
-        })}
+        })}</UnfoldRows>
         {!panels.length && <Empty align="left" title="No panels yet" line="Ask an agent for one (“Make me a panel that lists the TODOs”), and it shows it to you, live, before you add it." />}
-        {gone.map((a) => (
+        <UnfoldRows className="lc-st-unrows">{gone.map((a) => (
           <div key={a.id} className="lc-st-removed">
             <I.box size={14} />
             <span>
@@ -133,7 +133,7 @@ export function AddonsPlace() {
               Bring it back
             </button>
           </div>
-        ))}
+        ))}</UnfoldRows>
       </Group>
       <Group title="Who may add one" note="An agent never adds one on its own: it asks in the session, with what it can touch.">
         <Field title="Agents may offer add-ons" note="In a read-only session they can't, whatever this says.">
@@ -243,7 +243,7 @@ export function AddByHand({ onDone, dialog }: { onDone: () => void; dialog?: boo
       setBusy(false);
     }
   };
-  const where = <Select options={[{ value: "", label: "Every project" }, ...projects.map((p) => ({ value: p.id, label: `${p.name} only` }))]} value={project} onValueChange={setProject} placeholder="Where" />;
+  const where = <Select name="Where it runs" options={[{ value: "", label: "Every project" }, ...projects.map((p) => ({ value: p.id, label: `${p.name} only` }))]} value={project} onValueChange={setProject} placeholder="Where" />;
   const body = (
     <>
       <textarea
@@ -254,7 +254,7 @@ export function AddByHand({ onDone, dialog }: { onDone: () => void; dialog?: boo
         aria-label="The connection's manifest"
         aria-invalid={(Boolean(text.trim()) && !parsed) || undefined}
         aria-describedby={Boolean(text.trim()) && !parsed ? "lc-st-addhand-why" : undefined}
-        autoFocus
+        ref={takeFocus}
         data-autofocus
         placeholder={'{\n  "apiVersion": 1,\n  "id": "linear",\n  "kind": "connection",\n  "name": "Linear",\n  "server": { "http": { "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer ${LINEAR_API_KEY}" } } },\n  "secrets": [{ "name": "LINEAR_API_KEY", "label": "Linear key" }]\n}'}
       />

@@ -55,7 +55,6 @@
   box-shadow: var(--ld-pop);
   white-space: nowrap;
   pointer-events: auto;
-  animation: l-swap-in 200ms var(--l-ease-out) backwards;
 }
 .ld-way-keep .ld-say-b[data-strong] > svg {
   color: var(--l-ok);

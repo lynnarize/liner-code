@@ -32,7 +32,7 @@ import type { DesignTab } from "../face";
 import { I, ModelMark, StateMark, WEIGHT, type MarkKind } from "../icons";
 import { agentOf, duration, money } from "../model";
 import * as os from "../os";
-import { Pop, Row, SendButton } from "../ui";
+import { Pop, Row, SendButton, Unfold } from "../ui";
 import { PaneRow } from "../Pane";
 import { frames } from "./bridge";
 import { cssUrl } from "./inspect/values";
@@ -947,7 +947,9 @@ export function PicturesSettings({ Group, Field }: { Group: GroupT; Field: Field
         )
       }
     >
-      {adding && <PictureForm taken={ends} onDone={() => setAdding(false)} />}
+      <Unfold open={adding} className="lc-st-unfold">
+        <PictureForm taken={ends} onDone={() => setAdding(false)} />
+      </Unfold>
       {ends.map((e, i) => (
         <Field key={e.id} lead={<span className="lc-st-mark"><ModelMark kind={markOfModel({ kind: "openai-images", model: e.model })} size={16} /></span>} title={<>{e.label || e.model}{i === 0 && ends.length + (codex ? 1 : 0) > 1 && <span className="ld-q"> · used first</span>}</>} note={`${e.model} · ${host(e.url)} · your key`}>
           <button type="button" className="lc-ib l-focus" aria-label={`Remove ${e.label || e.model}`} title="Remove" onClick={() => remove(e)}>

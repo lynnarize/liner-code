@@ -122,7 +122,7 @@ test("The source switch's choice is written through contracts' Settings from the
 test("The picker's card is never taller than the room its bare Pop was given, only the models' part giving way", () => {
   const ui = code("ui.tsx");
   assert.match(ui, /panelSide\(\{ h, below, above, prefer, keep, keepMin: KEEP_MIN, whole, least: says === "all" \? h : says \? Number\(says\) : undefined \}\)/, "a Pop's side isn't chosen by panelSide");
-  assert.match(ui, /within, bare, out\);/, "a bare Pop isn't placed as a whole panel");
+  assert.match(ui, /within, bare, out, least\);/, "a bare Pop isn't placed as a whole panel");
   assert.match(ui, /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room": `\$\{at\.max\}px` \}/, "the room isn't handed to the picker's card");
   assert.match(ui, /p\.style\.removeProperty\("--lc-pop-room"\)/, "the card is measured at the room it was fitted to");
   const css = sheet("models.css");
@@ -529,7 +529,7 @@ test("A list that shows something else starts at its top, and the hover plate le
   for (const prop of ["transform", "width", "height"]) assert.match(reset, new RegExp(`el\\.style\\.${prop} = "";`), `the put-away plate keeps its ${prop}, holding the scroll area tall`);
   assert.match(reset, /\}, \[reset\]\);/);
   const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /const shownList = listShown\(\{ tool: toolId, view, finding: Boolean\(query\.trim\(\)\), source, inList: inList\?\.title \}\);/, "what counts as another list isn't picker.ts listShown");
+  assert.match(picker, /const shownList = listShown\(\{ tool: toolId, view, finding: Boolean\(query\.trim\(\)\), source, inList: inList\?\.title, pair: form \}\);/, "what counts as another list isn't picker.ts listShown");
   assert.match(picker, /<HoverPlate within=\{scroll\} reset=\{shownList\} \/>/);
   // Put away, the plate has no size of its own to hold anything open.
   const css = sheet("models.css");

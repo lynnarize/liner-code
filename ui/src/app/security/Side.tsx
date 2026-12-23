@@ -33,6 +33,8 @@ import { projectTint } from "../project-tint";
 import { FolderLabel, LineRow } from "../SideCards";
 import { listArrows, SideSign, useWindowFocused } from "../SideList";
 import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prSaid, reviewHeld, seenAsk, sideStateOf, type MarkState, type SideState } from "../session-state";
+import { useGlide } from "../glide";
+import { Late } from "../Late";
 import { PaneField } from "../Pane";
 import { PanelHead, Pop, Row, Sep } from "../ui";
 import { byPress, fixAt, isSideList, problemSay, problemTitles, type SideList } from "./side-rules.ts";
@@ -231,6 +233,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
         className="lc-sb-row"
         data-level={o.level}
         data-row={o.row}
+        data-ln={o.key}
         aria-current={o.current ? "page" : undefined}
         live={live}
         sign={
@@ -503,6 +506,24 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
     return () => (el.removeEventListener("scroll", look), ro.disconnect());
   }, []);
 
+  // It moves as Code's list does (Sidebar.tsx): what changes place glides there, a new row fades in, and a folder's rows once what stood there has moved on.
+  const folding = useRef(false);
+  const layout = [...all].sort(byPress).map((x) => x.key).join("\n");
+  useGlide(
+    () => fit.ref.current,
+    () => ({
+      pick: ".lc-sb-row, .lc-sb-fd-h, .lc-sb-lab, .ls-side-checks",
+      key: (el) => el.dataset.ln ?? (el.classList.contains("lc-sb-fd-h") ? `fd:${el.parentElement?.dataset.fd}` : el.classList.contains("ls-side-checks") ? "checks" : `kind:${el.textContent}`),
+      view: [group, listed, showArchived, sq].join("|"),
+      scroller: scroll.current,
+      still: Boolean(fit.ref.current?.closest(".lc-app[data-sizing]")),
+      came: folding.current ? { most: Infinity, wait: 120 } : {},
+      went: folding.current ? { most: Infinity, alone: true } : {},
+    }),
+    [layout, shut, group, listed, showArchived, sq],
+  );
+  useLayoutEffect(() => void (folding.current = false), [shut]);
+
   const flatList = (items: Item[], label: string) => (
     <section className="lc-sb-rows" data-flat aria-label={label}>
       {[...items].sort(byPress).map((x) => x.draw("loose"))}
@@ -616,9 +637,11 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
             </p>
           )}
           {!error && (data ? inProblems && !problems : loading) && (
-            <p className="ls-side-none">
-              <span className="l-shimmer">Reading Security</span>
-            </p>
+            <Late>
+              <p className="ls-side-none">
+                <span className="l-shimmer">Reading Security</span>
+              </p>
+            </Late>
           )}
           {data && (!inProblems || problems) && !all.length && <p className="ls-side-none">{empty}</p>}
           {all.length > 0 && !inProblems && group === "session" && flatList(all, "Scans and fixes")}
@@ -631,13 +654,14 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
               return (
                 <FolderLabel
                   key={p.id}
+                  data-fd={p.id}
                   name={p.name}
                   what={inProblems ? "problems" : "scans and fixes"}
                   label={`${p.name}, ${inProblems ? plural(p.items.length, "problem") : plural(p.items.length, "scan or fix", "scans or fixes")}${waits === "needs" ? ", needs you" : waits === "working" ? ", working" : ""}`}
                   tint={projectTint(p.id)}
                   mark={waits ? <SideSign state={waits} /> : undefined}
                   open={open}
-                  onToggle={() => toggle(p.id)}
+                  onToggle={() => ((folding.current = true), toggle(p.id))}
                 >
                   {p.items.map((x) => x.draw("line"))}
                 </FolderLabel>

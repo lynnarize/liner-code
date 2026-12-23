@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import type { BotFace as Face } from "@contracts";
 import { I } from "../icons";
+import { Unfold } from "../ui";
 import { BotFace } from "./Face";
 import type { PartKey } from "./settings/kit-words";
 import { Whole } from "./settings/Whole";
@@ -35,13 +36,13 @@ export function ImportRow({ name, face, limit, on, held, whole, parts, tick, onP
             ))}
           </div>
         )}
-        {parts
-          .filter((p) => open.includes(p.k))
-          .map((p) => (
-            <Whole key={p.k} label={`${name}: ${p.label}`} className="lc-nb-what" lines={p.lines}>
+        {parts.map((p) => (
+          <Unfold key={p.k} open={open.includes(p.k)}>
+            <Whole label={`${name}: ${p.label}`} className="lc-nb-what" lines={p.lines}>
               {p.body}
             </Whole>
-          ))}
+          </Unfold>
+        ))}
         {children}
       </div>
     </li>

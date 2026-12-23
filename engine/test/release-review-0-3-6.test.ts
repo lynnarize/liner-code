@@ -34,7 +34,7 @@ test("A mirrored session's keys open no details card, panel or terminal on this 
   const from = session.search(/if \(!keysOn\.current\) return;\s*if \(thread\.remote\) return;\s*if \(is\(e, "surface\.session"\)\)/);
   assert.ok(from >= 0, "the surface keys still act for a mirror");
   assert.match(session, /data-panel=\{\(dock\.open && !thread\.remote\) \|\| undefined\}/, "a mirror still makes room for a panel it never draws");
-  assert.match(session, /\{below && !thread\.remote && \(\s*<div ref=\{entering\} className="lc-below"/, "a mirror still opens a terminal on this Mac");
+  assert.match(session, /\{belowAt !== "shut" && !thread\.remote && \(\s*<div className="lc-below"/, "a mirror still opens a terminal on this Mac");
 });
 
 test("Security's Archived rows bring a fix or a question back, rather than archive it again", () => {

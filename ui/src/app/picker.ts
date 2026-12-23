@@ -59,11 +59,11 @@ export const leaveCallerList = (list: { onBack: () => void; onClose?: () => void
 export const footOf = (value: string | undefined, runs: string | undefined, pair: boolean): "pair" | string | null => (pair ? "pair" : (runs ?? value ?? null));
 /**
   What the picker's list shows, as one key: the rail's tool or extra, a view opened in place (a place, the sources, the
-  older versions), whether Find's results stand in for it, the source chip's choice, and a caller's list opened in place.
-  When the key changes the list starts at its top and its hover plate is put away; typing on in Find, or a pick that
+  older versions), whether Find's results stand in for it, the source chip's choice, a caller's list opened in place, and Fusion's
+  own rows. When the key changes the list starts at its top and its hover plate is put away; typing on in Find, or a pick that
   changes no part of it, keeps where the list was.
 */
-export const listShown = (o: { tool: string; view: string; finding: boolean; source: string | null; inList?: string }) => JSON.stringify([o.tool, o.view, o.finding, o.source, o.inList ?? null]);
+export const listShown = (o: { tool: string; view: string; finding: boolean; source: string | null; inList?: string; /** Fusion's own rows stand in the models' place. */ pair?: boolean }) => JSON.stringify([o.tool, o.view, o.finding, o.source, o.inList ?? null, Boolean(o.pair)]);
 /** A model's sources in the foot: one or two as chips side by side; three or more as one chip naming the one that runs it, which opens them as a list in place. */
 export const sourcesAsChip = (offers: number) => offers >= 3;
 /**

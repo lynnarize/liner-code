@@ -47,6 +47,9 @@
   font-weight: 500;
   color: var(--l-ink-3);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .lc-ibx-src[aria-pressed="true"] {
   background: var(--l-wash-2);
@@ -159,6 +162,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+/* A list you turn to is there: its tags don't each come into focus. */
+.lc-ibx-tags > .lc-badge {
+  animation: none;
 }
 .lc-ibx-tags:empty {
   display: none;
@@ -465,6 +472,9 @@
   white-space: nowrap;
   color: var(--l-ink-2);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 /* The open tab's heavier name keeps its room in every tab, so picking one moves none of the others. */
 .lc-iw-tn {
@@ -486,8 +496,11 @@
     color: var(--l-ink);
   }
 }
+/* Its fill is the pill behind the row (TabPill.tsx), which travels to the tab you pick. */
+.lc-iw-tabs {
+  --lc-tabpill: var(--l-wash-2);
+}
 .lc-iw-tab[aria-selected="true"] {
-  background: var(--l-wash-2);
   font-weight: 500;
   color: var(--l-ink);
 }
@@ -519,13 +532,17 @@
   box-shadow: var(--lc-card-ring);
   list-style: none;
 }
+/* Empty while its last row is folding away, and after. */
+.lc-iw-card:empty {
+  display: none;
+}
 .lc-iw-row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
 }
-.lc-iw-row + .lc-iw-row {
+.lc-iw-card > * + * {
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 .lc-iw-mark {
@@ -542,6 +559,9 @@
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
+}
+.lc-iw-body > .lc-unfold {
+  width: 100%;
 }
 /* The title is the row's way in: words, not a button to look at, whole and never cut, since they are what is asked. */
 .lc-iw-t {

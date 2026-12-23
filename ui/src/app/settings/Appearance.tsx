@@ -15,7 +15,7 @@ import { I } from "../icons";
 import { CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, homeInOf, homeOf, lessGlass, seeThrough, type ActionColour, type BehindHome, type DesignsWhere, type Glass, type Look, type Motion } from "../look";
 import * as os from "../os";
 import { readThemes } from "../themes";
-import { NamedSwitch } from "../ui";
+import { NamedSwitch, Unfold } from "../ui";
 import { AppIconPicker } from "./AppIconPicker";
 import { Backgrounds } from "./Backgrounds";
 import { Row as Field, Section as Group } from "./parts";
@@ -216,7 +216,7 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
             aria-label="Behind Home"
           />
         </Field>
-        {homeOf(look) !== "none" && (
+        <Unfold open={homeOf(look) !== "none"}>
           <Field title="Shows in" note="For the sea or your dots. With one look only, the other shows plain paper.">
             <Segmented
               size="sm"
@@ -230,14 +230,14 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
               aria-label="Shows in"
             />
           </Field>
-        )}
-        {homeOf(look) === "dots" && (
+        </Unfold>
+        <Unfold open={homeOf(look) === "dots"}>
           <Field lead={<span className="lc-st-tile lc-st-dots" aria-hidden />} title="Your dots" note="The picture, dots, colour, light and motion are set on Home itself.">
             <button type="button" className="lc-btn" data-kind="secondary" data-size="sm" onClick={openBehindHome}>
               Change on Home
             </button>
           </Field>
-        )}
+        </Unfold>
         <CarryOnField />
       </Group>
       <Group title="Main buttons" note="Send, and the one main action of a dialog or form, such as Start in the first-run setup.">
@@ -305,9 +305,7 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
         <Field title="Behind the work" below>
           <Backgrounds value={look.background ?? "none"} onPick={(background) => set({ background })} />
         </Field>
-        {look.background === "desktop" ? (
-          seeThrough() && (
-            <>
+        <Unfold open={look.background === "desktop" && seeThrough()} className="lc-st-unrows">
               {lessGlass() && <Field title="The window stays solid" note="Reduce transparency is on (System Settings › Accessibility › Display); turn it off to see the desktop." />}
               <Field title="Shows through" note="How much of the desktop comes through, never so much that the text gets hard to read.">
                 <Slider label="Shows through" min={15} max={DESK_MAX * 100} step={5} unit="%" marks={false} value={Math.round(deskShow(look) * 100)} onValueChange={(v) => set({ bgShow: v / 100 })} />
@@ -315,18 +313,15 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
               <Field title="Blur the desktop" note="Softens what's behind into colour; it costs the graphics card more when something moves behind.">
                 <NamedSwitch name="Blur the desktop" checked={look.bgFrost === true} onCheckedChange={(bgFrost) => set({ bgFrost })} />
               </Field>
-            </>
-          )
-        ) : look.background && look.background !== "none" && (
-          <>
+        </Unfold>
+        <Unfold open={Boolean(look.background) && look.background !== "none" && look.background !== "desktop"} className="lc-st-unrows">
             <Field title="Blur" note="Softer keeps the eye on the work.">
               <Slider label="Blur" min={8} max={48} step={2} unit="px" marks={false} value={look.bgBlur ?? 28} onValueChange={(bgBlur) => set({ bgBlur })} />
             </Field>
             <Field title="Shows through" note="How much of the picture comes through.">
               <Slider label="Shows through" min={15} max={75} step={5} unit="%" marks={false} value={Math.round((look.bgShow ?? 0.45) * 100)} onValueChange={(v) => set({ bgShow: v / 100 })} />
             </Field>
-          </>
-        )}
+        </Unfold>
       </Group>
       <Themes look={look} set={set} />
     </>

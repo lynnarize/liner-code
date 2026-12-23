@@ -21,7 +21,8 @@ import { ACCESS_LEVELS, agentOf } from "./model";
 import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
 import { entering } from "./look";
-import { usePresence, useSteady } from "./ui";
+import { listsMove } from "./list-move";
+import { copyText, saidCopied, usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
 import { needsYou, Sidebar } from "./Sidebar";
 import { reviewHeld, statusKind } from "./session-state";
@@ -96,13 +97,15 @@ import { PLACES_EVENT } from "./bots/places-nav";
 import { IMPORT_EVENT } from "./bots/import-nav";
 import { botRows, ofRow, readShow, rowOf, thereOnly, whereLives, type Show } from "./bots/server-page";
 import { useServerBots, useThere } from "./bots/server-bots";
-// A bot's chat and New bot load the first time one is opened, never for someone with no bot.
-const BotChat = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotChat));
+// A bot's chat and New bot are fetched at idle where bots show, never for someone who has them off.
+const BotChatScreen = early(() => import("./bots/BotChat").then((m) => m.BotChat));
+const BotChat = BotChatScreen.View;
 const BotWaits = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotWaits));
 const GroupChat = lazyAgain(() => import("./bots/GroupChat").then((m) => m.GroupChat));
 const GroupWaits = lazyAgain(() => import("./bots/GroupChat").then((m) => m.GroupWaits));
 const MainSetup = lazyAgain(() => import("./bots/MainSetup").then((m) => m.MainSetup));
-const NewBot = lazyAgain(() => import("./bots/NewBot").then((m) => m.NewBot));
+const NewBotScreen = early(() => import("./bots/NewBot").then((m) => m.NewBot));
+const NewBot = NewBotScreen.View;
 // Your server's parts load when a bot that lives on one opens, or Where bots live does.
 const ServerPage = lazyAgain(() => import("./bots/ServerPage").then((m) => m.ServerPage));
 const MoveHost = lazyAgain(() => import("./bots/MoveBot").then((m) => m.MoveHost));
@@ -111,6 +114,9 @@ const BotPlaces = lazyAgain(() => import("./bots/BotPlaces").then((m) => m.BotPl
 
 /** How long after a press in Design's or Security's list the page it asks for may still take you to that face: opening a design reads its files first. */
 const PRESS_MS = 4000;
+
+/** How long a session opened before the window has heard of it is waited for. */
+const COMING_MS = 1500;
 
 /** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
 const DELETE_ASK = "Delete this session";
@@ -364,6 +370,13 @@ export function App() {
     const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), LibraryScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
   }, [ready, onboarded]);
+  // A bot's chat and New bot the same way, where bots show: the first chat opened said Opening for a third of a second.
+  const showBots = useEngine((s) => botsShown(s.settings));
+  useEffect(() => {
+    if (!ready || !onboarded || !showBots) return;
+    const t = window.setTimeout(() => void Promise.all([BotChatScreen.fetch(), NewBotScreen.fetch()]).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [ready, onboarded, showBots]);
   useEffect(() => startDesigns(), []);
   useEffect(() => keptWrite(sessionStorage, "lc:view", view), [view]);
   useEffect(() => wordWrite(localStorage, "lc:sidebar", sidebar ? "1" : "0"), [sidebar]);
@@ -415,6 +428,13 @@ export function App() {
   const opened = `${face}:${view.kind}:${current?.id ?? ("id" in view ? view.id : "")}:${besideThread?.id ?? ""}`;
   useLayoutEffect(() => entering(paper.current), [opened, ready, onboarded]);
   useLayoutEffect(() => entering(side.current), [ready, onboarded]);
+  // The lists hidden or shown again: what the stylesheet can't move is held for it (list-move.ts). Not as the window comes up.
+  const listsWere = useRef(sidebar);
+  useLayoutEffect(() => {
+    if (listsWere.current === sidebar) return;
+    listsWere.current = sidebar;
+    if (side.current?.parentElement) listsMove(side.current.parentElement);
+  }, [sidebar]);
   const sideEl = () => (besideThread ? besides.current?.children[sideFocus] : undefined) ?? document;
   // A press or focus in a side gives it your keys. A menu or a Pop opened from a side is portaled out
   // of both (React still passes its events up through here): it leaves the keys where they are.
@@ -438,6 +458,8 @@ export function App() {
   // A bot just made opens before its own event reaches this window: wait for that one rather than send it to Home.
   const madeBot = useRef<string | null>(null);
   useEffect(() => {
+    // Once it has come it is waited for no longer: deleted after that, from its own chat, its page is left like any other's.
+    if (shownBot && madeBot.current === shownBot.id) madeBot.current = null;
     if (!ready || view.kind !== "bot" || shownBot || shownOn || (view.at && listsWait)) return;
     if (view.id === madeBot.current && !bots.some((b) => b.id === view.id)) return;
     setViewNow({ kind: "home" });
@@ -499,18 +521,28 @@ export function App() {
     setViewNow(main ? { kind: "bot", id: main.id } : { kind: "home" });
   }, [view.kind, ready, noBots]);
   // Bots switched off (Settings › Bots): their list gives way to your sessions, and so does the page that wakes a first one. A bot's own page stays, for one that needs you.
-  const showBots = useEngine((s) => botsShown(s.settings));
   useLayoutEffect(() => {
     if (!ready || showBots) return;
     if (listAt === "bots") setPlace("code");
     if (pop === "bots") setPop(null);
     if (view.kind === "firstbot") setViewNow({ kind: "home" });
   }, [ready, showBots, listAt, pop, view.kind]);
-  // A session that went away (removed elsewhere) hands back to the one beside it, or to Home, in its place: Back doesn't lead to it.
-  useEffect(() => {
-    if (!ready || view.kind !== "session" || current) return;
-    forget(view.id);
-    setViewNow(besideThread ? { kind: "session", id: besideThread.id } : { kind: "home" });
+  /*
+    A session that went away (removed elsewhere) hands back to the one beside it, or to Home, in its place: Back doesn't lead to it.
+    Only one that was here can have gone: one opened before the window has heard of it (just made, on this computer or another) is
+    waited for, and one that never comes hands back all the same. The one the window came up on is told by the first snapshot.
+  */
+  const wasHere = useRef(view.kind === "session" ? view.id : "");
+  useLayoutEffect(() => {
+    if (!ready || view.kind !== "session") return;
+    if (current) return void (wasHere.current = view.id);
+    const handBack = () => {
+      forget(view.id);
+      setViewNow(besideThread ? { kind: "session", id: besideThread.id } : { kind: "home" });
+    };
+    if (wasHere.current === view.id) return handBack();
+    const t = window.setTimeout(handBack, COMING_MS);
+    return () => clearTimeout(t);
   }, [ready, view, current, besideThread]);
   /** A session put away (archived, deleted): beside another, that one stays on screen; alone, back to Home. Either way in its place, and Back and Forward forget it. */
   const leave = (id: string) => {
@@ -885,11 +917,7 @@ export function App() {
   const closeAt = [useSteady(() => besideThread && setView({ kind: "session", id: besideThread.id })), useSteady(() => current && setView({ kind: "session", id: current.id }))];
   // Parts that read the state themselves: one element each for the window's life, so App's own redraws pass them by.
   const still = useMemo(() => ({ hidden: <HiddenBrowsers />, scene: <Scene />, backdrop: <Backdrop />, host: <AppModelHost /> }), []);
-  const copy = (text: string, what: string) =>
-    void navigator.clipboard.writeText(text).then(
-      () => toast(`Copied ${what}`, { description: text, duration: 2500 }),
-      () => toast.error(`Couldn't copy ${what}`),
-    );
+  const copy = (text: string, what: string) => void copyText(text).then((ok) => ok && saidCopied(`Copied ${what}`, { description: text, duration: 2500 }));
 
   /** The card on top of each list, and ⌘N: a session on Home; New bot; Liner Design's first page, where you say what to draw; Liner Security's Start a scan. */
   const newThing = (at: RailPlace) => {
@@ -923,7 +951,8 @@ export function App() {
   const run = (name: string) => {
     // Nothing of the window's while first run is up, or under a dialog that has the keyboard (⌘K toggles itself; a menu-bar item naming a session still opens it).
     if (!getState().settings.onboarded) return;
-    if (hasOpenModal() && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
+    // Showing the lists over one open as a pop-up is the one key it has no say in: it goes back beside the rail.
+    if ((name === "sidebar" ? anyModal([...document.querySelectorAll(MODAL)].filter((el) => !el.matches(".lc-list"))) : hasOpenModal()) && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
     // ⌘N makes the open list's own thing, as the card on top of it does.
     if (name === "new") newThing(pop ?? getPlace());
     else if (name === "commands") {
@@ -1266,6 +1295,9 @@ export function App() {
               ) : (
               <Session key={current.id} thread={current} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} />
               )
+            ) : view.kind === "session" ? (
+              // Not in the window yet (COMING_MS above): its place stays empty for it, never Home for a moment.
+              null
             ) : view.kind === "bot" ? (
               // A bot's chat, its page beside it: that server's own, for one that lives there. Gone (deleted), it hands back to Home (above).
               shownOn ? (

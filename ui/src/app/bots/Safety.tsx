@@ -4,13 +4,15 @@
   came back; the facts Liner saw beside its words; and its week's part of the plan used up. All in Liner's plain words, never as a
   message of the bot's (safety-words.ts). Amber edges are for what waits on the person.
 */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Bot, Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, threadOf, useEngine } from "../engine";
 import { I } from "../icons";
 import { modelLabel, toolMarkOn } from "../model";
 import { ColourMark } from "../colour-logos";
+import { Unfold } from "../ui";
+import { FoldsAway } from "./leaving";
 import { pauseAllBots, useBotsPause } from "./pause-all";
 import { capCard, holdCard, movedWords, pauseWords, stuckCard } from "./safety-words";
 import "./safety.css";
@@ -25,8 +27,9 @@ function usePress() {
 
 /** One card of these: its icon and head, a quiet word at the right, a sentence, and its presses. */
 function Card({ icon, head, side, text, ask, children, below, label }: { icon: ReactNode; head: string; side?: string; text: string; ask?: boolean; children?: ReactNode; below?: ReactNode; label?: string }) {
+  const card = useRef<HTMLElement>(null);
   return (
-    <section className="lc-sf-card" data-ask={ask || undefined} aria-label={label ?? head}>
+    <section ref={card} className="lc-sf-card" data-ask={ask || undefined} aria-label={label ?? head}>
       <div className="lc-sf-h">
         {icon}
         <b>{head}</b>
@@ -36,24 +39,28 @@ function Card({ icon, head, side, text, ask, children, below, label }: { icon: R
       <p className="lc-sf-t">{text}</p>
       {children && <div className="lc-sf-acts">{children}</div>}
       {below}
+      <FoldsAway of={card} />
     </section>
   );
 }
 
-/** The strip while all bots are paused; nothing otherwise. */
+/** The strip while all bots are paused; nothing otherwise. It unrolls at the chat's end as they are paused, and folds as they go on. */
 export function PauseLine() {
   const pause = useBotsPause();
   const bots = useEngine((s) => s.bots);
   const [busy, press] = usePress();
-  if (!pause) return null;
   return (
-    <div className="lc-sf-pause" role="status">
-      <I.pause size={14} />
-      <span>{pauseWords(pause, bots)}</span>
-      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => press(Promise.resolve(pauseAllBots(false)))}>
-        Resume
-      </button>
-    </div>
+    <Unfold open={Boolean(pause)}>
+      {pause && (
+        <div className="lc-sf-pause" role="status">
+          <I.pause size={14} />
+          <span>{pauseWords(pause, bots)}</span>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => press(Promise.resolve(pauseAllBots(false)))}>
+            Resume
+          </button>
+        </div>
+      )}
+    </Unfold>
   );
 }
 
@@ -66,7 +73,7 @@ export function StuckCard({ it, bot }: { it: Extract<Item, { kind: "botstuck" }>
   // It waits on the person only while the bot still says so: one they wrote after, or tried again, is a record.
   const open = bot.stuck?.item === it.id;
   return (
-    <Card icon={<I.clock size={16} />} head={w.head} side={w.side} text={w.text} ask={open} below={shown && it.command ? <code className="lc-sf-cmd lc-mono">{it.command}</code> : undefined}>
+    <Card icon={<I.clock size={16} />} head={w.head} side={w.side} text={w.text} ask={open} below={it.command ? <Unfold open={shown}><code className="lc-sf-cmd lc-mono">{it.command}</code></Unfold> : undefined}>
       {it.again ? (
         <span className="lc-sf-side">You had it try again.</span>
       ) : (

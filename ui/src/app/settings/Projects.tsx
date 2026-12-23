@@ -9,7 +9,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { CleanupRules, Project, ProjectCleanup, ProjectRules, ProjectScript, Settings as EngineSettings } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "../bridge";
 import { rpc, useEngine } from "../engine";
@@ -17,9 +16,10 @@ import { I } from "../icons";
 import { commandOn, glyphs, specOf } from "../keymap";
 import { listedProjects, plural } from "../model";
 import * as os from "../os";
+import { Select } from "../Select";
 import { ProjectTile } from "../SideCards";
 import { ConfirmDialog, Empty } from "../system";
-import { Kbd, LookAgain, NamedSwitch, Pop, Row as MenuRow, Sep } from "../ui";
+import { Kbd, LookAgain, NamedSwitch, Pop, Row as MenuRow, Sep, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { removeAsk, removedToast, removeLabel, sessionsGoing } from "./asks";
 import { RuleRows } from "./Maintenance";
 import { Row as Field, Section as Group } from "./parts";
@@ -183,7 +183,7 @@ function ProjectPage({ project: p, heading }: { project: Project; heading: RefOb
       <Group title="New sessions">
         <Field title="Start with" note="Who works when a session starts here.">
           <span className="lc-st-sel">
-            <Select options={options} value={p.agent ?? ""} onValueChange={(agent) => update({ agent })} placeholder="Starts with" />
+            <Select name="New sessions start with" options={options} value={p.agent ?? ""} onValueChange={(agent) => update({ agent })} placeholder="Starts with" />
           </span>
         </Field>
         {/* Only a Git project has worktrees to clean up. */}
@@ -192,12 +192,10 @@ function ProjectPage({ project: p, heading }: { project: Project; heading: RefOb
             <Segmented size="sm" value={cleanup} onValueChange={(v) => pickCleanup(v as ProjectCleanup)} options={CLEANUPS} aria-label={`Clean up ${p.name}'s worktrees`} />
           </Field>
         )}
-        {p.git && cleanup === "own" && (
-          <>
+        <Unfold open={Boolean(p.git) && cleanup === "own"} className="lc-st-unrows">
             <p className="lc-mt-label">Delete one of its worktrees when</p>
             <RuleRows rules={p.cleanupRules} keys={WORKTREE_RULES} onChange={(cleanupRules) => update({ cleanupRules })} />
-          </>
-        )}
+        </Unfold>
       </Group>
 
       <ScriptsEditor project={p} />
@@ -246,13 +244,12 @@ function ProjectPage({ project: p, heading }: { project: Project; heading: RefOb
           {...removeAsk(asking.name, sessionsGoing(threads, asking.id))}
           confirm={removeLabel(true, sessionsGoing(threads, asking.id))}
           onClose={() => setAsking(null)}
-          onConfirm={() => {
+          onConfirm={(done) => {
             const said = removedToast(asking.name, sessionsGoing(threads, asking.id));
-            const id = asking.id;
-            setAsking(null);
-            void rpc("project.remove", { id })
+            void rpc("project.remove", { id: asking.id })
               .then(() => toast(said.title, { description: said.description }))
               .catch(fail);
+            done();
           }}
         />
       )}
@@ -321,16 +318,16 @@ function MemoryEditor({ project }: { project: Project }) {
           {!open && <I.chevR size={14} />}
         </button>
       </Field>
-      {open && (
+      <Unfold open={open}>
         <div className="lc-mem lc-pj-mem">
-          {facts.map((f, i) => (
-            <div key={`${i}:${f}`} className="lc-mem-row">
+          <UnfoldRows className="lc-mem-un">{facts.map((f, i) => (
+            <div key={`${facts.slice(0, i).filter((x) => x === f).length}:${f}`} className="lc-mem-row">
               <span>{f}</span>
               <button type="button" className="lc-st-link l-focus" aria-label={`Forget: ${f}`} onClick={() => void rpc("memory.forget", { projectId: project.id, fact: f }).then(setFacts).catch(fail)}>
                 Forget
               </button>
             </div>
-          ))}
+          ))}</UnfoldRows>
           <form
             className="lc-mem-add"
             onSubmit={(e) => {
@@ -348,7 +345,7 @@ function MemoryEditor({ project }: { project: Project }) {
               {memOpen ? "Hide MEMORY.md" : memFile?.exists ? "Edit MEMORY.md" : "Create MEMORY.md"}
               {!memOpen && <I.chevR size={14} />}
             </button>
-            {memOpen && (
+            <Unfold open={memOpen}>
               <div className="lc-pj-memedit">
                 <textarea
                   className="lc-input lc-mono"
@@ -368,10 +365,10 @@ function MemoryEditor({ project }: { project: Project }) {
                   </button>
                 </div>
               </div>
-            )}
+            </Unfold>
           </div>
         </div>
-      )}
+      </Unfold>
     </>
   );
 }
@@ -484,11 +481,11 @@ function ScriptsEditor({ project }: { project: Project }) {
           </Pop>
         }
       >
-        {list.map((x, i) =>
+        <UnfoldRows className="lc-st-unrows" view={project.id}>{list.map((x, i) =>
           editing === x.id ? (
             <div key={x.id} className="lc-pj-script" data-editing>
               <I.play size={13} className="lc-pj-play" />
-              <input className="lc-input" value={x.name} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => commit(list)} placeholder="Name" aria-label="Script name" autoFocus />
+              <input className="lc-input" value={x.name} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => commit(list)} placeholder="Name" aria-label="Script name" ref={takeFocus} />
               <input className="lc-input lc-mono" value={x.command} onChange={(e) => edit(i, { command: e.target.value })} onBlur={() => commit(list)} onKeyDown={(e) => e.key === "Enter" && (commit(list), setEditing(null))} placeholder="npm run dev" aria-label="Command" spellCheck={false} />
               <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => (commit(list), setEditing(null))}>
                 Done
@@ -515,7 +512,7 @@ function ScriptsEditor({ project }: { project: Project }) {
               </Pop>
             </div>
           ),
-        )}
+        )}</UnfoldRows>
         {!list.length && <Field title="No scripts yet" note="A dev server, the tests: anything you run often here." />}
       </Group>
       <p className="lc-pj-note">Each gets a run button in the session's header and runs in a Terminal tab of its own.</p>

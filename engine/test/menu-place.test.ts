@@ -150,7 +150,7 @@ test("A panel whose parts are swapped for others is placed again for them, so Pe
   const usePlace = ui.slice(ui.indexOf("function usePlace("), ui.indexOf("/** Rows inside a menu are its items"));
   // Every part is watched for its size, not only the one it opened with, and watched again once the parts change.
   assert.match(usePlace, /for \(const c of panel\.current\?\.children \?\? \[\]\) ro\?\.observe\(c\);/);
-  assert.match(usePlace, /new MutationObserver\(\(\) => panel\.current\?\.hasAttribute\("data-closing"\) \|\| \(watch\(\), place\(\)\)\)/);
+  assert.match(usePlace, /new MutationObserver\(\(\) => panel\.current\?\.hasAttribute\("data-closing"\) \|\| \(watch\(\), flushSync\(place\)\)\)/);
   // Only the panel's own parts: rows changing deeper in (a long list scrolling) would put that list back at its top.
   assert.match(usePlace, /mo\?\.observe\(panel\.current, \{ childList: true \}\);/);
   assert.match(usePlace, /mo\?\.disconnect\(\);/);

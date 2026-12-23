@@ -27,6 +27,7 @@ import { attach, detach, frames, onReady, reloading } from "./bridge";
 import { srcDocOf } from "./Frame";
 import { leanNow } from "./lean";
 import { blankHtml, design, getDesign, isGone, selectionOf, subscribeDesign, type DesignState } from "./store";
+import { pickAndShow } from "./travel";
 
 export type Kind = CheckFinding["kind"];
 export const KIND_NAME: Record<Kind, string> = { fit: "Fit", contrast: "Contrast", touch: "Touch", name: "Name" };
@@ -624,12 +625,12 @@ export async function fixAll() {
 }
 
 /** Show: picks the finding's node on the canvas. */
-export function show(f: Finding) {
+export function show(f: Finding, /** From the panel's list: brought into sight on the canvas too. A mark pressed on the canvas is there already, and the canvas stays put. */ bring = false) {
   if (getDesign().page !== getDesign().file?.frames.find((x) => x.id === f.frame)?.page) {
     const page = getDesign().file?.frames.find((x) => x.id === f.frame)?.page;
     if (page) design.setPage(page);
   }
-  design.select([{ frame: f.frame, ...(f.id ? { node: f.id } : {}) }]);
+  (bring ? pickAndShow : design.select)([{ frame: f.frame, ...(f.id ? { node: f.id } : {}) }]);
 }
 
 if (import.meta.env.DEV && typeof window !== "undefined") (window as unknown as { __ldChecks: unknown }).__ldChecks = { getChecks, runChecks, stats };

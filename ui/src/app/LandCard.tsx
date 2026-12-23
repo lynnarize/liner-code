@@ -4,7 +4,7 @@
   knows (what it changed, where it goes, why it can't go now), never that the work is good. On a server Land pushes the work's
   branch, as its words say, and Land here brings it to this Mac (bots/BotWork.tsx PushedLine).
 */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RpcResult, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
@@ -12,12 +12,22 @@ import { StateMark } from "./icons";
 import { plural } from "./model";
 import { Lines } from "./ui";
 import { landWords } from "./land-words";
+import { partCard } from "./arrive";
 import { PushedLine } from "./bots/BotWork";
 import { pushedWords, serverName } from "./bots/server-words";
 
 type Landing = RpcResult<"bots.landing">;
 /** Keep working, for this copy, while the app runs: the card comes back after the session's next turn. */
 const later = new Map<string, number>();
+/** Drawn in the card: it goes by the card's own word (Keep working, a turn that starts), with its place over the box staying, so it leaves its picture itself. */
+function Leaves() {
+  const here = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const card = here.current?.closest<HTMLElement>(".lc-dock");
+    return () => partCard(card);
+  }, []);
+  return <span ref={here} hidden />;
+}
 
 export function LandCard({ thread, onLook, onKeep }: { thread: Thread; /** Opens Changes. */ onLook: () => void; /** The card has gone: the keyboard goes to the message box. */ onKeep: () => void }) {
   const taskId = thread.work?.taskId;
@@ -60,6 +70,7 @@ export function LandCard({ thread, onLook, onKeep }: { thread: Thread; /** Opens
         ) : (
           <PushedLine task={task} bare />
         )}
+        <Leaves />
       </section>
     );
   }
@@ -94,6 +105,7 @@ export function LandCard({ thread, onLook, onKeep }: { thread: Thread; /** Opens
           Keep working
         </button>
       </div>
+      <Leaves />
     </section>
   );
 }

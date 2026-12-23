@@ -16,7 +16,8 @@ import { I, ModelMark } from "../icons";
 import { agentOf, ago, markOf, modelLabel, plural } from "../model";
 import { SideMark } from "../SideList";
 import { ConfirmDialog, Empty } from "../system";
-import { Pop, Row, Sep } from "../ui";
+import { Pop, Row, Sep, usePresence } from "../ui";
+import { useGlide } from "../glide";
 import * as os from "../os";
 import { archivedAt, archivedOf, countsOf, deleteManyAsk, ENDING_WORDS, endingOf, ENDINGS, FILTER_WORDS, foundOf, groupsOf, keepPick, previewOf, stamp, stepPick, type Ending } from "./archive-list";
 import "./archive.css";
@@ -25,6 +26,8 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 /** The mark each ending draws, the sidebar's own (icons.tsx StateMark). */
 const MARK: Record<Ending, "done" | "problem" | "limit" | "stopped"> = { finished: "done", problem: "problem", limit: "limit", stopped: "stopped" };
 const TONE: Record<Ending, string | undefined> = { finished: undefined, problem: "danger", limit: "warn", stopped: undefined };
+/** How long the selection's bar takes to go (archive.css .lc-ar-bar). */
+const BAR_OUT_MS = 120;
 /** The timelines read for the preview, by session: an archived session doesn't change, so one read stays good while Settings is open. */
 const read = new Map<string, Item[]>();
 
@@ -58,6 +61,13 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
   // What the bar acts on: ticked rows that are shown. One hidden by the find field or a filter stays ticked for when it shows
   // again, but Bring back and Delete never reach a session the person can't see.
   const tickedShown = all.filter((t) => ticked.has(t.id) && ids.includes(t.id));
+  // Let go of (the ticks cleared, or what they were on brought back or deleted), the bar fades with the count it had.
+  const bar = usePresence(tickedShown.length > 0, BAR_OUT_MS);
+  const lastTicked = useRef(0);
+  if (tickedShown.length) lastTicked.current = tickedShown.length;
+  // A session that leaves fades where it stood and the rest closes up, so you see which one went. Another filter, project or search is another list.
+  const view = `${ending}|${project ?? ""}|${query}|${said.query}`;
+  useGlide(() => list.current, () => ({ pick: "[data-id], [data-head]", key: (el) => (el.dataset.id ? `row:${el.dataset.id}` : `head:${el.dataset.head}`), view, scroller: list.current, went: {} }), [ids.join(), view]);
   const pick = all.find((t) => t.id === picked);
 
   // Words said are looked for in each project that has archived sessions (or the one picked), once typing pauses.
@@ -208,7 +218,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
           <div ref={list} className="lc-ar-list" role="listbox" aria-label="Archived sessions" aria-multiselectable onKeyDown={onKey}>
             {groups.map((g) => (
               <div key={g.name} role="group" aria-label={g.name}>
-                <div className="lc-ar-when" aria-hidden>
+                <div className="lc-ar-when" data-head={g.name} aria-hidden>
                   {g.name}
                 </div>
                 {g.rows.map((t) => {
@@ -228,7 +238,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
                     >
                       {/* A box for the pointer alone: the row says it is ticked (aria-selected), and Space ticks the one picked. */}
                       <span className="lc-ar-cb" data-on={on || undefined} aria-hidden onClick={(ev) => (ev.stopPropagation(), tick(t.id))}>
-                        {on && <I.check size={10} />}
+                        <I.check size={10} />
                       </span>
                       <SideMark state={MARK[e]} />
                       <span className="lc-ar-words">
@@ -254,9 +264,9 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
             ))}
             {!groups.length && <p className="lc-ar-none">Nothing in Archive matches that.</p>}
           </div>
-          {tickedShown.length > 0 && (
-            <div className="lc-ar-bar" role="toolbar" aria-label="Selected sessions">
-              <span>{tickedShown.length} selected</span>
+          {bar.mounted && (
+            <div className="lc-ar-bar" role="toolbar" aria-label="Selected sessions" data-closing={bar.closing || undefined} inert={bar.closing} onTransitionEnd={bar.onEnd}>
+              <span>{lastTicked.current} selected</span>
               <span className="lc-grow" />
               <button type="button" className="lc-btn lc-ar-bar-back" onClick={() => bringBack(tickedShown)}>
                 Bring back
@@ -309,7 +319,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
                 </div>
               </dl>
               <div className="lc-ar-lastlabel">Last from the agent</div>
-              <p className="lc-ar-last">{p.last || "Reading…"}</p>
+              <p className="lc-ar-last" data-wait={!p.last || undefined}>{p.last || "Reading…"}</p>
               <span className="lc-grow" />
               <div className="lc-ar-acts">
                 <button type="button" className="lc-btn" data-kind="primary" onClick={() => bringBack([pick])}>

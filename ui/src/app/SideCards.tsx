@@ -6,9 +6,10 @@
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
   Styles: app.css, the blocks "The lists beside the rail" (class prefix lc-sb-).
 */
-import { forwardRef, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { McpAsk, Thread } from "@contracts";
 import { cx } from "@liner/lib/hooks";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { I } from "./icons";
 import { listArrows } from "./SideList";
 import { tileLetters } from "./letters";
@@ -17,6 +18,9 @@ import { stepWords } from "./side-folders.ts";
 import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
 import { pressTooSoon } from "./ask-text";
 import { notYet } from "./fresh-press";
+
+/** How long what is new in a row you already see takes to fade in: its words, and its answers. */
+const NEW_WORDS_MS = 160;
 
 /** A working session's plan: one square a step (done, the one running, and those to do), then "Step k of n". */
 export function StepSquares({ steps }: { steps: NonNullable<CardSteps> }) {
@@ -52,8 +56,15 @@ export function takeAnswered() {
   one. With nothing to answer, nothing: a press on the row opens the session as always. Its own part, so the timelines are read
   only for the rows that ask for them.
 */
-export function CardLive({ t, appAsk, title }: { t: Thread; appAsk?: McpAsk; title: string }) {
+export function CardLive({ t, appAsk, title, arrives }: { t: Thread; appAsk?: McpAsk; title: string; /** Its row was in the list before it asked, so its buttons fade in; in a list just opened they are there. */ arrives?: boolean }) {
   const ask = useCardAsk(t, appAsk);
+  const go = useRef<HTMLDivElement>(null);
+  const offers = Boolean(ask?.choices.length);
+  const watched = useRef(arrives);
+  useLayoutEffect(() => {
+    if (offers && watched.current && !prefersReducedMotion()) go.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: NEW_WORDS_MS, easing: "ease-out" });
+    watched.current = true;
+  }, [offers]);
   // A press is on its way: the buttons wait for it, and the card's own state takes over once it lands.
   const [sending, setSending] = useState(false);
   // When the ask under the buttons came into view: they are keyed by label, so the keyboard stays on them as the next one swaps in.
@@ -61,7 +72,7 @@ export function CardLive({ t, appAsk, title }: { t: Thread; appAsk?: McpAsk; tit
   if (ask && shown.current.id !== ask.itemId) shown.current = { id: ask.itemId, at: Date.now() };
   if (ask && ask.choices.length)
     return (
-      <div className="lc-sb-go" role="group" aria-label={`Answer ${title} here`}>
+      <div ref={go} className="lc-sb-go" role="group" aria-label={`Answer ${title} here`}>
         {ask.choices.map((c) => (
           <button
             key={c.label}
@@ -130,13 +141,23 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   presses, and a button keeps its).
 */
 export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ live, title, words, tone, where, sign, third, current, acts, pick, children, className, ...rest }, ref) {
+  /*
+    New words fade in where the old were, but on the open row, whose words the page says too. Set going from here as the words change
+    and not by a rule on them: a rule plays again whenever the row stops being the open one, is moved in the list, or the list is opened.
+  */
+  const line = useRef<HTMLSpanElement>(null);
+  const said = useRef(words);
+  useLayoutEffect(() => {
+    if (said.current === words) return;
+    said.current = words;
+    if (!current && !prefersReducedMotion()) line.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: NEW_WORDS_MS, easing: "ease-out" });
+  }, [words]);
   return (
     <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-live={live || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
         <span className="lc-sb-ln-t">{title}</span>
         <span className="lc-sb-ln-s">
-          {/* Drawn anew when it says something else, so the new words fade in where the old were. */}
-          <span key={words} className="lc-sb-ln-w" data-tone={tone}>
+          <span ref={line} className="lc-sb-ln-w" data-tone={tone}>
             {words}
           </span>
           {where}

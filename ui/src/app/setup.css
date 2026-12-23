@@ -306,7 +306,7 @@ html[data-native="mac"] .lc-wel {
   flex: 0 1 auto;
   grid-template-rows: 0fr;
   min-height: 0;
-  transition: grid-template-rows 220ms var(--l-ease-out);
+  transition: grid-template-rows var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-wel-fold > div {
   display: flex;
@@ -314,7 +314,7 @@ html[data-native="mac"] .lc-wel {
   min-height: 0;
   overflow: hidden;
   opacity: 0;
-  transition: opacity 200ms var(--l-ease-out);
+  transition: opacity var(--lc-fold-hide) ease;
 }
 .lc-wel-fold > div > * {
   flex: none;
@@ -326,6 +326,7 @@ html[data-native="mac"] .lc-wel {
   overflow: clip;
   overflow-clip-margin: 4px;
   opacity: 1;
+  transition: opacity var(--lc-fold-show) ease var(--lc-fold-show-after);
 }
 .lc-wel-fold > div > .lc-wel-fscroll {
   flex: 0 1 auto;
@@ -356,7 +357,6 @@ html[data-native="mac"] .lc-wel {
   align-items: center;
   gap: 8px;
   padding-top: 10px;
-  animation: l-swap-in 200ms var(--l-ease-out) backwards;
 }
 .lc-wel-keyf {
   display: inline-flex;
@@ -606,7 +606,7 @@ html[data-native="mac"] .lc-wel {
   }
 }
 .lc-wel-chev {
-  transition: rotate 200ms var(--l-ease-out);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-wel-more[aria-expanded="true"] > .lc-wel-chev {
   rotate: 180deg;

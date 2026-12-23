@@ -22,6 +22,7 @@
   scrollbar-width: none;
 }
 .ld-dr-rows {
+  position: relative;
   display: flex;
   flex-direction: column;
 }

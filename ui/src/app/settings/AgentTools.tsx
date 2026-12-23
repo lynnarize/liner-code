@@ -10,15 +10,15 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode, t
 import type { BuiltinProvider, CheckTier, CustomModel, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow } from "@contracts";
 import { ACCOUNT_HOME, ENDPOINT_TOOL, endpointKey, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I, ModelMark, StepMark } from "../icons";
 import { accessOf, makerName, markOf, since } from "../model";
 import * as os from "../os";
+import { Select } from "../Select";
 import { groupOf, SERVICES } from "../services";
-import { LookAgain, NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { LookAgain, NamedSwitch, Pop, Row as MenuRow, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { Empty } from "../system";
 import { Fold, HostTile, Mono, Pill, Row, Section, Status, Tag, type Tone } from "./parts";
 import { inToolOrder, toolName } from "./tools";
@@ -246,7 +246,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
             </button>
           )}
         </Row>
-        {adding === "endpoint" && <EndpointForm taken={endpoints} onDone={() => setAdding(null)} />}
+        <Unfold open={adding === "endpoint"}><EndpointForm taken={endpoints} onDone={() => setAdding(null)} /></Unfold>
         <Row lead={<HostTile><I.agents size={16} /></HostTile>} title="Another account" note="A second sign-in for a tool you have, such as work and personal, or a router">
           {adding !== "account" && (
             <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding("account")}>
@@ -254,7 +254,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
             </button>
           )}
         </Row>
-        {adding === "account" && <AccountForm tools={providers.filter((p) => !p.id.includes(".") && p.id !== "demo" && p.adapter)} taken={accounts} onDone={() => setAdding(null)} />}
+        <Unfold open={adding === "account"}><AccountForm tools={providers.filter((p) => !p.id.includes(".") && p.id !== "demo" && p.adapter)} taken={accounts} onDone={() => setAdding(null)} /></Unfold>
         <Row lead={<HostTile><I.blocks size={16} /></HostTile>} title="Another agent" note="Gemini CLI, Goose, Amp and more from the ACP registry, or a command of your own">
           <Pop label="Add an agent" align="end" width={440} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger="Add">
             {(close) => <Registry onDone={close} />}
@@ -514,7 +514,8 @@ function ToolModels({ p }: { p: ProviderInfo }) {
   const legacy = p.models.filter((m) => m.legacy);
   const q = query.trim().toLowerCase();
   const found = q ? live.filter((m) => `${m.label} ${m.id}`.toLowerCase().includes(q)) : live;
-  const shown = q || all ? found : found.slice(0, FIRST);
+  const shown = q ? found : found.slice(0, FIRST);
+  const rest = q ? [] : found.slice(FIRST);
   const pics = p.available && p.adapter;
   const set = (m: string, v: boolean | null) => {
     const { [toolPicturesKey(p.id, m)]: _was, ...rest } = mine;
@@ -523,6 +524,20 @@ function ToolModels({ p }: { p: ProviderInfo }) {
   const n = live.length;
   const from = p.modelsFrom === "cli" ? `${p.label} listed ${n === 1 ? "this one" : `these ${n}`}${p.modelsAt ? `, ${since(p.modelsAt)}` : ""}.` : p.modelsFrom === "builtin" ? `${p.label} couldn't list its models, so these are the ones Liner Code knows it takes.` : `Asking ${p.label} for its models.`;
   const canAdd = p.available && p.adapter && p.id !== "demo";
+  const line = (m: ProviderInfo["models"][number]) => {
+    const set_ = mine[toolPicturesKey(p.id, m.id)];
+    const yours = m.custom ? custom.find((c) => c.provider === p.id && c.id === m.id) : undefined;
+    return (
+      // Switching a model on is going back to the default (null), so the switch alone sets it either way.
+      <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} pics={pics ? (set_ ?? true) : undefined} which={yours ? "you added it" : set_ === undefined ? undefined : "you set this"} onPics={(on) => set(m.id, on ? null : false)}>
+        {yours && (
+          <button type="button" className="lc-ib l-focus" aria-label={`Remove ${m.label}`} title="Remove" onClick={() => save({ customModels: custom.filter((x) => x !== yours) })}>
+            <I.trash size={16} />
+          </button>
+        )}
+      </ModelLine>
+    );
+  };
   return (
     <Section title="Models" aside={n ? `${n} · the picker shows the ones you use` : undefined} note={from}>
       {live.length >= FINDS_FROM && (
@@ -533,29 +548,17 @@ function ToolModels({ p }: { p: ProviderInfo }) {
           </span>
         </div>
       )}
-      {shown.map((m) => {
-        const set_ = mine[toolPicturesKey(p.id, m.id)];
-        const yours = m.custom ? custom.find((c) => c.provider === p.id && c.id === m.id) : undefined;
-        return (
-          // Switching a model on is going back to the default (null), so the switch alone sets it either way.
-          <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} pics={pics ? (set_ ?? true) : undefined} which={yours ? "you added it" : set_ === undefined ? undefined : "you set this"} onPics={(on) => set(m.id, on ? null : false)}>
-            {yours && (
-              <button type="button" className="lc-ib l-focus" aria-label={`Remove ${m.label}`} title="Remove" onClick={() => save({ customModels: custom.filter((x) => x !== yours) })}>
-                <I.trash size={16} />
-              </button>
-            )}
-          </ModelLine>
-        );
-      })}
+      <UnfoldRows className="lc-st-unrows" view={q}>{shown.map(line)}</UnfoldRows>
+      <Unfold open={all && rest.length > 0} className="lc-st-unrows"><UnfoldRows className="lc-st-unrows">{rest.map(line)}</UnfoldRows></Unfold>
       {q && !found.length && <p className="lc-st-none lc-quiet">No model of {p.label} matches that.</p>}
       {!live.length && <p className="lc-st-none lc-quiet">{p.modelsFrom ? `${p.label} lists no models.` : `Asking ${p.label} for its models.`}</p>}
-      {older && legacy.map((m) => <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} />)}
+      <Unfold open={older} className="lc-st-unrows">{legacy.map((m) => <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} />)}</Unfold>
       {/* A model id you added that the tool now lists itself isn't in its models any more (api.ts withCustom), so it stays here to remove. */}
-      {custom
+      <UnfoldRows className="lc-st-unrows">{custom
         .filter((c) => c.provider === p.id && !p.models.some((m) => m.custom && m.id === c.id))
         .map((c) => (
           <CustomModelRow key={`c:${c.id}`} c={c} note={`You added it; ${p.label} lists it now too`} />
-        ))}
+        ))}</UnfoldRows>
       {(found.length > FIRST && !q) || legacy.length || canAdd ? (
         <div className="lc-at-foot">
           {found.length > FIRST && !q && (
@@ -576,7 +579,7 @@ function ToolModels({ p }: { p: ProviderInfo }) {
           )}
         </div>
       ) : null}
-      {adding && <CustomModelForm p={p} onDone={() => setAdding(false)} />}
+      <Unfold open={adding}><CustomModelForm p={p} onDone={() => setAdding(false)} /></Unfold>
     </Section>
   );
 }
@@ -595,7 +598,7 @@ function CustomModelForm({ p, onDone }: { p: ProviderInfo; onDone: () => void })
   };
   return (
     <div className="lc-st-form lc-at-cm">
-      <input className="lc-input lc-mono" autoFocus value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? add() : e.key === "Escape" && (e.preventDefault(), onDone()))} placeholder="Model id" aria-label="Model id" aria-invalid={clash || undefined} spellCheck={false} />
+      <input className="lc-input lc-mono" ref={takeFocus} value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? add() : e.key === "Escape" && (e.preventDefault(), onDone()))} placeholder="Model id" aria-label="Model id" aria-invalid={clash || undefined} spellCheck={false} />
       <input className="lc-input" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Name (optional)" aria-label="Name" />
       <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
         Done
@@ -641,7 +644,13 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
   const guessAgain = () => save({ endpoints: all.map((x) => (x === e ? { ...e, pictures: undefined } : x)) });
   const q = query.trim().toLowerCase();
   const found = q ? e.models.filter((m) => m.toLowerCase().includes(q)) : e.models;
-  const shown = q || more ? found : found.slice(0, FIRST);
+  const shown = q ? found : found.slice(0, FIRST);
+  const rest = q ? [] : found.slice(FIRST);
+  const line = (m: string) => {
+    const mine = e.pictures?.[m];
+    const guess = picturesGuess(e.protocol, m);
+    return <ModelLine key={m} mark={`${pid}:${m}`} label={m} pics={mine ?? guess} which={mine === undefined ? "a guess" : "you set this"} onPics={(on) => set(m, on)} />;
+  };
   const differs = e.models.some((m) => e.pictures?.[m] !== undefined && e.pictures[m] !== picturesGuess(e.protocol, m));
   return (
     <Section title="Models" aside={`${e.models.length} · the ones you gave it`} note="A model that doesn't take pictures gets a frame's outline and console errors in words instead.">
@@ -653,18 +662,15 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
           </span>
         </div>
       )}
-      {shown.map((m) => {
-        const mine = e.pictures?.[m];
-        const guess = picturesGuess(e.protocol, m);
-        return <ModelLine key={m} mark={`${pid}:${m}`} label={m} pics={mine ?? guess} which={mine === undefined ? "a guess" : "you set this"} onPics={(on) => set(m, on)} />;
-      })}
-      {yours.map((c) => (
+      {shown.map(line)}
+      <Unfold open={more && rest.length > 0} className="lc-st-unrows">{rest.map(line)}</Unfold>
+      <UnfoldRows className="lc-st-unrows">{yours.map((c) => (
         <ModelLine key={`c:${c.id}`} mark={`${pid}:${c.id}`} label={c.label || c.id} title={c.id} which="you added it">
           <button type="button" className="lc-ib l-focus" aria-label={`Remove ${c.label || c.id}`} title="Remove" onClick={() => save({ customModels: custom.filter((x) => x !== c) })}>
             <I.trash size={16} />
           </button>
         </ModelLine>
-      ))}
+      ))}</UnfoldRows>
       {(found.length > FIRST && !q) || differs || (canAdd && !adding) ? (
         <div className="lc-at-foot">
           {found.length > FIRST && !q && (
@@ -686,7 +692,7 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
           )}
         </div>
       ) : null}
-      {adding && p && <CustomModelForm p={p} onDone={() => setAdding(false)} />}
+      <Unfold open={adding && Boolean(p)}>{p && <CustomModelForm p={p} onDone={() => setAdding(false)} />}</Unfold>
     </Section>
   );
 }
@@ -724,13 +730,11 @@ function Working({ p, id, row, busy, onCheck }: { p?: ProviderInfo; id: string; 
           {busy === 2 ? "Checking" : of(2).length ? "Check again" : "Check"}
         </button>
       </Row>
-      {(of(2).length > 0 || busy === 2) && <div className="lc-at-sub">{tierRows(2)}</div>}
-      {(of(3).length > 0 || busy === 3) && (
-        <>
+      <Unfold open={of(2).length > 0 || busy === 2} className="lc-st-unfold"><div className="lc-at-sub">{tierRows(2)}</div></Unfold>
+      <Unfold open={of(3).length > 0 || busy === 3} className="lc-st-unrows">
           <Row lead={<span className="lc-st-mark"><I.send size={16} /></span>} title="Test message" note={busy === 3 ? "Sending it now" : `Sent ${since(Math.max(...of(3).map((c) => c.at)))}`} />
           <div className="lc-at-sub">{tierRows(3)}</div>
-        </>
-      )}
+      </Unfold>
     </Section>
   );
 }
@@ -960,11 +964,11 @@ function AccountForm({ tools, taken, onDone }: { tools: ProviderInfo[]; taken: T
       <div className="lc-st-form-g">
         <label>
           <span>Tool</span>
-          <Select options={tools.map((p) => ({ value: p.id, label: p.label }))} value={tool} onValueChange={setTool} placeholder="Tool" />
+          <Select name="Tool" options={tools.map((p) => ({ value: p.id, label: p.label }))} value={tool} onValueChange={setTool} placeholder="Tool" />
         </label>
         <label>
           <span>Name</span>
-          <input className="lc-input" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Work" aria-invalid={clash || undefined} />
+          <input className="lc-input" ref={takeFocus} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Work" aria-invalid={clash || undefined} />
         </label>
         {homeVar && (
           <label className="lc-st-form-w">
@@ -1059,6 +1063,7 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
         <label className="lc-st-form-w">
           <span>Service</span>
           <Select
+            name="Service"
             options={[...SERVICES.map((s) => ({ value: s.id, label: s.label, hint: s.local ? "no key" : new URL(s.url).host, group: groupOf(s) })), { value: "other", label: "Another service", hint: "its address and protocol", group: "Anything else" }]}
             value={service}
             onValueChange={pickService}
@@ -1067,11 +1072,11 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
         </label>
         <label>
           <span>Name</span>
-          <input className="lc-input" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="DeepSeek" aria-invalid={clash || undefined} />
+          <input className="lc-input" ref={takeFocus} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="DeepSeek" aria-invalid={clash || undefined} />
         </label>
         <label>
           <span>Speaks</span>
-          <Select options={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))} value={protocol} onValueChange={(v) => setProtocol(v as EndpointProtocol)} placeholder="Protocol" />
+          <Select name="Speaks" options={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))} value={protocol} onValueChange={(v) => setProtocol(v as EndpointProtocol)} placeholder="Protocol" />
         </label>
         <p className="lc-st-form-w lc-quiet" style={{ margin: 0, fontSize: 12 }}>
           {proto.note}
@@ -1104,16 +1109,16 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
           <span>Models, one a line</span>
           <textarea className="lc-input lc-mono" rows={2} value={models} onChange={(e) => setModels(e.target.value)} placeholder="Its model ids, as its docs give them" spellCheck={false} />
         </label>
-        {found && found.length > 0 && (
-          <div className="lc-st-form-w" style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="group" aria-label="Models it lists">
-            {found.slice(0, 40).map((m) => (
+        <Unfold open={Boolean(found?.length)} className="lc-st-form-w">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="group" aria-label="Models it lists">
+            {found?.slice(0, 40).map((m) => (
               // Picked is the pressed plate, not ink: ink is the form's one action, Add endpoint.
               <button key={m} type="button" className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed={list.includes(m)} onClick={() => pick(m)}>
                 {m}
               </button>
             ))}
           </div>
-        )}
+        </Unfold>
       </div>
       <p className="lc-quiet lc-st-form-n">{clash ? `There's already an endpoint called ${label.trim()}.` : `Its key goes to ${os.keyStore()}, and only to the tool's process when a session runs on it.`}</p>
       <div className="lc-st-form-f">

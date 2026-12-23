@@ -30,7 +30,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 */
 const KEPT: [file: string, mark: string][] = [
   ["Composer.tsx", "aria-label={clear.label}"],
-  ["Composer.tsx", "aria-label={`Remove ${f.name}`}"],
+  ["Composer.tsx", "aria-label={`Remove ${file.name}`}"],
   ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],
   // The same chip in the message box's picture mode (Pictures.tsx PictureAsk): its cross as small as the dock's.
   ["design/Pictures.tsx", "aria-label={`Leave ${name} out`}"],
@@ -65,7 +65,8 @@ const KEPT: [file: string, mark: string][] = [
   ["Composer.tsx", 'aria-label="Move down" onClick={() => setQueue('],
   ["Composer.tsx", 'title="Edit it in place"'],
   ["Composer.tsx", 'aria-label="Remove"'],
-  ["Timeline.tsx", 'aria-label="Copy the error"'],
+  // The one Copy button draws its icon and its tick at the size it is given, 16 unless said: an error's, in a card, asks for 14.
+  ["ui.tsx", "lc-ib lc-copy l-focus"],
 ];
 
 // An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).

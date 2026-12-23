@@ -9,7 +9,7 @@
 
   Beside a question about a problem (no scan), it shows that one problem instead.
 */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type TransitionEvent } from "react";
 import type { FindingState, ScanRecord, SecondLookState, SecurityFinding, Severity, ThreatModel } from "@contracts";
 import { lookText, noSeverities, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL } from "@contracts";
 import { I, StepMark } from "../icons";
@@ -31,7 +31,10 @@ function noteOf(f: SecurityFinding, scan: ScanRecord | null, waiting: boolean) {
   return [placeOf(f), look].filter(Boolean).join(" · ");
 }
 
-export function FoundPanel({ scanId, threadId, projectId, finding, paused, left, data, onClose }: {
+export function FoundPanel({ leaving, onLeft, scanId, threadId, projectId, finding, paused, left, data, onClose }: {
+  /** Shut, and fading as its column closes over it (ScanSession.tsx); `onLeft` hears that it has. */
+  leaving?: boolean;
+  onLeft?: (e: TransitionEvent) => void;
   /** The scan's record (ScanRecord.id); unset for a fix or a question. */
   scanId?: string;
   threadId: string;
@@ -49,6 +52,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
   onClose?: () => void;
 }) {
   void threadId;
+  const gone = leaving ? { "data-leaving": "", inert: true, "aria-hidden": true, onTransitionEnd: onLeft } : {};
   const live = useScan(data ? undefined : scanId);
   const scan = data?.scan ?? live;
   const project = projectId ?? scan?.projectId;
@@ -103,7 +107,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
     // The double-check's own words, in today's words even when saved before them (lookText).
     const said = f && f.look.state !== "none" ? lookText(f.look) : undefined;
     return (
-      <aside className="lsc-found" aria-label="The problem">
+      <aside {...gone} className="lsc-found" aria-label="The problem">
         <PaneHead name="Problem" onClose={onClose} />
         <PaneBody>
           {f ? (
@@ -147,7 +151,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
     { value: "none", label: SECOND_LOOK_LABEL.none },
   ];
   return (
-    <aside className="lsc-found" aria-label={done ? "What the scan found" : "What the scan has found so far"}>
+    <aside {...gone} className="lsc-found" aria-label={done ? "What the scan found" : "What the scan has found so far"}>
       {/* Its head keeps Found, Filter and close; the find field sits right above the list it searches (board 6, FACES-32). */}
       <PaneHead
         name="Found"

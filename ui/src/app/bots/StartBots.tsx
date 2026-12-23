@@ -10,10 +10,11 @@
   beside what to start, over the box (Home's own pickers), and your words start a group chat the first picked leads (botGroups.create), which shows
   you its plan first.
 */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Bot, Project } from "@contracts";
 import { GROUP_BOTS_MAX, GROUPS_ON } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
+import { leaveHome } from "../arrive";
 import { Composer } from "../Composer";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
@@ -48,20 +49,28 @@ export function StartBots({ bots, onBot, group: groupAtFirst = false, first, pro
   const tasks = useEngine((s) => s.botTasks);
   const plans = useEngine((s) => s.botPlans);
   const stops = useStops();
+  const root = useRef<HTMLDivElement>(null);
+  // Sent, the faces go as Home's own chips do, before the box travels to the bot's chat; one that failed brings them back.
+  const [sending, setSending] = useState(false);
   if (!base || !project) return null;
   const flip = (id: string) => setPicked(canGroup ? togglePick(picked, id) : picked[0] === id ? [] : [id]);
   const turnOn = () => lead && void rpc("bots.update", { id: lead.id, paused: false }).catch((e: Error) => toast.error(e.message));
   const send = async (m: { text: string; files: { name: string; data: string }[] }) => {
     try {
       if (!lead) throw new Error("Pick a bot first.");
+      setSending(true);
       if (isGroup && groupProject && onGroup) {
         const g = await rpc("botGroups.create", { leadId: lead.id, others: chosen.slice(1).map((b) => b.id), helper, projectId: groupProject.id, text: m.text, files: m.files });
         onGroup(g.id);
         return;
       }
       await rpc("thread.send", { id: lead.threadId, text: m.text, files: m.files });
+      // The chat's box starts from where this one stands (arrive.ts). A bot on a server has its chat in that computer's own page.
+      const tray = root.current?.querySelector(":scope > .lc-composer > .lc-tray");
+      if (tray && !lead.lives) leaveHome(lead.threadId, tray.getBoundingClientRect(), Date.now());
       onBot(lead.id);
     } catch (e) {
+      setSending(false);
       toast.error(e instanceof Error ? e.message : String(e));
       // Thrown on, so the box puts the words back.
       throw e;
@@ -70,7 +79,7 @@ export function StartBots({ bots, onBot, group: groupAtFirst = false, first, pro
   const mark = helperMark(base);
   const full = canGroup && picked.length >= GROUP_BOTS_MAX;
   return (
-    <div className="lc-home-compose lc-wb-start">
+    <div ref={root} className="lc-home-compose lc-wb-start" data-sending={sending || undefined}>
       {isGroup && picker && (
         <div className="lc-home-pick" role="group" aria-label="Where it works">
           {picker}

@@ -11,6 +11,8 @@ const archive = readFileSync(new URL("../../ui/src/app/settings/Archive.tsx", im
 
 test("Archive's Bring back and Delete reach only the ticked rows it shows, and its bar counts those", () => {
   assert.match(archive, /const tickedShown = all\.filter\(\(t\) => ticked\.has\(t\.id\) && ids\.includes\(t\.id\)\);/, "a ticked row hidden by the find field or a filter is still acted on");
-  assert.match(archive, /\{tickedShown\.length > 0 && \(\s*<div className="lc-ar-bar"/, "the bar shows for ticked rows that are hidden");
-  assert.match(archive, /<span>\{tickedShown\.length\} selected<\/span>/, "the bar counts ticked rows that are hidden");
+  // It fades as it goes, with the count it had, and takes no press by then.
+  assert.match(archive, /const bar = usePresence\(tickedShown\.length > 0, BAR_OUT_MS\);/, "the bar shows for ticked rows that are hidden");
+  assert.match(archive, /if \(tickedShown\.length\) lastTicked\.current = tickedShown\.length;/, "the bar counts ticked rows that are hidden");
+  assert.match(archive, /\{bar\.mounted && \(\s*<div className="lc-ar-bar"[^>]*inert=\{bar\.closing\}[^>]*>\s*<span>\{lastTicked\.current\} selected<\/span>/);
 });

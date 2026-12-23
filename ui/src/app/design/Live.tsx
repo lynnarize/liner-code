@@ -24,7 +24,7 @@ import { I } from "../icons";
 import { useLaunch } from "../launch";
 import { agentOf } from "../model";
 import { MenuFoot, PanelHead, Row, Sep, SubMenu } from "../ui";
-import { PaneButton } from "../Pane";
+import { Over, PaneButton } from "../Pane";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
 import { frames } from "./bridge";
 import { askAgent, shownAsk, useBuilds } from "./BuildTab";
@@ -556,8 +556,8 @@ export function useLiveServer(): { rows: ((close: () => void) => ReactNode) | nu
     : null;
   const floats = (
     <>
-      {asked && (
-        <div className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Restart the server">
+      <Over open={asked !== null} className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Restart the server">
+        {asked && (
           <div className="ld-lpick-ask">
             <span>From .claude/launch.json, this runs:</span>
             <code>{asked.ask.command}</code>
@@ -568,13 +568,11 @@ export function useLiveServer(): { rows: ((close: () => void) => ReactNode) | nu
               </PaneButton>
             </div>
           </div>
-        </div>
-      )}
-      {open && cwd && (
-        <div className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Put the running app on the canvas">
-          <Picker threadId={threadId} onPut={put} onClose={() => openLivePicker(false)} />
-        </div>
-      )}
+        )}
+      </Over>
+      <Over open={Boolean(open && cwd)} className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Put the running app on the canvas">
+        <Picker threadId={threadId} onPut={put} onClose={() => openLivePicker(false)} />
+      </Over>
     </>
   );
   return { rows, floats };

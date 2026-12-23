@@ -310,7 +310,8 @@ test("Typing @ in the group's box offers its bots to ask alone, then your others
   assert.match(box, /if \(bot\?\.at\) \{\s*const m = mentionAt\(v\.slice\(0, caret\)\);\s*if \(m\?\.kind === "@"\) setMention\(m\);\s*\}/);
   assert.match(box, /\{f\.icon \? <span className="lc-mention-f">\{f\.icon\}<\/span> : f\.dir \? <I\.folder size=\{14\} \/> : f\.kind === "@" \? <I\.file size=\{14\} \/>/);
   assert.match(box, /if \(mention\.kind === "@" && atRows\.current\) \{/);
-  assert.match(box, /aria-label=\{mention\.kind === "@" \? \(bot\?\.at \? "Bots" : nameable\.length \? "Bots, folders and files" : "Folders and files"\) :/);
+  // Said as the list opens and kept while it closes, when there is no mention left to read it from (motion-box.test.ts).
+  assert.match(box, /listName\.current = mention\.kind === "@" \? \(bot\?\.at \? "Bots" : nameable\.length \? "Bots, folders and files" : "Folders and files"\) :/);
   assert.match(ui("bots/BotChat.tsx"), /bot=\{\{ name: bot\.name, paused: bot\.paused \? \{ onTurnOn: turnOn \} : undefined \}\}/, "a bot's own chat hands the box no bots for @");
 });
 

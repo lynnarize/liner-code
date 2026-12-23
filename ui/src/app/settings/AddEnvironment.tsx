@@ -20,7 +20,8 @@ import { rpc, rpcMac, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
 import { accessOf } from "../model";
 import * as os from "../os";
-import { closeSheet, openSheet } from "../sheet";
+import { closeSheet, openSheet, useSheetParting } from "../sheet";
+import { copyText, saidCopied } from "../ui";
 import { useNow } from "./LinerMcp";
 import { type ComputerFor, commandLine, hostLine, lostRun, pickerHosts, problemWords, reachHow, resumed, stepNote, stepWords, typedTarget, type ProblemAct } from "./environments.ts";
 import { RunFoot, RunSteps } from "./RunSteps";
@@ -28,7 +29,7 @@ import "./liner-mcp.css";
 import "./environments.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
-const copy = (text: string, said = "Copied") => void navigator.clipboard.writeText(text).then(() => toast(said));
+const copy = (text: string, said?: string) => void copyText(text).then((ok) => ok && saidCopied(said));
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 /** How often a run is read while it goes. */
 const RUN_EVERY_MS = 400;
@@ -65,6 +66,7 @@ export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target
     openSheet(ref.current);
     return stop;
   }, []);
+  useSheetParting(ref);
   // Set while it closes by our own hand, so the close event that follows isn't taken for one the browser made by itself.
   const ours = useRef(false);
   const leave = (then?: () => void) => {

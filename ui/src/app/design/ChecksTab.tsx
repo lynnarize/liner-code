@@ -14,8 +14,8 @@ import { useMemo, useState } from "react";
 import type { DesignFrame } from "@contracts";
 import { I, StepMark } from "../icons";
 import { plural } from "../model";
-import { PaneButton, PaneFoot, PaneNote, PaneRow, PaneSection } from "../Pane";
-import { MenuList, Row } from "../ui";
+import { Over, PaneButton, PaneFoot, PaneNote, PaneRow, PaneSection } from "../Pane";
+import { MenuList, Row, Unfold } from "../ui";
 import { srcDocOf } from "./Frame";
 import { checksOn, fixAll, fixerName, fixOne, KIND_NAME, notAScreen, setChecksOn, show, toFix, useChecks, useChecksOn, useChecksTabUp, usePins, watchChecks, type Finding } from "./checks";
 import { design, getDesign, useDesign } from "./store";
@@ -68,11 +68,11 @@ function Card({ f, n }: { f: Finding; n: number }) {
   const showAt = (w: number) => {
     const fr = getDesign().file?.frames.find((x) => x.id === f.frame);
     if (fr) design.place([{ id: fr.id, w }], { before: [fr] });
-    show(f);
+    show(f, true);
   };
   return (
     <article className="ld-ck-card">
-      <button type="button" className="ld-ck-h l-focus" title="Show it on the canvas" onClick={() => show(f)}>
+      <button type="button" className="ld-ck-h l-focus" title="Show it on the canvas" onClick={() => show(f, true)}>
         <Num n={n} />
         <b className="ld-ell">{frame?.name ?? f.frame}</b>
         <span className="lc-grow" />
@@ -84,7 +84,7 @@ function Card({ f, n }: { f: Finding; n: number }) {
         <PaneButton disabled={busy} onClick={() => void run(() => fixOne(f))}>
           {f.fixLabel ?? "Fix"}
         </PaneButton>
-        {f.kind === "fit" && f.at && frame && f.at !== frame.w ? <PaneButton onClick={() => showAt(f.at!)}>Show at {f.at}</PaneButton> : <PaneButton onClick={() => show(f)}>Show</PaneButton>}
+        {f.kind === "fit" && f.at && frame && f.at !== frame.w ? <PaneButton onClick={() => showAt(f.at!)}>Show at {f.at}</PaneButton> : <PaneButton onClick={() => show(f, true)}>Show</PaneButton>}
       </div>
     </article>
   );
@@ -143,12 +143,13 @@ export function ChecksTab() {
             <PaneRow icon={<I.check size={14} />} value={passedOpen ? "Fold" : undefined} quiet opens={!passedOpen} onClick={() => setPassedOpen(!passedOpen)}>
               {plural(passed.length, "check")} passed
             </PaneRow>
-            {passedOpen &&
-              passed.map(({ frame, p }) => (
+            <Unfold open={passedOpen}>
+              {passed.map(({ frame, p }) => (
                 <PaneRow key={`${frame.id}:${p}`} icon={<I.check size={14} />} value={p} quiet>
                   {frame.name}
                 </PaneRow>
               ))}
+            </Unfold>
           </>
         )}
       </PaneSection>
@@ -277,13 +278,13 @@ export function CheckMarks({ frames, boxOf }: { frames: DesignFrame[]; boxOf: (f
               {first.n}
               {rest.length > 0 && <small>+{rest.length}</small>}
             </button>
-            {open === p.key && rest.length > 0 && (
-              <MenuList className="ld-ck-spot-list" label="The findings here">
+            <Over open={open === p.key && rest.length > 0} className="ld-ck-spot-list">
+              <MenuList label="The findings here">
                 {p.items.map((x) => (
                   <Row key={x.f.key} title={x.f.text} icon={<span className="ld-ck-n">{x.n}</span>} onPick={() => (show(x.f), setOpen(null))} />
                 ))}
               </MenuList>
-            )}
+            </Over>
           </div>
         );
       })}

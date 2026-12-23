@@ -3,12 +3,13 @@
   shape, whose eyes say how it stands. Always decorative: the bot's name is beside it wherever it shows, and how it stands is said
   in words there, so a screen reader hears those, not the drawing.
 */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { Bot, BotFace as Face } from "@contracts";
 import { ColourMark } from "../colour-logos";
 import type { MarkKind } from "../icons";
 import { toolMarkOn } from "../model";
 import { eyeLine, facePictures, ringPicture, TINY_UNDER, type FacePicture } from "./face-draw";
+import { shutsFirst, sleptUntil } from "./blink";
 import { blink, useFaceLook } from "./face-look";
 import { TINT_GLOW, tintOf, type FaceState, type FaceStyle } from "./faces";
 import type { groupFaceList } from "./groups";
@@ -46,6 +47,38 @@ function useReady(want: readonly FacePicture[]): readonly FacePicture[] {
   return now;
 }
 
+/** The eyes close before a face falls asleep, and open once it has woken: ms, half a blink each way. */
+const CLOSE_MS = 110;
+const OPEN_MS = 160;
+/**
+  The state a face draws while it goes to another. Awake to asleep (Pause) and back (Turn on, Wake it up) are the person's own
+  presses, so the eyes close and open rather than change in one frame: awake holds until they are shut. Every other change is at once,
+  as most come from the bot's turns, and the newest state always wins. `shut` is what the sleeping face is drawn with, made ready
+  meanwhile. Nothing on a face's first frame, nor where its eyes are no picture of their own (small, or with faces that don't move).
+*/
+function useLids(state: FaceState, eyes: RefObject<HTMLImageElement | null>, canClose: boolean, shut: readonly FacePicture[]): FaceState {
+  const [shown, setShown] = useState(state);
+  const closing = shutsFirst(shown, state, canClose);
+  if (shown !== state && !closing) setShown(state);
+  useEffect(() => {
+    if (!closing) return;
+    const lids = eyes.current?.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(.12)" }], { duration: CLOSE_MS, easing: "ease-in", fill: "forwards" });
+    let on = true;
+    void Promise.all([lids?.finished.catch(() => {}), fetchAll(shut)]).then(() => on && setShown("asleep"));
+    return () => ((on = false), lids?.cancel());
+  }, [closing]);
+  return closing ? "awake" : state;
+}
+/** The other half: eyes that come into the picture on a face that slept until now open, on their own line. */
+function useWaking(awake: boolean, state: FaceState, eyes: RefObject<HTMLImageElement | null>) {
+  const slept = useRef(false);
+  useLayoutEffect(() => {
+    if (awake && slept.current) eyes.current?.animate([{ transform: "scaleY(.12)" }, { transform: "scaleY(1)" }], { duration: OPEN_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    // Its new pictures may come a moment after its state: until they do it still sleeps.
+    slept.current = sleptUntil(awake, state, slept.current);
+  }, [awake, state]);
+}
+
 /**
   `who` is the bot's id, for its own moment to blink; without it bots with one face blink together. `drawn` draws it one way
   whatever Settings says (Settings' own pictures of the two). `ring` puts a thin ring of paper round it (GroupFaces).
@@ -56,9 +89,12 @@ const BARE = 20;
 export function BotFace({ face, state = "awake", size = 26, who, drawn, ring }: { face: Face | undefined; state?: FaceState; size?: number; who?: string; drawn?: FaceStyle; ring?: boolean }) {
   const look = useFaceLook();
   const style = drawn ?? look.style;
-  const pictures = useReady(facePictures({ face, state, style, dark: look.dark, tiny: size < TINY_UNDER }, look.moves));
   const eyes = useRef<HTMLImageElement>(null);
+  const tiny = size < TINY_UNDER;
+  const drawnAs = (st: FaceState) => facePictures({ face, state: st, style, dark: look.dark, tiny }, look.moves);
+  const pictures = useReady(drawnAs(useLids(state, eyes, look.moves && !tiny, drawnAs("asleep"))));
   const blinks = pictures.some((p) => p.k === "eyes");
+  useWaking(blinks, state, eyes);
   const moment = who ?? `${face?.shape}:${face?.tint}`;
   useEffect(() => (blinks && eyes.current ? blink(eyes.current, moment) : undefined), [blinks, moment]);
   return (

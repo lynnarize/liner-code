@@ -221,11 +221,11 @@ export function Search({ open, onOpenChange, items, only, placeholder, here, onS
   const [pages, setPages] = useState<{ title: string; items: SearchItem[] }[]>([]);
   // The row picked, by its id: rows that come in from the engine never move it off what you were on.
   const [picked, setPicked] = useState<string | null>(null);
-  const [run, setRun] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [listH, setListH] = useState<number | null>(null);
   const [hl, setHl] = useState<{ y: number; h: number } | null>(null);
   const byPointer = useRef(false);
+  const justOpened = useRef(false);
   // The row the arrows took you to: the only one of those that change something which Enter runs.
   const [moved, setMoved] = useState<string | null>(null);
   const held = useHeld(open);
@@ -273,6 +273,7 @@ export function Search({ open, onOpenChange, items, only, placeholder, here, onS
       setPages([]);
       setPicked(null);
       setListH(null);
+      justOpened.current = true;
       d.showModal();
       requestAnimationFrame(() => input.current?.focus());
       feedback.play("tap", 4);
@@ -307,28 +308,32 @@ export function Search({ open, onOpenChange, items, only, placeholder, here, onS
   useLayoutEffect(() => {
     const el = inner.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setListH(Math.min(el.offsetHeight, 420)));
+    const ro = new ResizeObserver(() => {
+      // Out of sight it has no height, and one kept from then grew the list as the search opened.
+      if (!el.offsetHeight) return;
+      // The first since it opened is its height, not a change of it.
+      if (list.current) list.current.style.transition = justOpened.current ? "none" : "";
+      justOpened.current = false;
+      setListH(Math.min(el.offsetHeight, 420));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [open, pages.length]);
 
   const select = (item: SearchItem | undefined, beside?: boolean) => {
-    if (!item || (beside && !item.onBeside)) return;
+    // Already chosen, and only fading out: a second press on the way runs nothing twice.
+    if (!open || !item || (beside && !item.onBeside)) return;
     if (item.items) {
       setPages((p) => [...p, { title: item.label, items: item.items!.map((x) => ({ ...x, group: "" })) }]);
       setQuery("");
       feedback.play("tick", 5);
       return;
     }
-    setRun(item.id);
     feedback.play("tap", 6);
-    window.setTimeout(() => {
-      setRun(null);
-      // Closed first, so what opens takes the keyboard and isn't sent back to where you were.
-      if (!item.keepOpen) onOpenChange(false);
-      if (beside) item.onBeside!();
-      else item.onSelect?.();
-    }, 80);
+    // Closed first, so what opens takes the keyboard and isn't sent back to where you were.
+    if (!item.keepOpen) onOpenChange(false);
+    if (beside) item.onBeside!();
+    else item.onSelect?.();
   };
   const up = () => (setPages((p) => p.slice(0, -1)), setQuery(""));
   const move = (to: number) => {
@@ -414,7 +419,6 @@ export function Search({ open, onOpenChange, items, only, placeholder, here, onS
                       aria-selected={i === at}
                       data-index={i}
                       data-active={i === at || undefined}
-                      data-picked={run === row.id || undefined}
                       className="l-cmd__item"
                       onPointerMove={() => i !== at && ((byPointer.current = true), setMoved(null), setPicked(row.id))}
                       onClick={(e) => select(row, (e.metaKey || e.ctrlKey) && Boolean(row.onBeside))}

@@ -217,7 +217,9 @@ test("Nothing that sits in the page lifts: the line ask, editing a message, a ba
   }
   // Editing in place rings only while you write in it; the line ask's field (the shared box) wears its own ring.
   assert.equal(one(surfaces, ".lc-you-edit:focus-within", "box-shadow"), one(sheet("app.css"), ".lc-sbox:focus-within", "box-shadow"));
-  assert.match(src("app/Review.tsx"), /<div className="lc-rv-ask">[\s\S]*?<SendBox /);
+  // The card is LineAsk's, and both views put the shared box in it.
+  assert.match(src("app/Review.tsx"), /<div ref=\{me\} className="lc-rv-ask">/);
+  assert.equal(src("app/Review.tsx").match(/<LineAsk [\s\S]*?<SendBox /g)?.length, 2);
   const app = sheet("app.css");
   const hover = '.lc-bgs-t:not([data-on], [aria-disabled="true"]):hover';
   assert.equal(blocks(app, hover).length, 0, "a background tile lifts on a shadow as you point at it");

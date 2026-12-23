@@ -27,7 +27,7 @@ test("Fix it's ask lands the keyboard on its heading, never on Start the fix, so
   const panel = app("security/FindingPanel.tsx");
   const ask = span(panel, "function FixAsk(", "export function FindingPanel(");
   // The heading takes the keyboard as the ask opens, and names the ask for a screen reader.
-  assert.match(ask, /<h3 ref=\{head\} id=\{`lf-x-ask-\$\{f\.id\}`\} tabIndex=\{-1\}>/, "the ask's heading can't take the keyboard");
+  assert.match(ask, /<h3 ref=\{head\} id=\{`lf-x-ask-\$\{f\.id\}`\} tabIndex=\{-1\} data-back>/, "the ask's heading can't take the keyboard");
   assert.match(ask, /useEffect\(\(\) => head\.current\?\.focus\(\{ preventScroll: true \}\), \[\]\)/, "the ask doesn't put the keyboard on its heading as it opens");
   assert.match(ask, /aria-labelledby=\{`lf-x-ask-\$\{f\.id\}`\}/, "the ask isn't named by its heading");
   // Nothing in the ask moves the keyboard onto its ink button (Start the fix): Enter there would start a fix.

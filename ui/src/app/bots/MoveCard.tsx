@@ -6,7 +6,7 @@
   say what becomes of the server's copy (server-words.ts takeBackWords). Every call goes to the Mac's own engine, also from a
   server's page, which reads the moves again while one runs: the Mac's events don't reach it.
 */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bot, MoveState } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { readServers, rpcMac, useEngine } from "../engine";
@@ -14,6 +14,7 @@ import { useEvery } from "../mirror";
 import { RunSteps } from "../settings/RunSteps";
 import { ConfirmDialog } from "../system";
 import { BotFace } from "./Face";
+import { FoldsAway } from "./leaving";
 import { moveEnded, moveGoes, moveShown, moveStepAt, moveSteps, moveStepWords, moveTitle, stuckWords, takeBackWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
@@ -98,8 +99,9 @@ export function MoveCard({ bot }: { bot: Bot }) {
 }
 function Card({ m, bot, onShut }: { m: MoveState; bot: Bot; onShut: () => void }) {
   const v = useMove(m, bot);
+  const card = useRef<HTMLElement>(null);
   return (
-    <section className="lc-mvc" aria-label={`${bot.name}'s move to ${v.there}`}>
+    <section ref={card} className="lc-mvc" aria-label={`${bot.name}'s move to ${v.there}`}>
       <header>
         <BotFace face={bot.face} who={bot.id} state="asleep" size={20} />
         <b>{v.title}</b>
@@ -116,6 +118,7 @@ function Card({ m, bot, onShut }: { m: MoveState; bot: Bot; onShut: () => void }
           </button>
         )}
       </footer>
+      <FoldsAway of={card} />
     </section>
   );
 }

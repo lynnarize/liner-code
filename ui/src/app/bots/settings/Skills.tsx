@@ -11,6 +11,7 @@ import { BOT_SKILLS_MAX, SKILL_NAME_MAX, SKILL_TEXT_MAX, SKILL_WHEN_MAX } from "
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
+import { useGlide } from "../../glide";
 import { TwoPress } from "../../system";
 import { MenuList, NamedSwitch, Pop, Row } from "../../ui";
 import { BotFace } from "../Face";
@@ -40,6 +41,9 @@ export function Skills({ bot, locked, inner, list, onList }: { bot: Bot; /** It 
   // One switched on is the bot's own from that moment, before these are read again.
   const could = (found?.list ?? []).filter((f) => !f.newer && !list?.some((s) => s.src === f.key));
   const seen = found?.list.find((f) => f.key === open);
+  // One switched on or off goes to its new place in the list, with the focus on its switch (stay).
+  const rows = useRef<HTMLUListElement>(null);
+  useGlide(() => rows.current, () => ({ pick: "[data-place]", key: (e) => e.dataset.place }), [list, found]);
   const take = (f: FoundSkill) => rpc("bots.takeSkill", { id: bot.id, key: f.key, print: f.print }).then(onList);
   // Switched on or off, one of a project's or Liner's changes places in the list: the focus stays on its switch.
   const stay = (key: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-skill="${CSS.escape(key)}"] [role="switch"]`)?.focus());
@@ -86,11 +90,11 @@ export function Skills({ bot, locked, inner, list, onList }: { bot: Bot; /** It 
           <p className="lc-bs-ln">None yet. Write one down when {bot.name} should do something your way every time.</p>
         </section>
       ) : (
-        <ul className="lc-bs-card" aria-labelledby="lc-bs-skills">
+        <ul ref={rows} className="lc-bs-card" aria-labelledby="lc-bs-skills">
           {list.map((s) => {
             const Icon = ICON[s.by] ?? I.book;
             return (
-              <li key={s.id} className="lc-bs-row lc-bs-two" data-skill={s.src}>
+              <li key={s.id} className="lc-bs-row lc-bs-two" data-skill={s.src} data-place={s.src ?? s.id}>
                 <button type="button" id={`lc-bs-sk-${s.id}`} className="lc-bs-main l-focus" aria-label={`${s.name}. ${from(s)}. Open it`} onClick={() => setOpen(s.id)}>
                   <span className="lc-bs-ic">
                     <Icon size={16} />
@@ -118,7 +122,7 @@ export function Skills({ bot, locked, inner, list, onList }: { bot: Bot; /** It 
             const Icon = ICON[f.by];
             const line = f.no ?? skillFrom({ by: f.by, v: 1 }, bot.name, f.project);
             return (
-              <li key={f.key} className="lc-bs-row lc-bs-two" data-skill={f.key}>
+              <li key={f.key} className="lc-bs-row lc-bs-two" data-skill={f.key} data-place={f.key}>
                 <button type="button" id={`lc-bs-sk-${f.key}`} className="lc-bs-main l-focus" aria-label={`${f.name}. ${line}. Read it`} onClick={() => setOpen(f.key)}>
                   <span className="lc-bs-ic">
                     <Icon size={16} />

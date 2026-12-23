@@ -177,8 +177,9 @@ test("A commit or push that didn't go through says why on the card, not only in 
 });
 
 test("A session hidden behind another keeps its text's room under the message box", () => {
-  assert.match(code("Session.tsx"), /if \(d\.offsetHeight > 0\) threadRef\.current\?\.style\.setProperty\("--lc-dock-h"/, "a hidden session's 0 takes the room away");
-  assert.match(code("security/ScanSession.tsx"), /if \(d\.offsetHeight <= 0\) return;\s*threadRef\.current\?\.style\.setProperty\("--lc-dock-h"/);
+  assert.match(code("Session.tsx"), /watchFoot\(\{ foot: d, thread: \(\) => threadRef\.current,/);
+  assert.match(code("session-moves.ts"), /if \(!foot\.offsetHeight\) return;[\s\S]*?setProperty\("--lc-dock-h"/, "a hidden session's 0 takes the room away");
+  assert.match(code("security/ScanSession.tsx"), /watchFoot\(\{ foot: d, thread: \(\) => threadRef\.current,/);
 });
 
 test("A problem's panel in a narrow scan starts under the top row, not over its buttons", () => {

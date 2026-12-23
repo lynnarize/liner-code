@@ -12,7 +12,7 @@
   checks theirs (engine/src/sources.ts), it's shown on the same card with the network held, and
   only that card's yes adds it. It runs where every add-on does: never inside Liner Code itself.
 */
-import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AddonAsk, AddonInfo, ConnectionAsk, PanelAsk, PanelIcon, PanelPlace } from "@contracts";
 import { addonKey, summaryOf } from "@contracts";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
@@ -26,12 +26,12 @@ import type { Part } from "./library-ui";
 import { plural, since } from "./model";
 import { startCreator } from "./Modes";
 import { STOPPED_REASON, useStoppedPanels } from "./panelLife";
-import { ConfirmRow, NamedSwitch, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { ConfirmRow, NamedSwitch, Pop, Row, Sep, ShowSidebar, Unfold, UnfoldRows } from "./ui";
 import { PANE_TOOL } from "./Pane";
 import * as os from "./os";
 import { ALL_TOOLS } from "./settings/tools";
 import { Dialog } from "./system";
-import { Plate, Plates, PLATES, Shelf, ShelfPick, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
+import { Plate, Plates, PLATES, Shelf, ShelfPage, ShelfPick, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
 import "./addons-page.css";
 
 // The by-hand form for a connection lives with Settings, which loads only when it's needed.
@@ -260,9 +260,9 @@ export function AddonsPage({ sidebar, onSidebar, onMake, part, open, onOpen }: {
   const lead = !sidebar && <ShowSidebar onShow={onSidebar} />;
   if (picked && !picked.removed)
     return (
-      <div className="lc-apppage lc-ao-page">
+      <ShelfPage className="lc-ao-page">
         <Story a={picked} back={part.value === "addons" ? "Add-ons" : "Library"} lead={lead} failed={failed(picked)} onRetry={() => retry(picked)} onToggle={(enabled) => update(picked.id, { enabled })} onClose={() => onOpen(null)} />
-      </div>
+      </ShelfPage>
     );
   // The search shows once there are more than three to look through; hidden, it holds nothing back.
   const searching = shown.length > 3;
@@ -315,9 +315,9 @@ export function AddonsPage({ sidebar, onSidebar, onMake, part, open, onOpen }: {
         }
       />
       {!shown.length && !removed.length && <p className="lc-ao-lede">Say what you'd like and an agent makes it. Nothing goes in without your yes.</p>}
-      {showRemoved && removed.length > 0 && (
+      <Unfold open={showRemoved && removed.length > 0}>
         <div className="lc-ao-removed">
-          {removed.map((a) => (
+          <UnfoldRows>{removed.map((a) => (
             <div key={a.id} className="lc-ao-row" data-removed>
               <Tile icon={lookOf(a).icon} size={40} glyph={16} />
               <span>
@@ -328,9 +328,9 @@ export function AddonsPage({ sidebar, onSidebar, onMake, part, open, onOpen }: {
                 Bring it back
               </button>
             </div>
-          ))}
+          ))}</UnfoldRows>
         </div>
-      )}
+      </Unfold>
       {off && <p className="lc-ao-banner">Add-ons are off until Liner Code starts again: none reach any tool.</p>}
       {none ? (
         <p className="lc-shelf-none">Nothing matches “{q.trim()}”.</p>
@@ -650,7 +650,8 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
   const [about, setAbout] = useState(false);
   const [opened, setOpened] = useState<Opened | null>(null);
   // Whatever was fetched and not answered goes when the dialog does.
-  useEffect(() => () => void (opened && rpc("addons.drop", { token: opened.token }).catch(() => {})), [opened]);
+  const kept = useRef(false);
+  useEffect(() => () => void (opened && !kept.current && rpc("addons.drop", { token: opened.token }).catch(() => {})), [opened]);
   const look = async () => {
     setBusy(true);
     setWhy("");
@@ -668,12 +669,13 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
     });
   return (
     <Dialog onClose={onClose} title="Add an add-on" width={520} className="lc-ao-add" primary={opened ? undefined : { label: busy ? (/github/i.test(source) ? "Fetching it from GitHub…" : /^\s*[~/.]|^\s*[A-Za-z]:\\/.test(source) ? "Reading it…" : "Fetching it from npm…") : "Add", disabled: !source.trim() || busy, onClick: () => void look() }}>
-      {opened ? (
+      {(done) => opened ? (
         <SourceCard
           o={opened}
           onAdded={(a) => {
-            setOpened(null);
-            onClose();
+            // What was fetched is answered already, and the card stays as it is while the dialog fades: the paste field doesn't come back under it.
+            kept.current = true;
+            done();
             toast.success(`${a.name} is added`, a.panel?.place === "page" ? { action: { label: "Open", onClick: () => openApp({ id: a.id, place: "page" }) } } : undefined);
           }}
           onNo={() => setOpened(null)}
@@ -695,7 +697,7 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
           )}
           <div className="lc-ao-from-row">
             <button type="button" className="lc-ao-quiet l-focus" aria-expanded={about} onClick={() => setAbout((x) => !x)}>
-              <I.chevR size={12} />
+              <I.chevR size={12} className="lc-ao-chev" />
               What can I add?
             </button>
             <span className="lc-grow" />
@@ -704,11 +706,11 @@ function AddFrom({ onClose, onMake }: { onClose: () => void; onMake: () => void 
               Choose a folder…
             </button>
           </div>
-          {about && (
+          <Unfold open={about} className="lc-ao-un">
             <p className="lc-ao-about">
               A connection, which lets your agents work with a service, or a panel or app, which shows beside your sessions or on a page of its own. It's a folder with an addon.json in it. On GitHub, paste the repository's address, or the address of the folder in it that holds the add-on. A DeepSeek Harness plugin on npm comes in by its name (dsh-media-desk, or npm i dsh-media-desk) when it has a page, a panel or an MCP server.
             </p>
-          )}
+          </Unfold>
           <div className="lc-ao-trust">
             <I.alert size={16} />
             <span>Add only what you trust. Before it's turned on, you'll see what it can touch, and it never runs inside Liner Code itself.</span>

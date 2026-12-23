@@ -28,7 +28,7 @@ import type { TreeNode } from "./treeRows";
 import { SurfaceNote, useCwd } from "./Surfaces";
 import { PANE_TOOL, PaneButton, PaneField, PaneFile, PaneFoot, PaneHead, PaneTool, useWrap, WrapTool } from "./Pane";
 import { Empty } from "./system";
-import { Pop, Row, Sep } from "./ui";
+import { copyText, Pop, Row, saidCopied, Sep } from "./ui";
 import { takers, takeWaiting, type Reveal } from "./reveal";
 
 const LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
@@ -74,7 +74,12 @@ const Line = memo(function Line({ i, line, toks, mark, lit, wrap }: { i: number;
 const Code = memo(function Code({ at, scroller, lines, lang, marks, lit, go, wrap }: { at: RefObject<HTMLPreElement | null>; scroller: RefObject<HTMLDivElement | null>; lines: string[]; lang?: Lang; marks: Map<number, "added" | "changed">; lit?: number; go?: { line: number; col?: number; key: string }; wrap: boolean }) {
   const n = lines.length;
   const [span, setSpan] = useState<Span>(() => ({ first: 0, last: Math.min(n, 2 * OVERSCAN + 60) }));
-  const paint = useMemo(() => (lang && n ? painter(lines, lang) : null), [lines, lang]);
+  const paint = useMemo(() => {
+    const p = lang && n ? painter(lines, lang) : null;
+    // The first of the colours at once, for a few milliseconds: a file was drawn plain and then coloured, and one read again lost its colours and got them back.
+    p?.advance(6);
+    return p;
+  }, [lines, lang]);
   const [, setPainted] = useState(0);
   // Characters to a wrapped row, from the panel's width.
   const [cols, setCols] = useState(0);
@@ -311,6 +316,17 @@ function useRendered() {
   return [rendered, setRendered] as const;
 }
 
+/** The open file as it was read: its text, or why it can't be shown as text. */
+type OpenFile = { path: string; text: string; binary: boolean; size: number };
+const sameFile = (a: OpenFile, b: OpenFile) => a.path === b.path && a.text === b.text && a.binary === b.binary && a.size === b.size;
+
+/** What is being read, said only once it has taken a moment (surfaces.css .lc-late): a file on this Mac is here before that, and the words would only flash. */
+const Wait = ({ children }: { children: ReactNode }) => (
+  <div className="lc-late">
+    <span className="l-shimmer lc-files-wait">{children}</span>
+  </div>
+);
+
 /** What Files reads of the timeline: the checkpoints and the turns' marks, and no reply's words, so a streaming reply doesn't redraw the open file. */
 const isFilesView = (it: Item) => it.kind === "checkpoint" || it.kind === "turn";
 
@@ -325,9 +341,13 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
   // Long lines wrap as they do in Changes, under the one switch both share (board 4 topic 5).
   const [wrap, setWrap] = useWrap();
   const [sel, setSel] = useState<string | null>(null);
-  const [file, setFile] = useState<{ path: string; text: string; binary: boolean; size: number } | null>(null);
-  const [image, setImage] = useState<{ path: string; src?: string; error?: string } | null>(null);
-  const [diff, setDiff] = useState<FileDiff | null>(null);
+  // What was read, and of which file (`of`): the same file read again (Look again, a turn that touched it) stays as it is drawn until the answer is here.
+  const [read, setRead] = useState<{ of: string; file: OpenFile; diff: FileDiff | null } | null>(null);
+  const [picture, setPicture] = useState<{ of: string; src?: string; error?: string } | null>(null);
+  const showing = sel ? `${thread.id}:${sel}` : "";
+  const file = read?.of === showing ? read.file : null;
+  const diff = read?.of === showing ? read.diff : null;
+  const image = picture?.of === showing ? picture : null;
   const [err, setErr] = useState<string | null>(null);
   const [rendered, setRendered] = useRendered();
   // The line a link asked for: scrolled to and lit once the file is open.
@@ -392,29 +412,34 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
     if (first) setSel(first[0]);
   }, [changed]);
 
+  const drawn = useRef("");
+  drawn.current = file ? showing : "";
   useEffect(() => {
-    if (!sel) return setFile(null);
+    if (!sel) return;
     let live = true;
-    setFile(null);
-    setDiff(null);
-    setImage(null);
-    void rpc("fs.read", { threadId: thread.id, path: sel })
-      .then((f) => live && setFile({ path: sel, ...f }))
-      .catch((e) => live && setFile({ path: sel, text: e instanceof Error ? e.message : String(e), binary: true, size: 0 }));
+    const again = drawn.current === showing;
+    const text = rpc("fs.read", { threadId: thread.id, path: sel })
+      .then((f): OpenFile => ({ path: sel, ...f }))
+      .catch((e): OpenFile => ({ path: sel, text: e instanceof Error ? e.message : String(e), binary: true, size: 0 }));
+    const c = changed.get(sel);
+    const lines = c
+      ? rpc("checkpoint.diff", { threadId: thread.id, itemId: c.cp })
+          .then((d) => d.files.find((x) => x.path === sel) ?? null)
+          .catch(() => null)
+      : Promise.resolve(null);
+    // A file just picked shows as soon as its text is here. One read again waits for its changed lines too, or their tints would
+    // sit on the wrong lines for a moment.
+    if (!again) void text.then((f) => live && setRead({ of: showing, file: f, diff: null }));
+    void Promise.all([text, lines]).then(([f, d]) => live && setRead((was) => ({ of: showing, file: was?.of === showing && sameFile(was.file, f) ? was.file : f, diff: d })));
     // An image's bytes come apart, at most 10 MB of them.
     if (IMAGE.test(sel))
       void rpc("files.raw", { threadId: thread.id, path: sel })
-        .then((r) => live && setImage({ path: sel, src: `data:${r.mime};base64,${r.data}` }))
-        .catch((e) => live && setImage({ path: sel, error: e instanceof Error ? e.message : String(e) }));
-    const c = changed.get(sel);
-    if (c)
-      void rpc("checkpoint.diff", { threadId: thread.id, itemId: c.cp })
-        .then((d) => live && setDiff(d.files.find((x) => x.path === sel) ?? null))
-        .catch(() => {});
+        .then((r) => live && setPicture({ of: showing, src: `data:${r.mime};base64,${r.data}` }))
+        .catch((e) => live && setPicture({ of: showing, error: e instanceof Error ? e.message : String(e) }));
     return () => {
       live = false;
     };
-  }, [sel, thread.id, changed.get(sel ?? "")?.cp, treeTick]);
+  }, [showing, changed.get(sel ?? "")?.cp, treeTick]);
 
   const nodes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -535,7 +560,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
       </SurfaceNote>
     );
 
-  const copy = (text: string, said: string) => void navigator.clipboard?.writeText(text).then(() => toast(said), () => {});
+  const copy = (text: string, said: string) => void copyText(text).then((ok) => ok && saidCopied(said));
   return (
     <>
       {head}
@@ -543,7 +568,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
         <div className="lc-files-side">
           <div className="lc-files-tree">
             {tree === null ? (
-              <span className="l-shimmer lc-files-wait">Reading the folder</span>
+              <Wait>Reading the folder</Wait>
             ) : nodes.length ? (
               <FileTree key={`${filter}:${query.trim().toLowerCase()}:${asked}`} nodes={nodes} label="Files" defaultExpanded={openDirs} selected={sel} onSelect={(n) => !n.children && (setSel(n.id), setGoto(null))} />
             ) : query.trim() && !err && !(filter === "changed" && !changed.size) ? (
@@ -598,7 +623,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                 {kind === "image" && !asSource ? (
                   // An image, on a checkerboard so a transparent one still reads.
                   !image ? (
-                    <span className="l-shimmer lc-files-wait">Opening {baseOf(sel)}</span>
+                    <Wait>Opening {baseOf(sel)}</Wait>
                   ) : image.error ? (
                     <p className="lc-quiet lc-files-none">{image.error}</p>
                   ) : (
@@ -608,7 +633,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                     </div>
                   )
                 ) : !file ? (
-                  <span className="l-shimmer lc-files-wait">Opening {baseOf(sel)}</span>
+                  <Wait>Opening {baseOf(sel)}</Wait>
                 ) : file.binary ? (
                   <p className="lc-quiet lc-files-none">{!file.size ? file.text : file.size > SHOWS_UP_TO ? `Too large to show here, at ${sizeOf(file.size)}. Open it in your editor.` : `A binary file, ${sizeOf(file.size)}.`}</p>
                 ) : kind === "markdown" && !asSource ? (

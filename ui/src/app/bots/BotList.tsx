@@ -17,7 +17,7 @@
   With no bot the list shows your main bot asleep and what it waits for (first-run.ts firstRunRow).
   Group chats follow while they are switched on (contracts GROUPS_ON), one row each. Styles: bot-list.css (class prefix lc-bl-).
 */
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent } from "react";
 import type { Bot, BotFace as Face, BotFolder, BotGroup, BotTask, Thread } from "@contracts";
 import { BOT_FOLDER_NAME_MAX } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -26,7 +26,8 @@ import { getState, rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { wordRead, wordWrite } from "../kept.ts";
 import { markUnread } from "../row-menu";
-import { ContextMenu, Row, Sep, SubMenu, Tag } from "../ui";
+import { makeGlider, type Glider } from "../glide";
+import { ContextMenu, copyText, Row, saidCopied, Sep, SubMenu, Tag } from "../ui";
 import { listArrows } from "../SideList";
 import { DeleteBot } from "./DeleteBot";
 import { BotFace, GroupFaces, helperMark } from "./Face";
@@ -144,9 +145,36 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
     now, else to the row that took its place.
   */
   const back = useRef<{ id: string; at: number; until: number } | null>(null);
-  const stops = () => [...(root.current?.querySelectorAll<HTMLElement>(".lc-sb-stop") ?? [])];
+  const stops = () => [...(root.current?.querySelectorAll<HTMLElement>(".lc-sb-stop") ?? [])].filter((x) => !x.closest("[data-picture]"));
   const stopOf = (id: string) => stops().find((x) => x.dataset.bot === id || x.dataset.folder === id);
-  const keep = (id: string) => (back.current = { id, at: Math.max(0, stops().findIndex((x) => x.dataset.bot === id || x.dataset.folder === id)), until: Date.now() + 2000 });
+  /*
+    What a press here moved goes to its new place, on the glide every list has (glide.ts), and only then: a bot that wrote or an order
+    that came from the engine is simply there. A folder that opens unrolls its bots and one that folds leaves them fading; so does
+    a bot that was hidden or deleted. One that turns from a row into a pinned face, or back, is another thing in another place: it
+    fades in there and doesn't fly.
+  */
+  const mine = useRef<{ until: number; fold?: boolean; went?: boolean }>({ until: 0 });
+  const moved = (o: { fold?: boolean; went?: boolean } = {}) => (mine.current = { ...o, until: Date.now() + 2000 });
+  const wasPaused = useRef(Boolean(pause));
+  const shape = [Boolean(pause), ...list.pins.map((b) => b.id), "/", ...list.parts.map((p) => [p.id, p.folded, p.headed, ...(p.folded ? [] : p.bots.map((b) => b.id))].join())].join("|");
+  const glider = useRef<Glider | null>(null);
+  glider.current ??= makeGlider();
+  useLayoutEffect(() => {
+    const el = root.current;
+    const m = mine.current;
+    const flipped = wasPaused.current !== Boolean(pause);
+    wasPaused.current = Boolean(pause);
+    glider.current!.pass(el, {
+      pick: ".lc-bl-paused, .lc-sb-stop:is([data-bot], [data-folder])",
+      key: (x) => (x.classList.contains("lc-bl-paused") ? "paused" : x.dataset.folder ? `folder:${x.dataset.folder}` : `${x.classList.contains("lc-bl-pin") ? "pin" : "row"}:${x.dataset.bot}`),
+      still: !flipped && Date.now() > m.until,
+      scroller: el?.closest<HTMLElement>(".lc-sb-scroll"),
+      came: m.fold ? { most: Infinity, wait: 120 } : {},
+      went: m.fold ? { most: 12, alone: true } : m.went || flipped ? {} : false,
+    });
+  }, [shape]);
+  useLayoutEffect(() => () => glider.current?.forget(), []);
+  const keep = (id: string, o?: { went?: boolean }) => (moved(o), back.current = { id, at: Math.max(0, stops().findIndex((x) => x.dataset.bot === id || x.dataset.folder === id)), until: Date.now() + 2000 });
   useEffect(() => {
     const b = back.current;
     if (!b || menu || asking || naming || making) return;
@@ -175,7 +203,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
   const ctl = useRef<Ctl>(null as unknown as Ctl);
   ctl.current = {
     open: onBot,
-    fold: (id) => (id === NO_FOLDER ? foldNone() : id === HIDDEN ? foldHidden() : void rpc("bots.folder.update", { id, folded: !folders.find((f) => f.id === id)?.folded }).catch(fail)),
+    fold: (id) => (moved({ fold: true, went: true }), id === NO_FOLDER ? foldNone() : id === HIDDEN ? foldHidden() : void rpc("bots.folder.update", { id, folded: !folders.find((f) => f.id === id)?.folded }).catch(fail)),
     menu: (kind, id, row, at) => {
       // The menu hands the keyboard back to what had it: the row it was opened on, except in a list that only floats.
       row.focus({ preventScroll: true });
@@ -185,6 +213,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
   };
 
   const newFolder = (botId: string) => {
+    moved();
     setMaking(true);
     void show(botId)
       .then(() => rpc("bots.folder.add", { name: newFolderName(getState().botFolders), botId }))
@@ -247,8 +276,8 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
         {(close) => (
           <div className="lc-bl-menu" onKeyDown={letters}>
             {/* One made on a server is that server's: this Mac has no record of it to pin, sort or hide. */}
-            {at && !own.includes(at) && <Row title="Copy conversation ID" icon={<I.copy size={16} />} disabled={!at.threadId} onPick={() => (close(), void navigator.clipboard.writeText(at.threadId).then(() => void toast("Copied the conversation ID", { duration: 2500 })))} />}
-            {at && own.includes(at) && <BotMenuRows bot={at} chat={chatOf(at, chats)} folders={folders} windows={bridge.opensWindows()} close={close} keep={() => keep(at.id)} onNewFolder={() => newFolder(at.id)} onDelete={() => setDeleting(at.id)} />}
+            {at && !own.includes(at) && <Row title="Copy conversation ID" icon={<I.copy size={16} />} disabled={!at.threadId} onPick={() => (close(), void copyText(at.threadId).then((ok) => ok && saidCopied("Copied the conversation ID", { duration: 2500 })))} />}
+            {at && own.includes(at) && <BotMenuRows bot={at} chat={chatOf(at, chats)} folders={folders} windows={bridge.opensWindows()} close={close} keep={(o) => keep(at.id, o)} onNewFolder={() => newFolder(at.id)} onDelete={() => setDeleting(at.id)} />}
             {atFolder && (
               <>
                 <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setNaming(atFolder.id))} />
@@ -260,7 +289,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
           </div>
         )}
       </ContextMenu>
-      {asking && <DeleteBot bot={asking} onClose={() => (keep(asking.id), setDeleting(null))} />}
+      {asking && <DeleteBot bot={asking} onClose={() => (keep(asking.id, { went: true }), setDeleting(null))} />}
     </div>
   );
 }
@@ -288,11 +317,11 @@ function letters(e: KeyboardEvent<HTMLElement>) {
   rows[to].focus();
 }
 
-function BotMenuRows({ bot, chat, folders, windows, close, keep, onNewFolder, onDelete }: { bot: Bot; chat: Thread | undefined; folders: readonly BotFolder[]; windows: boolean; close: () => void; keep: () => void; onNewFolder: () => void; onDelete: () => void }) {
+function BotMenuRows({ bot, chat, folders, windows, close, keep, onNewFolder, onDelete }: { bot: Bot; chat: Thread | undefined; folders: readonly BotFolder[]; windows: boolean; close: () => void; keep: (o?: { went?: boolean }) => void; onNewFolder: () => void; onDelete: () => void }) {
   const inFolder = folders.find((f) => f.bots.includes(bot.id));
   const m = botMenu(bot, chat, { inFolder: Boolean(inFolder), windows });
   /** Does it and closes the menu; the keyboard follows the bot's row (BotList keep). */
-  const act = (f: () => Promise<unknown>) => () => (keep(), close(), void f().catch(fail));
+  const act = (f: () => Promise<unknown>, o?: { went?: boolean }) => () => (keep(o), close(), void f().catch(fail));
   const move = (folder: string | null) => act(() => show(bot.id).then(() => rpc("bots.folder.put", { botId: bot.id, folder })));
   return (
     <>
@@ -312,9 +341,9 @@ function BotMenuRows({ bot, chat, folders, windows, close, keep, onNewFolder, on
       {m.unread && <Row title={m.unread} icon={<I.bell size={16} />} onPick={act(() => (markUnread(bot.threadId, !chat?.unread), rpc("thread.update", { id: bot.threadId, unread: !chat?.unread })))} />}
       {m.window && <Row title="New window" icon={<I.windows size={16} />} onPick={act(() => bridge.botWindow(bot.id, bot.threadId))} />}
       <Sep />
-      <Row title="Copy conversation ID" icon={<I.copy size={16} />} onPick={act(() => navigator.clipboard.writeText(bot.threadId).then(() => void toast("Copied the conversation ID", { duration: 2500 })))} />
+      <Row title="Copy conversation ID" icon={<I.copy size={16} />} onPick={act(() => copyText(bot.threadId).then((ok) => ok && saidCopied("Copied the conversation ID", { duration: 2500 })))} />
       <Sep />
-      <Row title={m.hide} icon={bot.hidden ? <I.eye size={16} /> : <I.eyeOff size={16} />} onPick={act(() => rpc("bots.hide", { id: bot.id, hidden: !bot.hidden }))} />
+      <Row title={m.hide} icon={bot.hidden ? <I.eye size={16} /> : <I.eyeOff size={16} />} onPick={act(() => rpc("bots.hide", { id: bot.id, hidden: !bot.hidden }), { went: !bot.hidden })} />
       {m.remove && <Row title="Delete" icon={<I.trash size={16} />} forGood onPick={() => (close(), onDelete())} />}
     </>
   );

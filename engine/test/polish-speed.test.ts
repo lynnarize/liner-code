@@ -92,7 +92,7 @@ test("The details card asks nothing of the thread with :has(), looked at again f
   assert.doesNotMatch(css, /:has\([^)]*\.lc-(pin|dcard)/, "a rule asks with :has() whether the card is up");
   const session = src("app/Session.tsx");
   assert.match(session, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
-  assert.match(session, /<aside className="lc-pin"[^>]*>\s*\{cardShown && project && \(/, "the card is drawn on another condition than its toggle's");
+  assert.match(session, /<aside className="lc-pin"[^\n]*>\s*\{cardLife\.mounted && project && \(/, "the card is drawn on another condition than its toggle's");
 });
 
 test("Pages Home and a session don't draw stay out of the first script, and Inbox is fetched at idle so its first open doesn't wait", () => {

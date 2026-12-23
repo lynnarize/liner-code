@@ -29,8 +29,8 @@ import { agentOf, modelLabel, toolMarkOf } from "../model";
 import { ModelPicker } from "../Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
 import { SendBox } from "../Composer";
-import { PaneBody, PaneButton, PaneFoot, PaneHead, PaneTool, PaneWords, PANE_TOOL } from "../Pane";
-import { MenuFoot, PanelHead, Pop, Row, Sep } from "../ui";
+import { PaneBody, PaneButton, PaneFold, PaneFoot, PaneHead, PaneTool, PaneWords, PANE_TOOL } from "../Pane";
+import { MenuFoot, PanelHead, Pop, Row, Sep, Unfold } from "../ui";
 import { OverCard, OverFacts, OverHead, type OverFact } from "../PrOver";
 import { act, MOCK } from "./findings-data";
 import { panelActs, type PanelAct } from "./picks";
@@ -207,8 +207,9 @@ function Change({ change }: { change: NonNullable<FindingFixHow["change"]> }) {
   );
 }
 
+const NO_FOLDS: Set<string> = new Set();
 /** A folded row: its name and a quiet note at its end; open, what it holds under it. */
-function Fold({ title, note, open, onToggle, children }: { title: ReactNode; note?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Fold({ of, title, note, open, onToggle, children }: { /** The problem it is of: another's starts shut, with nothing folding away. */ of: string; title: ReactNode; note?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="lf-x-fold" data-open={open || undefined}>
       <button type="button" className="lf-x-frow l-focus" aria-expanded={open} onClick={onToggle}>
@@ -216,7 +217,9 @@ function Fold({ title, note, open, onToggle, children }: { title: ReactNode; not
         <span className="lf-x-ft">{title}</span>
         {note !== undefined && note !== "" && <span className="lf-x-fn">{note}</span>}
       </button>
-      {open && <div className="lf-x-fbody">{children}</div>}
+      <Unfold key={of} open={open}>
+        <div className="lf-x-fbody">{children}</div>
+      </Unfold>
     </div>
   );
 }
@@ -342,7 +345,7 @@ function FixAsk({ f, busy, onCancel, onStart }: { f: SecurityFinding; busy: bool
       }}
     >
       <div className="lf-x-ask-h">
-        <h3 ref={head} id={`lf-x-ask-${f.id}`} tabIndex={-1}>
+        <h3 ref={head} id={`lf-x-ask-${f.id}`} tabIndex={-1} data-back>
           Fix this problem?
         </h3>
         <span className="lc-grow" />
@@ -404,9 +407,14 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   // Fix it asks first; the ask belongs to this problem only.
-  const [asking, setAsking] = useState(false);
+  const [askingOf, setAskingOf] = useState<string | null>(null);
+  const asking = askingOf === f.id;
+  const setAsking = (on: boolean) => setAskingOf(on ? f.id : null);
   // The folded rows open: How to see it yourself ("see"), the double-check ("look"), History and notes ("history").
-  const [folds, setFolds] = useState<Set<string>>(() => new Set());
+  // Kept with whose they are, so the next problem is simply there with its own shut: the last one's never fold away in it.
+  const [foldsOf, setFoldsOf] = useState<{ of: string; open: Set<string> }>(() => ({ of: f.id, open: new Set() }));
+  const folds = foldsOf.of === f.id ? foldsOf.open : NO_FOLDS;
+  const setFolds = (next: (s: Set<string>) => Set<string>) => setFoldsOf((s) => ({ of: f.id, open: next(s.of === f.id ? s.open : NO_FOLDS) }));
   const who = useWho();
   const fixer = useToolWords(useFixer(f.projectId));
   const tool = fixer.tool;
@@ -420,7 +428,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
     if (takeFixAsk(f.id)) askedFor.current = f.id;
     else if (askedFor.current !== f.id) askedFor.current = null;
     setAsking(askedFor.current === f.id && f.state === "open" && !fixingNow(f));
-    setFolds(new Set());
+    setFolds(() => new Set());
   }, [f.id]);
   // And with an empty note box: the panel stays up across Next, and Enter would add words meant for the last problem to this one.
   useEffect(() => setNote(""), [f.id]);
@@ -435,7 +443,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   const fixing = fixingNow(f);
   const acts = panelActs(f);
   const leftFix = acts.quiet === "see-fix";
-  const fold = (key: string) => ({ open: folds.has(key), onToggle: () => setFolds((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key]))) });
+  const fold = (key: string) => ({ of: f.id, open: folds.has(key), onToggle: () => setFolds((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key]))) });
   // Only a file that stays inside the project's folder opens; anything else has no Open in your editor. The shell checks it again
   // against the project's folder as the engine has it, and never runs it (desktop/src/editor.ts).
   const open = (file: string) => {
@@ -664,10 +672,13 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
       </PaneBody>
 
       {f.state === "open" ? (
-        asking ? (
-          <FixAsk key={f.id} f={f} busy={busy} onCancel={cancelAsk} onStart={startFix} />
-        ) : (
-          // Not a problem and Ask about it at the left, the one ink action at the right (board B): the frame's foot, its words' place left empty as the gap between them.
+        // The ask and the foot change places on one fold, so what is over them gives its room up and has it back smoothly.
+        <Fragment key={f.id}>
+          <PaneFold open={asking}>
+            <FixAsk f={f} busy={busy} onCancel={cancelAsk} onStart={startFix} />
+          </PaneFold>
+          {/* Not a problem and Ask about it at the left, the one ink action at the right (board B): the frame's foot, its words' place left empty as the gap between them. */}
+          <PaneFold open={!asking} still>
           <PaneFoot say={null} className="lf-x-foot">
             <Dismiss key={f.id} onDismiss={(r, note) => run(act.dismiss(f.id, r, note).then((n) => (toast(`Marked not a problem: ${DISMISS_LABEL[r].toLowerCase()}. The next scan won't raise it again.`), onActed?.(n))))} />
             <PaneButton disabled={busy} onClick={() => run(act.ask(f.id).then((t) => (t ? goThread(t.id) : MOCK && toast("Mock: a session to ask about it would open here."))))}>
@@ -683,7 +694,8 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
               </PaneButton>
             )}
           </PaneFoot>
-        )
+          </PaneFold>
+        </Fragment>
       ) : (
         <PaneFoot say={f.state === "dismissed" ? "The next scan won't raise it again." : "A scan that finds it again opens it again."}>
           {acts.quiet && <PaneButton onClick={() => goThread(f.fix?.threadId)}>{ACT_WORDS[acts.quiet]}</PaneButton>}

@@ -92,7 +92,7 @@ test("The field a dialog opens on takes the focus: each one with autoFocus in a 
   assert.match(code("system.tsx"), /ref\.current\?\.querySelector<HTMLElement>\("\[data-autofocus\]"\)\?\.focus\(\);/);
   assert.match(code("AddonsPage.tsx"), /aria-label="Where the add-on is"[^\n]*autoFocus data-autofocus/, "Add an add-on's field loses the focus to the ×");
   const byHand = fn(code("settings/Addons.tsx"), "export function AddByHand(");
-  assert.match(byHand, /aria-label="The connection's manifest"[\s\S]{0,300}autoFocus\s+data-autofocus/, "Connect a service's manifest loses the focus to the ×");
+  assert.match(byHand, /aria-label="The connection's manifest"[\s\S]{0,300}(?:autoFocus|ref=\{takeFocus\})\s+data-autofocus/, "Connect a service's manifest loses the focus to the ×");
   // A picker in a dialog marks its own search field.
   assert.match(code("Models.tsx"), /data-autofocus=\{autoFocus \|\| undefined\}/);
 });
@@ -143,7 +143,7 @@ test("Open in Liner Design finds a design stored under its squashed title instea
 test("The key-hints test lets Liner Design's Play banner keep its one Esc key cap, which board 6 approved", () => {
   const face = src("design/DesignFace.tsx");
   assert.equal(face.match(/<kbd\b/g)?.length, 1, "the Play banner's Esc cap is gone, or another key cap came");
-  assert.match(face, /<div className="ld-scrub ld-play"[\s\S]*?<kbd className="ld-kc">esc<\/kbd>/);
+  assert.match(face, /<Over plain open=\{play\} className="ld-scrub ld-play"[\s\S]*?<kbd className="ld-kc">esc<\/kbd>/);
   const hints = readFileSync(new URL("./key-hints.test.ts", import.meta.url), "utf8");
   assert.match(hints, /const playCap = /, "the key-hints test no longer lets the one cap through");
 });

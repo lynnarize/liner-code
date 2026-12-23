@@ -10,6 +10,8 @@
   flex-direction: column;
   gap: 8px;
   pointer-events: none;
+}
+.lc-appask[data-stands] {
   transition: bottom 220ms var(--l-ease-out);
 }
 .lc-appask-card {
@@ -167,7 +169,7 @@
   color: var(--l-ink-3);
 }
 @media (prefers-reduced-motion: reduce) {
-  .lc-appask {
+  .lc-appask[data-stands] {
     transition: none;
   }
   .lc-appask-card {

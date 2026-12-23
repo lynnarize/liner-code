@@ -69,6 +69,7 @@
   font-weight: 600;
 }
 .lc-bs-card {
+  position: relative;
   margin: 0 0 8px;
   padding: 0;
   overflow: hidden;
@@ -86,6 +87,19 @@
   align-items: flex-start;
   gap: 6px;
   padding: 12px 14px;
+}
+/* What unfolds in it brings the gap over it and takes it away again. */
+.lc-bs-pad > .lc-bs-more {
+  width: 100%;
+  transition: margin-top var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-bs-pad > .lc-bs-more:not([data-open]) {
+  margin-top: -6px;
+}
+@starting-style {
+  .lc-bs-pad > .lc-bs-more[data-open] {
+    margin-top: -6px;
+  }
 }
 .lc-bs-pad > h3 {
   margin: 0;
@@ -521,6 +535,10 @@ nav .lc-bs-ln {
   margin: 0;
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
+}
+/* The line of a card answered a moment ago comes in as the card folds away over it. */
+.lc-sko-done[data-came] {
+  animation: lc-fade 160ms ease 60ms backwards;
 }
 .lc-sko-done > svg {
   flex: none;

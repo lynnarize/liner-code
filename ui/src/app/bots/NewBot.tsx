@@ -17,7 +17,10 @@ import { everyModel } from "../model";
 import { ColourMarks, ModelPop } from "../Models";
 import * as os from "../os";
 import { Dialog } from "../system";
+import { Unfold } from "../ui";
 import { BotFace } from "./Face";
+import { hop } from "./face-greet";
+import { useSheetGrow } from "./leaving";
 import { kitWhenWords, modelThere, shuffled } from "./settings/kit-words";
 import "./newbot.css";
 import { freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_NAME, swatchOf, TINT_NAME, withOwn } from "./faces";
@@ -102,6 +105,15 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
     if (listing) listed.current = true;
     else if (listed.current) ((listed.current = false), field.current?.focus());
   }, [listing]);
+  // Another shape or colour, by a press, an arrow key, Shuffle or a role: the face you are making answers with a hop.
+  const big = useRef<HTMLDivElement>(null);
+  const was = useRef(`${face.shape} ${face.tint}`);
+  useEffect(() => {
+    const now = `${face.shape} ${face.tint}`;
+    if (was.current === now) return;
+    was.current = now;
+    hop(big.current?.querySelector<HTMLElement>(".lc-face"));
+  }, [face.shape, face.tint]);
   // Tab and Shift+Tab go round inside the dialog: with Create off, its last control is Cancel, and a Tab past it left the
   // dialog for the page under it.
   const box = useRef<HTMLDivElement>(null);
@@ -121,6 +133,8 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
     return () => dialog.removeEventListener("keydown", onKey);
   }, []);
   const noTool = !edit && ready.length === 0;
+  // Into the roles and back, with a role put on or taken off, the pop-up goes from one height to the other.
+  useSheetGrow(box, `${listing} ${roleId ?? ""}`);
   // Another bot of yours has this name: said under it, and nothing is made (the engine refuses it too).
   // Not its own name as it is, nor while it is being made, when the new bot is in the list already.
   const taken = !busy && botNameOf(name) !== edit?.name && Boolean(botNamed(bots, name, edit?.id));
@@ -166,7 +180,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
       primary={{ label: edit ? "Save" : name.trim() && !taken ? `Make ${botNameOf(name)}` : "Make bot", onClick: go, disabled: !can }}
     >
       <div ref={box} className="lc-nb">
-        <div className="lc-nb-big">
+        <div ref={big} className="lc-nb-big">
           <BotFace face={face} size={48} />
           {!edit &&
             (role ? (
@@ -272,7 +286,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
               <span>Advanced</span>
               <span className="lc-nb-advn">{why ? why.words : away ? `it lives on ${there}` : wanted && links[wanted.id]?.state !== "connected" ? `it lives on ${os.here}: ${wanted.name} can't be reached` : role && job === role.job ? "its job is filled in from the role" : servers.length ? "its job, limits and computer" : "its job and what it may do"}</span>
             </button>
-            {advanced && (
+            <Unfold open={advanced}>
               <div className="lc-nb-more">
                 <label className="lc-nb-l" htmlFor="lc-nb-job">
                   Its job
@@ -316,7 +330,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                   </>
                 )}
               </div>
-            )}
+            </Unfold>
           </>
         )}
       </div>
@@ -341,7 +355,7 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
         {chip("skill", <I.book size={12} />, "1 skill")}
         {chip("routine", <I.clock size={12} />, `${role.routine.chip}, off`)}
       </div>
-      {open && (
+      <Unfold open={open !== null}>
         <div className="lc-nb-what" role="region" aria-label={open === "job" ? "Its job" : open === "skill" ? role.skill.name : role.routine.title} tabIndex={0}>
           {open === "job" && <p>{job.trim() || "You cleared its job: it asks you for one."}</p>}
           {open === "skill" && (
@@ -359,7 +373,7 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
             </>
           )}
         </div>
-      )}
+      </Unfold>
     </>
   );
 }
@@ -368,6 +382,7 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
 function Roles({ box, onPick, onBack }: { box: React.RefObject<HTMLDivElement | null>; onPick: (r: BotRole) => void; onBack: () => void }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
+  useSheetGrow(box, String(all));
   const search = useRef<HTMLInputElement>(null);
   const found = findRoles(q);
   const shown = all || q.trim() ? found : found.slice(0, ROLES_FIRST);

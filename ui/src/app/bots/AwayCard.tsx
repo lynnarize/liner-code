@@ -2,14 +2,15 @@
   While you were away: one card at the end of a bot chat, above the message box, after a time away (away-time.ts). It says
   when you were away, draws a lane for each bot with a bar for each wake on an hour scale, in the bot's tint, then the rows worth
   reading, each opening where it happened, and how many tokens the bots' wakes used (Liner's count). It shows once per
-  time away, in the first bot chat opened, until its × is pressed. A group chat can show it the same way (`chatId` its own).
+  time away, in the first bot chat opened, until its × is pressed, which folds it away. A group chat can show it the same way (`chatId` its own).
 */
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { AwayView } from "@contracts";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { BotFace } from "./Face";
 import { tintColour } from "./faces";
+import { FoldsAway } from "./leaving";
 import { botById } from "./words";
 import { awayFor, claim, hereNow, seen, setHere, subscribeHere } from "./away-time";
 import "./safety.css";
@@ -49,6 +50,7 @@ export function AwayCard({ chatId }: { chatId: string }) {
       live = false;
     };
   }, [away?.since, chatId]);
+  const card = useRef<HTMLElement>(null);
   if (!away || !view || view.since !== away.since) return null;
   const { v } = view;
   const close = () => (setHere(seen(hereNow()!)), setView(null));
@@ -56,7 +58,7 @@ export function AwayCard({ chatId }: { chatId: string }) {
   const lanes = v.lanes.filter((l) => l.runs.length > 0);
   const tokens = awayTokens(v.tokens);
   return (
-    <section className="lc-sf-away" aria-label="While you were away">
+    <section ref={card} className="lc-sf-away" aria-label="While you were away">
       <div className="lc-aw-h">
         <b>While you were away</b>
         <span className="lc-grow" />
@@ -127,6 +129,7 @@ export function AwayCard({ chatId }: { chatId: string }) {
         </ul>
       )}
       {tokens && <p className="lc-aw-tok">{tokens}</p>}
+      <FoldsAway of={card} />
     </section>
   );
 }

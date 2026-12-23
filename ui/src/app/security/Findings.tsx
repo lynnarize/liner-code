@@ -25,7 +25,8 @@ import { plural } from "../model";
 import { I, StateMark } from "../icons";
 import { Chip } from "../system";
 import { PaneCheck, PaneNote } from "../Pane";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, Tag } from "../ui";
+import { useGlide } from "../glide";
+import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, Tag, Unfold } from "../ui";
 import { OverCard, OverFacts, type OverFact } from "../PrOver";
 import { FindingPanel, SevChip } from "./FindingPanel";
 import { act, inTab, MOCK, tabFilter, tabOf, useFindings, type ProblemsTab } from "./findings-data";
@@ -270,6 +271,17 @@ function ProblemsHead({ title, children }: { title: string; children?: ReactNode
   );
 }
 
+/** One severity's rows: the rest close up over one that leaves, which fades where it stood. Each group follows its own, since a group that moves takes its rows with it. */
+function Rows({ label, ids, view, children }: { label: string; ids: string; view: string; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  useGlide(() => list.current, () => ({ pick: ".lf-li", key: (el) => el.querySelector<HTMLElement>("[data-id]")?.dataset.id, view, went: {} }), [ids, view]);
+  return (
+    <div ref={list} role="list" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
 export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boolean; onSidebar: () => void; /** The problem open in the panel. */ finding?: string; /** The page's state; read from the page itself (below), kept so the shell's call stays as it is. */ state?: SecurityFinding["state"]; /** Import's rows open the list narrowed to their source. */ source?: FindingSource }) {
   const stored = useSecurityScope();
   // Never the Demo's Sample project (store.ts useSecurityProjects): not in the picker, not in the list, and a scope left on it reads as All projects.
@@ -391,6 +403,13 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
   }, [Boolean(open)]);
 
   const listRef = useRef<HTMLDivElement>(null);
+  // Another tab, filter or search is another list, there at once; a problem that leaves this one (marked, fixed, opened again) lets the rest close up.
+  const listView = [tab, scan, scope.projectId, query, sources, sevs, looks].map((x) => String(x ?? "")).join("|");
+  useGlide(
+    () => listRef.current,
+    () => ({ pick: ".lf-grp", key: (el) => el.getAttribute("aria-label")?.split(",")[0], view: listView, scroller: listRef.current?.closest<HTMLElement>(".ls-scroll") }),
+    [shown.map((f) => f.id).join("|"), listView],
+  );
   const focusRow = (id: string) => listRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: false });
   const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || !shown.length) return;
@@ -590,7 +609,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
             </div>
 
             {/* Several picked: one bar for them all, drawn as the sidebar's own (lc-sb-bulk), its one action in ink. */}
-            {pickedShown > 0 && (
+            <Unfold open={pickedShown > 0}>
               <div className="lc-sb-bulk l-glass lf-bulk" role="toolbar" aria-label={`${plural(pickedShown, "problem")} picked`}>
                 <span className="lc-sb-bulk-n">{pickedShown} picked</span>
                 <span className="lc-grow" />
@@ -621,7 +640,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                   <I.close size={16} />
                 </button>
               </div>
-            )}
+            </Unfold>
 
             {bring && <Import source={bring} projectId={scope.projectId} projects={projects} />}
 
@@ -642,7 +661,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 {groups.map((g) => (
                   // A card per severity: its mark, its word and its count in the head, then its rows ruled one from the next.
                   <OverCard key={g.sev} label={`${SEVERITY_LABEL[g.sev]}, ${g.items.length}`} className="lf-card lf-grp" mark={<SevSquare severity={g.sev} />} title={SEVERITY_LABEL[g.sev]} meta={g.items.length}>
-                    <div role="list" aria-label={`${SEVERITY_LABEL[g.sev]} problems`}>
+                    <Rows label={`${SEVERITY_LABEL[g.sev]} problems`} ids={g.items.map((f) => f.id).join("|")} view={listView}>
                       {g.items.map((f) => {
                         const where = f.file ? `${baseName(f.file)}${f.line ? `:${f.line}` : ""}` : "";
                         const project = named ? projectOf(f.projectId)?.name : "";
@@ -674,7 +693,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                           </div>
                         );
                       })}
-                    </div>
+                    </Rows>
                   </OverCard>
                 ))}
               </div>

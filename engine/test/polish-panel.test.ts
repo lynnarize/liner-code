@@ -64,7 +64,7 @@ test("The bottom panel hides from its own row's right end, with the header toggl
 test("The bottom panel's default height is a whole pixel", () => {
   const css = sheet("surfaces.css");
   assert.ok(has(css, ".lc-below", "height", "round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px)"), "a third of the column lands on a part of a pixel");
-  assert.ok(has(css, ".lc-thread[data-below] > .lc-thread-foot", "bottom", "round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px)"), "the composer's foot and the panel's top part by a part of a pixel");
+  assert.ok(has(css, '.lc-thread[data-below="up"] > .lc-thread-foot', "bottom", "round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px)"), "the composer's foot and the panel's top part by a part of a pixel");
 });
 
 test("A new shell starts at the size it is drawn at, fitted once the mono font is in", () => {

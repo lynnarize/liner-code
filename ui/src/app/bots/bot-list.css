@@ -9,6 +9,8 @@
   flex-direction: column;
 }
 .lc-bl {
+  /* What its rows glide in (BotList.tsx, glide.ts): their places are read from here. */
+  position: relative;
   padding-bottom: 12px;
 }
 .lc-bl-part,
@@ -226,7 +228,7 @@
   opacity: 0;
   rotate: 90deg;
   transition:
-    rotate 160ms ease,
+    rotate var(--lc-fold) var(--lc-ease-settle),
     opacity 120ms ease;
 }
 .lc-bl-h:is(:hover, :focus-visible, [aria-expanded="false"]) > svg {
@@ -289,7 +291,4 @@
   .lc-bl-h > svg {
     transition: none;
   }
-}
-html[data-motion="quick"] .lc-bl-h > svg {
-  transition: none;
 }

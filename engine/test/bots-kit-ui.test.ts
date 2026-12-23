@@ -139,7 +139,9 @@ test("Typed words are never lost to Escape or Back without a question, and a bot
 });
 
 test("Quick asks don't show while the bot asks you something, as what you send then is your answer", () => {
-  assert.match(ui("bots/BotChat.tsx"), /\{!question && !asking && <QuickAsks bot=\{bot\}/);
+  // Not while it asks you something: they fold away with the box standing on them, and come back once you answered.
+  assert.match(ui("bots/BotChat.tsx"), /<QuickAsks bot=\{bot\} asks=\{Boolean\(question \|\| asking\)\}/);
+  assert.match(ui("bots/settings/QuickAsks.tsx"), /<Unfold open=\{quick\.length > 0 && !asks && !bot\.paused && !bot\.lives\}>/);
 });
 
 test("Import bots opens from its own event and from Search, and New bot sends the role it started from", () => {

@@ -12,7 +12,7 @@
 */
 import { useEffect, useRef, useState } from "react";
 import { I } from "../icons";
-import { closeSheet, openSheet } from "../sheet";
+import { closeSheet, openSheet, useSheetParting } from "../sheet";
 import landing from "./intro/landing.jpg";
 import brand from "./intro/brand.jpg";
 import desktop from "./intro/desktop.jpg";
@@ -213,6 +213,8 @@ export function DesignIntro({ agent }: { agent?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const pressedOutside = useRef(false);
+  // The design it lies over closed under it (its folder gone): it still fades.
+  useSheetParting(ref);
 
   // The keyboard starts on the sheet itself, not on Start drawing: a button given the focus as the sheet opens wore its
   // focus ring before any key was pressed. Tab reaches the points and Start drawing, and Enter on the sheet still starts.

@@ -14,7 +14,9 @@ import { toolMarkOn } from "../model";
 import { ColourMark } from "../colour-logos";
 import { wordRead, wordWrite } from "../kept.ts";
 import { KIND_WORD } from "../library-ui";
+import { Unfold } from "../ui";
 import { BotFace } from "./Face";
+import { FoldsAway } from "./leaving";
 import { botState, jobLine, liveBots } from "./words";
 import { profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
 import { RoutinesCard } from "./BotRoutines";
@@ -93,14 +95,16 @@ export function BotPage({ bot, chat, onClose, sheet, settings, onSettings }: { b
 }
 
 /** A part of the profile: its grey name over its card. */
-function Part({ name, end, children }: { name: string; end?: ReactNode; children: ReactNode }) {
+function Part({ name, end, folds, children }: { name: string; end?: ReactNode; /** Whether it folds as it goes: by its own Hide it does, with the page's other tab it doesn't. */ folds?: () => boolean; children: ReactNode }) {
+  const part = useRef<HTMLElement>(null);
   return (
-    <section className="lc-pf-part" aria-label={name}>
+    <section ref={part} className="lc-pf-part" aria-label={name}>
       <div className="lc-pf-h">
         <h3>{name}</h3>
         {end}
       </div>
       {children}
+      {folds && <FoldsAway of={part} when={folds} />}
     </section>
   );
 }
@@ -117,6 +121,7 @@ function WorkTab({ bot }: { bot: Bot }) {
   const [more, setMore] = useState(false);
   // What your main bot could do next, until you hide it: kept, as one choice.
   const [hidden, setHidden] = useState(() => wordRead(localStorage, "lc:bot-suggested", ["0", "1"], "1") === "0");
+  const hid = useRef(false);
   const [adding, setAdding] = useState(false);
   const suggests = Boolean(bot.main) && !hidden && !bot.lives && (!mates.length || !routines);
   return (
@@ -144,9 +149,14 @@ function WorkTab({ bot }: { bot: Bot }) {
               <span className="lc-pf-t">None yet</span>
             </p>
           )}
-          {(more ? tasks : tasks.slice(0, SESSIONS_SHOWN)).map((t) => (
+          {tasks.slice(0, SESSIONS_SHOWN).map((t) => (
             <SessionRow key={t.key} part={t} bot={bot} />
           ))}
+          <Unfold open={more} className="lc-pf-rest">
+            {tasks.slice(SESSIONS_SHOWN).map((t) => (
+              <SessionRow key={t.key} part={t} bot={bot} />
+            ))}
+          </Unfold>
           {!more && tasks.length > SESSIONS_SHOWN && (
             <button type="button" className="lc-pf-row lc-pf-more l-focus" onClick={() => setMore(true)}>
               Show {tasks.length - SESSIONS_SHOWN} more
@@ -157,8 +167,9 @@ function WorkTab({ bot }: { bot: Bot }) {
       {suggests && (
         <Part
           name="Suggested"
+          folds={() => hid.current}
           end={
-            <button type="button" className="lc-pf-hide l-focus" onClick={() => (wordWrite(localStorage, "lc:bot-suggested", "0"), setHidden(true))}>
+            <button type="button" className="lc-pf-hide l-focus" onClick={() => (wordWrite(localStorage, "lc:bot-suggested", "0"), (hid.current = true), setHidden(true))}>
               Hide
             </button>
           }

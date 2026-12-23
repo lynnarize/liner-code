@@ -15,12 +15,13 @@ import { toast } from "@liner/components/toast/toast";
 import { readServerBots, rpcMac, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
-import { closeSheet, openSheet } from "../sheet";
+import { closeSheet, openSheet, useSheetParting } from "../sheet";
 import { ConfirmDialog } from "../system";
-import { Pop, Row } from "../ui";
+import { CopyIcon, Pop, Row } from "../ui";
 import { hostLine, isBehind, pickerHosts, typedTarget, type ProblemAct } from "../settings/environments";
 import { BotFace } from "./Face";
 import { ForgetServer } from "./ForgetServer";
+import { useGrow } from "./leaving";
 import { liveBots } from "./words";
 import { RunFoot, RunSteps } from "../settings/RunSteps";
 import { ServerTools, useServerSaid } from "./ServerTools";
@@ -29,7 +30,6 @@ import "../settings/environments.css";
 import "./bots.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
-const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast("Copied"));
 /** How often a run is read while it goes. */
 const RUN_EVERY_MS = 400;
 
@@ -62,6 +62,9 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
     onClose();
   };
   const pressedOutside = useRef(false);
+  useSheetParting(ref);
+  // From the cards to adding one and back, the pop-up goes from one height to the other.
+  useGrow(() => ref.current?.querySelector<HTMLElement>(".lc-sheet-frame") ?? null, mode.kind);
   const back = () => (stop(), setMode({ kind: "places" }));
   return (
     <dialog
@@ -260,10 +263,7 @@ function Problem({ run, target, onAct }: { run: ServerRun; target: string; onAct
       {p.command && (
         <span className="lc-env-cmd">
           <code title={p.command}>{p.command}</code>
-          <button type="button" className="lc-btn" data-kind="plain" onClick={() => copy(p.command!)}>
-            <I.copy size={14} />
-            Copy
-          </button>
+          <CopyIcon text={p.command} label="Copy the command" />
         </span>
       )}
       <div className="lc-env-panel-foot">

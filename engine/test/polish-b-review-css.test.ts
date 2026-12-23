@@ -51,10 +51,10 @@ test("With a session scrolled up, the chat fades out above the line under the bo
   assert.ok(clear >= 38, `over a picture the chat is masked out only ${clear}px from the foot`);
   // The same with the bottom panel open, where the foot stands on the panel's top line.
   const surfaces = sheet("surfaces.css");
-  const below = blocks(surfaces, "html:not([data-bg]) .lc-thread[data-below] .lc-stage::after")[0] ?? "";
+  const below = blocks(surfaces, "html:not([data-bg]) .lc-thread[data-below=\"up\"] .lc-stage::after")[0] ?? "";
   const belowSolid = Number.parseFloat(value(below, "height") ?? "0") - Number.parseFloat((value(below, "background") ?? "").match(/var\(--lc-paper\) (\d+)px/)?.[1] ?? "NaN");
   assert.ok(belowSolid >= 38, `with the bottom panel open the paper is solid for only ${belowSolid}px`);
-  const belowMask = one(surfaces, "html[data-bg] .lc-thread[data-below] .lc-scroll", "mask-image") ?? "";
+  const belowMask = one(surfaces, "html[data-bg] .lc-thread[data-below=\"up\"] .lc-scroll", "mask-image") ?? "";
   assert.ok(Number.parseFloat(belowMask.match(/transparent calc\(100% - (\d+)px\)\)$/)?.[1] ?? "0") >= 38, "over a picture with the bottom panel open the chat still shows under the box");
 });
 

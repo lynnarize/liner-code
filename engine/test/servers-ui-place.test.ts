@@ -37,7 +37,7 @@ test("The window's calls go to the place's engine with the Mac's token, and serv
   assert.match(engine, /const base = \(\) => placeBase\(macBase\(\), PLACE\);/);
   assert.match(engine, /const token = \(\) => window\.__LINER__\?\.token \?\? "liner-dev";/, "the page keeps the Mac's token and never holds a server's");
   // A call that carries a person's words passes the check for keys first (key-gate.ts); either way it goes to the place's engine.
-  assert.match(engine, /export const rpc = <M extends RpcMethod>\(method: M, params: RpcParams<M>\): Promise<RpcResult<M>> => \(guard && carriesWords\(method\) \? guard\(method, params\)\.then\(\(p\) => call\(base\(\), method, p\)\) : call\(base\(\), method, params\)\);/);
+  assert.match(engine, /export const rpc = <M extends RpcMethod>\(method: M, params: RpcParams<M>\): Promise<RpcResult<M>> => \(guard && carriesWords\(method\) \? guard\(method, params\)\.then\(\(p\) => call\(base\(\), method, p\)\) : call\(base\(\), method, params\)\)\.then\(\(r\) => takeMade\(method, r\)\);/);
   assert.match(engine, /export const rpcMac = <M extends RpcMethod>\(method: M, params: RpcParams<M>\): Promise<RpcResult<M>> => call\(macBase\(\), method, params\);/);
   assert.match(engine, /fetch\(`\$\{base\(\)\}\/events`/, "the event stream is the place's");
   // No screen sends a servers.* call to the place's engine: on a server's window that engine has none.

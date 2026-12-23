@@ -6,6 +6,7 @@
 /* ---------- Start a scan (board C) ---------- */
 /* One column 820 wide, 22 between its parts: the title, the two questions, More options, the bar. */
 .lsc-start {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -307,7 +308,7 @@ button.lsc-who-r {
 .lsc-more-cv {
   flex: none;
   color: var(--l-ink-3);
-  transition: rotate 160ms ease;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lsc-more[data-open] .lsc-more-cv {
   rotate: 180deg;
@@ -432,6 +433,11 @@ button.lsc-who-r {
 }
 .lsc-scan[data-found] .lc-body {
   grid-template-columns: minmax(420px, 1fr) 420px;
+}
+/* Its column opens as the session's panel opens, at Quick and Full alike (app.css, the panel's width at Quick). */
+html[data-motion] .lsc-scan[data-found] .lc-body {
+  transition-duration: var(--lc-side-open);
+  transition-timing-function: var(--lc-ease-settle);
 }
 /* Narrow (ScanSession's NARROW): the chat keeps the whole width and the panel lies over its right side. */
 .lsc-scan {
@@ -655,7 +661,18 @@ button.lsc-who-r {
   min-height: 0;
   box-sizing: border-box;
   border-left: 0.5px solid var(--lc-line2);
-  animation: lc-paper-in 320ms var(--l-ease-enter) backwards;
+  /* It comes and goes as the session's panel does (app.css .lc-panel): a fade where it stands, a moment after its column begins to open, and out as it shuts. */
+  transition: opacity var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after);
+}
+@starting-style {
+  .lsc-found {
+    opacity: 0;
+  }
+}
+.lsc-found[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--lc-ease-out);
 }
 /* Words and the severity bar inside a section stand on the rows' edge, 16px in. */
 .lsc-found-txt {
@@ -730,6 +747,10 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 
 /* ---------- A finished scan (board E) ---------- */
+/* Its parts glide as its work opens (ScanSession.tsx openWork). */
+.lsc-done {
+  position: relative;
+}
 .lsc-done + .lc-tl {
   margin-top: 16px;
 }
@@ -770,7 +791,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 }
 .lsc-worked-cv {
   flex: none;
-  transition: rotate 160ms ease;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lsc-worked[aria-expanded="true"] .lsc-worked-cv {
   rotate: 90deg;
@@ -972,7 +993,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
   color: var(--l-ink-2);
 }
 .lsr-answers-cv {
-  transition: rotate 160ms ease;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lsr-answers[aria-expanded="true"] .lsr-answers-cv {
   rotate: 90deg;

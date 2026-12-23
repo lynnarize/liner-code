@@ -18,7 +18,8 @@ import { ago, duration } from "../../model";
 import { PaneButton, PaneNote, PaneRow, PaneRowIn, PaneTool } from "../../Pane";
 import { D, insert } from "../Rail";
 import { useLean } from "../lean";
-import { design, useDesign } from "../store";
+import { useDesign } from "../store";
+import { pickAndShow } from "../travel";
 import { addPictures, carriesFiles } from "../Drop";
 import { LOOKS, P, ProjectPictures, isPictureNode, makingHere, reloadPictures, changePicture, fromFile, fromProject, markOfPicture, modelFor, nameOf, pathOf, placePicture, srcFor, srcOf, stopMaking, useMaking, usePictureList, usePictureModels } from "../Pictures";
 
@@ -82,7 +83,7 @@ export function PicturesTab() {
   const press = (x: PictureInfo) => {
     setChosen(x.path);
     const at = x.layers.find((l) => file?.frames.some((f) => f.id === l.frame));
-    if (at) design.select([{ frame: at.frame, node: at.id }]);
+    if (at) pickAndShow([{ frame: at.frame, node: at.id }]);
   };
   const inPicked = Boolean(p && into && p.layers.some((l) => l.frame === into.frame && l.id === into.node.id));
   // A change of the picture in the box picked goes in its place (one step to undo); any other waits in the grid, shown here.

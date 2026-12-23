@@ -14,7 +14,7 @@
   words go back as your changes. Add-on cards, questions and the PR card's test run stay where they
   were.
 */
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
 import { PR_TEST_TOOL, type Access, type ApprovalGrant, type ApprovalWhy, type Bot, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine, useItemsWhere } from "./engine";
@@ -25,6 +25,9 @@ import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
 import { lettersOn } from "./letter-keys";
 import { askKey, bitsOf, pressTooSoon, LETTERS, letterPick, rowsOf } from "./ask-text";
 import { notYet } from "./fresh-press";
+import { ARRIVE_EASE, freshen } from "./arrive";
+import { boxTurn } from "./composer-rules";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { NO_WORD, YES_WORD } from "./ask-words";
 import { BotFace } from "./bots/Face";
 import { forWords } from "./run-by";
@@ -82,8 +85,7 @@ export type DockAsk = {
   access: Access;
   /** The session's own folders, so "Runs in" can say "the project" or "the worktree" for them. */
   home: { project?: string; worktree?: string };
-  /** It and the asks after it, oldest first. */
-  index: number;
+  /** How many wait, this one with them; the ones after it, oldest first. */
   total: number;
   next: Ask[];
   mode: "choose" | "back";
@@ -207,7 +209,6 @@ export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
     level: accessOf(thread.access).short,
     access: accessOf(thread.access).id,
     home: { project: projectPath, worktree: thread.worktree?.path },
-    index: 1,
     total: asks.length,
     next: asks.slice(1, 3),
     mode,
@@ -458,8 +459,32 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
   const no = answers.length - 1;
   // The level's own reason wears that level's icon, as the access menu draws it (Manual's lock, the Reviewer's shield).
   const LevelIcon = ACCESS_ICONS[dock.access] ?? I.shield;
+  /*
+    The next ask in line comes in on this same card: what it says fades in, its answers stay where they are (and keep the keyboard, if
+    it was on one), and the card's top edge moves to the new height. Not a card of its own, so there is no gap between the two.
+  */
+  const card = useRef<HTMLElement>(null);
+  const [turn] = useState(boxTurn);
+  const shown = useRef({ id: it.id, height: 0 });
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    if (shown.current.id !== it.id) {
+      freshen(el.querySelectorAll(":scope > .lc-dask-top > .lc-dask-h, :scope > .lc-dask-top > .lc-dask-n, :scope > .lc-dask-body"));
+      if (!prefersReducedMotion()) turn.start(el, shown.current.height, ARRIVE_EASE);
+    }
+    shown.current.id = it.id;
+  }, [it.id]);
+  useEffect(() => {
+    const el = card.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // Its height as it is seen, so a card answered while it still moves goes on from there.
+    const ro = new ResizeObserver(() => void (shown.current.height = el.offsetHeight));
+    ro.observe(el);
+    return () => (ro.disconnect(), turn.stop());
+  }, [turn]);
   return (
-    <section className="lc-dask" data-ask="" data-letters="" data-high={high || undefined} aria-label={`${who} asks: ${askWords(it)}`} tabIndex={-1} onKeyDown={(e) => {
+    <section ref={card} className="lc-dask" data-ask="" data-letters="" data-high={high || undefined} aria-label={`${who} asks: ${askWords(it)}`} tabIndex={-1} onKeyDown={(e) => {
       // A button takes its own Enter; a menu open on the ask has closed itself on Escape.
       if (e.defaultPrevented || e.nativeEvent.isComposing) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
@@ -482,9 +507,8 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
         <h3 className="lc-dask-h">{askHead(it)}</h3>
         <span className="lc-grow" />
         {dock.total > 1 && (
-          <span className="lc-dask-n l-num">
-            {dock.index} of {dock.total}
-          </span>
+          // How many wait after it: answered ones leave the line, so this one is always the first and a place in it would read 1 of 3, 1 of 2.
+          <span className="lc-dask-n l-num">{dock.total - 1} more waiting</span>
         )}
         <span className="lc-dask-by">
           {by ? (

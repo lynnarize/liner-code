@@ -11,6 +11,8 @@ import type { DesignFrame, LaunchServer, LocalServer } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { I } from "../icons";
+import { MOTION } from "../motion.ts";
+import { usePresence } from "../ui";
 import { askAgent, shownAsk, useBuilds } from "./BuildTab";
 import { proxied } from "./Live";
 import { getDesign, useDesign } from "./store";
@@ -77,7 +79,14 @@ export function fixAsk(f: DesignFrame, file: string | undefined, url: string) {
 
 /** Over a frame on the canvas, in screen pixels: the app at the frame's size, clipped by the slider, and its head. */
 export function CompareOver({ frame, box, zoom }: { frame: DesignFrame; box: { left: number; top: number; width: number; height: number }; zoom: number }) {
-  const now = useOn();
+  const compared = useOn();
+  const page = useDesign((s) => s.page ?? s.file?.pages[0]?.id);
+  // Stopped, it fades off the frame as it last stood.
+  const here = compared?.frame === frame.id && frame.page === page ? compared : undefined;
+  const life = usePresence(Boolean(here), MOTION.menuOut);
+  const last = useRef(here);
+  if (here) last.current = here;
+  const now = life.mounted ? last.current : undefined;
   const builds = useBuilds();
   const [split, setSplit] = useState(now?.split ?? 0.5);
   const drag = useRef<{ x: number; w: number; s: number } | null>(null);
@@ -85,8 +94,7 @@ export function CompareOver({ frame, box, zoom }: { frame: DesignFrame; box: { l
   useEffect(() => {
     if (now) (setSplit(now.split), setAddr(now.path));
   }, [now?.frame, now?.path]);
-  const page = useDesign((s) => s.page ?? s.file?.pages[0]?.id);
-  if (!now || now.frame !== frame.id || frame.page !== page) return null;
+  if (!now) return null;
   const down = (e: PE<HTMLElement>) => {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -102,7 +110,7 @@ export function CompareOver({ frame, box, zoom }: { frame: DesignFrame; box: { l
   const url = `localhost:${now.port}${now.path === "/" ? "" : now.path}`;
   return (
     <>
-      <div className="ld-cmp-head" data-ld-ui style={{ left: box.left, top: box.top - 24, minWidth: box.width }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="ld-cmp-head" data-ld-ui data-closing={life.closing || undefined} inert={life.closing || undefined} onTransitionEnd={life.onEnd} style={{ left: box.left, top: box.top - 24, minWidth: box.width }} onPointerDown={(e) => e.stopPropagation()}>
         <span className="ld-q">Against the running app</span>
         <input
           className="ld-cmp-addr"
@@ -124,7 +132,7 @@ export function CompareOver({ frame, box, zoom }: { frame: DesignFrame; box: { l
           <I.close size={14} />
         </button>
       </div>
-      <div className="ld-cmp" style={box}>
+      <div className="ld-cmp" data-closing={life.closing || undefined} inert={life.closing || undefined} style={box}>
         <div className="ld-cmp-app" style={{ clipPath: `inset(0 0 0 ${split * 100}%)` }}>
           <iframe className="ld-cmp-if" title={`The running app at ${url}`} src={now.src} sandbox="allow-scripts allow-same-origin allow-forms" width={frame.w} height={frame.h} tabIndex={-1} style={{ width: frame.w, height: frame.h, transform: `scale(${zoom})` }} />
         </div>

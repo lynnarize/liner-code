@@ -11,7 +11,8 @@ const read = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import
 
 test("A bot's question ends with a row for your own answer, with the next letter, sent by Enter or its arrow and never by the letter", () => {
   const cards = read("bots/BotCards.tsx");
-  assert.match(cards, /\{asking && <OwnAnswer letter=\{letterOf\(q\.options\.length\)\} question=\{q\.question\} busy=\{busy\} onSay=\{\(text\) => answer\(\{ \[q\.question\]: text \}\)\} \/>\}/, "an answered card keeps the field, or its words go nowhere");
+  // It stands while the card asks, and folds away with the rows you didn't pick once it is answered (motion-bots.test.ts).
+  assert.match(cards, /\{life\.mounted && \(\s*<Answer stays=\{asking\}>\s*<OwnAnswer letter=\{letterOf\(all\.length\)\} question=\{q\.question\} busy=\{busy \|\| !asking\}[^\n]* onSay=\{\(text\) => answer\(\{ \[q\.question\]: text \}\)\} \/>/, "an answered card keeps the field, or its words go nowhere");
   const own = cards.slice(cards.indexOf("function OwnAnswer("), cards.indexOf("function OwnPill("));
   assert.match(own, /data-letter=\{letter\}/);
   assert.match(own, /const say = \(\) => text\.trim\(\) && !busy && onSay\(text\.trim\(\)\);/, "an empty answer can be sent, or one sent twice");

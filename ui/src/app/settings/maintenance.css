@@ -34,7 +34,8 @@
 }
 
 /* A small grey line that heads the rules after it, in the card. */
-.lc-st-paper .lc-st-card > .lc-mt-label {
+.lc-st-paper .lc-st-card > .lc-mt-label,
+.lc-st-unrows > .lc-fold > div > .lc-mt-label {
   margin: 0;
   padding: 12px 0 2px;
   font-size: 12px;
@@ -42,7 +43,8 @@
   color: var(--l-ink-3);
 }
 /* It heads what follows, so no rule over it, nor between it and its first row. */
-.lc-st-paper .lc-st-card > .lc-mt-label + *::before {
+.lc-st-paper .lc-st-card > .lc-mt-label + *::before,
+.lc-st-unrows > .lc-fold > div > .lc-mt-label + *::before {
   content: none;
 }
 
@@ -93,7 +95,7 @@
 }
 
 /* What the last clean-up freed: a dot (green removed, grey kept, red failed), the name, why, and the size. */
-.lc-st-paper .lc-st-card > .lc-mt-freed {
+.lc-st-paper .lc-mt-freed {
   margin: 0;
   padding: 4px 0 8px;
   list-style: none;
@@ -161,7 +163,7 @@
   cursor: pointer;
 }
 .lc-mt-more > svg {
-  transition: rotate 160ms var(--l-ease-out);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 .lc-mt-more[aria-expanded="true"] > svg {
   rotate: 90deg;

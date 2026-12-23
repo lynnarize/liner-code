@@ -15,13 +15,13 @@ import type { Computer, Project, RpcResult, SessionMode, SshLink, Thread } from 
 import { botsShown, carryOnOn, GROUPS_ON, mainBot, modeName, NO_PROJECT, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
-import { Composer, type RunSettings } from "./Composer";
+import { Composer, Turned, type RunSettings } from "./Composer";
 import { getState, rpc, useEngine } from "./engine";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
 import { listedProjects, pairEffortFor, since, startEffort } from "./model";
 import { ProjectMark, useProjectLook } from "./ProjectMark";
-import { BackRow, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { BackRow, PanelHead, Pop, Row, Sep, ShowSidebar, Unfold } from "./ui";
 import { ChipFace, PageHead } from "./system";
 import { ProjectQuickPick } from "./Projects";
 import { ModeIcon, ModeRows } from "./Modes";
@@ -357,11 +357,11 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               checkOff={mode_ === "creator" || Boolean(env)}
               remoteWho={env ? envWho(env.name, envAgent?.id === env.id ? envAgent.label : undefined) : undefined}
             />
-            {say && (
+            <Unfold open={Boolean(say)}>
               <p className="lc-home-env-say" role="alert">
                 {say}
               </p>
-            )}
+            </Unfold>
             <div className="lc-home-chips">
               {mode_ !== "creator" && (
                 <button type="button" className="lc-home-start l-focus" title="Starts your words for you: the agent asks, then writes a plan" onClick={() => setPlan({ text: words.current.trim() ? PLAN_THIS : PLAN_NEW, at: Date.now() })}>
@@ -495,15 +495,17 @@ function ProjectName({ project, projects, onPick, onSample, onScratch, only }: {
 }
 
 const gitCache = new Map<string, Promise<RpcResult<"git.branches">>>();
+/** The same, once read and for as long as it is kept: a list opened with them already here has its rows from its first frame. */
+const gitRead = new Map<string, RpcResult<"git.branches">>();
 const branchesFor = (projectId: string) => {
-  if (!gitCache.has(projectId)) gitCache.set(projectId, rpc("git.branches", { projectId }).finally(() => setTimeout(() => gitCache.delete(projectId), 30000)));
+  if (!gitCache.has(projectId)) gitCache.set(projectId, rpc("git.branches", { projectId }).then((git) => (gitRead.set(projectId, git), git)).finally(() => setTimeout(() => (gitCache.delete(projectId), gitRead.delete(projectId)), 30000)));
   return gitCache.get(projectId)!;
 };
 
 /** The branches a new worktree can start from, the one picked ticked; this checkout's is the default (undefined). */
 function BaseRows({ projectId, current, onPick }: { projectId: string; current?: string; onPick: (b: string | undefined) => void }) {
   // Kept with the project it was read for: another project's branches never show (or get picked) for this one.
-  const [gitOf, setGitOf] = useState<{ projectId: string; git?: RpcResult<"git.branches">; error?: string } | null>(null);
+  const [gitOf, setGitOf] = useState<{ projectId: string; git?: RpcResult<"git.branches">; error?: string } | null>(() => (gitRead.has(projectId) ? { projectId, git: gitRead.get(projectId) } : null));
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
@@ -610,11 +612,14 @@ function TreeChip({ project, worktree, onWorktree, base, onBase, inWorktree, com
 /** Its menu: the two places, and for a new worktree the branch it starts from, whose list opens in the menu's place. */
 function TreeRows({ projectId, here, branch, worktree, onWorktree, base, onBase, close }: { projectId: string; here: string; branch: string; worktree: boolean; onWorktree: (on: boolean) => void; base?: string; onBase: (b: string | undefined) => void; close: () => void }) {
   const [branches, setBranches] = useState(false);
+  // Read as the menu opens, so the list of them has its rows when it takes the menu's place.
+  useEffect(() => void branchesFor(projectId).catch(() => {}), [projectId]);
   if (branches)
     return (
       <>
         <BackRow name="Start the worktree from" onBack={() => setBranches(false)} />
         <BaseRows projectId={projectId} current={base ?? branch} onPick={(b) => (onBase(b), onWorktree(true), close())} />
+        <Turned key="turned" page="branches" />
       </>
     );
   const onDefault = branch === "main" || branch === "master";
@@ -626,6 +631,7 @@ function TreeRows({ projectId, here, branch, worktree, onWorktree, base, onBase,
       <Row title="A new worktree" note={`A copy of its own, from ${base ?? branch}`} keepNote icon={<I.fork size={14} />} on={worktree} onPick={() => (onWorktree(true), close())} />
       <Sep />
       <Row title="Start from another branch" icon={<I.branch size={14} />} end={<I.chevR size={14} />} onPick={() => setBranches(true)} />
+      <Turned key="turned" page="" />
     </>
   );
 }

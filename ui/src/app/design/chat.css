@@ -25,6 +25,8 @@
   min-height: 0;
 }
 .ldc-slot > .ldc-host {
+  /* What went from it fades over what came (Dock.tsx Swaps). */
+  position: relative;
   flex: 1 1 auto;
 }
 .ldc-slot.ldc-grow {
@@ -49,7 +51,7 @@
   padding: 0 6px 0 14px;
   font-size: 13px;
   color: var(--l-ink-2);
-  animation: l-swap-in 240ms var(--l-ease-out) backwards;
+  animation: lc-chunk-in 160ms var(--lc-ease-out) backwards;
 }
 .ldc-min > .lc-mk {
   flex: none;

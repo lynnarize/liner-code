@@ -4,7 +4,7 @@
   card has each source on its own. The pill is there once the tool has said both how much is used and how much there is; from three
   quarters it is amber and says so in words.
 */
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
 import type { ContextUse, SessionInfo, Thread } from "@contracts";
 import { rpc } from "./engine";
 import { compact, modelLabel } from "./model";
@@ -19,6 +19,9 @@ export const contextPct = (t: Pick<Thread, "usage">) => (t.usage.contextTokens &
 
 export function ContextPill({ thread, model, still }: { thread: Thread; model?: string; /** A session of another computer: what it says is shown, and nothing opens. */ still?: boolean }) {
   const pct = contextPct(thread);
+  // Asked for as the pointer or the keyboard reaches it, so what it opens is whole from the first frame and doesn't grow under your eyes.
+  const [info, setInfo] = useState<SessionInfo | null>(null);
+  const ask = (e: SyntheticEvent) => void (e.currentTarget.contains(e.target as Node) && rpc("thread.info", { id: thread.id }).then(setInfo, () => {}));
   if (pct === undefined) return null;
   const warn = contextWarns(pct);
   const face = (
@@ -40,15 +43,18 @@ export function ContextPill({ thread, model, still }: { thread: Thread; model?: 
       </span>
     );
   return (
+    <span className="lc-under-pre" onPointerEnter={ask} onFocus={ask}>
     <Pop label={`${said}. What fills it, and Compact now`} tip={`${compact(thread.usage.contextTokens!)} of ${compact(thread.usage.contextWindow!)} tokens in the context`} side="top" align="end" width={330} triggerClass="lc-under-u lc-under-b lc-ctxp-b" triggerAttrs={{ "data-warn": warn ? "" : undefined }} trigger={face}>
-      {(close) => <ContextPop thread={thread} model={model} close={close} />}
+      {(close) => <ContextPop thread={thread} model={model} from={info} close={close} />}
     </Pop>
+    </span>
   );
 }
 
-function ContextPop({ thread, model, close }: { thread: Thread; model?: string; close: () => void }) {
-  const [info, setInfo] = useState<SessionInfo | null>(null);
-  const [asked, setAsked] = useState(false);
+function ContextPop({ thread, model, from, close }: { thread: Thread; model?: string; /** What was asked for before it opened. */ from: SessionInfo | null; close: () => void }) {
+  const [read, setInfo] = useState<SessionInfo | null>(null);
+  const info = read ?? from;
+  const [asked, setAsked] = useState(from !== null);
   const providers = useEngine((s) => s.providers);
   const { compacting, compactNow } = useCompact(thread);
   const running = thread.status === "running";

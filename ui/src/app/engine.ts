@@ -368,6 +368,7 @@ function apply(e: Numbered) {
     case "project.removed":
       return set({ projects: state.projects.filter((p) => p.id !== e.id), threads: state.threads.filter((t) => t.projectId !== e.id), sides: state.sides.filter((t) => t.projectId !== e.id), chats: state.chats.filter((t) => t.projectId !== e.id) });
     case "thread":
+      gone.delete(e.thread.id);
       // A side chat comes out of the session list if it was ever there.
       if (e.thread.sideOf) {
         const sides = upsert(state.sides, e.thread);
@@ -377,6 +378,7 @@ function apply(e: Numbered) {
       if (e.thread.bot || e.thread.room || e.thread.seat) return set({ chats: upsert(state.chats, e.thread) });
       return set({ threads: upsert(state.threads, e.thread) });
     case "thread.removed": {
+      gone.add(e.id);
       // A session deleted for good (or a side chat let go) goes, with its timeline; an archived one comes as "thread".
       forgetTimeline(e.id);
       const { [e.id]: _gone, ...items } = state.items;
@@ -495,6 +497,32 @@ function apply(e: Numbered) {
       movesAt++;
       return set({ moves: upsert(state.moves, e.move) });
   }
+}
+
+/** Sessions deleted since the window opened, so an answer on its way as one went doesn't bring it back (takeMade). */
+const gone = new Set<string>();
+/** The calls that answer with a session of this engine's they may just have made, and where in the answer it is. */
+const MADE: { [M in RpcMethod]?: (r: RpcResult<M>) => (Thread | undefined)[] } = {
+  "thread.create": (r) => [r],
+  "thread.side": (r) => [r],
+  "thread.move": (r) => [r],
+  "environments.start": (r) => [r],
+  "sessions.import": (r) => [r],
+  "compare.start": (r) => r,
+  "precheck.split": (r) => r.made,
+  "security.finding.fix": (r) => [r],
+  "security.finding.ask": (r) => [r],
+  "security.targetFix": (r) => [r],
+  "security.scan.start": (r) => [r.thread],
+};
+/**
+  A session just made is here from the moment the call that made it answers. The engine says it by an event too, but sends its
+  events in small batches, so the answer mostly comes first, and whoever opened the session from it opened one the window didn't
+  know yet. Only one that isn't here is taken from the answer: the stream's own is never older than it.
+*/
+function takeMade<M extends RpcMethod>(method: M, r: RpcResult<M>): RpcResult<M> {
+  for (const t of MADE[method]?.(r) ?? []) if (t?.id && !gone.has(t.id) && !threadOf(state, t.id)) apply({ type: "thread", thread: t });
+  return r;
 }
 
 /** Count `servers` and `server.move` events, so a list read that answers after one is known to be older. */
@@ -623,7 +651,7 @@ export class RpcError extends Error {
 /** The call never got an answer: the app's own Reconnecting pill says so already. */
 export class EngineAway extends RpcError {}
 
-export const rpc = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => (guard && carriesWords(method) ? guard(method, params).then((p) => call(base(), method, p)) : call(base(), method, params));
+export const rpc = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => (guard && carriesWords(method) ? guard(method, params).then((p) => call(base(), method, p)) : call(base(), method, params)).then((r) => takeMade(method, r));
 /** The check for keys in front of every call that carries a person's words (key-gate.ts), set once as the app loads (VaultGate.tsx). */
 let guard: (<M extends RpcMethod>(method: M, params: RpcParams<M>) => Promise<RpcParams<M>>) | undefined;
 export const guardCalls = (fn: typeof guard) => void (guard = fn);

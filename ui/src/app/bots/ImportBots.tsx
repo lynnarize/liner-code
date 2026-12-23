@@ -17,11 +17,13 @@ import { I, ModelMark } from "../icons";
 import { ColourMarks, ModelPop } from "../Models";
 import * as os from "../os";
 import { Dialog } from "../system";
+import { copyText, saidCopied, Unfold } from "../ui";
 import { EXPORT_ASK, EXPORT_HELPER, EXPORT_HOW, EXPORT_SKILL } from "./export-skill";
 import { BotFace } from "./Face";
 import { botModels, firstModel } from "./NewBot";
 import { useFromComputer } from "./ImportComputer";
 import { ImportRow } from "./ImportRow";
+import { useSheetGrow } from "./leaving";
 import { serverName } from "./server-words";
 import { fileData } from "./settings/file-data";
 import { kitWhenWords, linesIn, partsOf, plural, sizeWords, warnsOf, type PartKey } from "./settings/kit-words";
@@ -62,6 +64,9 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
     title.current?.focus();
     title.current?.closest("dialog")?.querySelector(".lc-dlg-body")?.scrollTo(0, 0);
   }, [step.k]);
+
+  // Each step is as tall as it needs, and the pop-up goes from one to the next (its width by the sheet, import.css).
+  useSheetGrow(title, step.k);
 
   const read = async (from: ImportFrom, f?: File) => {
     setBusy(true);
@@ -241,7 +246,7 @@ function Grok({ busy, onChoose }: { busy: boolean; onChoose: () => void }) {
           `Make a new bot there called ${EXPORT_HELPER}, and give it Liner's export skill.`,
           <>
             <span className="lc-bim-acts">
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void navigator.clipboard.writeText(EXPORT_SKILL).then(() => toast("Copied", { description: "Paste it as the new bot's instructions.", duration: 3000 }), (e: Error) => toast.error(e.message))}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void copyText(EXPORT_SKILL).then((ok) => ok && saidCopied("Copied", { description: "Paste it as the new bot's instructions.", duration: 3000 }))}>
                 <I.copy size={14} />
                 Copy the skill
               </button>
@@ -250,7 +255,7 @@ function Grok({ busy, onChoose }: { busy: boolean; onChoose: () => void }) {
                 Show me how
               </button>
             </span>
-            {how && (
+            <Unfold open={how}>
               <ol id={howId} className="lc-nb-what lc-bim-how">
                 {EXPORT_HOW.map((x) => (
                   <li key={x.name}>
@@ -259,7 +264,7 @@ function Grok({ busy, onChoose }: { busy: boolean; onChoose: () => void }) {
                   </li>
                 ))}
               </ol>
-            )}
+            </Unfold>
           </>,
         )}
         {step(2, `Tell it: “${EXPORT_ASK}”`, "It asks which bots, and whether to bring their files. Old messages stay in Grok Bot; it writes short facts as memories instead.")}
@@ -384,8 +389,10 @@ function InFile({ id, bot, f }: { id: string; bot: number; f: ImportBot["files"]
           {read ? "Hide" : "Read"}
         </button>
       </span>
-      {read && <p>{read.text}</p>}
-      {read && read.more > 0 && <span>{`And ${read.more.toLocaleString("en-US")} more characters that don't show here.`}</span>}
+      <Unfold open={read !== null}>
+        {read && <p>{read.text}</p>}
+        {read && read.more > 0 && <span>{`And ${read.more.toLocaleString("en-US")} more characters that don't show here.`}</span>}
+      </Unfold>
     </div>
   );
 }

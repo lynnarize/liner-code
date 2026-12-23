@@ -2,12 +2,12 @@
 import { useEffect, useState } from "react";
 import type { Access } from "@contracts";
 import { RadioGroup } from "@liner/components/radio-group/radio-group";
-import { Select } from "@liner/components/select/select";
 import { CONFIRM_LAPSE, confirmPress } from "../confirm";
 import { useEngine } from "../engine";
 import { I } from "../icons";
 import { ACCESS_LEVELS } from "../model";
-import { NamedSwitch } from "../ui";
+import { Select } from "../Select";
+import { NamedSwitch, UnfoldRows } from "../ui";
 import { Row as Field, Section as Group } from "./parts";
 import { save } from "./shared";
 
@@ -33,8 +33,10 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
     <Group title="Permission rules" note="The last match wins, and Deny beats Auto. At Full access, or where a tool's own Auto lets a step through, nothing is asked, so no rule is read.">
       <Field title="Command and path globs" below>
         <div className="lc-mem">
-          {rules.map((r, i) => {
-            const key = `${i}:${r.kind}:${r.pattern}`;
+          <UnfoldRows className="lc-mem-un">{rules.map((r, i) => {
+            // Told apart by what it says, not by its place: one taken out leaves the others who they were.
+            const same = (x: (typeof rules)[number]) => x.kind === r.kind && x.pattern === r.pattern && x.action === r.action;
+            const key = `${r.kind}:${r.action}:${r.pattern}:${rules.slice(0, i).filter(same).length}`;
             const asked = sure?.key === key;
             return (
               <div key={key} className="lc-mem-row">
@@ -62,7 +64,7 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
                 </button>
               </div>
             );
-          })}
+          })}</UnfoldRows>
           <form
             className="lc-mem-add"
             onSubmit={(e) => {
@@ -72,11 +74,11 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
           >
             {/* The app's own pickers, not the system's: the group names each for a screen reader, as aria-label did. */}
             <span role="group" aria-label="Rule kind" className="lc-st-rulesel" data-w="kind">
-              <Select className="lc-st-sel" options={[{ value: "command", label: "Command" }, { value: "path", label: "Path" }]} value={kind} onValueChange={(v) => setKind(v as "command" | "path")} />
+              <Select name="Rule kind" className="lc-st-sel" options={[{ value: "command", label: "Command" }, { value: "path", label: "Path" }]} value={kind} onValueChange={(v) => setKind(v as "command" | "path")} />
             </span>
             <input className="lc-input lc-mono" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder={kind === "command" ? "git push* or npm publish*" : "**/.env* or secrets/**"} aria-label="Glob pattern" />
             <span role="group" aria-label="Rule action" className="lc-st-rulesel" data-w="action">
-              <Select className="lc-st-sel" options={[{ value: "deny", label: "Deny" }, { value: "ask", label: "Ask" }, { value: "allow", label: "Allow" }]} value={action} onValueChange={(v) => setAction(v as "allow" | "ask" | "deny")} />
+              <Select name="Rule action" className="lc-st-sel" options={[{ value: "deny", label: "Deny" }, { value: "ask", label: "Ask" }, { value: "allow", label: "Allow" }]} value={action} onValueChange={(v) => setAction(v as "allow" | "ask" | "deny")} />
             </span>
             <button type="submit" className="lc-btn" data-kind="plain" data-size="sm" disabled={!pattern.trim()}>
               Add

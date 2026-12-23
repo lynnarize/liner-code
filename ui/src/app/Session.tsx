@@ -64,7 +64,10 @@ import { cardShows, panelMoved, setSessionPinned, showDetails, toggleDetails as 
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu } from "./ui";
+import { Disc, Held, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu, usePresence } from "./ui";
+import { EXIT_SLACK, MOTION } from "./motion.ts";
+import { partingOf } from "./glide";
+import { endRide, keepPressed, keepReading, rideBelow, watchFoot } from "./session-moves.ts";
 import { AskedIn, readsLock, TalkChip } from "./bots/BotWork";
 import { botById } from "./bots/words";
 import "./session-page.css";
@@ -98,7 +101,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 /** Before the timeline has loaded, nothing has been seen. */
 const NONE_SEEN = new Set<string>();
 /** How long a shut dock stays while its column closes (the body's shutting transition, app.css). */
-const PANEL_EXIT_MS = 400;
+const PANEL_EXIT_MS = MOTION.sideShut + EXIT_SLACK;
 
 /*
   Where you were in each session, while the app runs: opening one again puts you back there,
@@ -161,10 +164,21 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // away in the frame it shut, the thread slid over an empty column.
   const [prevDock, setPrevDock] = useState(dock);
   const [leaving, setLeaving] = useState<DockState | null>(null);
+  // The panel going from beside the chat to the whole window, or back: the columns are there at once for that change (app.css,
+  // data-refit), so the top row's tabs and Back stand where they were pressed instead of sliding in with the column.
+  const [refit, setRefit] = useState(false);
   if (prevDock !== dock) {
     setPrevDock(dock);
-    setLeaving(prevDock.open && !dock.open && !prefersReducedMotion() ? prevDock : null);
+    if (prevDock.open !== dock.open) setLeaving(prevDock.open && !prefersReducedMotion() ? prevDock : null);
+    setRefit(prevDock.open && dock.open && prevDock.full !== dock.full);
   }
+  useLayoutEffect(() => {
+    if (!refit) return;
+    // Back beside the chat: the chat, out of sight until now, comes in where it stands.
+    if (!dock.full && !prefersReducedMotion()) for (const el of threadRef.current?.querySelectorAll(":scope > :is(.lc-stage, .lc-thread-foot)") ?? []) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION.menuOut + 20, easing: "ease-out" });
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setRefit(false))));
+    return () => cancelAnimationFrame(frame);
+  }, [refit, dock.full]);
   useEffect(() => {
     if (!leaving) return;
     const t = setTimeout(() => setLeaving(null), PANEL_EXIT_MS);
@@ -207,19 +221,20 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const [resizing, setResizing] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   const { ref: scroller, contentRef, away, jump, stick, follow } = useStickToBottom();
+  // The place you are reading, kept where it is while the chat's column changes its width (session-moves.ts), and until when the
+  // panel or the card is moving it.
+  const [reading] = useState(keepReading);
+  const isAway = useRef(away);
+  isAway.current = away;
+  const moving = useRef(0);
+  const jumpLife = usePresence(away, MOTION.menuOut);
   // The composer floats over the conversation; the text keeps room under it to scroll clear.
   const threadRef = useRef<HTMLElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const d = foot.current;
     if (!d) return;
-    // A session kept on the page while another shows (display: none) measures 0: that would take the text's room under the
-    // box away, so the last real height stands until it shows again.
-    const ro = new ResizeObserver(() => {
-      if (d.offsetHeight > 0) threadRef.current?.style.setProperty("--lc-dock-h", `${d.offsetHeight}px`);
-    });
-    ro.observe(d);
-    return () => ro.disconnect();
+    return watchFoot({ foot: d, thread: () => threadRef.current, chat: () => scroller.current, follow });
   }, []);
 
   // Opening a session loads its timeline (one already here and kept up is shown as it is); what was there already renders without animating.
@@ -320,6 +335,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       el.removeEventListener("scroll", onScroll);
     };
   }, []);
+  // A row pressed to open near the end stays under the pointer.
+  useEffect(() => (scroller.current ? keepPressed(scroller.current, letGo) : undefined), []);
   // Remembered as you scroll, so it's there whenever the session closes.
   useEffect(() => {
     const el = scroller.current;
@@ -452,6 +469,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }, [dock]);
   // ⌘F finds in the thread (Review has its own, over the diff). It counts, so ⌘F with the bar open takes you back to its field.
   const [finding, setFinding] = useState(0);
+  const findLife = usePresence(finding > 0 && view === "chat", MOTION.menuOut);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keysOn.current || e.defaultPrevented) return;
@@ -625,6 +643,45 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     cardMoved.current = true;
   }
   const cardRoom = roomOf ? (cardMoved.current ? "open" : "on") : cardMoved.current ? "shut" : undefined;
+  // Whose room it is, or was until just now, so the chat eases back from the right one.
+  const roomLast = useRef<"card" | "list">("card");
+  if (roomOf) roomLast.current = roomOf;
+  // The column is about to take a new width, drawn frame by frame as the panel or the card comes and goes: the place you were
+  // reading is read off the page as it still is, and kept there on the way.
+  const widthKey = `${dock.open} ${dock.full} ${roomOf}`;
+  const widthWas = useRef(widthKey);
+  /** The page's width, which is the chat's own with the panel away, as the panel or the card last moved. */
+  const pageW = useRef(0);
+  if (widthWas.current !== widthKey) {
+    widthWas.current = widthKey;
+    pageW.current = body.current?.clientWidth ?? 0;
+    moving.current = performance.now() + MOTION.sideOpen + EXIT_SLACK;
+    // At the end the follow keeps the end in view by itself, and the two would pull against each other.
+    if (away) reading.take(scroller.current);
+  }
+  useLayoutEffect(() => {
+    const ms = moving.current - performance.now();
+    if (ms > 0 && isAway.current) reading.keep(scroller.current, ms);
+  }, [widthKey]);
+  // The list at the left moving, or an edge dragged, changes the width too, and says nothing first.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let wide = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const was = wide;
+      wide = el.clientWidth;
+      if (was && wide && was !== wide && isAway.current) reading.keep(el, 120);
+    });
+    ro.observe(el);
+    return () => (ro.disconnect(), reading.stop());
+  }, []);
+  // The card fades where it stands, both ways: while the panel moves too, the thread's edge does, and the card with it if it hung from that.
+  const cardLife = usePresence(cardShown, MOTION.menuOut);
+  const listLife = usePresence(listed, MOTION.menuOut);
+  const cardAt = (cardLife.closing || leaving) && cardMoved.current && !(dock.open && cardShown) ? pageW.current : 0;
+  // The room the chat eases out of or back into is the one it has with the panel away, whatever width the column is on the way (app.css).
+  const roomAt = pageW.current && (leaving || (dock.open && !cardShown)) ? ({ "--lc-room-at": `${pageW.current}px` } as CSSProperties) : undefined;
   /*
     The details card is a pop-up (board 4 topic 2, the owner's choice) that stays: it floats under the top row's right end and
     stays up while the person works in the chat, the panel or the message box (the person, 2026-12-12: "don't always auto
@@ -711,6 +768,24 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }, [jump]);
 
   const [belowH, setBelowH] = useBelowHeight();
+  /*
+    The terminal comes up from the foot with the message box riding on it, and goes back down (session-moves.ts rideBelow). On its way
+    ("over") it lies over the foot of a page laid out as if it weren't there; up, it has its own row. One that is up as the session
+    opens is there at once, and so is one under Reduce motion.
+  */
+  const belowOn = below && !thread.remote;
+  const [belowAt, setBelowAt] = useState<"shut" | "over" | "up">(belowOn ? "up" : "shut");
+  const [belowWas, setBelowWas] = useState(belowOn);
+  const belowTop = useRef(0);
+  if (belowWas !== belowOn) {
+    setBelowWas(belowOn);
+    setBelowAt(prefersReducedMotion() ? (belowOn ? "up" : "shut") : "over");
+    belowTop.current = scroller.current?.scrollTop ?? 0;
+  }
+  useLayoutEffect(() => {
+    if (belowAt === "over" && threadRef.current) rideBelow(threadRef.current, belowOn, belowTop.current, () => setBelowAt(belowOn ? "up" : "shut"));
+    else endRide(threadRef.current);
+  }, [belowOn, belowAt]);
   // When the session is too narrow for thread + panel side by side (<= 786px), opening the bottom terminal yields the side panel instead of letting .lc-thread + .lc-below collapse to 0px.
   useEffect(() => {
     if (!below || !dock.open) return;
@@ -726,13 +801,14 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       data-panel={(dock.open && !thread.remote) || undefined}
       data-wide={(dock.open && dock.full && !thread.remote) || undefined}
       data-left-wide={leaving?.full || undefined}
+      data-refit={refit || undefined}
       data-panes={dock.open && dock.panes.length > 1 ? 2 : undefined}
       data-beside={beside || undefined}
       data-resizing={resizing || undefined}
       style={panelW ? ({ "--lc-panel-w": `${panelW}px` } as CSSProperties) : undefined}
     >
       <div ref={body} className="lc-body">
-        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={(below && !thread.remote) || undefined} data-card={cardRoom} data-list={listed || undefined} style={below && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
+        <section ref={threadRef} className="lc-thread" aria-label="Session" data-below={belowAt === "shut" ? undefined : belowAt} data-card={cardRoom} data-room={roomLast.current} style={belowAt !== "shut" && belowH ? ({ "--lc-below-h": `${belowH}px` } as CSSProperties) : undefined}>
           <header className="lc-top" data-drag>
             {!sidebar && (
               <ShowSidebar onShow={onSidebar} />
@@ -825,23 +901,26 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             Escape inside it shuts it; a press in the chat, and a row that opens something else, leave it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
             An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.
           */}
-          <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"}>
-            {cardShown && project && (
-              <DetailsCard
-                thread={thread}
-                project={project}
-                files={openFiles || wtChanges}
-                lines={lines}
-                onChanges={() => setDock((d) => openTab(d, "changes"))}
-                onPr={() => setDock((d) => openTab(d, "pr"))}
-                onAgents={() => openAgents(thread.id)}
-                onTerminal={() => setBelow(true)}
-              />
+          <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"} data-in={cardMoved.current || undefined} data-closing={cardLife.closing || undefined} inert={cardLife.closing || undefined} data-at={cardAt ? "" : undefined} style={cardAt ? ({ "--lc-pin-at": `${cardAt}px` } as CSSProperties) : undefined}>
+            {cardLife.mounted && project && (
+              <Held hold={cardLife.closing}>
+                {cardLife.closing ? null : (
+                  <DetailsCard
+                    thread={thread}
+                    project={project}
+                    files={openFiles || wtChanges}
+                    lines={lines}
+                    onChanges={() => setDock((d) => openTab(d, "changes"))}
+                    onPr={() => setDock((d) => openTab(d, "pr"))}
+                    onAgents={() => openAgents(thread.id)}
+                    onTerminal={() => setBelow(true)}
+                  />
+                )}
+              </Held>
             )}
           </aside>
-          {listed && <OnSession changes={openFiles || wtChanges} onOpen={bring} />}
           <div className="lc-stage" hidden={view !== "chat"}>
-            <div ref={scroller} className="lc-scroll">
+            <div ref={scroller} className="lc-scroll" style={roomAt}>
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
                   <div className="lc-fresh">
@@ -883,14 +962,16 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             <PromptMap prompts={prompts} scroller={scroller} />
           </div>
           <Announcer status={thread.status} turns={thread.turns} who={pair?.lead ?? coder.name} held={thread.held} waits={Boolean(thread.problem?.waits)} />
-          {finding > 0 && view === "chat" && <FindBar root={contentRef} asked={finding} onClose={() => setFinding(0)} onMove={() => scroller.current && letGo(scroller.current)} />}
+          {findLife.mounted && <FindBar root={contentRef} asked={finding} closing={findLife.closing} onClose={() => setFinding(0)} onMove={() => scroller.current && letGo(scroller.current)} />}
           {cite && (
             <button
               type="button"
               className="lc-cite l-glass l-focus"
               style={{ left: cite.x, top: cite.y }}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
+              onClick={(e) => {
+                // Pressed, it fades where it is; gone with its selection or a scroll, it goes at once, as it would hang in the wrong place.
+                partingOf(e.currentTarget, MOTION.menuOut);
                 toComposer(thread.id, `${cite.text.split("\n").map((l) => `> ${l}`).join("\n")}\n\n`);
                 window.getSelection()?.removeAllRanges();
                 setCite(null);
@@ -907,9 +988,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </div>
             ) : null,
           )}
-          <div ref={foot} className="lc-thread-foot" hidden={view !== "chat"}>
-            {away && (
-              <button type="button" className="lc-jump l-glass l-focus" onClick={jump}>
+          <div ref={foot} className="lc-thread-foot" hidden={view !== "chat"} style={roomAt}>
+            {jumpLife.mounted && (
+              <button type="button" className="lc-jump l-glass l-focus" data-closing={jumpLife.closing || undefined} inert={jumpLife.closing || undefined} onClick={jump}>
                 <I.chevD size={14} />
                 Latest
               </button>
@@ -961,17 +1042,22 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </div>
             )}
           </div>
-          {below && !thread.remote && (
-            <div ref={entering} className="lc-below" role="region" aria-label="Bottom panel">
+          {belowAt !== "shut" && !thread.remote && (
+            <div className="lc-below" role="region" aria-label="Bottom panel" inert={!below || undefined}>
               <TerminalGrip thread={threadRef} height={belowH} onHeight={setBelowH} onDrag={setResizing} />
-              <Boundary label="Terminal" quiet>
-                <Suspense fallback={null}>
-                  <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} onHide={() => setBelow(false)} />
-                </Suspense>
-              </Boundary>
+              {/* Its contents show as they are at Quick motion; the drawer itself moves (rideBelow). */}
+              <div ref={entering} className="lc-below-in">
+                <Boundary label="Terminal" quiet>
+                  <Suspense fallback={null}>
+                    <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} onHide={() => setBelow(false)} />
+                  </Suspense>
+                </Boundary>
+              </div>
             </div>
           )}
         </section>
+        {/* Over the page and not in the chat's column, whose edge moves with the panel: it stands still while it comes and goes. */}
+        {listLife.mounted && <OnSession changes={openFiles || wtChanges} onOpen={bring} came={cardMoved.current} closing={listLife.closing} />}
         {beside && <PanelGrip body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />}
         {(dock.open || leaving) && !thread.remote && (
           <SessionPanel
@@ -1012,18 +1098,24 @@ function SessionPanel(props: ComponentProps<typeof Panel>) {
 }
 
 
-/** The block at the top of the view, and how far above the view's top it starts. */
+/**
+  The block at the top of the view, and how far above the view's top it starts. The turn there first, by the turns' own boxes, then
+  the block in it: a turn far from the view skips its layout (surfaces.css, content-visibility), and measuring blocks inside such
+  turns laid each one out again, some 30ms at every scroll of a long chat.
+*/
 function blockAt(el: HTMLElement) {
-  const blocks = el.querySelectorAll<HTMLElement>("[data-item]");
   const top = el.getBoundingClientRect().top;
-  let lo = 0;
-  let hi = blocks.length - 1;
-  while (lo < hi) {
-    const m = (lo + hi) >> 1;
-    if (blocks[m].getBoundingClientRect().bottom > top) hi = m;
-    else lo = m + 1;
-  }
-  const b = blocks[lo];
+  const under = (all: NodeListOf<HTMLElement>) => {
+    let lo = 0;
+    let hi = all.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (all[m].getBoundingClientRect().bottom > top) hi = m;
+      else lo = m + 1;
+    }
+    return all[lo];
+  };
+  const b = under((under(el.querySelectorAll<HTMLElement>(".lc-turn")) ?? el).querySelectorAll<HTMLElement>("[data-item]"));
   return b ? { id: b.dataset.item!, off: b.getBoundingClientRect().top - top } : undefined;
 }
 /**

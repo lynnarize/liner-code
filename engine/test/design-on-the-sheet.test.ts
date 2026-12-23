@@ -57,7 +57,8 @@ test("In a narrow face the panel lies over the canvas, and the dock and the zoom
   assert.equal(value(rule(narrow, ".ld-face[data-insp] .ld-dock:not([data-place])"), "right"), "min(340px, 88%)", "the dock goes under the panel");
   assert.equal(value(rule(narrow, ".ld-face[data-insp] .ld-corner-r"), "right"), "calc(min(340px, 88%) + 12px)", "the zoom goes under the panel");
   // In a narrow canvas the corner chips go to its top corners, so the dock never runs under them.
-  const cv = span(css, "@container ld-cv (max-width: 760px)", "\n}\n");
+  // As soon as the dock (560) no longer fits between them (148 each side), so its width has no step in it (2026-12-23).
+  const cv = span(css, "@container ld-cv (max-width: 855px)", "\n}\n");
   assert.equal(value(rule(cv, ".ld-corner"), "top"), "12px");
 });
 
@@ -65,7 +66,8 @@ test("The panel comes in only while something is picked, a tab is asked for or a
   const face = app("design/DesignFace.tsx");
   assert.match(face, /const picked = useDesign\(\(s\) => s\.sel\.length > 0\);/, "the face does not know whether anything is picked");
   assert.match(face, /const inspShown = inspOpen && \(picked \|\| asked \|\| tabAt !== "design"\);/, "the panel shows with nothing picked and nothing asked for, or past its button turned off");
-  assert.match(face, /\{inspShown && \(\s*<div className="ld-insp-col"/, "the panel's column is drawn whether or not it should show");
+  assert.match(face, /\{inspShown && \(\s*<PanelCol>/, "the panel's column is drawn whether or not it should show");
+  assert.match(face, /function PanelCol\([\s\S]*?className="ld-insp-col"/, "the panel's column is not the one the sheet lays out");
   // An ask lasts until the pick changes, so letting go of what was picked sends the panel away again.
   assert.match(face, /useEffect\(\(\) => setAsked\(false\), \[picked\]\);/);
   // A tab asked for (openPanelTab, the old "ld:insp-tab") brings the panel in on that tab even with nothing picked: the face hears it, and panel/tabs.ts turns to it.

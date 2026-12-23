@@ -421,7 +421,22 @@
   min-width: 0;
 }
 
-/* Compare: the app over the frame, a slider between them. */
+/* Compare: the app over the frame, a slider between them. It comes and goes by a fade, with its head. */
+.ld-cmp,
+.ld-cmp-head {
+  transition: opacity var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .ld-cmp,
+  .ld-cmp-head {
+    opacity: 0;
+  }
+}
+:is(.ld-cmp, .ld-cmp-head)[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
+}
 .ld-cmp {
   position: absolute;
   overflow: hidden;

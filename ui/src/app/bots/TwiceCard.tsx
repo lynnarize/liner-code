@@ -3,11 +3,12 @@
   A copy with a higher ownership number than this Mac's is the person's to pick from, as either may be the old one; an old one is held
   by itself once its server can (engine/src/servers.ts oneOwner), so there is only where to look. A card like a move's (MoveCard.tsx).
 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Bot } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { readServers, rpcMac, useEngine } from "../engine";
 import { BotFace } from "./Face";
+import { FoldsAway } from "./leaving";
 import { openBotPlaces } from "./places-nav";
 import { twiceCard } from "./server-words";
 import "./server-page.css";
@@ -16,6 +17,7 @@ export function TwiceCard({ bot }: { bot: Bot }) {
   const servers = useEngine((s) => s.servers);
   const place = useEngine((s) => s.place);
   const [busy, setBusy] = useState(false);
+  const card = useRef<HTMLElement>(null);
   // In a server's page the bot is that server's own: the window's says it.
   const t = place ? undefined : twiceCard(bot.id, bot.name, servers);
   if (!t) return null;
@@ -26,7 +28,7 @@ export function TwiceCard({ bot }: { bot: Bot }) {
       .finally(() => setBusy(false));
   };
   return (
-    <section className="lc-mvc" aria-label={t.title}>
+    <section ref={card} className="lc-mvc" aria-label={t.title}>
       <header>
         <BotFace face={bot.face} who={bot.id} size={20} />
         <b>{t.title}</b>
@@ -49,6 +51,7 @@ export function TwiceCard({ bot }: { bot: Bot }) {
           </button>
         )}
       </footer>
+      <FoldsAway of={card} />
     </section>
   );
 }

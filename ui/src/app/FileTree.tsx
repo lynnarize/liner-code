@@ -1,12 +1,15 @@
 /*
   The Files surface's tree: Liner's tree view in look and keys (its classes and its stylesheet), drawing only the rows
   that can be seen (treeRows.ts). A shut folder holds nothing on the page until it is opened, and a list longer than
-  TREE_ROWS ends in "Show more". Opening a folder shows what it holds at once: there is nothing on the page beforehand
-  to grow from.
+  TREE_ROWS ends in "Show more". Opening a folder lays the list out once, in its new shape: what stands under it glides
+  down to its new place, on the compositor, and what the folder holds fades in once that has passed over it. Shutting it,
+  what it held goes and the rest closes up. A folder of hundreds of files costs no more than one of three.
 */
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { feedback } from "@liner/lib/feedback";
 import "@liner/components/tree-view/tree-view.css";
+import { useGlide } from "./glide";
 import { I } from "./icons";
 import { PaneStatus } from "./Pane";
 import { focusOf, TREE_ROWS, treeRows, type TreeNode } from "./treeRows";
@@ -26,7 +29,25 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
   const shown = useMemo(() => new Set(rows.map((r) => r.node.id)), [rows]);
   const at = focusOf(rows, focus);
 
+  // The folder just opened or shut, for this change of the rows only.
+  const pressed = useRef<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useGlide(
+    () => list.current,
+    // What a folder brings fades in as one, below; a file that turned up by itself fades in on its own.
+    () => ({ pick: ".l-tree__row, .lc-files-more", key: (el) => el.dataset.id ?? "more", scroller: list.current?.parentElement, came: pressed.current ? false : undefined }),
+    [rows, more],
+  );
+  useLayoutEffect(() => {
+    const id = pressed.current;
+    pressed.current = null;
+    if (!id || prefersReducedMotion()) return;
+    const kids = root.current?.querySelector(`[data-id="${CSS.escape(id)}"]`)?.parentElement?.querySelector(":scope > .l-tree__kids");
+    kids?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 120, easing: "ease-out", fill: "backwards" });
+  }, [rows]);
+
   const toggle = (id: string, to?: boolean) => {
+    pressed.current = id;
     setOpen((s) => {
       const n = new Set(s);
       const want = to ?? !n.has(id);
@@ -114,7 +135,7 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
     });
 
   return (
-    <>
+    <div ref={list} className="lc-files-list">
       <ul ref={root} className="l-tree" role="tree" aria-label={label} onKeyDown={onKey}>
         {render(nodes, 1)}
       </ul>
@@ -123,6 +144,6 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
           Show {Math.min(more, TREE_ROWS).toLocaleString()} more <span className="lc-quiet">of {more.toLocaleString()}</span>
         </button>
       )}
-    </>
+    </div>
   );
 }

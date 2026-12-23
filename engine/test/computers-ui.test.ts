@@ -58,7 +58,8 @@ test("Settings › Computers and devices lists This Mac, then each other compute
 
 test("An environment's row opens its settings on a press, and one added over SSH says how it is reached there and has no bot to answer asks.", () => {
   assert.match(page, /className="lc-env-main l-focus" aria-expanded=\{open\}[^>]*onClick=\{onOpen\}/);
-  assert.match(page, /\{open && \(\s*<RowMore>/);
+  // Its settings unroll under it and fold away (motion-pages.test.ts).
+  assert.match(page, /<Unfold open=\{open\}>\s*<RowMore>/);
   assert.match(page, /\{c\.ssh && \(\s*<SubRow title=\{<Said t="Reached over SSH"/);
   assert.match(page, /\{!c\.ssh && \(\s*<SubRow title=\{<Said t="Let the bot answer asks"/);
   assert.match(page, /<span>\{reachLine\(c\)\}<\/span>/);

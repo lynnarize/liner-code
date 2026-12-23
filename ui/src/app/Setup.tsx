@@ -19,7 +19,7 @@ import { bridge } from "./bridge";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark, StateMark, type MarkKind } from "./icons";
 import { PaneCheck } from "./Pane";
-import { Badge, LookAgain } from "./ui";
+import { Badge, LookAgain, takeFocus, Unfold } from "./ui";
 import { markOf, modelLabel, pairReady, plural, since } from "./model";
 import { startModel, StartPick } from "./Models";
 import * as os from "./os";
@@ -340,7 +340,7 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
             </Pill>
             <LookAgain looking={!loaded || checking} onLook={look} />
           </div>
-          {keyFor && (
+          <Unfold open={Boolean(keyFor)}>
             <div className="lc-wel-key">
               {KEYS.map((k) => (
                 <Pill key={k.id} on={keyFor === k.id} onClick={() => setKeyFor(k.id)}>
@@ -350,13 +350,13 @@ function Tools({ opened, toggle, setOpened }: Opens & { setOpened: (o: Opened) =
               ))}
               <span className="lc-wel-keyf">
                 <I.lock size={12} />
-                <input autoFocus type="password" placeholder={keyFor === "anthropic" ? "sk-ant-…" : "sk-…"} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void save() : e.key === "Escape" && (setKeyFor(null), setValue("")))} aria-label={`${KEYS.find((k) => k.id === keyFor)?.name} key`} />
+                <input ref={takeFocus} type="password" placeholder={keyFor === "anthropic" ? "sk-ant-…" : "sk-…"} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void save() : e.key === "Escape" && (setKeyFor(null), setValue("")))} aria-label={`${KEYS.find((k) => k.id === keyFor)?.name} key`} />
               </span>
               <button type="button" className="lc-btn" disabled={!value.trim()} onClick={() => void save()}>
                 Save
               </button>
             </div>
-          )}
+          </Unfold>
           </Fold>
         }
       />

@@ -283,12 +283,14 @@
 }
 /* Four across in the 912 column (16 apart, 30 down); fewer when the sheet is narrow. */
 .ld-lib-cards {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
   gap: 30px 16px;
   padding-top: 4px;
 }
 .ld-lib-rows {
+  position: relative;
   display: flex;
   flex-direction: column;
 }

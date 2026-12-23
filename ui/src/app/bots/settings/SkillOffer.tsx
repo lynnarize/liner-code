@@ -3,11 +3,13 @@
   you press Save the skill. One that would change a skill it has shows what changes, line by line. Change it first opens the words
   to edit in place, and what is saved then is yours. Answered, one quiet line says how.
 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Bot, Item, SkillDraft } from "@contracts";
 import { SKILL_NAME_MAX, SKILL_TEXT_MAX, SKILL_WHEN_MAX } from "@contracts";
 import { rpc } from "../../engine";
 import { I } from "../../icons";
+import { Unfold } from "../../ui";
+import { FoldsAway } from "../leaving";
 import { linesIn, skillChanges } from "./kit-words";
 import { Whole } from "./Whole";
 import "./settings.css";
@@ -29,24 +31,26 @@ export function SkillOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "s
       (e: Error) => (setBusy(false), setError(e.message)),
     );
   };
-  if (!asking && !whole)
-    return (
-      <p className="lc-sko-done">
-        <I.sparkle size={14} />
-        <span>
-          {it.draft.name}: {SAID[it.state as keyof typeof SAID].toLowerCase()}
-        </span>
-        {/* One it replaced has no words left: the newer card holds them all. */}
-        {it.state !== "replaced" && (
-          <button type="button" className="lc-bs-ul l-focus" aria-label={`Show the words of ${it.draft.name}`} onClick={() => setWhole(true)}>
-            Show
-          </button>
-        )}
-      </p>
-    );
+  const card = useRef<HTMLElement>(null);
+  // Answered while it shows, the line that says so comes in as the card goes.
+  const [asked] = useState(asking);
+  const line = !asking && (
+    <p className="lc-sko-done" data-came={asked || undefined}>
+      <I.sparkle size={14} />
+      <span>
+        {it.draft.name}: {SAID[it.state as keyof typeof SAID].toLowerCase()}
+      </span>
+      {/* One it replaced has no words left: the newer card holds them all. */}
+      {it.state !== "replaced" && (
+        <button type="button" className="lc-bs-ul l-focus" aria-label={`Show the words of ${it.draft.name}`} onClick={() => setWhole(true)}>
+          Show
+        </button>
+      )}
+    </p>
+  );
   const put = (p: Partial<SkillDraft>) => (setEdit((d) => ({ ...(d ?? it.draft), ...p })), setError(null));
-  return (
-    <section className="lc-ccard lc-sko" data-asking={asking || undefined} aria-label={asking ? `${who} asks: ${it.was ? "change" : "make"} the skill ${it.draft.name}?` : it.draft.name}>
+  const all = (
+    <section ref={card} className="lc-ccard lc-sko" data-asking={asking || undefined} aria-label={asking ? `${who} asks: ${it.was ? "change" : "make"} the skill ${it.draft.name}?` : it.draft.name}>
       <div className="lc-sko-h">
         <I.sparkle size={16} />
         <h3>{it.was ? "Change this skill?" : "Make this a skill?"}</h3>
@@ -115,6 +119,14 @@ export function SkillOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "s
           </>
         )}
       </div>
+      {asking && <FoldsAway of={card} />}
     </section>
+  );
+  return asking ? all : (
+    <>
+      {/* One folds as the other opens, so the chat goes from one height to the other and never back and forth. */}
+      <Unfold open={!whole}>{line}</Unfold>
+      <Unfold open={whole}>{all}</Unfold>
+    </>
   );
 }

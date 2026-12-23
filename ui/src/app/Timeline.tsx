@@ -27,7 +27,10 @@ import { askedWords } from "./run-by";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { useFreshPress } from "./fresh-press";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, usePresence, useSteady } from "./ui";
+import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, CopyIcon, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, Unfold, usePresence, useSteady } from "./ui";
+import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
+import { useGrow } from "./bots/leaving";
+import { Late } from "./Late";
 import { MOTION } from "./motion";
 import { agentName, CrewCard, Fanout, isSidekick, LoneStop, useCardFold } from "./Crew";
 import { firstSentence, lineCount, planCount, planLine, reportHead, turnDesigns, type Report } from "./chat-cards";
@@ -186,6 +189,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   const steady = useSteady(onReview);
   const review = onReview ? steady : undefined;
   const grow = useSteady(onGrow);
+  useEffect(() => holdSteps(threadId), [threadId]);
   return (
     <ReviewIn.Provider value={reviewIn}>
     <ThreadIn.Provider value={threadId}>
@@ -239,7 +243,7 @@ function PlanCard({ threadId, it, end }: { threadId: string; it: Extract<Item, {
     </li>
   );
   return (
-    <section className="lc-ccard lc-plan-card" aria-label="Plan" data-open={open || undefined}>
+    <section className="lc-ccard" aria-label="Plan" data-open={open || undefined}>
       <div className="lc-ccard-h">
         <button type="button" className="lc-ccard-fold l-focus" aria-expanded={open} aria-label={open ? "Fold the plan" : "Open the plan"} onClick={() => setOpen(!open)}>
           <I.list size={14} className="lc-ccard-ic" />
@@ -250,12 +254,14 @@ function PlanCard({ threadId, it, end }: { threadId: string; it: Extract<Item, {
           <I.chevU size={12} className="lc-ccard-chev" />
         </button>
       </div>
-      {open && <ol className="lc-ccard-rows">{it.entries.map(row)}</ol>}
-      {open && missed && (
-        <p className="lc-ccard-foot">
-          <b>{missed.title}</b> wasn't reached.
-        </p>
-      )}
+      <Unfold open={open}>
+        <ol className="lc-ccard-rows">{it.entries.map(row)}</ol>
+        {missed && (
+          <p className="lc-ccard-foot">
+            <b>{missed.title}</b> wasn't reached.
+          </p>
+        )}
+      </Unfold>
     </section>
   );
 }
@@ -289,9 +295,7 @@ const ChatSay = memo(function ChatSay({ it, animate, onGrow, head }: { it: Extra
       {head}
       <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} animate={animate} onGrow={onGrow} />
       {!it.streaming && (
-        <button type="button" className="lc-ib lc-bc-copy l-focus" aria-label="Copy" title="Copy" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}>
-          <I.copy size={16} />
-        </button>
+        <CopyIcon text={text} label="Copy" className="lc-bc-copy" />
       )}
     </div>
   );
@@ -544,7 +548,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     return at;
   };
   const busyPart = running ? ([...parts.keys()].findLast(working) ?? partOf.get(marker?.id ?? "") ?? "") : undefined;
-  if (busyPart !== undefined && !chat) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} items={items} docked={docked} draw={draw} sent={gathered.get(busyPart)?.sent} /> });
+  if (busyPart !== undefined && !chat) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} part={busyPart} items={items} docked={docked} draw={draw} sent={gathered.get(busyPart)?.sent} /> });
   for (const [part, all] of gathered) if (part !== busyPart && !chat) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
   // A turn that ended with no step at all still has its line, how long it worked and what it cost, in the same row: the
   // answer ends with Copy alone. Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
@@ -576,9 +580,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
       still: true,
       node: (
         <div className="lc-turn-end">
-          <button type="button" className="lc-ib l-focus" aria-label="Copy the answer" title="Copy the answer" onClick={() => void navigator.clipboard.writeText(words).then(() => toast("Copied"))}>
-            <I.copy size={16} />
-          </button>
+          <CopyIcon text={words} label="Copy the answer" />
         </div>
       ),
     });
@@ -587,7 +589,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
       {blocks.map((b, i) => (
         // data-item lets the session find a block: the prompt minimap scrolls to your messages by it.
         <div key={b.key} className="lc-blk" data-item={b.id ?? b.key} data-fresh={(!b.still && fresh(b.id ?? b.key)) || undefined}>
-          {b.trail ? <Summary threadId={threadId} {...b.trail} asks={asks} lead={i === lastTrail ? leadWords : undefined} cost={i === lastTrail && cost > 0 ? cost : undefined} onReview={onReview} /> : b.node}
+          {b.trail ? <Summary threadId={threadId} part={b.part ?? ""} {...b.trail} asks={asks} lead={i === lastTrail ? leadWords : undefined} cost={i === lastTrail && cost > 0 ? cost : undefined} onReview={onReview} /> : b.node}
         </div>
       ))}
     </section>
@@ -945,7 +947,7 @@ function TurnStop({ threadId }: { threadId: string }) {
   ends, on the folded line's own frame (.lc-trail), so the answer under it never moves; the agents it sent hang under it.
   Its steps open under it, as the folded line's do. Scrolled out of view, the same line pins over the message box.
 */
-function TurnLive({ threadId, items: shape, docked, draw, sent }: { threadId: string; items: Item[]; docked?: boolean; draw?: Props["draw"]; sent?: Tool[] }) {
+function TurnLive({ threadId, part, items: shape, docked, draw, sent }: { threadId: string; /** The part of the turn it is the line of: the folded line that takes its place finds its open steps by it. */ part: string; items: Item[]; docked?: boolean; draw?: Props["draw"]; sent?: Tool[] }) {
   const row = useRef<HTMLDivElement>(null);
   useTurnRowWatch(threadId, row);
   // The turn's shape keeps an older object of a thought that streams (turn-shape.ts): the live line says its newest words.
@@ -955,7 +957,7 @@ function TurnLive({ threadId, items: shape, docked, draw, sent }: { threadId: st
   was.current = { shape, items };
   return (
     <div ref={row} className="lc-trail" data-live>
-      <LiveLine threadId={threadId} items={items} docked={Boolean(docked)} draw={draw} pin={false} inTurn end={<TurnStop threadId={threadId} />} />
+      <LiveLine threadId={threadId} items={items} docked={Boolean(docked)} draw={draw} pin={false} inTurn part={part} end={<TurnStop threadId={threadId} />} />
       {sent && sent.length > 0 && <Fanout threadId={threadId} tools={sent} />}
     </div>
   );
@@ -972,7 +974,7 @@ function TurnLive({ threadId, items: shape, docked, draw, sent }: { threadId: st
   way stays out, as in its chat; `end`: buttons of the place it sits in, at the head's right (Liner Design's small chat);
   `extra`: words of the face's own after the clock.
 */
-export function LiveLine({ threadId, items: given, docked = true, draw, end, extra, className, pin = true, inTurn = false }: { threadId: string; items?: Item[]; docked?: boolean; draw?: Props["draw"]; end?: ReactNode; extra?: ReactNode; className?: string; pin?: boolean; inTurn?: boolean }) {
+export function LiveLine({ threadId, items: given, docked = true, draw, end, extra, className, pin = true, inTurn = false, part }: { threadId: string; /** Its part of the turn, for a line in the turn itself (TurnLive). */ part?: string; items?: Item[]; docked?: boolean; draw?: Props["draw"]; end?: ReactNode; extra?: ReactNode; className?: string; pin?: boolean; inTurn?: boolean }) {
   const own = useItemsWhere(given ? undefined : threadId, unsaid);
   const all = given ?? own;
   const names = useContext(FrameNames);
@@ -984,11 +986,13 @@ export function LiveLine({ threadId, items: given, docked = true, draw, end, ext
   const quiet = given ? quietOf(given) : quietNow;
   const inView = useTurnRowInView(threadId);
   if (!work || !read || (pin && inView)) return null;
-  return <Live threadId={threadId} turn={turn} marks={work.marks} entries={work.entries} {...read} asks={asks} quiet={quiet} end={end} extra={extra} className={className} inTurn={inTurn} />;
+  return <Live threadId={threadId} turn={turn} marks={work.marks} entries={work.entries} {...read} asks={asks} quiet={quiet} end={end} extra={extra} className={className} inTurn={inTurn} part={part} />;
 }
 
-function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, extra, className, inTurn }: { threadId: string; turn: Item[]; marks: Mark[]; entries: Entry[]; rows: Row[]; sent: Tool[]; asks: Map<string, Ask>; quiet?: Extract<Item, { kind: "notice" }>; end?: ReactNode; extra?: ReactNode; className?: string; inTurn?: boolean }) {
-  const [open, setOpen] = useState(false);
+function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, extra, className, inTurn, part }: { threadId: string; part?: string; turn: Item[]; marks: Mark[]; entries: Entry[]; rows: Row[]; sent: Tool[]; asks: Map<string, Ask>; quiet?: Extract<Item, { kind: "notice" }>; end?: ReactNode; extra?: ReactNode; className?: string; inTurn?: boolean }) {
+  // In the turn, what is open is kept by its part, so the folded line goes on with it as the turn ends; pinned, it is this line's own.
+  const kept = inTurn && part !== undefined ? keptSteps(threadId, part) : undefined;
+  const [open, setOpen] = useOpen(kept);
   const { waiting, word, clock: secs } = liveOf(marks, turn);
   // Its ETA, as its sidebar row says it (Thread.eta): read as numbers, so a new thread object with the same one redraws nothing.
   const etaFrom = useEngine((s) => threadOf(s, threadId)?.eta?.from);
@@ -1058,10 +1062,11 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
     );
   // The newest step, its time and ›, and the tags at the end; while it waits on you, "Waiting for you" leads and the time
   // goes to the tooltip. Pressed, the steps so far open: under the row in the turn, over it when it is pinned on the box.
-  const opened = open && list.length > 0 && <StepList rows={list} asks={asks} live />;
+  // Pinned it opens at once: folding there would change the room over the message box, and the chat's end with it, on every frame.
+  const opened = list.length > 0 && <StepList rows={list} asks={asks} live kept={kept} />;
   return (
     <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work" data-in-turn={inTurn || undefined}>
-      {!inTurn && opened}
+      {!inTurn && open && opened}
       <div className="lc-ll-row">
         <button type="button" className="lc-ll-head l-focus" aria-expanded={list.length ? open : undefined} disabled={!list.length} aria-label={`${MARK_WORD[state]}. ${n ? `${plural(n, "step")} so far` : "Thinking"}${failed ? `, ${failed} didn't work` : ""}${list.length ? `. ${open ? "Hide them" : "Show them"}` : ""}`} onClick={() => setOpen(!open)}>
           <StateMark state={state} />
@@ -1074,7 +1079,7 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
         {(tags.length > 0 || failed > 0) && <DidTags tags={tags} failed={failed} className="lc-ll-tags" />}
         {end && <span className="lc-ll-end">{end}</span>}
       </div>
-      {inTurn && opened}
+      {inTurn && <Unfold open={open && list.length > 0}>{opened}</Unfold>}
     </div>
   );
 }
@@ -1424,6 +1429,13 @@ function rowsOf(entries: Entry[], cp?: Checkpoint, names?: FrameNamer): { rows: 
   return { rows, sent };
 }
 
+/** A step that printed more lines than this opens at once: its fold would lay them all out on every frame. */
+const LONG_OUT = 200;
+/** Whether a list is open, told to its record (turn-steps.ts) where it has one. */
+function useOpen(kept?: StepsKept): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(kept?.open ?? false);
+  return [open, (v) => (kept && (kept.open = v), setOpen(v))];
+}
 /** How long a new row takes to come in. Only while you watch, and only its opacity. */
 const ROW_IN = 160;
 
@@ -1438,8 +1450,9 @@ function StepIcon({ s }: { s: TrailStep }) {
   places between them. It scrolls inside about eight rows. Live (the live line's open list), it follows the newest while
   you're at its end and a row that arrives while you watch fades in; folded, it opens at the first.
 */
-function StepList({ rows, asks, cp, live, onReview }: { rows: Row[]; asks: Map<string, Ask>; cp?: Checkpoint; live?: boolean; onReview?: (checkpointId: string, path?: string) => void }) {
-  const [opened, setOpened] = useState<string[]>([]);
+function StepList({ rows, asks, cp, live, kept, onReview }: { rows: Row[]; asks: Map<string, Ask>; cp?: Checkpoint; live?: boolean; /** What the turn's line had open, and where it was scrolled, as the line that takes its place carries on (turn-steps.ts). */ kept?: StepsKept; onReview?: (checkpointId: string, path?: string) => void }) {
+  const [opened, setOpened] = useState<string[]>(kept?.opened ?? []);
+  if (kept) kept.opened = opened;
   // When each row came, so one that arrives while you watch fades in; those there when the list first drew don't.
   const came = useRef(new Map<string, number>());
   const drawn = useRef(false);
@@ -1447,7 +1460,10 @@ function StepList({ rows, asks, cp, live, onReview }: { rows: Row[]; asks: Map<s
     drawn.current = true;
   }, []);
   const box = useRef<HTMLDivElement>(null);
-  const stuck = useRef(Boolean(live));
+  const stuck = useRef(Boolean(live) && (kept?.stuck ?? true));
+  useLayoutEffect(() => {
+    if (box.current && kept?.top) box.current.scrollTop = kept.top;
+  }, []);
   useLayoutEffect(() => {
     const el = box.current;
     if (el && stuck.current) el.scrollTop = el.scrollHeight;
@@ -1481,7 +1497,11 @@ function StepList({ rows, asks, cp, live, onReview }: { rows: Row[]; asks: Map<s
     return <StepRow key={key} s={r.step} said={r.step.tools.flatMap((t) => asks.get(t.id) ?? [])} cp={cp} open={opened.includes(key)} onToggle={() => toggle(key)} onReview={onReview} fresh={fresh(key)} />;
   };
   return (
-    <div className="lc-steps" ref={box} role="group" aria-label="The turn's steps" onScroll={live ? (e) => (stuck.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24) : undefined}>
+    <div className="lc-steps" ref={box} role="group" aria-label="The turn's steps" onScroll={(e) => {
+        const el = e.currentTarget;
+        if (live) stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        if (kept) (kept.top = el.scrollTop), (kept.stuck = stuck.current);
+      }}>
       <ol className="lc-wk">{rows.map(row)}</ol>
     </div>
   );
@@ -1495,8 +1515,10 @@ function StepList({ rows, asks, cp, live, onReview }: { rows: Row[]; asks: Map<s
   46s"), so a part's line leads with its steps. A turn with no step has the line too, for its time and cost, with nothing
   to open.
 */
-function Summary({ threadId, rows, sent, asks, cp, lead, cost, onReview }: TrailIn & { threadId: string; asks: Map<string, Ask>; /** "Worked for 11.4s", "Stopped after 4.2s". */ lead?: string; /** What the turn cost, at the line's end. */ cost?: number; onReview?: (checkpointId: string, path?: string) => void }) {
-  const [open, setOpen] = useState(false);
+function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }: TrailIn & { threadId: string; part: string; asks: Map<string, Ask>; /** "Worked for 11.4s", "Stopped after 4.2s". */ lead?: string; /** What the turn cost, at the line's end. */ cost?: number; onReview?: (checkpointId: string, path?: string) => void }) {
+  // As the turn's live line had it: open, its steps stay open as the turn ends, and only the head's words change.
+  const kept = keptSteps(threadId, part);
+  const [open, setOpen] = useOpen(kept);
   // Its steps stay while the fold shuts over them (app.css .lc-fold), then go: kept mounted only while they show.
   const steps = usePresence(open, MOTION.fold);
   const { n, failed, tools } = countOf(rows, sent);
@@ -1506,7 +1528,7 @@ function Summary({ threadId, rows, sent, asks, cp, lead, cost, onReview }: Trail
   const said = [lead, n > 0 && !tags.length ? plural(n, "step") : !lead && has && !n ? "Thought it through" : undefined].filter(Boolean).join(" · ");
   return (
     <div className="lc-trail" data-open={open || undefined}>
-      <button type="button" className="lc-trail-sum l-focus" aria-expanded={has ? open : undefined} disabled={!has} onClick={() => setOpen(!open)}>
+      <button type="button" className="lc-trail-sum l-focus" aria-expanded={has ? open : undefined} disabled={!has} onClick={() => (open || (kept.top = 0), setOpen(!open))}>
         {/* The words first and the chevron after them, so "Worked for" starts on the column's edge whether or not it opens. */}
         {said && <span className="lc-trail-parts l-num">{said}</span>}
         {cost !== undefined && <span className="l-num">{said ? `· ${money(cost)}` : money(cost)}</span>}
@@ -1514,7 +1536,7 @@ function Summary({ threadId, rows, sent, asks, cp, lead, cost, onReview }: Trail
         {tags.length > 0 || failed > 0 ? <DidTags tags={tags} failed={failed} /> : <span className="lc-grow" />}
       </button>
       <div className="lc-fold">
-        <div>{steps.mounted && has && <StepList rows={rows} asks={asks} cp={cp} onReview={onReview} />}</div>
+        <div>{steps.mounted && has && <StepList rows={rows} asks={asks} cp={cp} kept={kept} onReview={onReview} />}</div>
       </div>
       <Fanout threadId={threadId} tools={sent} />
     </div>
@@ -1588,7 +1610,7 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
   const has = !diff && (s.tools.some((t) => inputShown(t, s.target) || t.output) || said.some((a) => a.reason));
   const at = s.at;
   return (
-    <li className="lc-wk-row" data-state={refused ? "no" : s.state} data-new={fresh || undefined}>
+    <li className="lc-wk-row" data-state={refused ? "no" : s.state} data-new={fresh || undefined} data-long={s.tools.some((t) => (t.output?.split("\n", LONG_OUT + 1).length ?? 0) > LONG_OUT) || undefined}>
       <button
         type="button"
         className="lc-wk-ln l-focus"
@@ -1619,7 +1641,7 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
         {result && <span className="lc-wk-r">{result}</span>}
         {s.state === "running" ? <Tick className="lc-wk-time l-num" text={() => ((Date.now() - at) / 1000 >= 2 ? ticked((Date.now() - at) / 1000) : "")} /> : <span className="lc-wk-time l-num">{s.seconds >= 1 ? duration(s.seconds) : ""}</span>}
       </button>
-      {has && open && (
+      <Unfold open={has && open}>
         <div className="lc-tstep-more">
           {s.tools.map((t) => (
             <Fragment key={t.id}>
@@ -1628,7 +1650,7 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
             </Fragment>
           ))}
         </div>
-      )}
+      </Unfold>
     </li>
   );
 }
@@ -1706,7 +1728,9 @@ function HandOver({ r }: { r: Report }) {
         <span className="lc-hand-n l-num">{plural(lineCount(r), "line")}</span>
         <I.chevR size={12} className="lc-sum-chev" />
       </button>
-      {open && <StreamedMarkdown className="lc-md lc-hand-body" text={r.text} streaming={false} animate={false} />}
+      <Unfold open={open}>
+        <StreamedMarkdown className="lc-md lc-hand-body" text={r.text} streaming={false} animate={false} />
+      </Unfold>
     </div>
   );
 }
@@ -1724,6 +1748,9 @@ function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, {
   const fresh = useFreshPress(it.id);
   const [always, setAlways] = useState(false);
   const [details, setDetails] = useState(it.risk === "high");
+  const card = useRef<HTMLDivElement>(null);
+  // What Details shows or puts away makes the card taller or shorter: its foot goes there with the fold's time.
+  useGrow(() => card.current, String(details));
   // An approval answered here stays Liner's card, so it settles into its receipt; one answered
   // before you opened the session is just a line.
   const live = useRef(it.state === "asking");
@@ -1753,7 +1780,7 @@ function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, {
     );
   const asking = it.state === "asking" && !answered;
   return (
-    <div className="lc-appr-wrap" {...fresh}>
+    <div ref={card} className="lc-appr-wrap" {...fresh}>
       <ApprovalCard
         className="lc-appr"
         title={it.title}
@@ -1829,6 +1856,9 @@ function AddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: stri
   const [scope, setScope] = useState<"all" | "project">(a.scope ?? "all");
   const [values, setValues] = useState<Record<string, string>>({});
   const [details, setDetails] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  // What Details shows or puts away makes the card taller or shorter: its foot goes there with the fold's time.
+  useGrow(() => card.current, String(details));
   // A key kept for the server it pointed at before isn't sent to a new one: it's typed again.
   const kept = (name: string) => !a.moved && keys.includes(addonKey(a.id, name));
   const missing = a.secrets.filter((k) => !k.optional && !values[k.name]?.trim() && !kept(k.name));
@@ -1924,7 +1954,7 @@ function AddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: stri
       : []),
   ];
   return (
-    <div className="lc-addon" {...fresh}>
+    <div ref={card} className="lc-addon" {...fresh}>
       <ApprovalCard
         title={`${a.name}, for every agent tool`}
         ask={`${who} asks to ${a.replaces ? "update" : "add"} a connection`}
@@ -1972,6 +2002,9 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
   const have = useEngine((x) => x.addons.find((d) => d.id === a.id));
   const [scope, setScope] = useState<"all" | "project">(a.scope ?? "project");
   const [files, setFiles] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  // What Details shows or puts away makes the card taller or shorter: its foot goes there with the fold's time.
+  useGrow(() => card.current, String(files));
   const answer = async (allow: boolean, reason?: string) => {
     try {
       await rpc("approval.answer", { threadId, itemId: it.id, allow, reason: allow ? undefined : reason?.trim() || undefined, scope: a.place === "page" ? "all" : scope });
@@ -2057,7 +2090,7 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
   const wider = a.wider?.length ? a.wider : null;
   const title = a.place === "page" ? `${a.name}, a page of its own` : a.place === "tab" ? `${a.name}, a tab beside Chat` : `${a.name}, beside ${scope === "project" ? `every session in ${a.project.name}` : "your sessions"}`;
   return (
-    <div className="lc-addon" data-kind="panel" data-net={net ? true : undefined} {...fresh}>
+    <div ref={card} className="lc-addon" data-kind="panel" data-net={net ? true : undefined} {...fresh}>
       <ApprovalCard
         title={title}
         ask={wider ? `${a.name} v${a.next} wants more than v${a.replaces} had` : `${who} asks to add ${a.place === "dock" ? "a panel" : "an app"}${net ? " that reaches the internet" : ""}`}
@@ -2306,6 +2339,8 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
   const changed = stepsEdited(edit, parsed);
   // A long plan in the chat shows its first steps and folds the rest; docked, it scrolls; editing shows them all.
   const [all, setAll] = useState(false);
+  const stepsBox = useRef<HTMLOListElement>(null);
+  useGrow(() => stepsBox.current, String(all));
   const folds = !dock && !edit && steps.length > FIRST_STEPS + 1;
   const files = new Set(steps.flatMap((s) => s.files));
   const [est, setEst] = useState<{ tokens: number; cost: number } | null>(null);
@@ -2369,7 +2404,7 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
   );
   const list = steps.length ? (
     <>
-      <ol className="lc-psteps" data-edit={edit ? true : undefined}>
+      <ol ref={stepsBox} className="lc-psteps" data-edit={edit ? true : undefined}>
         {(folds && !all ? steps.slice(0, FIRST_STEPS) : steps).map((s, i) => {
           const owner = team.find((a) => a.name === s.who) ?? coder;
           // Files the step doesn't already name in its words.
@@ -2635,9 +2670,7 @@ function ErrorText({ message, children, note, problem }: { message: string; /** 
       </p>
       <div className="lc-error-acts">
         {children}
-        <button type="button" className="lc-ib l-focus" data-size="sm" aria-label="Copy the error" title="Copy the error" onClick={() => void navigator.clipboard.writeText(message).then(() => toast("Copied"), fail)}>
-          <I.copy size={14} />
-        </button>
+        <CopyIcon text={message} label="Copy the error" size={14} small />
         {note && <span className="lc-error-note">{note}</span>}
       </div>
       {problem?.stderr && <ProblemTail stderr={problem.stderr} />}
@@ -2759,6 +2792,18 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
   const [busy, setBusy] = useState(false);
   // A message Liner wrote for you (Liner Design's "Fix 1 check"): what the agent was told, folded under it.
   const [told, setTold] = useState(false);
+  /*
+    While the question or the edit box is up, what a yes takes away stands faint (surfaces.css, data-cut): the turns after this one
+    and what this one said, and for an undo the message itself. Said on the turn, which its later siblings are found from.
+  */
+  const me = useRef<HTMLDivElement>(null);
+  const cut = running ? undefined : edit !== null ? "edit" : rewinding ? "undo" : undefined;
+  useLayoutEffect(() => {
+    const turn = me.current?.closest<HTMLElement>(".lc-turn");
+    if (!turn || !cut) return;
+    turn.dataset.cut = cut;
+    return () => void delete turn.dataset.cut;
+  }, [cut]);
   const field = useRef<HTMLTextAreaElement>(null);
   const later = cps.filter((x) => x.turn >= it.turn && !x.reverted);
   // The files show above the words, so the line that tells the agent where they are doesn't show again.
@@ -2829,7 +2874,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
   };
   if (edit !== null)
     return (
-      <div className="lc-you lc-you-edit">
+      <div ref={me} className="lc-you lc-you-edit">
         <textarea
           ref={field}
           className="lc-you-field"
@@ -2864,7 +2909,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       </div>
     );
   return (
-    <div className="lc-you" data-fresh={fresh || undefined} data-from={asker ? "bot" : undefined}>
+    <div ref={me} className="lc-you" data-fresh={fresh || undefined} data-from={asker ? "bot" : undefined}>
       {asker && (
         <span className="lc-you-asker">
           <BotFace face={asker.face} size={16} />
@@ -2910,7 +2955,9 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
                 What the agent was told
                 <I.chevR size={12} />
               </button>
-              {told && <pre className="lc-you-toldbox">{typed}</pre>}
+              <Unfold open={told} className="lc-you-toldw">
+                <pre className="lc-you-toldbox">{typed}</pre>
+              </Unfold>
             </>
           )}
         </>
@@ -2919,7 +2966,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       )}
       {/* The files that changed since the last turn, which the agent was told of ahead of your words (SentWith.tsx). */}
       {it.edits && it.edits.length > 0 && <SentWith edits={it.edits} />}
-      {rewinding && (
+      <Unfold open={rewinding} className="lc-you-un">
         <div className="lc-you-acts">
           <span className="lc-quiet">Undo from turn {it.turn} without resending{files ? `; ${plural(files, "file")} changed since` : ""}</span>
           <span className="lc-grow" />
@@ -2935,7 +2982,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
             {files ? "Keep file changes" : "Undo to here"}
           </button>
         </div>
-      )}
+      </Unfold>
       {/* One row of icon buttons, each a 28 square with its 16 icon, as every icon-only button and the answer's Copy are; the words are their names and tips. */}
       {!it.steer && it.turn > 0 && (
         <span className="lc-you-more">
@@ -2948,9 +2995,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
           <button type="button" className="lc-ib l-focus" disabled={busy} aria-label="Fork from here" title="Fork from here: a new session from this turn" onClick={() => void forkHere()}>
             <I.branch size={16} />
           </button>
-          <button type="button" className="lc-ib l-focus" aria-label="Copy the message" title="Copy" onClick={() => void navigator.clipboard?.writeText(it.shown?.text || said).then(() => toast("Copied"), fail)}>
-            <I.copy size={16} />
-          </button>
+          <CopyIcon text={it.shown?.text || said} label="Copy the message" title="Copy" />
         </span>
       )}
     </div>
@@ -3023,7 +3068,7 @@ function Thumb({ path, onOpen }: { path: string; onOpen: () => void }) {
     );
   return (
     <button type="button" className="lc-you-thumb l-focus" aria-label={`Open ${attachedName(path)}`} title={attachedName(path)} onClick={onOpen} disabled={!src}>
-      {src ? <img src={src} alt="" draggable={false} /> : <span className="lc-you-thumb-wait" aria-hidden />}
+      {src ? <img src={src} alt="" draggable={false} /> : <Late><span className="lc-you-thumb-wait" aria-hidden /></Late>}
     </button>
   );
 }
@@ -3057,7 +3102,7 @@ function Picture({ path, all, onPath, onClose }: { path: string; all: string[]; 
         </button>
       }
     >
-      <div className="lc-picture-frame">{src ? <img src={src} alt={attachedName(path)} /> : <span className="lc-quiet">{failed ? "This picture isn't there any more." : "Opening…"}</span>}</div>
+      <div className="lc-picture-frame">{src ? <img src={src} alt={attachedName(path)} /> : failed ? <span className="lc-quiet">This picture isn't there any more.</span> : <Late><span className="lc-quiet">Opening…</span></Late>}</div>
     </Dialog>
   );
 }
@@ -3080,11 +3125,11 @@ function Escalation({ it, providers }: { it: Tool; providers: ProviderInfo[] }) 
         <span className="lc-grow" />
         <span className="lc-mono lc-quiet">{it.status === "running" ? "" : duration(it.seconds)}</span>
       </button>
-      {open && it.output && (
+      <Unfold open={open && Boolean(it.output)}>
         <div className="lc-esc-b">
-          <StreamedMarkdown className="lc-md" text={it.output} animate={false} />
+          <StreamedMarkdown className="lc-md" text={it.output ?? ""} animate={false} />
         </div>
-      )}
+      </Unfold>
     </div>
   );
 }
@@ -3175,10 +3220,10 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
           </button>
         )}
       </div>
-      {review && has && open && (
+      <Unfold open={has && open} className="lc-foot-un">
         <div className="lc-foot-findings">
-          {review.summary && <p>{review.summary}</p>}
-          {review.findings.map((f, i) => (
+          {review?.summary && <p>{review.summary}</p>}
+          {review?.findings.map((f, i) => (
             <button key={i} type="button" className="lc-foot-f l-focus" data-sev={f.severity} disabled={!onReview} onClick={() => onReview?.("all", f.file)}>
               <code>
                 {f.file.split("/").pop()}
@@ -3188,7 +3233,7 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
             </button>
           ))}
         </div>
-      )}
+      </Unfold>
     </div>
   );
 }

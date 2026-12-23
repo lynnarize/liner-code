@@ -27,7 +27,8 @@ import { useThere } from "./bots/server-bots";
 import { I, N } from "./icons";
 import { isSampleProject, listedProjects, plural, since } from "./model";
 import { ScmIcon } from "./scm-icons";
-import { ConfirmRow, Pop, Row, Sep, ShowSidebar, Tag } from "./ui";
+import { TabPill } from "./TabPill";
+import { AskWords, ConfirmRow, Pop, Row, Sep, ShowSidebar, Tag, Unfold, useConfirm } from "./ui";
 import { ScanChip, summaryWords } from "./security/ScanChip";
 import { age, canCheckIssue, checkSaid, checksInOrder, fixBrief, groupInbox, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, INBOX_SORTS, isUnread, issueBrief, issueProject, listEmptyWords, missingPick, parseSearch, postsWhere, prBrief, prWhere, repoOf, splitPath, type InboxItem, type InboxSort } from "./worklists-logic";
 import { keepIssues, keepPrs, knownPrTitle, markInboxSeen, markRead, useReadMarks } from "./worklists-store";
@@ -316,7 +317,8 @@ function Tabs({ tabs, counts, on, onTab }: { tabs: InboxTab[]; counts: Record<In
     e.currentTarget.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus();
   };
   return (
-    <div className="lc-iw-tabs" role="tablist" aria-label="What waits for you" onKeyDown={move}>
+    <div className="lc-iw-tabs lc-tabpills" role="tablist" aria-label="What waits for you" onKeyDown={move}>
+      <TabPill name="inbox" value={on} />
       {tabs.map((t) => (
         <button key={t} type="button" role="tab" data-tab={t} aria-selected={t === on} tabIndex={t === on ? 0 : -1} className="lc-iw-tab l-focus" onClick={() => onTab(t)}>
           <span className="lc-iw-tn" data-n={TAB_NAME[t]}>{TAB_NAME[t]}</span>
@@ -570,20 +572,8 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
             <p className="lc-wl-prose lc-quiet l-shimmer">Reading what it changes</p>
           ) : (
             <div className="lc-wl-files lc-ibx-files">
-              {(allFiles ? files : files.slice(0, FILES_SHOWN)).map((f) => {
-                const p = splitPath(f.path);
-                return (
-                  <div key={f.path} className="lc-wl-file" title={f.path}>
-                    <span className="lc-wl-file-p">
-                      <span className="lc-wl-file-d">{p.dir}</span>
-                      {p.name}
-                    </span>
-                    <span className="lc-grow" />
-                    {f.additions > 0 && <span className="lc-wl-diff"><span data-s="add">+{f.additions}</span></span>}
-                    {f.deletions > 0 && <span className="lc-wl-diff"><span data-s="del">−{f.deletions}</span></span>}
-                  </div>
-                );
-              })}
+              {files.slice(0, FILES_SHOWN).map((f) => <ChangedFile key={f.path} f={f} />)}
+              <Unfold open={allFiles && files.length > FILES_SHOWN}>{files.slice(FILES_SHOWN).map((f) => <ChangedFile key={f.path} f={f} />)}</Unfold>
               {!allFiles && files.length > FILES_SHOWN && (
                 <button type="button" className="lc-wl-link l-focus" onClick={() => setAllFiles(true)}>
                   {plural(files.length - FILES_SHOWN, "more file")}
@@ -647,18 +637,29 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
   );
 }
 
-/** The main merge button: the merge Settings › Source control picks, asked twice so one press never merges. */
-function MergeButton({ n, word, onConfirm }: { n: number; word: string; onConfirm: () => void }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = window.setTimeout(() => setArmed(false), 4000);
-    return () => window.clearTimeout(t);
-  }, [armed]);
+/** One file a pull request changes: its folder in grey, its name, and its lines. */
+function ChangedFile({ f }: { f: { path: string; additions: number; deletions: number } }) {
+  const p = splitPath(f.path);
   return (
-    <button type="button" className="lc-btn lc-ibx-split-main" data-kind={armed ? "danger" : "plain"} data-size="sm" onBlur={() => setArmed(false)} onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}>
+    <div className="lc-wl-file" title={f.path}>
+      <span className="lc-wl-file-p">
+        <span className="lc-wl-file-d">{p.dir}</span>
+        {p.name}
+      </span>
+      <span className="lc-grow" />
+      {f.additions > 0 && <span className="lc-wl-diff"><span data-s="add">+{f.additions}</span></span>}
+      {f.deletions > 0 && <span className="lc-wl-diff"><span data-s="del">−{f.deletions}</span></span>}
+    </div>
+  );
+}
+
+/** The main merge button: the merge Settings › Source control picks, asked twice so one press never merges, and a double-click only asks (confirm.ts CONFIRM_SETTLE). */
+function MergeButton({ n, word, onConfirm }: { n: number; word: string; onConfirm: () => void }) {
+  const c = useConfirm();
+  return (
+    <button type="button" className="lc-btn lc-ibx-split-main" data-kind={c.asked ? "danger" : "plain"} data-size="sm" onBlur={c.reset} onClick={() => c.press(onConfirm)}>
       <I.merge size={14} />
-      {armed ? `Merge #${n} now?` : word}
+      <AskWords asked={c.asked}>{c.asked ? `Merge #${n} now?` : word}</AskWords>
     </button>
   );
 }

@@ -7,7 +7,7 @@
   ⌘-click a local address to open it in the session's Browser, a file's path to open it in Files,
   and any other link in your browser.
 */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Terminal as XTerm, type ILink } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -20,7 +20,10 @@ import { EngineAway, onStream, rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { cssVar, hexOf, takeScripts, onScript } from "./Surfaces";
 import { FindBar, toComposer, type FindSearch } from "./Find";
-import { Pop, Row } from "./ui";
+import { Pop, Row, usePresence } from "./ui";
+import { followTabs } from "./session-moves.ts";
+import { Late } from "./Late";
+import { MOTION } from "./motion";
 import { PANE_TOOL, PaneButton, PaneNote, PaneTool } from "./Pane";
 import { keys } from "./Switcher";
 
@@ -362,6 +365,7 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
   const where = st.cwd && project ? (st.cwd.startsWith(project.path) ? `${project.name}${st.cwd.slice(project.path.length) || ""}` : st.cwd) : "";
   // ⌘F counts in: each press while it's open puts the keys back in its field (FindBar's `asked`).
   const [finding, setFinding] = useState(0);
+  const findLife = usePresence(finding > 0, MOTION.menuOut);
   /*
     The scrollback isn't the page's text (xterm draws only the rows in view), so the shared find bar is
     handed its own search: the lines that hold the words, newest first, and the one shown scrolled to
@@ -440,7 +444,7 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
   return (
     <div className="lc-term">
       {slot ? visible && createPortal(barParts, slot) : <div className="lc-term-bar">{barParts}</div>}
-      {finding > 0 && <FindBar search={scrollback} asked={finding} label="Find in the terminal" onClose={() => (setFinding(0), term.current?.focus())} />}
+      {findLife.mounted && <FindBar search={scrollback} asked={finding} closing={findLife.closing} label="Find in the terminal" onClose={() => (setFinding(0), term.current?.focus())} />}
       {/* A shell that couldn't start is the one empty state, in the box's place (F39). */}
       {st.error && (
         <PaneNote icon={<I.alert size={16} />} title="The shell couldn't start">
@@ -522,17 +526,24 @@ export function TerminalSurface({ thread, visible, below, lead, onHide }: { thre
   };
 
   const { panes, on } = tabs;
+  // A new shell's tab fades in, a closed one's fades where it stood, and those after it, + too, move up to their places.
+  const strip = useRef<HTMLDivElement>(null);
+  const [follow] = useState(followTabs);
+  const PICK = ".lc-terms-tab, .lc-terms-tabs > .lc-pane-tool";
+  useLayoutEffect(() => follow.pass(strip.current?.parentElement ?? null, PICK), [panes.map((p) => p.key).join(), on, ready]);
   if (!ready || !panes.length)
     return (
-      <PaneNote title="Opening a terminal" loading />
+      <Late>
+        <PaneNote title="Opening a terminal" loading />
+      </Late>
     );
   return (
     <div className="lc-terms" data-below={below ? "" : undefined}>
       {(panes.length > 1 || below) && (
-        <div className="lc-terms-tabs" role="tablist" aria-label="Shells">
+        <div ref={strip} className="lc-terms-tabs" role="tablist" aria-label="Shells" onScroll={(e) => follow.keep(e.currentTarget.parentElement, PICK)}>
           {below && lead}
           {panes.map((p) => (
-            <span key={p.key} className="lc-terms-tab" data-on={p.key === on || undefined}>
+            <span key={p.key} className="lc-terms-tab" data-tab={p.key} data-on={p.key === on || undefined}>
               <button type="button" role="tab" aria-selected={p.key === on} className="l-focus" onClick={() => setOn(p.key)} title={p.command ?? "A shell"}>
                 {p.command ? <I.play size={14} /> : <I.terminal size={14} />}
                 {p.title}

@@ -21,7 +21,7 @@
     (⌘⇧Enter for the first), or edited where it waits.
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
-import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
 import type { Access, Bot, CommandInfo, SkillInfo, Effort, OnceRun, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, Item, SessionMode, SidekickClass, Thread } from "@contracts";
 import { botsShown, castOf, frontierClass, listedHere, openCodeHasGo, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -39,7 +39,7 @@ import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
 import { EffortLine, EffortPart, FusionMark, ModelPicker, tabOfRef, type EffortHook, type InList } from "./Models";
 import { howNote, PICKER, pickCloses, pickerOut, pickSends, stepEffort, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
-import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
+import { BackRow, Held, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton, Unfold, usePresence } from "./ui";
 import { prEnd } from "./surface-row";
 import { useLook } from "./look";
 import * as os from "./os";
@@ -53,14 +53,16 @@ import { useKeyCatch } from "./VaultCatch";
 import { draftRead, draftSaves, wordRead } from "./kept";
 import { BOX_WORDS, boxTall, boxTurn, coldCompact, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
-import { ContextPill } from "./ContextPop";
+import { ContextPill, contextPct } from "./ContextPop";
 import { useCompact } from "./DetailsParts";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } from "./at-bots";
 import { BotFace } from "./bots/Face";
 import { jobLine } from "./bots/words";
 import { keepOnce, KEPT_WORDS, onceKept, onceNow, onceSent, OTHER_TOOL, otherToolWords, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce, type Once } from "./once";
-import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, shiftOf } from "./arrive";
+import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf } from "./arrive";
+import { EXIT_SLACK, MOTION, SETTLE } from "./motion";
+import { CAME, useGlide } from "./glide";
 
 /**
   Who works on a session and how. `agent` is the lead (a model, "@<provider>:<model>", or one of
@@ -232,6 +234,21 @@ function roveButtons(e: KeyEvent<HTMLElement>) {
 }
 
 /**
+  Drawn last in a menu whose list gives way to another in its place: the list that takes over fades in, so the change reads as a page
+  turned and not as a blink. The first one comes in with the menu itself.
+*/
+export function Turned({ page }: { page: string }) {
+  const here = useRef<HTMLSpanElement>(null);
+  const was = useRef(page);
+  useLayoutEffect(() => {
+    if (was.current === page) return;
+    was.current = page;
+    freshen([...(here.current?.parentElement?.children ?? [])]);
+  }, [page]);
+  return <span ref={here} hidden />;
+}
+
+/**
   The + menu: what goes in the message (files, a command, a skill, a file of the project), then
   after a rule the face's start choices. A choice opens in the menu's place with a way back on top;
   Escape goes back first, then closes the menu, and focus returns to the row that opened it.
@@ -279,6 +296,7 @@ function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoi
           ))}
         </>
       )}
+      <Turned page={choice ? open : ""} />
     </div>
   );
 }
@@ -359,6 +377,10 @@ const commandsFor = (projectId: string, agent: string, threadId: string | undefi
   return commandCache.get(key)!;
 };
 
+/** The name the who chip's slide goes by, as Queue and Steer come and go. */
+const PILLS = "lc-pills";
+/** How long Stop reads as heard while the turn goes on. */
+const HALT_MS = 4000;
 const LINE = 22;
 const MAX_LINES = 8;
 
@@ -416,6 +438,93 @@ export function seedComposer(key: string, text: string) {
 
 /** Files waiting to go, by draft: kept in memory, and in IndexedDB so a reload doesn't lose them (draftFiles.ts). */
 const draftFiles = new Map<string, File[]>();
+/** Each file's own name for as long as it is attached: by its place in the row, taking one away made every chip after it anew, all of them blinking out and in. */
+const fileKeys = new WeakMap<File, number>();
+let filesSeen = 0;
+export const fileKey = (f: File) => fileKeys.get(f) ?? (fileKeys.set(f, ++filesSeen), filesSeen);
+/** One attached file: its picture or icon, its name and size, and the way to take it off. Its picture is loaded once, for as long as the chip is there. */
+function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const picture = file.type.startsWith("image/");
+  const [src, setSrc] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!picture) return;
+    const url = URL.createObjectURL(file);
+    setSrc(url);
+    // Not at once: the chip taken away is still seen for a moment, fading (arrive.ts makeStack).
+    return () => void window.setTimeout(() => URL.revokeObjectURL(url), MOTION.menuOut + EXIT_SLACK);
+  }, [file, picture]);
+  return (
+    <span className="lc-file-chip" data-image={picture || undefined}>
+      {/* Its room is there before the picture is, so the chips after it have their places from the first frame. */}
+      {!picture ? <I.file size={14} /> : src ? <img src={src} alt="" className="lc-file-thumb" /> : <span className="lc-file-thumb" />}
+      <span className="lc-file-n" title={file.name}>{file.name}</span>
+      <span>{file.size < 1024 ? `${file.size} B` : `${Math.round(file.size / 1024)} KB`}</span>
+      <button type="button" className="l-focus" aria-label={`Remove ${file.name}`} onClick={onRemove}>
+        <I.close size={12} />
+      </button>
+    </span>
+  );
+}
+
+/*
+  The one card over the box (Composer's `dock`), in a place of its own that is there with or without it: a card that goes, or gives
+  way to another kind of card, leaves its picture there for the moment of its fade (arrive.ts partCard).
+*/
+function DockCard({ children }: { children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    return () => partCard(el);
+  }, []);
+  return (
+    <div ref={card} className="lc-dock">
+      {children}
+    </div>
+  );
+}
+function DockPlace({ dock, ask }: { dock: ReactNode; ask?: BoxAsk }) {
+  // Asks to run something come one after another in one card (Ask.tsx CommandAsk moves its words on); every other card is itself.
+  const id = !dock ? "" : !ask ? "card" : ask.kind === "command" && !ask.it.secret && !ask.it.login ? "ask" : ask.it.id;
+  const type = isValidElement(dock) ? dock.type : null;
+  const last = useRef<{ id: string; type: unknown; n: number }>({ id, type, n: 0 });
+  if (last.current.id !== id || last.current.type !== type) last.current = { id, type, n: last.current.n + 1 };
+  return <div className="lc-dock-at">{dock && <DockCard key={last.current.n}>{dock}</DockCard>}</div>;
+}
+
+/** How long after the last word of a drag over the window it counts as gone: the browser can miss saying that it left. */
+const DRAG_GONE_MS = 500;
+/** Whether files are being dragged anywhere over the window, for a box on screen that takes them (`takes`) to show where they can go. */
+function useFilesNear(box: RefObject<HTMLElement | null>, takes: boolean) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!takes) return setNear(false);
+    let timer = 0;
+    const gone = () => (window.clearTimeout(timer), setNear(false));
+    const over = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(gone, DRAG_GONE_MS);
+      // A box kept out of sight (another session's), or under a dialog, takes nothing.
+      setNear(Boolean(box.current?.offsetHeight) && !anyModal(document.querySelectorAll(MODAL)));
+    };
+    const left = (e: DragEvent) => e.relatedTarget === null && gone();
+    window.addEventListener("dragenter", over, true);
+    window.addEventListener("dragover", over, true);
+    window.addEventListener("dragleave", left, true);
+    window.addEventListener("drop", gone, true);
+    window.addEventListener("dragend", gone, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("dragenter", over, true);
+      window.removeEventListener("dragover", over, true);
+      window.removeEventListener("dragleave", left, true);
+      window.removeEventListener("drop", gone, true);
+      window.removeEventListener("dragend", gone, true);
+    };
+  }, [takes]);
+  return near;
+}
+
 /** What a queued message carries while it's dragged to a new place: a type of its own, as text it would drop its id into the message box. */
 const QUEUED_DRAG = "application/x-liner-queued";
 const MAX_FILES = 10;
@@ -538,6 +647,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     if (!named.length) setKeepHere(false);
   }, [named.length]);
   const [tools, setTools] = useState<{ commands: CommandInfo[]; skills: SkillInfo[] } | null>(null);
+  /** The / or $ and the letters after it that the rows were last looked up for, so "none matches" is said only once they were. */
+  const [soughtFor, setSoughtFor] = useState("");
   const [hl, setHl] = useState(0);
   // Whether ↑, ↓ or the pointer moved in the list open now: until then Enter in the `$` list sends (composer-rules.ts enterRow).
   const [moved, setMoved] = useState(false);
@@ -748,21 +859,68 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   };
   /*
     From one line to tall and back the box's own height eases, its foot staying where it is; the field takes its height at
-    once inside it. From the height it has now (kept by the observer), so turning round half way goes on from there. At once
-    under Reduce motion and at Quick, and while the box travels here from Home, whose way sets its height.
+    once inside it. From the height it has now (kept by the observer), so turning round half way goes on from there. The same
+    when a row over the field comes or goes (what is queued, the prompt check, a key caught) or a file does: the rows that stay
+    go with the box's edge, and one that left fades where it stood (arrive.ts makeStack). At once under Reduce motion, while the
+    box travels here from Home, whose way sets its height, and with a list open over the box, which the moving edge would cut.
+    Typed past the line's end it grows at once at Quick: moving, it would hide the words under your hands for its first frames.
   */
   const lineWas = useRef(line);
   const [turn] = useState(boxTurn);
+  const [stack] = useState(makeStack);
+  const gone = useRef<HTMLDivElement>(null);
+  /** The words as they were last typed here, until something else than typing changes the box. */
+  const byHand = useRef<string | null>(null);
+  /** Queued messages taken out with their Remove: only those fade, since one the turn took is in the chat by then. */
+  const takenOut = useRef(new Set<string>());
+  /** Whether a list stands over the box now. */
+  const listUp = useRef(false);
   useEffect(() => turn.stop, [turn]);
+  const boxRows = (box: HTMLElement) => box.querySelectorAll<HTMLElement>(":scope > .lc-tray-head > *, :scope > .lc-queued > *, :scope > .lc-card > .lc-files > *");
+  const moveBox = useRef(() => {});
+  moveBox.current = () => {
+    const box = root.current?.querySelector<HTMLElement>(":scope > .lc-tray");
+    // Liner Design's docked box has its chat in it, and sizes of its own.
+    if (!box || canvas) return;
+    const go = !listUp.current && !box.hasAttribute("data-travel") && !prefersReducedMotion();
+    const from = room.current.tray;
+    turn.stop();
+    // The field at the height it will have: still easing to it, the box would move to a height it is about to leave.
+    if (go) fit(false);
+    const by = box.offsetHeight - from;
+    stack.pass(box, boxRows(box), {
+      still: !go,
+      // With the box's edge, on its time and curve (composer-rules.ts boxTurn); rows that only trade places take a list's.
+      ...(Math.abs(by) < 1 ? {} : { ms: by > 0 ? 200 : 160, easing: ARRIVE_EASE }),
+      // The prompt check's row and an ask fade in by their own sheets, as a file does.
+      came: (el) => el.matches(".lc-queued-row, .lc-vcatch, .lc-tobot, .lc-bot-paused"),
+      // The last file goes with the box turning back to its line, and all of them with the message.
+      went: (el) => (el.dataset.queued ? takenOut.current.delete(el.dataset.queued) : !el.classList.contains("lc-file-chip") || Boolean(box.querySelector(".lc-file-chip"))),
+      into: gone.current,
+    });
+    if (go) turn.start(box, from, ARRIVE_EASE);
+  };
+  useLayoutEffect(() => {
+    byHand.current = null;
+    moveBox.current();
+  }, [files, editing]);
   useLayoutEffect(() => {
     const turned = lineWas.current !== line;
     lineWas.current = line;
     fit(!turned);
-    const box = root.current?.querySelector<HTMLElement>(":scope > .lc-tray");
-    if (!turned || !box) return;
-    if (box.hasAttribute("data-travel") || prefersReducedMotion() || document.documentElement.dataset.motion !== "full") return turn.stop();
-    turn.start(box, room.current.tray, ARRIVE_EASE);
+    if (!turned) return;
+    if (byHand.current === text && document.documentElement.dataset.motion !== "full") turn.stop();
+    else moveBox.current();
   }, [text, line, suggested]);
+  // The rows come and go with parts of their own (a scan's row, a drawing's), so the box looks at itself for them, before the frame is drawn.
+  useLayoutEffect(() => {
+    const box = root.current?.querySelector<HTMLElement>(":scope > .lc-tray");
+    if (!box || canvas) return;
+    const holds = (n: Node) => n === box || (n instanceof Element && n.parentElement === box && n.matches(".lc-tray-head, .lc-queued"));
+    const rows = new MutationObserver((changes) => changes.some((c) => holds(c.target)) && moveBox.current());
+    rows.observe(box, { childList: true, subtree: true });
+    return () => rows.disconnect();
+  }, [canvas]);
   // The field has already scrolled to the caret; the mirror keeps its line in the same frame, not after the scroll event.
   useLayoutEffect(() => {
     if (mirrorRef.current && field.current) mirrorRef.current.scrollTop = field.current.scrollTop;
@@ -774,6 +932,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const box = root.current?.querySelector<HTMLElement>(":scope > .lc-tray");
     const ro = new ResizeObserver(() => {
       if (box) room.current.tray = box.offsetHeight;
+      // Where the rows stand is kept as the box changes for other reasons (a line typed, the window), so only a change of theirs moves them.
+      if (box && !canvas) stack.keep(box, boxRows(box));
       // A hidden view measures 0, which says nothing about the box: the last widths stand.
       const wide = root.current?.clientWidth;
       // Tall, the one line's room can't be read: it changes by what the box does, so a suggestion that fits again gets its line.
@@ -890,12 +1050,26 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           : skillsFor(tools.skills, mention.query).map((x): Choice => ({ key: x.name, insert: `$${x.name}`, label: `$${x.name}`, note: x.description, kind: "$", path: x.path }));
       // Every command, the list scrolling past its height; skills stay at the first twelve.
       setFound(list.slice(0, mention.kind === "/" ? 80 : 12));
+      if (tools) setSoughtFor(`${mention.kind}${mention.query}`);
       setHl(0);
     }
     return () => {
       live = false;
     };
   }, [mention, project.id, thread?.id, tools, slashRows, nameable]);
+
+  /*
+    The list over the box: up while it has rows, and for / and $ also while the tool is asked for its own and when none matches, which
+    its foot line says. (With no match it used to go, and a letter taken back brought the whole list in again.) It closes as a menu does.
+  */
+  const asked = mention?.kind === "/" || mention?.kind === "$";
+  const sought = Boolean(tools) && soughtFor === `${mention?.kind}${mention?.query}`;
+  const listOn = Boolean(mention) && (found.length > 0 || asked);
+  const listLife = usePresence(listOn, MOTION.menuOut);
+  const listCut = useRef(false);
+  if (listOn) listCut.current = false;
+  const listName = useRef("");
+  if (listOn && mention) listName.current = mention.kind === "@" ? (bot?.at ? "Bots" : nameable.length ? "Bots, folders and files" : "Folders and files") : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills";
 
   // The row lit is the one Enter would pick: in a `$` list you haven't moved in, none but a skill named in full.
   const lit = mention && found.length ? enterRow({ kind: mention.kind, moved, query: mention.query, rows: found, hl }) : -1;
@@ -1022,6 +1196,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       // Reading the files can take a moment: words written in the box meanwhile aren't what was sent, so they stay.
       setText((cur) => (cur === said ? (edit?.draft ?? "") : cur));
       setFiles((cur) => cur.filter((f) => !sent.includes(f)));
+      // A list still up goes with the message, not after it.
+      listCut.current = true;
       setMention(null);
       check.reset();
       given = true;
@@ -1137,6 +1313,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // ⌘⇧Enter sends the first queued message now, wherever the focus is in the session; beside another, only in the side you're in.
   const keys = useContext(SideKeys);
   const root = useRef<HTMLDivElement>(null);
+  const near = useFilesNear(root, !mirrored && !canvas && !bot?.paused);
   const live = useRef({ queue, sendNow, keys, aside });
   /*
     A session started from Home just now: its box starts where Home's stood and travels to its place here, the line under
@@ -1287,8 +1464,13 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     }
   };
   const [stashOpen, setStashOpen] = useState(false);
+  const stashLife = usePresence(stashOpen, MOTION.menuOut);
+  listUp.current = listLife.mounted || stashLife.mounted;
   const [stashHl, setStashHl] = useState(0);
-  const [dragQueueIdx, setDragQueueIdx] = useState<number | null>(null);
+  // The dragged message by its id: one the turn takes mid-drag sends no dragend, and the next in its place looked dragged for good.
+  const [dragQueueId, setDragQueueId] = useState<string | null>(null);
+  const dragAt = dragQueueId === null ? -1 : queue.findIndex((q) => q.id === dragQueueId);
+  const dragQueueIdx = dragAt < 0 ? null : dragAt;
   const [overQueueIdx, setOverQueueIdx] = useState<number | null>(null);
   const stash = () => {
     const list = readStash();
@@ -1324,9 +1506,20 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     requestAnimationFrame(() => field.current?.focus());
   };
 
-  // Images show as thumbnails before they go.
-  const thumbs = useMemo(() => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [files]);
-  useEffect(() => () => thumbs.forEach((u) => u && URL.revokeObjectURL(u)), [thumbs]);
+  // What the chip and the access level say, changed here (picked, or stepped with the effort's keys): only what changed fades in. By
+  // their ids and not their words, which a tool's list can change as it arrives; a session just opened has nothing it changed from.
+  const fusedNow = Boolean(settings.sidekick) && settings.agent !== "demo";
+  const saidNow = { who: fusedNow ? "fusion" : `${settings.agent} ${settings.model ?? ""}`, effort: settings.effort, access: settings.access };
+  const saidWas = useRef<typeof saidNow | null>(null);
+  useLayoutEffect(() => {
+    const was = saidWas.current;
+    saidWas.current = saidNow;
+    const el = root.current;
+    if (!was || !el) return;
+    if (was.who !== saidNow.who) freshen(el.querySelectorAll(".lc-who > *"));
+    else if (was.effort !== saidNow.effort) freshen(el.querySelectorAll(".lc-who > .lc-who-eff"));
+    if (was.access !== saidNow.access) freshen(el.querySelectorAll(".lc-access > *"));
+  }, [saidNow.who, saidNow.effort, saidNow.access]);
 
   // Who works, as the chip names them (the owner's ruling, board Main): with a sidekick on, one chip, Fusion's two strokes
   // and "Fusion", and nothing else (never two models); alone, the lead's mark bare (an agent's glyph, as bare), its name,
@@ -1406,8 +1599,23 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const shown = look.underFacts !== false && !mirrored && facts;
   const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
   const branch = thread?.worktree?.branch ?? (project.git ? project.branch : undefined);
+  /*
+    The figures at its right end come one by one as a session gets going (its speed, its context, its pull request) and stand against
+    that end, so one that comes would push the others along in a frame: they slide over for it and it fades in. A new width moves nothing.
+  */
+  const underLine = useRef<HTMLDivElement>(null);
+  const underShown = [pr && "pr", thread?.speed && "speed", thread && contextPct(thread) !== undefined && "context"].filter(Boolean).join(" ");
+  const underParts = { pick: ".lc-under-b, .lc-speed, .lc-access", key: (el: HTMLElement) => (el.matches(".lc-access") ? "access" : el.matches(".lc-speed") ? "speed" : el.matches(".lc-ctxp-b") ? "context" : "pr") };
+  const underGlide = useGlide(() => underLine.current, () => underParts, [underShown]);
+  useEffect(() => {
+    const el = underLine.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => void underGlide.pass(el, { ...underParts, still: true }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [underGlide, thread?.id]);
   const under = variant === "session" && thread && !canvas && !aside && !bot && (
-    <div className="lc-under">
+    <div ref={underLine} className="lc-under">
       {thread.remote ? (
         // A mirrored session runs on the computer it came from (mirror.tsx), never in a folder here.
         <span className="lc-under-u" title={`It runs on that computer; ${os.here} shows it`}>
@@ -1464,6 +1672,20 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const turning = busy && variant === "session";
   // When the running turn began, from its own mark on the timeline (stop-clock.ts), so Stop can say how long it has run; a number, so a new item redraws nothing.
   const turnFrom = useEngine((s) => (turning && thread ? turnStartOf(s.items[thread.id] ?? NO_TURN) : undefined));
+  // Stop was pressed, here or with Escape, and the tool is still winding down: the button says it was heard. Until the turn ends or
+  // another begins, or for a few seconds at most, since a stop that never got there must not leave it looking heard.
+  const [halting, setHalting] = useState(false);
+  const halt = () => {
+    if (!onStop) return;
+    if (turning) setHalting(true);
+    onStop();
+  };
+  useEffect(() => setHalting(false), [turning, turnFrom]);
+  useEffect(() => {
+    if (!halting) return;
+    const t = window.setTimeout(() => setHalting(false), HALT_MS);
+    return () => window.clearTimeout(t);
+  }, [halting]);
   // Steer is offered only while the tool running the turn can take a message mid-turn (the engine says so, Thread.steers);
   // with one that can't, Enter queues whatever was last picked, and a ⌘Enter steer waits in the queue saying why.
   const canSteer = turning && Boolean(thread?.steers);
@@ -1473,10 +1695,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = handed.length ? `Send to ${handed.map((b) => b.name).join(", ")}` : editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
   const sendTitle = handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
-  const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} stop={turning && !editing ? { title: "Stop (Esc)", from: turnFrom, onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
+  const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} className={halting && turning ? "lc-halting" : undefined} stop={turning && !editing ? { title: halting ? "Stopping" : "Stop (Esc)", from: turnFrom, onStop: () => (halt(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
+  const pills = useRef<HTMLSpanElement>(null);
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
   const steerNote = !bot && !editing && !handed.length && canSteer && (
-    <span className="lc-seg" role="group" aria-label="Mid-turn delivery">
+    <span ref={pills} className="lc-seg" role="group" aria-label="Mid-turn delivery">
       <button
         type="button"
         className="lc-seg-b l-focus"
@@ -1497,6 +1720,29 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       </button>
     </span>
   );
+  /*
+    On the one line who works stands straight before the two pills, so as they come or go it slides over by their width instead of
+    jumping; the pills fade in once it is out of their place. By a microtask, once the row has given way to them (useTrayFit) and
+    before anything is drawn; a chip that lost or got back a word then is simply where it is.
+  */
+  const steerOn = Boolean(steerNote);
+  const pillsWas = useRef({ on: steerOn, wide: 0 });
+  useLayoutEffect(() => {
+    const was = pillsWas.current;
+    const flipped = was.on !== steerOn;
+    was.on = steerOn;
+    const chip = tray.current?.querySelector<HTMLElement>(":scope > .lc-seg:has(.lc-who)");
+    const wide = chip?.offsetWidth;
+    const held = chip && flipped ? parseFloat(getComputedStyle(chip).translate) || 0 : 0;
+    if (flipped && !prefersReducedMotion()) pills.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CAME.ms, delay: CAME.wait, easing: "ease-out", fill: "backwards" });
+    queueMicrotask(() => {
+      if (pills.current) was.wide = pills.current.offsetWidth;
+      if (!flipped || !chip || chip.offsetWidth !== wide || line !== "one" || prefersReducedMotion()) return;
+      for (const a of chip.getAnimations()) if (a.id === PILLS) a.cancel();
+      // 10 is the one line's gap between two parts (app.css).
+      chip.animate([{ translate: `${held + (steerOn ? 1 : -1) * (was.wide + 10)}px 0` }, { translate: "0px 0" }], { duration: MOTION.fold, easing: SETTLE, id: PILLS });
+    });
+  }, [steerOn, line]);
   /**
     What the + menu's `/`, `$` and `@` rows do: the key typed into the box as if pressed there, its
     list opening. A command only starts a message, so `/` waits for an empty box; `$` and `@` go at
@@ -1540,10 +1786,14 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           className="lc-queued-row"
           role="listitem"
           data-editing={editing?.id === q.id || undefined}
-          data-over={overQueueIdx === i && dragQueueIdx !== null && dragQueueIdx !== i ? "" : undefined}
+          data-queued={q.id}
+          // Where it would land: on the side of this row it is dragged from the far side of, as the drop puts it.
+          data-over={overQueueIdx === i && dragQueueIdx !== null && dragQueueIdx !== i ? (dragQueueIdx > i ? "top" : "bottom") : undefined}
+          data-dragging={dragQueueIdx === i || undefined}
           draggable={queue.length > 1}
           onDragStart={(e) => {
-            setDragQueueIdx(i);
+            setDragQueueId(q.id);
+            setOverQueueIdx(null);
             e.dataTransfer.effectAllowed = "move";
             e.dataTransfer.setData(QUEUED_DRAG, q.id);
           }}
@@ -1554,7 +1804,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             if (overQueueIdx !== i) setOverQueueIdx(i);
           }}
           onDragEnd={() => {
-            setDragQueueIdx(null);
+            setDragQueueId(null);
             setOverQueueIdx(null);
           }}
           onDrop={(e) => {
@@ -1567,7 +1817,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               next.splice(i, 0, moved);
               setQueue(next);
             }
-            setDragQueueIdx(null);
+            setDragQueueId(null);
             setOverQueueIdx(null);
           }}
         >
@@ -1616,6 +1866,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             aria-label="Remove"
             onClick={() => {
               if (editing?.id === q.id) stopEditing();
+              takenOut.current.add(q.id);
               setQueue(queue.filter((x) => x.id !== q.id));
             }}
           >
@@ -1632,7 +1883,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       className="lc-composer"
       data-variant={variant}
       data-box={line}
-      data-drag={drag || undefined}
+      data-drag={drag ? "over" : near ? "near" : undefined}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -1649,7 +1900,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         addFiles(e.dataTransfer.files);
       }}
     >
-      {cold && (
+      <Unfold open={cold}>
         <div className="lc-cold" role="status">
           <I.clock size={14} />
           <span className="lc-cold-t">The cache has expired: this message re-reads {compact(usage?.contextTokens ?? 0)} tokens</span>
@@ -1661,9 +1912,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             <I.close size={16} />
           </button>
         </div>
-      )}
+      </Unfold>
 
-      {dock && <div className="lc-dock">{dock}</div>}
+      {variant === "session" && <DockPlace dock={dock} ask={ask} />}
       <div className="lc-tray" data-variant={variant}>
         {/* The card's rows over the field (board One card), only while there is something to say; while an ask is docked here
             it is the first of them, and the box's own rows step aside (app.css, .lc-tray-head[data-ask]). */}
@@ -1701,15 +1952,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         <div className="lc-card">
           {files.length > 0 && (
             <div className="lc-files">
-              {files.map((f, i) => (
-                <span key={`${f.name}${i}`} className="lc-file-chip" data-image={thumbs[i] ? true : undefined}>
-                  {thumbs[i] ? <img src={thumbs[i]!} alt="" className="lc-file-thumb" /> : <I.file size={14} />}
-                  <span className="lc-file-n" title={f.name}>{f.name}</span>
-                  <span>{f.size < 1024 ? `${f.size} B` : `${Math.round(f.size / 1024)} KB`}</span>
-                  <button type="button" className="l-focus" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>
-                    <I.close size={12} />
-                  </button>
-                </span>
+              {files.map((f) => (
+                <FileChip key={fileKey(f)} file={f} onRemove={() => setFiles((x) => x.filter((y) => y !== f))} />
               ))}
             </div>
           )}
@@ -1730,6 +1974,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             onChange={(e) => {
               // The first key into an empty box while an ask is up starts sending it back: what you write is what to do instead.
               if (ask?.mode === "choose" && !text && e.target.value) ask.setMode("back");
+              byHand.current = e.target.value;
               onType(e.target.value, e.target.selectionStart);
               setStashOpen(false);
             }}
@@ -1876,7 +2121,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               } else if (e.key === "Escape" && busy) {
                 // Taken: Escape stops the turn that runs.
                 e.preventDefault();
-                onStop?.();
+                halt();
               } else if (e.key === "ArrowUp" && !e.altKey && !text && queue.length) {
                 // The last queued message, to edit where it is.
                 e.preventDefault();
@@ -1885,8 +2130,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             }}
           />
           </div>
-          {stashOpen && (
-            <div className="lc-mention l-glass" role="listbox" aria-label="Stashed drafts">
+          {stashLife.mounted && (
+            <div className="lc-mention l-glass" role="listbox" aria-label="Stashed drafts" data-closing={stashLife.closing || undefined} inert={stashLife.closing || undefined} aria-hidden={stashLife.closing || undefined} onTransitionEnd={stashLife.onEnd}>
+              <Held hold={stashLife.closing}>{stashLife.closing ? null : <>
               <PanelHead>Stashed drafts</PanelHead>
               {readStash().map((x, i) => (
                 <button key={x.at} type="button" role="option" aria-selected={i === stashHl} className="lc-mention-row l-focus" onMouseEnter={() => setStashHl(i)} onMouseDown={(e) => (e.preventDefault(), unstash(i))}>
@@ -1895,12 +2141,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                   <span className="lc-quiet">{ago(x.at)}</span>
                 </button>
               ))}
+              </>}</Held>
             </div>
           )}
-          {mention && (found.length > 0 || (mention.kind !== "@" && mention.kind !== "#" && !tools)) && (
-            <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={mention.kind === "@" ? (bot?.at ? "Bots" : nameable.length ? "Bots, folders and files" : "Folders and files") : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills"} onMouseDown={(e) => e.preventDefault()}>
+          {listLife.mounted && !(listLife.closing && listCut.current) && (
+            // Closing, it is drawn as it was when it closed, and the keys below act on the words alone, never on it.
+            <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={listName.current} data-closing={listLife.closing || undefined} inert={listLife.closing || undefined} aria-hidden={listLife.closing || undefined} onTransitionEnd={listLife.onEnd} onMouseDown={(e) => e.preventDefault()}>
+              <Held hold={listLife.closing}>{listLife.closing || !mention ? null : <>
               {/* How the list stands is its grey foot line, as a menu's is: still asking, or nothing matching. */}
-              {mention.kind !== "@" && mention.kind !== "#" && !tools && (
+              {asked && !sought && (
                 <MenuFoot>
                   <span className="l-shimmer">Asking the tool for its {mention.kind === "/" ? "commands" : "skills"}</span>
                 </MenuFoot>
@@ -1927,7 +2176,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                   </button>
                 ),
               )}
-              {mention.kind !== "@" && tools && found.length === 0 && <MenuFoot>No {mention.kind === "/" ? "command" : "skill"} matches that.</MenuFoot>}
+              {asked && sought && found.length === 0 && <MenuFoot>No {mention.kind === "/" ? "command" : "skill"} matches that.</MenuFoot>}
+              </>}</Held>
             </div>
           )}
           {/*
@@ -1968,6 +2218,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           </div>
           <input ref={clip} type="file" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />
         </div>
+        {/* What has just left the box fades here, over its place (moveBox). */}
+        <div ref={gone} className="lc-tray-gone" aria-hidden />
       </div>
       {under}
     </div>
@@ -2579,13 +2831,21 @@ export function PermissionRows({ levels, apart, value, noteOf = (l) => l.note, o
 */
 function AccessMenu({ threadId, children }: { threadId?: string; children: (more: ReactNode) => ReactNode }) {
   const [rules, setRules] = useState(false);
-  if (threadId && rules) return <Rules threadId={threadId} back="Back to the permissions" onBack={() => setRules(false)} />;
-  return children(
-    threadId && (
-      <>
-        <Sep />
-        <Row title="What this session no longer asks about" icon={<I.list size={14} />} opens="rules" onPick={() => setRules(true)} />
-      </>
-    ),
+  return (
+    <>
+      {threadId && rules ? (
+        <Rules threadId={threadId} back="Back to the permissions" onBack={() => setRules(false)} />
+      ) : (
+        children(
+          threadId && (
+            <>
+              <Sep />
+              <Row title="What this session no longer asks about" icon={<I.list size={14} />} opens="rules" onPick={() => setRules(true)} />
+            </>
+          ),
+        )
+      )}
+      <Turned page={rules ? "rules" : ""} />
+    </>
   );
 }
